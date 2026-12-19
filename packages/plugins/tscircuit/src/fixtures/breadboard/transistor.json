@@ -1,0 +1,374 @@
+{
+  "provenance": "Trimmed from the circuit JSON @tscircuit/core 0.0.2509 settles from transistor.tsx beside this file: its parts, ports, traces and nets, and each schematic component's symbol name.",
+  "circuitJson": [
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_0",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_1",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_0",
+      "name": "BAT1",
+      "ftype": "simple_power_source",
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_2",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_3",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_4",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_5",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "4"],
+      "source_component_id": "source_component_1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_1",
+      "name": "SW1",
+      "ftype": "simple_push_button",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_6",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_7",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_2",
+      "ftype": "simple_resistor",
+      "name": "R1",
+      "resistance": 10000,
+      "display_resistance": "10kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_8",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_9",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_3",
+      "ftype": "simple_resistor",
+      "name": "R2",
+      "resistance": 4700,
+      "display_resistance": "4.7kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_10",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_11",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_4",
+      "ftype": "simple_resistor",
+      "name": "R3",
+      "resistance": 220,
+      "display_resistance": "220Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_12",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "collector", "c", "1"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_13",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "emitter", "e", "3"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_14",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "base", "b", "2"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_5",
+      "ftype": "simple_transistor",
+      "name": "Q1",
+      "manufacturer_part_number": "2N3904",
+      "transistor_type": "npn",
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_15",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_16",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_6",
+      "ftype": "simple_led",
+      "name": "LED1",
+      "color": "blue",
+      "symbol_display_value": "blue",
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_17",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "left", "1"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_18",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "right", "2"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_7",
+      "ftype": "simple_diode",
+      "name": "D1",
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_0",
+      "name": "V5",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_1",
+      "name": "GND",
+      "member_source_group_ids": [],
+      "is_ground": true,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_0",
+      "connected_source_port_ids": ["source_port_0"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_1",
+      "connected_source_port_ids": ["source_port_1"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_2",
+      "connected_source_port_ids": ["source_port_2"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_3",
+      "connected_source_port_ids": ["source_port_4", "source_port_6"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_4",
+      "connected_source_port_ids": ["source_port_7", "source_port_14"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_5",
+      "connected_source_port_ids": ["source_port_8", "source_port_14"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_6",
+      "connected_source_port_ids": ["source_port_9"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_7",
+      "connected_source_port_ids": ["source_port_13"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_8",
+      "connected_source_port_ids": ["source_port_12", "source_port_16"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_9",
+      "connected_source_port_ids": ["source_port_15", "source_port_11"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_10",
+      "connected_source_port_ids": ["source_port_10"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_11",
+      "connected_source_port_ids": ["source_port_17", "source_port_12"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_12",
+      "connected_source_port_ids": ["source_port_18"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_0", "symbol_name": "battery_down" },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_1",
+      "symbol_name": "push_button_normally_open_momentary_down"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_2", "symbol_name": "boxresistor_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_3", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_4", "symbol_name": "boxresistor_down" },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_5",
+      "symbol_name": "npn_bipolar_transistor_right"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_6", "symbol_name": "led_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_7", "symbol_name": "diode_up" }
+  ]
+}

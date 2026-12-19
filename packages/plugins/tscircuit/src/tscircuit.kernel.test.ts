@@ -1927,7 +1927,13 @@ describe('TscircuitKernel', () => {
       if (evaluated.superseded || !evaluated.evaluation.success) {
         throw new Error('The fixture board did not evaluate');
       }
-      expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['board', 'schematic', 'pcb', 'assembly']);
+      expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual([
+        'board',
+        'schematic',
+        'pcb',
+        'assembly',
+        'breadboard',
+      ]);
       expect(evaluated.evaluation.sourceRevision).toBeDefined();
 
       const durations: Record<string, number> = {};

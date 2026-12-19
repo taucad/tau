@@ -1,0 +1,4210 @@
+{
+  "provenance": "Trimmed from the circuit JSON of tscircuit/standard-jst-programmer (MIT License, Copyright (c) 2026 tscircuit contributors), as @tscircuit/core 0.0.2509 settles preview.circuit.tsx: its parts, ports, traces and nets, and each schematic component's symbol name.",
+  "circuitJson": [
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_0",
+      "name": "GND",
+      "member_source_group_ids": [],
+      "is_ground": true,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_1",
+      "name": "VBUS",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_2",
+      "name": "VSYS",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_3",
+      "name": "V3V3",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_4",
+      "name": "V1V1",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_5",
+      "name": "ADC_VREF",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_6",
+      "name": "TARGET_POWER",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_7",
+      "name": "SELECTED_POWER",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_0",
+      "name": "cathode",
+      "pin_number": 1,
+      "port_hints": ["cathode", "neg", "pin1", "1"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_1",
+      "name": "anode",
+      "pin_number": 2,
+      "port_hints": ["anode", "pos", "pin2", "2"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_0",
+      "ftype": "simple_diode",
+      "name": "D_VBUS",
+      "manufacturer_part_number": "B5819W_SL",
+      "supplier_part_numbers": { "jlcpcb": ["C8598"] },
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_2",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_3",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net5"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_1",
+      "ftype": "simple_resistor",
+      "name": "R_3V3_EN",
+      "resistance": 100000,
+      "display_resistance": "100kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_4",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_5",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_2",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD1",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_6",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_7",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_3",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD2",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_8",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_9",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_4",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD3",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_10",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_11",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_5",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD4",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_12",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_13",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_6",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD5",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_14",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_15",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_7",
+      "ftype": "simple_capacitor",
+      "name": "C_IOVDD6",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_16",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_8",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net7"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_17",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_8",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_8",
+      "ftype": "simple_resistor",
+      "name": "R_RUN",
+      "resistance": 10000,
+      "display_resistance": "10kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_18",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_9",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_19",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_9",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_9",
+      "ftype": "simple_capacitor",
+      "name": "C_FLASH",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_20",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_10",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_21",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_10",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_10",
+      "ftype": "simple_capacitor",
+      "name": "C_USB_VDD",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_22",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_11",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_23",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_11",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_11",
+      "ftype": "simple_capacitor",
+      "name": "C_ADC",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_24",
+      "name": "EH1",
+      "pin_number": 13,
+      "port_hints": ["EH1", "pin13", "13"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_25",
+      "name": "EH2",
+      "pin_number": 14,
+      "port_hints": ["EH2", "pin14", "14"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_26",
+      "name": "pin13_alt1",
+      "pin_number": 15,
+      "port_hints": ["pin13_alt1", "pin15", "15"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_27",
+      "name": "pin14_alt1",
+      "pin_number": 16,
+      "port_hints": ["pin14_alt1", "pin16", "16"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_28",
+      "name": "A1B12",
+      "pin_number": 17,
+      "port_hints": ["A1B12", "pin17", "17"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_29",
+      "name": "A4B9",
+      "pin_number": 18,
+      "port_hints": ["A4B9", "pin18", "18"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_30",
+      "name": "B8",
+      "pin_number": 19,
+      "port_hints": ["B8", "pin19", "19"],
+      "source_component_id": "source_component_12"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_31",
+      "name": "A5",
+      "pin_number": 20,
+      "port_hints": ["A5", "pin20", "20"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net18"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_32",
+      "name": "B7",
+      "pin_number": 21,
+      "port_hints": ["B7", "pin21", "21"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_33",
+      "name": "A6",
+      "pin_number": 22,
+      "port_hints": ["A6", "pin22", "22"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_34",
+      "name": "A7",
+      "pin_number": 23,
+      "port_hints": ["A7", "pin23", "23"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_35",
+      "name": "B6",
+      "pin_number": 24,
+      "port_hints": ["B6", "pin24", "24"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_36",
+      "name": "A8",
+      "pin_number": 25,
+      "port_hints": ["A8", "pin25", "25"],
+      "source_component_id": "source_component_12"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_37",
+      "name": "B5",
+      "pin_number": 26,
+      "port_hints": ["B5", "pin26", "26"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net19"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_38",
+      "name": "B4A9",
+      "pin_number": 27,
+      "port_hints": ["B4A9", "pin27", "27"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_39",
+      "name": "B1A12",
+      "pin_number": 28,
+      "port_hints": ["B1A12", "pin28", "28"],
+      "source_component_id": "source_component_12",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_12",
+      "ftype": "simple_connector",
+      "name": "J_USB",
+      "manufacturer_part_number": "TYPE_C_16PIN_2MD_073_",
+      "supplier_part_numbers": { "jlcpcb": ["C2765186"] },
+      "standard": "usb_c",
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_40",
+      "name": "IOVDD6",
+      "pin_number": 1,
+      "port_hints": ["IOVDD6", "pin1", "1"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_41",
+      "name": "GPIO0",
+      "pin_number": 2,
+      "port_hints": ["GPIO0", "pin2", "2"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_42",
+      "name": "GPIO1",
+      "pin_number": 3,
+      "port_hints": ["GPIO1", "pin3", "3"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net35"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_43",
+      "name": "GPIO2",
+      "pin_number": 4,
+      "port_hints": ["GPIO2", "pin4", "4"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net29"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_44",
+      "name": "GPIO3",
+      "pin_number": 5,
+      "port_hints": ["GPIO3", "pin5", "5"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net31"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_45",
+      "name": "GPIO4",
+      "pin_number": 6,
+      "port_hints": ["GPIO4", "pin6", "6"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_46",
+      "name": "GPIO5",
+      "pin_number": 7,
+      "port_hints": ["GPIO5", "pin7", "7"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_47",
+      "name": "GPIO6",
+      "pin_number": 8,
+      "port_hints": ["GPIO6", "pin8", "8"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_48",
+      "name": "GPIO7",
+      "pin_number": 9,
+      "port_hints": ["GPIO7", "pin9", "9"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_49",
+      "name": "IOVDD5",
+      "pin_number": 10,
+      "port_hints": ["IOVDD5", "pin10", "10"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_50",
+      "name": "GPIO8",
+      "pin_number": 11,
+      "port_hints": ["GPIO8", "pin11", "11"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net25"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_51",
+      "name": "GPIO9",
+      "pin_number": 12,
+      "port_hints": ["GPIO9", "pin12", "12"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net26"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_52",
+      "name": "GPIO10",
+      "pin_number": 13,
+      "port_hints": ["GPIO10", "pin13", "13"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_53",
+      "name": "GPIO11",
+      "pin_number": 14,
+      "port_hints": ["GPIO11", "pin14", "14"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_54",
+      "name": "GPIO12",
+      "pin_number": 15,
+      "port_hints": ["GPIO12", "pin15", "15"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_55",
+      "name": "GPIO13",
+      "pin_number": 16,
+      "port_hints": ["GPIO13", "pin16", "16"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_56",
+      "name": "GPIO14",
+      "pin_number": 17,
+      "port_hints": ["GPIO14", "pin17", "17"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_57",
+      "name": "GPIO15",
+      "pin_number": 18,
+      "port_hints": ["GPIO15", "pin18", "18"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_58",
+      "name": "TESTEN",
+      "pin_number": 19,
+      "port_hints": ["TESTEN", "pin19", "19"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_59",
+      "name": "XIN",
+      "pin_number": 20,
+      "port_hints": ["XIN", "pin20", "20"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net20"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_60",
+      "name": "XOUT",
+      "pin_number": 21,
+      "port_hints": ["XOUT", "pin21", "21"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net22"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_61",
+      "name": "IOVDD4",
+      "pin_number": 22,
+      "port_hints": ["IOVDD4", "pin22", "22"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_62",
+      "name": "DVDD2",
+      "pin_number": 23,
+      "port_hints": ["DVDD2", "pin23", "23"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_63",
+      "name": "SWCLK",
+      "pin_number": 24,
+      "port_hints": ["SWCLK", "pin24", "24"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_64",
+      "name": "SWD",
+      "pin_number": 25,
+      "port_hints": ["SWD", "pin25", "25"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_65",
+      "name": "RUN",
+      "pin_number": 26,
+      "port_hints": ["RUN", "pin26", "26"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net7"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_66",
+      "name": "GPIO16",
+      "pin_number": 27,
+      "port_hints": ["GPIO16", "pin27", "27"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_67",
+      "name": "GPIO17",
+      "pin_number": 28,
+      "port_hints": ["GPIO17", "pin28", "28"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_68",
+      "name": "GPIO18",
+      "pin_number": 29,
+      "port_hints": ["GPIO18", "pin29", "29"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net37"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_69",
+      "name": "GPIO19",
+      "pin_number": 30,
+      "port_hints": ["GPIO19", "pin30", "30"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net38"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_70",
+      "name": "GPIO20",
+      "pin_number": 31,
+      "port_hints": ["GPIO20", "pin31", "31"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_71",
+      "name": "GPIO21",
+      "pin_number": 32,
+      "port_hints": ["GPIO21", "pin32", "32"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_72",
+      "name": "IOVDD3",
+      "pin_number": 33,
+      "port_hints": ["IOVDD3", "pin33", "33"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_73",
+      "name": "GPIO22",
+      "pin_number": 34,
+      "port_hints": ["GPIO22", "pin34", "34"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_74",
+      "name": "GPIO23",
+      "pin_number": 35,
+      "port_hints": ["GPIO23", "pin35", "35"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_75",
+      "name": "GPIO24",
+      "pin_number": 36,
+      "port_hints": ["GPIO24", "pin36", "36"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_76",
+      "name": "GPIO25",
+      "pin_number": 37,
+      "port_hints": ["GPIO25", "pin37", "37"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net39"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_77",
+      "name": "GPIO26_ADC0",
+      "pin_number": 38,
+      "port_hints": ["GPIO26_ADC0", "pin38", "38"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_78",
+      "name": "GPIO27_ADC1",
+      "pin_number": 39,
+      "port_hints": ["GPIO27_ADC1", "pin39", "39"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_79",
+      "name": "GPIO28_ADC2",
+      "pin_number": 40,
+      "port_hints": ["GPIO28_ADC2", "pin40", "40"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_80",
+      "name": "GPIO29_ADC3",
+      "pin_number": 41,
+      "port_hints": ["GPIO29_ADC3", "pin41", "41"],
+      "source_component_id": "source_component_13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_81",
+      "name": "IOVDD2",
+      "pin_number": 42,
+      "port_hints": ["IOVDD2", "pin42", "42"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_82",
+      "name": "ADC_AVDD",
+      "pin_number": 43,
+      "port_hints": ["ADC_AVDD", "pin43", "43"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_83",
+      "name": "VREG_IN",
+      "pin_number": 44,
+      "port_hints": ["VREG_IN", "pin44", "44"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_84",
+      "name": "VREG_VOUT",
+      "pin_number": 45,
+      "port_hints": ["VREG_VOUT", "pin45", "45"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_85",
+      "name": "USB_DM",
+      "pin_number": 46,
+      "port_hints": ["USB_DM", "pin46", "46"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net16"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_86",
+      "name": "USB_DP",
+      "pin_number": 47,
+      "port_hints": ["USB_DP", "pin47", "47"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net17"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_87",
+      "name": "USB_VDD",
+      "pin_number": 48,
+      "port_hints": ["USB_VDD", "pin48", "48"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_88",
+      "name": "IOVDD1",
+      "pin_number": 49,
+      "port_hints": ["IOVDD1", "pin49", "49"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_89",
+      "name": "DVDD1",
+      "pin_number": 50,
+      "port_hints": ["DVDD1", "pin50", "50"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_90",
+      "name": "QSPI_SD3",
+      "pin_number": 51,
+      "port_hints": ["QSPI_SD3", "pin51", "51"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_91",
+      "name": "QSPI_SCLK",
+      "pin_number": 52,
+      "port_hints": ["QSPI_SCLK", "pin52", "52"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net14"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_92",
+      "name": "QSPI_SD0",
+      "pin_number": 53,
+      "port_hints": ["QSPI_SD0", "pin53", "53"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net10"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_93",
+      "name": "QSPI_SD2",
+      "pin_number": 54,
+      "port_hints": ["QSPI_SD2", "pin54", "54"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net12"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_94",
+      "name": "QSPI_SD1",
+      "pin_number": 55,
+      "port_hints": ["QSPI_SD1", "pin55", "55"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net11"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_95",
+      "name": "QSPI_SS",
+      "pin_number": 56,
+      "port_hints": ["QSPI_SS", "pin56", "56"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_96",
+      "name": "GND",
+      "pin_number": 57,
+      "port_hints": ["GND", "thermalpad", "pin57", "57"],
+      "source_component_id": "source_component_13",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_13",
+      "ftype": "simple_chip",
+      "name": "U1",
+      "manufacturer_part_number": "RP2040",
+      "supplier_part_numbers": { "jlcpcb": ["C2040"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_97",
+      "name": "CS",
+      "pin_number": 1,
+      "port_hints": ["CS", "pin1", "1"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_98",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net11"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_99",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net12"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_100",
+      "name": "GND",
+      "pin_number": 4,
+      "port_hints": ["GND", "pin4", "4"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_101",
+      "name": "pin5",
+      "pin_number": 5,
+      "port_hints": ["pin5", "5"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net10"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_102",
+      "name": "CLK",
+      "pin_number": 6,
+      "port_hints": ["CLK", "pin6", "6"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net14"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_103",
+      "name": "pin7",
+      "pin_number": 7,
+      "port_hints": ["pin7", "7"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net13"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_104",
+      "name": "VCC",
+      "pin_number": 8,
+      "port_hints": ["VCC", "pin8", "8"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_105",
+      "name": "EP",
+      "pin_number": 9,
+      "port_hints": ["EP", "pin9", "9"],
+      "source_component_id": "source_component_14",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_14",
+      "ftype": "simple_chip",
+      "name": "U2",
+      "manufacturer_part_number": "W25Q16JVUXIQ",
+      "supplier_part_numbers": { "jlcpcb": ["C2843335"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_106",
+      "name": "VIN",
+      "pin_number": 1,
+      "port_hints": ["VIN", "pin1", "1"],
+      "source_component_id": "source_component_15",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_107",
+      "name": "GND",
+      "pin_number": 2,
+      "port_hints": ["GND", "pin2", "2"],
+      "source_component_id": "source_component_15",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_108",
+      "name": "EN",
+      "pin_number": 3,
+      "port_hints": ["EN", "pin3", "3"],
+      "source_component_id": "source_component_15",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net5"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_109",
+      "name": "NC",
+      "pin_number": 4,
+      "port_hints": ["NC", "pin4", "4"],
+      "source_component_id": "source_component_15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_110",
+      "name": "VOUT",
+      "pin_number": 5,
+      "port_hints": ["VOUT", "pin5", "5"],
+      "source_component_id": "source_component_15",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_15",
+      "ftype": "simple_chip",
+      "name": "U3",
+      "manufacturer_part_number": "AP2112K_3_3TRG1",
+      "supplier_part_numbers": { "jlcpcb": ["C23380830"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_111",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "left1", "X1", "1"],
+      "source_component_id": "source_component_16",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net20"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_112",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "gnd1", "bottom1", "gnd2", "4"],
+      "source_component_id": "source_component_16",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_113",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "gnd2", "top1", "gnd1", "2"],
+      "source_component_id": "source_component_16",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_114",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "right1", "X2", "3"],
+      "source_component_id": "source_component_16",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net21"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_16",
+      "name": "Y1",
+      "ftype": "simple_crystal",
+      "manufacturer_part_number": "X322512MSB4SI",
+      "supplier_part_numbers": { "jlcpcb": ["C9002"] },
+      "frequency": 12000000,
+      "load_capacitance": 1.2e-11,
+      "display_frequency": "12MHz",
+      "display_load_capacitance": "12pF",
+      "pin_variant": "four_pin",
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0",
+      "internally_connected_source_port_ids": [["source_port_112", "source_port_113"]]
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_115",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_17",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net23"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_116",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_17"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_117",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_17",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_118",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "4"],
+      "source_component_id": "source_component_17"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_17",
+      "name": "SW_BOOT",
+      "ftype": "simple_push_button",
+      "supplier_part_numbers": { "jlcpcb": ["C139797"] },
+      "manufacturer_part_number": "SKRPACE010",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0",
+      "internally_connected_source_port_ids": [
+        ["source_port_115", "source_port_116"],
+        ["source_port_117", "source_port_118"]
+      ]
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_119",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_18",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net7"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_120",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_18"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_121",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_18"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_122",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "4"],
+      "source_component_id": "source_component_18",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_18",
+      "name": "SW_RUN",
+      "ftype": "simple_push_button",
+      "supplier_part_numbers": { "jlcpcb": ["C139797"] },
+      "manufacturer_part_number": "SKRPACE010",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0",
+      "internally_connected_source_port_ids": [
+        ["source_port_119", "source_port_120"],
+        ["source_port_121", "source_port_122"]
+      ]
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_123",
+      "name": "cathode",
+      "pin_number": 1,
+      "port_hints": ["cathode", "neg", "pin1", "1", "left"],
+      "source_component_id": "source_component_19",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_124",
+      "name": "anode",
+      "pin_number": 2,
+      "port_hints": ["anode", "pos", "pin2", "2", "right"],
+      "source_component_id": "source_component_19",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net24"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_19",
+      "ftype": "simple_led",
+      "name": "D_PWR",
+      "color": "green",
+      "symbol_display_value": "green",
+      "manufacturer_part_number": "XL_1608SURC_06",
+      "supplier_part_numbers": { "jlcpcb": ["C965799"] },
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_125",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_20",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_126",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_20",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_20",
+      "ftype": "simple_resistor",
+      "name": "R_BOOT",
+      "resistance": 10000,
+      "display_resistance": "10kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_127",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_21",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_128",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_21",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net24"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_21",
+      "ftype": "simple_resistor",
+      "name": "R_PWR_LED",
+      "resistance": 330,
+      "display_resistance": "330Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_129",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_22",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net18"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_130",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_22",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_22",
+      "ftype": "simple_resistor",
+      "name": "R_CC1",
+      "resistance": 5100,
+      "display_resistance": "5.1kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_131",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_23",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net19"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_132",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_23",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_23",
+      "ftype": "simple_resistor",
+      "name": "R_CC2",
+      "resistance": 5100,
+      "display_resistance": "5.1kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_133",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_24",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_134",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_24",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net16"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_24",
+      "ftype": "simple_resistor",
+      "name": "R_USB1",
+      "resistance": 27,
+      "display_resistance": "27Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_135",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_25",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_136",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_25",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net17"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_25",
+      "ftype": "simple_resistor",
+      "name": "R_USB2",
+      "resistance": 27,
+      "display_resistance": "27Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_137",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_26",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_138",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_26",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_26",
+      "ftype": "simple_capacitor",
+      "name": "C_VBUS",
+      "capacitance": 0.00001,
+      "display_capacitance": "10uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_139",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_27",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_140",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_27",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_27",
+      "ftype": "simple_capacitor",
+      "name": "C_3V3",
+      "capacitance": 0.00001,
+      "display_capacitance": "10uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_141",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_28",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_142",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_28",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_28",
+      "ftype": "simple_capacitor",
+      "name": "C_CORE",
+      "capacitance": 0.000001,
+      "display_capacitance": "1uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_143",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_29",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_144",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_29",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_29",
+      "ftype": "simple_capacitor",
+      "name": "C_USB",
+      "capacitance": 0.000001,
+      "display_capacitance": "1uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_145",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_30",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net20"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_146",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_30",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_30",
+      "ftype": "simple_capacitor",
+      "name": "C_XIN",
+      "capacitance": 1.8e-11,
+      "display_capacitance": "18pF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_147",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_31",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net21"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_148",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_31",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_31",
+      "ftype": "simple_capacitor",
+      "name": "C_XOUT",
+      "capacitance": 1.8e-11,
+      "display_capacitance": "18pF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_149",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_32",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_150",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_32",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_32",
+      "name": "L_AVDD",
+      "ftype": "simple_inductor",
+      "inductance": 600000000,
+      "display_inductance": "600MH",
+      "supplier_part_numbers": { "jlcpcb": ["C1002"] },
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_151",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_33",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net23"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_152",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_33",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_33",
+      "ftype": "simple_resistor",
+      "name": "R_BOOT_SER",
+      "resistance": 1000,
+      "display_resistance": "1kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_153",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_34",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net21"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_154",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_34",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net22"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_34",
+      "ftype": "simple_resistor",
+      "name": "R_XOSC",
+      "resistance": 1000,
+      "display_resistance": "1kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_155",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_35",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_156",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_35",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_35",
+      "ftype": "simple_capacitor",
+      "name": "C_REG_IN",
+      "capacitance": 0.000001,
+      "display_capacitance": "1uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_157",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_36",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_158",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_36",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_36",
+      "ftype": "simple_capacitor",
+      "name": "C_REG_OUT",
+      "capacitance": 0.000001,
+      "display_capacitance": "1uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_159",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_37",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_160",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_37",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_37",
+      "ftype": "simple_capacitor",
+      "name": "C_VREG_IN",
+      "capacitance": 0.000001,
+      "display_capacitance": "1uF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_161",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_38",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_162",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_38",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_38",
+      "ftype": "simple_capacitor",
+      "name": "C_DVDD1",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_163",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "1", "left"],
+      "source_component_id": "source_component_39",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_164",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "2", "right"],
+      "source_component_id": "source_component_39",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_39",
+      "ftype": "simple_capacitor",
+      "name": "C_DVDD2",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_8",
+      "name": "SWCLK",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_165",
+      "name": "TX",
+      "pin_number": 1,
+      "port_hints": ["TX", "pin1", "1"],
+      "source_component_id": "source_component_40",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net27"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_166",
+      "name": "GND",
+      "pin_number": 2,
+      "port_hints": ["GND", "pin2", "2"],
+      "source_component_id": "source_component_40",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_167",
+      "name": "RX",
+      "pin_number": 3,
+      "port_hints": ["RX", "pin3", "3"],
+      "source_component_id": "source_component_40",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net28"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_40",
+      "ftype": "simple_connector",
+      "name": "J5",
+      "manufacturer_part_number": "SM03B-SRSS-TB(LF)(SN)",
+      "supplier_part_numbers": { "jlcpcb": ["C160403"] },
+      "standard": "jst_sh",
+      "pin_count": 3,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_168",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_41",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net25"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_169",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_41",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net27"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_41",
+      "ftype": "simple_resistor",
+      "name": "R_UART_TX",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_170",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_42",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net26"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_171",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_42",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net28"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_42",
+      "ftype": "simple_resistor",
+      "name": "R_UART_RX",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_172",
+      "name": "SWCLK",
+      "pin_number": 1,
+      "port_hints": ["SWCLK", "pin1", "1"],
+      "source_component_id": "source_component_43",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_173",
+      "name": "GND",
+      "pin_number": 2,
+      "port_hints": ["GND", "pin2", "2"],
+      "source_component_id": "source_component_43",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_174",
+      "name": "SWDIO",
+      "pin_number": 3,
+      "port_hints": ["SWDIO", "pin3", "3"],
+      "source_component_id": "source_component_43",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_43",
+      "ftype": "simple_connector",
+      "name": "J1",
+      "manufacturer_part_number": "SM03B-SRSS-TB(LF)(SN)",
+      "supplier_part_numbers": { "jlcpcb": ["C160403"] },
+      "standard": "jst_sh",
+      "pin_count": 3,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_175",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_44",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net29"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_176",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_44",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_44",
+      "ftype": "simple_resistor",
+      "name": "R_CLK",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_177",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_45",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net31"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_178",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_45",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_45",
+      "ftype": "simple_resistor",
+      "name": "R_DIO",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_179",
+      "name": "VOUT",
+      "pin_number": 1,
+      "port_hints": ["VOUT", "pin1", "1"],
+      "source_component_id": "source_component_46",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_180",
+      "name": "GND",
+      "pin_number": 2,
+      "port_hints": ["GND", "pin2", "2"],
+      "source_component_id": "source_component_46",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_46",
+      "ftype": "simple_connector",
+      "name": "J2",
+      "manufacturer_part_number": "SM02B-SRSS-TB(LF)(SN)",
+      "supplier_part_numbers": { "jlcpcb": ["C160402"] },
+      "standard": "jst_sh",
+      "pin_count": 2,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_181",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_47",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_182",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_47",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_183",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_47",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_47",
+      "ftype": "simple_switch",
+      "name": "SW_PWR",
+      "manufacturer_part_number": "JS102011SAQN",
+      "supplier_part_numbers": { "jlcpcb": ["C221660"] },
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_184",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_48",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_185",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_48",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_48",
+      "ftype": "simple_capacitor",
+      "name": "C_TARGET",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_186",
+      "name": "VOUT",
+      "pin_number": 1,
+      "port_hints": ["VOUT", "pin1", "1"],
+      "source_component_id": "source_component_49",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_187",
+      "name": "SWDIO",
+      "pin_number": 2,
+      "port_hints": ["SWDIO", "pin2", "2"],
+      "source_component_id": "source_component_49",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_188",
+      "name": "GND",
+      "pin_number": 3,
+      "port_hints": ["GND", "pin3", "3"],
+      "source_component_id": "source_component_49",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_189",
+      "name": "SWCLK",
+      "pin_number": 4,
+      "port_hints": ["SWCLK", "pin4", "4"],
+      "source_component_id": "source_component_49",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_190",
+      "name": "NRST",
+      "pin_number": 5,
+      "port_hints": ["NRST", "nRESET", "pin5", "5"],
+      "source_component_id": "source_component_49",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net36"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_49",
+      "ftype": "simple_connector",
+      "name": "J3",
+      "manufacturer_part_number": "SM05B-SRSS-TB(LF)(SN)",
+      "supplier_part_numbers": { "jlcpcb": ["C136657"] },
+      "standard": "jst_sh",
+      "pin_count": 5,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_191",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_50",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net35"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_192",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_50",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net36"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_50",
+      "ftype": "simple_resistor",
+      "name": "R_NRST",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_193",
+      "name": "V3_3",
+      "pin_number": 1,
+      "port_hints": ["V3_3", "pin1", "1"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_194",
+      "name": "SWDIO",
+      "pin_number": 2,
+      "port_hints": ["SWDIO", "pin2", "2"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_195",
+      "name": "NRST",
+      "pin_number": 3,
+      "port_hints": ["NRST", "nRESET", "pin3", "3"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net36"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_196",
+      "name": "SWCLK",
+      "pin_number": 4,
+      "port_hints": ["SWCLK", "pin4", "4"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_197",
+      "name": "GND",
+      "pin_number": 5,
+      "port_hints": ["GND", "pin5", "5"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_198",
+      "name": "V5",
+      "pin_number": 6,
+      "port_hints": ["V5", "pin6", "6"],
+      "source_component_id": "source_component_51",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_51",
+      "ftype": "simple_chip",
+      "name": "J4",
+      "manufacturer_part_number": "FTSH-103-01-L-DV-TR",
+      "supplier_part_numbers": { "jlcpcb": ["C3324375"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_199",
+      "name": "IN_POS",
+      "pin_number": 1,
+      "port_hints": ["IN_POS", "pin1", "1"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_200",
+      "name": "IN_NEG",
+      "pin_number": 2,
+      "port_hints": ["IN_NEG", "pin2", "2"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_201",
+      "name": "GND",
+      "pin_number": 3,
+      "port_hints": ["GND", "pin3", "3"],
+      "source_component_id": "source_component_52",
+      "requires_ground": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_202",
+      "name": "VS",
+      "pin_number": 4,
+      "port_hints": ["VS", "pin4", "4"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_203",
+      "name": "SCL",
+      "pin_number": 5,
+      "port_hints": ["SCL", "pin5", "5"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net38"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_204",
+      "name": "SDA",
+      "pin_number": 6,
+      "port_hints": ["SDA", "pin6", "6"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net37"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_205",
+      "name": "A0",
+      "pin_number": 7,
+      "port_hints": ["A0", "pin7", "7"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_206",
+      "name": "A1",
+      "pin_number": 8,
+      "port_hints": ["A1", "pin8", "8"],
+      "source_component_id": "source_component_52",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_52",
+      "ftype": "simple_chip",
+      "name": "U_SENSE",
+      "manufacturer_part_number": "INA219AIDCNR",
+      "supplier_part_numbers": { "jlcpcb": ["C87469"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_207",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_53",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_208",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_53",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_53",
+      "ftype": "simple_resistor",
+      "name": "R_SHUNT",
+      "manufacturer_part_number": "RL0603FR-070R1L",
+      "supplier_part_numbers": { "jlcpcb": ["C326946"] },
+      "resistance": 0.1,
+      "display_resistance": "100mΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_209",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_54",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_210",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_54",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_54",
+      "ftype": "simple_capacitor",
+      "name": "C_SENSE",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_211",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_55",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net37"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_212",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_55",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_55",
+      "ftype": "simple_resistor",
+      "name": "R_SDA",
+      "resistance": 4700,
+      "display_resistance": "4.7kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_213",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_56",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net38"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_214",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_56",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_56",
+      "ftype": "simple_resistor",
+      "name": "R_SCL",
+      "resistance": 4700,
+      "display_resistance": "4.7kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_215",
+      "name": "DO",
+      "pin_number": 1,
+      "port_hints": ["DO", "pin1", "1"],
+      "source_component_id": "source_component_57",
+      "do_not_connect": true
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_216",
+      "name": "VDD",
+      "pin_number": 2,
+      "port_hints": ["VDD", "pin2", "2"],
+      "source_component_id": "source_component_57",
+      "requires_power": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_217",
+      "name": "GND",
+      "pin_number": 3,
+      "port_hints": ["GND", "pin3", "3"],
+      "source_component_id": "source_component_57",
+      "requires_ground": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_218",
+      "name": "DI",
+      "pin_number": 4,
+      "port_hints": ["DI", "pin4", "4"],
+      "source_component_id": "source_component_57",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net41"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_57",
+      "ftype": "simple_chip",
+      "name": "D_RGB",
+      "manufacturer_part_number": "XL-1615RGBC-2812B-S",
+      "supplier_part_numbers": { "jlcpcb": ["C41413180"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_219",
+      "name": "N_OE",
+      "pin_number": 1,
+      "port_hints": ["N_OE", "pin1", "1"],
+      "source_component_id": "source_component_58",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_220",
+      "name": "A",
+      "pin_number": 2,
+      "port_hints": ["A", "pin2", "2"],
+      "source_component_id": "source_component_58",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net39"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_221",
+      "name": "GND",
+      "pin_number": 3,
+      "port_hints": ["GND", "pin3", "3"],
+      "source_component_id": "source_component_58",
+      "requires_ground": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_222",
+      "name": "Y",
+      "pin_number": 4,
+      "port_hints": ["Y", "pin4", "4"],
+      "source_component_id": "source_component_58",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net40"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_223",
+      "name": "VCC",
+      "pin_number": 5,
+      "port_hints": ["VCC", "pin5", "5"],
+      "source_component_id": "source_component_58",
+      "requires_power": true,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_58",
+      "ftype": "simple_chip",
+      "name": "U_RGB",
+      "manufacturer_part_number": "SN74AHCT1G125DCKR",
+      "supplier_part_numbers": { "jlcpcb": ["C350557"] },
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_224",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_59",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net40"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_225",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_59",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net41"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_59",
+      "ftype": "simple_resistor",
+      "name": "R_RGB",
+      "resistance": 100,
+      "display_resistance": "100Ω",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_226",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_60",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net39"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_227",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_60",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_60",
+      "ftype": "simple_resistor",
+      "name": "R_RGB_PD",
+      "resistance": 100000,
+      "display_resistance": "100kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_228",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_61",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_229",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_61",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_61",
+      "ftype": "simple_capacitor",
+      "name": "C_RGB",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_230",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_62",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_231",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_62",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_62",
+      "ftype": "simple_capacitor",
+      "name": "C_RGB_BUF",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_0",
+      "connected_source_port_ids": ["source_port_113"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "Y1_G1",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_1",
+      "connected_source_port_ids": ["source_port_112"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "Y1_G2",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_2",
+      "connected_source_port_ids": ["source_port_32", "source_port_133"],
+      "connected_source_net_ids": [],
+      "name": "USB_DN_B",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_3",
+      "connected_source_port_ids": ["source_port_35", "source_port_135"],
+      "connected_source_net_ids": [],
+      "name": "USB_DP_B",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net2"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_4",
+      "connected_source_port_ids": ["source_port_1"],
+      "connected_source_net_ids": ["source_net_1"],
+      "name": "VBUS_D",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_5",
+      "connected_source_port_ids": ["source_port_0"],
+      "connected_source_net_ids": ["source_net_2"],
+      "name": "D_VSYS",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_6",
+      "connected_source_port_ids": ["source_port_2"],
+      "connected_source_net_ids": ["source_net_2"],
+      "name": "EN_VSYS",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_7",
+      "connected_source_port_ids": ["source_port_3", "source_port_108"],
+      "connected_source_net_ids": [],
+      "name": "EN_R",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net5"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_8",
+      "connected_source_port_ids": ["source_port_12"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO5_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_9",
+      "connected_source_port_ids": ["source_port_13"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO5_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_10",
+      "connected_source_port_ids": ["source_port_14"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO6_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_11",
+      "connected_source_port_ids": ["source_port_15"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO6_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_12",
+      "connected_source_port_ids": ["source_port_8"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO3_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_13",
+      "connected_source_port_ids": ["source_port_9"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO3_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_14",
+      "connected_source_port_ids": ["source_port_10"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO4_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_15",
+      "connected_source_port_ids": ["source_port_11"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO4_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_16",
+      "connected_source_port_ids": ["source_port_16", "source_port_65"],
+      "connected_source_net_ids": [],
+      "name": "RUN_R",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net7"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_17",
+      "connected_source_port_ids": ["source_port_17"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "RUN_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_18",
+      "connected_source_port_ids": ["source_port_58"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "TEST_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_19",
+      "connected_source_port_ids": ["source_port_18"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "FLSH_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_20",
+      "connected_source_port_ids": ["source_port_19"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "FLSH_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_21",
+      "connected_source_port_ids": ["source_port_4"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO1_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_22",
+      "connected_source_port_ids": ["source_port_5"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO1_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_23",
+      "connected_source_port_ids": ["source_port_6"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IO2_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_24",
+      "connected_source_port_ids": ["source_port_7"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "IO2_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_25",
+      "connected_source_port_ids": ["source_port_20"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "UVDD_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_26",
+      "connected_source_port_ids": ["source_port_21"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "UVDD_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_27",
+      "connected_source_port_ids": ["source_port_22"],
+      "connected_source_net_ids": ["source_net_5"],
+      "name": "ADC_REF",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_28",
+      "connected_source_port_ids": ["source_port_23"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "ADC_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_29",
+      "connected_source_port_ids": ["source_port_95", "source_port_97"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SS",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_30",
+      "connected_source_port_ids": ["source_port_92", "source_port_101"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SD0",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net10"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_31",
+      "connected_source_port_ids": ["source_port_94", "source_port_98"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SD1",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net11"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_32",
+      "connected_source_port_ids": ["source_port_93", "source_port_99"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SD2",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net12"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_33",
+      "connected_source_port_ids": ["source_port_90", "source_port_103"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SD3",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net13"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_34",
+      "connected_source_port_ids": ["source_port_91", "source_port_102"],
+      "connected_source_net_ids": [],
+      "name": "QSPI_SCLK",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net14"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_35",
+      "connected_source_port_ids": ["source_port_88"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD1_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_36",
+      "connected_source_port_ids": ["source_port_81"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD2_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_37",
+      "connected_source_port_ids": ["source_port_72"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD3_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_38",
+      "connected_source_port_ids": ["source_port_61"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD4_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_39",
+      "connected_source_port_ids": ["source_port_49"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD5_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_40",
+      "connected_source_port_ids": ["source_port_40"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "IOVDD6_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_41",
+      "connected_source_port_ids": ["source_port_89"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "DVDD1_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_42",
+      "connected_source_port_ids": ["source_port_62"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "DVDD2_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_43",
+      "connected_source_port_ids": ["source_port_83"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "VREG_IN_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_44",
+      "connected_source_port_ids": ["source_port_84"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "VREG_VOUT_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_45",
+      "connected_source_port_ids": ["source_port_87"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "USB_VDD_P",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_46",
+      "connected_source_port_ids": ["source_port_96"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "GND_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_47",
+      "connected_source_port_ids": ["source_port_29"],
+      "connected_source_net_ids": ["source_net_1"],
+      "name": "VBUS_A",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_48",
+      "connected_source_port_ids": ["source_port_38"],
+      "connected_source_net_ids": ["source_net_1"],
+      "name": "VBUS_B",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_49",
+      "connected_source_port_ids": ["source_port_34", "source_port_133"],
+      "connected_source_net_ids": [],
+      "name": "USB_DN_A",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_50",
+      "connected_source_port_ids": ["source_port_134", "source_port_85"],
+      "connected_source_net_ids": [],
+      "name": "USB_DN",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net16"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_51",
+      "connected_source_port_ids": ["source_port_33", "source_port_135"],
+      "connected_source_net_ids": [],
+      "name": "USB_DP_A",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net2"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_52",
+      "connected_source_port_ids": ["source_port_136", "source_port_86"],
+      "connected_source_net_ids": [],
+      "name": "USB_DP",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net17"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_53",
+      "connected_source_port_ids": ["source_port_31", "source_port_129"],
+      "connected_source_net_ids": [],
+      "name": "CC1",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net18"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_54",
+      "connected_source_port_ids": ["source_port_37", "source_port_131"],
+      "connected_source_net_ids": [],
+      "name": "CC2",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net19"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_55",
+      "connected_source_port_ids": ["source_port_28"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_G",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_56",
+      "connected_source_port_ids": ["source_port_39"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_G_B",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_57",
+      "connected_source_port_ids": ["source_port_24"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_EH1",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_58",
+      "connected_source_port_ids": ["source_port_26"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_EH1_ALT",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_59",
+      "connected_source_port_ids": ["source_port_25"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_EH2",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_60",
+      "connected_source_port_ids": ["source_port_27"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "USB_EH2_ALT",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_61",
+      "connected_source_port_ids": ["source_port_130"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CC1_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_62",
+      "connected_source_port_ids": ["source_port_132"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CC2_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_63",
+      "connected_source_port_ids": ["source_port_137"],
+      "connected_source_net_ids": ["source_net_1"],
+      "name": "VBUS_C",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_64",
+      "connected_source_port_ids": ["source_port_138"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "VBUS_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_65",
+      "connected_source_port_ids": ["source_port_106"],
+      "connected_source_net_ids": ["source_net_2"],
+      "name": "VSYS_IN",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_66",
+      "connected_source_port_ids": ["source_port_110"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "REG_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_67",
+      "connected_source_port_ids": ["source_port_107"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "REG_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_68",
+      "connected_source_port_ids": ["source_port_139"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "C3V3_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_69",
+      "connected_source_port_ids": ["source_port_140"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "C3V3_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_70",
+      "connected_source_port_ids": ["source_port_141"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "CORE_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_71",
+      "connected_source_port_ids": ["source_port_142"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CORE_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_72",
+      "connected_source_port_ids": ["source_port_143"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "CUSB_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_73",
+      "connected_source_port_ids": ["source_port_144"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CUSB_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_74",
+      "connected_source_port_ids": ["source_port_149"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "AVDD_IN",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_75",
+      "connected_source_port_ids": ["source_port_150"],
+      "connected_source_net_ids": ["source_net_5"],
+      "name": "AVDD",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_76",
+      "connected_source_port_ids": ["source_port_82"],
+      "connected_source_net_ids": ["source_net_5"],
+      "name": "ADC_POWER",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net8"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_77",
+      "connected_source_port_ids": ["source_port_100"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "FLSH_GND",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_78",
+      "connected_source_port_ids": ["source_port_104"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "FLSH_VCC",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_79",
+      "connected_source_port_ids": ["source_port_105"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "FLSH_EP",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_80",
+      "connected_source_port_ids": ["source_port_59", "source_port_111"],
+      "connected_source_net_ids": [],
+      "name": "XIN",
+      "max_length": 20,
+      "max_via_count": 0,
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net20"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_81",
+      "connected_source_port_ids": ["source_port_114", "source_port_153"],
+      "connected_source_net_ids": [],
+      "name": "XOUT",
+      "max_length": 20,
+      "max_via_count": 0,
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net21"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_82",
+      "connected_source_port_ids": ["source_port_60", "source_port_154"],
+      "connected_source_net_ids": [],
+      "name": "XOUT_DRIVE",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net22"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_83",
+      "connected_source_port_ids": ["source_port_145", "source_port_111"],
+      "connected_source_net_ids": [],
+      "name": "CXIN",
+      "max_length": 20,
+      "max_via_count": 0,
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net20"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_84",
+      "connected_source_port_ids": ["source_port_146"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CXIN_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_85",
+      "connected_source_port_ids": ["source_port_147", "source_port_114"],
+      "connected_source_net_ids": [],
+      "name": "CXOUT",
+      "max_length": 20,
+      "max_via_count": 0,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net21"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_86",
+      "connected_source_port_ids": ["source_port_148"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CXOUT_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_87",
+      "connected_source_port_ids": ["source_port_115", "source_port_151"],
+      "connected_source_net_ids": [],
+      "name": "BOOT_SW",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net23"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_88",
+      "connected_source_port_ids": ["source_port_152", "source_port_95"],
+      "connected_source_net_ids": [],
+      "name": "BOOT_LIMIT",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_89",
+      "connected_source_port_ids": ["source_port_117"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "BOOT_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_90",
+      "connected_source_port_ids": ["source_port_125", "source_port_95"],
+      "connected_source_net_ids": [],
+      "name": "BOOT_R",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net9"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_91",
+      "connected_source_port_ids": ["source_port_126"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "BOOT_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_92",
+      "connected_source_port_ids": ["source_port_119", "source_port_65"],
+      "connected_source_net_ids": [],
+      "name": "RUN_SW",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net7"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_93",
+      "connected_source_port_ids": ["source_port_122"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "RUN_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_94",
+      "connected_source_port_ids": ["source_port_127"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "PLED_3V3",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_95",
+      "connected_source_port_ids": ["source_port_128", "source_port_124"],
+      "connected_source_net_ids": [],
+      "name": "PLED_D",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net24"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_96",
+      "connected_source_port_ids": ["source_port_123"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "PLED_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_97",
+      "connected_source_port_ids": ["source_port_155"],
+      "connected_source_net_ids": ["source_net_2"],
+      "name": "CREGI_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_98",
+      "connected_source_port_ids": ["source_port_156"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CREGI_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_99",
+      "connected_source_port_ids": ["source_port_157"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "CREGO_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_100",
+      "connected_source_port_ids": ["source_port_158"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CREGO_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_101",
+      "connected_source_port_ids": ["source_port_159"],
+      "connected_source_net_ids": ["source_net_3"],
+      "name": "CVREG_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_102",
+      "connected_source_port_ids": ["source_port_160"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CVREG_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_103",
+      "connected_source_port_ids": ["source_port_161"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "CDVDD1_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_104",
+      "connected_source_port_ids": ["source_port_162"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CDVDD1_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_105",
+      "connected_source_port_ids": ["source_port_163"],
+      "connected_source_net_ids": ["source_net_4"],
+      "name": "CDVDD2_P",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net15"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_106",
+      "connected_source_port_ids": ["source_port_164"],
+      "connected_source_net_ids": ["source_net_0"],
+      "name": "CDVDD2_G",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_107",
+      "connected_source_port_ids": ["source_port_50", "source_port_168"],
+      "connected_source_net_ids": [],
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net25"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_108",
+      "connected_source_port_ids": ["source_port_51", "source_port_170"],
+      "connected_source_net_ids": [],
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net26"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_109",
+      "connected_source_port_ids": ["source_port_169", "source_port_165"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net27"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_110",
+      "connected_source_port_ids": ["source_port_171", "source_port_167"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net28"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_111",
+      "connected_source_port_ids": ["source_port_166"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_112",
+      "connected_source_port_ids": ["source_port_43", "source_port_175"],
+      "connected_source_net_ids": [],
+      "name": "T1",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net29"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_113",
+      "connected_source_port_ids": ["source_port_176"],
+      "connected_source_net_ids": ["source_net_8"],
+      "name": "T2",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_114",
+      "connected_source_port_ids": ["source_port_172"],
+      "connected_source_net_ids": ["source_net_8"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_115",
+      "connected_source_port_ids": ["source_port_44", "source_port_177"],
+      "connected_source_net_ids": [],
+      "name": "T3",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net31"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_116",
+      "connected_source_port_ids": ["source_port_178", "source_port_174"],
+      "connected_source_net_ids": [],
+      "name": "T4",
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_117",
+      "connected_source_port_ids": ["source_port_173"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_118",
+      "connected_source_port_ids": ["source_port_180"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_119",
+      "connected_source_port_ids": ["source_port_179"],
+      "connected_source_net_ids": ["source_net_6"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_120",
+      "connected_source_port_ids": ["source_port_184"],
+      "connected_source_net_ids": ["source_net_6"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_121",
+      "connected_source_port_ids": ["source_port_185"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_122",
+      "connected_source_port_ids": ["source_port_181"],
+      "connected_source_net_ids": ["source_net_7"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_123",
+      "connected_source_port_ids": ["source_port_182"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_124",
+      "connected_source_port_ids": ["source_port_183"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_125",
+      "connected_source_port_ids": ["source_port_42", "source_port_191"],
+      "connected_source_net_ids": [],
+      "name": "NRST_GPIO",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net35"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_126",
+      "connected_source_port_ids": ["source_port_192", "source_port_190"],
+      "connected_source_net_ids": [],
+      "name": "NRST_TARGET",
+      "min_trace_thickness": 0.1,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net36"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_127",
+      "connected_source_port_ids": ["source_port_186"],
+      "connected_source_net_ids": ["source_net_6"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_128",
+      "connected_source_port_ids": ["source_port_189"],
+      "connected_source_net_ids": ["source_net_8"],
+      "name": "SWCLK_PORTS",
+      "min_trace_thickness": 0.15,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_129",
+      "connected_source_port_ids": ["source_port_187", "source_port_174"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_130",
+      "connected_source_port_ids": ["source_port_188"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_131",
+      "connected_source_port_ids": ["source_port_193"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_132",
+      "connected_source_port_ids": ["source_port_198"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_133",
+      "connected_source_port_ids": ["source_port_194", "source_port_178"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net32"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_134",
+      "connected_source_port_ids": ["source_port_195", "source_port_192"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net36"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_135",
+      "connected_source_port_ids": ["source_port_196"],
+      "connected_source_net_ids": ["source_net_8"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net30"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_136",
+      "connected_source_port_ids": ["source_port_197"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_137",
+      "connected_source_port_ids": ["source_port_207"],
+      "connected_source_net_ids": ["source_net_7"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_138",
+      "connected_source_port_ids": ["source_port_208"],
+      "connected_source_net_ids": ["source_net_6"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_139",
+      "connected_source_port_ids": ["source_port_199"],
+      "connected_source_net_ids": ["source_net_7"],
+      "min_trace_thickness": 0.15,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net34"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_140",
+      "connected_source_port_ids": ["source_port_200"],
+      "connected_source_net_ids": ["source_net_6"],
+      "min_trace_thickness": 0.15,
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net33"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_141",
+      "connected_source_port_ids": ["source_port_202"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_142",
+      "connected_source_port_ids": ["source_port_201"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_143",
+      "connected_source_port_ids": ["source_port_205"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_144",
+      "connected_source_port_ids": ["source_port_206"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_145",
+      "connected_source_port_ids": ["source_port_204", "source_port_68"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net37"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_146",
+      "connected_source_port_ids": ["source_port_203", "source_port_69"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net38"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_147",
+      "connected_source_port_ids": ["source_port_211", "source_port_204"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net37"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_148",
+      "connected_source_port_ids": ["source_port_212"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_149",
+      "connected_source_port_ids": ["source_port_213", "source_port_203"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net38"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_150",
+      "connected_source_port_ids": ["source_port_214"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_151",
+      "connected_source_port_ids": ["source_port_209"],
+      "connected_source_net_ids": ["source_net_3"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_152",
+      "connected_source_port_ids": ["source_port_210"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_153",
+      "connected_source_port_ids": ["source_port_76", "source_port_220"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net39"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_154",
+      "connected_source_port_ids": ["source_port_226", "source_port_220"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net39"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_155",
+      "connected_source_port_ids": ["source_port_227"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_156",
+      "connected_source_port_ids": ["source_port_219"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_157",
+      "connected_source_port_ids": ["source_port_221"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_158",
+      "connected_source_port_ids": ["source_port_223"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_159",
+      "connected_source_port_ids": ["source_port_222", "source_port_224"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net40"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_160",
+      "connected_source_port_ids": ["source_port_225", "source_port_218"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net41"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_161",
+      "connected_source_port_ids": ["source_port_216"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_162",
+      "connected_source_port_ids": ["source_port_217"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_163",
+      "connected_source_port_ids": ["source_port_228"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_164",
+      "connected_source_port_ids": ["source_port_229"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_165",
+      "connected_source_port_ids": ["source_port_230"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_166",
+      "connected_source_port_ids": ["source_port_231"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "MCU_connectivity_net0"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_0", "symbol_name": "schottky_diode_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_1", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_2", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_3", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_4", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_5", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_6", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_7", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_8", "symbol_name": "boxresistor_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_9", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_10", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_11", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_12" },
+    { "type": "schematic_component", "source_component_id": "source_component_13" },
+    { "type": "schematic_component", "source_component_id": "source_component_14" },
+    { "type": "schematic_component", "source_component_id": "source_component_15" },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_16",
+      "symbol_name": "crystal_4pin_right"
+    },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_17",
+      "symbol_name": "push_button_normally_open_momentary_right"
+    },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_18",
+      "symbol_name": "push_button_normally_open_momentary_right"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_19", "symbol_name": "led_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_20", "symbol_name": "boxresistor_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_21", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_22", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_23", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_24", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_25", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_26", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_27", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_28", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_29", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_30", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_31", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_32", "symbol_name": "inductor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_33", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_34", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_35", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_36", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_37", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_38", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_39", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_40" },
+    { "type": "schematic_component", "source_component_id": "source_component_41", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_42", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_43" },
+    { "type": "schematic_component", "source_component_id": "source_component_44", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_45", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_46" },
+    { "type": "schematic_component", "source_component_id": "source_component_47" },
+    { "type": "schematic_component", "source_component_id": "source_component_48", "symbol_name": "capacitor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_49" },
+    { "type": "schematic_component", "source_component_id": "source_component_50", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_51" },
+    { "type": "schematic_component", "source_component_id": "source_component_52" },
+    { "type": "schematic_component", "source_component_id": "source_component_53", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_54", "symbol_name": "capacitor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_55", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_56", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_57" },
+    { "type": "schematic_component", "source_component_id": "source_component_58" },
+    { "type": "schematic_component", "source_component_id": "source_component_59", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_60", "symbol_name": "boxresistor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_61", "symbol_name": "capacitor_right" },
+    { "type": "schematic_component", "source_component_id": "source_component_62", "symbol_name": "capacitor_right" }
+  ]
+}

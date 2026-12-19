@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { evaluateScalarProgram } from '@taucad/scalar-core';
+import * as replicad from 'replicad';
 import type { Shape3D } from 'replicad';
 import {
   buildPlain,
@@ -50,6 +51,14 @@ describe('traceReplicadBuild', () => {
     const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
     const computedByBuild = tier.stats().misses;
     const trace = await traceLastBuild(vm, tier, build);
+    if (!('isLibraryObject' in replicad)) {
+      // A seam without clause logs cannot prove what a finder callback selected: the shell runs opaque (I11).
+      expect([trace.outcome, trace.detail]).toEqual([
+        'parity-unavailable',
+        'Shape.shell cannot be keyed (finder callback without clause logs)',
+      ]);
+      return;
+    }
 
     expect([trace.outcome, trace.detail]).toEqual(['answered', undefined]);
     expect(trace.replay?.hits).toBeGreaterThan(0);
@@ -179,6 +188,11 @@ export default function main(p = defaultParams) {
     const tier = freshTier();
     const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
     const trace = await traceLastBuild(vm, tier, build);
+    if ('isLibraryObject' in replicad) {
+      // A seam that registers library objects keys the interpolation step on its sampled points: the replay is answered.
+      expect(trace.outcome).toBe('answered');
+      return;
+    }
     expect(trace.outcome).toBe('parity-unavailable');
     expect(trace.detail).toBe('sketchParametricFunction ran without a keyed step');
     expect(trace.slots.map(({ pointer, level, reason }) => [pointer, level, reason])).toEqual([

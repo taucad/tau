@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.2+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.3+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1776,6 +1776,8 @@ export const tscircuitKernel = defineKernel({
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
   // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
   // viewer's SVG sanitizer strips (it had left only the labels on screen).
+  // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
+  // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

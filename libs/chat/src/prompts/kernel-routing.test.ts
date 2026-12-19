@@ -27,10 +27,12 @@ const profiles = {
  * Estimated tokens at four characters a token, the convention `system-skills-budget.test.ts` uses. AKS-1b measured
  * these on 2026-11-10 (card: web 1,932, desktop 2,297, plugin 2,293, self-host 2,376; digest 795 to 970); each
  * ceiling is about 10% above the largest, so a
- * rubric change that grows the text fails here and is re-measured on purpose.
+ * rubric change that grows the text fails here and is re-measured on purpose. Re-measured on 2026-12-19 with the
+ * SolidCraft Code beta kernel (card 2,120 to 2,570, digest 893 to 1,068, guidance 2,232 to 2,682); the ceilings
+ * rose to about 3% above those.
  */
 const estimatedTokens = (text: string): number => Math.ceil(text.length / 4);
-const ceilings = { card: 2600, digest: 1070, guidance: 2650 } as const;
+const ceilings = { card: 2650, digest: 1100, guidance: 2760 } as const;
 
 /** The kernel names in the card's kernel table, in order. */
 const tableKernels = (card: string): string[] => {

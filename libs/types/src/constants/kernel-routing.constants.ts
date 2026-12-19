@@ -115,7 +115,7 @@ export const kernelRoutingCopy = {
     avoidWhen: 'Anything that is not electronics; an enclosure for a board is a separate model',
   },
   solidcraft: {
-    useWhen: 'SolidCraft or SolidCraft Code is asked for, or an existing SolidCraft TSX part is reused',
+    useWhen: 'SolidCraft Code is asked for, or a SolidCraft part is reused',
     avoidWhen: 'Assemblies, joints or lofts are needed: the beta builds single parts only',
     imports: 'solidcraft',
   },

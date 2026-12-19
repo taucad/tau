@@ -4,7 +4,7 @@
       "slug": "cad-solidcraft",
       "name": "SolidCraft Code authoring",
       "description": "Guides SolidCraft Code (beta) TSX parts: parameters, elements, holes, patterns and materials. Use when editing .tsx models that import solidcraft.",
-      "version": "0.1.0-beta.11",
+      "version": "0.1.0-beta.12",
       "whenToUse": "Use when creating or editing .tsx models that import solidcraft, or when SolidCraft is asked for.",
       "directory": "cad-solidcraft",
       "files": [

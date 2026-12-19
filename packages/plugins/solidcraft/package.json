@@ -58,6 +58,7 @@
     "#*": "./src/*"
   },
   "dependencies": {
+    "@gltf-transform/core": "catalog:",
     "@taucad/replicad": "workspace:*",
     "replicad": "catalog:"
   },
@@ -69,7 +70,6 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/esbuild": "workspace:*",
-    "@gltf-transform/core": "catalog:",
     "zod": "catalog:"
   },
   "taucad": {

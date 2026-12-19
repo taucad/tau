@@ -8142,6 +8142,9 @@ importers:
 
   packages/plugins/solidcraft:
     dependencies:
+      '@gltf-transform/core':
+        specifier: 'catalog:'
+        version: 4.5.1
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../replicad
@@ -8149,9 +8152,6 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
         version: '@taulabs/replicad@1.2.1-taulabs.2'
     devDependencies:
-      '@gltf-transform/core':
-        specifier: 'catalog:'
-        version: 4.5.1
       '@taucad/esbuild':
         specifier: workspace:*
         version: link:../esbuild

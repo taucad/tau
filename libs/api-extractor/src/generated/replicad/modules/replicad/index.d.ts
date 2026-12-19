@@ -623,6 +623,7 @@ declare const compoundShapes_2: (shapeArray: AnyShape[]) => AnyShape;
  */
 export declare class CompoundSketch implements SketchInterface {
     sketches: Sketch[];
+    /** Keeps its own copy of the list: changing `sketches` later changes nothing here. */
     constructor(sketches: Sketch[]);
     delete(): void;
     get outerSketch(): Sketch;
@@ -1588,6 +1589,60 @@ declare abstract class Finder3d<Type extends FaceOrEdge> extends Finder<Type, An
 }
 
 /**
+ * One clause user code called on a finder: its name, its arguments as they
+ * ran (see {@link finderClauseLog}), the finder's filter count once it
+ * had run and, for a combinator, whether its callbacks came as a list.
+ */
+export declare type FinderClause = readonly [
+name: string,
+args: readonly unknown[],
+filters: number,
+listed?: boolean
+];
+
+/**
+ * @ignore Seam for an operation cache; user code has no use for it.
+ *
+ * The clauses user code called on a finder instance, in order, for a cache
+ * that describes a finder passed inside an argument
+ * (`fillet({ filter: new EdgeFinder().inDirection("Z"), radius })`) by its
+ * clauses instead of its object identity.
+ *
+ * Each clause carries its arguments as it ran with them, by value: a
+ * `Vector` as its coordinates, a `Plane` as `{ origin, xDir, zDir }`, arrays
+ * copied, shapes by reference. While a cache is installed the library runs
+ * each clause with those values, read once, and keeps a copy of an array it
+ * keeps (`inList`), refreshed from the caller's array when the log is read
+ * and before it selects, except while the operation the cache read the log
+ * for runs: it then selects with what the log holds.
+ * `and` is not logged: the clauses its callbacks call on the finder are.
+ * `not` and `either` carry, in place of their callbacks, the clause logs of
+ * the finders the callbacks built, one for each, and whether the callbacks
+ * came as a list. Each clause also carries the finder's filter count after
+ * it ran; the last one equals the finder's filter count whenever a log is
+ * returned.
+ *
+ * `undefined` when the clauses cannot describe the finder: no cache is
+ * installed; it is not exactly an `EdgeFinder`, `FaceFinder` or
+ * `CornerFinder` that a finder constructor made (a subclass, a `Proxy`, or
+ * an instance with an own member such as `shouldKeep`); a member a
+ * selection uses (of a finder, shape or geometry class, or an intrinsic such
+ * as `Array.prototype` or `Function.prototype`) is not as the module found
+ * it when it loaded; it took a predicate (`when`) or an argument that is not plain
+ * data; a clause threw; it was deleted; it was changed while no cache was
+ * installed (clauses are recorded only while one is); or its filters, an
+ * array a clause kept, or a finder a combinator built changed in a way its
+ * log does not show.
+ *
+ * Values are as the clause wrapper received them. With a tracing cache that
+ * resolves user arguments before the library runs (every finder clause
+ * today, since no tracer models them), they are resolved values. A tracer
+ * that declared `Finder.*` modelled would skip that resolution, and the log
+ * would hold the traced values.
+ */
+export declare const finderClauseLog: (finder: unknown) => readonly FinderClause[] | undefined;
+
+/**
  * Finder clauses by how their arguments describe them, for a cache that
  * records finder callbacks instead of running them opaquely: `value`
  * clauses take plain values, kernel values or shapes; `combinator` clauses
@@ -1981,6 +2036,19 @@ export declare const intersectBlueprints: typeof booleanOperations.intersectBlue
 
 declare const intersectBlueprints_2: (first: Blueprint, second: Blueprint) => null | Blueprint | Blueprints;
 
+/**
+ * @ignore Seam for an operation cache; user code has no use for it.
+ *
+ * Whether the library constructed `value`: a shape or any other object that
+ * owns a kernel value (a `Vector`, a `Transformation`), a `Plane`, a finder,
+ * a `Sketcher` or a pen, the empty arrays a sketcher starts with, and the
+ * arrays and objects an operation step's values are made of (see
+ * {@link _plainCopy}). A `Proxy` of one is not, nor is an object made from
+ * its prototype. Runs no user code. Says nothing about what was changed on
+ * the object since.
+ */
+export declare function isLibraryObject(value: unknown): boolean;
+
 
 
 export declare function isPoint(p: unknown): p is Point;
@@ -2006,6 +2074,17 @@ export declare function isWire(shape: AnyShape): shape is Wire;
 export declare function iterTopo<Entity extends TopoEntity>(shape: TopoDS_Shape, topo: Entity): IterableIterator<TopologyMap[Entity]>;
 
 export declare const leftMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
+
+/**
+ * @ignore Seam for an operation cache; user code has no use for it.
+ *
+ * How many times a member of `value` changed its kernel value in place, a
+ * change that its fields do not show (see `_changedInPlace`): `0` for one
+ * never changed so, and for anything else. Every other change the library
+ * makes to an object, it makes to the object's fields, or to the arrays and
+ * objects they hold. Runs no user code.
+ */
+export declare function libraryVersion(value: unknown): number;
 
 
 
@@ -2487,7 +2566,10 @@ export declare interface OperationCache {
  *   arguments). A cache that reuses a result calls `consume` so the caller
  *   sees the same deletions as when the operation runs.
  * - `mutates`: the operation changes its receiver (pens, sketchers, finders,
- *   setters). It always runs; the receiver's identity advances.
+ *   setters). It always runs; the receiver's identity advances. A routed
+ *   constructor (`new Sketch`, op `new <Class>`, no receiver) is `mutates`
+ *   too: it wraps its arguments and takes them over, so it always runs, and
+ *   its result's identity is the call.
  * - `alias`: the result is a new handle on the receiver's geometry (`clone`).
  */
 export declare type OperationEffect = "pure" | "consumes" | "mutates" | "alias";
@@ -2498,7 +2580,8 @@ export declare type OperationEffect = "pure" | "consumes" | "mutates" | "alias";
  */
 export declare interface OperationRequest<T> {
     /**
-     * `Class.method`, `set:Class.property` or the exported function name. The
+     * `Class.method`, `set:Class.property`, `new Class` for a routed
+     * constructor, or the exported function name. The
      * class part names the table entry (`Shape` for every shape class, `Pen`
      * for every 2D pen).
      */
@@ -2520,6 +2603,17 @@ export declare interface OperationRequest<T> {
      * The arguments as `compute` runs with them: each one passed through
      * {@link OperationCache.resolve}, with its callbacks wrapped. `args` itself
      * when the cache has neither `resolve` nor `read`, or when nothing changed.
+     *
+     * `compute` and `consume` read this array when they run, and it is never
+     * the caller's own. Before calling `compute`, a cache may replace an
+     * argument with a copy that holds the same values, so that the library
+     * runs with exactly what the cache read and keyed, and reads nothing user
+     * code supplied again: plain arrays and objects copied, a `Vector` or a
+     * `Plane` as a new one with the same coordinates, and library objects
+     * (shapes, finders) by reference. It may also replace a finder callback
+     * at a {@link finderArgs} position with one that returns the finder the
+     * cache already ran that callback on, so that the callback runs once.
+     * Nothing else may be changed.
      */
     readonly resolved: readonly unknown[];
     /**
@@ -2696,6 +2790,16 @@ export declare type RadiusConfig<R = number> = ((e: Edge) => R | null) | R | {
     radius: R;
     keep?: boolean;
 };
+
+/**
+ * @ignore Seam for an operation cache; user code has no use for it.
+ *
+ * Takes back a log {@link finderClauseLog} returned, for a call the cache
+ * then did not key (it runs the library as it is): the finder refreshes the
+ * arrays its clauses keep before it selects, as with no cache. Runs no user
+ * code.
+ */
+export declare const releaseFinderClauseLog: (finder: unknown) => void;
 
 
 
@@ -3206,6 +3310,7 @@ export declare class Sketcher implements GenericSketcher<Sketch> {
 
 export declare class Sketches {
     sketches: Array<Sketch | CompoundSketch>;
+    /** Keeps its own copy of the list: changing `sketches` later changes nothing here. */
     constructor(sketches: Array<Sketch | CompoundSketch>);
     wires(): AnyShape;
     faces(): AnyShape;

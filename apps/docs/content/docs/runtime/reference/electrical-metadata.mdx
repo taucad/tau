@@ -1,0 +1,128 @@
+---
+title: Electrical Metadata
+description: The TAU_electrical document that GLB boards and PCB SVGs carry, its ids, admission, hit test and versioning.
+docType: reference
+icon: lucide:circuit-board
+wordBudgetOverride: 1550
+---
+
+A board file from Tau can say what it shows. The `TAU_electrical` document (version 1) lists a board's layers, nets, parts, pads, traces, vias, copper pours and check markers in board millimetres. The same bytes ride in two carriers: a GLB root extension and a metadata block in a PCB SVG. Use this page to read or write either carrier outside Tau.
+
+The tscircuit kernel writes the document into its `board` view and `board` export (GLB) and its `pcb` view (SVG). [`@taucad/electrical`](https://www.npmjs.com/package/@taucad/electrical) holds the types, admission, validation, canonical serialization and hit test. `@taucad/geometry-core` holds the glTF-Transform class `TauElectrical`, and `@taucad/runtime` exports the extension name as `tauElectricalExtension`.
+
+## Document
+
+Lengths are millimetres and angles are degrees, counter-clockwise seen from the top. Points are `[x, y]` in the board frame: x right, y up, seen from the top side, on both sides of the board. Polylines and rings are flat arrays, `[x0, y0, x1, y1, …]`.
+
+| Field           | Contents                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion` | `1`.                                                                                                                                      |
+| `units`         | `{ length: 'mm', angle: 'deg' }`.                                                                                                         |
+| `producer`      | Optional `{ name, version }`. Provenance only; readers never branch on it.                                                                |
+| `boards`        | Each board's `outline` (the first ring is the edge, the rest are cutouts), `thickness` and `layers`, ordered top to bottom.               |
+| `nets`          | `{ id, name }` for each net.                                                                                                              |
+| `components`    | Each placed part: `refdes`, `side`, `at`, `rotation`, and optional `kind`, `value`, `mpn`, `manufacturer`, `footprint`, `size`, `source`. |
+| `pads`          | Each pad: its `component`, `pin`, optional `name` and `net`, `layers`, `shape` (circle, rotated rounded rectangle or polygon) and `hole`. |
+| `traces`        | Each same-layer, same-width copper run: `layer`, `width`, `points` and optional `net`.                                                    |
+| `vias`          | Each via: `at`, `diameter`, `drill`, `layers` and optional `net`.                                                                         |
+| `pours`         | Each copper pour: `layer`, `rings` and optional `net`. A ring inside another is a hole, by the even-odd rule.                             |
+| `markers`       | Each check the kernel placed on the board: `severity`, `message`, `at`, optional `code` and `layer`, and the ids it `refs`.               |
+
+A layer has a `kind`: `copper`, `mask`, `silkscreen`, `paste`, `fabrication`, `courtyard`, `edge`, `drill` or `through`. The board's layer order is the stack and the hit order. Traces, vias, pours, markers and components name their `board` only when it is not the first. A pad omits `net` when it is unconnected. `source` holds the producer's own ids, which are opaque to readers.
+
+## Ids
+
+Every id is a prefixed string of at most 512 characters. A component's id is the same string as its `TAU_cad_topology` component and its node in Tau's model tree, so parts need no second lookup.
+
+| Prefix       | Example        | Durability                                                        |
+| ------------ | -------------- | ----------------------------------------------------------------- |
+| `board:`     | `board:0`      | Durable                                                           |
+| `layer:`     | `layer:top`    | Durable                                                           |
+| `component:` | `component:u1` | Durable: the designator survives a rebuild and a reordered source |
+| `pad:`       | `pad:u1.1`     | Durable                                                           |
+| `net:`       | `net:GND`      | Durable when the author named the net                             |
+| `net:~`      | `net:~7`       | Numbered per evaluation                                           |
+| `trace:`     | `trace:12`     | Numbered per evaluation                                           |
+| `via:`       | `via:3`        | Numbered per evaluation                                           |
+| `pour:`      | `pour:0`       | Numbered per evaluation                                           |
+| `marker:`    | `marker:2`     | Numbered per evaluation                                           |
+
+An id numbered per evaluation names another object after the next evaluation. Do not persist it, send it to an agent or keep a selection holding it across evaluations. `isDurableElectricalId(id)` answers which class an id is in.
+
+## Canonical bytes
+
+`serializeElectrical(payload)` writes the canonical form: compact JSON, object keys sorted by UTF-16 code unit, ASCII only, with `<`, `>`, `&` and every non-ASCII character written as `\uXXXX`. Serializing the result again changes nothing. A GLB and an SVG from one evaluation carry byte-identical documents, so a hash of either identifies the board model.
+
+## GLB carrier
+
+The document is a root extension. Its bytes sit in their own buffer view, and each board is bound to a scene node:
+
+```json
+{
+  "extensionsUsed": ["TAU_cad_topology", "TAU_electrical"],
+  "extensions": {
+    "TAU_electrical": {
+      "schemaVersion": 1,
+      "encoding": "application/json",
+      "payloadBufferView": 7,
+      "boards": { "board:0": { "node": 2, "matrix": [-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1] } }
+    }
+  }
+}
+```
+
+`matrix` is a column-major 4×4 matrix from board millimetres to the bound node's local space. The extension is never listed in `extensionsRequired`, so a glTF reader that does not know it loads the same geometry. Parts stay `TAU_cad_topology` components. The tscircuit kernel also marks each board primitive with `tauElectricalRole` (`core`, `barrel`, `finish`, `mask` or `silkscreen`) and `tauElectricalSide` extras.
+
+`TauElectrical`, registered in `tauCadGltfExtensions`, reads and writes the payload unchanged and remaps node indices on write. It drops the extension, with a logged warning, when a binding names no node or its matrix is not 16 finite numbers. The tscircuit `board` export writes the document in the units and axes it is asked for, with the binding for that frame. When Tau's export transform converts a rendered GLB's units or axes, it keeps the extension only where it keeps `TAU_cad_topology`, with each matrix re-expressed; otherwise it removes the extension rather than write a stale frame.
+
+## SVG carrier
+
+A PCB SVG adds attributes and one element that renderers ignore, so its pixels are unchanged in any SVG viewer. `electricalSvgAttributes` holds the names.
+
+| Where                   | Attribute or element                                | Value                                                                        |
+| ----------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Root                    | `data-tau-electrical`                               | The document's major version, `1`, when a metadata block is present          |
+| Root                    | `data-tau-board`                                    | The board drawn, such as `board:0`                                           |
+| Root                    | `data-tau-side`                                     | `top` or `bottom`, the side the drawing is seen from                         |
+| Root                    | `data-tau-board-extent`                             | `minX minY maxX maxY` of the board in board millimetres, unmirrored          |
+| Root                    | `data-real-to-screen-transform`                     | The board-to-drawing matrix, mirrored for a bottom view; not a Tau attribute |
+| First child of the root | `<metadata data-tau-electrical="application/json">` | The canonical document as text                                               |
+| Every drawn element     | `data-tau-layer`                                    | The id of a layer the document declares                                      |
+| A drawn element         | `data-tau-id`                                       | Reserved and optional; readers must not depend on it                         |
+
+The drawing does not use `id` or `<script>` for the contract. Tau's viewer reads the root attributes and admits the block only when `data-tau-electrical` on the root is the major it understands. It removes the block before it draws the SVG, and drops a block that holds markup, with one warning.
+
+## Admission
+
+Treat a carried document as untrusted input. `admitElectrical(textOrBytes, limits?)` never throws. It checks the size in UTF-8 bytes before parsing (default limit 8 MiB), then the version, units, object count (default limit 200,000), structure, ids and references. It returns `admitted` with the typed document and any warnings, or `invalid` with issues. Each issue has a stable `code`, a JSON `path`, a `message` and a `recovery`.
+
+Issues with the codes `TOO_LARGE`, `MALFORMED_JSON`, `UNSUPPORTED_SCHEMA`, `INVALID_UNIT`, `INVALID_SHAPE`, `INVALID_ID`, `DUPLICATE_ID`, `UNKNOWN_REFERENCE`, `INVALID_NUMBER`, `ODD_COORDINATES` and `TOO_MANY` make the document invalid. `UNKNOWN_VALUE` and `DROPPED_REFERENCE` are warnings: an unknown value reads as `unknown`, and a marker's reference to a missing object is dropped.
+
+A producer calls `validateTauElectrical(payload, carrier)` against the final file. It adds `MISSING_COMPONENT` when a component is not a `TAU_cad_topology` component and `INVALID_BINDING` when a board has no binding to an existing node.
+
+## Hit test
+
+`createElectricalHitIndex(payload, { board })` indexes one board's copper; `board` defaults to the first. `hitTest(point, { side, visibleLayers, tolerance })` lists the pads, traces, vias and pours under a point in board millimetres, topmost first as seen from `side`. The order is the board's layer order from that side, then pads, vias, traces and pours on one layer, then the later object in the document first. `visibleLayers` defaults to every layer of the board, and an object on none of them is skipped. `tolerance` is slack in millimetres around every shape and defaults to 0. A pad of shape `unknown` has no copper and is never hit.
+
+```ts
+import { admitElectrical, createElectricalHitIndex } from '@taucad/electrical';
+
+const outcome = admitElectrical(metadataText);
+if (outcome.status === 'admitted') {
+  const index = createElectricalHitIndex(outcome.payload, { board: outcome.payload.boards[0]?.id });
+  const [top] = index.hitTest([4.2, -1.5], { side: 'top', tolerance: 0.1 });
+  console.log(top?.kind, top?.id, top?.layer, top?.net);
+}
+```
+
+Each hit names its `kind`, `id`, the `layer` it was hit on and its `net`; a pad hit also names its `component`.
+
+## Versioning
+
+`schemaVersion` is `1`. Optional fields can be added without a new version, and a version 1 reader ignores fields it does not know. A pad shape type, layer kind, component side or marker severity it does not know reads as `unknown`, with an `UNKNOWN_VALUE` warning. Any other `schemaVersion` is refused with `UNSUPPORTED_SCHEMA`. In an SVG, a reader compares the root's `data-tau-electrical` first and leaves a drawing of another major alone without a warning.
+
+## Related
+
+- [tscircuit](./tscircuit)
+- [Kernel Plugins](../api/kernels)
+- [Types](../api/types)

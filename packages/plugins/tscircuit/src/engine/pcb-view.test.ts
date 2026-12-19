@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { parseCssColor } from '#board-colors.js';
 import { electricalModelOf } from '#engine/electrical-model.js';
-import { contrastRatio, renderPcbView, withElectricalDocument } from '#engine/pcb-view.js';
+import { contrastRatio, renderPcbView, withCopperInHitOrder, withElectricalDocument } from '#engine/pcb-view.js';
 import type { PcbViewOptions } from '#engine/pcb-view.js';
 import { pcbSurroundColor } from '#svg-themes.js';
 
@@ -85,6 +85,114 @@ describe('PCB view sides', () => {
     for (const svg of [top, bottom]) {
       expect(svg.slice(0, svg.indexOf('>'))).toContain(' data-tau-board-extent="-13 -21 13 21" ');
     }
+  });
+});
+
+describe('PCB view copper paint order (electronics viewer charter D5, gate G2)', () => {
+  /** The copper and silkscreen the view paints, in paint order, as `data-type` or class. */
+  const paintOrder = (svg: string): string[] =>
+    tags(svg, '').flatMap((tag) => {
+      const type = attribute(tag, 'data-type');
+      const className = attribute(tag, 'class');
+      if (className === 'pcb-trace-mask-group' || className === 'pcb-soldermask-covered-pour') {
+        return [className];
+      }
+      return type !== undefined &&
+        /^pcb_(?:copper_pour|trace|trace_soldermask|via|smtpad|plated_hole|silkscreen_text)$/u.test(type)
+        ? [type]
+        : [];
+    });
+  const firstOf = (order: readonly string[], name: string): number => order.indexOf(name);
+  // The JST board with its copper, as the electrical-model fixture holds it.
+  const board = [
+    ...(
+      JSON.parse(
+        readFileSync(new URL('../fixtures/electrical-model/jst-programmer.json', import.meta.url), 'utf8'),
+      ) as { circuitJson: Element[] }
+    ).circuitJson,
+    ...jst.filter(({ type }) => type.startsWith('pcb_silkscreen')),
+  ];
+  const lastOf = (order: readonly string[], name: string): number => order.lastIndexOf(name);
+
+  it('paints the bottom pour and its mask beneath its traces, which the pour no longer masks', () => {
+    const svg = renderPcbView(board, { side: 'bottom' });
+    const order = paintOrder(svg);
+    expect(lastOf(order, 'pcb-soldermask-covered-pour')).toBeLessThan(firstOf(order, 'pcb-trace-mask-group'));
+    expect(lastOf(order, 'pcb_copper_pour')).toBeLessThan(firstOf(order, 'pcb-trace-mask-group'));
+    expect(svg).not.toContain('copper-pour-trace-mask');
+    expect(tags(svg, 'class="pcb-trace-mask-group"').every((tag) => attribute(tag, 'mask') === undefined)).toBe(true);
+  });
+
+  it('paints traces, then vias, then pads and plated holes on the top, with the silkscreen above all copper', () => {
+    const order = paintOrder(renderPcbView(board));
+    expect(firstOf(order, 'pcb_plated_hole')).toBeGreaterThan(0);
+    expect(lastOf(order, 'pcb_trace_soldermask')).toBeLessThan(firstOf(order, 'pcb_via'));
+    expect(lastOf(order, 'pcb_via')).toBeLessThan(firstOf(order, 'pcb_smtpad'));
+    expect(lastOf(order, 'pcb_via')).toBeLessThan(firstOf(order, 'pcb_plated_hole'));
+    expect(Math.max(lastOf(order, 'pcb_smtpad'), lastOf(order, 'pcb_plated_hole'))).toBeLessThan(
+      firstOf(order, 'pcb_silkscreen_text'),
+    );
+  });
+
+  it('paints the layer nearest the viewed side last, then by class, keeping the converter order within a class', () => {
+    const drawn = (type: string, layer: string, id: string): string =>
+      `<path data-type="${type}" data-pcb-layer="${layer}" id="${id}"/>`;
+    const svg = `<svg width="10">${[
+      drawn('pcb_board', 'board', 'board'),
+      drawn('pcb_copper_pour', 'bottom', 'bottom-pour'),
+      drawn('pcb_trace', 'bottom', 'bottom-trace'),
+      drawn('pcb_silkscreen_text', 'bottom', 'bottom-silk'),
+      drawn('pcb_smtpad', 'inner1', 'inner1-pad'),
+      drawn('pcb_trace', 'inner2', 'inner2-trace'),
+      drawn('pcb_smtpad', 'top', 'top-pad-a'),
+      drawn('pcb_trace', 'top', 'top-trace'),
+      drawn('pcb_smtpad', 'top', 'top-pad-b'),
+      `<g data-type="pcb_via" data-pcb-layer="through" id="via"><circle data-type="pcb_via" data-pcb-layer="through"/></g>`,
+      drawn('pcb_hole', 'drill', 'hole'),
+    ].join('')}</svg>`;
+    const ids = (side: 'top' | 'bottom') =>
+      [...withCopperInHitOrder(svg, side).matchAll(/ id="([^"]+)"/gu)].map(([, id]) => id);
+    expect(ids('top')).toEqual([
+      'board',
+      'bottom-pour',
+      'bottom-trace',
+      'inner2-trace',
+      'inner1-pad',
+      'top-trace',
+      'via',
+      'top-pad-a',
+      'top-pad-b',
+      'bottom-silk',
+      'hole',
+    ]);
+    expect(ids('bottom')).toEqual([
+      'board',
+      'top-trace',
+      'top-pad-a',
+      'top-pad-b',
+      'inner1-pad',
+      'inner2-trace',
+      'bottom-pour',
+      'bottom-trace',
+      'via',
+      'bottom-silk',
+      'hole',
+    ]);
+  });
+  it('orders the copper seen through mask openings inside its clip, and keeps the clip', () => {
+    const svg =
+      '<svg width="10"><g data-type="pcb_soldermask_opening_layer" data-pcb-layer="top"><defs><clipPath id="pcb-soldermask-openings-top"><rect/></clipPath></defs>' +
+      '<rect data-type="pcb_soldermask_opening" data-pcb-layer="top"/><g clip-path="url(#pcb-soldermask-openings-top)">' +
+      '<rect data-type="pcb_smtpad" data-pcb-layer="top" id="pad"/><path data-type="pcb_trace" data-pcb-layer="top" id="trace"/>' +
+      '</g></g></svg>';
+    const ordered = withCopperInHitOrder(svg, 'top');
+    expect([...ordered.matchAll(/ id="([^"]+)"/gu)].map(([, id]) => id)).toEqual([
+      'pcb-soldermask-openings-top',
+      'trace',
+      'pad',
+    ]);
+    expect(ordered).toContain('<g clip-path="url(#pcb-soldermask-openings-top)"><path data-type="pcb_trace"');
+    expect(ordered.endsWith('</g></g></svg>')).toBe(true);
   });
 });
 

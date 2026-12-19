@@ -1,4 +1,16 @@
-import { AtSign, Eye, EyeOff, FileBox, Focus, Info, Maximize2, Rotate3d, RotateCcw, Target } from 'lucide-react';
+import {
+  AtSign,
+  Eye,
+  EyeOff,
+  FileBox,
+  Focus,
+  Info,
+  Maximize2,
+  Rotate3d,
+  RotateCcw,
+  Target,
+  Waypoints,
+} from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { createContext, useContext } from 'react';
 import type { ComponentType, ReactNode } from 'react';
@@ -33,6 +45,7 @@ import { MaterialSwatch, gltfDefaultBaseColorLabel } from '@taucad/viewer/cad/ma
 import { appearanceLabel, statusOf, summaryLabel, volumeLabel, weightLabel } from '@taucad/viewer/cad/part-quantities';
 import type { PartQuantity } from '@taucad/viewer/cad/part-quantities';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
+import type { BoardNetId as ElectricalNetId } from '@taucad/viewer/graphics/metadata/electrical-inspect';
 import { buildGeometryComponentReference } from '@taucad/viewer/graphics/metadata/geometry-component-reference';
 import type { GraphicsRef } from '#host/workbench-host.jsx';
 import type { ModelComponentActionMenuProps, ModelComponentActions } from '#model/model-source.js';
@@ -73,6 +86,8 @@ export type ModelComponentActionMenuData = {
   readonly onPreviewDecoded?: () => void;
   /** The host's verbs. The menu leaves out "Add to chat", "Reveal in model tree", "Show motion" and "Open preview" when the matching verb is absent. */
   readonly actions?: ModelComponentHostActions;
+  /** On a board, the net of the part's selected pad: the menu offers to highlight it, or to clear its highlight. */
+  readonly boardNet?: Readonly<{ id: ElectricalNetId; name: string; isHighlighted: boolean }>;
 };
 
 /**
@@ -104,6 +119,7 @@ type ModelComponentActionDescriptor =
         | 'addToChat'
         | 'revealInExplorer'
         | 'showMotion'
+        | 'highlightNet'
         | 'hide'
         | 'isolate'
         | 'showAll'
@@ -497,64 +513,114 @@ function buildModelComponentActionDescriptors(
       ]
     : [];
 
+  const { boardNet } = data;
+  const highlightNetDescriptor: readonly ModelComponentActionDescriptor[] =
+    boardNet === undefined
+      ? []
+      : [
+          {
+            type: 'item',
+            id: 'highlightNet',
+            label: boardNet.isHighlighted ? `Clear highlight of ${boardNet.name}` : `Highlight net ${boardNet.name}`,
+            icon: <Waypoints className='size-3.5' />,
+            onSelect: () => {
+              data.graphicsRef.send({
+                type: 'setHighlightedModelNets',
+                unitId: data.unitId,
+                // The id came from the unit's own document, so the machine accepts it.
+                netIds: boardNet.isHighlighted ? [] : [boardNet.id],
+                source: data.source,
+              });
+            },
+          },
+        ];
+  const { capabilities } = data.node;
+  // A view offers only the verbs it can carry out: a board drawing cannot focus, hide, isolate or fade a part.
+  const focusDescriptor: readonly ModelComponentActionDescriptor[] = capabilities.canFocus
+    ? [
+        {
+          type: 'item',
+          id: 'focus',
+          label: 'Focus on part',
+          icon: <Focus className='size-3.5' />,
+          isDisabled: data.isFocused,
+          onSelect: actions.focusComponent,
+        },
+      ]
+    : [];
+  const hideDescriptors: readonly ModelComponentActionDescriptor[] = capabilities.canHide
+    ? [
+        {
+          type: 'item',
+          id: 'hide',
+          label: 'Hide',
+          icon: <EyeOff className='size-3.5' />,
+          onSelect: actions.hideComponent,
+        },
+      ]
+    : [];
+  const isolateDescriptors: readonly ModelComponentActionDescriptor[] = capabilities.canIsolate
+    ? [
+        {
+          type: 'item',
+          id: 'isolate',
+          label: data.isIsolated ? 'Remove isolation' : 'Isolate',
+          icon: <Target className='size-3.5' />,
+          onSelect: actions.toggleIsolation,
+        },
+      ]
+    : [];
+  const showAllDescriptors: readonly ModelComponentActionDescriptor[] =
+    capabilities.canHide || capabilities.canIsolate
+      ? [
+          {
+            type: 'item',
+            id: 'showAll',
+            label: 'Show all',
+            icon: <Eye className='size-3.5' />,
+            isDisabled: !data.hasHiddenComponents,
+            onSelect: actions.showAll,
+          },
+        ]
+      : [];
+  const opacityDescriptors: readonly ModelComponentActionDescriptor[] = capabilities.canAdjustOpacity
+    ? [
+        { type: 'separator', id: 'visibility' },
+        {
+          type: 'slider',
+          id: 'opacity',
+          label: 'Opacity',
+          icon: <Eye className='size-3.5' />,
+          value: opacityPercent,
+          min: 0,
+          max: 100,
+          step: 1,
+          trailingAdornment: '%',
+          onValueChange: actions.setOpacityPercent,
+        },
+        {
+          type: 'item',
+          id: 'resetOpacity',
+          label: 'Reset opacity',
+          icon: <RotateCcw className='size-3.5' />,
+          isDisabled: !data.hasOpacityOverrides,
+          onSelect: actions.resetAllOpacities,
+        },
+      ]
+    : [];
+  const visibilityDescriptors = [...hideDescriptors, ...isolateDescriptors, ...showAllDescriptors];
+
   return [
     ...openPreviewDescriptor,
-    {
-      type: 'item',
-      id: 'focus',
-      label: 'Focus on part',
-      icon: <Focus className='size-3.5' />,
-      isDisabled: data.isFocused,
-      onSelect: actions.focusComponent,
-    },
+    ...focusDescriptor,
     ...addToChatDescriptor,
     ...revealInExplorerDescriptor,
     ...retryPreviewDescriptor,
     ...showMotionDescriptor,
-    { type: 'separator', id: 'primary' },
-    {
-      type: 'item',
-      id: 'hide',
-      label: 'Hide',
-      icon: <EyeOff className='size-3.5' />,
-      onSelect: actions.hideComponent,
-    },
-    {
-      type: 'item',
-      id: 'isolate',
-      label: data.isIsolated ? 'Remove isolation' : 'Isolate',
-      icon: <Target className='size-3.5' />,
-      onSelect: actions.toggleIsolation,
-    },
-    {
-      type: 'item',
-      id: 'showAll',
-      label: 'Show all',
-      icon: <Eye className='size-3.5' />,
-      isDisabled: !data.hasHiddenComponents,
-      onSelect: actions.showAll,
-    },
-    { type: 'separator', id: 'visibility' },
-    {
-      type: 'slider',
-      id: 'opacity',
-      label: 'Opacity',
-      icon: <Eye className='size-3.5' />,
-      value: opacityPercent,
-      min: 0,
-      max: 100,
-      step: 1,
-      trailingAdornment: '%',
-      onValueChange: actions.setOpacityPercent,
-    },
-    {
-      type: 'item',
-      id: 'resetOpacity',
-      label: 'Reset opacity',
-      icon: <RotateCcw className='size-3.5' />,
-      isDisabled: !data.hasOpacityOverrides,
-      onSelect: actions.resetAllOpacities,
-    },
+    ...highlightNetDescriptor,
+    ...(visibilityDescriptors.length === 0 ? [] : [{ type: 'separator', id: 'primary' } as const]),
+    ...visibilityDescriptors,
+    ...opacityDescriptors,
   ];
 }
 

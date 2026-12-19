@@ -38,6 +38,8 @@ const projectionKey: KeyCombination = { key: 'p' };
 const escapeKey: KeyCombination = { key: 'Escape' };
 const deleteKey: KeyCombination = { key: 'Delete' };
 const backspaceKey: KeyCombination = { key: 'Backspace' };
+/** The backtick toggles the highlight of a board's net, as KiCad and other board viewers bind it. */
+const highlightNetKey: KeyCombination = { key: '`' };
 
 /** One navigation key: the shortcut it names, its key and the step it takes. */
 type NavigationKey = Readonly<{ name: ViewerNavigationKey; combo: KeyCombination; step: CameraNavigationStep }>;
@@ -89,6 +91,9 @@ const outcomePhrases: Readonly<Record<ViewerShortcutOutcome, string>> = {
   orthographic: 'Orthographic',
   pointCancelled: 'Point cancelled',
   cutRemoved: 'Cut removed',
+  netHighlighted: 'Net highlighted',
+  netHighlightCleared: 'Net highlight cleared',
+  selectionCleared: 'Selection cleared',
 };
 
 /**
@@ -411,7 +416,9 @@ const useNavigationKeybinding = (
 
 /**
  * The viewer's shortcuts: F fits the view, S, M and C toggle Section, Measure and Comment, G the grid, and P switches
- * between orthographic and the last perspective field of view. C exists only where a host gives the viewer its comment
+ * between orthographic and the last perspective field of view. On a board, the backtick toggles the highlight of the
+ * net under the pointer or of the selected pad, trace, via or pour, and Escape clears that highlight, then the
+ * selection. C exists only where a host gives the viewer its comment
  * pins, as the Comment tool does. Escape cancels a half-placed measurement, then stops Comment, then Measure, then
  * Section; Delete and Backspace remove the cut of the chip holding focus, else the selected cut. S, M, C and P are off
  * for 2D geometry. Each shortcut passes a short phrase for its result to `announce`, which the bar speaks.
@@ -494,6 +501,7 @@ export const useViewerShortcuts = (
       projection: binding('projection'),
       escape: binding('escape'),
       removeCut: binding('removeCut'),
+      highlightNet: binding('highlightNet'),
     };
   }, [adapterRef, barRef, graphicsRef, hasCommentTool, viewFields]);
 
@@ -522,6 +530,7 @@ export const useViewerShortcuts = (
   useKeybinding(escapeKey, bindings.escape.press, bindings.escape.options);
   useKeybinding(deleteKey, bindings.removeCut.press, bindings.removeCut.options);
   useKeybinding(backspaceKey, bindings.removeCut.press, bindings.removeCut.options);
+  useKeybinding(highlightNetKey, bindings.highlightNet.press, bindings.highlightNet.options);
 
   const navigationBindings = useMemo(
     () =>

@@ -6,6 +6,12 @@ import { menuContentVariants } from '@taucad/ui/components/menu.variants';
 import { preventMenuSliderEscapeDismissal } from '@taucad/ui/components/menu-slider-item';
 import { cn } from '@taucad/ui/utils/cn';
 import { getModelInteractionUnitState } from '@taucad/viewer/machines/model-interaction.machine';
+import {
+  electricalFeatureNet,
+  electricalLookup,
+  electricalNetName,
+  inspectedElectricalDocument,
+} from '@taucad/viewer/graphics/metadata/electrical-inspect';
 import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { ModelComponentViewerMenuItems } from '#component-menu/component-action-menu.jsx';
 import type { ModelComponentActionMenuData } from '#component-menu/component-action-menu.jsx';
@@ -191,7 +197,22 @@ export function useViewerModelComponentActionMenuData({
   if (!graphicsRef || !target || !unit || !manifest || !node) {
     return undefined;
   }
+  // On a board, the net of the part's selected pad: a press on a pad selects it, so its menu can highlight its net.
+  const document = inspectedElectricalDocument(manifest);
+  const featureId = unit.selectedFeatureId;
+  const lookup = document === undefined ? undefined : electricalLookup(document);
+  const isPartFeature = featureId !== undefined && lookup?.pads.get(featureId)?.component === target.componentId;
+  const netId = document === undefined || !isPartFeature ? undefined : electricalFeatureNet(document, featureId);
   return {
+    ...(netId === undefined || lookup === undefined
+      ? {}
+      : {
+          boardNet: {
+            id: netId,
+            name: electricalNetName(lookup, netId),
+            isHighlighted: unit.highlightedNetIds?.includes(netId) ?? false,
+          },
+        }),
     manifest,
     node,
     graphicsRef,

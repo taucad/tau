@@ -1,0 +1,9 @@
+---
+viewer: minor
+workbench-panes: minor
+---
+
+A PCB drawing can be inspected in the 2D view. Hovering a part, pad, trace, via or pour names it in the hover badge (`U1` over `pin 3 · GND`, or `GND` over `Top copper · 0.25 mm`) and outlines it; a click selects it, and a second click at the same spot steps to the next object under the pointer. The backtick key highlights the net under the pointer or the selection: its pads, traces, vias and pours are outlined and the rest of the board is dimmed. Escape clears the highlight, then the selection. Each change is announced in a live region. With nothing hovered, selected or highlighted, the injected drawing is the sanitised input unchanged; a drawing without a board document mounts no inspect layer.
+
+- **`@taucad/viewer`**: The SVG viewer draws the inspect overlay above the injected drawing. `./graphics/metadata/electrical-inspect` exports the inspect vocabulary: `describeElectricalObject`, `electricalLookup`, `electricalFeatureNet`, `electricalComponentAt`, `formatBoardLength` and the `BoardFeatureId`, `BoardNetId`, `BoardNet` and `BoardDocument` types. The graphics machine takes `selectModelFeature` and `setHighlightedModelNets`, `setHoveredModelComponent` takes an optional `featureId`, and `ViewerShortcut` gains `highlightNet`. `PartPropertiesPanel` takes `electrical`, which shows the Electrical and Pins sections and the pad, trace, via, pour and net cards, and hides Appearance and Physical for a drawing. `SvgViewer` and `CadViewer` forward the secondary press on a board part to `onComponentSecondaryPointerCandidate`.
+- **`@taucad/workbench-panes`**: the Model pane lists a board's nets in a Nets section, where a net is a toggle that highlights it, and its Properties section describes the selected board feature or highlighted net. The part menu offers Highlight net for a selected pad, and offers Focus, Hide, Isolate and Opacity only for a part whose capabilities allow them.

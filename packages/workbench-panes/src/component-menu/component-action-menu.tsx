@@ -6,6 +6,7 @@ import {
   Focus,
   Info,
   Maximize2,
+  PanelsTopLeft,
   Rotate3d,
   RotateCcw,
   Target,
@@ -54,7 +55,11 @@ import {
   createModelComponentGraphicsActions,
   findModelComponentMotionTarget,
 } from '#component-menu/component-actions.js';
-import type { ModelComponentHostActions, ModelComponentMenuSource } from '#component-menu/component-actions.js';
+import type {
+  ModelComponentHostActions,
+  ModelComponentMenuSource,
+  ModelComponentShowInView,
+} from '#component-menu/component-actions.js';
 
 /**
  * Where a part menu opens.
@@ -124,7 +129,8 @@ type ModelComponentActionDescriptor =
         | 'isolate'
         | 'showAll'
         | 'resetOpacity'
-        | 'retryPreview';
+        | 'retryPreview'
+        | `showInView:${string}`;
       readonly label: string;
       readonly icon: React.ReactNode;
       readonly isDisabled?: boolean;
@@ -419,12 +425,37 @@ export function ModelComponentMaterialSummary({
   );
 }
 
+/**
+ * One item per other declared view of the part's file: the selection shows there, framed (charter W7).
+ *
+ * @param data - The menu's part.
+ * @param showInView - The host's verb, if it offers one.
+ * @returns The items, in the order the kernel declares its views.
+ */
+function buildShowInViewDescriptors(
+  data: ModelComponentActionMenuData,
+  showInView: ModelComponentShowInView | undefined,
+): readonly ModelComponentActionDescriptor[] {
+  if (showInView === undefined) {
+    return [];
+  }
+  return showInView.views.map((view) => ({
+    type: 'item',
+    id: `showInView:${view.kernelView}`,
+    label: `Show in ${view.title}`,
+    icon: <PanelsTopLeft className='size-3.5' />,
+    onSelect: () => {
+      showInView.show(data, view);
+    },
+  }));
+}
+
 function buildModelComponentActionDescriptors(
   data: ModelComponentActionMenuData,
 ): readonly ModelComponentActionDescriptor[] {
   const actions = createModelComponentGraphicsActions(data);
   const host = data.actions ?? {};
-  const { addToChat, addToChatLabel = 'Add to chat', revealInExplorer, showMotion, openPreview } = host;
+  const { addToChat, addToChatLabel = 'Add to chat', revealInExplorer, showMotion, openPreview, showInView } = host;
   const opacityPercent = Math.round(data.opacity * 100);
   const motionTarget = findModelComponentMotionTarget(data.manifest, data.node);
   const openPreviewDescriptor: readonly ModelComponentActionDescriptor[] =
@@ -513,6 +544,7 @@ function buildModelComponentActionDescriptors(
       ]
     : [];
 
+  const showInViewDescriptors = buildShowInViewDescriptors(data, showInView);
   const { boardNet } = data;
   const highlightNetDescriptor: readonly ModelComponentActionDescriptor[] =
     boardNet === undefined
@@ -617,6 +649,7 @@ function buildModelComponentActionDescriptors(
     ...revealInExplorerDescriptor,
     ...retryPreviewDescriptor,
     ...showMotionDescriptor,
+    ...showInViewDescriptors,
     ...highlightNetDescriptor,
     ...(visibilityDescriptors.length === 0 ? [] : [{ type: 'separator', id: 'primary' } as const]),
     ...visibilityDescriptors,

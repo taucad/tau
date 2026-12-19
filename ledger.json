@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-19T03:13:31.011Z",
+  "updatedAt": "2026-12-19T03:24:40.001Z",
   "ingested": [
     {
       "run": 47565363550,
@@ -22469,6 +22469,18 @@
       "rejected": 0
     },
     {
+      "run": 50434591011,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "a48dcb2344e4ba3b08365e9b4780de1febb8c14a",
+      "at": "2026-12-19T03:24:22Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 293,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 50434982818,
       "attempt": 1,
       "event": "push",
@@ -22936,16 +22948,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1690,
-      "tests": 164659,
+      "executions": 1691,
+      "tests": 164757,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T03:00:16Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
         "test linux-x64": 863,
         "test linux-arm64": 517,
-        "test darwin-x64": 273
+        "test darwin-x64": 274
       }
     },
     "build123d:test:native-darwin": {
@@ -23291,15 +23303,15 @@
       }
     },
     "desktop-services-host:test:terminal-conformance": {
-      "executions": 795,
-      "tests": 11130,
+      "executions": 797,
+      "tests": 11158,
       "failures": 11,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 601,
-        "test:terminal-conformance darwin-x64": 189
+        "test:terminal-conformance darwin-arm64": 602,
+        "test:terminal-conformance darwin-x64": 190
       }
     },
     "desktop-terminal:test": {
@@ -23314,15 +23326,15 @@
       }
     },
     "desktop-terminal:test:terminal-conformance": {
-      "executions": 694,
-      "tests": 9716,
+      "executions": 696,
+      "tests": 9744,
       "failures": 10,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 504,
-        "test:terminal-conformance darwin-x64": 188
+        "test:terminal-conformance darwin-arm64": 505,
+        "test:terminal-conformance darwin-x64": 189
       }
     },
     "desktop:test": {
@@ -23571,26 +23583,26 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 863,
-      "tests": 2589,
+      "executions": 865,
+      "tests": 2595,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 645,
-        "test:shell-conformance darwin-x64": 213
+        "test:shell-conformance darwin-arm64": 646,
+        "test:shell-conformance darwin-x64": 214
       }
     },
     "host:test:shell-qualification": {
-      "executions": 779,
-      "tests": 31731,
+      "executions": 780,
+      "tests": 31772,
       "failures": 12,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:shell-qualification darwin-arm64": 583,
+        "test:shell-qualification darwin-arm64": 584,
         "test:shell-qualification darwin-x64": 191
       }
     },
@@ -23672,14 +23684,14 @@
       }
     },
     "libs-sandbox:vitest": {
-      "executions": 342,
-      "tests": 684,
+      "executions": 343,
+      "tests": 686,
       "failures": 7,
       "otherFailures": 0,
       "firstSeen": "2026-12-04T06:42:25Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "vitest win32-x64": 342
+        "vitest win32-x64": 343
       }
     },
     "lsp-fs:test": {
@@ -24128,16 +24140,16 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 1087,
-      "tests": 28244,
+      "executions": 1090,
+      "tests": 28320,
       "failures": 26,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 436,
-        "test:shell-conformance win32-x64": 439,
-        "test:shell-conformance darwin-x64": 208
+        "test:shell-conformance darwin-arm64": 437,
+        "test:shell-conformance win32-x64": 440,
+        "test:shell-conformance darwin-x64": 209
       }
     },
     "scalar-core:test": {
@@ -24207,15 +24219,15 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 768,
-      "tests": 5376,
+      "executions": 770,
+      "tests": 5390,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 553,
-        "test:shell-conformance darwin-x64": 213
+        "test:shell-conformance darwin-arm64": 554,
+        "test:shell-conformance darwin-x64": 214
       }
     },
     "skills:test": {
@@ -25959,18 +25971,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-19T03:00:16Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 415,
+      "executions": 416,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 414,
+      "passStreak": 415,
       "variants": {
         "darwin-x64": {
-          "executions": 69,
+          "executions": 70,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -26015,9 +26027,9 @@
         "linux-x64 10075353008469124316",
         "darwin-x64 130693097976330168",
         "darwin-arm64 17902570389847755378",
-        "darwin-x64 12071359894850205029",
         "linux-arm64 15469774343927255135",
-        "linux-x64 15469774343927255135"
+        "linux-x64 15469774343927255135",
+        "darwin-x64 12071359894850205029"
       ],
       "failureShas": [
         "87edffd039bf6b6976f1b3a8d873f48e6e74ca59"
@@ -60547,25 +60559,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60593,25 +60605,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60639,25 +60651,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-11-30T20:45:23Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 672,
+      "executions": 674,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 166,
+          "executions": 167,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 23
         },
         "darwin-arm64": {
-          "executions": 506,
+          "executions": 507,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 95
         }
       },
@@ -60700,25 +60712,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T23:27:24Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 8,
-      "passStreak": 174,
+      "passStreak": 176,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 7,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60851,25 +60863,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60897,25 +60909,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60943,25 +60955,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -60989,25 +61001,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -61035,25 +61047,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -61081,25 +61093,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 650,
+      "executions": 652,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 649,
+      "passStreak": 651,
       "variants": {
         "darwin-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 495,
+          "executions": 496,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 106
         }
       },
@@ -61127,39 +61139,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61173,39 +61185,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61219,39 +61231,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61265,25 +61277,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T08:31:43Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-17T07:39:09Z",
-      "executions": 653,
+      "executions": 655,
       "failures": 1,
       "retriedPasses": 3,
-      "passStreak": 88,
+      "passStreak": 90,
       "variants": {
         "darwin-arm64": {
-          "executions": 465,
+          "executions": 466,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 39
         },
         "darwin-x64": {
-          "executions": 188,
+          "executions": 189,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 0
         }
       },
@@ -61330,14 +61342,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61351,39 +61363,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61397,39 +61409,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61443,39 +61455,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61489,39 +61501,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61535,39 +61547,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -61581,39 +61593,39 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 581,
+      "executions": 583,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 580,
+      "passStreak": 582,
       "variants": {
         "darwin-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 427,
+          "executions": 428,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 77
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12008582419553087528",
-        "darwin-arm64 5130174174122205765",
         "darwin-arm64 4111530362947026871",
         "darwin-x64 2951978372740339058",
         "darwin-x64 13473576752231453911",
         "darwin-arm64 407307643725348341",
         "darwin-x64 16239487788516604451",
-        "darwin-arm64 1790310377255022346"
+        "darwin-arm64 1790310377255022346",
+        "darwin-x64 8876932545080038245",
+        "darwin-arm64 14472368782673137400"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
@@ -64646,18 +64658,18 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T11:06:05Z",
-      "executions": 714,
+      "executions": 715,
       "failures": 4,
       "retriedPasses": 0,
-      "passStreak": 203,
+      "passStreak": 204,
       "variants": {
         "darwin-arm64": {
-          "executions": 523,
+          "executions": 524,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 60
         },
         "darwin-x64": {
@@ -64694,14 +64706,14 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
@@ -64765,18 +64777,18 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-14T00:24:25Z",
-      "executions": 714,
+      "executions": 715,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 289,
+      "passStreak": 290,
       "variants": {
         "darwin-arm64": {
-          "executions": 523,
+          "executions": 524,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 60
         },
         "darwin-x64": {
@@ -64790,14 +64802,14 @@
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
@@ -64812,18 +64824,18 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 714,
+      "executions": 715,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 713,
+      "passStreak": 714,
       "variants": {
         "darwin-arm64": {
-          "executions": 523,
+          "executions": 524,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 60
         },
         "darwin-x64": {
@@ -64837,14 +64849,14 @@
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
@@ -64858,18 +64870,18 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-12-18T03:51:17Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-18T03:51:17Z",
-      "executions": 62,
+      "executions": 63,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 61,
+      "passStreak": 62,
       "variants": {
         "darwin-arm64": {
-          "executions": 51,
+          "executions": 52,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 532
         },
         "darwin-x64": {
@@ -64898,14 +64910,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [
         "14f437463595e1ddea0bbffc399edf1f6b1859dd"
@@ -64919,12 +64931,12 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-12-04T00:23:17Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-04T00:23:17Z",
-      "executions": 576,
+      "executions": 577,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 575,
+      "passStreak": 576,
       "variants": {
         "darwin-x64": {
           "executions": 127,
@@ -64934,10 +64946,10 @@
           "stableBefore": 64
         },
         "darwin-arm64": {
-          "executions": 449,
+          "executions": 450,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 134
         }
       },
@@ -64958,14 +64970,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [],
       "aliases": [],
@@ -64977,18 +64989,18 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-27T10:11:37Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T15:33:22Z",
-      "executions": 760,
+      "executions": 761,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 190,
+      "passStreak": 191,
       "variants": {
         "darwin-arm64": {
-          "executions": 569,
+          "executions": 570,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 14
         },
         "darwin-x64": {
@@ -65016,14 +65028,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 14308926057689821470",
         "darwin-x64 2716558045682462983",
         "darwin-arm64 14848914330519082712",
         "darwin-arm64 3923500857922096613",
         "darwin-x64 15721322573460299151",
         "darwin-arm64 5829206857576282422",
         "darwin-x64 15812206157642451547",
-        "darwin-arm64 79016794693059950"
+        "darwin-arm64 79016794693059950",
+        "darwin-arm64 10059429430764860370"
       ],
       "failureShas": [
         "c41bb16713a5492f9b4a5eb721c91266bff34b7f"
@@ -65037,18 +65049,18 @@
       "targetKey": "vitest",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-06T15:17:15Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-16T03:30:01Z",
-      "executions": 314,
+      "executions": 315,
       "failures": 4,
       "retriedPasses": 0,
-      "passStreak": 97,
+      "passStreak": 98,
       "variants": {
         "win32-x64": {
-          "executions": 314,
+          "executions": 315,
           "failures": 4,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 28
         }
       },
@@ -65114,18 +65126,18 @@
       "targetKey": "vitest",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-06T15:17:15Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T07:00:29Z",
-      "executions": 314,
+      "executions": 315,
       "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 141,
+      "passStreak": 142,
       "variants": {
         "win32-x64": {
-          "executions": 314,
+          "executions": 315,
           "failures": 3,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 28
         }
       },
@@ -69754,32 +69766,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -69793,32 +69805,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -69832,32 +69844,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -69871,32 +69883,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -69910,18 +69922,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 342,
+      "executions": 343,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 342,
+          "executions": 343,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -69942,14 +69954,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -69964,18 +69976,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 342,
+      "executions": 343,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 342,
+          "executions": 343,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -69996,14 +70008,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70018,32 +70030,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -70057,32 +70069,32 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-15T09:20:31Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 302
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "96ce06f0595436688abea163666647eb818fb18f"
@@ -70096,18 +70108,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 343,
+      "executions": 344,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 343,
+          "executions": 344,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70128,14 +70140,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70150,18 +70162,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 343,
+      "executions": 344,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 343,
+          "executions": 344,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70182,14 +70194,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70204,18 +70216,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 343,
+      "executions": 344,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 343,
+          "executions": 344,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70236,14 +70248,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70258,18 +70270,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 343,
+      "executions": 344,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 343,
+          "executions": 344,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70290,14 +70302,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70312,18 +70324,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-09T01:24:29Z",
-      "executions": 265,
+      "executions": 266,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 264,
+      "passStreak": 265,
       "variants": {
         "win32-x64": {
-          "executions": 265,
+          "executions": 266,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 174
         }
       },
@@ -70342,14 +70354,14 @@
         }
       ],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6"
@@ -70363,18 +70375,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-18T18:21:37Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-18T18:21:37Z",
-      "executions": 12,
+      "executions": 13,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 11,
+      "passStreak": 12,
       "variants": {
         "win32-x64": {
-          "executions": 12,
+          "executions": 13,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 427
         }
       },
@@ -70396,14 +70408,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "cde28ebe42b863f3637c163618dfad379563b39a"
@@ -70417,18 +70429,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-09T01:24:29Z",
-      "executions": 265,
+      "executions": 266,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 264,
+      "passStreak": 265,
       "variants": {
         "win32-x64": {
-          "executions": 265,
+          "executions": 266,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 174
         }
       },
@@ -70447,14 +70459,14 @@
         }
       ],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6"
@@ -70468,18 +70480,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-18T18:21:37Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-18T18:21:37Z",
-      "executions": 12,
+      "executions": 13,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 11,
+      "passStreak": 12,
       "variants": {
         "win32-x64": {
-          "executions": 12,
+          "executions": 13,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 427
         }
       },
@@ -70501,14 +70513,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "cde28ebe42b863f3637c163618dfad379563b39a"
@@ -70522,18 +70534,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-18T05:29:48Z",
-      "executions": 342,
+      "executions": 343,
       "failures": 2,
       "retriedPasses": 2,
-      "passStreak": 37,
+      "passStreak": 38,
       "variants": {
         "win32-x64": {
-          "executions": 342,
+          "executions": 343,
           "failures": 2,
           "events": 3,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70580,14 +70592,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",
@@ -70602,18 +70614,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-19T02:26:44Z",
+      "lastSeen": "2026-12-19T03:24:22Z",
       "lastFailure": "2026-12-15T09:20:31Z",
-      "executions": 343,
+      "executions": 344,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 136,
+      "passStreak": 137,
       "variants": {
         "win32-x64": {
-          "executions": 343,
+          "executions": 344,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-19T02:26:44Z",
+          "lastSeen": "2026-12-19T03:24:22Z",
           "stableBefore": 96
         }
       },
@@ -70634,14 +70646,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 11065289139106194218",
         "win32-x64 7418016393317740370",
         "win32-x64 4447262621289939005",
         "win32-x64 12531719445654120144",
         "win32-x64 14052750806850923806",
         "win32-x64 17981374908655340218",
         "win32-x64 8555936552086051570",
-        "win32-x64 7401900919344715282"
+        "win32-x64 7401900919344715282",
+        "win32-x64 13206460957970193916"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0",

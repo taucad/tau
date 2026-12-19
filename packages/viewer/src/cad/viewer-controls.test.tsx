@@ -148,7 +148,7 @@ describe('ViewerControls 2D measure (charter W8)', () => {
     act(() => {
       actor?.send({ type: 'setGridUnit', payload: { unit: 'mil' } });
     });
-    expect(within(readout()).getByRole('status')).toHaveTextContent('Distance 698.0 mil');
+    expect(within(readout()).getByRole('status')).toHaveTextContent('Distance 697.98 mil');
 
     await userEvent.click(screen.getByRole('button', { name: 'Done with measure' }));
     expect(actor?.getSnapshot().context).toMatchObject({ isMeasureActive: false, svgMeasurement: undefined });

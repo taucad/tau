@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { admitElectrical, electricalLayerIdSchema } from '@taucad/electrical';
+import { admitElectrical, electricalBoardIdSchema, electricalLayerIdSchema } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
 import { describeSvgMeasurement, svgMeasurementParts } from '#cad/measure-control.jsx';
+import { measurementDecimals, readoutDecimals } from '#cad/readout-length.js';
+import {
+  electricalDocumentFixture,
+  electricalDocumentText,
+} from '#graphics/metadata/electrical-manifest.test-utils.js';
+import { formatMeasureLength } from '#graphics/svg/svg-measure-layer.jsx';
 import { createSvgSnapTargets, snapSvgBoardPoint } from '#graphics/svg/svg-measure-snap.js';
 import drawing from '#graphics/svg/fixtures/pcb-electrical.svg?raw';
 
@@ -21,6 +27,26 @@ const targets = createSvgSnapTargets(document, undefined);
 const circuitJsonPads = { first: [-10.7, 7], second: [7, 5.99] } as const;
 const millimetre = { metersPerUnit: 0.001, symbol: 'mm' } as const;
 const mil = { metersPerUnit: 0.0000254, symbol: 'mil' } as const;
+const inch = { metersPerUnit: 0.0254, symbol: 'in' } as const;
+
+/** The fixture board (`electrical-manifest.test-utils`) admitted with `patch` merged at the top level. */
+const admitFixture = (patch: Record<string, unknown>): TauElectricalPayload => {
+  const outcome = admitElectrical(electricalDocumentText(patch));
+  if (outcome.status !== 'admitted') {
+    throw new Error(`The patched fixture is not admitted: ${JSON.stringify(outcome)}`);
+  }
+  return outcome.payload;
+};
+
+/** The fixture with one polygon pad on U1, whose snap point is the test's subject. */
+const polygonPadPoint = (rings: ReadonlyArray<readonly number[]>) => {
+  const [pad] = electricalDocumentFixture.pads;
+  const targets = createSvgSnapTargets(
+    admitFixture({ pads: [{ ...pad, shape: { type: 'polygon', rings } }], traces: [], vias: [] }),
+    undefined,
+  );
+  return targets.find(({ kind }) => kind === 'pad')?.point;
+};
 
 describe('2D measure snapping (charter W8)', () => {
   it('offers every pad centre, via centre and trace end of the board', () => {
@@ -58,6 +84,71 @@ describe('2D measure snapping (charter W8)', () => {
     expect(snapSvgBoardPoint(targets, [-10.7, 8.5], { tolerance: 0.01, visibleLayers: undefined })).toBeUndefined();
   });
 
+  it('snaps to the area centre of a polygon pad, whether its ring repeats its first vertex or splits an edge', () => {
+    // A 2 mm square, open, closed, and with its bottom edge split at x = 0.5: all one square, all centred at (1, 1).
+    for (const ring of [
+      [0, 0, 2, 0, 2, 2, 0, 2],
+      [0, 0, 2, 0, 2, 2, 0, 2, 0, 0],
+      [0, 0, 0.5, 0, 2, 0, 2, 2, 0, 2, 0, 0],
+    ]) {
+      const [x = Number.NaN, y = Number.NaN] = polygonPadPoint([ring]) ?? [];
+      expect(x, JSON.stringify(ring)).toBeCloseTo(1, 12);
+      expect(y, JSON.stringify(ring)).toBeCloseTo(1, 12);
+    }
+    // An L of three unit squares: its area centre is (5/6, 5/6), not its six vertices' mean (0.75, 0.75).
+    const [x = Number.NaN, y = Number.NaN] = polygonPadPoint([[0, 0, 2, 0, 2, 1, 1, 1, 1, 2, 0, 2]]) ?? [];
+    expect(x).toBeCloseTo(5 / 6, 12);
+    expect(y).toBeCloseTo(5 / 6, 12);
+  });
+
+  it('offers the targets of the first board alone when no board is named, never a nearer pad of another board', () => {
+    const [firstBoard] = electricalDocumentFixture.boards;
+    const other = { ...firstBoard, id: 'board:1' };
+    const document = admitFixture({
+      boards: [firstBoard, other],
+      components: [
+        ...electricalDocumentFixture.components,
+        { id: 'component:u2', refdes: 'U2', side: 'top', at: [0, 0], rotation: 0, board: 'board:1' },
+      ],
+      pads: [
+        ...electricalDocumentFixture.pads,
+        {
+          id: 'pad:u2.1',
+          component: 'component:u2',
+          pin: '1',
+          layers: ['layer:top'],
+          shape: { type: 'circle', at: [-1.2, 0], diameter: 0.5 },
+        },
+      ],
+    });
+    const near = (board: string | undefined) =>
+      snapSvgBoardPoint(
+        createSvgSnapTargets(document, board === undefined ? undefined : electricalBoardIdSchema.parse(board)),
+        [-1.15, 0],
+        {
+          tolerance: 1,
+          visibleLayers: [electricalLayerIdSchema.parse('layer:top')],
+        },
+      )?.label;
+    // U1 pin 1 is at (-1, 0) on the first board; U2 pin 1 at (-1.2, 0) on the second is nearer the point.
+    expect(near(undefined)).toBe('U1 pin 1');
+    expect(near('board:0')).toBe('U1 pin 1');
+    expect(near('board:1')).toBe('U2 pin 1');
+  });
+
+  it('measures the snap radius on screen through the whole board-to-pixel map', () => {
+    const pad = targets.find(({ kind }) => kind === 'pad');
+    const at = (offsetY: number) => [pad!.point[0], pad!.point[1] + offsetY] as const;
+    // One pixel per millimetre across, two down: a target 8 mm below the point is 16 px away on screen.
+    const stretched = { tolerance: 10, visibleLayers: undefined, scale: [1, 0, 0, 2] as const };
+    expect(snapSvgBoardPoint([pad!], at(8), stretched)).toBeUndefined();
+    expect(snapSvgBoardPoint([pad!], at(4), stretched)).toBe(pad);
+    // A mirror keeps the radius: 8 mm across is 8 px.
+    expect(snapSvgBoardPoint([pad!], [pad!.point[0] + 8, pad!.point[1]], { ...stretched, scale: [-1, 0, 0, 1] })).toBe(
+      pad,
+    );
+  });
+
   it('passes over a target on a hidden layer', () => {
     const visibleLayers = [electricalLayerIdSchema.parse('layer:bottom')];
     const snapped = snapSvgBoardPoint(targets, [-10.7, 7], { tolerance: 0.2, visibleLayers });
@@ -87,6 +178,17 @@ describe('2D measure readout (charter W8)', () => {
     const parts = svgMeasurementParts({ start: measurement.start.point, end: measurement.end.point }, mil);
     expect(Number(parts.deltaX)).toBeCloseTo(17.7 * 39.3701, 1);
     expect(Number(parts.distance)).toBeCloseTo(Math.hypot(17.7, 1.01) * 39.3701, 1);
+  });
+
+  it('resolves one micrometre in mil and inches: 2 and 5 decimals, where the pointer readout keeps 1 and 4', () => {
+    expect([millimetre, mil, inch].map(({ metersPerUnit }) => measurementDecimals(metersPerUnit))).toEqual([3, 2, 5]);
+    expect([millimetre, mil, inch].map(({ metersPerUnit }) => readoutDecimals(metersPerUnit))).toEqual([3, 1, 4]);
+    // 1.27125 mm is 50.049… mil and 0.0500492… in: a 1.25 µm difference the bar must not round away.
+    const meters = 1.27125e-3;
+    expect(formatMeasureLength(meters, mil)).toBe('50.05 mil');
+    expect(formatMeasureLength(meters, inch)).toBe('0.05005 in');
+    expect(svgMeasurementParts({ start: [0, 0], end: [meters, 0] }, mil).distance).toBe('50.05');
+    expect(svgMeasurementParts({ start: [0, 0], end: [meters, 0] }, inch).distance).toBe('0.05005');
   });
 
   it('says what to click next before the measurement is complete', () => {

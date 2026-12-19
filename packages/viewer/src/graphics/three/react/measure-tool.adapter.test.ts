@@ -124,6 +124,7 @@ describe('measure tool adapters', () => {
     currentStart: () => graphics.getSnapshot().context.currentMeasurementStart,
     invalidateCandidates: () => undefined,
     poseChanged: () => undefined,
+    motionStopped: () => undefined,
     cutsChanged: () => undefined,
   };
 
@@ -411,7 +412,7 @@ describe('measure tool adapters', () => {
     graphics.send({ type: 'setMeasureActive', payload: true });
     pendingExact('exact:1');
 
-    graphics.send({ type: 'measurementPoseChanged', revision: 1 });
+    graphics.send({ type: 'poseRevisionObserved', revision: 1 });
     session.send({ type: 'poseChanged', revision: 1 });
 
     expect(queries[0]!.request.signal?.aborted).toBe(true);

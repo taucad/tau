@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
-import type { GraphicsBackendPreference } from '#graphics/graphics-settings.js';
+import type { GraphicsBackendPreference, ViewerFrameRateLimit } from '#graphics/graphics-settings.js';
 import type { RenderTierOverride } from '#graphics/three/render-tier.js';
 
 /**
@@ -36,6 +36,8 @@ export type ViewerEnvironment = {
   readonly graphicsBackend: GraphicsBackendPreference;
   /** Developer and experimental switches. */
   readonly features: ViewerFeatures;
+  /** How often kinematic playback draws; every display refresh unless the embedder caps it at about 60 a second. */
+  readonly frameRateLimit?: ViewerFrameRateLimit | undefined;
   /**
    * Whether the canvas shows its render-loop FPS readout; on unless an
    * embedder that prints no status text (an MCP App card) turns it off.

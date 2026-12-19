@@ -76,7 +76,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import type { CameraDriverSnapshot } from '@taucad/camera/machine';
 import type { ThreeCamera } from '@taucad/three/camera';
 import { toThreeRenderPoint } from '@taucad/three/spatial';
-import { useCameraRetarget, useCameraRig } from '#hooks/use-graphics.jsx';
+import { useCameraRetarget, useCameraRig, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { selectRestedPoseRevision } from '#machines/graphics.machine.js';
 import { pixelsToWorldUnits } from '#graphics/three/utils/spatial.utils.js';
 import { useOverlayDepthRestore } from '#graphics/three/scene-overlay.jsx';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
@@ -87,6 +88,13 @@ import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createPageBackground, createSceneBackgroundNode } from '#graphics/three/page-background-output.js';
 import { createLogDepthAoAdapter } from '#graphics/three/gtao-log-depth.js';
 import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
+
+/**
+ * Rendered frames between light-source checks while a pose episode is open. Moving parts change no material or
+ * visibility, so playback and scrubbing need not walk the scene each frame; a light switched on meanwhile still glows
+ * within a quarter second at 60 fps, and the frame after the pose rests checks again.
+ */
+const emissiveCheckStrideInMotion = 15;
 
 type PostProcessingPipelineResources = Readonly<{
   camera: ThreeCamera;
@@ -773,8 +781,17 @@ function PostProcessingWebGpuActive({
   const preparationRef = useRef<ReturnType<typeof scheduleCameraPreparation> | undefined>(undefined);
   const withAo = aoAllowed && aoEnabled && displayMode !== 'no-ao';
   // The emissive target and glow cost a full-resolution attachment and a blur chain: only models with a lit source
-  // pay for them. Rendered frames re-check, so a lamp switched on or loaded later rebuilds the graph once.
+  // pay for them. Rendered frames re-check (every few frames while parts move), so a lamp switched on or loaded later
+  // rebuilds the graph once.
   const [withEmission, setWithEmission] = useState(() => hasVisibleEmissiveSource(scene));
+  const isPoseMoving = useGraphicsSelector(selectRestedPoseRevision) === undefined;
+  const framesSinceEmissiveCheckRef = useRef(0);
+  // A rested pose draws one frame, so the light-source check skipped in motion runs again on a canvas that may stop.
+  useLayoutEffect(() => {
+    if (!isPoseMoving) {
+      invalidate();
+    }
+  }, [invalidate, isPoseMoving]);
 
   // Only the current endpoint is needed now. The other projection is created on its first frame.
   // AO changes replace the endpoint resources, so beauty-only scenes own no normal attachment or GTAO graph.
@@ -985,9 +1002,13 @@ function PostProcessingWebGpuActive({
   useOverlayDepthRestore(restoreDepth);
 
   useFrame((state) => {
-    const emitting = hasVisibleEmissiveSource(scene);
-    if (emitting !== withEmission) {
-      setWithEmission(emitting);
+    framesSinceEmissiveCheckRef.current++;
+    if (!isPoseMoving || framesSinceEmissiveCheckRef.current >= emissiveCheckStrideInMotion) {
+      framesSinceEmissiveCheckRef.current = 0;
+      const emitting = hasVisibleEmissiveSource(scene);
+      if (emitting !== withEmission) {
+        setWithEmission(emitting);
+      }
     }
     const camera = selectedCameraRef.current;
     let selected = resourcesRef.current.get(camera);

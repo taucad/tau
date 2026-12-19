@@ -2,17 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createActor } from 'xstate';
-import type { Actor, SnapshotFrom } from 'xstate';
-import type * as XStateReact from '@xstate/react';
+import type { SnapshotFrom } from 'xstate';
 import { mock } from 'vitest-mock-extended';
-import type { Mechanism } from '@taucad/kinematics';
 import { fromThreeRenderBounds } from '@taucad/three/spatial';
 import type { RenderFrame } from '@taucad/spatial';
 import { useGeometryBounds } from '#graphics/three/use-geometry-bounds.js';
 import { createEdgePrototypeGeometry } from '#graphics/three/utils/gltf-edge-batches.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
-import { kinematicsMachine } from '#machines/kinematics.machine.js';
 import type { graphicsMachine } from '#machines/graphics.machine.js';
 
 type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
@@ -24,8 +20,12 @@ const mocks = vi.hoisted(() => {
     send,
     // One actor for the hook's whole life, as the provider gives it.
     graphicsActor: { send },
+    /** How many times Fit view, within an open pose episode, asked for the pose on screen. */
+    fitBoundsRequests: 0,
     invalidate: vi.fn(),
-    kinematics: undefined as Actor<typeof kinematicsMachine> | undefined,
+    /** Graphics' pose fold: an open episode has `poseRevision` ahead of `restedPoseRevision`. */
+    poseRevision: 0,
+    restedPoseRevision: 0,
     renderFrame: {
       anchorFrameId: 'tau:root',
       originMeters: [0, 0, 0],
@@ -61,8 +61,7 @@ vi.mock('@react-three/fiber', () => ({
     selector ? selector({ invalidate: mocks.invalidate, get: getCanvasState }) : getCanvasState(),
 }));
 
-vi.mock('#hooks/use-graphics.jsx', async () => {
-  const { useSelector } = await vi.importActual<typeof XStateReact>('@xstate/react');
+vi.mock('#hooks/use-graphics.jsx', () => {
   return {
     useGraphics: () => mocks.graphicsActor,
     useGraphicsSelector: <T>(selector: (snapshot: GraphicsSnapshot) => T) =>
@@ -71,13 +70,14 @@ vi.mock('#hooks/use-graphics.jsx', async () => {
           context: {
             artifactKey: mocks.geometryKey,
             gltfPresentation: { presentedKey: mocks.geometryKey, presentedRevision: mocks.presentedRevision },
+            poseRevision: mocks.poseRevision,
+            restedPoseRevision: mocks.restedPoseRevision,
+            fitBoundsRequests: mocks.fitBoundsRequests,
           },
         }),
       ),
     useCameraRig: () => mocks.camera,
     useRenderFrame: () => mocks.renderFrame,
-    useKinematicsSelector: <T>(selector: (snapshot: SnapshotFrom<typeof kinematicsMachine>) => T) =>
-      useSelector(mocks.kinematics!, selector),
   };
 });
 
@@ -111,11 +111,9 @@ describe('useGeometryBounds', () => {
     mocks.geometryKey = 'geometry-key';
     mocks.presentedRevision = 1;
     mocks.renderFrame = { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 };
-    mocks.kinematics = createActor(kinematicsMachine, { input: {} }).start();
-  });
-
-  afterEach(() => {
-    mocks.kinematics?.stop();
+    mocks.poseRevision = 0;
+    mocks.restedPoseRevision = 0;
+    mocks.fitBoundsRequests = 0;
   });
 
   it('should measure a settled scene once rather than poll for convergence', () => {
@@ -255,60 +253,61 @@ describe('useGeometryBounds', () => {
     expect(result.current.geometryRadius).toBeCloseTo(Math.sqrt(14), 10);
   });
 
-  it('measures again once a kinematic pose settles, but not while a clip still moves it', () => {
-    const unitId = 'file:main.ts';
-    const mechanism: Mechanism = {
-      schemaVersion: 1,
-      units: { length: 'm', angle: 'rad' },
-      root: 'base',
-      links: { base: { components: ['component:base'] }, arm: { components: ['component:arm'] } },
-      joints: { hinge: { type: 'revolute', parent: 'base', child: 'arm', origin: [0, 0, 0], axis: [0, 0, 1] } },
-    };
-    const kinematics = mocks.kinematics!;
-    kinematics.send({ type: 'loadMechanism', unitId, mechanism });
+  it('measures again once a kinematic pose rests, but not while an episode still moves it', () => {
     const { innerRef, outerRef } = createSceneReferences(10);
     const presentation = new THREE.Mesh(createEdgePrototypeGeometry(new Float32Array([0, 0, 0, 1, 0, 0]), 1));
     presentation.userData[sceneTag.gltfSurfacePresentation] = true;
     innerRef.current!.add(presentation);
-    const { result } = renderHook(() => useGeometryBounds(innerRef, outerRef));
+    const hook = renderHook(() => useGeometryBounds(innerRef, outerRef));
     act(() => mocks.frame?.());
     act(() => mocks.frame?.());
-    expect(result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
 
-    // The pose composer moves the part; no new geometry key arrives.
+    // The pose composer moves the part; no new geometry key arrives, and the episode is open.
     innerRef.current!.children[0]!.position.x = 20;
-    act(() => {
-      kinematics.send({ type: 'play', unitId });
-      kinematics.send({ type: 'tick', unitId, elapsed: 0.5 });
-    });
+    mocks.poseRevision = 1;
+    hook.rerender();
     act(() => mocks.frame?.());
-    expect(result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
 
-    // A paused clip is a settled pose, which no `poseSettled` reports: the settled revision re-measures it.
+    // The pose rests: the rested revision re-measures it and asks the demand-driven canvas for that frame.
     mocks.invalidate.mockClear();
-    act(() => {
-      kinematics.send({ type: 'pause', unitId });
-    });
-    // The settled pose asks the demand-driven canvas for the frame that measures it.
+    mocks.poseRevision = 3;
+    mocks.restedPoseRevision = 3;
+    hook.rerender();
     expect(mocks.invalidate).toHaveBeenCalled();
     act(() => mocks.frame?.());
-    expect(result.current.geometryCenter.toArray()).toEqual([20, 0, 0]);
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([20, 0, 0]);
   });
 
-  it('should report a settled drag and a new presentation as measurements of their keys', () => {
-    const unitId = 'file:main.ts';
-    const kinematics = mocks.kinematics!;
-    kinematics.send({
-      type: 'loadMechanism',
-      unitId,
-      mechanism: {
-        schemaVersion: 1,
-        units: { length: 'm', angle: 'rad' },
-        root: 'base',
-        links: { base: { components: ['component:base'] }, arm: { components: ['component:arm'] } },
-        joints: { hinge: { type: 'revolute', parent: 'base', child: 'arm', origin: [0, 0, 0], axis: [0, 0, 1] } },
-      },
-    });
+  it('measures the pose on screen when Fit view asks within an open episode', () => {
+    const { innerRef, outerRef } = createSceneReferences(10);
+    const hook = renderHook(() => useGeometryBounds(innerRef, outerRef));
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+
+    innerRef.current!.children[0]!.position.x = 20;
+    mocks.poseRevision = 1;
+    hook.rerender();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+
+    mocks.invalidate.mockClear();
+    mocks.fitBoundsRequests = 1;
+    hook.rerender();
+    expect(mocks.invalidate).toHaveBeenCalled();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([20, 0, 0]);
+
+    // A second Fit view before any frame sees the first one finished is measured too.
+    innerRef.current!.children[0]!.position.x = 30;
+    mocks.fitBoundsRequests = 2;
+    hook.rerender();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([30, 0, 0]);
+  });
+
+  it('should report a rested drag and a new presentation as measurements of their keys', () => {
     const { innerRef, outerRef } = createSceneReferences(10);
     const hook = renderHook(() => useGeometryBounds(innerRef, outerRef));
     act(() => mocks.frame?.());
@@ -317,18 +316,15 @@ describe('useGeometryBounds', () => {
       { key: 'geometry-key', bounds: { min: [9, -2, -3], max: [11, 2, 3] } },
     ]);
 
-    act(() => {
-      kinematics.send({ type: 'setDragEnabled', unitId, enabled: true });
-      kinematics.send({ type: 'dragStart', unitId, componentId: 'component:arm', point: [1, 0, 0] });
-      kinematics.send({ type: 'dragMove', unitId, target: [0, 1, 0] });
-    });
-    // The pose composer moves the scene; nothing is measured until the drag ends.
+    // The pose composer moves the scene; nothing is measured until the drag's pose rests.
+    mocks.poseRevision = 1;
+    hook.rerender();
     innerRef.current!.children[0]!.position.x = 20;
     act(() => mocks.frame?.());
     expect(measurements()).toHaveLength(1);
-    act(() => {
-      kinematics.send({ type: 'dragEnd', unitId });
-    });
+    mocks.poseRevision = 2;
+    mocks.restedPoseRevision = 2;
+    hook.rerender();
     act(() => mocks.frame?.());
 
     // The same key: framing only refreshes the camera's bounds, so the camera stays where the person put it.
@@ -365,11 +361,11 @@ describe('useGeometryBounds measurement seams (G11b)', () => {
     mocks.geometryKey = 'geometry-key';
     mocks.presentedRevision = 1;
     mocks.renderFrame = { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 };
-    mocks.kinematics = createActor(kinematicsMachine, { input: {} }).start();
+    mocks.poseRevision = 0;
+    mocks.restedPoseRevision = 0;
   });
 
   afterEach(() => {
-    mocks.kinematics?.stop();
     vi.restoreAllMocks();
   });
 

@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.18.0 (2026-12-19)
+
+### Features
+
+- feat(replicad): Key finder instances and constructed sketches in the operation tier for trace replay (#3881) (cf101dcfa)
+- feat(viewer): Measure between two points in the PCB view (charter W8) (#3896) (81855e6e2)
+- feat(viewer): Choose PCB layers in a panel (charter W9) (#3888) (346f82f0a)
+- feat(viewer): Draw the BRep view's face table in the canvas (#3891) (284805842)
+- feat(tscircuit): Build each circuit on a breadboard in a new breadboard view (#3879) (202e1c8ab)
+- feat(viewer): Inspect and cross-probe the 3D board (charter W7) (#3890) (a48dcb234)
+- feat(viewer): Inspect a PCB drawing (charter W5) (#3889) (162cdab0d)
+- feat(replicad): offer the brep view, the build's face table (#3882) (ae640c0d3)
+- feat(ui): Open /convert offline from its own document (#3887) (ce81c0de6)
+- feat(replicad): Trace parameters by replaying the rewritten bundle against the operation tier (#3875) (4c53d3b03)
+- feat(ui): Add the Make Tau available offline switch to Settings (#3876) (dffacfda4)
+- feat(viewer): Read the TAU_electrical document, hold feature selection and hit test the board (#3868) (985d1d945)
+- feat(runtime): List each kernel's views and exports, with file shapes and routes, in the capabilities manifest (#3878) (75c453564)
+- feat(brep-table-core): trim curve extents, exact revolved boxes, arc sweep bound and the TPA0 parametric artifact (#3880) (5dd22b5e2)
+- feat(viewer): Add the BRep table presenter's analytic program in the scene pass (#3869) (b50efece0)
+- feat(runtime): Admit the brep-table kind and a GPU-presented predicate (#3853) (882f5b1ca)
+- feat(electrical): publish the package (#3873) (cde28ebe4)
+- feat(tscircuit): carry the electrical document and layers in the PCB view SVG (#3872) (cefa5287b)
+- feat(occt-core): Decode the native face-table part buffer and move to fork release 2 (#3867) (76b5b06a8)
+- feat(ui): Fill the offline catalogue on app pages and store an update's diff batch (#3860) (fd614fab7)
+- feat(tscircuit): carry part and electrical metadata in the board GLB (#3870) (d04470b27)
+- feat(scalar-core): Add the scalar core for parametric previews (#3840) (6888d2218)
+- feat(viewer): Add the BRep hardware bench kit for the hardware gate (#3841) (d6dab9346)
+- feat(tscircuit): add the assembly view (#3866) (3107795b6)
+- feat(electrical): Apply the second review of the TAU_electrical contract (#3865) (a2f372b90)
+- feat(www): Rebuild the homepage around the drone project (#3830) (3495af7a5)
+- feat(electrical): Add the TAU_electrical version 1 contract (#3863) (630c75e1a)
+- feat(ui): Focus a page's search field with Cmd+F (#3859) (74692ff02)
+- feat(tau-examples): Add the Wren 85 micro drone, buildable at home (#3829) (5e9210b1c)
+- feat(brep-table-core): add the kernel-neutral BRep face table core (#3851) (4b85f6651)
+- feat(viewer): Read a board's pointer position, origin and grid in board units (#3856) (097a71b4d)
+- feat(ui): Show a project hover card beside the sidebar (#3814) (39a42547f)
+- feat(image): March field pictures with the viewer's fieldMarchProfile (#3844) (048cee981)
+- feat(workbench-panes): Rebuild the part preview as a large viewer with chat (#3819) (af1934931)
+- feat(ui): Remove model pinning and the modelPinning flag (#3816) (8df482d52)
+
+### Fixes
+
+- fix(viewer): Address the W8 board measure review (#3903) (3a2eae2b2)
+- fix(replicad): Use replicad-opencascadejs 1.2.1-taulabs.4 so trim loops meet rule V5 (#3904) (403eb1bc7)
+- fix(viewer): Scope 2D board inspect to the board on screen and the latest selection (#3895) (bb86ca3f8)
+- fix(tscircuit): Paint PCB copper in the electrical document's hit order (gate G2) (#3901) (05a40a1be)
+- fix(tscircuit): Draw the breadboard view so the viewer's sanitizer keeps it (#3897) (463a1b29c)
+- fix(tscircuit): Draw arc edges of pours and outlines as arcs (#3885) (62c6f6ea7)
+- fix(viewer,electrical): Address the W4 reader review (#3886) (3a8a13029)
+- fix(tscircuit): Keep small-part assembly labels readable (#3884) (dc0ee7246)
+- fix(cli): Give the test run's type check an 8 GB heap (#3877) (9e52b8483)
+- fix(host): Serve each export on an available route with its own content and options (#3871) (bd57f3631)
+- fix(image): Draw a field part's ground shadow from its surface with nanoraster 0.13.2 (#3861) (f5d8064f6)
+- fix(field-core): Refuse a field program whose hashes do not match its content (#3854) (ebd086b74)
+- fix(viewer): Keep a refused field adopt whole and charge private texture copies (#3850) (bd6b59b42)
+- fix(image): Draw field modules that declare gradient, and check a thin shell (#3843) (af1ac5bdf)
+- fix(viewer): Draw a WGSL field on a device without float32-filterable (#3839) (1ff60f0a1)
+- fix(tscircuit): scatter each solder mask as its pigment does (#3838) (a70ce666c)
+- fix(tscircuit): join the 3D board's mask surfaces without hidden walls at trace feet (#3836) (400149840)
+
+### Other changes
+
+- chore(root): Release the npm packages as v0.1.0-beta.12 (#3894) (47d1deece)
+- docs(electrical): Publish the TAU_electrical contract page (charter W10) (#3900) (0b7bfc230)
+- test(ui-e2e): Let the kill switch row navigate only after the retirement (#3883) (55b0ff7e1)
+- test(field-core): Share the thin-shell ear fixture and hold the viewer's march to it (#3855) (daf3525a1)
+- test(viewer): Hold the cone prepass on small targets through the field presenter (#3849) (b11c7f445)
+- build(replicad): Use the replicad and opencascadejs prereleases with the face-table extractor (#3847) (d0888f4f4)
+- test(tscircuit): give part-sweep-rotations a settle budget the release gate can meet (#3845) (c781fecc4)
+- test(revisions): Quarantine 1 flaky test (#3837) (4bf675419)
+- chore(root): Release the npm packages as v0.1.0-beta.11 (#3818) (bff7be873)
+
 ## 0.17.0 (2026-12-17)
 
 ### Features

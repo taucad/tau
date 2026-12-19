@@ -6,6 +6,8 @@ import type { Artifact } from '@taucad/runtime';
 import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
+import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
+import type { BrepTableRefusal } from '#graphics/three/materials/brep-table-pack.js';
 import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
 import {
   isFieldQuarantined,
@@ -107,6 +109,26 @@ function FieldRefusal({ issue }: Readonly<{ issue: FieldGpuIssue }>): React.JSX.
 }
 
 /**
+ * Why the BRep view draws nothing for this build: the refusal's code, its first finding and the way to the mesh.
+ *
+ * @param props - The refusal of the table on screen.
+ * @returns A status over the canvas.
+ */
+function BrepTableRefusalStatus({ refusal }: Readonly<{ refusal: BrepTableRefusal }>): React.JSX.Element {
+  const code = refusal.detail === refusal.code ? refusal.code : `${refusal.code}, ${refusal.detail}`;
+  return (
+    <div
+      role='status'
+      className='pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground'
+    >
+      <p className='max-w-md'>
+        {`This build's BRep table cannot be drawn here (${code}): ${refusal.message}. The Model view shows the same build as a mesh.`}
+      </p>
+    </div>
+  );
+}
+
+/**
  * Whether a field module is quarantined, following changes.
  *
  * @param moduleHash - The module, or `undefined` for none.
@@ -119,7 +141,7 @@ function useFieldQuarantined(moduleHash: string | undefined): boolean {
 }
 
 /**
- * Renders a CAD artifact: SVG artifacts in the SVG viewer, GLTF artifacts in a Three.js canvas on the resolved graphics backend, and field artifacts ray-marched in that canvas on WebGPU, behind a WebGL error boundary.
+ * Renders a CAD artifact: SVG artifacts in the SVG viewer, GLTF artifacts in a Three.js canvas on the resolved graphics backend, and field and BRep table artifacts traced in that canvas on WebGPU, behind a WebGL error boundary.
  *
  * @public
  */
@@ -142,10 +164,15 @@ export const CadViewer = memo(
     const graphicsBackendEffective = resolveGraphicsBackendPreference(graphicsBackend, gpuAvailable);
     // A canvas whose WebGPU start fell back to WebGL reports it from the field mesh: the probe alone cannot tell. The
     // refusal belongs to that attempt: another artifact mounts a new field mesh, which asks its canvas again.
+    // A BRep table is refused the same way.
     const [refusedFieldArtifact, setRefusedFieldArtifact] = useState<Artifact | undefined>(undefined);
     const refuseFieldBackend = useCallback(() => {
       setRefusedFieldArtifact(artifact);
     }, [artifact]);
+    // The table presenter's refusal of the table it loaded, kept with that table's bytes: another table is a new load.
+    const [tableRefusal, setTableRefusal] = useState<
+      Readonly<{ content: Uint8Array<ArrayBuffer>; refusal: BrepTableRefusal }> | undefined
+    >(undefined);
     // The GPU's refusal of a module: the last field that drew stays on screen, and the viewer says why it did not change.
     const [shaderRefusal, setShaderRefusal] = useState<
       Readonly<{ moduleHash: string; issue: FieldGpuIssue }> | undefined
@@ -175,58 +202,88 @@ export const CadViewer = memo(
     }
 
     let scene: React.ReactNode;
-    if (known?.mimeType === 'model/vnd.tau.field+json') {
-      if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
-        // A field is ray-marched by a WebGPU shader; the WebGL2 presenter is a later stage (blueprint Q13).
-        return (
-          <ViewerStatus>
-            This model draws as a GPU field, which needs WebGPU. This browser is showing the viewer with WebGL, so the
-            field cannot be drawn here yet.
-          </ViewerStatus>
+    switch (known?.mimeType) {
+      case 'model/vnd.tau.field+json': {
+        if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
+          // A field is ray-marched by a WebGPU shader; the WebGL2 presenter is a later stage (blueprint Q13).
+          return (
+            <ViewerStatus>
+              This model draws as a GPU field, which needs WebGPU. This browser is showing the viewer with WebGL, so the
+              field cannot be drawn here yet.
+            </ViewerStatus>
+          );
+        }
+        if (isFieldQuarantined && fieldModuleHash !== undefined) {
+          return (
+            <ViewerStatus
+              action={
+                <Button
+                  variant='outline'
+                  size='sm'
+                  onClick={() => {
+                    releaseFieldQuarantine(fieldModuleHash);
+                  }}
+                >
+                  Draw it again
+                </Button>
+              }
+            >
+              The graphics device stopped while this field was drawn, so it is not drawn again on its own. A change to
+              its WGSL draws the new version; drawing this one again may stop the device again.
+            </ViewerStatus>
+          );
+        }
+        scene = (
+          <FieldMesh
+            artifact={known}
+            artifactKey={artifactHash}
+            sourceFile={sourceFile}
+            onBackendUnsupported={refuseFieldBackend}
+            onGpuIssues={reportFieldGpuIssues}
+          />
         );
+        break;
       }
-      if (isFieldQuarantined && fieldModuleHash !== undefined) {
-        return (
-          <ViewerStatus
-            action={
-              <Button
-                variant='outline'
-                size='sm'
-                onClick={() => {
-                  releaseFieldQuarantine(fieldModuleHash);
-                }}
-              >
-                Draw it again
-              </Button>
-            }
-          >
-            The graphics device stopped while this field was drawn, so it is not drawn again on its own. A change to its
-            WGSL draws the new version; drawing this one again may stop the device again.
-          </ViewerStatus>
+      case 'model/vnd.tau.brep-table': {
+        if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
+          // The table presenter is a WebGPU program; WebGL2 sessions keep the mesh view (blueprint D8).
+          return (
+            <ViewerStatus>
+              The BRep view draws this build&apos;s faces on the GPU, which needs WebGPU. This browser is showing the
+              viewer with WebGL, so choose the Model view to see the same build as a mesh.
+            </ViewerStatus>
+          );
+        }
+        const { content } = known;
+        scene = (
+          <BrepTableMesh
+            artifact={known}
+            onBackendUnsupported={refuseFieldBackend}
+            onRefusal={(refusal) => {
+              setTableRefusal(refusal === undefined ? undefined : { content, refusal });
+            }}
+          />
         );
+        break;
       }
-      scene = (
-        <FieldMesh
-          artifact={known}
-          artifactKey={artifactHash}
-          sourceFile={sourceFile}
-          onBackendUnsupported={refuseFieldBackend}
-          onGpuIssues={reportFieldGpuIssues}
-        />
-      );
-    } else if (known?.mimeType === 'model/gltf-binary') {
-      scene = (
-        <GltfMesh
-          sourceFile={sourceFile}
-          geometryHash={artifactHash}
-          enableMatcap={enableMatcap}
-          enableSurfaces={enableSurfaces}
-          enableLines={enableLines}
-          onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
-        />
-      );
-    } else if (artifact !== undefined) {
-      return <ViewerStatus>No viewer is available for {artifact.mimeType}.</ViewerStatus>;
+      case 'model/gltf-binary': {
+        scene = (
+          <GltfMesh
+            sourceFile={sourceFile}
+            geometryHash={artifactHash}
+            enableMatcap={enableMatcap}
+            enableSurfaces={enableSurfaces}
+            enableLines={enableLines}
+            onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
+          />
+        );
+        break;
+      }
+      default: {
+        if (artifact !== undefined) {
+          return <ViewerStatus>No viewer is available for {artifact.mimeType}.</ViewerStatus>;
+        }
+      }
     }
 
     if (graphicsBackend === 'webgpu' && !isGpuProbeSettled) {
@@ -249,6 +306,11 @@ export const CadViewer = memo(
         {canvas}
         {refusal !== undefined && known?.mimeType === 'model/vnd.tau.field+json' ? (
           <FieldRefusal issue={refusal} />
+        ) : undefined}
+        {tableRefusal !== undefined &&
+        known?.mimeType === 'model/vnd.tau.brep-table' &&
+        tableRefusal.content === known.content ? (
+          <BrepTableRefusalStatus refusal={tableRefusal.refusal} />
         ) : undefined}
       </div>
     );

@@ -7,7 +7,7 @@ import type { KernelProvider } from '@taucad/runtime';
  */
 export const kernelLibraries: Partial<Record<KernelProvider, Readonly<Record<string, string>>>> = {
   replicad: {
-    replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.2',
+    replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.3',
     'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4',
   },
   opencascadejs: { libcascade: '3.1.0' },

@@ -47,10 +47,12 @@ describe('extractTypescriptApi over replicad', () => {
     // 238 is what `checker.getExportsOfModule` reports for replicad 1.2's
     // bundle (1.2.0-beta.1 added `ocScope`, `withOcScope` and `OcScope`;
     // 1.2.1-beta.0 adds `extrudeFaceUntil` and `ExtrudeUntilOptions`;
-    // 1.2.1-taulabs.2 adds `ResolveSite`); a syntactic count would add bare
-    // `declare` statements that the module never exports.
-    expect(corpus.entries).toHaveLength(239);
-    expect(new Set(corpus.entries.map((entry) => entry.name)).size).toBe(239);
+    // 1.2.1-taulabs.2 adds `ResolveSite`; 1.2.1-taulabs.3 adds `FinderClause`,
+    // `finderClauseLog`, `releaseFinderClauseLog`, `isLibraryObject` and
+    // `libraryVersion`); a syntactic count would add bare `declare` statements
+    // that the module never exports.
+    expect(corpus.entries).toHaveLength(244);
+    expect(new Set(corpus.entries.map((entry) => entry.name)).size).toBe(244);
     expect(duplicateNames(corpus.entries)).toStrictEqual([]);
   });
 

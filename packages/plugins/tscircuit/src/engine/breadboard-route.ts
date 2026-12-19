@@ -41,22 +41,19 @@ const bodyCost = 120;
 const offBoardCost = [4, 40] as const;
 /** The cost of lying over a free hole: wires run between the rows of holes where they can. */
 const freeHoleCost = 0.35;
-/** The cost of covering a hole in use, and of brushing past one. */
-const holeCost = [400, 5] as const;
+/**
+ * The cost of covering a hole in use, of brushing past one, and of squeezing through the half-pitch gap between two
+ * holes in use side by side (the wire's insulation then lies over both).
+ */
+const holeCost = [1500, 8, 300] as const;
 /** The cost of crossing a wire, of running beside one (their insulation touches), and of running along one. */
 const wireCost = [12, 6, 1000] as const;
 /** The cost of a bend. */
 const bendCost = 2.5;
 /** How much the search trusts its distance estimate over exactness: a little above 1 finds near-best routes fast. */
-const estimateWeight = 1.4;
+const estimateWeight = 2;
 
-/** The four headings: east, south, west, north. Even headings run along a row, odd ones along a column. */
-const headings = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-] as const;
+/** The four headings are east (0), south (1), west (2) and north (3): even ones run along a row, odd ones along a column. */
 
 /** Heading index for "not yet moving": the first step costs no bend. */
 const still = 4;
@@ -105,9 +102,22 @@ const centreOf = (grid: RouteGrid, cell: number): RoutePoint => ({
 
 /** The cell one step along a heading, or -1 off the grid. */
 const stepFrom = (grid: RouteGrid, cell: number, heading: number): number => {
-  const [dx, dy] = headings[heading]!;
-  const [x, y] = [(cell % grid.columns) + dx, Math.floor(cell / grid.columns) + dy];
-  return x < 0 || y < 0 || x >= grid.columns || y >= grid.rows ? -1 : y * grid.columns + x;
+  const { columns, rows } = grid;
+  const column = cell % columns;
+  switch (heading) {
+    case 0: {
+      return column + 1 < columns ? cell + 1 : -1;
+    }
+    case 1: {
+      return cell + columns < columns * rows ? cell + columns : -1;
+    }
+    case 2: {
+      return column > 0 ? cell - 1 : -1;
+    }
+    default: {
+      return cell >= columns ? cell - columns : -1;
+    }
+  }
 };
 
 type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
@@ -186,7 +196,10 @@ export const markHole = (grid: RouteGrid, point: RoutePoint): void => {
   for (let heading = 0; heading < 4; heading++) {
     const near = stepFrom(grid, cell, heading);
     if (near >= 0) {
-      grid.hole[near] = Math.max(grid.hole[near]!, holeCost[1]);
+      // The gap between this hole and the next one along: squeezed when that one is in use too.
+      const far = stepFrom(grid, near, heading);
+      const squeezed = far >= 0 && grid.hole[far]! >= holeCost[0];
+      grid.hole[near] = Math.max(grid.hole[near]!, squeezed ? holeCost[2] : holeCost[1]);
     }
   }
 };
@@ -222,8 +235,9 @@ export const layRoute = (grid: RouteGrid, route: Route, sign: 1 | -1): void => {
 };
 
 /** The cost of a wire running along `axis` through a cell: what it covers, crosses, or runs beside or along. */
-const passCost = (grid: RouteGrid, [cell, axis]: readonly [number, 0 | 1]): number => {
-  const [same, other] = [grid.along[axis], grid.along[1 - axis]!];
+const passCost = (grid: RouteGrid, cell: number, axis: 0 | 1): number => {
+  const same = grid.along[axis];
+  const other = grid.along[axis === 0 ? 1 : 0];
   let cost = grid.body[cell]! + grid.hole[cell]!;
   if (same[cell]! > 0) {
     cost += wireCost[2];
@@ -231,14 +245,48 @@ const passCost = (grid: RouteGrid, [cell, axis]: readonly [number, 0 | 1]): numb
     cost += wireCost[0];
   }
   // A wire in a lane beside this one, running the same way, touches it all along.
-  for (const side of axis === 0 ? [1, 3] : [0, 2]) {
-    const near = stepFrom(grid, cell, side);
-    if (near >= 0 && same[near]! > 0) {
-      cost += wireCost[1];
-      break;
-    }
+  const before = stepFrom(grid, cell, axis === 0 ? 1 : 0);
+  const after = stepFrom(grid, cell, axis === 0 ? 3 : 2);
+  if ((before >= 0 && same[before]! > 0) || (after >= 0 && same[after]! > 0)) {
+    cost += wireCost[1];
   }
   return cost;
+};
+
+/**
+ * The cost of a wire ending in a cell: whatever lies over the hole there (a body or a lead) and any wire already
+ * running over it would hide the end.
+ */
+const endCost = (grid: RouteGrid, cell: number): number =>
+  grid.body[cell]! + (grid.along[0][cell]! + grid.along[1][cell]! > 0 ? wireCost[2] : 0);
+
+/**
+ * What a laid route covers, crosses or runs beside on the grid as it stands now (lanes of free holes aside): the
+ * penalty {@link findRoute} would charge it today, so wires laid later count against it.
+ *
+ * @param grid - The grid, with the route laid on it.
+ * @param route - The route.
+ * @returns The penalty.
+ */
+export const routePenalty = (grid: RouteGrid, route: Route): number => {
+  layRoute(grid, route, -1);
+  const { cells } = route;
+  let penalty = 0;
+  for (const [index, [cell, axes]] of cells.entries()) {
+    if (index === 0 || index === cells.length - 1) {
+      penalty += endCost(grid, cell);
+      continue;
+    }
+    const covered = grid.body[cell]! + Math.max(0, grid.hole[cell]! - freeHoleCost);
+    for (const axis of [0, 1] as const) {
+      if (axes[axis]) {
+        penalty += passCost(grid, cell, axis) - grid.body[cell]! - grid.hole[cell]!;
+      }
+    }
+    penalty += covered;
+  }
+  layRoute(grid, route, 1);
+  return penalty;
 };
 
 /** A binary min-heap of states by priority, in typed arrays that grow as needed. */
@@ -348,8 +396,8 @@ export const findRoute = (
     if (!sourceCells.has(cell)) {
       sourceCells.set(cell, index);
       const state = cell * states + still;
-      best[state] = 0;
-      heap.push(estimate(cell), state);
+      best[state] = endCost(grid, cell);
+      heap.push(best[state] + estimate(cell), state);
     }
   }
   let found = -1;
@@ -379,10 +427,10 @@ export const findRoute = (
       if (heading !== still && heading !== next) {
         // A bend: the wire now runs both ways through this cell.
         stepCost +=
-          bendCost + (sourceCells.has(cell) ? 0 : passCost(grid, [cell, axis]) - grid.body[cell]! - grid.hole[cell]!);
+          bendCost + (sourceCells.has(cell) ? 0 : passCost(grid, cell, axis) - grid.body[cell]! - grid.hole[cell]!);
       }
-      // The end hole itself is free to enter; every other cell pays for what the wire covers there.
-      stepCost += targetCells.has(to) ? 0 : passCost(grid, [to, axis]);
+      // The end hole pays only for what lies over it; every other cell pays for what the wire covers there.
+      stepCost += targetCells.has(to) ? endCost(grid, to) : passCost(grid, to, axis);
       const nextState = to * states + next;
       const total = cost + stepCost;
       if (total < best[nextState]!) {

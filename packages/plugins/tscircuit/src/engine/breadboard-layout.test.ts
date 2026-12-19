@@ -178,8 +178,22 @@ describe.each(fixtures)('breadboard layout of %s', { timeout: 30_000 }, (name) =
         }
       }
     }
-    // The 63-part stress test is denser than anyone would build on two boards: a few ends there are crossed.
-    expect(covered).toBeLessThanOrEqual(name === 'jst-programmer' ? 4 : 0);
+    expect(covered).toBe(0);
+  });
+
+  it("should keep every other leg and wire end out from under an axial part's bare leads", () => {
+    const axial = new Set(['resistor', 'diode', 'inductor', 'fuse', 'two-terminal']);
+    const holes = everyHole(layout);
+    for (const part of layout.parts.filter((candidate) => axial.has(candidate.kind))) {
+      const [a, b] = part.legs.map((leg) => holePosition(layout.spec, leg.hole)) as [Point, Point];
+      const own = new Set(part.legs.map((leg) => holeKey(leg.hole)));
+      for (const hole of holes.filter((candidate) => !own.has(holeKey(candidate)))) {
+        const point = holePosition(layout.spec, hole);
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
+        expect(Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))).toBeGreaterThan(0.9);
+      }
+    }
   });
 
   it('should bend every radial part over beside its legs, so both legs show in their holes', () => {

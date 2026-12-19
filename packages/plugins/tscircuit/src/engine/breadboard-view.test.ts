@@ -58,6 +58,30 @@ describe('breadboard view', () => {
     expect(bare).not.toContain('bb-rail-label');
   });
 
+  it("should print every breakout pin's full name, so no two pins read alike", () => {
+    const { svg } = renderBreadboardView(fixture('jst-programmer'));
+    const breakout = partSvg(svg, 'U1');
+    const names = [...breakout.matchAll(/rotate\(-90[^"]*"[^>]*>([^<]+)<\/text>/gu)].map(([, name]) => name);
+    expect(names).toHaveLength(57);
+    expect(names).toEqual(expect.arrayContaining(['GPIO1', 'GPIO10', 'GPIO19']));
+  });
+
+  it('should describe itself, each part and each wire to assistive technology', () => {
+    const { svg } = renderBreadboardView(fixture('led'));
+    expect(rootTag(svg)).toMatch(/role="img" aria-label="Breadboard view: 2 parts and \d+ wires? on BB400"/u);
+    expect(partSvg(svg, 'R1')).toMatch(/<title>R1 470Ω: pin 1 → [^,]+, pin 2 → [^<]+<\/title>/u);
+    expect(svg).toMatch(/<g class="bb-wire"[^>]*><title>Wire, [^<]+ → [^<]+<\/title>/u);
+  });
+
+  it('should never draw a white or grey wire, which would vanish against the board', () => {
+    for (const name of ['blinker555', 'mcu', 'jst-programmer']) {
+      const colours = new Set(
+        [...renderBreadboardView(fixture(name)).svg.matchAll(/data-color="(\w+)"/gu)].map(([, c]) => c),
+      );
+      expect([...colours].filter((colour) => colour === 'white' || colour === 'grey')).toEqual([]);
+    }
+  });
+
   it('should report that the wiring matches the netlist', () => {
     for (const name of ['led', 'blinker555', 'transistor', 'mcu', 'jst-programmer']) {
       const view = renderBreadboardView(fixture(name));

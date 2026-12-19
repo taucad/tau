@@ -22,6 +22,7 @@ import {
   createRouteGrid,
   findRoute,
   layRoute,
+  routePenalty,
   markBoards,
   markBox,
   markFreeHole,
@@ -140,6 +141,7 @@ export type PartKind =
   | 'fuse'
   | 'two-terminal'
   | 'transistor'
+  | 'three-terminal'
   | 'potentiometer'
   | 'push-button'
   | 'header'
@@ -220,6 +222,8 @@ export type BreadboardLayout = {
   }>;
   /** Every circuit port's net, by port id, for {@link breadboardConnectivity}. */
   readonly portNets: ReadonlyMap<string, string>;
+  /** Each named net's name, by net id, for the view's titles. */
+  readonly netNames: ReadonlyMap<string, string>;
 };
 
 type Element = { type: string } & Record<string, unknown>;
@@ -396,6 +400,8 @@ const twoTerminalSpan: Record<string, { min: number; best: number; max: number }
   capacitor: { min: 1, best: 2, max: 4 },
   electrolytic: { min: 1, best: 1, max: 3 },
   crystal: { min: 2, best: 2, max: 3 },
+  // A 3362 trimmer's outer legs, its body bent over beside them.
+  potentiometer: { min: 2, best: 2, max: 2 },
 };
 
 const twoTerminalKind = (component: Component): PartKind => {
@@ -422,6 +428,9 @@ const twoTerminalKind = (component: Component): PartKind => {
     }
     case 'simple_fuse': {
       return 'fuse';
+    }
+    case 'simple_potentiometer': {
+      return 'potentiometer';
     }
     default: {
       return 'two-terminal';
@@ -509,6 +518,8 @@ type Planner = {
   readonly usedPositions: Map<string, { x: number; y: number }>;
   /** Nodes a part joins inside itself (a push button's legs across the channel), which need no wire. */
   readonly joins: Map<string, string[]>;
+  /** Holes under an axial part's bare leads, by hole key: a leg or wire end there would be hidden or read as joined. */
+  readonly spans: Set<string>;
 };
 
 /** The first column parts take: the columns before it are left for the supply's leads. */
@@ -610,7 +621,7 @@ const freeRailHole = (
   planner.maxBoard = Math.max(planner.maxBoard, board);
   return planner.spec.railColumns
     .map((column): Hole => ({ board, kind: 'rail', rail, column }))
-    .filter((hole) => !planner.used.has(holeKey(hole)) && !underBody(planner, hole))
+    .filter((hole) => isFree(planner, hole))
     .toSorted((a, b) => Math.abs(a.column - nearColumn) - Math.abs(b.column - nearColumn))[0];
 };
 
@@ -657,6 +668,7 @@ const plan = (
     bodies: [],
     usedPositions: new Map(),
     joins: new Map(),
+    spans: new Set(),
   };
   const parts: PlacedPart[] = [];
   const skipped: Array<{ componentId: string; name: string; reason: string }> = [];
@@ -722,9 +734,15 @@ const plan = (
 
   const others = components.filter((component) => !chips.includes(component));
 
-  // Three-legged parts in a row on one half: transistors in TO-92, trimmer potentiometers.
+  // Three-legged parts in a row on one half: transistors in TO-92, trimmer potentiometers, and any other three-pin
+  // part (a slide switch, a regulator) as a plain block.
   for (const component of ofForm('three-leg')) {
-    const kind: PartKind = component.ftype === 'simple_potentiometer' ? 'potentiometer' : 'transistor';
+    const kind: PartKind =
+      component.ftype === 'simple_potentiometer'
+        ? 'potentiometer'
+        : ['simple_transistor', 'simple_mosfet'].includes(component.ftype)
+          ? 'transistor'
+          : 'three-terminal';
     const half: Half = planner.cursor.t <= planner.cursor.b ? 't' : 'b';
     const start = reserveColumns(planner, 3, [half]);
     const row = half === 't' ? 2 : 7;
@@ -790,19 +808,21 @@ const plan = (
     parts.push(base(component, 'header', [legs, { pinCount: component.ports.length }]));
   }
 
-  // The bodies of everything placed so far, so two-legged parts keep clear of them.
+  // The bodies of everything placed so far, so two-legged parts keep clear of them. A three-legged part's body stands
+  // beside its row of legs, away from the channel, so all three legs show.
   for (const part of parts) {
     const points = part.legs.map((placedLeg) => holePosition(spec, placedLeg.hole));
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const grow =
-      part.kind === 'breakout' ? 3.2 : part.kind === 'potentiometer' ? 3.3 : part.kind === 'transistor' ? 2.5 : 1.3;
+    const [away, toward] = threeLegReach(part.kind) ?? [part.kind === 'breakout' ? breakoutMargin : 1.3, undefined];
+    const upward = threeLegSide(part) < 0;
+    const [above, below] = toward === undefined ? [away, away] : upward ? [away, toward] : [toward, away];
     addBody(planner, {
       x: minX - 1.4,
-      y: minY - grow,
+      y: minY - above,
       width: maxX - minX + 2.8,
-      height: maxY - minY + 2 * grow,
+      height: maxY - minY + above + below,
     });
   }
 
@@ -843,6 +863,9 @@ const plan = (
       if (hole.kind === 'strip' && legs.some((other) => other.kind === 'rail')) {
         planner.railLegStrips.add(`${hole.board}:${hole.column}:${hole.row < 5 ? 't' : 'b'}`);
       }
+    }
+    if (axialKinds.has(kind)) {
+      recordSpan(planner, legs);
     }
     addBody(planner, twoLegBody(planner.spec, kind, [legs, numberField(component.element, 'capacitance'), lean]));
     parts.push({
@@ -905,17 +928,91 @@ const squareBox = (center: { x: number; y: number }, half: number): Box => ({
   height: 2 * half,
 });
 
+/** How far a breakout's board reaches beyond each row of its pins, in millimetres: its pin names print there. */
+export const breakoutMargin = 4;
+
+/**
+ * How far a three-legged part's body reaches from its row of legs, away from the channel and toward it, in
+ * millimetres: a TO-92 or a plain three-pin block beside its legs, a 3362 trimmer's 6.6 mm square beside them.
+ *
+ * @param kind - The part's kind.
+ * @returns The reach away from the channel and toward it, or `undefined` for a part that is not three-legged.
+ */
+export const threeLegReach = (kind: PartKind): readonly [number, number] | undefined =>
+  kind === 'potentiometer' ? [8.6, 0.9] : kind === 'transistor' || kind === 'three-terminal' ? [4.2, 0.9] : undefined;
+
+/**
+ * The side a three-legged part's body stands on: -1 above its legs (in the top half, away from the channel), 1 below.
+ *
+ * @param part - The part.
+ * @returns -1 or 1.
+ */
+export const threeLegSide = (part: { readonly legs: readonly Leg[] }): -1 | 1 => {
+  const hole = part.legs[0]?.hole;
+  return hole?.kind === 'strip' && hole.row >= 5 ? 1 : -1;
+};
+
+/** Parts whose bare leads lie flat along the board between their legs. */
+const axialKinds: ReadonlySet<PartKind> = new Set(['resistor', 'diode', 'inductor', 'fuse', 'two-terminal']);
+
+/** How close to a lying lead a hole's centre may be before the lead hides it, in millimetres. */
+const leadClearance = 0.9;
+
+const segmentDistance = (
+  point: { x: number; y: number },
+  [a, b]: readonly [{ x: number; y: number }, { x: number; y: number }],
+): number => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const lengthSquared = dx * dx + dy * dy;
+  const t =
+    lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+};
+
+/** Records the holes under an axial part's leads: no later leg or wire end goes there. */
+const recordSpan = (planner: Planner, [holeA, holeB]: readonly [Hole, Hole]): void => {
+  const { spec } = planner;
+  const ends = [holePosition(spec, holeA), holePosition(spec, holeB)] as const;
+  const { board } = holeA;
+  const holes: Hole[] = [
+    ...Array.from(
+      { length: spec.columns * 10 },
+      (_, index): Hole => ({
+        board,
+        kind: 'strip',
+        column: Math.floor(index / 10) + 1,
+        row: index % 10,
+      }),
+    ),
+    ...[0, 1, 2, 3].flatMap((rail) => spec.railColumns.map((column): Hole => ({ board, kind: 'rail', rail, column }))),
+  ];
+  for (const hole of holes) {
+    const key = holeKey(hole);
+    if (
+      key !== holeKey(holeA) &&
+      key !== holeKey(holeB) &&
+      segmentDistance(holePosition(spec, hole), ends) < leadClearance
+    ) {
+      planner.spans.add(key);
+    }
+  }
+};
+
+/** Whether a wire or supply lead may end in a hole: free, and under no body or lead. */
+const isFree = (planner: Planner, hole: Hole): boolean =>
+  !planner.used.has(holeKey(hole)) && !planner.spans.has(holeKey(hole)) && !underBody(planner, hole);
+
 /** An electrolytic's can diameter by capacitance, in millimetres (common 16 V series). */
 export const electrolyticDiameter = (capacitance = 10e-6): number =>
   capacitance <= 10e-6 ? 5 : capacitance <= 100e-6 ? 6.3 : capacitance <= 470e-6 ? 8 : 10;
 
 /** Radial parts stand on their legs; bent over to one side, their legs show in the holes. */
-const radialKinds: ReadonlySet<PartKind> = new Set(['led', 'capacitor', 'electrolytic', 'crystal']);
+const radialKinds: ReadonlySet<PartKind> = new Set(['led', 'capacitor', 'electrolytic', 'crystal', 'potentiometer']);
 
 /** Whether a part's body is bent over beside its legs. */
 export const isRadial = (kind: PartKind): boolean => radialKinds.has(kind);
 
-/** Half a radial body's depth across its legs, in millimetres: the LED flange, the disc, the can. */
+/** Half a radial body's depth across its legs, in millimetres: the LED flange, the disc, the can, the trimmer. */
 export const radialHalfDepth = (kind: PartKind, capacitance: number | undefined): number =>
   kind === 'led'
     ? 2.9
@@ -923,7 +1020,9 @@ export const radialHalfDepth = (kind: PartKind, capacitance: number | undefined)
       ? electrolyticDiameter(capacitance) / 2
       : kind === 'crystal'
         ? 2.05
-        : 2.6;
+        : kind === 'potentiometer'
+          ? 3.3
+          : 2.6;
 
 /** The gap between a bent-over body's edge and its legs' holes, so each leg shows in its hole. */
 const leanGap = 1.15;
@@ -964,6 +1063,9 @@ const twoLegBody = (
     case 'capacitor': {
       return squareBox(middle, 2.7);
     }
+    case 'potentiometer': {
+      return squareBox(middle, 3.3);
+    }
     case 'electrolytic': {
       return squareBox(middle, electrolyticDiameter(capacitance) / 2);
     }
@@ -998,9 +1100,9 @@ const addBody = (planner: Planner, body: Box): void => {
 const fits = (
   planner: Planner,
   holes: readonly [Hole, Hole],
-  [nets, body]: readonly [readonly [string, string], Box],
+  [nets, body, axial]: readonly [readonly [string, string], Box, boolean],
 ): boolean => {
-  if (holes.some((hole) => planner.used.has(holeKey(hole)) || underBody(planner, hole))) {
+  if (holes.some((hole) => !isFree(planner, hole))) {
     return false;
   }
   if (nodeOf(holes[0]) === nodeOf(holes[1])) {
@@ -1062,13 +1164,17 @@ const fits = (
       return false;
     }
   }
-  // No other leg may stand under the body.
-  for (const key of planner.usedPositions.keys()) {
+  // No other leg may stand under the body, nor under an axial part's bare leads.
+  const ends = [holePosition(planner.spec, holes[0]), holePosition(planner.spec, holes[1])] as const;
+  for (const [key, point] of planner.usedPositions) {
     if (own.has(key)) {
       continue;
     }
-    const { x, y } = planner.usedPositions.get(key)!;
+    const { x, y } = point;
     if (x > body.x + 0.3 && x < body.x + body.width - 0.3 && y > body.y + 0.3 && y < body.y + body.height - 0.3) {
+      return false;
+    }
+    if (axial && segmentDistance(point, ends) < leadClearance) {
       return false;
     }
   }
@@ -1104,7 +1210,7 @@ const placeTwoTerminal = (
   const attempt = (holes: [Hole, Hole]): [Hole, Hole] | undefined => {
     const sides: ReadonlyArray<1 | -1 | undefined> = isRadial(kind) ? leanOrder(spec, holes) : [undefined];
     for (const side of sides) {
-      if (fits(planner, holes, [nets, twoLegBody(spec, kind, [holes, capacitance, side])])) {
+      if (fits(planner, holes, [nets, twoLegBody(spec, kind, [holes, capacitance, side]), axialKinds.has(kind)])) {
         lean = side;
         return holes;
       }
@@ -1472,14 +1578,139 @@ const wireNets = (
       enter(chosen.to);
     }
   }
-  return rerouted(planner, [grid, laid]).map(({ from, to, net, route }) => ({
+  const routed = rerouted(planner, [grid, laid]);
+  const colours = colourNets(
+    routed.map(({ net, route }) => ({ net, points: route.points })),
+    colorOf,
+  );
+  return routed.map(({ from, to, net, route }) => ({
     from,
     to,
     net,
-    color: colorOf(net),
+    color: colours.get(net) ?? colorOf(net),
     path: route.points,
   }));
 };
+
+/** How much two routed wires of different nets would be confused if they shared a colour. */
+const confusion = (a: readonly RoutePoint[], b: readonly RoutePoint[]): number => {
+  let weight = 0;
+  for (const end of [a[0]!, a.at(-1)!]) {
+    for (const other of [b[0]!, b.at(-1)!]) {
+      // Ends in neighbouring holes, side by side or diagonally.
+      if (Math.hypot(end.x - other.x, end.y - other.y) < pitch * 1.5) {
+        weight += 2;
+      }
+    }
+  }
+  for (let i = 1; i < a.length; i++) {
+    const [p, q] = [a[i - 1]!, a[i]!];
+    for (let j = 1; j < b.length; j++) {
+      const [r, t] = [b[j - 1]!, b[j]!];
+      const [first, second] = [Math.abs(p.y - q.y) < 1e-6, Math.abs(r.y - t.y) < 1e-6];
+      if (first === second) {
+        // Parallel runs in neighbouring lanes, for as long as they run side by side.
+        const across = first ? Math.abs(p.y - r.y) : Math.abs(p.x - r.x);
+        const [lowA, highA] = first
+          ? [Math.min(p.x, q.x), Math.max(p.x, q.x)]
+          : [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+        const [lowB, highB] = first
+          ? [Math.min(r.x, t.x), Math.max(r.x, t.x)]
+          : [Math.min(r.y, t.y), Math.max(r.y, t.y)];
+        const overlap = Math.min(highA, highB) - Math.max(lowA, lowB);
+        if (across > 0.5 && across < 2 && overlap > 0) {
+          weight += overlap / pitch;
+        }
+        continue;
+      }
+      // A crossing.
+      const [row, column] = first
+        ? [
+            [p, q],
+            [r, t],
+          ]
+        : [
+            [r, t],
+            [p, q],
+          ];
+      const [y, x] = [row[0]!.y, column[0]!.x];
+      if (
+        x >= Math.min(row[0]!.x, row[1]!.x) &&
+        x <= Math.max(row[0]!.x, row[1]!.x) &&
+        y >= Math.min(column[0]!.y, column[1]!.y) &&
+        y <= Math.max(column[0]!.y, column[1]!.y)
+      ) {
+        weight += 1;
+      }
+    }
+  }
+  return weight;
+};
+
+/**
+ * Colours for the signal nets, once their wires are routed: greedily, most entangled net first, each takes the colour
+ * least confused with the nets near it that already have one (crossing it, running beside it, ending beside it), so two
+ * nets that meet differ. Power and ground keep red and black.
+ */
+const colourNets = (
+  wires: ReadonlyArray<{ net: string; points: readonly RoutePoint[] }>,
+  colorOf: (net: string) => WireColor,
+): Map<string, WireColor> => {
+  const signal = wires.filter(({ net }) => !['red', 'black'].includes(colorOf(net)));
+  const weights = new Map<string, Map<string, number>>();
+  const add = ([a, b]: readonly [string, string], weight: number): void => {
+    const row = weights.get(a) ?? new Map<string, number>();
+    row.set(b, (row.get(b) ?? 0) + weight);
+    weights.set(a, row);
+  };
+  for (const [index, wire] of signal.entries()) {
+    for (const other of signal.slice(index + 1)) {
+      if (other.net !== wire.net) {
+        const weight = confusion(wire.points, other.points);
+        if (weight > 0) {
+          add([wire.net, other.net], weight);
+          add([other.net, wire.net], weight);
+        }
+      }
+    }
+  }
+  const total = (net: string): number => {
+    let sum = 0;
+    for (const weight of weights.get(net)?.values() ?? []) {
+      sum += weight;
+    }
+    return sum;
+  };
+  const nets = [...new Set(signal.map(({ net }) => net))];
+  const order = nets.toSorted((a, b) => total(b) - total(a) || nets.indexOf(a) - nets.indexOf(b));
+  const colours = new Map<string, WireColor>();
+  const uses = new Map<WireColor, number>();
+  for (const net of order) {
+    const cost = (colour: WireColor): number => {
+      let sum = 0;
+      for (const [other, weight] of weights.get(net) ?? []) {
+        if (colours.get(other) === colour) {
+          sum += weight;
+        }
+      }
+      return sum;
+    };
+    const colour = signalColors.toSorted(
+      (a, b) =>
+        cost(a) - cost(b) ||
+        (uses.get(a) ?? 0) - (uses.get(b) ?? 0) ||
+        signalColors.indexOf(a) - signalColors.indexOf(b),
+    )[0]!;
+    colours.set(net, colour);
+    uses.set(colour, (uses.get(colour) ?? 0) + 1);
+  }
+  return colours;
+};
+
+/**
+ * The penalty past which a wire is routed again: more than brushing the holes beside its own ends and a crossing or two.
+ */
+const rerouteThreshold = 40;
 
 /**
  * Rip-up and reroute: each wire that covers something (a body, a hole in use, another wire) is lifted and routed again
@@ -1492,9 +1723,10 @@ const rerouted = <T extends { from: Hole; to: Hole; route: Route }>(
 ): T[] => {
   const position = (hole: Hole): RoutePoint => holePosition(planner.spec, hole);
   for (let pass = 0; pass < 4; pass++) {
+    // Penalties against the grid as it stands: a wire laid later may have taken an end this one runs over.
     const order = laid
-      .map((wire, index) => ({ index, penalty: wire.route.penalty }))
-      .filter(({ penalty }) => penalty > 0.5)
+      .map((wire, index) => ({ index, penalty: routePenalty(grid, wire.route) }))
+      .filter(({ penalty }) => penalty > rerouteThreshold)
       .toSorted((x, y) => y.penalty - x.penalty);
     if (order.length === 0) {
       break;
@@ -1524,7 +1756,7 @@ const wireCandidates = (planner: Planner, node: string, nearColumn: number): Hol
           column,
         }),
       )
-      .filter((hole) => !planner.used.has(holeKey(hole)) && !underBody(planner, hole))
+      .filter((hole) => isFree(planner, hole))
       .toSorted((x, y) => Math.abs(x.column - nearColumn) - Math.abs(y.column - nearColumn))
       .slice(0, 4);
   }
@@ -1537,7 +1769,7 @@ const wireCandidates = (planner: Planner, node: string, nearColumn: number): Hol
         row,
       }),
     )
-    .filter((hole) => !planner.used.has(holeKey(hole)) && !underBody(planner, hole));
+    .filter((hole) => isFree(planner, hole));
 };
 
 /** The free holes at each end a wire between two nodes may take, or `undefined` when one end has none. */
@@ -1781,6 +2013,7 @@ export const layoutBreadboard = (circuitJson: ReadonlyArray<{ type: string }>): 
       })),
     ],
     portNets,
+    netNames,
   };
 };
 

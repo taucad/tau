@@ -20,12 +20,14 @@ import {
   boardOrigin,
   bodyCentre,
   breadboardConnectivity,
+  breakoutMargin,
   electrolyticDiameter,
   expectedConnectivity,
   holePosition,
   layoutBreadboard,
   pitch,
   railPolarity,
+  threeLegSide,
 } from '#engine/breadboard-layout.js';
 import type { BreadboardLayout, Hole, PlacedPart, Supply, WireColor } from '#engine/breadboard-layout.js';
 
@@ -44,6 +46,26 @@ const fmt = (value: number): string => (Math.round(value * 1000) / 1000).toStrin
 const escapeXml = (text: string): string =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/**
+ * A Helvetica text's width estimate in ems: capitals and wide letters about 0.7 em, digits and lower case less, narrow
+ * letters and punctuation about 0.3 em.
+ */
+const textWidth = (text: string, weight = 1): number => {
+  let width = 0;
+  for (const character of text) {
+    width += /[MWmw@%]/u.test(character)
+      ? 0.86
+      : /[ijlIft.,:;'!|() -]/u.test(character)
+        ? 0.3
+        : /[A-Z]/u.test(character)
+          ? 0.7
+          : /[\d#$?_kµΩ]/u.test(character)
+            ? 0.58
+            : 0.53;
+  }
+  return width * weight;
+};
+
 /** IEC 60062 band colours as printed on a carbon-film body. */
 const bandColor: Record<BandColor, string> = {
   black: '#1b1b1b',
@@ -60,17 +82,23 @@ const bandColor: Record<BandColor, string> = {
   silver: '#b9bcc0',
 };
 
-/** 22 AWG solid-core insulation colours. */
+/**
+ * 22 AWG solid-core insulation colours, picked to stay apart for red-green colour blindness and to stand off the white
+ * board, each with a darker edge that outlines it against the board and against other wires.
+ */
 const wireColor: Record<WireColor, { base: string; edge: string }> = {
   red: { base: '#d32a2a', edge: '#8e1515' },
   black: { base: '#2a2a2c', edge: '#0c0c0d' },
-  yellow: { base: '#f1c419', edge: '#a78400' },
-  green: { base: '#2f9e44', edge: '#1b6229' },
-  orange: { base: '#f47b20', edge: '#a94d09' },
-  blue: { base: '#2864c8', edge: '#163d82' },
-  purple: { base: '#8b46b3', edge: '#56256f' },
-  brown: { base: '#8b5a2b', edge: '#4e2f12' },
+  yellow: { base: '#f1c419', edge: '#8a6d00' },
+  green: { base: '#20a878', edge: '#11664a' },
+  orange: { base: '#ef6f10', edge: '#9a4204' },
+  blue: { base: '#1f4fa8', edge: '#0f2a62' },
+  purple: { base: '#a55cc9', edge: '#653085' },
+  brown: { base: '#5e3a1c', edge: '#2e1a09' },
 };
+
+/** The stroke width of a wire's insulation edge, and of its insulation, in millimetres. */
+const insulationWidth = [1.8, 1.4] as const;
 
 /** LED epoxy colours by tscircuit's `color`. */
 const ledColor = (color: string | undefined): { epoxy: string; glow: string } => {
@@ -115,6 +143,95 @@ const defs = (): string => `<defs>
 <filter id="bb-board-shadow" x="-5%" y="-10%" width="110%" height="125%"><feDropShadow dx="0" dy="0.9" stdDeviation="1.1" flood-color="#000" flood-opacity="0.22"/></filter>
 <symbol id="bb-hole" overflow="visible"><rect x="-0.68" y="-0.68" width="1.36" height="1.36" rx="0.22" fill="#d6d4cb"/><rect x="-0.5" y="-0.5" width="1" height="1" rx="0.1" fill="#2c2c2b"/><path d="M-0.5 0.5V-0.5H0.5" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.14"/></symbol>
 </defs>`;
+
+/** The printed legend's ink: dark enough to read against the white plastic. */
+const legendColor = '#66655e';
+
+/** Where a board's printed column numbers and row letters sit, so labels keep off them. */
+const legendPoints = (layout: BreadboardLayout, board: number): Point[] => {
+  const { spec } = layout;
+  const at = (column: number, row: number): Point => holePosition(spec, { board, kind: 'strip', column, row });
+  const points: Point[] = [];
+  for (let column = 1; column <= spec.columns; column++) {
+    if (column === 1 || column % 5 === 0) {
+      points.push({ x: at(column, 0).x, y: at(column, 0).y - 1.8 }, { x: at(column, 9).x, y: at(column, 9).y + 1.8 });
+    }
+  }
+  for (let row = 0; row < 10; row++) {
+    points.push({ x: at(1, row).x - 2.2, y: at(1, row).y }, { x: at(spec.columns, row).x + 2.2, y: at(1, row).y });
+  }
+  return points;
+};
+
+/** A hole's printed name: `a12` (on a lower board `B2 a12`), or a rail's side and polarity. */
+const holeName = (layout: BreadboardLayout, hole: Hole): string => {
+  const board = layout.boards > 1 ? `B${hole.board + 1} ` : '';
+  if (hole.kind === 'strip') {
+    return `${board}${'abcdefghij'[hole.row]!}${hole.column}`;
+  }
+  return `${board}${hole.rail < 2 ? 'top' : 'bottom'} ${railPolarity[hole.rail] === '+' ? '+' : '−'} rail by column ${Math.round(hole.column)}`;
+};
+
+/**
+ * Spots for a polarised part's `+` in the gaps around its positive hole, best first: diagonally out from the hole away
+ * from the other leg and the body, then straight out across the legs, then along them.
+ */
+const plusSpots = (hole: Point, [other, body]: readonly [Point, Point]): Point[] => {
+  const length = distanceOf(hole, other) || 1;
+  const away = { x: (hole.x - other.x) / length, y: (hole.y - other.y) / length };
+  // Across the legs, on the side away from the body.
+  let across = { x: -away.y, y: away.x };
+  if ((body.x - hole.x) * across.x + (body.y - hole.y) * across.y > 0) {
+    across = { x: -across.x, y: -across.y };
+  }
+  const half = pitch / 2;
+  return [
+    [1, 1],
+    [0, 1],
+    [1, 0],
+    [1, -1],
+  ].map(([along, out]) => ({
+    x: hole.x + (away.x * along! + across.x * out!) * half,
+    y: hole.y + (away.y * along! + across.y * out!) * half,
+  }));
+};
+
+/** The `+` beside each LED's anode and electrolytic's positive hole, at the spot clearest of bodies and wires. */
+const polarityMarks = (
+  layout: BreadboardLayout,
+  drawn: ReadonlyArray<{ part: PlacedPart; body: Footprint }>,
+): Point[] =>
+  drawn
+    .filter(({ part }) => (part.kind === 'led' || part.kind === 'electrolytic') && part.legs.length === 2)
+    .map(({ part }) => {
+      const [a, b] = [holeAt(layout, part.legs[0]!.hole), holeAt(layout, part.legs[1]!.hole)];
+      const spots = plusSpots(a, [b, radialCentre(part, [a, b])]);
+      const score = (spot: Point, order: number): number =>
+        drawn.filter(
+          ({ body }) =>
+            Math.abs(spot.x - body.center.x) < body.halfWidth + 0.5 &&
+            Math.abs(spot.y - body.center.y) < body.halfHeight + 0.5,
+        ).length *
+          100 +
+        layout.wires.filter((wire) =>
+          wire.path.slice(1).some((point, at) => {
+            const start = wire.path[at]!;
+            return (
+              spot.x > Math.min(start.x, point.x) - 0.9 &&
+              spot.x < Math.max(start.x, point.x) + 0.9 &&
+              spot.y > Math.min(start.y, point.y) - 0.9 &&
+              spot.y < Math.max(start.y, point.y) + 0.9
+            );
+          }),
+        ).length *
+          10 +
+        order;
+      return spots.toSorted((x, y) => score(x, spots.indexOf(x)) - score(y, spots.indexOf(y)))[0]!;
+    });
+
+/** A small bold red `+` beside a polarised part's positive hole. */
+const plusMark = (at: Point): string =>
+  `<text class="bb-polarity" x="${fmt(at.x)}" y="${fmt(at.y + 0.42)}" font-size="1.25" font-weight="800" text-anchor="middle" fill="#c62828" stroke="#fff" stroke-width="0.3" paint-order="stroke" font-family="Helvetica, Arial, sans-serif">+</text>`;
 
 /** One breadboard's body, channel, rails, holes and printed legend. */
 const drawBoard = (layout: BreadboardLayout, board: number): string => {
@@ -205,7 +322,7 @@ const drawBoard = (layout: BreadboardLayout, board: number): string => {
     }
   }
   // Printed legend: column numbers every fifth column (and the first), row letters at both ends.
-  const legend = 'font-family="Helvetica, Arial, sans-serif" fill="#8d8b83"';
+  const legend = `font-family="Helvetica, Arial, sans-serif" fill="${legendColor}"`;
   for (let column = 1; column <= spec.columns; column++) {
     if (column !== 1 && column % 5 !== 0) {
       continue;
@@ -392,12 +509,23 @@ const drawElectrolytic = (part: PlacedPart, positive: Point, negative: Point): D
   const center = radialCentre(part, [positive, negative]);
   const angle = angleOf(positive, negative);
   const radius = electrolyticDiameter(part.capacitance) / 2;
+  // The sleeve shows as a ring around the top; its stripe, on the negative side, carries dark minus marks.
+  const [sleeve, spread] = [1.15, 1.05];
+  const arc = (r: number, from: number, to: number): string =>
+    `${fmt(r * Math.cos(from))} ${fmt(r * Math.sin(from))}A${fmt(r)} ${fmt(r)} 0 0 ${to > from ? 1 : 0} ${fmt(r * Math.cos(to))} ${fmt(r * Math.sin(to))}`;
+  const minus = [-0.5, 0, 0.5].map((at) => {
+    const r = radius - sleeve / 2;
+    const [x, y] = [r * Math.cos(at), r * Math.sin(at)];
+    // Each mark runs across the ring.
+    const [dx, dy] = [Math.cos(at) * 0.3, Math.sin(at) * 0.3];
+    return `M${fmt(x - dx)} ${fmt(y - dy)}L${fmt(x + dx)} ${fmt(y + dy)}`;
+  });
   const inner = [
     `<circle r="${fmt(radius)}" fill="#1d2b55"/>`,
-    // The stripe over the sleeve on the negative side, with its minus marks.
-    `<path d="M${fmt(radius * Math.cos(-0.75))} ${fmt(radius * Math.sin(-0.75))}A${fmt(radius)} ${fmt(radius)} 0 0 1 ${fmt(radius * Math.cos(0.75))} ${fmt(radius * Math.sin(0.75))}L${fmt((radius - 0.6) * Math.cos(0.75))} ${fmt((radius - 0.6) * Math.sin(0.75))}A${fmt(radius - 0.6)} ${fmt(radius - 0.6)} 0 0 0 ${fmt((radius - 0.6) * Math.cos(-0.75))} ${fmt((radius - 0.6) * Math.sin(-0.75))}Z" fill="#cdd3dc"/>`,
-    `<circle r="${fmt(radius - 0.6)}" fill="url(#bb-alu)"/>`,
-    `<path d="M${fmt(-(radius - 1.2))} 0H${fmt(radius - 1.2)}M0 ${fmt(-(radius - 1.2))}V${fmt(radius - 1.2)}" stroke="#6f767e" stroke-width="0.22" stroke-linecap="round"/>`,
+    `<path d="M${arc(radius, -spread, spread)}L${arc(radius - sleeve, spread, -spread)}Z" fill="#e9edf2" stroke="#9aa3ae" stroke-width="0.08"/>`,
+    `<path d="${minus.join('')}" stroke="#1d2b55" stroke-width="0.26" stroke-linecap="round"/>`,
+    `<circle r="${fmt(radius - sleeve)}" fill="url(#bb-alu)"/>`,
+    `<path d="M${fmt(-(radius - 1.5))} 0H${fmt(radius - 1.5)}M0 ${fmt(-(radius - 1.5))}V${fmt(radius - 1.5)}" stroke="#6f767e" stroke-width="0.22" stroke-linecap="round"/>`,
     `<circle r="${fmt(radius)}" fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="0.15"/>`,
   ];
   return {
@@ -441,52 +569,88 @@ const drawGeneric = (part: PlacedPart, a: Point, b: Point): Drawn => {
     `<rect x="${fmt(-half)}" y="-1.6" width="${fmt(2 * half)}" height="3.2" rx="0.5" fill="url(#bb-cyl)" opacity="0.5"/>`,
     `<text x="0" y="0.45" font-size="1.2" text-anchor="middle" fill="#e6e7e9" font-family="Helvetica, Arial, sans-serif" transform="rotate(${fmt(Math.abs(angle) > 90 ? 180 : 0)})">${escapeXml(part.name)}</text>`,
   ];
+  const horizontal = Math.abs(Math.cos((angle * Math.PI) / 180)) > 0.7;
   return {
     svg: group(center, angle, inner.join('')),
-    body: { center, halfWidth: half, halfHeight: 1.6 },
+    body: { center, halfWidth: horizontal ? half : 1.6, halfHeight: horizontal ? 1.6 : half },
   };
 };
 
-/** A TO-92 transistor (or a 3362 trimmer potentiometer) over three holes in a row. */
+/** A 3362 trimmer potentiometer's 6.6 mm square body, centred on its local origin: the blue case and the white rotor. */
+const trimmer = (value: string | undefined): string =>
+  `<rect x="-3.3" y="-3.3" width="6.6" height="6.6" rx="0.5" fill="#2d5fb8"/>` +
+  `<rect x="-3.3" y="-3.3" width="6.6" height="6.6" rx="0.5" fill="url(#bb-cyl)" opacity="0.35"/>` +
+  `<circle r="2.25" fill="#f3f1ea" stroke="#b8b5aa" stroke-width="0.2"/>` +
+  `<path d="M-1.5 0H1.5M0 -1.5V1.5" stroke="#8d8a80" stroke-width="0.55" stroke-linecap="round"/>` +
+  (value === undefined
+    ? ''
+    : `<text x="0" y="-2.55" font-size="0.75" text-anchor="middle" fill="#eef3fb" font-family="Helvetica, Arial, sans-serif">${escapeXml(value.slice(0, 8))}</text>`);
+
+/** A two-legged trimmer: its outer legs in the board and the body bent over beside them, so both legs show. */
+const drawTrimmer = (part: PlacedPart, a: Point, b: Point): Drawn => {
+  const center = radialCentre(part, [a, b]);
+  return {
+    svg: radialLeads([a, b], center, distanceOf(a, b) / 2) + group(center, angleOf(a, b), trimmer(part.value)),
+    body: { center, halfWidth: 3.3, halfHeight: 3.3 },
+  };
+};
+
+/**
+ * A three-legged part over three holes in a row, its body standing beside the row (away from the channel) so all three
+ * legs show: a TO-92 transistor with its flat face toward the legs, a 3362 trimmer, or a plain block with its
+ * designator for any other three-pin part.
+ */
 const drawThreeLeg = (part: PlacedPart, points: readonly Point[]): Drawn => {
   const first = points[0]!;
   const last = points.at(-1)!;
-  const center = midpoint(first, last);
+  const middle = midpoint(first, last);
   const angle = angleOf(first, last);
-  const length = distanceOf(first, last);
+  const side = threeLegSide(part);
+  const radians = (-angle * Math.PI) / 180;
   const inner: string[] = [];
-  if (part.kind === 'potentiometer') {
-    inner.push(
-      `<rect x="-3.3" y="-3.3" width="6.6" height="6.6" rx="0.5" fill="#2d5fb8"/>`,
-      `<rect x="-3.3" y="-3.3" width="6.6" height="6.6" rx="0.5" fill="url(#bb-cyl)" opacity="0.35"/>`,
-      `<circle r="2.25" fill="#f3f1ea" stroke="#b8b5aa" stroke-width="0.2"/>`,
-      `<path d="M-1.5 0H1.5M0 -1.5V1.5" stroke="#8d8a80" stroke-width="0.55" stroke-linecap="round"/>`,
-      `<text x="0" y="-2.55" font-size="0.75" text-anchor="middle" fill="#dfe8f7" font-family="Helvetica, Arial, sans-serif">${escapeXml(part.value ?? '')}</text>`,
-    );
-    return {
-      svg: group(center, angle, inner.join('')),
-      body: { center, halfWidth: 3.3, halfHeight: 3.3 },
-    };
-  }
+  // Body extents across the legs, from the legs' row: its near edge, and its far edge.
+  const near = 0.95;
+  const far = part.kind === 'potentiometer' ? near + 6.6 : part.kind === 'transistor' ? near + 2.3 : near + 3;
   for (const point of points) {
-    const local = {
-      x:
-        (point.x - center.x) * Math.cos((-angle * Math.PI) / 180) -
-        (point.y - center.y) * Math.sin((-angle * Math.PI) / 180),
-      y: 0,
-    };
-    inner.push(lead(local, { x: local.x * 0.5, y: 0.6 }, 0.45));
+    const x = (point.x - middle.x) * Math.cos(radians) - (point.y - middle.y) * Math.sin(radians);
+    inner.push(
+      lead({ x, y: 0 }, { x: x * (part.kind === 'potentiometer' ? 0.9 : 0.5), y: side * (near + 0.35) }, 0.45),
+    );
   }
-  // The flat face towards +y (the channel side of the top half); the moulded half-round behind it.
-  inner.push(
-    `<path d="M-2.3 1.05H2.3A2.3 2.3 0 0 0 -2.3 1.05Z" transform="translate(0 0.2)" fill="url(#bb-epoxy)"/>`,
-    `<path d="M-2.3 1.25H2.3" stroke="#4a4b50" stroke-width="0.25"/>`,
-    `<path d="M-1.6 -0.5A1.9 1.9 0 0 1 0.2 -1.6" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="0.35" stroke-linecap="round"/>`,
-    `<text x="0" y="0.45" font-size="0.85" text-anchor="middle" fill="#c9cacc" font-family="Helvetica, Arial, sans-serif">${escapeXml((part.value ?? '').slice(0, 8))}</text>`,
-  );
+  const label = escapeXml((part.kind === 'three-terminal' ? part.name : (part.value ?? '')).slice(0, 8));
+  const across = side * ((near + far) / 2);
+  if (part.kind === 'potentiometer') {
+    inner.push(`<g transform="translate(0 ${fmt(across)})">${trimmer(part.value)}</g>`);
+  } else if (part.kind === 'transistor') {
+    // The flat face toward the legs; the moulded half-round beyond it.
+    const flat = side * near;
+    inner.push(
+      `<path d="M-2.3 ${fmt(flat)}H2.3A2.3 2.3 0 0 ${side > 0 ? 1 : 0} -2.3 ${fmt(flat)}Z" fill="url(#bb-epoxy)"/>`,
+      `<path d="M-2.3 ${fmt(flat)}H2.3" stroke="#4a4b50" stroke-width="0.25"/>`,
+      `<text x="0" y="${fmt(side * (near + 1) + 0.3)}" font-size="0.8" text-anchor="middle" fill="#c9cacc" font-family="Helvetica, Arial, sans-serif">${label}</text>`,
+    );
+  } else {
+    const [top, bottom] = side > 0 ? [near, far] : [-far, -near];
+    inner.push(
+      `<rect x="-3.4" y="${fmt(top)}" width="6.8" height="${fmt(bottom - top)}" rx="0.45" fill="#3b3f46"/>`,
+      `<rect x="-3.4" y="${fmt(top)}" width="6.8" height="${fmt(bottom - top)}" rx="0.45" fill="url(#bb-cyl)" opacity="0.4"/>`,
+      `<text x="0" y="${fmt(across + 0.4)}" font-size="1.1" text-anchor="middle" fill="#e6e7e9" font-family="Helvetica, Arial, sans-serif">${label}</text>`,
+    );
+  }
+  const halfAcross = (far - near) / 2;
+  const halfAlong = part.kind === 'potentiometer' ? 3.3 : Math.max(2.4, distanceOf(first, last) / 2);
+  const center = {
+    x: middle.x - Math.sin((angle * Math.PI) / 180) * across,
+    y: middle.y + Math.cos((angle * Math.PI) / 180) * across,
+  };
+  const horizontal = Math.abs(Math.cos((angle * Math.PI) / 180)) > 0.7;
   return {
-    svg: group(center, angle, inner.join('')),
-    body: { center, halfWidth: Math.max(2.4, length / 2), halfHeight: 2.4 },
+    svg: group(middle, angle, inner.join('')),
+    body: {
+      center,
+      halfWidth: horizontal ? halfAlong : halfAcross,
+      halfHeight: horizontal ? halfAcross : halfAlong,
+    },
   };
 };
 
@@ -531,6 +695,9 @@ const drawHeader = (_part: PlacedPart, points: readonly Point[]): Drawn => {
       `<rect x="${fmt(x - 0.32)}" y="-0.32" width="0.64" height="0.64" fill="url(#bb-gold)"/>`,
     );
   }
+  // Pin 1: a white triangle moulded into its corner.
+  const pin1 = points[0]!.x - center.x;
+  inner.push(`<path d="M${fmt(pin1 - 1.05)} -1.05H${fmt(pin1 - 0.35)}L${fmt(pin1 - 1.05)} -0.35Z" fill="#f4f4f2"/>`);
   return {
     svg: group(center, 0, inner.join('')),
     body: {
@@ -557,19 +724,24 @@ const drawChip = (part: PlacedPart, layout: BreadboardLayout): Drawn => {
   const length = halfCount * pitch - 0.8;
   const inner: string[] = [];
   if (part.kind === 'breakout') {
-    const boardHalfHeight = (bottomRow - topRow) / 2 + 3.2;
+    const boardHalfHeight = (bottomRow - topRow) / 2 + breakoutMargin;
     const boardHalfLength = length / 2 + 1.4;
     inner.push(
       `<rect x="${fmt(-boardHalfLength)}" y="${fmt(-boardHalfHeight)}" width="${fmt(2 * boardHalfLength)}" height="${fmt(2 * boardHalfHeight)}" rx="0.8" fill="#3b2a78"/>`,
       `<rect x="${fmt(-boardHalfLength + 0.3)}" y="${fmt(-boardHalfHeight + 0.3)}" width="${fmt(2 * boardHalfLength - 0.6)}" height="${fmt(2 * boardHalfHeight - 0.6)}" rx="0.6" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="0.2"/>`,
     );
+    // Each pin's full name, turned to read up the board's margin beside the pin and sized to fit it.
+    const room = breakoutMargin - 1.4;
     for (const { leg, point } of positions) {
       const x = point.x - center.x;
       const y = point.y - center.y;
+      const name = leg.label.replace(/^pin(?=\d)/u, '');
+      const size = Math.min(0.72, room / Math.max(1, textWidth(name, 1)));
+      const anchor = { x: x + size * 0.36, y: y < 0 ? y - 1.15 : y + 1.15 };
       inner.push(
         `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="0.95" fill="url(#bb-gold)"/>`,
         `<rect x="${fmt(x - 0.32)}" y="${fmt(y - 0.32)}" width="0.64" height="0.64" fill="#3a2e14" fill-opacity="0.6"/>`,
-        `<text x="${fmt(x)}" y="${fmt(y + (y < 0 ? -1.55 : 2.15))}" font-size="0.75" text-anchor="middle" fill="#f4f1ff" font-family="Helvetica, Arial, sans-serif">${escapeXml(leg.label.replace(/^pin(?=\d)/u, '').slice(0, 5))}</text>`,
+        `<text x="${fmt(anchor.x)}" y="${fmt(anchor.y)}" font-size="${fmt(size)}" text-anchor="${y < 0 ? 'start' : 'end'}" transform="rotate(-90 ${fmt(anchor.x)} ${fmt(anchor.y)})" fill="#f4f1ff" font-family="Helvetica, Arial, sans-serif">${escapeXml(name)}</text>`,
       );
     }
     const chipSize = Math.min(length * 0.6, bottomRow - topRow - 3);
@@ -602,7 +774,7 @@ const drawChip = (part: PlacedPart, layout: BreadboardLayout): Drawn => {
     // The notch at the pin-1 end and the pin-1 dimple at the bottom left.
     `<path d="M${fmt(-length / 2)} -0.85A0.85 0.85 0 0 1 ${fmt(-length / 2)} 0.85Z" fill="#0b0b0c"/>`,
     `<circle cx="${fmt(-length / 2 + 1.05)}" cy="${fmt(halfWidth - 1.05)}" r="0.45" fill="#101012" stroke="#3a3b3f" stroke-width="0.08"/>`,
-    `<text x="0" y="0.45" font-size="${fmt(Math.min(1.35, (length / Math.max(4, (part.value ?? part.name).length)) * 1.5))}" text-anchor="middle" fill="#cfd0d2" font-family="Helvetica, Arial, sans-serif" letter-spacing="0.05">${escapeXml(part.value ?? part.name)}</text>`,
+    `<text x="0" y="0.45" font-size="${fmt(Math.min(1.35, (length - 1.6) / Math.max(1, textWidth(part.value ?? part.name, 1))))}" text-anchor="middle" fill="#cfd0d2" font-family="Helvetica, Arial, sans-serif">${escapeXml(part.value ?? part.name)}</text>`,
   );
   return {
     svg: group(center, 0, inner.join('')),
@@ -632,8 +804,11 @@ const drawPart = (part: PlacedPart, layout: BreadboardLayout): Drawn => {
     case 'crystal': {
       return drawCrystal(part, a, b);
     }
-    case 'transistor':
     case 'potentiometer': {
+      return points.length === 2 ? drawTrimmer(part, a, b) : drawThreeLeg(part, points);
+    }
+    case 'transistor':
+    case 'three-terminal': {
       return drawThreeLeg(part, points);
     }
     case 'push-button': {
@@ -710,18 +885,26 @@ const trimmed = (points: readonly Point[], trim: number): Point[] => {
 const polyline = (points: readonly Point[]): string =>
   points.map((point, index) => `${index === 0 ? 'M' : 'L'}${fmt(point.x)} ${fmt(point.y)}`).join('');
 
-/** A 22 AWG jumper: stripped tinned ends in the holes, insulation with its edge and a highlight. */
-const drawWire = (corners: readonly Point[], color: WireColor): string => {
+/**
+ * A 22 AWG jumper: stripped tinned ends in the holes, insulation with its edge and a highlight. A short jumper is
+ * stripped shorter, so its insulation still reads as a wire.
+ */
+const drawWire = (corners: readonly Point[], color: WireColor, title = ''): string => {
   const points = wirePath(corners);
   const [from, to] = [corners[0]!, corners.at(-1)!];
-  const insulation = polyline(trimmed(points, 1.1));
+  let length = 0;
+  for (let index = 1; index < points.length; index++) {
+    length += distanceOf(points[index - 1]!, points[index]!);
+  }
+  const insulation = polyline(trimmed(points, Math.min(1.1, length * 0.2)));
   const { base, edge } = wireColor[color];
   return (
     `<g class="bb-wire" data-color="${color}" filter="url(#bb-shadow)">` +
+    (title === '' ? '' : `<title>${escapeXml(title)}</title>`) +
     `<circle cx="${fmt(from.x)}" cy="${fmt(from.y)}" r="0.32" fill="#55595e"/><circle cx="${fmt(to.x)}" cy="${fmt(to.y)}" r="0.32" fill="#55595e"/>` +
     `<path d="${polyline(points)}" fill="none" stroke="#a7acb2" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<path d="${insulation}" fill="none" stroke="${edge}" stroke-width="1.62" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<path d="${insulation}" fill="none" stroke="${base}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${insulation}" fill="none" stroke="${edge}" stroke-width="${insulationWidth[0]}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${insulation}" fill="none" stroke="${base}" stroke-width="${insulationWidth[1]}" stroke-linecap="round" stroke-linejoin="round"/>` +
     `<path d="${insulation}" fill="none" stroke="#fff" stroke-opacity="0.38" stroke-width="0.32" stroke-linecap="round" stroke-linejoin="round" transform="translate(-0.18 -0.22)"/>` +
     '</g>'
   );
@@ -755,13 +938,17 @@ const drawSupply = (supply: Supply, layout: BreadboardLayout, index: number): st
       `<rect x="${x}" y="${fmt(top + 3)}" width="26.5" height="45.5" rx="1.8" fill="#26282d"/>`,
       `<rect x="${x}" y="${fmt(top + 16)}" width="26.5" height="20" fill="#c9ccd1"/>`,
       `<rect x="${x}" y="${fmt(top + 3)}" width="26.5" height="45.5" rx="1.8" fill="url(#bb-cyl-v)"/>`,
-      `<text x="${fmt(x + 13.25)}" y="${fmt(top + 28.3)}" font-size="${voltage ? 6 : 3.4}" font-weight="800" text-anchor="middle" fill="#26282d" font-family="Helvetica, Arial, sans-serif">${voltage || escapeXml(supply.name)}</text>`,
+      voltage
+        ? `<text x="${fmt(x + 13.25)}" y="${fmt(top + 27.6)}" font-size="6" font-weight="800" text-anchor="middle" fill="#26282d" font-family="Helvetica, Arial, sans-serif">${voltage}</text>` +
+            `<text x="${fmt(x + 13.25)}" y="${fmt(top + 33.6)}" font-size="2.4" font-weight="700" text-anchor="middle" fill="#3b3e44" font-family="Helvetica, Arial, sans-serif">${escapeXml(supply.name)}</text>`
+        : `<text x="${fmt(x + 13.25)}" y="${fmt(top + 28.3)}" font-size="3.4" font-weight="800" text-anchor="middle" fill="#26282d" font-family="Helvetica, Arial, sans-serif">${escapeXml(supply.name)}</text>`,
       `<rect x="${fmt(x + 2)}" y="${fmt(top)}" width="22.5" height="6.5" rx="1.4" fill="#141416"/>`,
       `<rect x="${fmt(x + 2)}" y="${fmt(top)}" width="22.5" height="6.5" rx="1.4" fill="url(#bb-cyl)" opacity="0.35"/>`,
     );
+    // + on the right, nearer the board, so its lead to the outer rail nests over the − lead to the inner one.
     terminals = {
-      plus: { x: x + 7.5, y: top + 0.6 },
-      minus: { x: x + 19, y: top + 0.6 },
+      plus: { x: x + 19, y: top + 0.6 },
+      minus: { x: x + 7.5, y: top + 0.6 },
     };
   } else {
     // A bench supply's output: the display and two binding posts.
@@ -783,8 +970,12 @@ const drawSupply = (supply: Supply, layout: BreadboardLayout, index: number): st
     { x: Math.min(to.x - 4, (from.x + to.x) / 2), y: to.y },
     to,
   ];
-  out.push(drawWire(leadPath(terminals.plus, plus), 'red'), drawWire(leadPath(terminals.minus, minus), 'black'));
-  return `<g class="bb-supply" data-component="${escapeXml(supply.name)}" filter="url(#bb-shadow)">${out.join('')}</g>`;
+  out.push(
+    drawWire(leadPath(terminals.plus, plus), 'red', `${supply.name} + → ${holeName(layout, supply.positive.hole)}`),
+    drawWire(leadPath(terminals.minus, minus), 'black', `${supply.name} − → ${holeName(layout, supply.negative.hole)}`),
+  );
+  const title = `${supply.name}${voltage ? ` ${voltage}` : ''} ${supply.style === 'battery' ? 'battery' : 'supply'}`;
+  return `<g class="bb-supply" data-component="${escapeXml(supply.name)}" filter="url(#bb-shadow)"><title>${escapeXml(title)}</title>${out.join('')}</g>`;
 };
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -792,22 +983,50 @@ type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** Part labels placed beside their bodies, first free of other labels and bodies among above, below, right, left. */
-const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: PlacedPart; body: Footprint }>): string => {
-  const bodies: Box[] = drawn.map(({ body }) => ({
+/** The nearest point of a box to a point. */
+const nearestOn = (box: Box, point: Point): Point => ({
+  x: Math.min(box.x + box.width, Math.max(box.x, point.x)),
+  y: Math.min(box.y + box.height, Math.max(box.y, point.y)),
+});
+
+/** Whether two segments cross (or touch). */
+const segmentsCross = ([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]): boolean => {
+  const side = (p: Point, q: Point, r: Point): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const [d1, d2, d3, d4] = [side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d)];
+  return d1 * d2 <= 0 && d3 * d4 <= 0;
+};
+
+/** The longest value a label prints in full; a longer one is cut with an ellipsis. */
+const labelValueLength = 14;
+
+/** What a label must keep off, and how much each costs where the label covers it. */
+type LabelObstacles = {
+  readonly bodies: readonly Box[];
+  /** Legs and polarity marks. */
+  readonly legs: readonly Point[];
+  /** Wire ends and bends. */
+  readonly ends: readonly Point[];
+  /** Points every 0.8 mm along every wire. */
+  readonly runs: readonly Point[];
+  readonly wires: ReadonlyArray<readonly [Point, Point]>;
+  /** The printed column numbers and row letters. */
+  readonly legend: readonly Point[];
+};
+
+const labelObstacles = (
+  layout: BreadboardLayout,
+  drawn: ReadonlyArray<{ part: PlacedPart; body: Footprint }>,
+  marks: readonly Point[],
+): LabelObstacles => ({
+  bodies: drawn.map(({ body }) => ({
     x: body.center.x - body.halfWidth,
     y: body.center.y - body.halfHeight,
     width: 2 * body.halfWidth,
     height: 2 * body.halfHeight,
-  }));
-  const placed: Box[] = [];
-  const out: string[] = [];
-  // Where labels should not go: over a leg or wire end, or along a wire.
-  const ends: Point[] = [
-    ...layout.parts.flatMap((part) => part.legs.map((leg) => holeAt(layout, leg.hole))),
-    ...layout.wires.flatMap((wire) => [holeAt(layout, wire.from), holeAt(layout, wire.to)]),
-  ];
-  const runs: Point[] = layout.wires.flatMap((wire) =>
+  })),
+  ends: layout.wires.flatMap((wire) => wire.path),
+  legs: [...layout.parts.flatMap((part) => part.legs.map((leg) => holeAt(layout, leg.hole))), ...marks],
+  runs: layout.wires.flatMap((wire) =>
     wire.path.slice(1).flatMap((point, at) => {
       const start = wire.path[at]!;
       const count = Math.max(1, Math.round(distanceOf(start, point) / 0.8));
@@ -816,57 +1035,74 @@ const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: Place
         y: start.y + ((point.y - start.y) * step) / count,
       }));
     }),
-  );
+  ),
+  wires: layout.wires.flatMap((wire) =>
+    wire.path.slice(1).map((point, at): readonly [Point, Point] => [wire.path[at]!, point]),
+  ),
+  legend: Array.from({ length: layout.boards }, (_, board) => legendPoints(layout, board)).flat(),
+});
+
+/**
+ * Part labels placed beside their bodies at the clearest of a ring of spots: never over another label, then over the
+ * fewest bodies, legs, wire ends and bends, wire runs and printed legend, with no wire between the label and its part,
+ * a nearer spot winning a tie. A label set off from its part points to it with a thin leader.
+ */
+const drawLabels = (
+  layout: BreadboardLayout,
+  drawn: ReadonlyArray<{ part: PlacedPart; body: Footprint }>,
+  marks: readonly Point[],
+): string => {
+  const { bodies, legs, ends, runs, wires, legend } = labelObstacles(layout, drawn, marks);
+  const placed: Box[] = [];
+  const out: string[] = [];
   for (const [index, { part, body }] of drawn.entries()) {
-    const text = part.value === undefined || part.value === part.name ? part.name : `${part.name}  ${part.value}`;
+    const raw = part.value === undefined || part.value === part.name ? undefined : part.value;
+    const value = raw !== undefined && raw.length > labelValueLength ? `${raw.slice(0, labelValueLength - 1)}…` : raw;
     const fontSize = 1.35;
-    const width = text.length * fontSize * 0.56 + 1.3;
+    const width = (textWidth(part.name, 1.08) + (value === undefined ? 0 : 0.6 + textWidth(value))) * fontSize + 1.4;
     const height = fontSize + 0.8;
+    const own = bodies[index]!;
+    const [left, right, top, bottom] = [own.x, own.x + own.width, own.y, own.y + own.height];
+    const middle = { x: body.center.x - width / 2, y: body.center.y - height / 2 };
     const candidates: Point[] = [
-      {
-        x: body.center.x - width / 2,
-        y: body.center.y - body.halfHeight - height - 0.7,
-      },
-      {
-        x: body.center.x - width / 2,
-        y: body.center.y + body.halfHeight + 0.7,
-      },
-      {
-        x: body.center.x + body.halfWidth + 0.8,
-        y: body.center.y - height / 2,
-      },
-      {
-        x: body.center.x - body.halfWidth - width - 0.8,
-        y: body.center.y - height / 2,
-      },
-      {
-        x: body.center.x - width / 2,
-        y: body.center.y - body.halfHeight - 2 * height - 1.2,
-      },
-      {
-        x: body.center.x - width / 2,
-        y: body.center.y + body.halfHeight + height + 1.2,
-      },
+      { x: middle.x, y: top - height - 0.7 },
+      { x: middle.x, y: bottom + 0.7 },
+      { x: right + 0.8, y: middle.y },
+      { x: left - width - 0.8, y: middle.y },
+      { x: right + 0.6, y: top - height - 0.6 },
+      { x: left - width - 0.6, y: top - height - 0.6 },
+      { x: right + 0.6, y: bottom + 0.6 },
+      { x: left - width - 0.6, y: bottom + 0.6 },
+      { x: middle.x, y: top - 2 * height - 1.2 },
+      { x: middle.x, y: bottom + height + 1.2 },
+      { x: right + width / 2 + 1.6, y: middle.y },
+      { x: left - 1.5 * width - 1.6, y: middle.y },
     ];
-    candidates.push(
-      { x: body.center.x + body.halfWidth + 0.6, y: body.center.y - body.halfHeight - height - 0.6 },
-      { x: body.center.x - body.halfWidth - width - 0.6, y: body.center.y - body.halfHeight - height - 0.6 },
-      { x: body.center.x + body.halfWidth + 0.6, y: body.center.y + body.halfHeight + 0.6 },
-      { x: body.center.x - body.halfWidth - width - 0.6, y: body.center.y + body.halfHeight + 0.6 },
-    );
-    // The clearest spot: never over another label, then over the fewest bodies, leg and wire ends, and wire runs; a
-    // nearer spot wins a tie.
     const inside = (candidate: Box, point: Point): boolean =>
       point.x > candidate.x - 0.3 &&
       point.x < candidate.x + candidate.width + 0.3 &&
       point.y > candidate.y - 0.3 &&
       point.y < candidate.y + candidate.height + 0.3;
+    // A wire between the label and its part reads as the label belonging to whatever lies beyond the wire.
+    const between = (candidate: Box): number => {
+      const centre = { x: candidate.x + candidate.width / 2, y: candidate.y + candidate.height / 2 };
+      const link = [nearestOn(candidate, nearestOn(own, centre)), nearestOn(own, centre)] as const;
+      return wires.filter((segment) => segmentsCross(link, segment)).length;
+    };
     const score = (candidate: Box, order: number): number =>
       (placed.some((other) => overlaps(candidate, other)) ? 1000 : 0) +
-      (candidate.x < 0.5 || candidate.x + candidate.width > layout.spec.width - 0.5 ? 500 : 0) +
+      (candidate.x < 0.5 ||
+      candidate.x + candidate.width > layout.spec.width - 0.5 ||
+      candidate.y < 0.5 ||
+      candidate.y + candidate.height > layout.boards * (layout.spec.height + boardGap) - boardGap - 0.5
+        ? 500
+        : 0) +
       bodies.filter((other, bodyIndex) => bodyIndex !== index && overlaps(candidate, other)).length * 40 +
+      legs.filter((point) => inside(candidate, point)).length * 30 +
       ends.filter((point) => inside(candidate, point)).length * 12 +
-      runs.filter((point) => inside(candidate, point)).length * 0.25 +
+      runs.filter((point) => inside(candidate, point)).length * 2 +
+      legend.filter((point) => inside(candidate, point)).length * 3 +
+      between(candidate) * 30 +
       order * 2;
     let box: Box = { ...candidates[0]!, width, height };
     let bestScore = Number.POSITIVE_INFINITY;
@@ -878,10 +1114,16 @@ const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: Place
       }
     }
     placed.push(box);
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const [from, to] = [nearestOn(box, nearestOn(own, centre)), nearestOn(own, centre)];
+    const leader =
+      distanceOf(from, to) > 1
+        ? `<line x1="${fmt(from.x)}" y1="${fmt(from.y)}" x2="${fmt(to.x)}" y2="${fmt(to.y)}" stroke="#1f2328" stroke-opacity="0.55" stroke-width="0.15" stroke-linecap="round"/>`
+        : '';
     out.push(
-      `<g class="bb-label" data-component="${escapeXml(part.name)}">` +
+      `<g class="bb-label" data-component="${escapeXml(part.name)}">${leader}` +
         `<rect x="${fmt(box.x)}" y="${fmt(box.y)}" width="${fmt(box.width)}" height="${fmt(box.height)}" rx="${fmt(box.height / 2)}" fill="#ffffff" fill-opacity="0.94" stroke="#1f2328" stroke-opacity="0.22" stroke-width="0.15"/>` +
-        `<text x="${fmt(box.x + box.width / 2)}" y="${fmt(box.y + box.height / 2 + fontSize * 0.36)}" font-size="${fontSize}" text-anchor="middle" fill="#1f2328" font-family="Helvetica, Arial, sans-serif"><tspan font-weight="700">${escapeXml(part.name)}</tspan>${text === part.name ? '' : `<tspan dx="0.8" fill="#4b5058">${escapeXml(part.value ?? '')}</tspan>`}</text></g>`,
+        `<text x="${fmt(centre.x)}" y="${fmt(centre.y + fontSize * 0.36)}" font-size="${fontSize}" text-anchor="middle" fill="#1f2328" font-family="Helvetica, Arial, sans-serif"><tspan font-weight="700">${escapeXml(part.name)}</tspan>${value === undefined ? '' : `<tspan dx="0.8" fill="#4b5058">${escapeXml(value)}</tspan>`}</text></g>`,
     );
   }
   return out.join('');
@@ -902,6 +1144,12 @@ const drawRailLabels = (layout: BreadboardLayout): string =>
       return `<text class="bb-rail-label" x="${fmt(x)}" y="${fmt(y + 0.6)}" font-size="1.7" font-weight="700" fill="${color}" font-family="Helvetica, Arial, sans-serif">${escapeXml(label)}</text>`;
     })
     .join('');
+
+/** A part's title for assistive technology and hover: designator, value, and each pin's hole. */
+const partTitle = (layout: BreadboardLayout, part: PlacedPart): string =>
+  `${part.name}${part.value === undefined || part.value === part.name ? '' : ` ${part.value}`}: ${part.legs
+    .map((leg) => `${leg.label.replace(/^pin(?=\d)/u, 'pin ')} → ${holeName(layout, leg.hole)}`)
+    .join(', ')}`;
 
 /** A view's result: the SVG and the problems the layout met. */
 export type BreadboardView = {
@@ -944,21 +1192,46 @@ export const renderBreadboardView = (
   const parts = order
     .map(
       ({ part, svg }) =>
-        `<g class="bb-part" data-component="${escapeXml(part.name)}" data-kind="${part.kind}" filter="url(#bb-shadow)">${svg}</g>`,
+        `<g class="bb-part" data-component="${escapeXml(part.name)}" data-kind="${part.kind}" filter="url(#bb-shadow)"><title>${escapeXml(partTitle(layout, part))}</title>${svg}</g>`,
     )
     .join('');
   // Wires are routed around bodies and clear of every leg, so they lie over the parts without hiding one.
-  const wires = layout.wires.map((wire) => drawWire(wire.path, wire.color)).join('');
+  // A net with no name of its own is named by the first pin on it.
+  const pinOf = new Map<string, string>();
+  for (const part of layout.parts) {
+    for (const leg of part.legs) {
+      const net = layout.portNets.get(leg.sourcePort);
+      if (net !== undefined && !pinOf.has(net)) {
+        pinOf.set(net, `${part.name}.${leg.label}`);
+      }
+    }
+  }
+  const netName = (net: string): string =>
+    layout.netNames.get(net) ??
+    layout.rails.find((rail) => rail.net === net)?.label ??
+    (pinOf.has(net) ? `net of ${pinOf.get(net)!}` : 'unnamed net');
+  const wires = layout.wires
+    .map((wire) =>
+      drawWire(
+        wire.path,
+        wire.color,
+        `Wire, ${netName(wire.net)}: ${holeName(layout, wire.from)} → ${holeName(layout, wire.to)}`,
+      ),
+    )
+    .join('');
   const boards = Array.from({ length: layout.boards }, (_, board) => drawBoard(layout, board)).join('');
   const supplies = layout.supplies.map((supply, index) => drawSupply(supply, layout, index)).join('');
-  const labels = options.labels === false ? '' : drawLabels(layout, drawn) + drawRailLabels(layout);
+  const marks = polarityMarks(layout, drawn);
+  const polarity = marks.map((at) => plusMark(at)).join('');
+  const labels = options.labels === false ? '' : drawLabels(layout, drawn, marks) + drawRailLabels(layout);
   const matrix = [scale, 0, 0, scale, margin.left * scale, margin.top * scale].join(',');
   const extent = [0, 0, contentWidth, contentHeight].map((value) => fmt(value)).join(' ');
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(width)}" height="${fmt(height)}" viewBox="0 0 ${fmt(width)} ${fmt(height)}" ` +
+    `role="img" aria-label="${escapeXml(`Breadboard view: ${layout.parts.length} parts and ${layout.wires.length} wires on ${layout.boards > 1 ? `${layout.boards} ` : ''}${spec.name}${layout.boards > 1 ? 's' : ''}`)}" ` +
     `data-real-to-screen-transform="matrix(${matrix})" data-stroke-scaling="physical" data-tau-board-extent="${extent}" data-tau-breadboard="${spec.name}">` +
     `<rect width="100%" height="100%" fill="#eef0f3"/>` +
-    `<g transform="scale(${scale}) translate(${fmt(margin.left)} ${fmt(margin.top)})">${defs()}${boards}${supplies}${parts}${wires}${labels}</g></svg>`;
+    `<g transform="scale(${scale}) translate(${fmt(margin.left)} ${fmt(margin.top)})">${defs()}${boards}${supplies}${parts}${wires}${polarity}${labels}</g></svg>`;
   const connected = JSON.stringify(breadboardConnectivity(layout)) === JSON.stringify(expectedConnectivity(layout));
   return { svg, skipped: layout.skipped, connected };
 };

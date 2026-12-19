@@ -134,6 +134,46 @@ describe('graphics drawing manifest (charter D11)', () => {
     expect(owned().selectedComponentIds).toEqual([]);
   });
 
+  it('gives a drawing with no source file a unit of its own, so its document is read and inspected', () => {
+    const graphics = createActor(
+      graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
+      { input: {} },
+    ).start();
+    stoppable.push(graphics);
+    const draw = (hash: string): void => {
+      const content = pcbSvgWithElectrical(electricalDocumentText());
+      graphics.send({ type: 'updateArtifact', artifact: { mimeType: 'image/svg+xml', content }, hash });
+      const screened = screenSvgElectrical(content);
+      const root = new DOMParser().parseFromString(screened.content, 'image/svg+xml').documentElement;
+      graphics.send({ type: 'svgElectricalRead', content, electrical: extractSvgElectrical(root, screened) });
+    };
+    const interaction = () => graphics.getSnapshot().context.modelInteractionRef.getSnapshot().context;
+
+    draw('svg-1');
+    const first = graphics.getSnapshot().context.modelInteractionUnitId;
+    expect(first).toBeDefined();
+    expect(getModelInteractionUnitState(interaction(), first!).manifest?.nodesById['component:u1']).toBeDefined();
+    graphics.send({ type: 'selectModelComponent', unitId: first!, componentId: 'component:u1', source: 'viewer' });
+    expect(getModelInteractionUnitState(interaction(), first!).selectedComponentIds).toEqual(['component:u1']);
+
+    // Another source-less drawing is not known to be the same model: it gets its own unit, and the last one is cleared.
+    draw('svg-2');
+    const second = graphics.getSnapshot().context.modelInteractionUnitId;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    expect(getModelInteractionUnitState(interaction(), first!).selectedComponentIds).toEqual([]);
+    expect(getModelInteractionUnitState(interaction(), second!).manifest).toBeDefined();
+
+    // A drawing of a file keeps the file's unit.
+    graphics.send({
+      type: 'updateArtifact',
+      artifact: { mimeType: 'image/svg+xml', content: pcbSvgWithElectrical(electricalDocumentText()) },
+      hash: 'svg-3',
+      sourceFile,
+    });
+    expect(graphics.getSnapshot().context.modelInteractionUnitId).toBe(unitId);
+  });
+
   it('offers under the key its host gave it, which the host withdraws a stopped pane by', () => {
     const { modelInteraction, pcb } = openPanes();
     showDrawing(pcb);

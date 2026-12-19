@@ -8,6 +8,8 @@
  * - Pin numbers take the pad's own colour as a halo and the darker or lighter ink that contrasts most with it, in
  *   place of the converter's fixed grey.
  * - Silkscreen text is redrawn from the stroke font (`strokeAlphabetText`), before mirroring, at the declared scale.
+ * - Copper is painted in the order the electrical document hits it ({@link withCopperInHitOrder}): a trace inside its
+ *   pour is drawn over it, and a pad over a via, so what is seen on top is what a pointer finds there (D5, gate G2).
  * - In Tau's vocabulary (electronics viewer charter W3, D7): the root says which side it shows (`data-tau-side`), every
  *   drawn element names its layer in the board's electrical document (`data-tau-layer`), and
  *   {@link withElectricalDocument} adds the document itself as a metadata block, the same bytes as the board GLB's.
@@ -371,13 +373,184 @@ export const withElectricalDocument = (
   return { content: `${root.slice(0, open)}${block}${root.slice(open)}`, issues: [] };
 };
 
+/** The copper classes in the order they are painted on one layer, first at the bottom: the reverse of the hit order. */
+const copperPaintRank = { pour: 0, trace: 1, via: 2, pad: 3 } as const;
+type CopperClass = keyof typeof copperPaintRank;
+
+/** One child of an SVG element, as text: an element with its content, or text between elements. */
+type SvgChild = { readonly text: string; readonly openTag: string | undefined };
+
+/**
+ * Splits an element's content into its children. The converter's output is well formed and escapes `<` and `>` in
+ * text and attribute values, so tags can be matched one by one.
+ *
+ * @param content - The element's content.
+ * @returns Its children, in order.
+ */
+const svgChildren = (content: string): SvgChild[] => {
+  const children: SvgChild[] = [];
+  let depth = 0;
+  let start = 0;
+  let cursor = 0;
+  let openTag: string | undefined;
+  for (const match of content.matchAll(/<(\/?)[a-z][^>]*?(\/?)>/giu)) {
+    const [tag, closing, selfClosing] = match;
+    if (depth === 0) {
+      if (match.index > cursor) {
+        children.push({ text: content.slice(cursor, match.index), openTag: undefined });
+      }
+      start = match.index;
+      openTag = tag;
+    }
+    depth += closing === '/' ? -1 : selfClosing === '/' ? 0 : 1;
+    if (depth === 0) {
+      cursor = match.index + tag.length;
+      children.push({ text: content.slice(start, cursor), openTag });
+    }
+  }
+  if (cursor < content.length) {
+    children.push({ text: content.slice(cursor), openTag: undefined });
+  }
+  return children;
+};
+
+/**
+ * The copper class of a drawn element, as the electrical document's hit test ranks it: the pour with the mask the
+ * converter lays over it, traces (alone, masked by the pour or covered by mask), vias, and pads with plated holes.
+ *
+ * @param openTag - The element's opening tag.
+ * @returns The class, or `undefined` for anything that is not copper.
+ */
+const copperClassOf = (openTag: string): CopperClass | undefined => {
+  const type = /\sdata-type="([^"]+)"/u.exec(openTag)?.[1];
+  const className = /\sclass="([^"]+)"/u.exec(openTag)?.[1];
+  if (type === 'pcb_copper_pour' || className === 'pcb-soldermask-covered-pour') {
+    return 'pour';
+  }
+  if (type === 'pcb_trace' || type === 'pcb_trace_soldermask' || className === 'pcb-trace-mask-group') {
+    return 'trace';
+  }
+  if (type === 'pcb_via') {
+    return 'via';
+  }
+  return type === 'pcb_smtpad' || type === 'pcb_plated_hole' || type === 'pcb_plated_hole_drill' ? 'pad' : undefined;
+};
+
+/**
+ * How near a copper layer lies to the side the view looks at: 0 for the outer layer of the other side, growing toward
+ * the viewed side. A via or plated hole, drawn once for the stack (`through`), is on the viewed side's outer layer.
+ *
+ * @param pcbLayer - The converter's `data-pcb-layer`.
+ * @param side - The side seen.
+ * @returns The nearness; a later layer is painted over an earlier one.
+ */
+const layerNearness = (pcbLayer: string | undefined, side: PcbSide): number => {
+  if (pcbLayer === 'through') {
+    return 1000;
+  }
+  const inner = /^inner(\d+)$/u.exec(pcbLayer ?? '')?.[1];
+  const fromTop = pcbLayer === 'bottom' ? 1000 : inner === undefined ? 0 : Number(inner);
+  return side === 'top' ? 1000 - fromTop : fromTop;
+};
+
+/**
+ * Puts one element's copper children in the order the document hits them, and recurses into the copper the converter
+ * clips to the mask openings of one side. See {@link withCopperInHitOrder}.
+ *
+ * @param content - The element's content.
+ * @param side - The side seen.
+ * @returns The content, its copper reordered.
+ */
+const copperInHitOrder = (content: string, side: PcbSide): string => {
+  const children = svgChildren(content).flatMap((child): SvgChild[] => {
+    const tag = child.openTag ?? '';
+    // The traces are painted over the pour now, so the mask that hid them inside it, and its definition, go.
+    if (tag.startsWith('<defs') && tag.includes('class="copper-pour-trace-mask-defs"')) {
+      return [];
+    }
+    if (tag.includes('class="pcb-trace-mask-group"')) {
+      const openTag = tag.replace(/\smask="url\(#copper-pour-trace-mask-[^"]*\)"/u, '');
+      return [{ openTag, text: openTag + child.text.slice(tag.length) }];
+    }
+    if (tag.includes('data-type="pcb_soldermask_opening_layer"')) {
+      // The copper seen through one side's mask openings is a clipped group of its own.
+      return [
+        {
+          openTag: tag,
+          text: child.text.replace(
+            /<g clip-path="url\(#pcb-soldermask-openings-[^"]*\)">.*(?=<\/g><\/g>$)/su,
+            (match: string) => {
+              const open = match.indexOf('>') + 1;
+              return `${match.slice(0, open)}${copperInHitOrder(match.slice(open), side)}`;
+            },
+          ),
+        },
+      ];
+    }
+    return [child];
+  });
+  const copper = children.flatMap((child, index) => {
+    const copperClass = child.openTag === undefined ? undefined : copperClassOf(child.openTag);
+    return copperClass === undefined
+      ? []
+      : [
+          {
+            child,
+            index,
+            rank: copperPaintRank[copperClass],
+            // A group of masked traces names no layer itself; its paths do.
+            nearness: layerNearness(/\sdata-pcb-layer="([^"]+)"/u.exec(child.text)?.[1], side),
+          },
+        ];
+  });
+  if (copper.length === 0) {
+    return children.map(({ text }) => text).join('');
+  }
+  const first = copper[0]!.index;
+  const last = copper.at(-1)!.index;
+  const painted = copper
+    .toSorted((left, right) => left.nearness - right.nearness || left.rank - right.rank || left.index - right.index)
+    .map(({ child }) => child);
+  const copperIndices = new Set(copper.map(({ index }) => index));
+  const between = children.slice(first, last + 1).filter((_, offset) => !copperIndices.has(first + offset));
+  return [...children.slice(0, first), ...painted, ...between, ...children.slice(last + 1)]
+    .map(({ text }) => text)
+    .join('');
+};
+
+/**
+ * Paints the copper in the order the board's electrical document hits it (electronics viewer charter D5, gate G2), so
+ * what a person sees on top is what a pointer there finds. Seen from `side`, a nearer layer is painted over a farther
+ * one, and on one layer pours first, then traces, vias and pads. Vias and plated holes, drawn once for the stack, are
+ * on the viewed side's outer layer. Within a class the converter's order is kept.
+ *
+ * The converter differs in three ways, which this undoes: it paints a layer's pour over its traces and masks the
+ * traces out inside the pour, so a same-net trace there could not be seen; it paints vias and plated holes over every
+ * layer's pads; and it orders inner layers by number whichever side is seen. Anything between the first and last
+ * copper element that is not copper (silkscreen, paste, mask over pads, pin numbers, check markers) is painted after
+ * the copper, in its own order, so it stays above all of it. The masks and clips of the pour and the mask openings are
+ * kept; only the pour's trace mask goes.
+ *
+ * @param svg - The PCB SVG from the converter.
+ * @param side - The side the view looks at.
+ * @returns The SVG with its copper in hit order.
+ */
+export const withCopperInHitOrder = (svg: string, side: PcbSide): string => {
+  const open = svg.indexOf('>') + 1;
+  const close = svg.lastIndexOf('</svg>');
+  return close < open
+    ? svg
+    : `${svg.slice(0, open)}${copperInHitOrder(svg.slice(open, close), side)}${svg.slice(close)}`;
+};
+
 /**
  * Draws the PCB view of a settled circuit.
  *
  * Fabrication notes are off by default in the fabrication palette, which shows the board as fabricated, and on in the
- * engineering palette. The bottom side is mirrored; its declared `data-real-to-screen-transform` is mirrored with it.
- * Every drawn element names its layer and the root its side; the electrical document is added by
- * {@link withElectricalDocument}, after the kernel has the producer it shares with the board GLB.
+ * engineering palette. The copper is painted in hit order for the side seen. The bottom side is mirrored; its
+ * declared `data-real-to-screen-transform` is mirrored with it. Every drawn element names its layer and the root its
+ * side; the electrical document is added by {@link withElectricalDocument}, after the kernel has the producer it shares
+ * with the board GLB.
  *
  * @param circuitJson - The settled circuit JSON.
  * @param options - The view's options.
@@ -385,7 +558,7 @@ export const withElectricalDocument = (
  */
 export const renderPcbView = (circuitJson: ReadonlyArray<{ type: string }>, options: PcbViewOptions = {}): string => {
   const { palette = 'fabrication', side = 'top', layer } = options;
-  const drawn = convertCircuitJsonToPcbSvg(circuitJson as AnyCircuitElement[], {
+  const converted = convertCircuitJsonToPcbSvg(circuitJson as AnyCircuitElement[], {
     ...pcbPaletteOptions({ palette, side, layer }, circuitJson),
     showPinNumbers: options.pinNumbers,
     showCourtyards: options.courtyards,
@@ -394,6 +567,7 @@ export const renderPcbView = (circuitJson: ReadonlyArray<{ type: string }>, opti
     matchBoardAspectRatio: true,
     drawPaddingOutsideBoard: true,
   });
+  const drawn = withCopperInHitOrder(converted, side);
   const scaled = strokeAlphabetText(withPcbScale(withoutContentFrame(withOpaqueBoardMask(drawn)), circuitJson));
   const themed = withTauSide(withTauLayers(withStyle(scaled, pinNumberCss(scaled)), circuitJson), side);
   return side === 'bottom' ? mirrored(themed) : themed;

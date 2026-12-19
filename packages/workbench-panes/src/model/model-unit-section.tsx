@@ -92,9 +92,10 @@ export type ModelPaneviewPanelParams = {
  * @internal
  */
 export type ModelPropertiesPanelParams = {
-  selected?: { readonly node: GeometryComponentNode; readonly entryPath: string };
+  /** The selected part, with the unit it is of, so the board's section takes its preview only for the same part. */
+  selected?: { readonly node: GeometryComponentNode; readonly entryPath: string; readonly unitId?: string };
   /** The unit whose board the section describes, when its manifest carries an electrical document. */
-  board?: { readonly graphicsRef: GraphicsRef; readonly unitId: string };
+  board?: { readonly graphicsRef: GraphicsRef; readonly unitId: string; readonly entryPath: string };
   preview?: PartThumbnailState;
   onOpenPreview?: (origin: HTMLElement) => void;
   onRetryPreview?: () => void;
@@ -327,10 +328,15 @@ function LiveComponentTree({
   const isBoardSelected =
     electrical !== undefined &&
     (selectedFeatureId !== undefined || (highlightedNetIds?.length ?? 0) > 0 || selectedComponentIds.length > 0);
+  // Every change of the board's selection or highlight reports again, so the latest one takes Properties back from a
+  // selection made since in another unit.
+  const boardSelectionKey = isBoardSelected
+    ? [selectedComponentIds.join('\n'), selectedFeatureId ?? '', (highlightedNetIds ?? []).join('\n')].join('\0')
+    : undefined;
   const { onBoardSelectionChange } = params;
   useEffect(() => {
-    onBoardSelectionChange?.({ unitId, entryPath: params.entryPath, isSelected: isBoardSelected });
-  }, [isBoardSelected, onBoardSelectionChange, params.entryPath, unitId]);
+    onBoardSelectionChange?.({ unitId, entryPath: params.entryPath, isSelected: boardSelectionKey !== undefined });
+  }, [boardSelectionKey, onBoardSelectionChange, params.entryPath, unitId]);
 
   const onSelect = source?.onSelect;
   const reportedSelection = useRef<string | undefined>(undefined);
@@ -407,8 +413,24 @@ function LiveComponentTree({
     [failDecode, graphicsRef, markDecoded, openPartGallery, params.entryPath, previews, retryPreview, unitId],
   );
 
+  const nets =
+    electrical === undefined ? undefined : (
+      <ModelNetsSection
+        document={electrical}
+        graphicsRef={graphicsRef}
+        unitId={unitId}
+        highlightedNetIds={highlightedNetIds ?? []}
+        query={params.query}
+      />
+    );
+
   if (!manifest || !root || childCount === 0) {
-    return <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} />;
+    // A board with nets and copper but no placed parts still lists its nets.
+    return (
+      <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} footer={nets}>
+        {nets === undefined ? undefined : <ExplorerNoPartsState />}
+      </ModelPaneviewPanelSurface>
+    );
   }
 
   const missingParts = params.isHosted ? (
@@ -454,17 +476,11 @@ function LiveComponentTree({
   );
 
   const footer =
-    electrical === undefined ? (
+    nets === undefined ? (
       missingParts
     ) : (
       <>
-        <ModelNetsSection
-          document={electrical}
-          graphicsRef={graphicsRef}
-          unitId={unitId}
-          highlightedNetIds={highlightedNetIds ?? []}
-          query={params.query}
-        />
+        {nets}
         {missingParts}
       </>
     );
@@ -773,11 +789,13 @@ function BoardPropertiesPanel({
   const selectedId = unit?.selectedComponentIds.at(-1);
   // The section's part is the board's own selection, so a pad of a part reads with that part.
   const node = selectedId === undefined ? undefined : unit?.manifest?.nodesById[selectedId];
-  const isSameSelection = params.selected?.node.id === node?.id && node !== undefined;
+  // Path and preview come from the board's own unit: another unit's selection names another file and another part.
+  const isSameSelection =
+    node !== undefined && params.selected?.unitId === unitId && params.selected.node.id === node.id;
   return (
     <PartPropertiesPanel
       node={node}
-      entryPath={params.selected?.entryPath ?? unit?.manifest?.sourceFile}
+      entryPath={board.entryPath}
       preview={isSameSelection ? params.preview : undefined}
       onOpenPreview={isSameSelection ? params.onOpenPreview : undefined}
       onRetryPreview={isSameSelection ? params.onRetryPreview : undefined}
@@ -1050,6 +1068,10 @@ export function ExplorerEmptyState(): React.JSX.Element {
 
 function ExplorerUnavailableState(): React.JSX.Element {
   return <PanelEmptyState icon={Box} title='Open renderer to inspect components' className='min-h-16 break-all' />;
+}
+
+function ExplorerNoPartsState(): React.JSX.Element {
+  return <PanelEmptyState icon={Box} title='No placed parts' className='min-h-16 break-all' />;
 }
 
 function ExplorerNoMatchesState(): React.JSX.Element {

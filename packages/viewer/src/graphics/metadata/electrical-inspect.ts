@@ -1,4 +1,5 @@
 import type {
+  ElectricalBoardId,
   ElectricalComponent,
   ElectricalComponentId,
   ElectricalLayer,
@@ -54,7 +55,10 @@ export type ElectricalLookup = Readonly<{
   vias: ReadonlyMap<string, ElectricalVia>;
   pours: ReadonlyMap<string, ElectricalPour>;
   nets: ReadonlyMap<string, ElectricalNet>;
-  layers: ReadonlyMap<string, ElectricalLayer>;
+  /** Each board's layers by id: two boards may both have `layer:top`. */
+  layersByBoard: ReadonlyMap<string, ReadonlyMap<string, ElectricalLayer>>;
+  /** The board an object without a `board` is on. */
+  firstBoard: ElectricalBoardId | undefined;
   padsByComponent: ReadonlyMap<string, readonly ElectricalPad[]>;
   membersByNet: ReadonlyMap<string, ElectricalNetMembers>;
 }>;
@@ -129,7 +133,8 @@ export const electricalLookup = (document: TauElectricalPayload): ElectricalLook
     vias: byId(document.vias),
     pours: byId(document.pours),
     nets: byId(document.nets),
-    layers: byId(document.boards.flatMap(({ layers }) => layers)),
+    layersByBoard: new Map(document.boards.map(({ id, layers }) => [id, byId(layers)])),
+    firstBoard: document.boards[0]?.id,
     padsByComponent,
     membersByNet,
   };
@@ -213,7 +218,58 @@ export const polylineLength = (points: ElectricalPolyline): number => {
   return length;
 };
 
-const layerName = (lookup: ElectricalLookup, id: ElectricalLayerId): string => lookup.layers.get(id)?.name ?? id;
+/**
+ * The board an object is on: its own, or the first board when it names none.
+ *
+ * @param lookup - The document's lookup.
+ * @param object - A component, trace, via or pour.
+ * @returns The board id, or `undefined` for a document without boards.
+ * @public
+ */
+export const electricalBoardOf = (
+  lookup: ElectricalLookup,
+  object: Readonly<{ board?: ElectricalBoardId }>,
+): ElectricalBoardId | undefined => object.board ?? lookup.firstBoard;
+
+/**
+ * The board a pad is on: its part's.
+ *
+ * @param lookup - The document's lookup.
+ * @param pad - The pad.
+ * @returns The board id, or `undefined` for a document without boards.
+ * @public
+ */
+export const electricalPadBoard = (lookup: ElectricalLookup, pad: ElectricalPad): ElectricalBoardId | undefined =>
+  electricalBoardOf(lookup, lookup.components.get(pad.component) ?? {});
+
+/**
+ * The board a view of the document shows: the one it names, or the first board when it names none or one the document
+ * lacks, as the hit index picks it.
+ *
+ * @param document - An admitted document.
+ * @param board - The board the view names, if any.
+ * @returns The board id, or `undefined` for a document without boards.
+ * @public
+ */
+export const electricalDisplayedBoard = (
+  document: TauElectricalPayload,
+  board: string | undefined,
+): ElectricalBoardId | undefined => (document.boards.find(({ id }) => id === board) ?? document.boards[0])?.id;
+
+/**
+ * A layer's name on one board.
+ *
+ * @param lookup - The document's lookup.
+ * @param board - The board the layer is on.
+ * @param id - The layer id.
+ * @returns The layer's name, or its id when that board has no such layer.
+ * @public
+ */
+export const electricalLayerName = (
+  lookup: ElectricalLookup,
+  board: ElectricalBoardId | undefined,
+  id: ElectricalLayerId,
+): string => (board === undefined ? undefined : lookup.layersByBoard.get(board)?.get(id))?.name ?? id;
 
 /**
  * A net's name, or what to call a feature that has none.
@@ -265,7 +321,7 @@ export const describeElectricalObject = (
     if (trace !== undefined) {
       return {
         name: electricalNetName(lookup, trace.net),
-        detail: `${layerName(lookup, trace.layer)} · ${formatBoardLength(trace.width, unit)}`,
+        detail: `${electricalLayerName(lookup, electricalBoardOf(lookup, trace), trace.layer)} · ${formatBoardLength(trace.width, unit)}`,
       };
     }
     const via = lookup.vias.get(featureId);
@@ -274,7 +330,10 @@ export const describeElectricalObject = (
     }
     const pour = lookup.pours.get(featureId);
     if (pour !== undefined) {
-      return { name: electricalNetName(lookup, pour.net), detail: `${layerName(lookup, pour.layer)} pour` };
+      return {
+        name: electricalNetName(lookup, pour.net),
+        detail: `${electricalLayerName(lookup, electricalBoardOf(lookup, pour), pour.layer)} pour`,
+      };
     }
   }
   const component = componentId === undefined ? undefined : lookup.components.get(componentId);
@@ -365,18 +424,22 @@ const ringContains = (ring: ElectricalPolyline, [x, y]: ElectricalPoint): boolea
  * so a part inside another's outline can still be pointed at.
  *
  * @param document - An admitted document.
- * @param query - The point in board millimetres and the side the board is seen from.
+ * @param query - The point in board millimetres, the side the board is seen from and, for a view of one board, that
+ * board: a part of another board is never found there.
  * @returns The part's id, or `undefined`.
  * @public
  */
 export const electricalComponentAt = (
   document: TauElectricalPayload,
-  query: Readonly<{ point: ElectricalPoint; side: 'top' | 'bottom' }>,
+  query: Readonly<{ point: ElectricalPoint; side: 'top' | 'bottom'; board?: ElectricalBoardId }>,
 ): ElectricalComponentId | undefined => {
   const lookup = electricalLookup(document);
   let best: { readonly id: ElectricalComponentId; readonly area: number } | undefined;
   for (const component of document.components) {
     if (component.side !== query.side && component.side !== 'unknown') {
+      continue;
+    }
+    if (query.board !== undefined && electricalBoardOf(lookup, component) !== query.board) {
       continue;
     }
     const outline = componentOutline(lookup, component);

@@ -10,6 +10,12 @@ import { SvgViewer } from '#graphics/svg/svg-viewer.jsx';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import drawing from '#graphics/svg/fixtures/pcb-electrical.svg?raw';
+import {
+  electricalDocumentFixture,
+  electricalDocumentText,
+  pcbSvgWithElectrical,
+  twoBoardElectricalDocumentText,
+} from '#graphics/metadata/electrical-manifest.test-utils.js';
 
 /*
  * The inspect aids are overlays (electronics viewer charter W5, invariant I10): the drawing the kernel made is injected
@@ -171,5 +177,204 @@ describe('SVG inspect layer (charter W5)', () => {
       expect(unit()?.selectedComponentIds).toEqual(['component:c-3v3']);
     });
     expect(unit()?.selectedFeatureId).not.toBe(pad);
+  });
+});
+
+/*
+ * The pointer and the overlay on the small fixture board, drawn by `pcbSvgWithElectrical` at board (x, y) mm → user
+ * (50 + 10x, 40 − 10y). Each case is one CodeRabbit finding on #3889.
+ */
+describe('SVG inspect pointer and overlay on a fixture board (charter W5 review)', () => {
+  const pad = electricalPadIdSchema.parse('pad:u1.1');
+
+  const mountBoard = async (
+    text: string,
+    hash = 'board-1',
+  ): Promise<{
+    graphicsRef: Graphics;
+    root: ShadowRoot;
+    redraw: (next: string, nextHash: string) => Promise<void>;
+  }> => {
+    const graphicsRef = createActor(
+      graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
+      { input: {} },
+    ).start();
+    graphics = graphicsRef;
+    const view = (content: string) => (
+      <div style={{ width: 600, height: 700 }}>
+        <GraphicsProvider graphicsRef={graphicsRef}>
+          <SvgViewer artifact={{ mimeType: 'image/svg+xml', content }} enableGrid={false} enableAxes={false} />
+        </GraphicsProvider>
+      </div>
+    );
+    const show = (content: string, contentHash: string) => {
+      graphicsRef.send({
+        type: 'updateArtifact',
+        artifact: { mimeType: 'image/svg+xml', content },
+        hash: contentHash,
+        sourceFile,
+      });
+    };
+    const content = pcbSvgWithElectrical(text);
+    show(content, hash);
+    const rendered = render(view(content));
+    const host = await screen.findByTestId('svg-viewer-host');
+    await vi.waitFor(() => {
+      expect(host.shadowRoot?.querySelector('[data-slot="inspect"]')).not.toBeNull();
+      expect(boardUnit(graphicsRef)?.manifest?.geometryHash).toBe(hash);
+    });
+    return {
+      graphicsRef,
+      root: host.shadowRoot!,
+      async redraw(next, nextHash) {
+        const nextContent = pcbSvgWithElectrical(next);
+        act(() => {
+          show(nextContent, nextHash);
+        });
+        rendered.rerender(view(nextContent));
+        await vi.waitFor(() => {
+          expect(boardUnit(graphicsRef)?.manifest?.geometryHash).toBe(nextHash);
+        });
+      },
+    };
+  };
+
+  const boardUnit = (graphicsRef: Graphics) =>
+    graphicsRef.getSnapshot().context.modelInteractionRef.getSnapshot().context.unitsById[unitId];
+
+  /** The page point of board point `[x, y]` mm, nudged by `dx` CSS pixels. */
+  const clientAt = (root: ShadowRoot, [x, y]: readonly [number, number], dx = 0): { x: number; y: number } => {
+    const geometry = root.querySelector<SVGGElement>('[data-slot="geometry"]')!;
+    const client = new DOMPoint(50 + 10 * x, 40 - 10 * y).matrixTransform(geometry.getScreenCTM()!);
+    return { x: client.x + dx, y: client.y };
+  };
+
+  const clickAt = async (point: { x: number; y: number }): Promise<void> => {
+    await commands.svgMouse('move', point);
+    await commands.svgMouse('down');
+    await commands.svgMouse('up');
+  };
+
+  it('steps to the next object only on a second click at the same spot', async () => {
+    const { graphicsRef, root } = await mountBoard(electricalDocumentText());
+    // Two spots of U1's pad, 0.8 mm apart, each over the pad and U1's body.
+    const [left, right] = [clientAt(root, [-1.4, -0.4]), clientAt(root, [-0.6, -0.4])];
+
+    await clickAt(left);
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.selectedFeatureId).toBe(pad);
+    });
+    // Elsewhere over the same objects: the first of them again, not the next.
+    await clickAt(right);
+    expect(boardUnit(graphicsRef)?.selectedFeatureId).toBe(pad);
+    // At that spot again: the next object, U1's body.
+    await commands.svgMouse('down');
+    await commands.svgMouse('up');
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)).toMatchObject({
+        selectedComponentIds: ['component:u1'],
+        selectedFeatureId: undefined,
+      });
+    });
+  });
+
+  it('selects nothing at the release of a press that travelled past the slop and came back', async () => {
+    const { graphicsRef, root } = await mountBoard(electricalDocumentText());
+    const start = clientAt(root, [-1, -0.2]);
+    await commands.svgMouse('move', start);
+    await commands.svgMouse('down');
+    await commands.svgMouse('move', { x: start.x + 40, y: start.y });
+    await commands.svgMouse('move', { x: start.x + 2, y: start.y });
+    await commands.svgMouse('up');
+    // The handlers run before the release resolves; a click that followed would select the pad here.
+    expect(boardUnit(graphicsRef)).toMatchObject({ selectedComponentIds: [], selectedFeatureId: undefined });
+
+    // A still press there is a click.
+    await clickAt(clientAt(root, [-1, -0.2]));
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.selectedFeatureId).toBe(pad);
+    });
+  });
+
+  it('hovers the same pad again after a new drawing of the file cleared the hover', async () => {
+    const { graphicsRef, root, redraw } = await mountBoard(electricalDocumentText());
+    await commands.svgMouse('move', clientAt(root, [-1.2, -0.3]));
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBe(pad);
+    });
+
+    await redraw(
+      electricalDocumentText({ nets: [electricalDocumentFixture.nets[0], { id: 'net:~1', name: 'U1.2 (revised)' }] }),
+      'board-2',
+    );
+    // The new drawing's reconciliation leaves nothing hovered.
+    act(() => {
+      graphicsRef.send({ type: 'setHoveredModelComponent', unitId, componentId: undefined, source: 'viewer' });
+    });
+    expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBeUndefined();
+
+    await commands.svgMouse('move', clientAt(root, [-1.2, -0.3], 1));
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBe(pad);
+    });
+  });
+
+  it('finds no part of another board under the pointer', async () => {
+    const { graphicsRef, root } = await mountBoard(twoBoardElectricalDocumentText());
+    await commands.svgMouse('move', clientAt(root, [-1.2, -0.3]));
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredComponentId).toBe('component:u1');
+    });
+    // The second board's U2 covers the origin; the first board, the one drawn, has nothing there.
+    await commands.svgMouse('move', clientAt(root, [0.5, -0.5]));
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredComponentId).toBeUndefined();
+    });
+  });
+
+  it("highlights only the drawn board's copper of a net", async () => {
+    const { graphicsRef, root } = await mountBoard(twoBoardElectricalDocumentText());
+    act(() => {
+      graphicsRef.send({ type: 'setHighlightedModelNets', unitId, netIds: [electricalNetIdSchema.parse('net:GND')] });
+    });
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-slot="inspect-highlight"]')).not.toBeNull();
+    });
+    const drawn = [...root.querySelectorAll<SVGGElement>('[data-slot="inspect-highlight"] [data-inspect-shape]')].map(
+      (shape) => shape.dataset['inspectShape'],
+    );
+    expect(drawn.toSorted((left = '', right = '') => left.localeCompare(right))).toEqual([
+      'pad:u1.1',
+      'pour:0',
+      'trace:0',
+      'via:0',
+    ]);
+  });
+
+  it('outlines a rounded rect pad along its rounded corners, as it is rotated', async () => {
+    const [u1Pad, ...pads] = electricalDocumentFixture.pads;
+    const { graphicsRef, root } = await mountBoard(
+      electricalDocumentText({
+        pads: [{ ...u1Pad, shape: { type: 'rect', at: [-1, 0], size: [1, 1], rotation: 30, radius: 0.4 } }, ...pads],
+      }),
+    );
+    act(() => {
+      graphicsRef.send({ type: 'selectModelFeature', unitId, featureId: pad });
+    });
+    const outline = await vi.waitFor(() => {
+      const path = root.querySelector<SVGPathElement>('[data-slot="inspect-selection"] [data-inspect-shape] path');
+      expect(path).not.toBeNull();
+      return path!;
+    });
+    // The outline is in board millimetres. A corner of the square is outside it; the pad's centre and the middle of
+    // each side are inside.
+    const angle = (30 * Math.PI) / 180;
+    const local = (x: number, y: number): DOMPoint =>
+      new DOMPoint(-1 + x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle));
+    expect(outline.isPointInFill(local(0.47, 0.47))).toBe(false);
+    expect(outline.isPointInFill(local(-0.47, -0.47))).toBe(false);
+    expect(outline.isPointInFill(local(0, 0))).toBe(true);
+    expect(outline.isPointInFill(local(0.47, 0))).toBe(true);
+    expect(outline.isPointInFill(local(0, -0.47))).toBe(true);
   });
 });

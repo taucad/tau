@@ -128,3 +128,58 @@ export const glbWithElectrical = (
  */
 export const pcbSvgWithElectrical = (payload: string, version = '1'): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" data-tau-electrical="${version}" data-tau-board="board:0" data-tau-side="top" data-real-to-screen-transform="matrix(10,0,0,-10,50,40)" data-stroke-scaling="physical"><metadata data-tau-electrical="application/json">${payload}</metadata><path class="pcb-trace" data-tau-layer="layer:top" d="M 40 40 L 40 -10" stroke="currentColor" stroke-width="2.5"/></svg>`;
+
+/**
+ * The fixture with a second board, `board:1`, that reuses the first board's layer ids under its own names and places
+ * U2 where U1 is, with a GND pad, trace, via and pour of its own: what one board must not take from the other.
+ */
+export const twoBoardElectricalDocumentText = (): string =>
+  electricalDocumentText({
+    boards: [
+      ...electricalDocumentFixture.boards,
+      {
+        id: 'board:1',
+        outline: [[-10, -10, 10, -10, 10, 10, -10, 10]],
+        thickness: 1.6,
+        layers: [
+          { id: 'layer:top', name: 'Second top', kind: 'copper', side: 'top' },
+          { id: 'layer:bottom', name: 'Second bottom', kind: 'copper', side: 'bottom' },
+        ],
+      },
+    ],
+    components: [
+      ...electricalDocumentFixture.components,
+      { id: 'component:u2', board: 'board:1', refdes: 'U2', side: 'top', at: [0, 0], rotation: 0, size: [6, 6] },
+    ],
+    pads: [
+      ...electricalDocumentFixture.pads,
+      {
+        id: 'pad:u2.1',
+        component: 'component:u2',
+        pin: '1',
+        net: 'net:GND',
+        layers: ['layer:top'],
+        shape: { type: 'rect', at: [7, -7], size: [1, 1] },
+      },
+    ],
+    traces: [
+      ...electricalDocumentFixture.traces,
+      { id: 'trace:1', board: 'board:1', net: 'net:GND', layer: 'layer:top', width: 0.25, points: [7, -7, 7, 7] },
+    ],
+    vias: [
+      ...electricalDocumentFixture.vias,
+      {
+        id: 'via:1',
+        board: 'board:1',
+        net: 'net:GND',
+        at: [7, 7],
+        diameter: 0.6,
+        drill: 0.3,
+        layers: ['layer:top', 'layer:bottom'],
+      },
+    ],
+    pours: [
+      ...electricalDocumentFixture.pours,
+      { id: 'pour:1', board: 'board:1', net: 'net:GND', layer: 'layer:top', rings: [[2, 2, 9, 2, 9, 9, 2, 9]] },
+    ],
+  });

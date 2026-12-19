@@ -29,6 +29,7 @@ export default defineConfig({
       'src/paneview/dockview-theme.browser.test.tsx',
       'src/paneview/paneview.browser.test.tsx',
       'src/model/board-inspect.browser.test.tsx',
+      'src/shell/board-markers.browser.test.tsx',
     ],
     fileParallelism: false,
     browser: {

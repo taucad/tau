@@ -68,6 +68,7 @@ import type { AssetStore } from '#asset-store.js';
 import type { ReadProjectFile } from '#project-files.js';
 
 import type { KernelIssue } from '@taucad/runtime/types';
+import { collectCircuitIssues } from '#engine/circuit-issues.js';
 import type { KernelServices } from '@taucad/runtime/kernel';
 import { cadEdgeOverlayMaterialDefaults, createExportFile } from '@taucad/runtime/types';
 import {
@@ -106,7 +107,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.1+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.2+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -409,37 +410,6 @@ const breadboardIssues = (view: {
         } satisfies KernelIssue,
       ]),
 ];
-
-// Map tscircuit `*_error` / `*_warning` elements to kernel issues. A failed library or URL
-// footprint leaves the part unplaced but the board renders, so it is a warning (charter D4), as is
-// any error core itself flags `is_fatal: false`.
-const collectCircuitIssues = (circuitJson: CircuitElement[]): KernelIssue[] => {
-  const issues: KernelIssue[] = [];
-  for (const element of circuitJson) {
-    const isError = element.type.endsWith('_error') || 'error_type' in element;
-    const isWarning = element.type.endsWith('_warning') || 'warning_type' in element;
-    if (!isError && !isWarning) {
-      continue;
-    }
-    const isNonFatal =
-      element.type === 'external_footprint_load_error' || ('is_fatal' in element && element.is_fatal === false);
-    const message = 'message' in element && typeof element.message === 'string' ? element.message : element.type;
-    issues.push({
-      message,
-      code: 'RUNTIME',
-      type: 'runtime',
-      severity: isError && !isNonFatal ? 'error' : 'warning',
-      details: {
-        producer: 'tscircuit',
-        elementType: element.type,
-        ...('components' in element ? { components: element.components } : {}),
-        ...('ports' in element ? { ports: element.ports } : {}),
-        ...('center' in element ? { center: element.center } : {}),
-      },
-    });
-  }
-  return issues;
-};
 
 // =============================================================================
 // Ignored props
@@ -1774,6 +1744,8 @@ export const tscircuitKernel = defineKernel({
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
+  // 1.24.2: every check with a board position, silkscreen checks included, is a marker of the electrical document, and
+  // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -2081,21 +2053,16 @@ export const tscircuitKernel = defineKernel({
     if (circuitJson.some((element) => element.type === 'source_component')) {
       boardlessViews.push('breadboard');
     }
-    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
-    let silkscreen: KernelIssue[] = [];
+    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view. On a
+    // board every check with a position names the marker its views draw for it (`details.marker`).
+    let checks = collectCircuitIssues(circuitJson);
     if (hasBoard) {
-      const { silkscreenIssues } = await import('#engine/silkscreen-checks.js');
-      silkscreen = silkscreenIssues(circuitJson);
+      const { boardChecks } = await import('#engine/board-checks.js');
+      checks = boardChecks(circuitJson).map(({ issue }) => issue);
     }
     return {
       handle,
-      issues: [
-        ...collectCircuitIssues(circuitJson),
-        ...silkscreen,
-        ...orphanPartIssues(circuitJson),
-        ...ignoredPropertyIssues(ignoredProps),
-        ...networkIssues,
-      ],
+      issues: [...checks, ...orphanPartIssues(circuitJson), ...ignoredPropertyIssues(ignoredProps), ...networkIssues],
       views: hasBoard ? undefined : boardlessViews,
       exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
       ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),

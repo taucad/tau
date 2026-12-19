@@ -479,7 +479,7 @@ type SvgInspectProps = Readonly<{
   frame: SvgInspectFrame;
   unitId: string | undefined;
   onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
-  children: (overlay: (viewBox: Viewbox) => ReactNode) => ReactNode;
+  children: (overlay: (viewBox: Viewbox, unitsPerPixel: number) => ReactNode) => ReactNode;
 }>;
 
 /**
@@ -496,8 +496,14 @@ function SvgInspect({
   const handlers = useSvgInspectPointer({ document, frame, unitId, onComponentSecondaryPointerCandidate });
   return (
     <div data-slot='inspect-surface' style={{ position: 'absolute', inset: 0 }} {...handlers}>
-      {children((viewBox) => (
-        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={viewBox} />
+      {children((viewBox, unitsPerPixel) => (
+        <SvgInspectLayer
+          document={document}
+          frame={frame}
+          unitId={unitId}
+          viewBox={viewBox}
+          unitsPerPixel={unitsPerPixel}
+        />
       ))}
       <SvgInspectStatus document={document} unitId={unitId} />
     </div>
@@ -620,7 +626,7 @@ function SvgWindow({
       ? applyAffine(frame.realToScreen, [userOrigin[0] / metersPerMillimeter, userOrigin[1] / metersPerMillimeter])
       : axesFrame.origin;
 
-  const drawing = (overlay?: (viewBox: Viewbox) => ReactNode): ReactNode => (
+  const drawing = (overlay?: (viewBox: Viewbox, unitsPerPixel: number) => ReactNode): ReactNode => (
     <>
       {frame ? null : grid}
       {/* The pane's layers: hidden and dimmed by `data-tau-layer`, inside the shadow root only (charter W9, AR7). */}
@@ -645,7 +651,7 @@ function SvgWindow({
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
           <g ref={geometryRef} data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
           {/* The inspect aids draw after the kernel's drawing and never inside it (I10). */}
-          {overlay?.(visibleViewBox)}
+          {overlay?.(visibleViewBox, 1 / pixelsPerUnit)}
           {frame ? axes : null}
           {/* The marker goes with the axes setting: both say where the board's coordinates start. */}
           {frame && enableAxes ? (

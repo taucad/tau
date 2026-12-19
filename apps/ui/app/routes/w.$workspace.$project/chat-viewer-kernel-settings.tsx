@@ -26,6 +26,12 @@ const selectOptionalCadEvaluation = (
 /** How long setting edits rest before the view record is written; closing the menu writes at once. */
 export const viewOptionsSaveDelay = 300;
 
+/** The viewer pane a kernel view's options belong to: its view record's id and the entry it renders. */
+type ViewerPaneView = Readonly<{
+  viewId: string;
+  entryPath: string;
+}>;
+
 /**
  * Kernel settings for the view this pane shows, inside the viewer settings menu: nothing when the view declares no
  * options. Each edit re-renders the view at once through the pane's live draft; the record is written once edits rest,
@@ -35,9 +41,7 @@ export function ViewerKernelSettings({
   viewId,
   entryPath,
   cadActor,
-}: {
-  readonly viewId: string;
-  readonly entryPath: string;
+}: ViewerPaneView & {
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
 }): React.JSX.Element | undefined {
   const evaluation = useSelector(cadActor, selectCadEvaluation);
@@ -204,9 +208,7 @@ export function useBoardFlip({
   viewId,
   entryPath,
   cadActor,
-}: {
-  readonly viewId: string;
-  readonly entryPath: string;
+}: ViewerPaneView & {
   readonly cadActor: ActorRefFrom<typeof cadMachine> | undefined;
 }): (() => void) | undefined {
   const evaluation = useSelector(cadActor, selectOptionalCadEvaluation);

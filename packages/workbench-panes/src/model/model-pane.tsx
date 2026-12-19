@@ -350,7 +350,7 @@ function ModelPaneview({
   const unitLayerViews = useMemo(
     () =>
       units.flatMap(({ entryPath, graphicsRef }): ModelLayerView[] =>
-        graphicsRef === undefined ? [] : [{ id: entryPath, title: entryPath, graphicsRef }],
+        graphicsRef === undefined ? [] : [{ title: entryPath, graphicsRef }],
       ),
     [units],
   );

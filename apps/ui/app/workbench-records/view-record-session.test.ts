@@ -7,6 +7,7 @@
  * Two rows flip G0.3's `today` rows deliberately (D14), as G6a's machine rows did: a foreign pose that arrives during a
  * drag is dropped and the drag's pose is saved (D15), and an automatic refit is not saved (D20).
  */
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { WatchEvent } from '@taucad/filesystem';
 import { cameraPoseSettleMilliseconds } from '@taucad/camera/machine';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
@@ -299,7 +300,10 @@ describe('view record session', () => {
   it("should save the person's PCB layer choice and adopt a foreign one", async () => {
     const harness = await mount();
     await harness.frame();
-    harness.graphics.send({ type: 'setSvgLayerView', view: { hidden: ['layer:top-silkscreen'], dim: true } });
+    harness.graphics.send({
+      type: 'setSvgLayerView',
+      view: { hidden: [electricalLayerIdSchema.parse('layer:top-silkscreen')], dim: true },
+    });
     await harness.quiet();
     expect(harness.file()?.layers).toEqual({ hidden: ['layer:top-silkscreen'], dim: true });
     await harness.foreign(view({ layers: { hidden: ['layer:bottom'], active: 'layer:top', dim: false } }));

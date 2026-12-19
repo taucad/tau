@@ -74,7 +74,10 @@ const documentOf = (svg: string): TauElectricalPayload => {
 
 type Graphics = Actor<typeof graphicsMachine>;
 
-const topLayer = electricalLayerIdSchema.parse('layer:top');
+/** A layer id as the electrical document writes it. */
+const layerId = (text: string) => electricalLayerIdSchema.parse(text);
+
+const topLayer = layerId('layer:top');
 
 const running: Graphics[] = [];
 
@@ -140,7 +143,7 @@ describe('SVG viewer layers in Chromium (charter W9)', () => {
     async (layer, count) => {
       const { graphics, hiddenCounts } = await mount(drawing);
       expect(hiddenCounts()).toEqual({});
-      setView(graphics, { hidden: [layer], dim: false });
+      setView(graphics, { hidden: [layerId(layer)], dim: false });
       await vi.waitFor(() => {
         expect(hiddenCounts()).toEqual({ [layer]: count });
       });
@@ -161,7 +164,7 @@ describe('SVG viewer layers in Chromium (charter W9)', () => {
         visibleLayers: selectSvgVisibleLayers(graphics.getSnapshot()),
       });
     expect(hits().map(({ id }) => id)).toContain(pad.id);
-    setView(graphics, { hidden: ['layer:top', 'layer:through'], dim: false });
+    setView(graphics, { hidden: [layerId('layer:top'), layerId('layer:through')], dim: false });
     expect(hits()).toEqual([]);
   });
 
@@ -173,7 +176,7 @@ describe('SVG viewer layers in Chromium (charter W9)', () => {
     const opacityOf = (layer: string) =>
       getComputedStyle(geometry.querySelector(`[data-tau-layer="${layer}"]:not(g)`)!).opacity;
 
-    setView(graphics, { hidden: [], active: 'layer:bottom', dim: true });
+    setView(graphics, { hidden: [], active: layerId('layer:bottom'), dim: true });
     await vi.waitFor(() => {
       expect(opacityOf('layer:top')).toBe(
         getComputedStyle(document.documentElement).getPropertyValue('--opacity-dimmed').trim(),
@@ -188,7 +191,7 @@ describe('SVG viewer layers in Chromium (charter W9)', () => {
       .map((element) => element.dataset['tauLayer']);
     expect(lastFive).toEqual(Array.from({ length: 5 }, () => 'layer:bottom'));
 
-    setView(graphics, { hidden: [], active: 'layer:bottom', dim: false });
+    setView(graphics, { hidden: [], active: layerId('layer:bottom'), dim: false });
     await vi.waitFor(() => {
       expect(order()).toEqual(before);
     });
@@ -210,7 +213,7 @@ describe('SVG viewer layers in Chromium (charter W9)', () => {
 
   it('flips through the host, redraws the other side, keeps the pane’s layers and the board coordinates hold', async () => {
     const { graphics, shadow, hiddenCounts, redraw, onFlip } = await mount(drawing);
-    setView(graphics, { hidden: ['layer:top-silkscreen'], dim: false });
+    setView(graphics, { hidden: [layerId('layer:top-silkscreen')], dim: false });
     const flip = page.getByRole('button', { name: 'Flip board' });
     await expect.element(flip).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(flip);

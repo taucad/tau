@@ -2,19 +2,36 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createActor, createAsyncLogic } from 'xstate';
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { SvgDrawnLayer } from '@taucad/viewer/graphics/svg/svg-layer-style';
 import { ModelLayersPaneviewPanel } from '#model/layers-section.jsx';
 
 const content = '<svg data-tau-side="top"/>';
+/** A layer id as the electrical document writes it. */
+const layerId = (text: string) => electricalLayerIdSchema.parse(text);
 /** An engineering view of a two-layer board: both copper layers drawn, bottom silkscreen listed but not drawn. */
 const layers: readonly SvgDrawnLayer[] = [
-  { id: 'layer:top-silkscreen', name: 'Top silkscreen', kind: 'silkscreen', side: 'top', count: 4, color: '#ffffff' },
-  { id: 'layer:top', name: 'Top copper', kind: 'copper', side: 'top', count: 12, color: 'rgb(200, 52, 52)' },
-  { id: 'layer:bottom', name: 'Bottom copper', kind: 'copper', side: 'bottom', count: 9, color: 'rgb(77, 127, 196)' },
-  { id: 'layer:bottom-silkscreen', name: 'Bottom silkscreen', kind: 'silkscreen', side: 'bottom', count: 0 },
-  { id: 'layer:edge', name: 'Board edge', kind: 'edge', count: 1, color: 'rgb(255, 255, 255)' },
+  {
+    id: layerId('layer:top-silkscreen'),
+    name: 'Top silkscreen',
+    kind: 'silkscreen',
+    side: 'top',
+    count: 4,
+    color: '#ffffff',
+  },
+  { id: layerId('layer:top'), name: 'Top copper', kind: 'copper', side: 'top', count: 12, color: 'rgb(200, 52, 52)' },
+  {
+    id: layerId('layer:bottom'),
+    name: 'Bottom copper',
+    kind: 'copper',
+    side: 'bottom',
+    count: 9,
+    color: 'rgb(77, 127, 196)',
+  },
+  { id: layerId('layer:bottom-silkscreen'), name: 'Bottom silkscreen', kind: 'silkscreen', side: 'bottom', count: 0 },
+  { id: layerId('layer:edge'), name: 'Board edge', kind: 'edge', count: 1, color: 'rgb(255, 255, 255)' },
 ];
 
 const running: Array<ReturnType<typeof createActor<typeof graphicsMachine>>> = [];
@@ -36,7 +53,7 @@ const renderSection = () => {
   graphicsRef.send({ type: 'svgLayersRead', content, side: 'top', layers });
   render(
     <TooltipProvider>
-      <ModelLayersPaneviewPanel params={{ views: [{ id: 'pcb', title: 'PCB', graphicsRef }] }} />
+      <ModelLayersPaneviewPanel params={{ views: [{ title: 'PCB', graphicsRef }] }} />
     </TooltipProvider>,
   );
   return { graphicsRef, view: () => graphicsRef.getSnapshot().context.svgLayerView };
@@ -104,7 +121,7 @@ describe('Layers section (electronics viewer W9)', () => {
     await user.click(dim);
     expect(view().dim).toBe(true);
     act(() => {
-      graphicsRef.send({ type: 'setSvgLayerView', view: { ...view(), active: 'layer:bottom' } });
+      graphicsRef.send({ type: 'setSvgLayerView', view: { ...view(), active: layerId('layer:bottom') } });
     });
     expect(
       within(screen.getByRole('checkbox', { name: /^Bottom copper/u }).closest('li')!).getByText('(active)'),

@@ -37,8 +37,11 @@ const read = () => {
   return { root, electrical, layers: readSvgDrawnLayers(root, electrical, 'board:0') };
 };
 
+/** A layer id as the electrical document writes it. */
+const layerId = (text: string) => electricalLayerIdSchema.parse(text);
+
 const layer = (id: string, rest: Partial<SvgDrawnLayer> = {}): SvgDrawnLayer => ({
-  id,
+  id: layerId(id),
   name: id,
   kind: 'copper',
   count: 1,
@@ -82,20 +85,24 @@ describe('the drawing’s layers', () => {
 describe('the layer stylesheet', () => {
   it('hides exactly the elements of a hidden layer, never a group holding another layer', () => {
     const { root, layers } = read();
-    const css = svgLayerStyleSheet(layers, { hidden: ['layer:through'], dim: false }, 'top');
+    const css = svgLayerStyleSheet(layers, { hidden: [layerId('layer:through')], dim: false }, 'top');
     expect(css).toBe('[data-tau-layer="layer:through"]:not(g) { display: none; }');
     const selector = css.slice(0, css.indexOf(' {'));
     expect(root.querySelectorAll(selector)).toHaveLength(producerCounts['layer:through']!);
   });
 
   it('escapes a layer id that would end the selector (I4)', () => {
-    expect(svgLayerStyleSheet(stack, { hidden: ['layer:"] *{x}\n'], dim: false }, 'top')).toBe(
+    expect(svgLayerStyleSheet(stack, { hidden: [layerId('layer:"] *{x}\n')], dim: false }, 'top')).toBe(
       String.raw`[data-tau-layer="layer:\"] *{x}\a "]:not(g) { display: none; }`,
     );
   });
 
   it('dims every shown copper layer but the active one to the dim token', () => {
-    const css = svgLayerStyleSheet(stack, { hidden: ['layer:bottom'], active: 'layer:inner1', dim: true }, 'top');
+    const css = svgLayerStyleSheet(
+      stack,
+      { hidden: [layerId('layer:bottom')], active: layerId('layer:inner1'), dim: true },
+      'top',
+    );
     expect(css.split('\n')).toEqual([
       '[data-tau-layer="layer:bottom"]:not(g) { display: none; }',
       '[data-tau-layer="layer:top"]:not(g) { opacity: var(--opacity-dimmed); }',
@@ -107,10 +114,10 @@ describe('the layer stylesheet', () => {
 describe('the layer view', () => {
   it('never hides the last shown layer', () => {
     const two = [layer('layer:top'), layer('layer:edge', { kind: 'edge' })];
-    const one = withSvgLayerShown(two, defaultSvgLayerView, { id: 'layer:top', isShown: false });
+    const one = withSvgLayerShown(two, defaultSvgLayerView, { id: layerId('layer:top'), isShown: false });
     expect(one.hidden).toEqual(['layer:top']);
-    expect(withSvgLayerShown(two, one, { id: 'layer:edge', isShown: false })).toBe(one);
-    expect(withSvgLayerShown(two, one, { id: 'layer:top', isShown: true }).hidden).toEqual([]);
+    expect(withSvgLayerShown(two, one, { id: layerId('layer:edge'), isShown: false })).toBe(one);
+    expect(withSvgLayerShown(two, one, { id: layerId('layer:top'), isShown: true }).hidden).toEqual([]);
   });
 
   it('sets each preset’s layers and calls any other choice Custom', () => {
@@ -130,19 +137,19 @@ describe('the layer view', () => {
     for (const preset of ['all', 'front', 'back', 'copper'] as const) {
       expect(matchingSvgLayerPreset(stack, { hidden: presetHiddenLayers(stack, preset), dim: false })).toBe(preset);
     }
-    expect(matchingSvgLayerPreset(stack, { hidden: ['layer:edge'], dim: false })).toBeUndefined();
+    expect(matchingSvgLayerPreset(stack, { hidden: [layerId('layer:edge')], dim: false })).toBeUndefined();
     // A layer the picture does not draw does not make a choice Custom.
-    expect(matchingSvgLayerPreset(stack, { hidden: ['layer:inner2'], dim: false })).toBe('all');
+    expect(matchingSvgLayerPreset(stack, { hidden: [layerId('layer:inner2')], dim: false })).toBe('all');
     expect(isPresetAvailable([layer('layer:top', { side: 'top' })], 'back')).toBe(false);
   });
 
   it('steps the shown copper layers from the side seen, and keeps a chosen layer active while it is shown', () => {
-    const view: SvgLayerView = { hidden: ['layer:inner1'], dim: false };
+    const view: SvgLayerView = { hidden: [layerId('layer:inner1')], dim: false };
     expect(steppableSvgLayers(stack, view, 'top')).toEqual(['layer:top', 'layer:bottom']);
     expect(steppableSvgLayers(stack, view, 'bottom')).toEqual(['layer:bottom', 'layer:top']);
     expect(activeSvgLayer(stack, view, 'bottom')).toBe('layer:bottom');
-    expect(activeSvgLayer(stack, { ...view, active: 'layer:top' }, 'bottom')).toBe('layer:top');
-    expect(activeSvgLayer(stack, { ...view, active: 'layer:inner1' }, 'top')).toBe('layer:top');
+    expect(activeSvgLayer(stack, { ...view, active: layerId('layer:top') }, 'bottom')).toBe('layer:top');
+    expect(activeSvgLayer(stack, { ...view, active: layerId('layer:inner1') }, 'top')).toBe('layer:top');
   });
 
   it('removes a hidden layer from hit testing', () => {
@@ -154,10 +161,10 @@ describe('the layer view', () => {
     const hits = (view: SvgLayerView) =>
       index.hitTest(at, {
         side: 'top',
-        visibleLayers: visibleSvgLayers(layers, view).map((id) => electricalLayerIdSchema.parse(id)),
+        visibleLayers: visibleSvgLayers(layers, view),
       });
     expect(hits(defaultSvgLayerView).some(({ id }) => id === pad!.id)).toBe(true);
-    expect(hits({ hidden: ['layer:top'], dim: false }).some(({ layer: hit }) => hit === top)).toBe(false);
+    expect(hits({ hidden: [layerId('layer:top')], dim: false }).some(({ layer: hit }) => hit === top)).toBe(false);
   });
 });
 
@@ -167,11 +174,11 @@ describe('the paint order', () => {
     const order = () => [...root.querySelectorAll('[data-tau-layer]')];
     const before = order();
     const raise = createSvgLayerOrder(root);
-    raise.raise('layer:top-mask');
+    raise.raise(layerId('layer:top-mask'));
     const raised = order();
     expect(raised).not.toEqual(before);
     expect(root.querySelector<SVGElement>(':scope > :last-child')?.dataset['tauLayer']).toBe('layer:top-mask');
-    raise.raise('layer:edge');
+    raise.raise(layerId('layer:edge'));
     expect(root.querySelector<SVGElement>(':scope > :last-child')?.dataset['tauLayer']).toBe('layer:edge');
     raise.raise(undefined);
     expect(order()).toEqual(before);

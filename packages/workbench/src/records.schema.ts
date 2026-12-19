@@ -4,6 +4,7 @@
 // - File envelopes (`version`, the recursive lane trees): file-only. A recursive tree needs `$ref`, which no provider
 //   accepts in a tool schema; the tool takes a two-level subset instead (control-tool guide).
 import { z } from 'zod';
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { CameraView } from '@taucad/camera';
 import { sectionSchema, vectorSchema } from '#section.schema.js';
 import { lengthUnits, viewRecordV1Defaults } from '#view-fields.js';
@@ -362,8 +363,6 @@ const kernelViewStateSchema = z.strictObject({
   camera: viewCameraSchema.optional(),
 });
 
-const viewLayerIdSchema = z.string().min(1).max(128);
-
 /**
  * A view's choice of a board drawing's layers (electronics viewer charter W9, D12): the layer ids it hides, the active
  * copper layer a person chose, and whether the other copper layers are dimmed. Per view, so two views of one board can
@@ -371,8 +370,8 @@ const viewLayerIdSchema = z.string().min(1).max(128);
  */
 /** @public */
 export const viewLayersSchema = z.strictObject({
-  hidden: z.array(viewLayerIdSchema).max(64).default([]),
-  active: viewLayerIdSchema.optional(),
+  hidden: z.array(electricalLayerIdSchema).max(64).default([]),
+  active: electricalLayerIdSchema.optional(),
   dim: z.boolean().default(false),
 });
 

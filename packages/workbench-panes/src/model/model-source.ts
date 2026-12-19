@@ -114,8 +114,6 @@ export type ModelPanelLayout = Readonly<{
  * @public
  */
 export type ModelLayerView = Readonly<{
-  /** The pane's id, stable while the pane is open. */
-  id: string;
   /** The pane's title, shown above its layers when more than one pane offers layers. */
   title: string;
   graphicsRef: GraphicsRef;

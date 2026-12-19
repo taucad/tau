@@ -49,7 +49,6 @@ export function useProjectLayerViews(): readonly ModelLayerView[] {
         const fileName = entryPath?.split('/').at(-1);
         const name = viewRecords.get(viewId)?.name;
         return {
-          id: viewId,
           title: [name, fileName].filter((part) => part !== undefined).join(' · ') || 'View',
           graphicsRef,
         };

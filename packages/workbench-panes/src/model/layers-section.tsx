@@ -44,6 +44,26 @@ type GraphicsSnapshot = ReturnType<GraphicsRef['getSnapshot']>;
 const selectDrawnLayers = (snapshot: GraphicsSnapshot) => snapshot.context.svgLayers;
 const selectLayerView = (snapshot: GraphicsSnapshot): SvgLayerView => snapshot.context.svgLayerView;
 
+const paneKeys = new WeakMap<GraphicsRef, number>();
+let nextPaneKey = 0;
+
+/**
+ * A React key per graphics actor: a pane is its actor, whose public type carries no id of its own.
+ *
+ * @param graphicsRef - The pane's graphics actor.
+ * @returns The same key for as long as the actor lives.
+ */
+const paneKey = (graphicsRef: GraphicsRef): number => {
+  const known = paneKeys.get(graphicsRef);
+  if (known !== undefined) {
+    return known;
+  }
+  const key = nextPaneKey;
+  nextPaneKey += 1;
+  paneKeys.set(graphicsRef, key);
+  return key;
+};
+
 /** Whether a pane's drawing lists layers. */
 const selectHasLayers = (graphicsRef: GraphicsRef): boolean =>
   (graphicsRef.getSnapshot().context.svgLayers?.layers.length ?? 0) > 0;
@@ -67,19 +87,13 @@ export function useLayerViews(candidates: readonly ModelLayerView[]): readonly M
     },
     [candidates],
   );
+  // One character per candidate, `1` where its drawing lists layers: a snapshot that is equal while nothing changes.
   const read = useCallback(
-    () =>
-      candidates
-        .filter(({ graphicsRef }) => selectHasLayers(graphicsRef))
-        .map(({ id }) => id)
-        .join('\0'),
+    () => candidates.map(({ graphicsRef }) => (selectHasLayers(graphicsRef) ? '1' : '0')).join(''),
     [candidates],
   );
-  const key = useSyncExternalStore(subscribe, read, () => '');
-  return useMemo(() => {
-    const ids = new Set(key.split('\0'));
-    return candidates.filter(({ id }) => ids.has(id));
-  }, [candidates, key]);
+  const mask = useSyncExternalStore(subscribe, read, () => '');
+  return useMemo(() => candidates.filter((_, index) => mask[index] === '1'), [candidates, mask]);
 }
 
 /**
@@ -112,7 +126,7 @@ export function ModelLayersPaneviewPanel({ params }: { readonly params: ModelLay
       )}
     >
       {params.views.map((view) => (
-        <PaneLayers key={view.id} view={view} hasTitle={params.views.length > 1} />
+        <PaneLayers key={paneKey(view.graphicsRef)} view={view} hasTitle={params.views.length > 1} />
       ))}
     </div>
   );

@@ -5,7 +5,7 @@
  * parents, which it puts back when dimming stops.
  */
 import { electricalSvgAttributes } from '@taucad/electrical';
-import type { TauElectricalPayload } from '@taucad/electrical';
+import type { ElectricalLayerId, TauElectricalPayload } from '@taucad/electrical';
 
 /**
  * A pane's choice of layers: the layer ids it hides, the layer a person made active, and whether "Dim others" is on.
@@ -15,9 +15,9 @@ import type { TauElectricalPayload } from '@taucad/electrical';
  */
 export type SvgLayerView = Readonly<{
   /** Layer ids (`layer:top`) this pane does not draw. */
-  hidden: readonly string[];
+  hidden: readonly ElectricalLayerId[];
   /** The active copper layer a person chose; absent, the first drawn copper layer on the side seen is active. */
-  active?: string;
+  active?: ElectricalLayerId;
   /** Whether every copper layer but the active one is dimmed, with the active one painted above them. */
   dim: boolean;
 }>;
@@ -28,7 +28,7 @@ export type SvgLayerView = Readonly<{
  * @public
  */
 export type SvgDrawnLayer = Readonly<{
-  id: string;
+  id: ElectricalLayerId;
   name: string;
   /** The document's layer kind: `copper`, `mask`, `silkscreen`, `paste`, `fabrication`, `courtyard`, `edge`, `drill`, `through` or `unknown`. */
   kind: string;
@@ -83,7 +83,7 @@ const inPreset = (layer: SvgDrawnLayer, preset: SvgLayerPreset): boolean => {
  * @returns The hidden layer ids, in the document's order; every drawn layer when the preset keeps none of them.
  * @public
  */
-export const presetHiddenLayers = (layers: readonly SvgDrawnLayer[], preset: SvgLayerPreset): string[] =>
+export const presetHiddenLayers = (layers: readonly SvgDrawnLayer[], preset: SvgLayerPreset): ElectricalLayerId[] =>
   layers.filter((layer) => layer.count > 0 && !inPreset(layer, preset)).map(({ id }) => id);
 
 /**
@@ -129,7 +129,7 @@ export const matchingSvgLayerPreset = (
  * @returns The visible layer ids, in the document's order.
  * @public
  */
-export const visibleSvgLayers = (layers: readonly SvgDrawnLayer[], view: SvgLayerView): string[] => {
+export const visibleSvgLayers = (layers: readonly SvgDrawnLayer[], view: SvgLayerView): ElectricalLayerId[] => {
   const hidden = new Set(view.hidden);
   return layers.filter((layer) => layer.count > 0 && !hidden.has(layer.id)).map(({ id }) => id);
 };
@@ -148,7 +148,7 @@ export const steppableSvgLayers = (
   layers: readonly SvgDrawnLayer[],
   view: SvgLayerView,
   side: 'top' | 'bottom',
-): string[] => {
+): ElectricalLayerId[] => {
   const visible = new Set(visibleSvgLayers(layers, view));
   const copper = layers.filter((layer) => layer.kind === 'copper' && visible.has(layer.id)).map(({ id }) => id);
   return side === 'bottom' ? copper.toReversed() : copper;
@@ -167,7 +167,7 @@ export const activeSvgLayer = (
   layers: readonly SvgDrawnLayer[],
   view: SvgLayerView,
   side: 'top' | 'bottom',
-): string | undefined => {
+): ElectricalLayerId | undefined => {
   const steppable = steppableSvgLayers(layers, view, side);
   return view.active !== undefined && steppable.includes(view.active) ? view.active : steppable[0];
 };
@@ -184,7 +184,7 @@ export const activeSvgLayer = (
 export const withSvgLayerShown = (
   layers: readonly SvgDrawnLayer[],
   view: SvgLayerView,
-  change: Readonly<{ id: string; isShown: boolean }>,
+  change: Readonly<{ id: ElectricalLayerId; isShown: boolean }>,
 ): SvgLayerView => {
   const isHidden = view.hidden.includes(change.id);
   if (isHidden !== change.isShown) {
@@ -222,7 +222,7 @@ const cssString = (value: string): string =>
  * The elements of one layer. A group carrying a layer may hold elements of another (a plated hole's drill), so only
  * drawn elements, never groups, are matched.
  */
-const layerSelector = (id: string): string => `[${electricalSvgAttributes.layer}=${cssString(id)}]:not(g)`;
+const layerSelector = (id: ElectricalLayerId): string => `[${electricalSvgAttributes.layer}=${cssString(id)}]:not(g)`;
 
 /** The design token the dimmed layers take their opacity from (`packages/ui/src/styles/tokens.css`). @public */
 export const dimmedOpacityToken = '--opacity-dimmed';
@@ -333,7 +333,7 @@ export type SvgLayerOrder = Readonly<{
    * Paint `layer`'s elements last within their own parents, after restoring any earlier raise; `undefined` restores the
    * drawing's order.
    */
-  raise: (layer: string | undefined) => void;
+  raise: (layer: ElectricalLayerId | undefined) => void;
 }>;
 
 /**
@@ -347,7 +347,7 @@ export type SvgLayerOrder = Readonly<{
 export function createSvgLayerOrder(root: Element): SvgLayerOrder {
   const original: ElementOrder = new WeakMap();
   const raised = new Set<Element>();
-  let current: string | undefined;
+  let current: ElectricalLayerId | undefined;
   const restore = (): void => {
     for (const parent of raised) {
       const children = original.get(parent);

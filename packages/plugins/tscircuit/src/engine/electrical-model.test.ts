@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { admitElectrical, serializeElectrical } from '@taucad/electrical';
 import { describe, expect, it } from 'vitest';
 
+import { arcTolerance, ringPoints } from '#engine/arcs.js';
 import { electricalModelOf } from '#engine/electrical-model.js';
 
 type Element = { readonly type: string } & Readonly<Record<string, unknown>>;
@@ -19,6 +20,11 @@ const fixture = JSON.parse(
 ) as { circuitJson: Element[] };
 const { circuitJson } = fixture;
 const producer = { name: 'tscircuit', version: 'test' };
+const arcBoard = (
+  JSON.parse(await readFile(new URL('../fixtures/arcs/arc-board.json', import.meta.url), 'utf8')) as {
+    circuitJson: Element[];
+  }
+).circuitJson;
 const naturalOrder = (left: string, right: string): number => left.localeCompare(right);
 
 const build = (elements: readonly Element[]) => {
@@ -101,5 +107,69 @@ describe('electricalModelOf', () => {
 
   it('should write nothing for a circuit without a board', () => {
     expect(electricalModelOf([], producer)).toBeUndefined();
+  });
+});
+
+describe('electricalModelOf, circular arcs', () => {
+  const { payload } = build(arcBoard);
+  /** Half the shoelace sum of a flat ring: positive counter-clockwise. */
+  const area = (ring: readonly number[]): number => {
+    let sum = 0;
+    for (let index = 0; index < ring.length; index += 2) {
+      const next = (index + 2) % ring.length;
+      sum += ring[index]! * ring[next + 1]! - ring[next]! * ring[index + 1]!;
+    }
+    return sum / 2;
+  };
+  /** The largest distance of a ring's points from a circle. */
+  const offCircle = (ring: readonly number[], [cx, cy, radius]: readonly [number, number, number]): number =>
+    Math.max(
+      ...Array.from({ length: ring.length / 2 }, (_, index) =>
+        Math.abs(Math.hypot(ring[2 * index]! - cx, ring[2 * index + 1]! - cy) - radius),
+      ),
+    );
+  const pourOf = (id: string) => {
+    const element = arcBoard.find((candidate) => candidate['pcb_copper_pour_id'] === id)!;
+    return payload.pours[arcBoard.filter(({ type }) => type === 'pcb_copper_pour').indexOf(element)]!;
+  };
+
+  it('should trace a pour’s bulged edges as arcs, to its analytic area', () => {
+    const [outer, hole] = pourOf('pour_bottom').rings;
+    expect(Math.abs(area(outer!)) - (14 * 10 + Math.PI * 25)).toBeLessThan(0);
+    expect(Math.abs(Math.abs(area(outer!)) - (14 * 10 + Math.PI * 25))).toBeLessThan(arcTolerance * Math.PI * 10);
+    expect(offCircle(hole!, [0, -6, 1.5])).toBeLessThanOrEqual(0.001);
+    expect(Math.abs(area(hole!))).toBeCloseTo(Math.PI * 1.5 ** 2, 1);
+    const [corner] = pourOf('pour_top').rings;
+    expect(Math.abs(area(corner!) - (75 + (Math.PI * 25) / 4))).toBeLessThan(arcTolerance * ((Math.PI * 5) / 2));
+  });
+
+  it('should record a pour through the points the 3D board draws its copper with, to the document’s 1 µm', () => {
+    const brep = arcBoard.find((element) => element['pcb_copper_pour_id'] === 'pour_bottom')!['brep_shape'] as {
+      outer_ring: { vertices: unknown[] };
+    };
+    const drawn = ringPoints(brep.outer_ring.vertices).flatMap(({ x, y }) => [x, y]);
+    const [outer] = pourOf('pour_bottom').rings;
+    expect(outer).toHaveLength(drawn.length);
+    expect(Math.max(...outer!.map((value, index) => Math.abs(value - drawn[index]!)))).toBeLessThanOrEqual(0.0005);
+  });
+
+  it('should cut round and rounded-rectangle cutouts from the outline to the tolerance', () => {
+    const [edge, circle, rounded] = payload.boards[0]!.outline;
+    expect(edge).toHaveLength(2 * (arcBoard[0]!['outline'] as unknown[]).length);
+    expect(offCircle(circle!, [-14, 8, 3])).toBeLessThanOrEqual(0.001);
+    expect(circle!.length / 2).toBeGreaterThan(32);
+    // A 6 x 4 mm rectangle with 1.5 mm corners: its corners rounded, not square.
+    expect(area(rounded!)).toBeLessThanOrEqual(24 - (4 - Math.PI) * 1.5 ** 2 + 0.001);
+    expect(area(rounded!)).toBeGreaterThan(24 - (4 - Math.PI) * 1.5 ** 2 - arcTolerance * 3 * Math.PI);
+  });
+
+  it('should round a board’s corners from its border radius when it has no outline', () => {
+    const [board] = arcBoard;
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- circuit JSON field name.
+    const rounded = build([{ ...board!, outline: undefined, border_radius: 4 }]).payload.boards[0]!.outline[0]!;
+    const exact = 40 * 30 - (4 - Math.PI) * 16;
+    expect(area(rounded)).toBeLessThanOrEqual(exact);
+    expect(exact - area(rounded)).toBeLessThan(arcTolerance * 2 * Math.PI * 4);
+    expect(area(build([{ ...board!, outline: undefined }]).payload.boards[0]!.outline[0]!)).toBe(1200);
   });
 });

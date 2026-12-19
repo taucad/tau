@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-19T02:56:44.866Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-19T03:00:35.323Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -38,7 +38,6 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `host › src/acp/login.adapter-contract.integration.test.ts > the pinned codex adapter (@agentclientprotocol/codex-acp@1.7.0) > should offer a working sign-in command first for its local login shape` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/apply-tree.test.ts > a cold open written from its listing (STO-25) > should keep a same-size edit someone made to a landed file when the store cannot be read to roll back (I5)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/revision-effects.working-copy.test.ts > a working copy beside its project > should keep a 'tau' remote saved under an earlier API address that names this project (W9 review H1)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `ui › app/hooks/attachment-image.browser.test.ts > composer image conversion through the attachment worker > should start no worker for a canonical image, one for the first image to convert, and none …` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
@@ -47,7 +46,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 307 | 2026-12-09 | 2026-12-16 (overdue) |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 308 | 2026-12-09 | 2026-12-16 (overdue) |
 
 <details>
 <summary>37 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>

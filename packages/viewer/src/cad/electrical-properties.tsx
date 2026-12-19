@@ -1,9 +1,12 @@
 import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import { Button } from '@taucad/ui/components/button';
 import {
+  electricalBoardOf,
   electricalFeatureKind,
+  electricalLayerName,
   electricalLookup,
   electricalNetName,
+  electricalPadBoard,
   formatBoardLength,
   millimeterLengthUnit,
   polylineLength,
@@ -153,6 +156,18 @@ type FeatureCardRows = Readonly<{
 }>;
 
 /**
+ * A drilled hole's size: one length for a round hole, `width × height` for a slot.
+ *
+ * @param size - Width and height in millimetres.
+ * @param unit - The display unit.
+ * @returns The size to show.
+ */
+const formatHoleSize = (size: readonly [number, number], unit: ElectricalLengthUnit): string =>
+  size[0] === size[1]
+    ? formatBoardLength(size[0], unit)
+    : `${formatBoardLength(size[0], unit)} × ${formatBoardLength(size[1], unit)}`;
+
+/**
  * The title, net and facts of a feature's card.
  *
  * @param input - The document's lookup, the feature and the display unit.
@@ -165,7 +180,6 @@ const featureCardRows = ({
 }: Readonly<{ lookup: ElectricalLookup; featureId: BoardFeatureId; unit: ElectricalLengthUnit }>):
   | FeatureCardRows
   | undefined => {
-  const layerName = (id: string): string => lookup.layers.get(id)?.name ?? id;
   switch (electricalFeatureKind(featureId)) {
     case 'pad': {
       const pad = lookup.pads.get(featureId);
@@ -175,7 +189,7 @@ const featureCardRows = ({
       const hole =
         pad.hole === undefined
           ? []
-          : [['Hole', `${formatBoardLength(pad.hole.size[0], unit)}${pad.hole.plated ? ', plated' : ''}`] as const];
+          : [['Hole', `${formatHoleSize(pad.hole.size, unit)}${pad.hole.plated ? ', plated' : ''}`] as const];
       return {
         title: 'Pad',
         netId: pad.net,
@@ -183,7 +197,10 @@ const featureCardRows = ({
           ['Part', lookup.components.get(pad.component)?.refdes ?? pad.component],
           ['Pin', pad.pin],
           ['Name', pad.name ?? '—'],
-          ['Layer', pad.layers.map((id) => layerName(id)).join(', ')],
+          [
+            'Layer',
+            pad.layers.map((id) => electricalLayerName(lookup, electricalPadBoard(lookup, pad), id)).join(', '),
+          ],
           ...hole,
         ],
       };
@@ -196,7 +213,7 @@ const featureCardRows = ({
             title: 'Trace',
             netId: trace.net,
             rows: [
-              ['Layer', layerName(trace.layer)],
+              ['Layer', electricalLayerName(lookup, electricalBoardOf(lookup, trace), trace.layer)],
               ['Width', formatBoardLength(trace.width, unit)],
               ['Length', formatBoardLength(polylineLength(trace.points), unit)],
             ],
@@ -210,7 +227,10 @@ const featureCardRows = ({
             title: 'Via',
             netId: via.net,
             rows: [
-              ['Layers', via.layers.map((id) => layerName(id)).join(', ')],
+              [
+                'Layers',
+                via.layers.map((id) => electricalLayerName(lookup, electricalBoardOf(lookup, via), id)).join(', '),
+              ],
               ['Diameter', formatBoardLength(via.diameter, unit)],
               ['Drill', formatBoardLength(via.drill, unit)],
             ],
@@ -220,7 +240,11 @@ const featureCardRows = ({
       const pour = lookup.pours.get(featureId);
       return pour === undefined
         ? undefined
-        : { title: 'Pour', netId: pour.net, rows: [['Layer', layerName(pour.layer)]] };
+        : {
+            title: 'Pour',
+            netId: pour.net,
+            rows: [['Layer', electricalLayerName(lookup, electricalBoardOf(lookup, pour), pour.layer)]],
+          };
     }
   }
 };

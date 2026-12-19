@@ -4,7 +4,7 @@
       "slug": "cad-wgsl",
       "name": "WGSL field authoring",
       "description": "Guides WGSL signed distance fields in main.wgsl: the contract, parameters, meshed exports and limits. Use when creating or editing .wgsl or .wesl models.",
-      "version": "0.1.0-beta.11",
+      "version": "0.1.0-beta.12",
       "whenToUse": "Use when creating or editing .wgsl or .wesl models, or when WGSL or WESL is asked for.",
       "directory": "cad-wgsl",
       "files": [

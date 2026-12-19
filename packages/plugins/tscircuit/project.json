@@ -32,7 +32,20 @@
         "serviceEnvironment",
         "{workspaceRoot}/libs/tau-examples/src/kernels/tscircuit/led-board/main.tsx"
       ]
+    },
+    "verify-browser": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "Gate G2 of the electronics viewer charter in Chromium (vitest.browser.config.ts): the PCB view of the JST programmer board, drawn at test time from its fixtures, hit-tests as the electrical document does on at least 99.5 % of sampled points, per side and overall. The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected. A few seconds.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config vitest.browser.config.ts"
+      }
     }
   },
-  "tags": ["scope:shared", "type:package"]
+  "tags": ["scope:shared", "type:package", "ci:browser"]
 }

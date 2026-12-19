@@ -389,6 +389,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'packages/plugins/rolldown/vitest.browser.benchmark.config.ts',
         'packages/plugins/rolldown/vitest.browser.config.ts',
         'packages/plugins/rolldown/vitest.browser.nonisolated.config.ts',
+        'packages/plugins/tscircuit/vitest.browser.config.ts',
         'packages/ui/vitest.browser.config.ts',
         'packages/viewer/src/bench/brep-gh/brep-gh.vitest.browser.config.ts',
         'packages/viewer/src/graphics/svg/svg-viewer.vitest.browser.config.ts',

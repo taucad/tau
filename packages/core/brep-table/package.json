@@ -1,6 +1,6 @@
 {
   "name": "@taucad/brep-table-core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.12",
   "description": "Kernel-neutral BRep face table: reader, writer, validator, structure signature and CPU reference intersector",
   "type": "module",
   "sideEffects": false,

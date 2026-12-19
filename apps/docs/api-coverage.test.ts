@@ -236,7 +236,6 @@ const pendingApiReference: ReadonlySet<string> = new Set([
   'sha256String',
   'sourcePathMatchesExtensions',
   'tauCadTopologyExtension',
-  'tauElectricalExtension',
   'toVmEntryPath',
   'unitSchema',
   'validateRuntimeContentDeclarations',

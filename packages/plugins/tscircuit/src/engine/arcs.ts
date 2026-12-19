@@ -1,0 +1,200 @@
+/**
+ * Circular arcs as points, to one real-world tolerance, for every Tau consumer of circuit JSON that draws or records a
+ * curve as a polygon: the 3D board (`board-geometry.ts`), the electrical document (`electrical-model.ts`) and the KiCad
+ * footprint reader. Consumers that can draw a true arc (an SVG `A` command, a Gerber `G02`/`G03`) do not use it.
+ *
+ * Every point lies on the true curve and no chord between two points stands more than {@link arcTolerance} off it, so a
+ * traced arc is never larger than the true one and loses less than `tolerance × length` of area along it. A full circle
+ * takes at least {@link minCircleSegments} sides, the 3D board's long-standing count, so small pads, vias and stroke ends
+ * keep the points they had: a 32-gon already meets the tolerance up to a radius of 1.04 mm.
+ *
+ * A circuit JSON B-rep ring (`brep_shape.outer_ring`, `inner_rings`) is a list of `{ x, y, bulge? }`: the edge from a
+ * vertex to the next is straight without a bulge, and otherwise a circular arc whose bulge is `tan(θ / 4)` of its swept
+ * angle θ, positive counter-clockwise in the board frame (x right, y up). That is the convention `circuit-json-util`'s
+ * `ringPolygon`, `circuit-json-to-gerber` (G03 for a positive bulge) and `circuit-to-svg`'s `ringToPathD` share; a bulge
+ * of 1 is a half circle and -1 the half circle on the chord's other side.
+ */
+
+/** A point in board millimetres. */
+export type ArcPoint = { readonly x: number; readonly y: number };
+
+/**
+ * How far, at most, a drawn chord may stand off its true arc: 5 µm. That is the error a 32-gon already gave a 1 mm
+ * radius pad, a twentieth of a typical 0.1 mm board-routing tolerance, and five times the electrical document's 1 µm
+ * grid, so every curve keeps its shape at any zoom without a large board's outline costing thousands of points.
+ */
+export const arcTolerance = 0.005;
+
+/** The fewest sides a full circle is drawn with. */
+export const minCircleSegments = 32;
+
+/**
+ * The number of sides a full circle of `radius` needs for {@link arcTolerance}: at least {@link minCircleSegments}, and a
+ * multiple of four so a circle and a rounded corner stay symmetric about both axes.
+ *
+ * @param radius - The circle's radius, millimetres.
+ * @returns The side count.
+ */
+export const circleSegmentsFor = (radius: number): number => {
+  if (!(radius > arcTolerance)) {
+    return minCircleSegments;
+  }
+  const step = 2 * Math.acos(1 - arcTolerance / radius);
+  return Math.max(minCircleSegments, 4 * Math.ceil((2 * Math.PI) / step / 4));
+};
+
+/**
+ * The points of a circular arc after its start, up to and including its end.
+ *
+ * @param arc - The arc's centre, radius, start angle and signed sweep (radians, positive counter-clockwise).
+ * @returns The points, the last one at the arc's end.
+ */
+export const arcPoints = (arc: {
+  readonly center: ArcPoint;
+  readonly radius: number;
+  readonly start: number;
+  readonly sweep: number;
+}): ArcPoint[] => {
+  const { center, radius, start, sweep } = arc;
+  const steps = Math.max(1, Math.ceil((Math.abs(sweep) * circleSegmentsFor(radius)) / (2 * Math.PI) - 1e-9));
+  return Array.from({ length: steps }, (_, index) => {
+    const angle = start + (sweep * (index + 1)) / steps;
+    return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
+  });
+};
+
+/**
+ * A full circle as a counter-clockwise polygon, its first point at angle 0.
+ *
+ * @param center - The circle's centre.
+ * @param radius - Its radius.
+ * @returns The polygon's points.
+ */
+export const circlePoints = (center: ArcPoint, radius: number): ArcPoint[] => {
+  const points = arcPoints({ center, radius, start: 0, sweep: 2 * Math.PI });
+  // The last point is the first again.
+  points.pop();
+  return [{ x: center.x + radius, y: center.y }, ...points];
+};
+
+/**
+ * A rectangle with rounded corners as a counter-clockwise polygon, turned about its centre.
+ *
+ * @param rect - The centre, the full width and height, the counter-clockwise turn in degrees and the corner radius,
+ * clamped to half the shorter side.
+ * @returns The polygon's points; four corners when the radius is 0.
+ */
+export const roundedRectPoints = (rect: {
+  readonly center: ArcPoint;
+  readonly width: number;
+  readonly height: number;
+  readonly rotation?: number;
+  readonly radius?: number;
+}): ArcPoint[] => {
+  const { center, width, height, rotation = 0 } = rect;
+  const radius = Math.max(0, Math.min(rect.radius ?? 0, width / 2, height / 2));
+  const [halfX, halfY] = [width / 2 - radius, height / 2 - radius];
+  // Corner centres counter-clockwise from the bottom right, each with the angle its quarter starts at.
+  const corners: Array<[number, number, number]> = [
+    [halfX, -halfY, -Math.PI / 2],
+    [halfX, halfY, 0],
+    [-halfX, halfY, Math.PI / 2],
+    [-halfX, -halfY, Math.PI],
+  ];
+  const local = corners.flatMap(([cx, cy, start]): ArcPoint[] =>
+    radius > 0
+      ? [
+          { x: cx + radius * Math.cos(start), y: cy + radius * Math.sin(start) },
+          ...arcPoints({ center: { x: cx, y: cy }, radius, start, sweep: Math.PI / 2 }),
+        ]
+      : [{ x: cx, y: cy }],
+  );
+  const turn = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  return local.map(({ x, y }) => ({ x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos }));
+};
+
+/**
+ * The arc a bulged edge sweeps: its centre, radius, start angle and signed sweep.
+ *
+ * @param from - The edge's start.
+ * @param to - Its end.
+ * @param bulge - `tan(θ / 4)` of the swept angle θ, positive counter-clockwise.
+ * @returns The arc; `undefined` for a straight or zero-length edge.
+ */
+export const bulgeArc = (
+  from: ArcPoint,
+  to: ArcPoint,
+  bulge: number,
+): { center: ArcPoint; radius: number; start: number; sweep: number } | undefined => {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const chord = Math.hypot(dx, dy);
+  if (chord === 0 || bulge === 0 || !Number.isFinite(bulge)) {
+    return undefined;
+  }
+  // The centre lies on the chord's perpendicular bisector, to its left for a positive bulge under a half turn.
+  const offset = (1 - bulge * bulge) / (4 * bulge);
+  const center = { x: (from.x + to.x) / 2 - dy * offset, y: (from.y + to.y) / 2 + dx * offset };
+  return {
+    center,
+    radius: (chord * (1 + bulge * bulge)) / (4 * Math.abs(bulge)),
+    start: Math.atan2(from.y - center.y, from.x - center.x),
+    sweep: 4 * Math.atan(bulge),
+  };
+};
+
+/**
+ * A finite number, or `undefined`.
+ * @param value - Any value.
+ * @returns The value when it is a finite number.
+ */
+const finite = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+/**
+ * A circuit JSON B-rep ring as a polygon: its vertices in order, with each bulged edge's arc traced through points on
+ * it ({@link arcTolerance}). Entries without a finite `x` and `y` are skipped; the winding is the ring's own.
+ *
+ * @param vertices - The ring's `vertices`, as circuit JSON holds them.
+ * @returns The polygon's points, not repeating the first.
+ */
+export const ringPoints = (vertices: readonly unknown[]): ArcPoint[] => {
+  const ring = vertices.flatMap((vertex) => {
+    if (typeof vertex !== 'object' || vertex === null) {
+      return [];
+    }
+    const { x, y, bulge } = vertex as { x?: unknown; y?: unknown; bulge?: unknown };
+    const [px, py] = [finite(x), finite(y)];
+    return px === undefined || py === undefined ? [] : [{ x: px, y: py, bulge: finite(bulge) ?? 0 }];
+  });
+  return ring.flatMap((vertex, index): ArcPoint[] => {
+    const point = { x: vertex.x, y: vertex.y };
+    const arc = bulgeArc(point, ring[(index + 1) % ring.length]!, vertex.bulge);
+    // The arc's last point is the next vertex, which that vertex adds itself.
+    return arc ? [point, ...arcPoints(arc).slice(0, -1)] : [point];
+  });
+};
+
+/**
+ * Twice the signed area of a polygon: positive when it winds counter-clockwise.
+ *
+ * @param points - The polygon's points.
+ * @returns The shoelace sum.
+ */
+export const signedArea2 = (points: readonly ArcPoint[]): number => {
+  let sum = 0;
+  for (const [index, { x, y }] of points.entries()) {
+    const next = points[(index + 1) % points.length]!;
+    sum += x * next.y - next.x * y;
+  }
+  return sum;
+};
+
+/**
+ * A polygon wound counter-clockwise, as a positive fill rule fills it.
+ *
+ * @param points - The polygon's points, either winding.
+ * @returns The same points, reversed when they wound clockwise.
+ */
+export const counterClockwise = <T extends ArcPoint>(points: readonly T[]): T[] =>
+  signedArea2(points) < 0 ? points.toReversed() : [...points];

@@ -16,6 +16,13 @@ const jst = (
   }
 ).circuitJson;
 
+// The synthetic arc board: a circular and a rounded-rectangle cutout (see the fixture's `provenance`).
+const arcBoard = (
+  JSON.parse(readFileSync(new URL('../fixtures/arcs/arc-board.json', import.meta.url), 'utf8')) as {
+    circuitJson: Element[];
+  }
+).circuitJson;
+
 const rootTag = (svg: string): string => svg.slice(0, svg.indexOf('>'));
 
 const texts = (svg: string, className: string): string[] =>
@@ -416,5 +423,23 @@ describe('assembly view label contrast', () => {
         ).toBeGreaterThanOrEqual(minimumLabelContrast);
       }
     }
+  });
+
+  it('cuts the board’s cutouts through to the surround as true circles and rounded rectangles', () => {
+    const svg = renderAssemblyView(arcBoard, { side: 'top' });
+    const { a, d, translateX, translateY } = matrixOf(svg);
+    const circle = /<circle class="tau-assembly-cutout" cx="([-\d.e]+)" cy="([-\d.e]+)" r="([-\d.e]+)"/u.exec(svg);
+    expect(circle?.slice(1).map(Number)).toEqual([
+      expect.closeTo(-14 * a + translateX, 6),
+      expect.closeTo(8 * d + translateY, 6),
+      expect.closeTo(3 * a, 6),
+    ]);
+    const rect = /<rect class="tau-assembly-cutout"[^>]*\brx="([-\d.e]+)"[^>]*transform="rotate\(([-\d.e]+) /u.exec(
+      svg,
+    );
+    expect(rect?.slice(1).map(Number)).toEqual([expect.closeTo(1.5 * a, 6), -15]);
+    // Drawn over the board and under every part: right after the board's edge.
+    expect(svg.indexOf('tau-assembly-cutout')).toBeGreaterThan(svg.indexOf('class="pcb-board"'));
+    expect(svg).toContain(`fill="${pcbSurroundColor}"`);
   });
 });

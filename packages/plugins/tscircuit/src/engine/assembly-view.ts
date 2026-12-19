@@ -9,7 +9,9 @@
  *   as far as it stays clear of other labels and pin-1 marks; where designator and value cannot reach that size
  *   together and the designator alone grows larger, the designator is drawn alone, carrying the value as data. Labels
  *   are drawn after mirroring, so they read on both sides.
- * - The board is filled with the side's solder mask on the PCB view's surround. Outlines, pin-1 marks and labels take
+ * - The board is filled with the side's solder mask on the PCB view's surround, its cutouts (`pcb_cutout`, which the
+ *   converter does not draw) cut through to the surround with true circles, rounded rectangles and slots. Outlines,
+ *   pin-1 marks and labels take
  *   the side's silkscreen colour when it reaches 4.5:1 against the mask, else the darker or lighter ink that contrasts
  *   most; each label is haloed in the mask colour, so it keeps that contrast over pads and outlines.
  * - The scale is declared as the PCB view declares it (`withPcbScale`): board millimetres to SVG pixels, physical stroke
@@ -186,6 +188,68 @@ const assemblyCss = (colors: AssemblyColors, pixelsPerMillimetre: number): strin
       'text-anchor: middle; dominant-baseline: central; }',
     '.tau-assembly-designator { font-weight: 700; }',
   ].join(' ');
+};
+
+/**
+ * The board's cutouts in drawing pixels, filled with the surround and edged as the board is: circles and rounded
+ * rectangles as SVG circles and rounded rects, polygons, and a routed slot as a round-capped stroke of its width. A
+ * perforated path (`slot_length`, `space_between_slots`) is not drawn.
+ *
+ * @param elements - The settled circuit JSON.
+ * @param view - The drawing's scale and colours.
+ * @returns The cutouts' SVG elements.
+ */
+const cutoutsSvg = (
+  elements: readonly Element[],
+  { scale: [a, d, translateX, translateY], colors }: { scale: Scale; colors: AssemblyColors },
+): string => {
+  const at = (point: unknown): [number, number] => {
+    const { x = 0, y = 0 } = (point ?? {}) as { x?: number; y?: number };
+    return [a * x + translateX, d * y + translateY];
+  };
+  const size = (key: string, element: Element): number => {
+    const value = element[key];
+    return typeof value === 'number' && Number.isFinite(value) ? Math.abs(a) * value : 0;
+  };
+  const line = (outlineWidth * Math.abs(a)).toFixed(3);
+  const paint = `fill="${colors.surround}" stroke="${colors.edge}" stroke-width="${line}" data-type="pcb_cutout"`;
+  return elements
+    .filter((element) => element.type === 'pcb_cutout')
+    .map((cutout) => {
+      const [cx, cy] = at(cutout['center']);
+      switch (cutout['shape']) {
+        case 'circle': {
+          return `<circle class="tau-assembly-cutout" cx="${cx}" cy="${cy}" r="${size('radius', cutout)}" ${paint}/>`;
+        }
+        case 'rect': {
+          const [width, height] = [size('width', cutout), size('height', cutout)];
+          const radius = Math.min(size('corner_radius', cutout), width / 2, height / 2);
+          const rotation = typeof cutout['rotation'] === 'number' ? cutout['rotation'] : 0;
+          return (
+            `<rect class="tau-assembly-cutout" x="${cx - width / 2}" y="${cy - height / 2}" width="${width}" ` +
+            `height="${height}" rx="${radius}" ry="${radius}" transform="rotate(${-rotation} ${cx} ${cy})" ${paint}/>`
+          );
+        }
+        case 'polygon': {
+          const points = ((cutout['points'] as unknown[] | undefined) ?? []).map((point) => at(point).join(','));
+          return `<polygon class="tau-assembly-cutout" points="${points.join(' ')}" ${paint}/>`;
+        }
+        case 'path': {
+          if (cutout['slot_length'] !== undefined || cutout['space_between_slots'] !== undefined) {
+            return '';
+          }
+          const points = ((cutout['route'] as unknown[] | undefined) ?? []).map((point) => at(point).join(','));
+          return (
+            `<polyline class="tau-assembly-cutout" points="${points.join(' ')}" fill="none" stroke="${colors.surround}" ` +
+            `stroke-width="${size('slot_width', cutout)}" stroke-linecap="round" stroke-linejoin="round" data-type="pcb_cutout"/>`
+          );
+        }
+        default: {
+          return '';
+        }
+      }
+    })
+    .join('');
 };
 
 const escapeXml = (value: string): string =>
@@ -504,7 +568,10 @@ export const renderAssemblyView = (
     return scaled;
   }
   const colors = assemblyColors(elements, side);
+  const cutouts = cutoutsSvg(elements, { scale, colors });
   const themed = scaled
+    // The converter does not draw cutouts: they go over the board, under the parts.
+    .replace(/<path\b[^>]*\bclass="pcb-board"[^>]*\/>/u, (board) => `${board}${cutouts}`)
     .replace(
       /<style>[\s\S]*?<\/style>/u,
       `<style data-tau-assembly-theme="">${assemblyCss(colors, Math.abs(scale[0]))}</style>`,

@@ -58,6 +58,7 @@ import type {
 import { tauCadTopologyExtension, tauElectricalExtension } from '@taucad/runtime/types';
 import type { JSONObject } from '@taucad/runtime/types';
 import { getFullConnectivityMapFromCircuitJson } from 'circuit-json-to-connectivity-map';
+import { circlePoints, ringPoints, roundedRectPoints } from '#engine/arcs.js';
 import type { AnyCircuitElement } from 'circuit-json';
 
 type Element = { readonly type: string } & Readonly<Record<string, unknown>>;
@@ -123,18 +124,30 @@ const ring = (points: readonly unknown[]): ElectricalPolyline =>
     return xy ? [mm(xy.x), mm(xy.y)] : [];
   });
 
-/** A circle as a 32-gon, for outlines and cutouts, which are rings. */
+/**
+ * A circle as a ring, for outlines and cutouts, traced through points on it to the 3D board's tolerance
+ * ({@link circlePoints}).
+ * @param centre - The circle's centre.
+ * @param radius - Its radius.
+ * @returns The ring.
+ */
 const circleRing = (centre: { x: number; y: number }, radius: number): ElectricalPolyline =>
-  Array.from({ length: 32 }, (_, index) => {
-    const angle = (index / 32) * 2 * Math.PI;
-    return [mm(centre.x + radius * Math.cos(angle)), mm(centre.y + radius * Math.sin(angle))];
-  }).flat();
+  ring(circlePoints(centre, radius));
 
-/** A rectangle's corners, counter-clockwise, rotated about its centre by `rotation` degrees. */
+/**
+ * A rectangle as a ring, counter-clockwise from its bottom left corner (bottom right with rounded corners), rotated
+ * about its centre by `rotation` degrees, its rounded corners traced as the 3D board traces them.
+ * @param centre - The rectangle's centre.
+ * @param size - Its width, height, turn in degrees and corner radius.
+ * @returns The ring.
+ */
 const rectRing = (
   centre: { x: number; y: number },
-  [width, height, rotation]: readonly [number, number, number],
+  [width, height, rotation, radius = 0]: readonly [number, number, number, number?],
 ): ElectricalPolyline => {
+  if (radius > 0) {
+    return ring(roundedRectPoints({ center: centre, width, height, rotation, radius }));
+  }
   const turn = (rotation * Math.PI) / 180;
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   return [
@@ -230,7 +243,12 @@ const boardOutline = (board: Element, cutouts: readonly Element[]): ElectricalPo
   const edge =
     outline.length >= 6
       ? outline
-      : rectRing(centre, [numberOf(board, 'width') ?? 0, numberOf(board, 'height') ?? 0, 0]);
+      : rectRing(centre, [
+          numberOf(board, 'width') ?? 0,
+          numberOf(board, 'height') ?? 0,
+          0,
+          numberOf(board, 'border_radius') ?? 0,
+        ]);
   const holes = cutouts.flatMap((cutout): ElectricalPolyline[] => {
     const shape = stringOf(cutout, 'shape');
     const middle = pointOf(cutout['center']);
@@ -243,6 +261,7 @@ const boardOutline = (board: Element, cutouts: readonly Element[]): ElectricalPo
           numberOf(cutout, 'width') ?? 0,
           numberOf(cutout, 'height') ?? 0,
           numberOf(cutout, 'rotation') ?? 0,
+          numberOf(cutout, 'corner_radius') ?? 0,
         ]),
       ];
     }
@@ -654,11 +673,11 @@ export const electricalModelOf = (
       | { outer_ring?: { vertices?: unknown[] }; inner_rings?: Array<{ vertices?: unknown[] }> }
       | undefined;
     const centre = pointOf(pour['center']);
-    // Arc bulges on a B-rep ring are read as straight edges.
+    // A B-rep ring's bulged edges are traced as their arcs, through the points the 3D board's copper is drawn with.
     const rings =
       shape === 'brep'
         ? [brep?.outer_ring?.vertices ?? [], ...(brep?.inner_rings ?? []).map((inner) => inner.vertices ?? [])].map(
-            (vertices) => ring(vertices),
+            (vertices) => ring(ringPoints(vertices)),
           )
         : shape === 'rect' && centre
           ? [

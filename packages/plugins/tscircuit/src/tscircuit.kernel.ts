@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.23.2+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.23.3+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1730,7 +1730,8 @@ export const tscircuitKernel = defineKernel({
   // board primitives declare their electrical role and side.
   // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
   // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
-  // 1.23.2: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
+  // 1.23.2: circular arcs (pour edges with a bulge, large circles and corners) are traced to 5 µm.
+  // 1.23.3: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,

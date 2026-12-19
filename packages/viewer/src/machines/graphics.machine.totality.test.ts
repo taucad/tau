@@ -268,6 +268,8 @@ const samples: Samples = {
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],
+  selectModelFeature: [{ type: 'selectModelFeature', unitId, featureId: undefined }],
+  setHighlightedModelNets: [{ type: 'setHighlightedModelNets', unitId, netIds: [] }],
   toggleModelComponentSelection: [{ type: 'toggleModelComponentSelection', unitId, componentId: 'root' }],
   selectModelComponent: [{ type: 'selectModelComponent', unitId, componentId: 'root' }],
   clearModelComponentSelection: [{ type: 'clearModelComponentSelection', unitId }],

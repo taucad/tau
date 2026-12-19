@@ -48,6 +48,8 @@ export type ModelInteractionUnitState = {
   /** Nets drawn highlighted (emphasis, not selection); transient, never persisted. */
   readonly highlightedNetIds?: readonly ElectricalNetId[];
   readonly hoveredComponentId?: string;
+  /** The pad, trace, via or pour under the pointer in a board view; transient, never persisted. */
+  readonly hoveredFeatureId?: ElectricalFeatureId;
   readonly selectedComponentIds: readonly string[];
   readonly focusedComponentId?: string;
   readonly hiddenComponentIds: readonly string[];
@@ -120,7 +122,14 @@ export type ModelInteractionEvent =
   | { type: 'restoreComponentDisplay'; componentDisplay?: PersistedModelComponentDisplayState }
   | { type: 'rekeySourceUnits'; oldPath: string; newPath: string }
   | { type: 'pruneSourceUnits'; path: string }
-  | { type: 'setHoveredComponent'; unitId: string; componentId: string | undefined; source?: ModelInteractionSource }
+  /** The part under the pointer, and in a board view the pad, trace, via or pour there (a trace has no part). */
+  | {
+      type: 'setHoveredComponent';
+      unitId: string;
+      componentId: string | undefined;
+      featureId?: ElectricalFeatureId;
+      source?: ModelInteractionSource;
+    }
   | { type: 'toggleComponentSelection'; unitId: string; componentId: string; source?: ModelInteractionSource }
   | { type: 'selectComponent'; unitId: string; componentId: string; source?: ModelInteractionSource }
   | { type: 'clearSelection'; unitId: string; source?: ModelInteractionSource }
@@ -150,6 +159,7 @@ const createEmptyUnitState = (): ModelInteractionUnitState => ({
   selectedFeatureId: undefined,
   highlightedNetIds: [],
   hoveredComponentId: undefined,
+  hoveredFeatureId: undefined,
   selectedComponentIds: [],
   focusedComponentId: undefined,
   hiddenComponentIds: [],
@@ -326,6 +336,7 @@ const reconcileUnitForManifest = (
     keepsElectricalId(id, { previous: unit.manifest, next: manifest }),
   ),
   hoveredComponentId: undefined,
+  hoveredFeatureId: undefined,
   selectedComponentIds: pruneIdsForManifest(manifest, unit.selectedComponentIds),
   focusedComponentId:
     unit.focusedComponentId && manifest.nodesById[unit.focusedComponentId] ? unit.focusedComponentId : undefined,
@@ -360,7 +371,7 @@ const manifestInUse = (
 const resolveUnitManifest = (unit: ModelInteractionUnitState): ModelInteractionUnitState => {
   const next = manifestInUse(unit);
   if (next === undefined) {
-    return { ...unit, manifest: undefined, hoveredComponentId: undefined };
+    return { ...unit, manifest: undefined, hoveredComponentId: undefined, hoveredFeatureId: undefined };
   }
   return manifestsMatch(unit.manifest, next) ? { ...unit, manifest: next } : reconcileUnitForManifest(unit, next);
 };
@@ -497,6 +508,7 @@ function mergeUnitStates(
     selectedFeatureId: moved.selectedFeatureId ?? existing.selectedFeatureId,
     highlightedNetIds: [...new Set([...(existing.highlightedNetIds ?? []), ...(moved.highlightedNetIds ?? [])])],
     hoveredComponentId: moved.hoveredComponentId ?? existing.hoveredComponentId,
+    hoveredFeatureId: moved.hoveredFeatureId ?? existing.hoveredFeatureId,
     selectedComponentIds: [...new Set([...existing.selectedComponentIds, ...moved.selectedComponentIds])],
     focusedComponentId: moved.focusedComponentId ?? existing.focusedComponentId,
     hiddenComponentIds: [...new Set([...existing.hiddenComponentIds, ...moved.hiddenComponentIds])],
@@ -607,6 +619,7 @@ export const modelInteractionMachine = setup({
         unit.manifest === undefined &&
         unit.modelManifest === undefined &&
         unit.hoveredComponentId === undefined &&
+        unit.hoveredFeatureId === undefined &&
         !(event.releasesSelection === true && holdsSelection)
       ) {
         return {};
@@ -772,7 +785,9 @@ export const modelInteractionMachine = setup({
     setHoveredComponent: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
       const componentId = hasComponent(unit, event.componentId) ? event.componentId : undefined;
-      if (componentId === unit.hoveredComponentId) {
+      const featureId =
+        event.featureId !== undefined && hasElectricalObject(unit, event.featureId) ? event.featureId : undefined;
+      if (componentId === unit.hoveredComponentId && featureId === unit.hoveredFeatureId) {
         return {};
       }
       return {
@@ -782,6 +797,7 @@ export const modelInteractionMachine = setup({
           unit: {
             ...unit,
             hoveredComponentId: componentId,
+            hoveredFeatureId: featureId,
           },
           source: event.source,
           displayChanged: false,

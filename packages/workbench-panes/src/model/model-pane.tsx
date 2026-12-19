@@ -380,6 +380,22 @@ function ModelPaneview({
   }>();
   const visibleSelection =
     selected && units.some(({ entryPath }) => entryPath === selected.entryPath) ? selected : undefined;
+  // The board whose pad, trace, via, pour or net the Properties section describes (charter D14).
+  const [boardSelection, setBoardSelection] = useState<{ readonly unitId: string; readonly entryPath: string }>();
+  const onBoardSelectionChange = useCallback<NonNullable<ModelPaneviewPanelParams['onBoardSelectionChange']>>(
+    ({ unitId, entryPath, isSelected }) => {
+      setBoardSelection((current) =>
+        isSelected ? { unitId, entryPath } : current?.unitId === unitId ? undefined : current,
+      );
+    },
+    [],
+  );
+  const boardGraphicsRef = units.find(({ entryPath }) => entryPath === boardSelection?.entryPath)?.graphicsRef;
+  const board = useMemo(
+    () =>
+      boardSelection && boardGraphicsRef ? { graphicsRef: boardGraphicsRef, unitId: boardSelection.unitId } : undefined,
+    [boardGraphicsRef, boardSelection],
+  );
   const onSelectionChange = useCallback(
     (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => {
       setSelected((current) => (node ? { unitId, node, entryPath } : current?.unitId === unitId ? undefined : current));
@@ -452,6 +468,7 @@ function ModelPaneview({
             revealTarget,
             onReveal,
             onSelectionChange,
+            onBoardSelectionChange,
             onPreviewChange,
           } satisfies ModelPaneviewPanelParams,
         });
@@ -482,6 +499,7 @@ function ModelPaneview({
         size: initial.size,
         params: {
           selected: visibleSelection,
+          board,
           preview: selectedPreview?.state,
           onOpenPreview,
           onRetryPreview: selectedPreview?.retry,
@@ -491,7 +509,9 @@ function ModelPaneview({
       });
     },
     [
+      board,
       connectApi,
+      onBoardSelectionChange,
       units,
       layerViews,
       onOpenPreview,
@@ -520,10 +540,11 @@ function ModelPaneview({
         revealTarget: revealTarget?.entryPath === entryPath ? revealTarget : undefined,
         onReveal,
         onSelectionChange,
+        onBoardSelectionChange,
         onPreviewChange,
       });
     }
-  }, [units, onPreviewChange, onReveal, onSelectionChange, query, revealTarget]);
+  }, [units, onBoardSelectionChange, onPreviewChange, onReveal, onSelectionChange, query, revealTarget]);
 
   useEffect(() => {
     paneviewApiRef.current?.getPanel('layers')?.api.updateParameters({ views: layerViews });
@@ -532,13 +553,14 @@ function ModelPaneview({
   useEffect(() => {
     paneviewApiRef.current?.getPanel('properties')?.api.updateParameters({
       selected: visibleSelection,
+      board,
       preview: selectedPreview?.state,
       onOpenPreview,
       onRetryPreview: selectedPreview?.retry,
       onPreviewDecodeError: selectedPreview?.decodeError,
       onPreviewDecoded: selectedPreview?.decoded,
     });
-  }, [onOpenPreview, selectedPreview, visibleSelection]);
+  }, [board, onOpenPreview, selectedPreview, visibleSelection]);
 
   useEffect(() => {
     if (!revealTarget) {

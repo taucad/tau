@@ -60,6 +60,7 @@ const bundledWorkspaceDependencies = [
   '@taucad/slicer',
   '@taucad/smlib',
   '@taucad/smlibpy',
+  '@taucad/solidcraft',
   '@taucad/tscircuit',
   '@taucad/types',
   '@taucad/zoo',

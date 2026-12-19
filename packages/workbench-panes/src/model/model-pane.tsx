@@ -393,12 +393,23 @@ function ModelPaneview({
   const boardGraphicsRef = units.find(({ entryPath }) => entryPath === boardSelection?.entryPath)?.graphicsRef;
   const board = useMemo(
     () =>
-      boardSelection && boardGraphicsRef ? { graphicsRef: boardGraphicsRef, unitId: boardSelection.unitId } : undefined,
+      boardSelection && boardGraphicsRef
+        ? { graphicsRef: boardGraphicsRef, unitId: boardSelection.unitId, entryPath: boardSelection.entryPath }
+        : undefined,
     [boardGraphicsRef, boardSelection],
   );
+  // Each unit's last reported part, so a report that only repeats it (a new manifest of the same file) takes nothing.
+  const reportedParts = useRef(new Map<string, string | undefined>());
   const onSelectionChange = useCallback(
     (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => {
       setSelected((current) => (node ? { unitId, node, entryPath } : current?.unitId === unitId ? undefined : current));
+      const isNewPart = node !== undefined && reportedParts.current.get(unitId) !== node.id;
+      reportedParts.current.set(unitId, node?.id);
+      // Properties has one target: a part newly selected in another unit takes it from the board, which takes it back
+      // on its own next selection or highlight.
+      if (isNewPart) {
+        setBoardSelection((current) => (current === undefined || current.unitId === unitId ? current : undefined));
+      }
     },
     [],
   );

@@ -1352,7 +1352,10 @@ function createSectionViewSeed(
   sectionView: GraphicsOwnedSettings['sectionView'],
 ): Pick<GraphicsContext, 'isSectionViewActive' | 'sectionCuts' | 'selectedSectionCutId' | 'hoveredSectionCutId'> {
   const sectionCuts = (sectionView?.cuts ?? []).map(
-    (cut): SectionCut => ({ ...cut, id: generatePrefixedId(idPrefix.sectionCut) }),
+    (cut): SectionCut => ({
+      ...cut,
+      id: generatePrefixedId(idPrefix.sectionCut),
+    }),
   );
   return {
     isSectionViewActive: (sectionView?.active ?? false) && sectionCuts.length > 0,
@@ -1645,6 +1648,27 @@ const forwardToModelInteraction = (
 ): void => {
   enq.sendTo(context.modelInteractionRef, message);
 };
+
+/**
+ * The interaction unit a non-glTF artifact presents. A file's artifacts share its source-scoped unit. A drawing with no
+ * source file gets a unit scoped to that artifact, as a source-less glTF does, so its document is still read and
+ * inspected. Any other source-less artifact has none until it presents one (a field's `fieldPresented`).
+ *
+ * @param event - The artifact, its hash and its source file, if any.
+ * @returns The unit id, or `undefined` for a source-less artifact other than a drawing.
+ */
+function presentedUnitIdOf(event: {
+  readonly artifact: KnownArtifact;
+  readonly hash: string;
+  readonly sourceFile?: string;
+}): string | undefined {
+  if (event.sourceFile) {
+    return deriveModelInteractionUnitId({ sourceFile: event.sourceFile });
+  }
+  return event.artifact.mimeType === 'image/svg+xml'
+    ? deriveModelInteractionUnitId({ geometryHash: event.hash })
+    : undefined;
+}
 
 /**
  * Withdraws the drawing manifest this view offered, when it offered one.
@@ -2208,7 +2232,10 @@ const graphicsMachineDefinition = setup({
         // A measurement is stamped with the pose it was taken at, folded from each kinematics snapshot.
         enq.subscribeTo(
           context.kinematicsRef,
-          (snapshot): GraphicsEvent => ({ type: 'poseRevisionObserved', revision: snapshot.context.revision }),
+          (snapshot): GraphicsEvent => ({
+            type: 'poseRevisionObserved',
+            revision: snapshot.context.revision,
+          }),
         );
         // A component focus on the presented unit frames the camera on that component (D20). Graphics folds the focus
         // from a model interaction it owns (MC-R11); a host that shares one sends `componentFocusObserved` itself.
@@ -2735,9 +2762,7 @@ const graphicsMachineDefinition = setup({
             !isSameField &&
             !isSameDrawing
           ) {
-            const incomingUnitId = event.sourceFile
-              ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
-              : undefined;
+            const incomingUnitId = presentedUnitIdOf(event);
             for (const unitId of new Set([context.modelInteractionUnitId, incomingUnitId])) {
               if (!unitId) {
                 continue;
@@ -2749,11 +2774,7 @@ const graphicsMachineDefinition = setup({
           }
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
-            event.artifact.mimeType === 'model/gltf-binary'
-              ? context.modelInteractionUnitId
-              : event.sourceFile
-                ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
-                : undefined;
+            event.artifact.mimeType === 'model/gltf-binary' ? context.modelInteractionUnitId : presentedUnitIdOf(event);
           emitPresentedUnitChange(context, enq, {
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,

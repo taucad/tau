@@ -127,7 +127,20 @@ const angleOf = (a: Point, b: Point): number => (Math.atan2(b.y - a.y, b.x - a.x
 
 const distanceOf = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.y - a.y);
 
-/** Shared paint: gradients, the hole symbol and the drop shadow. */
+/** A square of half-size `half` with corner radius `radius` centred on `centre`, as one closed subpath. */
+const roundedSquare = (centre: Point, [half, radius]: readonly [number, number]): string => {
+  const side = fmt(2 * (half - radius));
+  const arc = (dx: number, dy: number): string => `a${fmt(radius)} ${fmt(radius)} 0 0 1 ${fmt(dx)} ${fmt(dy)}`;
+  return (
+    `M${fmt(centre.x - half + radius)} ${fmt(centre.y - half)}h${side}${arc(radius, radius)}v${side}` +
+    `${arc(-radius, radius)}h-${side}${arc(-radius, -radius)}v-${side}${arc(radius, -radius)}z`
+  );
+};
+
+/**
+ * Shared paint: gradients only. No `<use>`, `<symbol>` or filter primitives: the viewer sanitizes drawings with
+ * DOMPurify's SVG profile, which strips them, and an element whose filter lost its primitives is not painted at all.
+ */
 const defs = (): string => `<defs>
 <linearGradient id="bb-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbf8"/><stop offset="1" stop-color="#ecebe4"/></linearGradient>
 <linearGradient id="bb-channel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfcdc4"/><stop offset="0.35" stop-color="#e2e0d8"/><stop offset="1" stop-color="#d8d6cd"/></linearGradient>
@@ -139,9 +152,6 @@ const defs = (): string => `<defs>
 <linearGradient id="bb-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7a1"/><stop offset="0.5" stop-color="#d7a93a"/><stop offset="1" stop-color="#9c7419"/></linearGradient>
 <radialGradient id="bb-alu" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#f2f4f6"/><stop offset="0.6" stop-color="#c4c9cf"/><stop offset="1" stop-color="#8c939b"/></radialGradient>
 <radialGradient id="bb-knob" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#4a4b50"/><stop offset="0.7" stop-color="#1d1e21"/><stop offset="1" stop-color="#0b0b0c"/></radialGradient>
-<filter id="bb-shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0.35" dy="0.6" stdDeviation="0.45" flood-color="#000" flood-opacity="0.35"/></filter>
-<filter id="bb-board-shadow" x="-5%" y="-10%" width="110%" height="125%"><feDropShadow dx="0" dy="0.9" stdDeviation="1.1" flood-color="#000" flood-opacity="0.22"/></filter>
-<symbol id="bb-hole" overflow="visible"><rect x="-0.68" y="-0.68" width="1.36" height="1.36" rx="0.22" fill="#d6d4cb"/><rect x="-0.5" y="-0.5" width="1" height="1" rx="0.1" fill="#2c2c2b"/><path d="M-0.5 0.5V-0.5H0.5" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.14"/></symbol>
 </defs>`;
 
 /** The printed legend's ink: dark enough to read against the white plastic. */
@@ -240,7 +250,10 @@ const drawBoard = (layout: BreadboardLayout, board: number): string => {
   const out: string[] = [];
   out.push(
     `<g class="breadboard" data-board="${board}" data-model="${spec.name}">`,
-    `<rect x="${fmt(origin.x)}" y="${fmt(origin.y)}" width="${fmt(spec.width)}" height="${fmt(spec.height)}" rx="1.4" fill="url(#bb-body)" stroke="#c9c7bd" stroke-width="0.25" filter="url(#bb-board-shadow)"/>`,
+    // A soft shadow drawn as offset translucent copies (no filter: see `defs`).
+    `<rect x="${fmt(origin.x - 0.3)}" y="${fmt(origin.y + 0.5)}" width="${fmt(spec.width + 0.6)}" height="${fmt(spec.height + 0.9)}" rx="1.8" fill="#000" fill-opacity="0.06"/>`,
+    `<rect x="${fmt(origin.x)}" y="${fmt(origin.y + 0.6)}" width="${fmt(spec.width)}" height="${fmt(spec.height + 0.3)}" rx="1.4" fill="#000" fill-opacity="0.1"/>`,
+    `<rect x="${fmt(origin.x)}" y="${fmt(origin.y)}" width="${fmt(spec.width)}" height="${fmt(spec.height)}" rx="1.4" fill="url(#bb-body)" stroke="#c9c7bd" stroke-width="0.25"/>`,
     `<rect x="${fmt(origin.x + 0.45)}" y="${fmt(origin.y + 0.45)}" width="${fmt(spec.width - 0.9)}" height="${fmt(spec.height - 0.9)}" rx="1.1" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="0.25"/>`,
   );
   const rowY = (row: number): number => holePosition(spec, { board, kind: 'strip', column: 1, row }).y;
@@ -298,29 +311,23 @@ const drawBoard = (layout: BreadboardLayout, board: number): string => {
       );
     }
   }
-  // Holes.
+  // Holes: every hole's socket, opening and inner shadow as three compound paths, drawn in place.
+  const holes: Point[] = [];
   for (let column = 1; column <= spec.columns; column++) {
     for (let row = 0; row < 10; row++) {
-      const { x, y } = holePosition(spec, {
-        board,
-        kind: 'strip',
-        column,
-        row,
-      });
-      out.push(`<use href="#bb-hole" x="${fmt(x)}" y="${fmt(y)}"/>`);
+      holes.push(holePosition(spec, { board, kind: 'strip', column, row }));
     }
   }
   for (const rail of [0, 1, 2, 3]) {
     for (const column of spec.railColumns) {
-      const { x, y } = holePosition(spec, {
-        board,
-        kind: 'rail',
-        rail,
-        column,
-      });
-      out.push(`<use href="#bb-hole" x="${fmt(x)}" y="${fmt(y)}"/>`);
+      holes.push(holePosition(spec, { board, kind: 'rail', rail, column }));
     }
   }
+  out.push(
+    `<path class="bb-holes" d="${holes.map((hole) => roundedSquare(hole, [0.68, 0.22])).join('')}" fill="#d6d4cb"/>`,
+    `<path d="${holes.map((hole) => roundedSquare(hole, [0.5, 0.1])).join('')}" fill="#2c2c2b"/>`,
+    `<path d="${holes.map(({ x, y }) => `M${fmt(x - 0.5)} ${fmt(y + 0.5)}V${fmt(y - 0.5)}H${fmt(x + 0.5)}`).join('')}" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="0.14"/>`,
+  );
   // Printed legend: column numbers every fifth column (and the first), row letters at both ends.
   const legend = `font-family="Helvetica, Arial, sans-serif" fill="${legendColor}"`;
   for (let column = 1; column <= spec.columns; column++) {
@@ -899,8 +906,9 @@ const drawWire = (corners: readonly Point[], color: WireColor, title = ''): stri
   const insulation = polyline(trimmed(points, Math.min(1.1, length * 0.2)));
   const { base, edge } = wireColor[color];
   return (
-    `<g class="bb-wire" data-color="${color}" filter="url(#bb-shadow)">` +
+    `<g class="bb-wire" data-color="${color}">` +
     (title === '' ? '' : `<title>${escapeXml(title)}</title>`) +
+    `<path d="${insulation}" fill="none" stroke="#000" stroke-opacity="0.2" stroke-width="${insulationWidth[0] + 0.2}" stroke-linecap="round" stroke-linejoin="round" transform="translate(0.35 0.6)"/>` +
     `<circle cx="${fmt(from.x)}" cy="${fmt(from.y)}" r="0.32" fill="#55595e"/><circle cx="${fmt(to.x)}" cy="${fmt(to.y)}" r="0.32" fill="#55595e"/>` +
     `<path d="${polyline(points)}" fill="none" stroke="#a7acb2" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>` +
     `<path d="${insulation}" fill="none" stroke="${edge}" stroke-width="${insulationWidth[0]}" stroke-linecap="round" stroke-linejoin="round"/>` +
@@ -975,7 +983,7 @@ const drawSupply = (supply: Supply, layout: BreadboardLayout, index: number): st
     drawWire(leadPath(terminals.minus, minus), 'black', `${supply.name} − → ${holeName(layout, supply.negative.hole)}`),
   );
   const title = `${supply.name}${voltage ? ` ${voltage}` : ''} ${supply.style === 'battery' ? 'battery' : 'supply'}`;
-  return `<g class="bb-supply" data-component="${escapeXml(supply.name)}" filter="url(#bb-shadow)"><title>${escapeXml(title)}</title>${out.join('')}</g>`;
+  return `<g class="bb-supply" data-component="${escapeXml(supply.name)}"><title>${escapeXml(title)}</title>${out.join('')}</g>`;
 };
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -1192,7 +1200,7 @@ export const renderBreadboardView = (
   const parts = order
     .map(
       ({ part, svg }) =>
-        `<g class="bb-part" data-component="${escapeXml(part.name)}" data-kind="${part.kind}" filter="url(#bb-shadow)"><title>${escapeXml(partTitle(layout, part))}</title>${svg}</g>`,
+        `<g class="bb-part" data-component="${escapeXml(part.name)}" data-kind="${part.kind}"><title>${escapeXml(partTitle(layout, part))}</title>${svg}</g>`,
     )
     .join('');
   // Wires are routed around bodies and clear of every leg, so they lie over the parts without hiding one.

@@ -31,8 +31,21 @@ describe('breadboard view', () => {
   });
 
   it('should draw every tie point of the board', () => {
-    expect(renderBreadboardView(fixture('led')).svg.match(/<use href="#bb-hole"/gu)).toHaveLength(400);
-    expect(renderBreadboardView(fixture('jst-programmer')).svg.match(/<use href="#bb-hole"/gu)).toHaveLength(1660);
+    const holes = (svg: string): number =>
+      [...svg.matchAll(/<path class="bb-holes" d="([^"]+)"/gu)].flatMap(([, d]) => d!.match(/M/gu) ?? []).length;
+    expect(holes(renderBreadboardView(fixture('led')).svg)).toBe(400);
+    expect(holes(renderBreadboardView(fixture('jst-programmer')).svg)).toBe(1660);
+  });
+
+  it('should draw nothing the viewer sanitizer strips, so every part, wire and hole survives in the browser', () => {
+    // DOMPurify's SVG profile removes <use>, <symbol> and filter primitives; an element whose filter lost its
+    // primitives is not painted at all, which once left only the labels on screen.
+    for (const name of ['led', 'blinker555', 'transistor', 'mcu', 'jst-programmer']) {
+      const { svg } = renderBreadboardView(fixture(name));
+      expect(svg).not.toMatch(/<(use|symbol|filter|fe[A-Z]\w*|foreignObject|image)\b/u);
+      expect(svg).not.toMatch(/\bfilter="/u);
+      expect(svg).not.toMatch(/href=/u);
+    }
   });
 
   it("should paint a resistor's IEC 60062 code: 470 Ω is yellow, violet, brown, gold", () => {

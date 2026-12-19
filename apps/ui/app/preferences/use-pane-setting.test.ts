@@ -145,4 +145,21 @@ describe('usePaneSetting', () => {
     );
     expect(storedValue()).toBeUndefined();
   });
+
+  it('should store an equal value again once the device accepts writes after refusing one', () => {
+    const { result } = renderHook(() => usePaneSetting(exportPaneSettings.lastFormat));
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+    act(() => {
+      result.current[1]('3mf');
+    });
+    expect(storedValue()).toBeUndefined();
+
+    setItem.mockRestore();
+    act(() => {
+      result.current[1]('3mf');
+    });
+    expect(storedValue()).toEqual({ version: 1, panes: { export: { lastFormat: '3mf' } } });
+  });
 });

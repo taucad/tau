@@ -209,7 +209,9 @@ describe('ExportPane person settings', () => {
 });
 
 describe('resolveInitialExportFormat', () => {
-  const offered: ReadonlySet<FileExtension> = new Set(['stl', 'step']);
+  const entry = (format: FileExtension, exportId?: string): Pick<ExportFormatEntry, 'format' | 'exportId'> =>
+    exportId === undefined ? { format } : { format, exportId };
+  const offered = [entry('stl'), entry('step')];
 
   it('takes the first candidate the entry offers, in precedence order', () => {
     expect(resolveInitialExportFormat({ project: ['obj', 'step'], preferred: 'stl', last: undefined }, offered)).toBe(
@@ -226,11 +228,15 @@ describe('resolveInitialExportFormat', () => {
   });
 
   it("should keep a project's export ID choice and match the person's formats only to plain extensions", () => {
-    const board: ReadonlySet<string> = new Set(['svg', 'bill-of-materials', 'pick-and-place']);
+    const board = [entry('svg'), entry('csv', 'bill-of-materials'), entry('csv', 'pick-and-place')];
     expect(resolveInitialExportFormat({ project: ['pick-and-place'], preferred: 'svg', last: undefined }, board)).toBe(
       'pick-and-place',
     );
     expect(resolveInitialExportFormat({ project: [], preferred: 'csv', last: 'svg' }, board)).toBe('svg');
+    // An export ID that reads like an extension is still not the person's format.
+    expect(
+      resolveInitialExportFormat({ project: [], preferred: 'stl', last: undefined }, [entry('csv', 'stl')]),
+    ).toBeUndefined();
   });
 
   it('ignores stored values that are not formats', () => {

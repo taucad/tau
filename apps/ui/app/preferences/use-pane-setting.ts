@@ -19,7 +19,8 @@ export function usePaneSetting<T extends PaneSettingValue>(setting: PaneSetting<
   const value = useMemo(() => readPaneSetting(workbench, setting), [workbench, setting]);
   const setValue = useCallback(
     (next: T | undefined) => {
-      if (JSON.stringify(next) === JSON.stringify(readPaneSetting(store.read(), setting))) {
+      // An equal value is skipped only once it is stored: a write this tab still holds is retried with it.
+      if (!store.hasPending() && JSON.stringify(next) === JSON.stringify(readPaneSetting(store.read(), setting))) {
         return;
       }
       // A refused or newer write still applies in this tab (the store keeps it), so the pane needs no status here.

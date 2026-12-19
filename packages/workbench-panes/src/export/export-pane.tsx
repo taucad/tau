@@ -1175,13 +1175,9 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   const { formatContent, formatOptions } = preferences;
   /* One format per export: the project's kept choice (a list from before keeps its first target the entry still
      offers), else the person's preferred format, else the one they last used. */
-  const offeredTargets = useMemo(
-    () => new Set(availableFormats.map((entry) => exportTargetOf(entry))),
-    [availableFormats],
-  );
   const selectedFormat = resolveInitialExportFormat(
     { project: preferences.selectedFormats, preferred: personFormats.preferred, last: personFormats.last },
-    offeredTargets,
+    availableFormats,
   );
   const selectedEntry = availableFormats.find((entry) => exportTargetOf(entry) === selectedFormat);
   /* The person's formats are extensions: a pick or export of an entry that names an export ID (one of several CSV files)

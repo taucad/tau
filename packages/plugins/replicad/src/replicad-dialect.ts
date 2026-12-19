@@ -58,6 +58,26 @@ type ReplicadContext = Awaited<ReturnType<ReplicadDefinition['initialize']>>;
 
 type DialectContext = Readonly<{ replicad: ReplicadDefinition; context: ReplicadContext }>;
 
+/**
+ * The context a dialect kernel hands the runtime: an opaque session key. Replicad's own context stays in a module
+ * map, so a dialect's declared type names none of Replicad's internals.
+ * @public
+ */
+export type ReplicadDialectSession = Readonly<{ dialectSession: DialectSessionKey }>;
+
+/** The identity of one dialect session. @public */
+export type DialectSessionKey = Readonly<Record<string, never>>;
+
+const sessions = new WeakMap<DialectSessionKey, DialectContext>();
+
+const sessionOf = ({ dialectSession }: ReplicadDialectSession): DialectContext => {
+  const session = sessions.get(dialectSession);
+  if (session === undefined) {
+    throw new Error('The Replicad dialect session was disposed.');
+  }
+  return session;
+};
+
 /** Services whose `execute` hands Replicad the dialect's module in place of the user's. */
 const withDialectModule = (services: KernelServices, toModule: (module: unknown) => Record<string, unknown>) =>
   new Proxy(services, {
@@ -122,7 +142,7 @@ function defineDialectKernel<Id extends string, Extensions extends readonly stri
     cancellation: 'cooperative',
     exports: replicadExports,
 
-    async initialize(options, services): Promise<DialectContext> {
+    async initialize(options, services): Promise<ReplicadDialectSession> {
       const replicad = await loadReplicad();
       const context = await replicad.initialize(options, services);
       try {
@@ -131,10 +151,13 @@ function defineDialectKernel<Id extends string, Extensions extends readonly stri
         await replicad.onDispose?.(context);
         throw error;
       }
-      return { replicad, context };
+      const dialectSession: DialectSessionKey = {};
+      sessions.set(dialectSession, { replicad, context });
+      return { dialectSession };
     },
 
-    async resolve(input, services, { replicad, context }) {
+    async resolve(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return replicad.resolve(input, services, context);
     },
 
@@ -161,36 +184,59 @@ function defineDialectKernel<Id extends string, Extensions extends readonly stri
       }
     },
 
-    async evaluate(input, services, { replicad, context }) {
+    async evaluate(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return replicad.evaluate(input, withDialectModule(services, dialect.toReplicadModule), context);
     },
 
-    async render(input, services, { replicad, context }) {
+    async render(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return hook(replicad.render, 'render')(input, services, context);
     },
 
-    async export(input, services, { replicad, context }) {
+    async export(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return hook(replicad.export, 'export')(input, services, context);
     },
 
-    serializeHandle(input, services, { replicad, context }) {
+    serializeHandle(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return hook(replicad.serializeHandle, 'serializeHandle')(input, services, context);
     },
 
-    deserializeHandle(input, services, { replicad, context }) {
+    deserializeHandle(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       return hook(replicad.deserializeHandle, 'deserializeHandle')(input, services, context);
     },
 
-    releaseHandle(input, services, { replicad, context }) {
+    releaseHandle(input, services, session) {
+      const { replicad, context } = sessionOf(session);
       replicad.releaseHandle?.(input, services, context);
     },
 
-    heapBytes: ({ replicad, context }) => replicad.heapBytes?.(context),
+    heapBytes: (session) => {
+      const { replicad, context } = sessionOf(session);
+      return replicad.heapBytes?.(context);
+    },
 
-    observedHeapBytes: ({ replicad, context }) => replicad.observedHeapBytes?.(context),
+    observedHeapBytes: (session) => {
+      const { replicad, context } = sessionOf(session);
+      return replicad.observedHeapBytes?.(context);
+    },
 
-    async onDispose({ replicad, context }) {
+    async onDispose(session) {
+      const { replicad, context } = sessionOf(session);
+      sessions.delete(session.dialectSession);
       await replicad.onDispose?.(context);
     },
   });
 }
+
+/*
+ * The handle types a dialect kernel's declared type names, re-exported so a dialect package's declarations can name
+ * them through this entry point (TS2742 otherwise).
+ */
+// oxlint-disable-next-line no-barrel-files/no-barrel-files -- public `./dialect` entry names its handle types
+export type { ResolvedReplicadInterface } from '#export/interface-export.js';
+// oxlint-disable-next-line no-barrel-files/no-barrel-files -- public `./dialect` entry names its handle types
+export type { NativeHandleEntry } from '#interface-resolution.js';

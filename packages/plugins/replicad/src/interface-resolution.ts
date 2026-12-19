@@ -18,7 +18,7 @@ type DatumVector = DatumDeclaration['xAxis'];
 const unnamedEntryName = 'unnamed';
 type EntryName = NonNullable<InputShape['name']> | typeof unnamedEntryName;
 
-/** Live Replicad handle entry with author declarations and resolved STEP interface evidence. */
+/** Live Replicad handle entry with author declarations and resolved STEP interface evidence. @public */
 export type NativeHandleEntry = InputShape & {
   resolvedInterfaces?: ResolvedReplicadInterface[];
 };

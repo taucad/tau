@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor, SnapshotFrom } from 'xstate';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { BoardReadout, formatReadoutLength, readoutDecimals } from '#cad/board-readout.jsx';
+import { BoardReadout } from '#cad/board-readout.jsx';
+import { formatReadoutLength, readoutDecimals } from '#cad/readout-length.js';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;

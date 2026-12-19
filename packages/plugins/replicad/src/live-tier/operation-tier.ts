@@ -68,6 +68,11 @@ type LibrarySeam = {
   readonly finderClauseLog: (finder: unknown) => FinderClauseLog | undefined;
   /** Whether the library constructed a value: a `Proxy` or an `Object.create` look-alike is not. */
   readonly isLibraryObject: (value: unknown) => boolean;
+  /**
+   * How often a library member changed a value's kernel value in place. A seam with it also keeps its own copy of
+   * every array a pen or a sketch list keeps (Replicad 1.2.1-taulabs.3 and later).
+   */
+  readonly libraryVersion: (value: unknown) => number;
 };
 
 /** A finder callback as the library calls it: the finder, then the shape it searches. */
@@ -109,6 +114,10 @@ const typedArrays = [
 ] as const;
 type TypedArrayConstructor = (typeof typedArrays)[number];
 const typedArrayOf = new Map<unknown, TypedArrayConstructor>(typedArrays.map((type) => [type.prototype, type]));
+/** `%TypedArray%.prototype.buffer`, as this module found it. */
+const typedArrayBuffer = getOwnPropertyDescriptor(getPrototypeOf(Uint8Array.prototype) as AnyObject, 'buffer')!.get as (
+  this: unknown,
+) => ArrayBuffer;
 
 /** An own data property's value, without running a getter; `missing` for an accessor or no property. */
 const dataOf = (object: unknown, key: PropertyKey): unknown => {
@@ -130,6 +139,9 @@ const entryOfId = /^t[\da-z]+(?:@\d+)?/u;
 
 /** Text operations read the font registered under a family name, which `loadFont(..., true)` can replace. */
 const fontOperations = new Set(['drawText', 'sketchText', 'textBlueprints']);
+
+/** Properties a snapshot of an identified value holds at most, all the way down; a larger one is not named. */
+const snapshotValues = 65_536;
 
 /** Strings above this length are keyed by digest, so a large import never becomes a key. */
 const longStringLength = 256;
@@ -363,6 +375,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const isLibraryObject =
     seam.finderClauseLog !== undefined && seam.isLibraryObject !== undefined ? seam.isLibraryObject : undefined;
   const finderClauseLog = isLibraryObject === undefined ? undefined : seam.finderClauseLog;
+  /**
+   * Whether the library keeps its own copy of the arrays it keeps (a pen's points, a sketch list), so that the copy
+   * the tier hands it builds what the caller's array builds with reuse off, whatever the caller writes to it later.
+   */
+  const keepsCopies = isLibraryObject !== undefined && seam.libraryVersion !== undefined;
+  /** Operations whose result or receiver keeps an array or object argument as it was passed, on an older seam. */
+  const keepsArguments = (op: string): boolean =>
+    op === 'draw' || op === 'new Sketches' || op === 'new CompoundSketch' || op.startsWith('Pen.');
   const reads = readsOf(library);
   /** Builders a fresh instance of which the tier identifies by its state (see `freshPart`). */
   const builderPrototypes = new Set<unknown>(
@@ -457,19 +477,28 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   // ---------------------------------------------------------------- identity
 
   /**
-   * What an object the tier identifies held when it got its identity: its prototype, its own properties (each a data
-   * property) and the elements of each own array. The tier names such an object by its identity only while it holds
-   * exactly that (see `intact`), so a value written into it otherwise than through a routed operation
-   * (`Object.defineProperty`, a write to a field) is never answered from an entry made before. `false` when it had
-   * an accessor of its own.
+   * What an object the tier identifies held when it got its identity, all the way down: for the object and for each
+   * array or object reachable from it through own data properties, its prototype, its own properties (each a data
+   * property) and how often a library member changed its kernel value in place (`libraryVersion`, a change no field
+   * shows: `Curve2D.reverse`, `BoundingBox2d.add`). An OpenCascade handle and the OpenCascade instance are named, not
+   * walked (see `walked`): what a handle holds changes only through a library member, which the version counts. The
+   * tier names such an object by its identity only while all of it holds exactly that (see `intact`), so a value
+   * written into it, or into anything it holds, otherwise than through a routed operation (`Object.defineProperty`,
+   * a write to a field, `drawing.blueprint.curves.splice(...)`, `curve.reverse()`) is never answered from an entry
+   * made before. `false` when one of them had an accessor of its own, or when it holds more than `snapshotValues`
+   * properties.
    */
-  type Snapshot = {
+  type SnapshotNode = {
+    readonly object: AnyObject;
     readonly prototype: unknown;
     readonly keys: readonly PropertyKey[];
     readonly values: readonly unknown[];
-    readonly elements: ReadonlyArray<readonly unknown[] | undefined>;
+    readonly version: number;
   };
-  const snapshots = new WeakMap<AnyObject, Snapshot | false>();
+  const snapshots = new WeakMap<AnyObject, readonly SnapshotNode[] | false>();
+  /** In-place changes of a value's kernel value, from a seam that counts them (Replicad 1.2.1-taulabs.3 and later). */
+  const versionOf: (value: unknown) => number =
+    isLibraryObject === undefined || seam.libraryVersion === undefined ? () => 0 : seam.libraryVersion;
   /** An own array's elements, read through their descriptors. */
   const elementsOf = (value: unknown): readonly unknown[] | undefined => {
     if (!isArray(value)) {
@@ -482,48 +511,95 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     }
     return elements;
   };
+  /** The prototypes of the classes the library exports, and of their subclasses through them. */
+  const libraryPrototypes = new Set<unknown>(
+    Object.values(library).flatMap((member: unknown) => {
+      const prototype = typeof member === 'function' ? dataOf(member, 'prototype') : undefined;
+      return prototype !== null && typeof prototype === 'object' ? [prototype] : [];
+    }),
+  );
+  /**
+   * Whether a snapshot walks into a value: a plain array or object, or an instance of a library class. Anything else
+   * (an OpenCascade handle) is named by reference only.
+   */
+  const walked = (value: AnyObject): boolean => {
+    const prototype: unknown = getPrototypeOf(value);
+    if (isArray(value)) {
+      return prototype === Array.prototype;
+    }
+    if (prototype === Object.prototype || prototype === null) {
+      return true;
+    }
+    let above: unknown = prototype;
+    while (above !== null && above !== Object.prototype) {
+      if (libraryPrototypes.has(above)) {
+        return true;
+      }
+      above = getPrototypeOf(above as AnyObject);
+    }
+    return false;
+  };
   const takeSnapshot = (value: AnyObject): void => {
-    const keys = ownKeys(value);
-    const values: unknown[] = [];
-    const elements: Array<readonly unknown[] | undefined> = [];
-    for (const key of keys) {
-      const own = dataOf(value, key);
-      if (own === missing) {
+    const oc = internal((): unknown => library.getOC());
+    const nodes: SnapshotNode[] = [];
+    const seen = new Set<AnyObject>([value]);
+    const queue: AnyObject[] = [value];
+    let count = 0;
+    // The queue grows while it is walked: an array iterator reads its length at each step.
+    for (const object of queue) {
+      const keys = ownKeys(object);
+      count += keys.length;
+      if (count > snapshotValues) {
         snapshots.set(value, false);
         return;
       }
-      values.push(own);
-      elements.push(elementsOf(own));
+      const values: unknown[] = [];
+      for (const key of keys) {
+        const own = dataOf(object, key);
+        if (own === missing) {
+          snapshots.set(value, false);
+          return;
+        }
+        values.push(own);
+        if (own !== null && typeof own === 'object' && own !== oc && !seen.has(own) && walked(own)) {
+          seen.add(own);
+          queue.push(own);
+        }
+      }
+      nodes.push({ object, prototype: getPrototypeOf(object), keys, values, version: versionOf(object) });
     }
-    snapshots.set(value, { prototype: getPrototypeOf(value), keys, values, elements });
+    snapshots.set(value, nodes);
   };
-  const sameElements = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean =>
-    a === undefined || b === undefined
-      ? a === b
-      : a.length === b.length && a.every((entry, index) => entry === b[index]);
   /**
-   * Whether an identified object still holds what it held when it got its identity. A field the library fills
-   * lazily (`null` before, an object the library made now, such as a blueprint's bounding box) is taken in.
+   * Whether an identified object, and all it holds, still holds what it held when it got its identity. A field the
+   * library fills lazily (`null` before, an object the library made now, such as a blueprint's bounding box) is taken
+   * in.
    */
   const intact = (value: AnyObject): boolean => {
     const snapshot = snapshots.get(value);
     if (snapshot === undefined || snapshot === false) {
       return false;
     }
-    if (getPrototypeOf(value) !== snapshot.prototype || ownKeys(value).length !== snapshot.keys.length) {
-      return false;
-    }
     let filled = false;
-    for (const [index, key] of snapshot.keys.entries()) {
-      const now = dataOf(value, key);
-      const before = snapshot.values[index];
-      if (now === before) {
-        if (!sameElements(elementsOf(now), snapshot.elements[index])) {
-          return false;
+    for (const node of snapshot) {
+      const { object } = node;
+      if (
+        getPrototypeOf(object) !== node.prototype ||
+        versionOf(object) !== node.version ||
+        ownKeys(object).length !== node.keys.length
+      ) {
+        return false;
+      }
+      for (const [index, key] of node.keys.entries()) {
+        const now = dataOf(object, key);
+        const before = node.values[index];
+        if (now === before) {
+          continue;
         }
-      } else if (before === null && isLibraryObject?.(now) === true) {
-        filled = true;
-      } else {
+        if (before === null && isLibraryObject?.(now) === true) {
+          filled = true;
+          continue;
+        }
         return false;
       }
     }
@@ -730,11 +806,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   /** Keys of the vectors and planes `capture` made, and of the typed arrays it copied. */
   const valueKeys = new WeakMap<AnyObject, string>();
 
-  const digestBytes = (value: ArrayBufferView, name: string): string => {
-    const bytes = new Uint8Array(value.byteLength);
-    bytes.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
-    return `bytes:${name}:${sha256BytesSync(bytes)}`;
-  };
+  /** The digest of a typed array `capture` copied: its own buffer holds exactly its bytes, read without a copy. */
+  const digestBytes = (value: ArrayBufferView, name: string): string =>
+    `bytes:${name}:${sha256BytesSync(construct(Uint8Array, [apply(typedArrayBuffer, value, [])]) as Uint8Array<ArrayBuffer>)}`;
   const numberKey = (value: number): string => (Object.is(value, -0) ? '-0' : String(value));
 
   /** The own keys the library gives a `Vector` and a `Plane`, learnt once from ones it made. */
@@ -776,9 +850,19 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const vectorKey = ([x, y, z]: readonly [number, number, number]): string =>
     `V(${numberKey(x)},${numberKey(y)},${numberKey(z)})`;
 
+  /**
+   * The vectors and planes `capture` made for the call being read, and whether it let a finder through. A copy the
+   * library never gets (a hit, an opaque call, a builder's state) is deleted once the operation ends; one it got is
+   * the library's, as the caller's would have been.
+   */
+  let made: Array<{ delete(): void }> = [];
+  let sawFinder = false;
+  /** While set, `describeFinder` checks a finder without reading its log (see `operationIn`). */
+  let probing = false;
   const captureVector = (value: AnyObject): unknown => {
     const coordinates = coordinatesOf(value);
     const vector = internal(() => new library.Vector([...coordinates]));
+    made.push(vector);
     valueKeys.set(vector, vectorKey(coordinates));
     return vector;
   };
@@ -809,13 +893,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       readonly [number, number, number],
     ];
     const plane = internal(() => {
-      const made = new library.Plane([...origin], [...xDirection], [...zDirection]);
-      made.xDir.delete();
-      made.xDir = new library.Vector([...xDirection]);
-      made.zDir.delete();
-      made.zDir = new library.Vector([...zDirection]);
-      return made;
+      const rebuilt = new library.Plane([...origin], [...xDirection], [...zDirection]);
+      rebuilt.xDir.delete();
+      rebuilt.xDir = new library.Vector([...xDirection]);
+      rebuilt.zDir.delete();
+      rebuilt.zDir = new library.Vector([...zDirection]);
+      return rebuilt;
     });
+    made.push(plane);
     valueKeys.set(plane, planeKey(read));
     return plane;
   };
@@ -858,6 +943,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         return capturePlane(value);
       }
       if (finderKinds.has(prototype)) {
+        sawFinder = true;
         return value;
       }
       return refuseCapture(`untracked ${constructorName(prototype)}`);
@@ -1090,6 +1176,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     if (!hasOnlyFields(value, finderKeys)) {
       reason = 'finder not a plain finder';
       return opaqueFinder;
+    }
+    if (probing) {
+      return `finder:${kind}`;
     }
     const clauses = finderClauseLog(value);
     if (clauses === undefined) {
@@ -1406,28 +1495,49 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     readonly state?: unknown;
     readonly ran: ReadonlyMap<number, { readonly finder: AnyObject; readonly returned: unknown }>;
     readonly opaque?: string;
+    /** The vectors and planes made for the copies, which the library gets only when it runs with the copies. */
+    readonly made: ReadonlyArray<{ delete(): void }>;
   } => {
     const ran = new Map<number, { readonly finder: AnyObject; readonly returned: unknown }>();
     const { receiver } = request;
     const known = receiver === undefined || ids.has(receiver) || elementOf.has(receiver);
     let copies: unknown[];
     let state: unknown;
+    made = [];
+    sawFinder = false;
+    const argumentsMade = made;
     try {
       copies = request.resolved.map((argument) => capture(argument, 0));
       if (!known) {
+        // The state is only keyed: what was made for it is deleted once the operation ends.
+        made = frame.created;
         state = freshState(receiver, request);
       }
     } catch (error) {
       if (error instanceof CaptureRefusal) {
-        return { ran, opaque: error.message };
+        return { ran, opaque: error.message, made: argumentsMade };
       }
-      return { ran, opaque: 'argument read threw' };
+      return { ran, opaque: 'argument read threw', made: argumentsMade };
+    } finally {
+      made = [];
     }
     if (!known && state === undefined) {
       return {
         ran,
         opaque: `receiver ${constructorName(getPrototypeOf(receiver))}`,
+        made: argumentsMade,
       };
+    }
+    if (
+      !keepsCopies &&
+      keepsArguments(request.op) &&
+      copies.some(
+        (copy) => typeof copy === 'object' && copy !== null && (copiedArrays.has(copy) || copiedRecords.has(copy)),
+      )
+    ) {
+      // A seam whose pens and sketch lists keep the caller's array: the library gets the original, as with reuse off,
+      // and the tier cannot name what holds it, since a `Proxy` could answer the tier one way and the library another.
+      return { ran, opaque: 'library keeps an argument', made: argumentsMade };
     }
     if (
       finderClauseLog === undefined &&
@@ -1435,7 +1545,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     ) {
       // Without the seam's proof the tier neither keys a finder's clauses nor reads the selection a step would key
       // (an older seam's step leaks the handles it reads): the operation runs, as with reuse off.
-      return { ran, opaque: 'finder callback without clause logs' };
+      return { ran, opaque: 'finder callback without clause logs', made: argumentsMade };
     }
     // Step 2: a finder callback runs once, here, as the library would run it; its error is the operation's.
     const plan = finderPlans.get(request.op);
@@ -1450,151 +1560,194 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         }
       }
     }
-    return { copies, state, ran };
+    return { copies, state, ran, made: argumentsMade };
   };
 
   const operationIn = <T>(frame: Frame, request: OperationRequest<T>): T => {
     stats.calls += 1;
     const { receiver } = request;
-    const { copies, state, ran, opaque: unread } = readArguments(frame, request as OperationRequest<unknown>);
-    // Step 3: identities and logs, with no user code running.
-    referenced = frame.parents;
-    const { touched } = frame;
-    let opaque = unread;
-    let receiverId = '';
-    if (opaque === undefined && receiver !== undefined) {
-      if (state === undefined) {
-        const part = identityKey(receiver, touched);
-        if (part === undefined) {
-          opaque = `receiver ${reason}`;
+    const {
+      copies,
+      state,
+      ran,
+      opaque: unread,
+      made: argumentsMade,
+    } = readArguments(frame, request as OperationRequest<unknown>);
+    const finders = sawFinder || ran.size > 0;
+    /**
+     * Whether the library runs with the copies; when it does not (an opaque call, a hit), the vectors and planes made
+     * for them are deleted with the operation. No frame is added between the library and `compute`: a kernel error's
+     * stack keeps the caller's frames.
+     */
+    const handing = { handed: false };
+    try {
+      // Step 3: identities and logs, with no user code running.
+      referenced = frame.parents;
+      const { touched } = frame;
+      let opaque = unread;
+      let receiverId = '';
+      if (opaque === undefined && receiver !== undefined) {
+        if (state === undefined) {
+          const part = identityKey(receiver, touched);
+          if (part === undefined) {
+            opaque = `receiver ${reason}`;
+          } else {
+            receiverId = part.slice(1);
+          }
         } else {
-          receiverId = part.slice(1);
+          const part = keyOf(state, touched);
+          if (typeof part === 'string') {
+            receiverId = `new:${part}`;
+            identify(receiver, receiverId);
+            touched.push(receiver);
+          } else {
+            opaque = `receiver ${typeof part === 'symbol' ? 'state holds a function' : reason}`;
+          }
+        }
+      }
+      let pending = false;
+      const parts: string[] = [];
+      if (opaque === undefined && copies !== undefined && finders) {
+        // Every part is keyed once without reading a finder's log, so that no log is read (and served to the
+        // selection, see the seam's `finderClauseLog`) for a call that then runs opaque.
+        probing = true;
+        try {
+          for (const [index, copy] of copies.entries()) {
+            const done = ran.get(index);
+            if ((done === undefined ? keyOf(copy, touched) : ranFinderKey(done, touched)) === undefined) {
+              opaque = reason;
+              break;
+            }
+          }
+        } finally {
+          probing = false;
+        }
+      }
+      if (opaque === undefined && copies !== undefined) {
+        for (const [index, copy] of copies.entries()) {
+          const done = ran.get(index);
+          const part = done === undefined ? keyOf(copy, touched) : ranFinderKey(done, touched);
+          if (part === callbackArgument) {
+            pending = true;
+            parts.push('fn');
+            continue;
+          }
+          if (part === undefined) {
+            opaque = reason;
+            break;
+          }
+          parts.push(part);
+        }
+      }
+      if (opaque === undefined && fontOperations.has(request.op)) {
+        const font = fontPart(copies?.[1]);
+        if (font === undefined) {
+          opaque = 'no font';
+        } else {
+          parts.push(font);
+        }
+      }
+      if (opaque === undefined && !touched.every((value) => intact(value))) {
+        // Reading a finder's log reads the arrays its clauses keep: a value named by identity must still be as named.
+        opaque = 'identified value changed';
+      }
+      // The library runs with what was keyed: the copies when the call is keyed, and in any case the finder a callback
+      // already ran on, never a second run of the callback.
+      const resolved = request.resolved as unknown[];
+      if (opaque === undefined && copies !== undefined) {
+        for (const [index, copy] of copies.entries()) {
+          resolved[index] = copy;
         }
       } else {
-        const part = keyOf(state, touched);
-        if (typeof part === 'string') {
-          receiverId = `new:${part}`;
-          identify(receiver, receiverId);
-          touched.push(receiver);
+        for (const index of ran.keys()) {
+          resolved[index] = copies?.[index];
+        }
+      }
+      if (opaque !== undefined) {
+        noteOpaque(`${request.op}: ${opaque}`);
+        if (replay) {
+          replay.keys.push(`?${request.op}`);
+          if (request.effect !== 'mutates' && request.effect !== 'alias') {
+            refuse('parity-unavailable', `${request.op} cannot be keyed (${opaque})`);
+          }
+          replay.computed += 1;
         } else {
-          opaque = `receiver ${typeof part === 'symbol' ? 'state holds a function' : reason}`;
+          recording?.keys.push(`?${request.op}`);
+        }
+        try {
+          return request.compute();
+        } finally {
+          if (request.effect !== 'pure' && request.effect !== 'alias') {
+            forget(receiver);
+          }
         }
       }
-    }
-    let pending = false;
-    const parts: string[] = [];
-    if (opaque === undefined && copies !== undefined) {
-      for (const [index, copy] of copies.entries()) {
-        const done = ran.get(index);
-        const part = done === undefined ? keyOf(copy, touched) : ranFinderKey(done, touched);
-        if (part === callbackArgument) {
-          pending = true;
-          parts.push('fn');
-          continue;
+      const recipe = `${request.op}|${receiverId}|${parts.join(',')}`;
+      // A keyed call runs with the copies, unless it is a hit.
+      handing.handed = true;
+      /** Runs the operation with the copies: what was made for them is the library's from then on. */
+      if (pending) {
+        // A callback the tier cannot describe up front: the library's step keys the rest once it ran.
+        stats.pending += 1;
+        frame.partial = recipe;
+        frame.pending = true;
+        const result = request.compute();
+        if (replay && frame.stepKey === undefined) {
+          // The library never keyed the step, so the whole operation ran: the replay cannot vouch for it.
+          refuse('parity-unavailable', `${request.op} ran without a keyed step`);
         }
-        if (part === undefined) {
-          opaque = reason;
-          break;
+        if (frame.stepKey === undefined) {
+          if (request.effect !== 'pure') {
+            forget(receiver);
+          }
+        } else {
+          assign(result, frame.stepKey);
         }
-        parts.push(part);
+        retake(touched);
+        return result;
       }
-    }
-    if (opaque === undefined && fontOperations.has(request.op)) {
-      const font = fontPart(copies?.[1]);
-      if (font === undefined) {
-        opaque = 'no font';
-      } else {
-        parts.push(font);
-      }
-    }
-    // The library runs with what was keyed: the copies when the call is keyed, and in any case the finder a callback
-    // already ran on, never a second run of the callback.
-    const resolved = request.resolved as unknown[];
-    if (opaque === undefined && copies !== undefined) {
-      for (const [index, copy] of copies.entries()) {
-        resolved[index] = copy;
-      }
-    } else {
-      for (const index of ran.keys()) {
-        resolved[index] = copies?.[index];
-      }
-    }
-    if (opaque !== undefined) {
-      noteOpaque(`${request.op}: ${opaque}`);
-      if (replay) {
-        replay.keys.push(`?${request.op}`);
-        if (request.effect !== 'mutates' && request.effect !== 'alias') {
-          refuse('parity-unavailable', `${request.op} cannot be keyed (${opaque})`);
-        }
+      const key = intern(recipe);
+      if (replay && (request.effect === 'alias' || request.effect === 'mutates')) {
+        replay.keyed += 1;
         replay.computed += 1;
-      } else {
-        recording?.keys.push(`?${request.op}`);
       }
-      try {
-        return request.compute();
-      } finally {
-        if (request.effect !== 'pure' && request.effect !== 'alias') {
-          forget(receiver);
+      if (request.effect === 'alias') {
+        const result = request.compute();
+        assign(result, receiverId);
+        retake(touched);
+        return result;
+      }
+      if (request.effect === 'mutates') {
+        if (frame.parents.size > 0) {
+          derived.set(key, new Set(frame.parents));
         }
-      }
-    }
-    const recipe = `${request.op}|${receiverId}|${parts.join(',')}`;
-    if (pending) {
-      // A callback the tier cannot describe up front: the library's step keys the rest once it ran.
-      stats.pending += 1;
-      frame.partial = recipe;
-      frame.pending = true;
-      const result = request.compute();
-      if (replay && frame.stepKey === undefined) {
-        // The library never keyed the step, so the whole operation ran: the replay cannot vouch for it.
-        refuse('parity-unavailable', `${request.op} ran without a keyed step`);
-      }
-      if (frame.stepKey === undefined) {
-        if (request.effect !== 'pure') {
-          forget(receiver);
+        const result = request.compute();
+        retake(touched);
+        // The receiver changed: it takes this call's identity, and a new value it returned derives from it.
+        if (receiver !== undefined) {
+          identify(receiver, key);
         }
-      } else {
-        assign(result, frame.stepKey);
+        if (result !== receiver) {
+          assign(result, `${key}>`);
+        }
+        return result;
       }
+      handing.handed = !entries.has(key);
+      const result = keyed(
+        {
+          key,
+          parents: frame.parents,
+          deterministicErrors: request.deterministicErrors,
+        },
+        request,
+      );
       retake(touched);
       return result;
-    }
-    const key = intern(recipe);
-    if (replay && (request.effect === 'alias' || request.effect === 'mutates')) {
-      replay.keyed += 1;
-      replay.computed += 1;
-    }
-    if (request.effect === 'alias') {
-      const result = request.compute();
-      assign(result, receiverId);
-      retake(touched);
-      return result;
-    }
-    if (request.effect === 'mutates') {
-      if (frame.parents.size > 0) {
-        derived.set(key, new Set(frame.parents));
+    } finally {
+      if (!handing.handed) {
+        frame.created.push(...argumentsMade);
       }
-      const result = request.compute();
-      retake(touched);
-      // The receiver changed: it takes this call's identity, and a new value it returned derives from it.
-      if (receiver !== undefined) {
-        identify(receiver, key);
-      }
-      if (result !== receiver) {
-        assign(result, `${key}>`);
-      }
-      return result;
     }
-    const result = keyed(
-      {
-        key,
-        parents: frame.parents,
-        deterministicErrors: request.deterministicErrors,
-      },
-      request,
-    );
-    retake(touched);
-    return result;
   };
 
   const cache: OperationCache = {
@@ -1633,13 +1786,19 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       if (opaque === undefined && values === undefined) {
         opaque = 'selection not in receiver';
       }
-      for (const value of values ?? []) {
-        const part = stepKey(value, touched);
-        if (typeof part !== 'string') {
-          opaque = part === callbackArgument ? 'function' : reason;
-          break;
+      // A seam without the proof reads step values once into copies (see `stepKey`): only keyed, then deleted.
+      made = frame.created;
+      try {
+        for (const value of values ?? []) {
+          const part = stepKey(value, touched);
+          if (typeof part !== 'string') {
+            opaque = part === callbackArgument ? 'function' : reason;
+            break;
+          }
+          parts.push(part);
         }
-        parts.push(part);
+      } finally {
+        made = [];
       }
       if (opaque !== undefined) {
         noteOpaque(`${request.op} step: ${opaque}`);

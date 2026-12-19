@@ -1372,6 +1372,208 @@ describe('live operation tier', () => {
     });
   });
 
+  describe('rev8: what the library keeps, and what is changed below a named value', () => {
+    const outcome = (run: () => unknown): string => {
+      try {
+        const value = run();
+        return typeof value === 'object' && value !== null && 'mesh' in value
+          ? delivered(value as Shape3D)
+          : JSON.stringify(value);
+      } catch (error) {
+        return `threw ${(error as Error).constructor.name}: ${(error as Error).message}`;
+      }
+    };
+    /**
+     * Builds each parameter in order in one tier; each must equal its build with reuse off, and the reference builds
+     * must differ (`distinct`), so the test can fail. Returns the tier's stats.
+     */
+    const expectReuseOff = <P>(model: (parameter: P) => unknown, parameters: readonly P[], distinct = true) => {
+      const reference = parameters.map((parameter) => outcome(() => model(parameter)));
+      if (distinct) {
+        expect(new Set(reference).size).toBe(reference.length);
+      }
+      const tier = tierWith();
+      const results = parameters.map((parameter) =>
+        outcome(() => buildWith(tier, () => model(parameter), 'delivered')),
+      );
+      const stats = tier.stats();
+      tier.dispose();
+      expect(results).toStrictEqual(reference);
+      return stats;
+    };
+    const hasSeam = 'isLibraryObject' in replicad;
+    const box = () => replicad.makeBaseBox(30, 20, 10);
+
+    it('should build from the point draw was given as the caller changed it later (R1)', () => {
+      expectReuseOff(
+        (move: boolean) => {
+          const start: [number, number] = [0, 0];
+          const pen = replicad.draw(start);
+          if (move) {
+            start[0] = 10;
+          }
+          return pen.lineTo([20, 0]).lineTo([20, 10]).close().sketchOnPlane().extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should build from the point movePointerTo was given as the caller changed it later (R1b)', () => {
+      expectReuseOff(
+        (move: boolean) => {
+          const point: [number, number] = [0, 0];
+          const pen = replicad.draw().movePointerTo(point);
+          if (move) {
+            point[1] = 5;
+          }
+          return pen.hLine(20).vLine(10).close().sketchOnPlane().extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should build from a cursor array the caller reuses (R1c)', () => {
+      expectReuseOff(
+        () => {
+          const cursor: [number, number] = [0, 0];
+          const pen = replicad.draw(cursor);
+          cursor[0] = 20;
+          pen.lineTo([...cursor]);
+          cursor[1] = 10;
+          pen.lineTo([...cursor]);
+          return pen.close().sketchOnPlane().extrude(5);
+        },
+        [undefined, undefined],
+        false,
+      );
+    });
+
+    it('should build the sketches a sketch list was given as the caller changed the list later', () => {
+      expectReuseOff(
+        (grow: boolean) => {
+          const list = [replicad.sketchRectangle(10, 10)];
+          const sketches = new replicad.Sketches(list);
+          if (grow) {
+            list.push(replicad.drawCircle(2).translate(20, 0).sketchOnPlane() as replicad.Sketch);
+          }
+          return sketches.extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should not name a drawing whose curves were replaced in place (R2)', () => {
+      const stats = expectReuseOff(
+        (replace: boolean) => {
+          const drawing = replicad.drawRectangle(30, 20);
+          if (replace) {
+            const { curves } = drawing.blueprint;
+            curves.splice(0, curves.length, ...replicad.drawCircle(5).blueprint.curves);
+          }
+          return drawing.sketchOnPlane().extrude(5);
+        },
+        [false, true],
+      );
+      expect(stats.opaqueReasons).toMatchObject({ 'Drawing.sketchOnPlane: receiver identified value changed': 1 });
+    });
+
+    it.runIf('libraryVersion' in replicad)('should not name a drawing whose curves were reversed in place', () => {
+      const stats = expectReuseOff(
+        (reverse: boolean) => {
+          const drawing = replicad.drawPolysides(10, 5);
+          if (reverse) {
+            for (const curve of drawing.blueprint.curves as unknown[]) {
+              (curve as { reverse(): void }).reverse();
+            }
+          }
+          const sketch: unknown = drawing.sketchOnPlane();
+          return (sketch as replicad.Sketch).face().normalAt().z;
+        },
+        [false, true],
+      );
+      expect(stats.opaqueReasons).toMatchObject({ 'Drawing.sketchOnPlane: receiver identified value changed': 1 });
+    });
+
+    it.runIf(hasSeam)('should not name a receiver a finder log read changed (A1)', () => {
+      const model = (attack: boolean) => {
+        const shape = box();
+        const other = replicad.makeBaseBox(30, 20, 30);
+        const list: unknown[] = [];
+        let armed = false;
+        const kept = attack
+          ? new Proxy(list, {
+              get(target, key, receiver) {
+                if (armed && key === 'length') {
+                  armed = false;
+                  Object.defineProperty(shape, '_wrapped', { value: other.wrapped, configurable: true });
+                }
+                return Reflect.get(target, key, receiver) as unknown;
+              },
+            })
+          : list;
+        const filter = new replicad.EdgeFinder().not((finder) => finder.inList(kept as never)).inDirection('Z');
+        armed = true;
+        return shape.fillet({ filter, radius: 1 });
+      };
+      const tier = tierWith();
+      const honest = outcome(() => buildWith(tier, () => model(false), 'delivered'));
+      expect(honest).toBe(outcome(() => model(false)));
+      // The trap runs when the tier reads the finder's log, after the receiver was named: the call runs, as the
+      // receiver now is, and is not answered with the box the log was keyed with. (Where in the library a `Proxy`
+      // read by both runs its trap is an accepted difference from reuse off.)
+      const attacked = outcome(() => buildWith(tier, () => model(true), 'delivered'));
+      expect(attacked).not.toBe(honest);
+      expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: identified value changed': 1 });
+      tier.dispose();
+    });
+
+    it('should delete the vectors it copied for a call the library never ran with them (S1)', () => {
+      const tier = tierWith();
+      const model = () => replicad.makeCylinder(2, 10, new replicad.Vector([1, 2, 3]));
+      buildWith(tier, model, 'delivered');
+      const deleted: unknown[] = [];
+      const original = replicad.Vector.prototype.delete;
+      const spy = vi.spyOn(replicad.Vector.prototype, 'delete').mockImplementation(function (this: replicad.Vector) {
+        deleted.push(this);
+        original.call(this);
+      });
+      const hit = buildWith(tier, model, 'delivered');
+      spy.mockRestore();
+      expect(tier.stats()).toMatchObject({ hits: 1, misses: 0 });
+      // The model's own vector is the caller's; the copy the tier made for the key is deleted with the operation.
+      expect(deleted).toHaveLength(1);
+      void hit;
+      tier.dispose();
+    });
+
+    it.runIf(hasSeam)('should read no finder log for a call that runs opaque (S2)', () => {
+      let logs = 0;
+      const seam = library as unknown as { finderClauseLog: (finder: unknown) => unknown };
+      const counting = {
+        ...library,
+        finderClauseLog: (finder: unknown) => {
+          logs += 1;
+          return seam.finderClauseLog(finder);
+        },
+      };
+      const tier = createOperationTier({ library: counting as unknown as typeof library });
+      const model = () =>
+        box().fillet({
+          filter: new replicad.EdgeFinder().inDirection('Z'),
+          radius: 1,
+          cb: () => 0,
+        } as unknown as Parameters<Shape3D['fillet']>[0]);
+      const reference = outcome(model);
+      expect(outcome(() => buildWith(tier, model, 'delivered'))).toBe(reference);
+      expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: function in object': 1 });
+      expect(logs).toBe(0);
+      tier.dispose();
+    });
+  });
+
   describe('installation', () => {
     it('should leave every routed member original once a build ends', async () => {
       const members = Object.fromEntries(

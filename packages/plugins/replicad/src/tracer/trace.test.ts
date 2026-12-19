@@ -267,6 +267,15 @@ describe('pose programs (A16)', () => {
     const tier = freshTier();
     const build = await buildWithTier(vm, tier, { entry: armEntry });
     const trace = await traceLastBuild(vm, tier, build);
+    if (!('libraryVersion' in replicad)) {
+      // A seam whose pens keep the caller's points: the tier cannot name a pen given a point, so its drawings run
+      // opaque, as with reuse off (I2, I11).
+      expect([trace.outcome, trace.detail]).toEqual([
+        'parity-unavailable',
+        'draw cannot be keyed (library keeps an argument)',
+      ]);
+      return;
+    }
     expect(trace.outcome).toBe('answered');
     const levels = Object.fromEntries(trace.slots.map((slot) => [slot.pointer, slot.level]));
     expect(levels).toMatchObject({

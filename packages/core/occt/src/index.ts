@@ -47,3 +47,15 @@ export type { OcTracingConfig, OcTracingResult, OcTracingSummary } from '#oc-tra
 // Geometry verdicts
 export { countOpenSolids, openSolidIssues } from '#oc-open-solids.js';
 export type { OcctKernelName, OcOpenSolidBindings, OpenSolidCount, OpenSolidPart } from '#oc-open-solids.js';
+
+// Native face-table part buffers (TFN2)
+export { decodeTfn2Part, tfn2HeaderBytes, tfn2IssueCodes, tfn2Magic, tfn2Version } from '#tfn2.js';
+export type {
+  Tfn2FailureCause,
+  Tfn2FatalFace,
+  Tfn2Host,
+  Tfn2Issue,
+  Tfn2IssueCode,
+  Tfn2Part,
+  Tfn2Statistics,
+} from '#tfn2.js';

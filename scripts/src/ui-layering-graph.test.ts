@@ -60,7 +60,6 @@ const uiTagByProject: Readonly<Record<string, string>> = {
   converter: 'unlayered',
   'desktop-services-host': 'unlayered',
   'desktop-terminal': 'unlayered',
-  'planetary-gearbox': 'unlayered',
 };
 
 const foundation = ['ui-core', 'ui-kit'];

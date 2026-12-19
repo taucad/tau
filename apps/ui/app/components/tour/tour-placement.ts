@@ -29,8 +29,6 @@ type StepAnchors = Readonly<{
 
 /** What placement needs to know about the editor. */
 export type TourPlacementFacts = Readonly<{
-  /** The transcript holds a row with a test run, so Verify points at it rather than at the composer. */
-  hasTestRun: boolean;
   /** Below the four-lane layout there is no room beside a target: tips sit above or below it. */
   isNarrow: boolean;
 }>;
@@ -40,10 +38,9 @@ export type TourPlacementFacts = Readonly<{
  * target's region is the last reveal control.
  *
  * @param step - The tip.
- * @param facts - The editor facts placement reads.
  * @returns The tip's anchors.
  */
-export const tourStepAnchors = (step: TourStepId, facts: Pick<TourPlacementFacts, 'hasTestRun'>): StepAnchors => {
+export const tourStepAnchors = (step: TourStepId): StepAnchors => {
   switch (step) {
     case 'ask': {
       return { target: 'composer', reveals: ['mobile-tab-chat'], side: 'right', align: 'end' };
@@ -58,11 +55,6 @@ export const tourStepAnchors = (step: TourStepId, facts: Pick<TourPlacementFacts
         side: 'left',
         align: 'start',
       };
-    }
-    case 'verify': {
-      return facts.hasTestRun
-        ? { target: 'activity-test', reveals: ['chat-lane', 'mobile-tab-chat'], side: 'right', align: 'start' }
-        : { target: 'composer', reveals: ['mobile-tab-chat'], side: 'right', align: 'end' };
     }
     case 'build': {
       return { target: 'export', reveals: ['workbench-open-tab', 'mobile-tab-all'], side: 'bottom', align: 'end' };
@@ -118,7 +110,7 @@ export const resolveTourPlacement = ({
   facts: TourPlacementFacts;
   view: Pick<Window, 'innerWidth' | 'innerHeight'>;
 }>): TourPlacement => {
-  const anchors = tourStepAnchors(step, facts);
+  const anchors = tourStepAnchors(step);
   const narrowSide = (side: TourSide): TourSide =>
     side === 'left' || side === 'right' ? (step === 'ask' || anchors.target === 'composer' ? 'top' : 'bottom') : side;
   const placeBeside = (side: TourSide, align: TourAlign): Pick<TourPlacement, 'side' | 'align'> =>

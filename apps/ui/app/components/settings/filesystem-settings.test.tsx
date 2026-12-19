@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { offlineAvailabilityTitle } from '#lib/offline-copy.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { mock } from 'vitest-mock-extended';
@@ -200,7 +201,19 @@ describe('FileSystemSettings storage usage', () => {
     await waitFor(() => {
       expect(warn).toHaveBeenCalled();
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Saved in this browser');
+    expect(within(screen.getByRole('region', { name: 'Browser storage' })).getByRole('status')).toHaveTextContent(
+      'Saved in this browser',
+    );
+  });
+
+  it('should offer Make Tau available offline beside browser storage (OW4)', () => {
+    render(<FileSystemSettings />, { wrapper: TooltipProvider });
+
+    expect(
+      within(screen.getByRole('region', { name: offlineAvailabilityTitle })).getByRole('switch', {
+        name: offlineAvailabilityTitle,
+      }),
+    ).toBeInTheDocument();
   });
 });
 

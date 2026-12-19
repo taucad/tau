@@ -169,8 +169,9 @@ function BrowserLink({ label }: { readonly label: string }): React.JSX.Element {
   return (
     <SiteLink
       className='text-link'
-      href={appHref('/projects')}
+      href={appHref('/')}
       isAppLink
+      data-open-app=''
       data-event='cta'
       data-placement='download-web'
     >

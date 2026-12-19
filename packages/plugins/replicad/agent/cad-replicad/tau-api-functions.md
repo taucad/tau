@@ -21,10 +21,7 @@ export declare function frame({ origin, xAxis, zAxis, }: {
 }): DatumDeclaration;
 
 // Declare a named coordinate frame exported as AP242 supplemental geometry
-// DEPRECATED: Use {@link frame} — this declares a coordinate *frame* in the
-supplemental-geometry channel, not a GD&T datum (the semantic
-`DATUM`/`DATUM_FEATURE` family); the old name is a homonym that conflates
-the two concepts. Behaviour is identical.
+// DEPRECATED: Use {@link frame} — this declares a coordinate *frame* in the supplemental-geometry channel, not a GD&T datum (the semantic `DATUM`/`DATUM_FEATURE` family); the old name is a homonym that conflates the two concepts. Behaviour is identical.
 // datum (function)
 export declare function datum({ origin, xAxis, zAxis, }: {
     origin: SimplePoint;

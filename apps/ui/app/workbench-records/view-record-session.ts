@@ -45,6 +45,7 @@ import type {
   ViewBindingFramingRef,
   ViewBindingGraphicsRef,
 } from '#workbench-records/view-record-binding.machine.js';
+import { recordLayersOf } from '#workbench-records/view-record-binding-changes.js';
 import type { ViewOwners, ViewResolutionLevels } from '#workbench-records/view-record-binding-changes.js';
 import type { ViewLevelsSource } from '#workbench-records/view-levels.js';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
@@ -211,13 +212,16 @@ export const sectionOf = (context: GraphicsContext): PersistedSectionView => ({
 export const graphicsOwnersOf = (context: GraphicsContext): Omit<ViewOwners, 'camera'> => ({
   measurements: pinnedMeasurementsOf(context),
   section: sectionOf(context),
+  layers: recordLayersOf(context.svgLayerView),
 });
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
 
 /* The owner fields that changed since `previous`, the section excepted: it is reported when it settles. */
-const changedOwners = (previous: Omit<ViewOwners, 'camera'>, next: Omit<ViewOwners, 'camera'>): ViewOwnerChange =>
-  same(previous.measurements, next.measurements) ? {} : { measurements: next.measurements };
+const changedOwners = (previous: Omit<ViewOwners, 'camera'>, next: Omit<ViewOwners, 'camera'>): ViewOwnerChange => ({
+  ...(same(previous.measurements, next.measurements) ? {} : { measurements: next.measurements }),
+  ...(same(previous.layers, next.layers) ? {} : { layers: next.layers }),
+});
 
 /** Input of {@link startViewRecordSession}. */
 export type ViewRecordSessionInput = Readonly<{

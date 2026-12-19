@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -15,7 +15,20 @@ import {
 } from '#graphics/svg/svg-board-frame.js';
 import type { AffineMatrix, PlanePoint } from '#graphics/svg/svg-board-frame.js';
 import { axesColors } from '#constants/axes-colors.js';
+import { electricalSvgAttributes } from '@taucad/electrical';
+import type { TauElectricalPayload } from '@taucad/electrical';
+import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import {
+  activeSvgLayer,
+  createSvgLayerOrder,
+  readSvgDrawnLayers,
+  svgLayerStyleSheet,
+} from '#graphics/svg/svg-layer-style.js';
+import type { SvgLayerOrder } from '#graphics/svg/svg-layer-style.js';
+import { SvgInspectLayer, SvgInspectStatus, useSvgInspectPointer } from '#graphics/svg/svg-inspect-layer.jsx';
+import type { SvgInspectFrame } from '#graphics/svg/svg-inspect-layer.jsx';
+import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 type Viewbox = {
   xMin: number;
@@ -35,6 +48,10 @@ type SvgDrawingFrame = {
   realToScreen: AffineMatrix;
   /** The board's width and height in real units, when the drawing declares its extent. */
   boardExtent: PlanePoint | undefined;
+  /** The board drawn (`data-tau-board`), when the drawing names it. */
+  board: string | undefined;
+  /** The side the board is seen from (`data-tau-side`); a drawing that does not say is seen from the top. */
+  side: 'top' | 'bottom';
 };
 
 type ParsedSvgDocument = {
@@ -44,6 +61,8 @@ type ParsedSvgDocument = {
   metersPerUnit: number;
   /** The drawing's board frame, when it declares one. A mechanical drawing has none. */
   frame: SvgDrawingFrame | undefined;
+  /** The electrical document admitted from the drawing's metadata block; the block itself is never injected. */
+  electrical: TauElectricalPayload | undefined;
 };
 
 type ParsedSvgResult =
@@ -179,12 +198,26 @@ const parseDrawingFrame = (root: Element): SvgDrawingFrame | undefined => {
   const realToScreen = parseAffineTransform(getAttributeValue(root, 'data-real-to-screen-transform'));
   return realToScreen === undefined
     ? undefined
-    : { realToScreen, boardExtent: parseExtentSize(getAttributeValue(root, 'data-tau-board-extent')) };
+    : {
+        realToScreen,
+        boardExtent: parseExtentSize(getAttributeValue(root, electricalSvgAttributes.boardExtent)),
+        board: getAttributeValue(root, electricalSvgAttributes.board),
+        side: getAttributeValue(root, electricalSvgAttributes.side) === 'bottom' ? 'bottom' : 'top',
+      };
 };
 
+/**
+ * Sanitizes and reads a drawing: its viewBox, board frame and electrical document, and the markup to inject.
+ *
+ * @param content - The SVG text.
+ * @returns The parsed drawing.
+ * @throws When the text is not an SVG document.
+ */
 const parseSvgDocument = (content: string): ParsedSvgDocument => {
+  // A metadata block holding markup is cut before parsing, so a hostile document cannot reshape the drawing (I4).
+  const screened = screenSvgElectrical(content);
   // eslint-disable-next-line @typescript-eslint/naming-convention -- DOMPurify API.
-  const sanitized = DOMPurify.sanitize(content, { ADD_ATTR: ['vector-effect'], USE_PROFILES: { svg: true } });
+  const sanitized = DOMPurify.sanitize(screened.content, { ADD_ATTR: ['vector-effect'], USE_PROFILES: { svg: true } });
   const document_ = new DOMParser().parseFromString(sanitized, 'image/svg+xml');
   const parserError = document_.querySelector('parsererror');
   const root = document_.documentElement;
@@ -198,6 +231,8 @@ const parseSvgDocument = (content: string): ParsedSvgDocument => {
   const inferredViewBox =
     width !== undefined && height !== undefined ? createViewBox({ xMin: 0, yMin: 0, width, height }) : fallbackViewBox;
   const viewBox = parseViewBox(getAttributeValue(root, 'viewBox')) ?? inferredViewBox;
+  // The metadata block leaves the drawing before anything else reads it, so its JSON never enters the live DOM (I4).
+  const electrical = extractSvgElectrical(root, screened);
   applySvgDrawingDefaults(root);
   const frame = parseDrawingFrame(root);
 
@@ -207,6 +242,7 @@ const parseSvgDocument = (content: string): ParsedSvgDocument => {
     // A mirror or a rotation leaves the length scale: one millimetre spans the square root of the area scale.
     metersPerUnit: frame ? metersPerMillimeter / affineScale(frame.realToScreen) : metersPerMillimeter,
     frame,
+    electrical,
   };
 };
 
@@ -392,10 +428,42 @@ const createViewBoard = (viewBox: Viewbox, frame: SvgDrawingFrame): SvgViewBoard
       ]);
       return [x * metersPerMillimeter, y * metersPerMillimeter];
     },
+    transformFor(layout, [minX, minY, maxX, maxY]) {
+      const rect = layout.clientRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0) {
+        return undefined;
+      }
+      const fitted = adaptViewBoxToClientRect(viewBox, rect);
+      const corners = [
+        applyAffine(frame.realToScreen, [minX, minY]),
+        applyAffine(frame.realToScreen, [maxX, maxY]),
+        applyAffine(frame.realToScreen, [minX, maxY]),
+        applyAffine(frame.realToScreen, [maxX, minY]),
+      ];
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const [width, height] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      const scale = Math.min(fitted.width / (width * framedBoxMargin), fitted.height / (height * framedBoxMargin));
+      const unitsPerPixel = fitted.height / rect.height;
+      const center = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2] as const;
+      // The visible box's corner is `fitted - pan * unitsPerPixel` (`resolveVisibleViewBox`), solved for the pan.
+      return {
+        scale,
+        x: (fitted.xMin - (center[0] - fitted.width / scale / 2)) / unitsPerPixel,
+        y: (fitted.yMin - (center[1] - fitted.height / scale / 2)) / unitsPerPixel,
+      };
+    },
   };
 };
 
+/** How much larger than a framed board box the view shows, so the box sits clear of the viewport's edges. */
+const framedBoxMargin = 1.5;
+
 type SvgWindowProps = {
+  /** The drawing's text, which names the drawing graphics' electrical read belongs to. */
+  readonly content: string;
+  /** The electrical document admitted from the drawing, when it carries one. */
+  readonly electrical: TauElectricalPayload | undefined;
   readonly viewBox: Viewbox;
   readonly innerHtml: string;
   readonly metersPerUnit: number;
@@ -403,9 +471,42 @@ type SvgWindowProps = {
   readonly enableGrid: boolean;
   readonly enableAxes: boolean;
   readonly defaultColor?: string;
+  readonly onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
 };
 
+type SvgInspectProps = Readonly<{
+  document: TauElectricalPayload;
+  frame: SvgInspectFrame;
+  unitId: string | undefined;
+  onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
+  children: (overlay: (viewBox: Viewbox) => ReactNode) => ReactNode;
+}>;
+
+/**
+ * The inspect aids of a board drawing: the pointer handlers on the drawing's box, the overlay its child draws after the
+ * kernel's drawing, and the live region. Only a drawing with a board frame and an admitted document mounts it.
+ */
+function SvgInspect({
+  document,
+  frame,
+  unitId,
+  onComponentSecondaryPointerCandidate,
+  children,
+}: SvgInspectProps): ReactNode {
+  const handlers = useSvgInspectPointer({ document, frame, unitId, onComponentSecondaryPointerCandidate });
+  return (
+    <div data-slot='inspect-surface' style={{ position: 'absolute', inset: 0 }} {...handlers}>
+      {children((viewBox) => (
+        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={viewBox} />
+      ))}
+      <SvgInspectStatus document={document} unitId={unitId} />
+    </div>
+  );
+}
+
 function SvgWindow({
+  content,
+  electrical,
   viewBox,
   innerHtml,
   metersPerUnit,
@@ -413,10 +514,36 @@ function SvgWindow({
   enableGrid,
   enableAxes,
   defaultColor,
+  onComponentSecondaryPointerCandidate,
 }: SvgWindowProps): ReactNode {
   const graphicsActor = useGraphics();
+  const unitId = useGraphicsSelector((state) => state.context.modelInteractionUnitId);
   const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
   const userOrigin = useGraphicsSelector((state) => state.context.svgOrigin);
+  const drawnLayers = useGraphicsSelector((state) => state.context.svgLayers);
+  const layerView = useGraphicsSelector((state) => state.context.svgLayerView);
+  const side = frame?.side ?? 'top';
+  const layers = drawnLayers?.layers;
+  const layerStyle = useMemo(
+    () => (layers === undefined ? '' : svgLayerStyleSheet(layers, layerView, side)),
+    [layerView, layers, side],
+  );
+  const raisedLayer = layers !== undefined && layerView.dim ? activeSvgLayer(layers, layerView, side) : undefined;
+  const geometryRef = useRef<SVGGElement>(null);
+  /** The paint order of the injected drawing, made anew for each drawing. */
+  const layerOrderRef = useRef<{ readonly html: string; readonly order: SvgLayerOrder } | undefined>(undefined);
+  // "Dim others" paints the active layer above the others by moving its elements within their parents; turning it
+  // off, or a new active layer, puts the drawing's order back first. Only the injected drawing's DOM changes.
+  useLayoutEffect(() => {
+    const geometry = geometryRef.current;
+    if (!geometry) {
+      return;
+    }
+    if (layerOrderRef.current?.html !== innerHtml) {
+      layerOrderRef.current = { html: innerHtml, order: createSvgLayerOrder(geometry) };
+    }
+    layerOrderRef.current.order.raise(raisedLayer);
+  }, [innerHtml, raisedLayer]);
   const board = useMemo(() => (frame ? createViewBoard(viewBox, frame) : undefined), [frame, viewBox]);
   const viewId = useId();
   const [layout, setLayout] = useState<SvgViewLayout>({ transform: { scale: 1, x: 0, y: 0 }, clientRect: undefined });
@@ -428,7 +555,8 @@ function SvgWindow({
   /*
    * Graphics runs the view's panzoom, listeners and resize observer as a callback actor (charter D4): the `<svg>` ref
    * callback only hands the element over and takes it back. A new drawing or unit is a new adapter, which resumes the
-   * transform the previous one left and reports the new visible span to graphics for the grid.
+   * transform the previous one left and reports the new visible span to graphics for the grid. The same hand-over
+   * delivers the drawing's electrical document, so no effect sends it.
    */
   const attachView = useCallback<RefCallback<SVGSVGElement>>(
     (svg) => {
@@ -452,8 +580,18 @@ function SvgWindow({
           },
         }),
       });
+      // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
+      graphicsActor.send({ type: 'svgElectricalRead', content, electrical });
+      // The same hand-over reports the layers the drawing holds, for the Layers section and the bar's chip (W9).
+      const geometry = svg.querySelector('[data-slot=geometry]');
+      graphicsActor.send({
+        type: 'svgLayersRead',
+        content,
+        side: frame?.side ?? 'top',
+        layers: geometry ? readSvgDrawnLayers(geometry, electrical, frame?.board) : [],
+      });
     },
-    [board, graphicsActor, metersPerUnit, viewBox, viewId],
+    [board, content, electrical, frame, graphicsActor, metersPerUnit, viewBox, viewId],
   );
 
   // Panzoom's model for an SVG child is `screen = scale * (fitted + pan)` in CSS pixels from the viewport's corner.
@@ -482,9 +620,11 @@ function SvgWindow({
       ? applyAffine(frame.realToScreen, [userOrigin[0] / metersPerMillimeter, userOrigin[1] / metersPerMillimeter])
       : axesFrame.origin;
 
-  return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
+  const drawing = (overlay?: (viewBox: Viewbox) => ReactNode): ReactNode => (
+    <>
       {frame ? null : grid}
+      {/* The pane's layers: hidden and dimmed by `data-tau-layer`, inside the shadow root only (charter W9, AR7). */}
+      {layerStyle === '' ? null : <style data-slot='svg-layer-style'>{layerStyle}</style>}
       <svg
         ref={attachView}
         role='img'
@@ -503,7 +643,9 @@ function SvgWindow({
         <g id='panzoom-root'>
           {frame ? null : axes}
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
-          <g data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          <g ref={geometryRef} data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          {/* The inspect aids draw after the kernel's drawing and never inside it (I10). */}
+          {overlay?.(visibleViewBox)}
           {frame ? axes : null}
           {/* The marker goes with the axes setting: both say where the board's coordinates start. */}
           {frame && enableAxes ? (
@@ -516,6 +658,23 @@ function SvgWindow({
         </g>
       </svg>
       {frame ? grid : null}
+    </>
+  );
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
+      {frame && electrical ? (
+        <SvgInspect
+          document={electrical}
+          frame={frame}
+          unitId={unitId}
+          onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+        >
+          {drawing}
+        </SvgInspect>
+      ) : (
+        drawing()
+      )}
     </div>
   );
 }
@@ -525,19 +684,31 @@ type SvgViewerProps = {
   readonly enableGrid?: boolean;
   readonly enableAxes?: boolean;
   readonly defaultColor?: string;
+  /**
+   * Called on a right press over a board drawing with the part under it, or `undefined` when it missed every part, for
+   * the host's part menu (the same contract as the 3D canvas's).
+   */
+  readonly onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
 };
 
 /**
  * Views an SVG artifact: drag to pan, wheel or pinch to zoom about the pointer, and the viewer's fit control to
  * return to the fitted view. The grid matches the 3D viewer's grid: behind a line drawing, and over a drawing that
  * declares a board frame (`data-real-to-screen-transform`), whose grid and axes start at the board's origin and whose
- * pointer the bar reads out in board units.
+ * pointer the bar reads out in board units. A board drawing that carries an electrical document also gets the inspect
+ * aids: hover and click its parts, pads, traces, vias and pours, and see the highlighted net with the rest dimmed.
  *
  * @param props - The SVG artifact, the grid and axes switches and an optional default stroke colour.
  * @returns The SVG viewer.
  * @public
  */
-export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defaultColor }: SvgViewerProps): ReactNode {
+export function SvgViewer({
+  artifact,
+  enableGrid = true,
+  enableAxes = true,
+  defaultColor,
+  onComponentSecondaryPointerCandidate,
+}: SvgViewerProps): ReactNode {
   const [shadowRoot, setShadowRoot] = useState<ShadowRoot>();
   const attachHost = useCallback<RefCallback<HTMLDivElement>>((host) => {
     if (host) {
@@ -551,10 +722,26 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
       return { data: undefined, error: error instanceof Error ? error : new Error('Invalid SVG document') };
     }
   }, [artifact.content]);
+  const graphicsActor = useGraphics();
+  // A drawing that does not parse has no electrical document: its read is terminal, so graphics withdraws the offer a
+  // previous drawing of this file left. The error surface delivers it as it mounts, as a drawing's view does.
+  const reportUnreadable = useCallback<RefCallback<HTMLDivElement>>(
+    (surface) => {
+      if (surface) {
+        graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical: undefined });
+      }
+    },
+    [artifact.content, graphicsActor],
+  );
 
   if (parsed.error !== undefined) {
     return (
-      <div role='alert' aria-label='Invalid SVG' className='flex size-full items-center justify-center bg-background'>
+      <div
+        ref={reportUnreadable}
+        role='alert'
+        aria-label='Invalid SVG'
+        className='flex size-full items-center justify-center bg-background'
+      >
         <p className='max-w-sm text-center text-sm text-feature'>{parsed.error.message}</p>
       </div>
     );
@@ -565,6 +752,8 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
       {shadowRoot
         ? createPortal(
             <SvgWindow
+              content={artifact.content}
+              electrical={parsed.data.electrical}
               viewBox={parsed.data.viewBox}
               innerHtml={parsed.data.innerHtml}
               metersPerUnit={parsed.data.metersPerUnit}
@@ -572,6 +761,7 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
               enableGrid={enableGrid}
               enableAxes={enableAxes}
               defaultColor={defaultColor}
+              onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
             />,
             shadowRoot,
           )

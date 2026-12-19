@@ -112,7 +112,7 @@ describe('Help’s tour item', () => {
     expect(globalThis.localStorage.length).toBeGreaterThan(0);
     expect(deviceRecordStore.read().tourPaused).toBe(true);
     const second = renderMenuItem('/');
-    expect(second.result.current?.label).toBe('Resume tour (tip 2 of 5)');
+    expect(second.result.current?.label).toBe('Resume tour (tip 2 of 4)');
 
     act(() => {
       second.result.current?.run();

@@ -55,13 +55,14 @@ describe('Replicad view offers', () => {
 
     const solid = { shape: makeCylinder(5, 20), name: 'Body' };
     const model = offersFor({ shapes: normalizeRenderShapes(solid) });
-    expect(model.views).toEqual(['model']);
+    // The face table follows the mesh, never first (D24).
+    expect(model.views).toEqual(['model', 'brep']);
     expect(model.exports).toBeUndefined();
     expect(model.instances).toBeUndefined();
 
     const drawing = { shape: draw().hLine(5).vLine(5).close(), name: 'Front' };
     const mixed = offersFor({ shapes: normalizeRenderShapes([solid, drawing]) });
-    expect(mixed.views).toEqual(['model', 'drawing']);
+    expect(mixed.views).toEqual(['model', 'drawing', 'brep']);
     expect(mixed.instances?.drawing).toEqual([{ id: 'Front', title: 'Front' }]);
   });
 });

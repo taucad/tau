@@ -66,7 +66,8 @@ describe('createExportPreferences', () => {
       'tau-viewer:export:p1',
       JSON.stringify({
         'export/preferences': {
-          selectedFormats: ['step', 'no-such-format', 3],
+          // `pnp` is an export ID (one of a board's two CSV exports); a number and an empty string are nothing.
+          selectedFormats: ['step', 'pnp', 3, ''],
           shouldDownload: 'yes',
         },
         'export/step/options': 'not an object',
@@ -75,7 +76,61 @@ describe('createExportPreferences', () => {
     const [read] = readHook(createExportPreferences(createExportOptionStorage('p1', storage)));
     expect(read).toEqual({
       ...defaultExportPreferences,
-      selectedFormats: ['step'],
+      selectedFormats: ['step', 'pnp'],
+    });
+  });
+
+  it("should keep an export ID's options and content, and restore them after a reload", () => {
+    const storage = frameStorage();
+    const [, persist] = readHook(createExportPreferences(createExportOptionStorage('p1', storage)));
+    // `pnp` and `board` are export IDs: one of a board's two CSV exports, and one of its two GLB exports.
+    const byId: ExportPreferences = {
+      ...chosen,
+      selectedFormats: ['step', 'pnp'],
+      formatOptions: { ...chosen.formatOptions, pnp: { units: 'mm' }, bom: {} },
+      formatContent: { ...chosen.formatContent, board: { includeEdges: true } },
+    };
+
+    persist(byId);
+
+    // The edit survives the write and re-read that `persist` does.
+    expect(readHook(createExportPreferences(createExportOptionStorage('p1', storage)))[0]).toEqual({
+      ...byId,
+      formatOptions: { step: { schema: 'AP214' }, pnp: { units: 'mm' } },
+    });
+  });
+
+  it("should keep the stored file readable by the previous page, and read the previous page's file", () => {
+    const storage = frameStorage();
+    const [, persist] = readHook(createExportPreferences(createExportOptionStorage('p1', storage)));
+    persist({ ...chosen, formatOptions: { ...chosen.formatOptions, pnp: { units: 'mm' } } });
+
+    // The previous page read `selectedFormats` and the three flags from `export/preferences`, and each extension's
+    // record from its own key; every one of those keeps its place and type.
+    const stored = JSON.parse(storage.items.get('tau-viewer:export:p1') ?? '{}') as Record<string, unknown>;
+    expect(stored['export/preferences']).toEqual({
+      selectedFormats: ['step', 'stl'],
+      shouldDownload: chosen.shouldDownload,
+      shouldSaveToProject: chosen.shouldSaveToProject,
+      zipMultiple: true,
+      exportOptions: { pnp: { units: 'mm' } },
+    });
+    expect(stored['export/step/options']).toEqual({ schema: 'AP214' });
+    expect(stored['export/glb/content']).toEqual({ includeTopology: true });
+
+    // A file the previous page wrote has no export-ID records and reads as before.
+    const previous = frameStorage();
+    previous.setItem(
+      'tau-viewer:export:p1',
+      JSON.stringify({
+        'export/preferences': { selectedFormats: ['step', 'stl'], shouldDownload: true, zipMultiple: true },
+        'export/step/options': { schema: 'AP214' },
+        'export/glb/content': { includeTopology: true },
+      }),
+    );
+    expect(readHook(createExportPreferences(createExportOptionStorage('p1', previous)))[0]).toEqual({
+      ...chosen,
+      shouldDownload: true,
     });
   });
 

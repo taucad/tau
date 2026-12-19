@@ -15,10 +15,6 @@ export const tourAnchorIds = [
   'parameters',
   /* A workbench group's "Open workbench tab" menu, which opens the Parameters and Export panes. */
   'workbench-open-tab',
-  /* The first transcript activity row whose families include a test run. */
-  'activity-test',
-  /* The chat lane's transcript, which scrolls a row into view. */
-  'chat-lane',
   /* The Export pane's tab in the workbench. */
   'export',
   /* The phone layout's tab-bar entries: one region shows at a time, and Export lives under All. */
@@ -146,36 +142,6 @@ export const useTourAnchor = (
     (element: HTMLElement | null) =>
       element === null || registry === undefined ? undefined : registry.register(id, element),
     [id, registry],
-  );
-};
-
-/**
- * One ref callback that registers its element under several anchors, for a control that is two of them (the composer
- * region is also the chat lane's foot).
- *
- * @param ids - The anchors this element is.
- * @returns The ref callback.
- */
-export const useTourAnchors = (
-  ...ids: readonly TourAnchorId[]
-  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
-): ((element: HTMLElement | null) => (() => void) | undefined) => {
-  const registry = useContext(TourAnchorContext);
-  const key = ids.join(' ');
-  return useCallback(
-    // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
-    (element: HTMLElement | null) => {
-      if (element === null || registry === undefined) {
-        return undefined;
-      }
-      const removals = key.split(' ').map((id) => registry.register(id as TourAnchorId, element));
-      return () => {
-        for (const remove of removals) {
-          remove();
-        }
-      };
-    },
-    [key, registry],
   );
 };
 

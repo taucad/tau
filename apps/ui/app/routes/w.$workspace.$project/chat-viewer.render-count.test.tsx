@@ -17,6 +17,7 @@ import type { ActorRefFrom, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { Geometry } from '@taucad/types';
 import type { Artifact, Rendering } from '@taucad/runtime';
+import type { GraphicsContext } from '@taucad/viewer/machines/graphics.machine';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type { cadMachine } from '#machines/cad.machine.js';
 
@@ -94,6 +95,8 @@ const graphicsLikeMachine = setup({
       upDirection: 'z';
       /** The section is off: no cut caps are committed. */
       committedSectionCuts: readonly never[];
+      /** The session's display units, which the real graphics context always carries: the hover badge sizes a board trace in them. */
+      displayUnits: GraphicsContext['displayUnits'];
     }>(),
     events: eventSchemas<{ type: 'updateArtifact'; artifact: Artifact; hash: string; sourceFile: string }>(),
   },
@@ -110,6 +113,7 @@ const graphicsLikeMachine = setup({
     enableMatcap: false,
     upDirection: 'z',
     committedSectionCuts: [],
+    displayUnits: { length: { symbol: 'mm', metersPerUnit: 1e-3, system: 'si' } },
   },
   on: {
     updateArtifact: {

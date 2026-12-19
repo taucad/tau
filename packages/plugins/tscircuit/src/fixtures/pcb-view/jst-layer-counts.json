@@ -1,0 +1,64 @@
+{
+  "provenance": "Elements drawn per data-tau-layer in the tscircuit PCB view of the JST programmer board as the electrical-model and pcb-view fixtures hold it, per view. Recorded by pcb-view.test.ts for the layer panel (electronics viewer charter W9). The full board draws the same, except for 8 more of its 1,062 masked trace segments on layer:top, which the fixtures' 1 \u00b5m rounding merges.",
+  "counts": {
+    "top": {
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:through": 125,
+      "layer:top": 1290,
+      "layer:top-mask": 1,
+      "layer:top-silkscreen": 211
+    },
+    "bottom": {
+      "layer:bottom": 5,
+      "layer:bottom-mask": 1,
+      "layer:bottom-silkscreen": 21,
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:through": 125
+    },
+    "top, every layer drawn": {
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:fabrication": 21,
+      "layer:through": 129,
+      "layer:top": 1518,
+      "layer:top-courtyard": 62,
+      "layer:top-mask": 1,
+      "layer:top-paste": 240,
+      "layer:top-silkscreen": 211
+    },
+    "bottom, every layer drawn": {
+      "layer:bottom": 5,
+      "layer:bottom-mask": 1,
+      "layer:bottom-paste": 4,
+      "layer:bottom-silkscreen": 21,
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:fabrication": 14,
+      "layer:through": 129
+    },
+    "engineering": {
+      "layer:bottom": 4,
+      "layer:bottom-paste": 4,
+      "layer:bottom-silkscreen": 21,
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:fabrication": 21,
+      "layer:inner1": 395,
+      "layer:inner2": 771,
+      "layer:through": 129,
+      "layer:top": 1518,
+      "layer:top-courtyard": 62,
+      "layer:top-paste": 240,
+      "layer:top-silkscreen": 211
+    },
+    "engineering, inner 1": {
+      "layer:drill": 129,
+      "layer:edge": 2,
+      "layer:fabrication": 14,
+      "layer:inner1": 395,
+      "layer:through": 129
+    }
+  }
+}

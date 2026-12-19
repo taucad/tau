@@ -206,6 +206,21 @@ export const shaderSites = [
     risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
   },
   {
+    // Tau-authored static WGSL by design (graphics policy, rule 10: the BRep table presenter is a TSL node material whose
+    // static Tau WGSL bodies enter through code nodes; neither a raw pipeline nor a TSL rewrite of the intersectors).
+    // One entry for the program set; a program that joins it adds its own evidence here.
+    id: 'brep-table-presenter',
+    helpers: [
+      // The static text (analytic proxy program) and the host packer that writes the blocks it reads.
+      'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
+    ],
+    modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
+    authoring: ['tsl', 'brep-table-static'],
+    backends: ['webgpu'],
+    risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
+  },
+  {
     id: 'metal-morph-loader',
     modules: [
       'apps/ui/app/components/geometry/loader/metal-morph-material.node.ts',
@@ -256,6 +271,48 @@ const evidence = (unit: string, semantic: string, generatedSource = `${unit}::${
 
 /** Evidence names are checked against real test source by shader-policy.test.ts. */
 export const shaderEvidence = {
+  'brep-table-presenter': {
+    reference: [
+      // A1 and A2: the face and the hit of the CPU reference intersector (64-bit) at every interior pixel, in both
+      // projections, on the analytic tables of @taucad/brep-table-core.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior analytic pixel.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
+      'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
+      // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
+      "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
+      // Validated once on load; refused with BREP_TABLE_INVALID and the first code (PA-1 § 6).
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should refuse %s with BREP_TABLE_INVALID and the first code of the validator',
+    ],
+    'generated-source': [
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile the static programs with no compiler error, and draw the scene material',
+      'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should carry its own atan2: no call of the builtin outside comments',
+    ],
+    'real-compile': [
+      // Tint through getCompilationInfo with a negative control; naga with three.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile the static programs with no compiler error, and draw the scene material',
+      'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be refused by naga with %s (negative control)',
+    ],
+    pixels: [
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+    ],
+    // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+    ],
+    'depth-clipping': [
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      // The ray starts at the near plane, as a mesh is clipped there.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',
+    ],
+    lifecycle: [
+      // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
+      // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
+    ],
+  },
   'field-presenter': {
     reference: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',

@@ -260,6 +260,11 @@ export type ErrorType = (typeof errorTypes)[number];
 
 const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeClass>> = {
   AUTHENTICATION_ERROR: 'environment',
+  // A face the kernel's extractor cannot write: the fix is in the extractor, whatever the model (PA-2 question 4).
+  BREP_FACE_UNSUPPORTED: 'implementation',
+  // A table is written by a kernel or its plugin, never typed by the user, so a bad one is the producer's defect,
+  // unlike a field program, GLB or SVG document that a user's script can emit directly.
+  BREP_TABLE_INVALID: 'implementation',
   BUNDLER_FAILED: 'input',
   DISPLAY_SIMPLIFIED: 'policy',
   EVALUATE_OPTIONS_INVALID: 'input',

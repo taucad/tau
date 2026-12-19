@@ -20,6 +20,7 @@ import {
   classesOwningRoute,
   homeAppEntry,
   edgeShellClasses,
+  fillClassIds,
   routeClassOfRouteId,
   isStaticShellPath,
   netlifyShellRedirects,
@@ -31,6 +32,7 @@ import {
   shellDocumentFile,
   shellSentinel,
   shellSkewCookie,
+  startsFill,
   staticShellClasses,
   staticShellEdgePaths,
   staticShellFor,
@@ -447,6 +449,30 @@ describe('routeClassOfRouteId (RR7)', () => {
   });
 });
 
+describe('startsFill (offline PWA blueprint revision 6, card C1 option A)', () => {
+  it.each([
+    { routeId: 'routes/w.$workspace.$project', fills: true },
+    { routeId: 'routes/_index', fills: true },
+    { routeId: 'routes/projects_', fills: true },
+    { routeId: 'routes/w.$workspace.$project_.preview', fills: true },
+    { routeId: 'routes/$', fills: true },
+    { routeId: 'routes/s.$slug', fills: false },
+    { routeId: 'routes/robots[.]txt', fills: false },
+    { routeId: 'routes/manifest[.webmanifest]', fills: false },
+    { routeId: 'routes/health.live', fills: false },
+    { routeId: 'routes/[__e2e].geospec-runner', fills: false },
+    { routeId: 'root', fills: false },
+    { routeId: undefined, fills: false },
+  ])('should let $routeId ask for the fill: $fills', ({ routeId, fills }) => {
+    expect(startsFill(routeId)).toBe(fills);
+  });
+
+  it('should hold the publication viewer and the public files off the allowlist', () => {
+    const fillClasses = routeClasses.filter((routeClass) => fillClassIds.includes(routeClass.id));
+    expect(fillClasses.map((routeClass) => routeClass.id)).toEqual(['project', 'home', 'app-page']);
+  });
+});
+
 /** The page path a flat route entry serves: dots are segments, `_index` is the parent, a trailing `_` only un-nests. */
 const pathOfEntry = (entry: string): string =>
   `/${entry
@@ -475,8 +501,8 @@ type OfflineAnswer = 'document' | 'shell' | 'notice';
  * render reads no parameter; or Tau's own static notice, for a page that needs what the device cannot reach.
  * `machines.$hostId.$machineId` takes the notice: its server render writes the route's ids into the desktop link, so one
  * sentinel document cannot hydrate as each machine, and in a browser the page only hands the machine to Tau desktop.
- * `convert` takes the notice: its route module imports the CAD viewer, so three.js, statically, and the precache holds
- * no heavy family (shell invariant 8, `check-critical-budget.mts`).
+ * `convert` opens as its own document: its route module imports the CAD viewer, so three.js, statically, and a heavy
+ * family enters the boot tier only through an `offline` page (progressive loading rule 12, offline PWA blueprint OW5).
  */
 const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
   $: 'notice',
@@ -484,7 +510,7 @@ const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
   'auth.desktop': 'notice',
   community: 'document',
   'connect.github-gist': 'notice',
-  convert: 'notice',
+  convert: 'document',
   files: 'document',
   'github.complete': 'notice',
   'import.$': 'notice',

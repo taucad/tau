@@ -21,6 +21,7 @@ import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import { useModelComponentMenuActions } from '#components/geometry/cad/model-component-action-menu.js';
+import { createShowInView } from '#components/geometry/cad/show-in-view.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
 import { canonicalPartPreviews, sourceGlbDigest } from '#services/part-thumbnail-visual.js';
 import type { PartThumbnailRequest } from '#services/part-thumbnail.service.js';
@@ -46,8 +47,11 @@ import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js'
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
-import { ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
-import { ViewerProjectionPicker } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
+import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
+import {
+  chooseProjection,
+  ViewerProjectionPicker,
+} from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { isEmptyGlb } from '@taucad/viewer/utils/inspect-glb';
 import { ArButton } from '#components/cad/ar-button.js';
 import { deriveModelInteractionUnitId } from '@taucad/viewer/machines/model-interaction.machine';
@@ -887,7 +891,7 @@ const ViewerContent = memo(function ({
   readonly profile: 'editor' | 'shared';
   readonly wait: ViewerWait | undefined;
 }): React.JSX.Element {
-  const { projectRef, entriesRecord, viewRecords } = useProject();
+  const { projectRef, entriesRecord, viewRecords, viewGraphics } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   /* The view's graphics, `undefined` while its project is still loading here: the stage is laid out with the wait's
      status and failure, and draws no canvas and no controls until they arrive (cloud open loading states, option C). */
@@ -899,6 +903,7 @@ const ViewerContent = memo(function ({
   const viewFields = useViewerViewFieldCommands(viewFieldTarget({ profile, viewId, entryPath, isProjectOpening }));
   const waitFailure = useViewerWaitFailure(wait);
   const cadRef = useCad();
+  const flipBoard = useBoardFlip({ viewId, entryPath, cadActor: cadRef });
   // The GPU's verdict on a field module joins the unit's issues under their own owner (blueprint section 4.5).
   const reportFieldGpuIssues = useCallback(
     (report: FieldGpuReport) => {
@@ -1107,9 +1112,31 @@ const ViewerContent = memo(function ({
     (state) => state.context.upDirection,
     defaultGraphicsSettings.upDirection,
   );
+  const menuActions = useModelComponentMenuActions();
+  // "Show in ‹view›": the file's other declared views (charter W7).
+  const showInView = useMemo(
+    () =>
+      createShowInView({
+        pane: viewId,
+        entryPath,
+        evaluation,
+        shownKernelView: offeredViewId,
+        fieldDrawable,
+        viewGraphics,
+        viewRecords,
+        switchKernelView: (nextId, shown) => {
+          chooseProjection({ viewCommands, viewId, entryPath, evaluation: shown, nextId });
+        },
+      }),
+    [entryPath, evaluation, fieldDrawable, offeredViewId, viewCommands, viewGraphics, viewId, viewRecords],
+  );
+  const partMenuActions = useMemo(
+    () => (showInView === undefined ? menuActions : { ...menuActions, showInView }),
+    [menuActions, showInView],
+  );
   const partMenu = useViewerPartMenu({
     graphicsRef: graphicsActor,
-    actions: useModelComponentMenuActions(),
+    actions: partMenuActions,
   });
   const modelInteractionUnitId = useMemo(() => deriveModelInteractionUnitId({ sourceFile: entryPath }), [entryPath]);
   const thumbnails = useOptionalPartThumbnailService(modelInteractionUnitId);
@@ -1388,6 +1415,7 @@ const ViewerContent = memo(function ({
                   }
                   aboveControls={list}
                   viewFields={viewFields}
+                  onFlipBoard={isProjectOpening ? undefined : flipBoard}
                 />
               )}
             </ViewerIssues>

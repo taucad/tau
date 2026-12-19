@@ -78,11 +78,13 @@
   "dependencies": {
     "@gltf-transform/core": "catalog:",
     "@gltf-transform/extensions": "catalog:",
+    "@taucad/brep-table-core": "workspace:*",
     "@taucad/cache-core": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/occt-core": "workspace:*",
     "@taucad/parameters": "workspace:*",
+    "@taucad/scalar-core": "workspace:*",
     "culori": "catalog:",
     "replicad": "catalog:",
     "replicad-opencascadejs": "catalog:",

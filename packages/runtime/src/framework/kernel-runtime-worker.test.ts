@@ -440,6 +440,8 @@ describe('KernelRuntimeWorker initialization', () => {
         extensions: ['meta'],
         builtinDependencies: { replicad: 'npm:@taulabs/replicad@1.1.0-taulabs.0' },
         ...metadata,
+        views: [{ id: 'display', title: 'Display', mimeType: 'model/gltf-binary' }],
+        exports: [],
       },
       { kind: 'middleware', id: 'metadata-middleware', ...metadata },
       { kind: 'bundler', id: 'metadata-bundler', ...metadata },
@@ -447,6 +449,117 @@ describe('KernelRuntimeWorker initialization', () => {
     ]);
 
     await worker.cleanup();
+  });
+});
+
+describe('KernelRuntimeWorker declared views and exports', () => {
+  it('lists every declared view and export, with its file shape and the routes each export serves, before the kernel loads', async () => {
+    const initialize = vi.fn(async () => ({}));
+    const kernel = defineKernel({
+      id: 'shapes-kernel',
+      extensions: ['shape'],
+      name: 'Shapes kernel',
+      version: '1.0.0',
+      views: {
+        board: { title: '3D board', mimeType: 'model/gltf-binary' },
+        schematic: { title: 'Schematic', mimeType: 'image/svg+xml' },
+      },
+      exports: {
+        board: { title: 'Board (glTF)', mimeType: 'model/gltf-binary', extension: 'glb', optionsSchema: z.object({}) },
+        bom: { title: 'Bill of materials', mimeType: 'text/csv', extension: 'csv', optionsSchema: z.object({}) },
+        pnp: { title: 'Pick-and-place', mimeType: 'text/csv', extension: 'csv', optionsSchema: z.object({}) },
+      },
+      initialize,
+      async resolve(input) {
+        return { resolved: [input.entryPath], unresolved: [] };
+      },
+      async describe() {
+        return { success: true, data: { parameters: emptyParameterDeclaration }, issues: [] };
+      },
+      async evaluate() {
+        return { handle: { content: bytesFor('board') }, exports: ['board', 'bom'] as const };
+      },
+      async render({ handle }) {
+        return { content: handle.content };
+      },
+      async export() {
+        return { files: [exportFile('board.glb', bytesFor('board'), 'model/gltf-binary')] as const, issues: [] };
+      },
+    })();
+    const transcoder = defineTranscoder({
+      id: 'shapes-transcoder',
+      name: 'Shapes transcoder',
+      version: '1.0.0',
+      edges: [
+        { from: 'glb', to: 'png' },
+        { from: 'glb', to: '3mf' },
+        // Served directly by the `bom` and `pnp` exports, so no export lists it as a route.
+        { from: 'glb', to: 'csv' },
+        // Two declared exports write CSV, so a registration lists this nowhere; an evaluation offering one lists it.
+        { from: 'csv', to: 'xlsx' },
+        // `bom` names an export, which `document.export('bom')` resolves before any route.
+        { from: 'glb', to: 'bom' },
+        // The kernel writes no STEP.
+        { from: 'step', to: 'stl' },
+      ] as const,
+      async initialize() {
+        return {};
+      },
+      async transcode() {
+        return { success: true, data: [], issues: [] };
+      },
+    })();
+    await seedTestFileSystem({ 'model.shape': 'shapes' });
+    const worker = new KernelRuntimeWorker({
+      runtime: defineRuntime({ kernels: [kernel], transcoders: [transcoder] }),
+    });
+    await initializeWorkerForTesting(worker);
+
+    try {
+      const boardRoutes = [
+        { targetFormat: 'png', transcoderId: 'shapes-transcoder', fidelity: 'mesh' },
+        { targetFormat: '3mf', transcoderId: 'shapes-transcoder', fidelity: 'mesh' },
+      ];
+      // No document is open, so the kernel has not loaded: the declaration alone fills the registration.
+      expect(initialize).not.toHaveBeenCalled();
+      expect(worker.capabilitiesManifest.registrations[0]).toEqual({
+        kind: 'kernel',
+        id: 'shapes-kernel',
+        extensions: ['shape'],
+        views: [
+          { id: 'board', title: '3D board', mimeType: 'model/gltf-binary' },
+          { id: 'schematic', title: 'Schematic', mimeType: 'image/svg+xml' },
+        ],
+        exports: [
+          {
+            id: 'board',
+            title: 'Board (glTF)',
+            mimeType: 'model/gltf-binary',
+            extension: 'glb',
+            routes: boardRoutes,
+          },
+          { id: 'bom', title: 'Bill of materials', mimeType: 'text/csv', extension: 'csv' },
+          { id: 'pnp', title: 'Pick-and-place', mimeType: 'text/csv', extension: 'csv' },
+        ],
+      });
+
+      // An evaluation narrows the list to what this model offers, and each offer names the same routes.
+      const evaluated = await evaluateWorkerDocument(worker, 'shapes-document', 'model.shape');
+      expect(evaluated.success, JSON.stringify(evaluated.issues)).toBe(true);
+      if (!evaluated.success) {
+        return;
+      }
+      expect(evaluated.exports.map(({ id, extension, routes }) => ({ id, extension, routes }))).toEqual([
+        { id: 'board', extension: 'glb', routes: boardRoutes },
+        {
+          id: 'bom',
+          extension: 'csv',
+          routes: [{ targetFormat: 'xlsx', transcoderId: 'shapes-transcoder', fidelity: 'mesh' }],
+        },
+      ]);
+    } finally {
+      await worker.cleanup();
+    }
   });
 });
 

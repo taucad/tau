@@ -64,6 +64,7 @@
   },
   "dependencies": {
     "@taucad/bundler-core": "workspace:*",
+    "acorn": "catalog:",
     "esbuild": "catalog:",
     "esbuild-wasm": "catalog:"
   },

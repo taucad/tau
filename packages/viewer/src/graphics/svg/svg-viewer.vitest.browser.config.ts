@@ -17,9 +17,13 @@ export default defineConfig({
     reporters: testReporters('default'),
     retry: testRetry(),
     include: [
+      'src/graphics/svg/svg-electrical-carrier.browser.test.tsx',
       'src/graphics/svg/svg-viewer.browser.test.tsx',
       'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx',
       'src/graphics/svg/svg-viewer-board.browser.test.tsx',
+      'src/graphics/svg/electrical-hit-agreement.browser.test.ts',
+      'src/graphics/svg/svg-viewer-layers.browser.test.tsx',
+      'src/graphics/svg/svg-inspect-layer.browser.test.tsx',
     ],
     fileParallelism: false,
     browser: {

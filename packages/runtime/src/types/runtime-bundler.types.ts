@@ -7,7 +7,12 @@
 
 import type { z } from 'zod';
 import type { KernelFileSystem } from '#types/runtime-kernel.types.js';
-import type { BuiltinModule, BundleResult, ExecuteResult } from '#types/runtime-bundler-service.types.js';
+import type {
+  BuiltinModule,
+  BundleResult,
+  ExecuteResult,
+  KernelSourceTransform,
+} from '#types/runtime-bundler-service.types.js';
 import type { BundlerPlugin, RuntimePluginDeclaration } from '#plugins/plugin-types.js';
 import {
   attachRuntimePluginDefinition,
@@ -51,6 +56,8 @@ export type BundleInput = {
    * not depend on which other kernels a worker has loaded.
    */
   globals?: readonly string[];
+  /** A kernel's transform of project modules (bundle only; detection ignores it). */
+  transform?: KernelSourceTransform;
 };
 
 /**

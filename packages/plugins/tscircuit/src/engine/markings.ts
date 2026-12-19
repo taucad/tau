@@ -614,7 +614,8 @@ export type MarkingSkip =
 
 /** What the plan decided for one part, for reports and tests. */
 export type MarkingDecision =
-  | { readonly part: string; readonly marked: MarkingPlan }
+  /** `component` is the part's `pcb_component_id`, which its marking node carries so readers join it to its part. */
+  | { readonly part: string; readonly component: string | undefined; readonly marked: MarkingPlan }
   | { readonly part: string; readonly skipped: MarkingSkip };
 
 const pinOne = (pads: readonly Element[], ports: ReadonlyMap<string, Element>): Vec2 | undefined => {
@@ -800,7 +801,11 @@ export const planPartMarkings = (
       continue;
     }
     const decide = (decision: MarkingSkip | MarkingPlan): void => {
-      decisions.push(typeof decision === 'string' ? { part, skipped: decision } : { part, marked: decision });
+      decisions.push(
+        typeof decision === 'string'
+          ? { part, skipped: decision }
+          : { part, component: stringOf(pcb, 'pcb_component_id'), marked: decision },
+      );
     };
     if (unmarkedLibrary.test(modelLibrary(authoredCads.get(stringOf(cad, 'cad_component_id')), cad) ?? '')) {
       decide('connector-or-switch');
@@ -1089,7 +1094,7 @@ const slabsOn = (base: number, up: 1 | -1): Slabs => {
 
 /**
  * Plans and draws the markings of a board's parts: one node per marked part, named `<part> marking`, holding its ink
- * slabs, with its text in `extras.tscircuit.marking`. Nodes are added to `parent` in the converter's scene frame.
+ * slabs, with its text and its part's `pcb_component_id` in `extras.tscircuit.marking`. Nodes are added to `parent` in the converter's scene frame.
  *
  * @param document - The converter's document, after the presentation materials.
  * @param parent - Where the marking nodes go (the scene's root node list is read through `nodes`).
@@ -1130,7 +1135,7 @@ export const addPartMarkings = (
     if (!('marked' in decision)) {
       continue;
     }
-    const { marked } = decision;
+    const { marked, component } = decision;
     const slabs = slabsOn(marked.height, marked.up);
     for (const segment of marked.text?.segments ?? []) {
       slabs.add(strokeOutline(segment, marked.text!.strokeWidth));
@@ -1159,6 +1164,8 @@ export const addPartMarkings = (
         tscircuit: {
           marking: {
             part: marked.part,
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- circuit JSON's own id key, as on the part node.
+            ...(component === undefined ? {} : { pcb_component_id: component }),
             ...(marked.text
               ? {
                   text: marked.text.lines,

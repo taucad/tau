@@ -25,6 +25,14 @@ tau export model.ts --ext=glb --content='{"includeEdges":true}'
 
 WebP export is lossless when `quality` is omitted or set to `1`; values below `1` request lossy output.
 
+`--export=<id>` selects one of the exports the model's kernel declares, by its ID, instead of `--ext`; the file keeps the extension that export declares. Use it when several exports share an extension. A tscircuit board offers `bom` and `pnp` as CSV, so `--ext=csv` fails with `EXPORT_AMBIGUOUS` and lists the IDs to rerun with:
+
+```bash
+tau export board.tsx --export=bom    # bill of materials → board.csv
+tau export board.tsx --export=pnp --output=board-pnp.csv
+tau export board.tsx --export=gerber # Gerber and drill files → board.zip
+```
+
 ## Check and test
 
 `tau check <file>` evaluates a model once and reports its issues and parameters without writing geometry. Exit `0` means it evaluated cleanly, `1` that the model failed (a syntax error, a thrown error, an error diagnostic), `3` that the runtime declined it (`KERNEL_NOT_PREPARED`, `KERNEL_CAPABILITY_MISSING`, no kernel for the file). The project is the nearest folder holding `tau.json`, else the file's own folder.
@@ -33,6 +41,18 @@ WebP export is lossless when `quality` is omitted or set to `1`; values below `1
 tau check main.ts
 tau check main.py --json          # {"v":1,"kind":"evaluation","status":"refused",…} naming `tau prepare build123d`
 tau check main.ts --params='{"width":20}'
+```
+
+With `--json`, the record's `views` and `exports` list what the model offers. Each export carries its file shape (`id`, `title`, `mimeType`, `extension`) and, in `routes`, the formats `tau export --ext` makes from it through a transcoder (`targetFormat`, `transcoderId`, `fidelity`). Every format the model exports is an export's `extension` (pass `--export=<id>` when two exports share it) or one of its routes' `targetFormat` (pass `--ext=<targetFormat>`):
+
+```json
+{
+  "id": "gltf",
+  "title": "glTF JSON",
+  "mimeType": "model/gltf+json",
+  "extension": "gltf",
+  "routes": [{ "targetFormat": "3mf", "transcoderId": "assimp", "fidelity": "mesh" }]
+}
 ```
 
 `tau test [project]` runs the project's GeoSpec suites (`*.geospec.ts`) headlessly on GeoSpec's Node pool, exporting models through Tau's runtime ahead of any exporters in the project's `geospec.config.*`, and gives the same verdicts as `tau mcp`'s `test_model`. Exit `0` means every selected test passed, `1` that a test failed or was left undecided (with `--json`, the record's `status` is `inconclusive` when nothing failed), `3` that nothing could run (no suite, no GeoSpec engine, a kernel not prepared).

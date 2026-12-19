@@ -2,7 +2,7 @@
  * The worker's stop on writing caches (progressive loading PL7, FP5): once a page in safe mode asks, the worker that
  * controls it writes no cache for the rest of its life, so the sweep the page makes next is the last word. A worker is
  * stopped and restarted while it still controls pages, so the stop is kept in IndexedDB, not only in memory; a newly
- * installed worker clears it.
+ * installed worker clears a stop an earlier worker stored, never one a page sent to itself.
  *
  * Deterministic: {@link CachingStop.stop} settles only after every write already under way has finished, and every
  * write starts by checking {@link CachingStop.isStopped} after {@link CachingStop.ready}, so nothing is written after
@@ -22,7 +22,7 @@ export type CachingStop = Readonly<{
   isStopped: () => boolean;
   /** Stop for good: stored, and settled once every write under way has finished. */
   stop: () => Promise<void>;
-  /** A new worker's install: forget a stop an earlier worker stored. */
+  /** A new worker's install: forget a stop an earlier worker stored, but never one {@link stop} set in this start. */
   clear: () => Promise<void>;
   /** Run a cache write, unless stopped; {@link stop} waits for it. */
   write: (run: () => Promise<void>) => Promise<void>;
@@ -71,6 +71,8 @@ const run = async <T>(
  */
 export const createCachingStop = (factory: IDBFactory | undefined): CachingStop => {
   let stopped = false;
+  /** Set by {@link CachingStop.stop} in this start: a page's stop to this worker, which no install undoes. */
+  let stoppedHere = false;
   const writes = new Set<Promise<void>>();
   const ready = (async (): Promise<void> => {
     try {
@@ -86,6 +88,7 @@ export const createCachingStop = (factory: IDBFactory | undefined): CachingStop 
     isStopped: () => stopped,
     stop: async () => {
       stopped = true;
+      stoppedHere = true;
       try {
         if (factory !== undefined) {
           await run(factory, 'readwrite', (store) => store.put(true, stoppedKey));
@@ -97,6 +100,9 @@ export const createCachingStop = (factory: IDBFactory | undefined): CachingStop 
     },
     clear: async () => {
       await ready;
+      if (stoppedHere) {
+        return;
+      }
       stopped = false;
       try {
         if (factory !== undefined) {

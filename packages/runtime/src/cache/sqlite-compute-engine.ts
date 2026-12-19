@@ -20,25 +20,25 @@
 
 import { canonicalizeComputeAction } from '@taucad/cache-core';
 import type { ActionDigest, ComputeAction } from '@taucad/cache-core';
-import { admitCapacityWrite, measureCapacityDomain } from '@taucad/filesystem';
+import { measureCapacityDomain } from '@taucad/filesystem';
 import type { CapacityMeasurement } from '@taucad/filesystem';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  admitComputeWrite,
   computeDiscoveryKey,
   computeRetentionClass,
-  divergentComputeActions,
+  createComputeQueue,
   maximumDiscoveryCandidates,
-  normalizeValidatedComputeEntries,
   opaqueWorkspaceName,
   planComputeEviction,
   storedActionDigests,
   storedRecordDigests,
-  validateComputeEntry,
   validateComputeGetInput,
+  validateComputePutBatch,
   validateComputePutInput,
 } from '#cache/compute-store-records.js';
 import type { ValidatedComputeEntry } from '#cache/compute-store-records.js';
-import { _registerComputeStore } from '#cache/kernel-compute-runtime.js';
+import { _registerEngineWorkspace } from '#cache/kernel-compute-runtime.js';
 import type {
   ComputeGeneration,
   ComputeGetInput,
@@ -60,8 +60,6 @@ import type {
 const defaultLogicalQuota = 1024 * 1024 * 1024;
 /** Store-local logical bound: one entry may not exceed this. */
 const defaultMaxEntryBytes = 256 * 1024 * 1024;
-/** Bytes written between capacity measurements before the domain is re-measured (lane 17: "at bind and on pressure"). */
-const measurementPressureBytes = 64 * 1024 * 1024;
 /** Records one `collect` slice deletes between budget checks. */
 const collectChunk = 256;
 
@@ -251,19 +249,7 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
    * not move the work off this thread. A host whose filesystem/control plane
    * shares the thread composes the engine on its own store worker (D7).
    */
-  let queue: Promise<unknown> = Promise.resolve();
-  const serialize = async <T>(work: () => Promise<T> | T): Promise<T> => {
-    // The chain is the queue: `await` here would serialize this call against the
-    // previous one only, not append to a shared tail, so `then` is the operation.
-    // oxlint-disable-next-line promise/prefer-await-to-then -- explicit chaining builds the queue tail.
-    const run = queue.then(work, work);
-    // oxlint-disable-next-line promise/prefer-await-to-then -- the tail must not reject.
-    queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
-  };
+  const serialize = createComputeQueue();
 
   const openStore = async (workspace: string): Promise<Store> => {
     const existing = stores.get(workspace);
@@ -311,32 +297,11 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
    * every put, and the bytes written since then are subtracted so the decision
    * stays conservative between measurements.
    */
-  const admit = async (
-    store: Store,
-    bytes: number,
-  ): Promise<'admit' | 'refuse-unmeasured' | { readonly evict: number }> => {
-    if (store.measurement === undefined || store.writtenSinceMeasure >= measurementPressureBytes) {
-      store.measurement = await measureCapacityDomain({ kind: 'volume', path: options.directory });
-      store.writtenSinceMeasure = 0;
-    }
-    const measurement: CapacityMeasurement =
-      store.measurement.outcome === 'measured'
-        ? {
-            outcome: 'measured',
-            freeBytes: Math.max(store.measurement.freeBytes - store.writtenSinceMeasure, 0),
-            totalBytes: store.measurement.totalBytes,
-          }
-        : store.measurement;
-    const decision = admitCapacityWrite({
-      measurement,
-      request: { bytes, kind: 'cache' },
-      ...(options.reserveBytes === undefined ? {} : { reserveBytes: options.reserveBytes }),
-    });
-    if (decision.decision === 'admit') {
-      return 'admit';
-    }
-    return decision.code === 'capacity-unmeasured' ? 'refuse-unmeasured' : { evict: decision.shortfallBytes };
+  const capacityDomain = {
+    measure: async () => measureCapacityDomain({ kind: 'volume', path: options.directory }),
+    reserveBytes: options.reserveBytes,
   };
+  const admit = async (store: Store, bytes: number) => admitComputeWrite(store, bytes, capacityDomain);
 
   /**
    * Reclaim unleased entries up to `target` bytes. Rooted data is never a candidate (D26).
@@ -545,23 +510,10 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
         if (request.entries.some((entry) => entry.bytes.byteLength > maxEntryBytes)) {
           return { status: 'quota', logicalBytes: store.counters.logicalBytes, logicalQuota };
         }
-        const records: ValidatedComputeEntry[] = [];
-        for (const entry of request.entries) {
-          // oxlint-disable-next-line no-await-in-loop -- validation order is the batch's order.
-          const valid = await validateComputeEntry(entry);
-          if (valid) {
-            records.push(valid);
-          }
-        }
-        request.signal?.throwIfAborted();
-        const validated = normalizeValidatedComputeEntries(records);
-        const divergent = divergentComputeActions(validated);
-        const poisonedBatchActions = new Set<ActionDigest>();
-        for (const digest of divergent) {
-          if (validated.some(({ entry }) => entry.actionDigest === digest && entry.determinism === 'byte-exact')) {
-            poisonedBatchActions.add(digest);
-          }
-        }
+        const { validated, divergent, poisonedBatchActions } = await validateComputePutBatch(
+          request.entries,
+          request.signal,
+        );
 
         return serialize(async (): Promise<ComputePutResult> => {
           store.counters = readCounters(store.db);
@@ -1000,25 +952,5 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
  * const binding = { mode: 'durable', store: fromSqlite({ store, workspace: 'node:/srv/project' }) } as const;
  * ```
  */
-export const fromSqlite = (input: {
-  readonly store: SqliteComputeEngine;
-  readonly workspace: string;
-}): ComputeStore => {
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the brand is established by registration.
-  const spec = {} as ComputeStore;
-  const control: ComputeStoreControl = {
-    inspect: async (request) => {
-      const authority = await input.store.control({ workspace: input.workspace });
-      return authority.inspect(request);
-    },
-    clear: async (request) => {
-      const authority = await input.store.control({ workspace: input.workspace });
-      return authority.clear(request);
-    },
-    collect: async (request) => {
-      const authority = await input.store.control({ workspace: input.workspace });
-      return authority.collect(request);
-    },
-  };
-  return _registerComputeStore({ spec, engine: input.store.engine, workspace: input.workspace, control });
-};
+export const fromSqlite = (input: { readonly store: SqliteComputeEngine; readonly workspace: string }): ComputeStore =>
+  _registerEngineWorkspace(input);

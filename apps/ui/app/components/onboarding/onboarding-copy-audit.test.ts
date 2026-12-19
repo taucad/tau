@@ -69,7 +69,6 @@ const tourInputs = (): TourCopyInput[] => {
     gizmo: gizmoChoices,
     formats: formatLists,
     host: ['browser', 'desktop'],
-    hasTestRun: [true, false],
   };
   let rows: ReadonlyArray<Record<string, unknown>> = [{}];
   for (const [key, values] of Object.entries(axes)) {
@@ -283,7 +282,7 @@ describe('onboarding copy audit', () => {
     ).toStrictEqual([]);
   });
 
-  it('lists in tip 5 only the formats the active kernel offers', () => {
+  it('lists in tip 4 only the formats the active kernel offers', () => {
     const formats = ['STEP', 'STL', '3MF', 'GLB', 'OBJ', 'DXF'];
     for (const offered of formatLists) {
       const text = tourCopy.tourTipCopy('build', { ...tourInputs()[0]!, formats: offered }).text.join(' ');

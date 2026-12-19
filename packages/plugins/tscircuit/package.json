@@ -1,7 +1,7 @@
 {
   "name": "@taucad/tscircuit",
   "version": "0.1.0-beta.11",
-  "description": "tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist and circuit JSON exports",
+  "description": "tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist, circuit JSON, Gerber and pick-and-place exports",
   "type": "module",
   "sideEffects": false,
   "private": false,
@@ -98,11 +98,14 @@
     "circuit-json-to-bom-csv": "catalog:",
     "circuit-json-to-bpc": "catalog:",
     "circuit-json-to-connectivity-map": "catalog:",
+    "circuit-json-to-gerber": "catalog:",
     "circuit-json-to-gltf": "catalog:",
+    "circuit-json-to-pnp-csv": "catalog:",
     "circuit-json-to-readable-netlist": "catalog:",
     "circuit-json-to-spice": "catalog:",
     "circuit-to-svg": "catalog:",
     "earcut": "catalog:",
+    "fflate": "catalog:",
     "format-si-unit": "catalog:",
     "graphics-debug": "catalog:",
     "minicssgrid": "catalog:",
@@ -122,6 +125,7 @@
   "dependencies": {
     "@gltf-transform/core": "catalog:",
     "@gltf-transform/extensions": "catalog:",
+    "@taucad/electrical": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@tscircuit/manifold-2d": "catalog:"
   },

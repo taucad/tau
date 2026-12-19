@@ -16,6 +16,8 @@ import {
   digestContent,
 } from '@taucad/cache-core';
 import type { ActionDigest, ComputeAction, ContentDigest } from '@taucad/cache-core';
+import { admitCapacityWrite } from '@taucad/filesystem';
+import type { CapacityMeasurement } from '@taucad/filesystem';
 import type {
   ComputeDiscoveryContext,
   ComputeGetInput,
@@ -310,4 +312,104 @@ export const planComputeEviction = <Digest extends string>(
     reclaimed += evict(victim);
   }
   return plan;
+};
+
+/**
+ * A durable engine's operation queue: each call runs after every earlier one settles, and a failure does not stop the
+ * next. The SQLite and IndexedDB engines serialize every database operation through one.
+ * @returns The function that appends work to the queue.
+ * @internal
+ */
+export const createComputeQueue = (): (<T>(work: () => Promise<T> | T) => Promise<T>) => {
+  let queue: Promise<unknown> = Promise.resolve();
+  return async <T>(work: () => Promise<T> | T): Promise<T> => {
+    // The chain is the queue: `await` here would serialize this call against the
+    // previous one only, not append to a shared tail, so `then` is the operation.
+    // oxlint-disable-next-line promise/prefer-await-to-then -- explicit chaining builds the queue tail.
+    const run = queue.then(work, work);
+    // oxlint-disable-next-line promise/prefer-await-to-then -- the tail must not reject.
+    queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+};
+
+/** Bytes written between capacity measurements before the domain is re-measured (lane 17: "at bind and on pressure"). */
+const measurementPressureBytes = 64 * 1024 * 1024;
+
+/**
+ * Whether a durable store may write `bytes` (D25), from its capacity domain's measurement. The measurement is taken at
+ * bind and refreshed on pressure rather than on every put, and the bytes written since then are subtracted so the
+ * decision stays conservative between measurements.
+ * @param store - The open store's measurement and the bytes written since it.
+ * @param bytes - The bytes the write adds.
+ * @param domain - How to measure the store's capacity domain (the origin, or the directory's volume), and the
+ * engine's reserve when it sets one.
+ * @returns `admit`, a refusal for an unmeasured domain, or the bytes to evict first.
+ * @internal
+ */
+export const admitComputeWrite = async (
+  store: { measurement: CapacityMeasurement | undefined; writtenSinceMeasure: number },
+  bytes: number,
+  domain: { readonly measure: () => Promise<CapacityMeasurement>; readonly reserveBytes: number | undefined },
+): Promise<'admit' | 'refuse-unmeasured' | { readonly evict: number }> => {
+  if (store.measurement === undefined || store.writtenSinceMeasure >= measurementPressureBytes) {
+    store.measurement = await domain.measure();
+    store.writtenSinceMeasure = 0;
+  }
+  const measurement: CapacityMeasurement =
+    store.measurement.outcome === 'measured'
+      ? {
+          outcome: 'measured',
+          freeBytes: Math.max(store.measurement.freeBytes - store.writtenSinceMeasure, 0),
+          totalBytes: store.measurement.totalBytes,
+        }
+      : store.measurement;
+  const decision = admitCapacityWrite({
+    measurement,
+    request: { bytes, kind: 'cache' },
+    ...(domain.reserveBytes === undefined ? {} : { reserveBytes: domain.reserveBytes }),
+  });
+  if (decision.decision === 'admit') {
+    return 'admit';
+  }
+  return decision.code === 'capacity-unmeasured' ? 'refuse-unmeasured' : { evict: decision.shortfallBytes };
+};
+
+/**
+ * A durable put's batch, validated in its order (U20) and normalized, with the actions it writes two ways and those of
+ * them claimed `byte-exact`, whose actions the put poisons.
+ * @param entries - The put's entries.
+ * @param signal - The put's signal, checked once the batch is validated.
+ * @returns The validated batch, its divergent actions and the poisoned ones.
+ * @internal
+ */
+export const validateComputePutBatch = async (
+  entries: readonly ComputeStoreEntry[],
+  signal: AbortSignal | undefined,
+): Promise<{
+  readonly validated: readonly ValidatedComputeEntry[];
+  readonly divergent: ReadonlySet<ActionDigest>;
+  readonly poisonedBatchActions: ReadonlySet<ActionDigest>;
+}> => {
+  const records: ValidatedComputeEntry[] = [];
+  for (const entry of entries) {
+    // oxlint-disable-next-line no-await-in-loop -- validation order is the batch's order.
+    const valid = await validateComputeEntry(entry);
+    if (valid) {
+      records.push(valid);
+    }
+  }
+  signal?.throwIfAborted();
+  const validated = normalizeValidatedComputeEntries(records);
+  const divergent = divergentComputeActions(validated);
+  const poisonedBatchActions = new Set<ActionDigest>();
+  for (const digest of divergent) {
+    if (validated.some(({ entry }) => entry.actionDigest === digest && entry.determinism === 'byte-exact')) {
+      poisonedBatchActions.add(digest);
+    }
+  }
+  return { validated, divergent, poisonedBatchActions };
 };

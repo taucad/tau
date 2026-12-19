@@ -1,0 +1,7 @@
+[
+  {
+    "name": "brep-lift-core, every entry",
+    "path": "dist/**/*.mjs",
+    "limit": "22 kB"
+  }
+]

@@ -2,7 +2,7 @@ import { EsbuildBundler, executeCode, initializeEsbuild } from '#vm/esbuild-core
 import type { BundleResult } from '#vm/esbuild-core.js';
 import type { BundlerAcquisition } from '@taucad/bundler-core';
 import type { BuiltinModule } from '@taucad/runtime/bundler';
-import type { VmExecuteResult, VmFileSystem } from '#vm/types.js';
+import type { VmBundleOptions, VmExecuteResult, VmFileSystem } from '#vm/types.js';
 
 /**
  * Options for creating an esbuild-backed ESM module VM.
@@ -46,8 +46,8 @@ export type ModuleVm = {
   /** Detect imports without requiring builtins to be registered. */
   detectImports(entryPath: string, signal?: AbortSignal): Promise<DetectImportsResult>;
   /** Bundle an ESM entry point and its transitive dependency graph. */
-  /** Bundle an entry; `globals` limits the script globals bound to those built-in module names. */
-  bundle(entryPath: string, signal?: AbortSignal, globals?: readonly string[]): Promise<BundleResult>;
+  /** Bundle an entry; `options.globals` limits the script globals it binds, `options.transform` rewrites project scripts. */
+  bundle(entryPath: string, signal?: AbortSignal, options?: VmBundleOptions): Promise<BundleResult>;
   /** Execute bundled ESM code in the current JavaScript environment. */
   execute<T = unknown>(code: string, signal?: AbortSignal): Promise<VmExecuteResult<T>>;
   /** Register an in-memory builtin module. */
@@ -112,8 +112,8 @@ export async function createEsbuildModuleVm(options: EsbuildModuleVmOptions): Pr
       return bundler.detectImports(entryPath, signal);
     },
 
-    async bundle(entryPath, signal, globals) {
-      return bundler.bundle(entryPath, signal, globals);
+    async bundle(entryPath, signal, options) {
+      return bundler.bundle(entryPath, signal, options);
     },
 
     execute,

@@ -62,6 +62,19 @@ describe('createCachingStop (FP5)', () => {
     expect(next.isStopped()).toBe(false);
   });
 
+  it('should keep a stop sent during a new install’s clear, stored and in force (H4)', async () => {
+    const factory = new IDBFactory();
+    await createCachingStop(factory).stop();
+    const installing = createCachingStop(factory);
+    const clearing = installing.clear();
+    await installing.stop();
+    await clearing;
+    expect(installing.isStopped()).toBe(true);
+    const restarted = createCachingStop(factory);
+    await restarted.ready;
+    expect(restarted.isStopped()).toBe(true);
+  });
+
   it('should hold the stop for this start without IndexedDB', async () => {
     const caching = createCachingStop(undefined);
     await caching.stop();

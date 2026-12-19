@@ -79,6 +79,7 @@ export const exportFormats = [
   'usdz',
   'vdb',
   'webp',
+  'zip',
 ] as const;
 
 /** File formats: every kernel extension, every transcoder edge source and every export format. @public */
@@ -154,6 +155,7 @@ export const fileFormats = [
   'wesl',
   'wgsl',
   'xgl',
+  'zip',
 ] as const;
 
 /** Distinct transcoder conversion edges as `from→to` pairs. @public */
@@ -260,6 +262,8 @@ export const machineKinds = ['action', 'hold', 'start', 'stop', 'transfer'] as c
 /** Runtime issue codes (`kernelIssueCodeValues`). @public */
 export const kernelIssueCodes = [
   'AUTHENTICATION_ERROR',
+  'BREP_FACE_UNSUPPORTED',
+  'BREP_TABLE_INVALID',
   'BUNDLER_FAILED',
   'DISPLAY_SIMPLIFIED',
   'EVALUATE_OPTIONS_INVALID',

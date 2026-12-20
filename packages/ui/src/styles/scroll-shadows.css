@@ -17,10 +17,13 @@
  * 2. Each mask stop sits at `min(distance, --scroll-fade-size)` from its edge, so the edge is fully opaque at a
  *    distance of 0 and fully faded from `--scroll-fade-size` on. A rounding sliver of overflow fades a sliver.
  * 3. No tracking animation ever reaches either end of its range: each range runs 1px before the scroll start and
- *    1px past the scroll end (and 10,000,000px the other way), and fills `none`. A finished scroll-driven animation
+ *    1px past the scroll end, and 10,000,000px the other way, and fills `none`. A finished scroll-driven animation
  *    keeps its last value after its timeline goes inactive: Chromium left the leading edge of a tab strip fully
  *    faded at scrollLeft 0 once a wider pane stopped it overflowing. Here an inactive timeline, a box with nothing
  *    to scroll, or an engine without scroll timelines all leave the lengths at their initial `0px`: no fade.
+ *    Limit: a box that scrolls more than 10,000,000px loses the fade on an edge farther than that from the scroll
+ *    position (fill `none` reads `0px` there). The span can't approach Chromium's layout limit (2^25 px): the
+ *    trailing range starts at `100% - span`, and a start below that limit is clamped and breaks the tracking.
  * 4. The animations are longhands with `animation-duration: auto`. A duration that resolves to `0s` — a
  *    duration-less `animation` shorthand, or a minifier expanding one — changes how a scroll timeline samples.
  *

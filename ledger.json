@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-20T01:26:19.611Z",
+  "updatedAt": "2026-12-20T01:33:03.809Z",
   "ingested": [
     {
       "run": 47592118050,
@@ -23014,6 +23014,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 50564900674,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b4bedf12a25c204c553fd83b1a475d9686f73c8f",
+      "at": "2026-12-20T01:32:46Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -23360,14 +23373,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 780,
-      "tests": 780,
+      "executions": 781,
+      "tests": 781,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-19T09:30:47Z",
+      "lastSeen": "2026-12-20T01:32:46Z",
       "targets": {
-        "vitest linux-x64 project=suites": 747
+        "vitest linux-x64 project=suites": 748
       }
     },
     "archive-core:test": {
@@ -223621,273 +223634,6 @@
         "run": 50467993134,
         "attempt": 1,
         "at": "2026-12-19T08:57:54Z"
-      }
-    },
-    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named\",null,null,null] #348 2026-12-06": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named",
-      "since": "2026-12-06T17:45:40.497Z",
-      "executions": 133,
-      "failures": 6,
-      "streak": 42,
-      "streakRuns": [
-        {
-          "run": 48220227868,
-          "attempt": 1,
-          "at": "2026-12-09T03:21:16Z",
-          "passes": 1
-        },
-        {
-          "run": 48220868158,
-          "attempt": 1,
-          "at": "2026-12-09T03:26:18Z",
-          "passes": 1
-        },
-        {
-          "run": 48222271935,
-          "attempt": 1,
-          "at": "2026-12-09T03:37:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48224793062,
-          "attempt": 1,
-          "at": "2026-12-09T03:57:36Z",
-          "passes": 1
-        },
-        {
-          "run": 48224795353,
-          "attempt": 1,
-          "at": "2026-12-09T03:57:38Z",
-          "passes": 1
-        },
-        {
-          "run": 48226101666,
-          "attempt": 1,
-          "at": "2026-12-09T04:07:48Z",
-          "passes": 1
-        },
-        {
-          "run": 48226433188,
-          "attempt": 1,
-          "at": "2026-12-09T04:10:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48229793549,
-          "attempt": 1,
-          "at": "2026-12-09T04:36:50Z",
-          "passes": 1
-        },
-        {
-          "run": 48229801650,
-          "attempt": 1,
-          "at": "2026-12-09T04:36:54Z",
-          "passes": 1
-        },
-        {
-          "run": 48231477240,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:23Z",
-          "passes": 1
-        },
-        {
-          "run": 48231479266,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:24Z",
-          "passes": 1
-        },
-        {
-          "run": 48231482903,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:25Z",
-          "passes": 1
-        },
-        {
-          "run": 48231486127,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:27Z",
-          "passes": 1
-        },
-        {
-          "run": 48231488649,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:28Z",
-          "passes": 1
-        },
-        {
-          "run": 48233845703,
-          "attempt": 1,
-          "at": "2026-12-09T05:09:27Z",
-          "passes": 1
-        },
-        {
-          "run": 48239901018,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:03Z",
-          "passes": 1
-        },
-        {
-          "run": 48239903525,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:04Z",
-          "passes": 1
-        },
-        {
-          "run": 48239908812,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48241436288,
-          "attempt": 1,
-          "at": "2026-12-09T06:08:57Z",
-          "passes": 1
-        },
-        {
-          "run": 48241444551,
-          "attempt": 1,
-          "at": "2026-12-09T06:09:00Z",
-          "passes": 1
-        },
-        {
-          "run": 48244600790,
-          "attempt": 1,
-          "at": "2026-12-09T06:32:53Z",
-          "passes": 1
-        },
-        {
-          "run": 48247187560,
-          "attempt": 1,
-          "at": "2026-12-09T06:52:16Z",
-          "passes": 1
-        },
-        {
-          "run": 48247196189,
-          "attempt": 1,
-          "at": "2026-12-09T06:52:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48247876326,
-          "attempt": 1,
-          "at": "2026-12-09T06:57:17Z",
-          "passes": 1
-        },
-        {
-          "run": 48247925814,
-          "attempt": 1,
-          "at": "2026-12-09T06:57:40Z",
-          "passes": 1
-        },
-        {
-          "run": 48253059870,
-          "attempt": 1,
-          "at": "2026-12-09T07:33:53Z",
-          "passes": 1
-        },
-        {
-          "run": 48253583784,
-          "attempt": 1,
-          "at": "2026-12-09T07:37:36Z",
-          "passes": 1
-        },
-        {
-          "run": 48255772480,
-          "attempt": 1,
-          "at": "2026-12-09T07:52:51Z",
-          "passes": 1
-        },
-        {
-          "run": 48259024494,
-          "attempt": 1,
-          "at": "2026-12-09T08:14:39Z",
-          "passes": 1
-        },
-        {
-          "run": 48259025937,
-          "attempt": 1,
-          "at": "2026-12-09T08:14:39Z",
-          "passes": 1
-        },
-        {
-          "run": 48259095312,
-          "attempt": 1,
-          "at": "2026-12-09T08:15:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48259671593,
-          "attempt": 1,
-          "at": "2026-12-09T08:18:48Z",
-          "passes": 1
-        },
-        {
-          "run": 48260321323,
-          "attempt": 1,
-          "at": "2026-12-09T08:23:02Z",
-          "passes": 1
-        },
-        {
-          "run": 48261104074,
-          "attempt": 1,
-          "at": "2026-12-09T08:28:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48261599012,
-          "attempt": 1,
-          "at": "2026-12-09T08:31:09Z",
-          "passes": 1
-        },
-        {
-          "run": 48262542471,
-          "attempt": 1,
-          "at": "2026-12-09T08:37:05Z",
-          "passes": 1
-        },
-        {
-          "run": 48262720708,
-          "attempt": 1,
-          "at": "2026-12-09T08:38:12Z",
-          "passes": 1
-        },
-        {
-          "run": 48265141481,
-          "attempt": 1,
-          "at": "2026-12-09T08:53:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48265670641,
-          "attempt": 1,
-          "at": "2026-12-09T08:56:23Z",
-          "passes": 1
-        },
-        {
-          "run": 48266799233,
-          "attempt": 1,
-          "at": "2026-12-09T09:03:19Z",
-          "passes": 1
-        },
-        {
-          "run": 48269590813,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:44Z",
-          "passes": 1
-        },
-        {
-          "run": 48269595087,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:46Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 48216031268,
-        "attempt": 1,
-        "at": "2026-12-09T02:48:43Z"
       }
     },
     "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch\",null,null,null] #352 2026-12-09": {

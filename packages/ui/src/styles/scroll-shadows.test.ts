@@ -21,7 +21,7 @@ const declaration = (body: string, property: string): string[] =>
 
 describe('scroll fades', () => {
   it.each(['scroll-shadows-x', 'scroll-shadows-y', 'scroll-shadows'])(
-    'writes %s as longhands with an auto duration and a pixel range per edge',
+    'writes %s as longhands that track each edge distance and never finish',
     (utility) => {
       const body = utilityBody(utility);
       const names = declaration(body, 'animation-name');
@@ -33,30 +33,34 @@ describe('scroll fades', () => {
         expect(declaration(body, property), property).toHaveLength(names.length);
       }
       expect(new Set(declaration(body, 'animation-duration'))).toEqual(new Set(['auto']));
-      expect(new Set(declaration(body, 'animation-fill-mode'))).toEqual(new Set(['both']));
+      /* An animation outside its range draws nothing, so the edge lengths fall back to `0px`: no fade. */
+      expect(new Set(declaration(body, 'animation-fill-mode'))).toEqual(new Set(['none']));
       expect(declaration(body, 'animation-timeline')).toHaveLength(names.length);
-      /* Every edge fades over the first or last `--scroll-fade-size` pixels, never a share of the scroll range. */
+      /* Each range overshoots the scroll range by 1px, so no tracking animation finishes and holds a stale value
+         after its timeline goes inactive (the strip that stopped overflowing kept its leading fade). */
       expect(declaration(body, 'animation-range')).toEqual(
         names.map((name) =>
-          name === 'scroll-fade-top' || name === 'scroll-fade-left'
-            ? '0 var(--scroll-fade-size)'
-            : 'calc(100% - var(--scroll-fade-size)) 100%',
+          name.startsWith('scroll-track-before-') ? '-1px 10000000px' : 'calc(100% - 10000000px) calc(100% + 1px)',
         ),
       );
+      /* Every mask stop is placed by a measured distance, never by a fade colour an animation could leave behind. */
+      expect(body).not.toMatch(/--scroll-fade-(?:top|bottom|left|right)\b/);
     },
   );
 
-  it('keeps every edge keyframe a two-stop fade, with no percentage stops', () => {
-    const keyframes = [...stylesheet.matchAll(/@keyframes (scroll-fade-[a-z]+) {([\S\s]*?)\n}/g)];
+  it('keeps every tracking keyframe a two-stop span equal to its range', () => {
+    const keyframes = [...stylesheet.matchAll(/@keyframes (scroll-track-[a-z-]+) {([\S\s]*?)\n}/g)];
 
     expect(keyframes.map(([, name]) => name)).toEqual([
-      'scroll-fade-top',
-      'scroll-fade-bottom',
-      'scroll-fade-left',
-      'scroll-fade-right',
+      'scroll-track-before-x',
+      'scroll-track-after-x',
+      'scroll-track-before-y',
+      'scroll-track-after-y',
     ]);
     for (const [, name, body] of keyframes) {
-      expect(body, name).not.toMatch(/\d%/);
+      const values = [...body.matchAll(/:\s*(-?\d+px);/g)].map(([, value]) => value);
+
+      expect(values, name).toEqual(name.includes('-before-') ? ['-1px', '10000000px'] : ['10000000px', '-1px']);
     }
   });
 
@@ -64,7 +68,8 @@ describe('scroll fades', () => {
     /* A restated copy (the Dockview tab strip's) drifted from the utilities and faded a strip's leading tab at rest.
        Hosts apply a utility, with a variant if they must, and tune it through `--scroll-fade-size`, `-end` and
        `-keep`; only this stylesheet may name an edge property or keyframe. */
-    const edgeReference = /--scroll-fade-(?:top|bottom|left|right)\b|scroll-fade-(?:x|y|top|bottom|left|right)\b(?!-)/;
+    const edgeReference =
+      /--scroll-(?:before|after)-[xy]\b|scroll-track-(?:before|after)-[xy]\b|--scroll-fade-(?:top|bottom|left|right)\b|scroll-fade-(?:x|y|top|bottom|left|right)\b(?!-)/;
     const sources = globSync('{apps,packages,libs,scripts}/**/*.{css,ts,tsx}', {
       cwd: repositoryRoot,
       exclude: (path) => /(?:^|\/)(?:node_modules|dist|build|\.react-router)$/.test(path),

@@ -8,24 +8,21 @@
  * Content-fading scroll indicators using CSS mask-image.
  * Fades content itself at scroll edges — works on any background color.
  *
- * Each edge is driven by `animation-timeline: scroll()` (Chrome/Edge 115+,
- * Safari 26+). A box with nothing to scroll has an inactive timeline, so its
- * edges keep the registered initial value (black = fully opaque mask) and
- * nothing fades. Browsers without scroll timelines degrade the same way.
+ * An edge fades only by the distance there is to scroll beyond it, and that distance is measured, never inferred:
  *
- * Two rules keep an edge from fading when there is nothing beyond it:
- *
- * 1. Every edge is its own animation whose range is the first or last
- *    `--scroll-fade-size` pixels of scroll, not a percentage of it. A box
- *    that overflows by a rounding sliver (and is then scrolled to that
- *    sliver's end) reaches only `sliver / --scroll-fade-size` of the fade,
- *    never the whole fade a percentage keyframe would give it.
- * 2. The animations are written as longhands with `animation-duration: auto`
- *    and `animation-fill-mode: both`. A duration that resolves to `0s` — a
- *    duration-less `animation` shorthand in engines whose initial duration is
- *    still `0s`, or Lightning CSS expanding that shorthand — pins a scroll
- *    timeline to its last keyframe, which faded the leading edge of every
- *    overflowing strip at scrollLeft 0 and never faded its trailing edge.
+ * 1. Four registered lengths hold how far the box is scrolled from each edge: `--scroll-before-x` (from the left),
+ *    `--scroll-after-x` (to the right), `--scroll-before-y` and `--scroll-after-y`. Each is driven by
+ *    `animation-timeline: scroll()` (Chrome/Edge 115+, Safari 26+) through a linear keyframe whose range is the
+ *    keyframe's own value span, so the length equals the scroll distance in pixels.
+ * 2. Each mask stop sits at `min(distance, --scroll-fade-size)` from its edge, so the edge is fully opaque at a
+ *    distance of 0 and fully faded from `--scroll-fade-size` on. A rounding sliver of overflow fades a sliver.
+ * 3. No tracking animation ever reaches either end of its range: each range runs 1px before the scroll start and
+ *    1px past the scroll end (and 10,000,000px the other way), and fills `none`. A finished scroll-driven animation
+ *    keeps its last value after its timeline goes inactive: Chromium left the leading edge of a tab strip fully
+ *    faded at scrollLeft 0 once a wider pane stopped it overflowing. Here an inactive timeline, a box with nothing
+ *    to scroll, or an engine without scroll timelines all leave the lengths at their initial `0px`: no fade.
+ * 4. The animations are longhands with `animation-duration: auto`. A duration that resolves to `0s` — a
+ *    duration-less `animation` shorthand, or a minifier expanding one — changes how a scroll timeline samples.
  *
  * Never restate these masks or animations elsewhere: apply a utility below
  * (with a variant, e.g. `[&_.dv-tabs-container]:scroll-shadows-x`) and tune
@@ -44,64 +41,64 @@
   --scroll-fade-end: transparent;
 }
 
-@property --scroll-fade-top {
-  syntax: '<color>';
+@property --scroll-before-x {
+  syntax: '<length>';
   inherits: false;
-  initial-value: black;
+  initial-value: 0px;
 }
 
-@property --scroll-fade-bottom {
-  syntax: '<color>';
+@property --scroll-after-x {
+  syntax: '<length>';
   inherits: false;
-  initial-value: black;
+  initial-value: 0px;
 }
 
-@property --scroll-fade-left {
-  syntax: '<color>';
+@property --scroll-before-y {
+  syntax: '<length>';
   inherits: false;
-  initial-value: black;
+  initial-value: 0px;
 }
 
-@property --scroll-fade-right {
-  syntax: '<color>';
+@property --scroll-after-y {
+  syntax: '<length>';
   inherits: false;
-  initial-value: black;
+  initial-value: 0px;
 }
 
-/* Each edge fades over the first/last --scroll-fade-size pixels of scroll (see rule 1 above). */
-@keyframes scroll-fade-top {
+/* Each keyframe spans exactly its animation range (rule 1), so the tracked length is the scroll distance. */
+@keyframes scroll-track-before-x {
   from {
-    --scroll-fade-top: black;
+    --scroll-before-x: -1px;
   }
   to {
-    --scroll-fade-top: var(--scroll-fade-end);
+    --scroll-before-x: 10000000px;
   }
 }
 
-@keyframes scroll-fade-bottom {
+@keyframes scroll-track-after-x {
   from {
-    --scroll-fade-bottom: var(--scroll-fade-end);
+    --scroll-after-x: 10000000px;
   }
   to {
-    --scroll-fade-bottom: black;
+    --scroll-after-x: -1px;
   }
 }
 
-@keyframes scroll-fade-left {
+@keyframes scroll-track-before-y {
   from {
-    --scroll-fade-left: black;
+    --scroll-before-y: -1px;
   }
   to {
-    --scroll-fade-left: var(--scroll-fade-end);
+    --scroll-before-y: 10000000px;
   }
 }
 
-@keyframes scroll-fade-right {
+@keyframes scroll-track-after-y {
   from {
-    --scroll-fade-right: var(--scroll-fade-end);
+    --scroll-after-y: 10000000px;
   }
   to {
-    --scroll-fade-right: black;
+    --scroll-after-y: -1px;
   }
 }
 
@@ -111,39 +108,39 @@
     var(--scroll-fade-keep, linear-gradient(transparent, transparent)),
     linear-gradient(
       to right,
-      var(--scroll-fade-left),
-      black var(--scroll-fade-size),
-      black calc(100% - var(--scroll-fade-size)),
-      var(--scroll-fade-right)
+      var(--scroll-fade-end) calc(min(var(--scroll-before-x), var(--scroll-fade-size)) - var(--scroll-fade-size)),
+      black min(var(--scroll-before-x), var(--scroll-fade-size)),
+      black calc(100% - min(var(--scroll-after-x), var(--scroll-fade-size))),
+      var(--scroll-fade-end) calc(100% - min(var(--scroll-after-x), var(--scroll-fade-size)) + var(--scroll-fade-size))
     );
   mask-composite: add;
-  animation-name: scroll-fade-left, scroll-fade-right;
+  animation-name: scroll-track-before-x, scroll-track-after-x;
   animation-duration: auto, auto;
   animation-timing-function: linear, linear;
-  animation-fill-mode: both, both;
+  animation-fill-mode: none, none;
   animation-timeline: scroll(self x), scroll(self x);
   animation-range:
-    0 var(--scroll-fade-size),
-    calc(100% - var(--scroll-fade-size)) 100%;
+    -1px 10000000px,
+    calc(100% - 10000000px) calc(100% + 1px);
 }
 
 @utility scroll-shadows-y {
   overflow: auto;
   mask-image: linear-gradient(
     to bottom,
-    var(--scroll-fade-top),
-    black var(--scroll-fade-size),
-    black calc(100% - var(--scroll-fade-size)),
-    var(--scroll-fade-bottom)
+    var(--scroll-fade-end) calc(min(var(--scroll-before-y), var(--scroll-fade-size)) - var(--scroll-fade-size)),
+    black min(var(--scroll-before-y), var(--scroll-fade-size)),
+    black calc(100% - min(var(--scroll-after-y), var(--scroll-fade-size))),
+    var(--scroll-fade-end) calc(100% - min(var(--scroll-after-y), var(--scroll-fade-size)) + var(--scroll-fade-size))
   );
-  animation-name: scroll-fade-top, scroll-fade-bottom;
+  animation-name: scroll-track-before-y, scroll-track-after-y;
   animation-duration: auto, auto;
   animation-timing-function: linear, linear;
-  animation-fill-mode: both, both;
+  animation-fill-mode: none, none;
   animation-timeline: scroll(self y), scroll(self y);
   animation-range:
-    0 var(--scroll-fade-size),
-    calc(100% - var(--scroll-fade-size)) 100%;
+    -1px 10000000px,
+    calc(100% - 10000000px) calc(100% + 1px);
 }
 
 @utility scroll-shadows {
@@ -151,29 +148,29 @@
   mask-image:
     linear-gradient(
       to bottom,
-      var(--scroll-fade-top),
-      black var(--scroll-fade-size),
-      black calc(100% - var(--scroll-fade-size)),
-      var(--scroll-fade-bottom)
+      var(--scroll-fade-end) calc(min(var(--scroll-before-y), var(--scroll-fade-size)) - var(--scroll-fade-size)),
+      black min(var(--scroll-before-y), var(--scroll-fade-size)),
+      black calc(100% - min(var(--scroll-after-y), var(--scroll-fade-size))),
+      var(--scroll-fade-end) calc(100% - min(var(--scroll-after-y), var(--scroll-fade-size)) + var(--scroll-fade-size))
     ),
     linear-gradient(
       to right,
-      var(--scroll-fade-left),
-      black var(--scroll-fade-size),
-      black calc(100% - var(--scroll-fade-size)),
-      var(--scroll-fade-right)
+      var(--scroll-fade-end) calc(min(var(--scroll-before-x), var(--scroll-fade-size)) - var(--scroll-fade-size)),
+      black min(var(--scroll-before-x), var(--scroll-fade-size)),
+      black calc(100% - min(var(--scroll-after-x), var(--scroll-fade-size))),
+      var(--scroll-fade-end) calc(100% - min(var(--scroll-after-x), var(--scroll-fade-size)) + var(--scroll-fade-size))
     );
   mask-composite: intersect;
-  animation-name: scroll-fade-top, scroll-fade-bottom, scroll-fade-left, scroll-fade-right;
+  animation-name: scroll-track-before-y, scroll-track-after-y, scroll-track-before-x, scroll-track-after-x;
   animation-duration: auto, auto, auto, auto;
   animation-timing-function: linear, linear, linear, linear;
-  animation-fill-mode: both, both, both, both;
+  animation-fill-mode: none, none, none, none;
   animation-timeline: scroll(self y), scroll(self y), scroll(self x), scroll(self x);
   animation-range:
-    0 var(--scroll-fade-size),
-    calc(100% - var(--scroll-fade-size)) 100%,
-    0 var(--scroll-fade-size),
-    calc(100% - var(--scroll-fade-size)) 100%;
+    -1px 10000000px,
+    calc(100% - 10000000px) calc(100% + 1px),
+    -1px 10000000px,
+    calc(100% - 10000000px) calc(100% + 1px);
 }
 
 /*

@@ -57,7 +57,7 @@ describe('scroll fades', () => {
       'scroll-track-before-y',
       'scroll-track-after-y',
     ]);
-    for (const [, name, body] of keyframes) {
+    for (const [, name = '', body = ''] of keyframes) {
       const values = [...body.matchAll(/:\s*(-?\d+px);/g)].map(([, value]) => value);
 
       expect(values, name).toEqual(name.includes('-before-') ? ['-1px', '10000000px'] : ['10000000px', '-1px']);

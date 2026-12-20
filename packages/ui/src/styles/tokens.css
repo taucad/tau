@@ -1152,6 +1152,11 @@
     margin-top: 1rem;
   }
 
+  /* A level's footer (`ComboBoxPinnedRows`, unpinned in a sheet) holds cards of its own, 16px below the card before it. */
+  & :is([data-slot='command-group'], [data-slot='combobox-group-footnote']) + [data-slot='combobox-pinned-rows'] {
+    margin-top: 1rem;
+  }
+
   & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
     margin-inline: 1rem;
     border-radius: var(--radius-xl);

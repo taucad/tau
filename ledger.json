@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-21T23:43:46.037Z",
+  "updatedAt": "2026-12-21T23:50:34.116Z",
   "ingested": [
     {
       "run": 47939643638,
@@ -51,18 +51,6 @@
       "artifacts": 51,
       "counted": 30691,
       "replayed": 1748,
-      "rejected": 0
-    },
-    {
-      "run": 47945253275,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "ab9c39f7c1464728f8a8bf2d6a12951a7434501f",
-      "at": "2026-12-07T23:44:07Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
       "rejected": 0
     },
     {
@@ -21724,6 +21712,18 @@
       "rejected": 0
     },
     {
+      "run": 50926090439,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "9949e62f55ef89d81ed046d1a0d4021cb68149ac",
+      "at": "2026-12-21T23:50:17Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 50926305166,
       "attempt": 1,
       "event": "merge_group",
@@ -21746,6 +21746,19 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50927468813,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b7aae20837122396bad145e05b24766c08591c4d",
+      "at": "2026-12-21T23:50:14Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -22094,14 +22107,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 801,
-      "tests": 801,
+      "executions": 802,
+      "tests": 802,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-21T23:32:41Z",
+      "lastSeen": "2026-12-21T23:50:14Z",
       "targets": {
-        "vitest linux-x64 project=suites": 768
+        "vitest linux-x64 project=suites": 769
       }
     },
     "archive-core:test": {

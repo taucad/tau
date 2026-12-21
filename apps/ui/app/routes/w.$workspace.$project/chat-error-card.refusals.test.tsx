@@ -42,9 +42,9 @@ vi.mock('#hooks/use-settings-dialog.js', () => ({ useSettingsDialog: () => ({ op
 vi.mock('#hooks/use-cad-agent-config.js', () => ({
   useAgentHostPlacements: () => ({ targets: [], loading: false, refresh: vi.fn() }),
 }));
-vi.mock('#components/chat/chat-model-selector.js', () => ({
-  ChatModelSelector: ({ children }: { readonly children: (props: unknown) => React.ReactNode }) => (
-    <div>{children({})}</div>
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({
+  ChatAgentSheetButton: ({ children }: { readonly children: React.ReactNode }) => (
+    <button type='button'>{children}</button>
   ),
 }));
 vi.mock('#hooks/use-models.js', () => ({

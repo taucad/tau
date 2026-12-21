@@ -4,7 +4,7 @@
  * is drawn from the admitted electrical document in board millimetres and placed by the drawing's declared transform.
  * The aids are overlays (I10): they sit after the kernel's drawing and never touch, reorder, clip or hide it.
  */
-import { useCallback, useId, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { createElectricalHitIndex } from '@taucad/electrical';
 import type {
@@ -37,6 +37,7 @@ import type { AffineMatrix } from '#graphics/svg/svg-board-frame.js';
 import { useGraphics, useGraphicsSelector, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 import { visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
+import type { SvgSnapScale } from '#graphics/svg/svg-measure-snap.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 /** How far from a shape the pointer still finds it, in CSS pixels. */
@@ -106,17 +107,19 @@ const sameCandidate = (left: InspectCandidate | undefined, right: InspectCandida
   left?.componentId === right?.componentId && left?.featureId === right?.featureId;
 
 /**
- * The board point under a client point, and board millimetres per CSS pixel there.
+ * The board point under a client point, board millimetres per CSS pixel there, and the map of a board offset to CSS
+ * pixels.
  *
  * @param geometry - The drawing's group, in user units.
  * @param input - The client point and the frame's inverse.
- * @returns The point and scale, or `undefined` while the group has no screen transform.
+ * @returns The point, the scale along the client x axis, and the full board-to-pixel map (which keeps a view stretched
+ * more one way than the other), or `undefined` while the group has no screen transform.
  * @public
  */
 export const svgBoardPointAt = (
-  geometry: SVGGraphicsElement,
+  geometry: Pick<SVGGraphicsElement, 'getScreenCTM'>,
   input: Readonly<{ clientX: number; clientY: number; screenToReal: AffineMatrix }>,
-): Readonly<{ point: ElectricalPoint; millimetersPerPixel: number }> | undefined => {
+): Readonly<{ point: ElectricalPoint; millimetersPerPixel: number; pixelsPerMillimeter: SvgSnapScale }> | undefined => {
   const matrix = geometry.getScreenCTM();
   if (matrix === null) {
     return undefined;
@@ -128,7 +131,15 @@ export const svgBoardPointAt = (
   };
   const point = toBoard(input.clientX, input.clientY);
   const [nextX, nextY] = toBoard(input.clientX + 1, input.clientY);
-  return { point, millimetersPerPixel: Math.hypot(nextX - point[0], nextY - point[1]) };
+  const [belowX, belowY] = toBoard(input.clientX, input.clientY + 1);
+  // Board millimetres per client pixel along x and y, inverted into client pixels per board millimetre.
+  const [ux, uy, vx, vy] = [nextX - point[0], nextY - point[1], belowX - point[0], belowY - point[1]];
+  const determinant = ux * vy - vx * uy;
+  return {
+    point,
+    millimetersPerPixel: Math.hypot(ux, uy),
+    pixelsPerMillimeter: [vy / determinant, -uy / determinant, -vx / determinant, ux / determinant],
+  };
 };
 
 /**
@@ -202,6 +213,15 @@ export function useSvgInspectPointer({
     Readonly<{ scope: InspectScope; key: string; step: number; clientX: number; clientY: number }> | undefined
   >(undefined);
   const scope = useMemo((): InspectScope => ({ document, unitId }), [document, unitId]);
+  // Handing the pointer to another tool ends inspect's gestures there and then, whether or not the pointer moves: the
+  // press in progress selects nothing on its release, and the hover graphics cleared for the tool is sent again when
+  // inspecting resumes, even over the same object.
+  useEffect(() => {
+    if (!isEnabled) {
+      hovered.current = undefined;
+      press.current = undefined;
+    }
+  }, [isEnabled]);
 
   const candidatesFor = useCallback(
     (event: ReactPointerEvent<HTMLElement>): readonly InspectCandidate[] => {
@@ -264,8 +284,6 @@ export function useSvgInspectPointer({
     (): SvgInspectPointerHandlers => ({
       onPointerMove(event) {
         if (!isEnabled) {
-          // Turning the tool on cleared the hover in graphics; forget it here too, so it is sent again afterwards.
-          hovered.current = undefined;
           return;
         }
         // A move with a button held is a pan, which hovers nothing. Once the press has travelled past the click slop it
@@ -315,6 +333,7 @@ export function useSvgInspectPointer({
         const pressed = press.current;
         press.current = undefined;
         if (
+          !isEnabled ||
           pressed?.pointerId !== event.pointerId ||
           pressed.travelled ||
           Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > clickSlopPx

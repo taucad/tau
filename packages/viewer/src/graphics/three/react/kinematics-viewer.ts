@@ -16,7 +16,10 @@ import { useGraphics, useKinematicsRef } from '#hooks/use-graphics.jsx';
 import type { KinematicsRef, KinematicsSceneAdapterLogic } from '#machines/graphics.machine.js';
 import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
 import type { KinematicsUnitState } from '#machines/kinematics.machine.js';
-import { useViewerFeature } from '#environment/viewer-environment.jsx';
+import { useViewerEnvironment, useViewerFeature } from '#environment/viewer-environment.jsx';
+import { displayRefresh, frameDivisor } from '#graphics/three/display-refresh.js';
+import { createFramePacer, readFrameTimestamp, retainFrameTimestamps } from '#graphics/three/frame-pacer.js';
+import type { FramePacer } from '#graphics/three/frame-pacer.js';
 
 /** Longest wall-clock step one playback tick may take, so a stalled or resumed tab does not jump. */
 const maxTickMilliseconds = 100;
@@ -120,13 +123,26 @@ function useKinematicsTestBridge(unitId: string, scene: Object3D | undefined): v
   }, [get, isTauDebugEnabled, kinematicsRef, scene, unitId]);
 }
 
-/** The playback clock's last frame time, which the scene adapter forgets when playback starts, stops or resumes. */
-type PlaybackClock = { current: number | undefined };
+/**
+ * The playback clock: its last frame time, which the scene adapter forgets when playback starts, stops or resumes;
+ * whether a tick is being applied inside a frame, whose own render draws the pose; whether the last frame asked for
+ * the very next refresh, so the interval to this one is a refresh period; and the pacer of the next frame.
+ */
+type PlaybackClock = {
+  current: number | undefined;
+  ticking: boolean;
+  isNextRefresh: boolean;
+  pacer: FramePacer;
+};
 
-/** Advances playback from the render loop, only while playing and while the document is visible. */
+/**
+ * Advances playback from the render loop, only while playing and while the document is visible, by the time between
+ * the frames' refreshes, and requests the next frame on the refresh the Frame rate setting paces it to.
+ */
 function useKinematicsPlaybackClock(unitId: string, clock: PlaybackClock): void {
   const kinematicsRef = useKinematicsRef();
   const invalidate = useThree((state) => state.invalidate);
+  const { frameRateLimit = 'native' } = useViewerEnvironment();
 
   useFrame(() => {
     const playback = selectUnitPlayback(kinematicsRef, unitId);
@@ -134,14 +150,30 @@ function useKinematicsPlaybackClock(unitId: string, clock: PlaybackClock): void 
       clock.current = undefined;
       return;
     }
-    const now = performance.now();
+    const now = readFrameTimestamp();
     const lastFrameAt = clock.current;
     clock.current = now;
-    if (lastFrameAt !== undefined) {
-      kinematicsRef.send({ type: 'tick', unitId, elapsed: Math.min(now - lastFrameAt, maxTickMilliseconds) / 1000 });
+    if (lastFrameAt === undefined) {
+      // A capped clip paces by the display's rate: measure it once if no frame has yet.
+      if (frameRateLimit !== 'native' && displayRefresh.hz() === undefined) {
+        void displayRefresh.measure();
+      }
+    } else {
+      if (clock.isNextRefresh) {
+        displayRefresh.observe(now - lastFrameAt);
+      }
+      // This frame's render draws the ticked pose, so the scene adapter requests no frame for it.
+      clock.ticking = true;
+      try {
+        kinematicsRef.send({ type: 'tick', unitId, elapsed: Math.min(now - lastFrameAt, maxTickMilliseconds) / 1000 });
+      } finally {
+        clock.ticking = false;
+      }
     }
-    // Demand rendering: request the next frame only while the clip runs.
-    invalidate();
+    // Demand rendering: request the next frame only while the clip runs, on the refresh the setting paces it to.
+    const divisor = frameDivisor(frameRateLimit, displayRefresh.hz());
+    clock.isNextRefresh = divisor === 1;
+    clock.pacer.request(divisor, now, invalidate);
   });
 }
 
@@ -168,6 +200,7 @@ export function createKinematicsSceneAdapter(host: KinematicsSceneHost): Kinemat
   return createCallbackLogic(({ input }: { input: Readonly<{ kinematics: KinematicsRef }> }) => {
     const { scene, unitId, invalidate, clock } = host;
     const composer = createKinematicsPoseComposer(scene);
+    const releaseFrameTimestamps = retainFrameTimestamps();
     let wasPlaying = false;
     const sync = (): void => {
       const unit = getKinematicsUnitState(input.kinematics.getSnapshot().context, unitId);
@@ -178,7 +211,8 @@ export function createKinematicsSceneAdapter(host: KinematicsSceneHost): Kinemat
         wasPlaying = playing;
         changed ||= playing && document.visibilityState !== 'hidden';
       }
-      if (changed) {
+      // A tick's pose is drawn by the frame that applies it; the playback clock paces the next one.
+      if (changed && !clock.ticking) {
         invalidate();
       }
     };
@@ -194,6 +228,8 @@ export function createKinematicsSceneAdapter(host: KinematicsSceneHost): Kinemat
     return () => {
       subscription.unsubscribe();
       document.removeEventListener('visibilitychange', resume);
+      clock.pacer.cancel();
+      releaseFrameTimestamps();
       composer.reset();
       invalidate();
     };
@@ -246,7 +282,12 @@ export function useKinematicsViewer({ unitId, scene, getPickableMeshes }: Kinema
 }> {
   const graphicsActor = useGraphics();
   const invalidate = useThree((state) => state.invalidate);
-  const [clock] = useState<PlaybackClock>(() => ({ current: undefined }));
+  const [clock] = useState<PlaybackClock>(() => ({
+    current: undefined,
+    ticking: false,
+    isNextRefresh: false,
+    pacer: createFramePacer(),
+  }));
 
   const attachScene = useMemo(() => {
     if (!scene) {

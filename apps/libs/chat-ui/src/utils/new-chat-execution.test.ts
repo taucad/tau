@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { AcpAgentExecution, TauAgentExecution } from '@taucad/chat';
-import { resolveNewChatExecution, tauModelReadiness } from '#utils/new-chat-execution.js';
-import type { ModelCatalog } from '#utils/new-chat-execution.js';
+import {
+  healAcpModel,
+  readStoredExecution,
+  resolveNewChatExecution,
+  storedExecutionOf,
+  tauModelReadiness,
+  withoutUnprovenMode,
+} from '#utils/new-chat-execution.js';
+import type { AgentModelLists, ModelCatalog } from '#utils/new-chat-execution.js';
 
 const codex: AcpAgentExecution = {
   kind: 'acp',
@@ -70,6 +77,94 @@ describe('resolveNewChatExecution', () => {
     const catalog = loaded({ id: 'plain' }, { id: 'pick', recommended: true });
     const once = resolveNewChatExecution({ last: opus, lastTau: opus, catalog });
     expect(resolveNewChatExecution({ last: once, lastTau: opus, catalog })).toEqual(once);
+  });
+});
+
+describe('healAcpModel', () => {
+  const claude: AcpAgentExecution = {
+    kind: 'acp',
+    hostId: desktopAgentHostId,
+    agentId: 'claude',
+    model: 'fable[1m]',
+    config: { mode: 'acceptEdits' },
+  };
+  const lists =
+    (models: readonly string[] | undefined): AgentModelLists =>
+    (hostId, agentId) =>
+      hostId === desktopAgentHostId && agentId === 'claude' ? models : undefined;
+
+  it('should keep an inherited model the agent still lists', () => {
+    expect(healAcpModel(claude, lists(['default', 'fable', 'fable[1m]']))).toBe(claude);
+  });
+
+  it('should move an inherited model the agent no longer lists to its default, keeping every other choice', () => {
+    expect(healAcpModel(claude, lists(['default', 'fable']))).toStrictEqual({
+      kind: 'acp',
+      hostId: desktopAgentHostId,
+      agentId: 'claude',
+      config: { mode: 'acceptEdits' },
+    });
+  });
+
+  it('should keep the model when nothing or an empty list is known about the agent', () => {
+    expect(healAcpModel(claude, undefined)).toBe(claude);
+    expect(healAcpModel(claude, lists(undefined))).toBe(claude);
+    expect(healAcpModel(claude, lists([]))).toBe(claude);
+  });
+
+  it('should heal the model a new chat inherits from the device', () => {
+    expect(
+      resolveNewChatExecution({
+        last: claude,
+        lastTau: opus,
+        catalog: loaded({ id: 'x' }),
+        agentModels: lists(['fable']),
+      }),
+    ).toStrictEqual({ kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude', config: { mode: 'acceptEdits' } });
+  });
+});
+
+describe('stored execution', () => {
+  const claude: AcpAgentExecution = {
+    kind: 'acp',
+    hostId: desktopAgentHostId,
+    agentId: 'claude',
+    model: 'fable[1m]',
+    config: { mode: 'default', effort: 'high' },
+  };
+
+  it('should drop a pre-R5 mode, whose provenance is unknowable, from a bare stored execution', () => {
+    expect(readStoredExecution(claude)).toStrictEqual({ ...claude, config: { effort: 'high' } });
+  });
+
+  it('should drop the configuration once nothing but the mode was stored', () => {
+    expect(readStoredExecution({ ...claude, config: { mode: 'default' } })).toStrictEqual({
+      kind: 'acp',
+      hostId: desktopAgentHostId,
+      agentId: 'claude',
+      model: 'fable[1m]',
+    });
+  });
+
+  it('should keep a mode stored in the versioned format, which holds only picks', () => {
+    expect(readStoredExecution(storedExecutionOf(claude))).toStrictEqual(claude);
+  });
+
+  it('should keep a Tau execution as stored, in either format', () => {
+    expect(readStoredExecution(opus)).toStrictEqual(opus);
+    expect(readStoredExecution(storedExecutionOf(opus))).toStrictEqual(opus);
+  });
+
+  it('should read nothing from a value that is not an execution', () => {
+    expect(readStoredExecution(undefined)).toBeUndefined();
+    expect(readStoredExecution({ version: 2, execution: { kind: 'acp' } })).toBeUndefined();
+    expect(readStoredExecution('codex')).toBeUndefined();
+  });
+
+  it('should leave an execution without a mode untouched', () => {
+    const { config: _config, ...bare } = claude;
+    expect(withoutUnprovenMode(bare)).toBe(bare);
+    expect(withoutUnprovenMode(opus)).toBe(opus);
   });
 });
 

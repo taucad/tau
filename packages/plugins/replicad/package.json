@@ -41,7 +41,6 @@
     },
     "./agent/*": "./agent/*",
     "./annotations": "./src/annotations/index.ts",
-    "./dialect": "./src/replicad-dialect.ts",
     "./package.json": "./package.json",
     "./model": "./src/model.ts"
   },
@@ -62,11 +61,6 @@
         "types": "./dist/annotations/index.d.mts",
         "import": "./dist/annotations/index.mjs",
         "default": "./dist/annotations/index.mjs"
-      },
-      "./dialect": {
-        "types": "./dist/replicad-dialect.d.mts",
-        "import": "./dist/replicad-dialect.mjs",
-        "default": "./dist/replicad-dialect.mjs"
       },
       "./package.json": "./package.json",
       "./model": {

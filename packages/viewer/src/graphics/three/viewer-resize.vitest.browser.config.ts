@@ -56,6 +56,7 @@ export default defineConfig({
       'src/graphics/three/ao-denoise.browser.test.ts',
       'src/graphics/three/gtao-falloff.browser.test.ts',
       'src/graphics/three/transparent-surface-ao.browser.test.tsx',
+      'src/graphics/three/electrical-emphasis-ao.browser.test.tsx',
       'src/graphics/three/ao-normal.browser.test.ts',
       'src/graphics/three/materials/infinite-grid-material.browser.test.ts',
       // Not the four field-*.browser.test.ts files: they gate pull requests (materials/field.vitest.browser.config.ts).

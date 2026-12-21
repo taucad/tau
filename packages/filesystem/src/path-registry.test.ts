@@ -457,4 +457,27 @@ describe('path registry', () => {
     expect(classify('src/model.ts').versioned).toBe(true);
     expect(classify('.tau/types/kernel.d.ts').versioned).toBe(false);
   });
+
+  /* R1: a coding agent's per-person local file is the person's on one device.
+   * Versioned, it reached every collaborator and Claude Code stopped trusting
+   * the grants it saved there; the shared project files beside it stay the
+   * project's. */
+  it.each(['.claude/settings.local.json', 'CLAUDE.local.md', 'sub/.claude/settings.local.json', 'sub/CLAUDE.local.md'])(
+    'should keep the agent-local file %s writable and out of every revision',
+    (path) => {
+      expect(classify(path)).toStrictEqual({
+        class: 'authored',
+        versioned: false,
+        agentAccess: 'read-write',
+        watch: 'ui',
+      });
+    },
+  );
+
+  it.each(['.claude/settings.json', '.claude/commands/review.md', '.claude', 'CLAUDE.md', 'AGENTS.md'])(
+    'should keep the shared agent file %s on the authored default',
+    (path) => {
+      expect(classify(path)).toStrictEqual(unlistedPathClassification);
+    },
+  );
 });

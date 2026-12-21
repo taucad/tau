@@ -838,6 +838,15 @@ export const probeAcpAgents = async (
  * user is logged out — so an agent whose probe fails keeps its row and simply
  * offers no list until the chat's first session reports one (EQ1 fallback B).
  *
+ * The scratch directory reads the user's and the managed settings but no
+ * project's. That never lists fewer models than a project turn sees: a
+ * project's `availableModels` only narrows the user's list, and an id it
+ * withholds fails that turn by name rather than silently (R11). Probing in a
+ * project would run its hooks and leave a session in its history before the
+ * person started anything. A short answer under load is the known way the
+ * probe under-reports; the hosts fold it in with `refreshAcpAgentDiscovery`,
+ * which never drops a model on one answer.
+ *
  * @param adapter - The resolved adapter to interrogate.
  * @param modelProbeTimeout - Milliseconds before the probe is abandoned.
  * @returns The adapter, with models and reasoning choices when the probe answered.

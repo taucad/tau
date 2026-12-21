@@ -418,6 +418,43 @@ export const pathRegistry: readonly PathRegistryRow[] = Object.freeze([
     match: 'segment',
     directory: true,
   },
+
+  /* Agent-local state: a person's own grants and notes for one coding agent on
+   * one device, which the agent's CLI writes into the project and documents as
+   * never shared. Versioning it published one person's "Always Allow" to every
+   * collaborator, and Claude Code distrusts a `settings.local.json` Git tracks,
+   * so every grant it saved there was dropped and asked again (R1). Authored —
+   * the bytes are the person's, the agent may write them and nothing
+   * regenerates them — but never versioned, so capture leaves them out and a
+   * copy an older revision carried is removed at the next one while the file
+   * stays on disk. The vendor's CLI fixes the path, so it cannot move under
+   * `.tau/` (project Git policy rules 5 and 9), and it writes it beside
+   * whichever directory it was started in, so the rows match a segment: a
+   * person's local file is nobody's design at any depth, and a root-only row
+   * with an inner `/` would also mark `.claude` itself reserved to the
+   * `@`-mention filter. Codex and Grok keep theirs under their own homes, outside every
+   * project, so they need no row; `.claude/settings.json` is the shared,
+   * versioned project file and stays authored. */
+  {
+    prefix: '.claude/settings.local.json',
+    class: 'authored',
+    versioned: false,
+    agentAccess: 'read-write',
+    watch: 'ui',
+    anchored: false,
+    match: 'segment',
+    directory: false,
+  },
+  {
+    prefix: 'CLAUDE.local.md',
+    class: 'authored',
+    versioned: false,
+    agentAccess: 'read-write',
+    watch: 'ui',
+    anchored: false,
+    match: 'segment',
+    directory: false,
+  },
 ] satisfies readonly PathRegistryRow[]);
 
 /**

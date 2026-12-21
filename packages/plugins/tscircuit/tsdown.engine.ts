@@ -209,6 +209,7 @@ export default defineConfig({
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
     arcs: 'src/engine/arcs.ts',
+    shading: 'src/engine/shading.ts',
     fabrication: 'src/engine/fabrication.ts',
     'electrical-model': 'src/engine/electrical-model.ts',
   },

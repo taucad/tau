@@ -8,6 +8,8 @@ import {
   circlePoints,
   circleSegmentsFor,
   counterClockwise,
+  presentationArcResolution,
+  refineTracedArcs,
   ringPoints,
   roundedRectPoints,
   signedArea2,
@@ -35,6 +37,18 @@ describe('circleSegmentsFor', () => {
     expect(circleSegmentsFor(0.1)).toBe(32);
     expect(circleSegmentsFor(1)).toBe(32);
     expect(circleSegmentsFor(0)).toBe(32);
+  });
+
+  it('should trace the 3D board’s pads and vias to 1 µm with at least 64 sides, a multiple of four', () => {
+    expect(circleSegmentsFor(0.3, presentationArcResolution)).toBe(64);
+    for (const radius of [0.05, 0.3, 0.9, 1.6, 3.3]) {
+      const segments = circleSegmentsFor(radius, presentationArcResolution);
+      expect(segments % 4).toBe(0);
+      expect(segments).toBeGreaterThanOrEqual(64);
+      expect(radius * (1 - Math.cos(Math.PI / segments))).toBeLessThanOrEqual(0.001 + 1e-12);
+      // The electrical document's resolution is unchanged.
+      expect(circleSegmentsFor(radius)).toBeLessThanOrEqual(segments);
+    }
   });
 
   it('should give a large circle enough sides for the tolerance, a multiple of four', () => {
@@ -175,5 +189,66 @@ describe('counterClockwise', () => {
     ];
     expect(counterClockwise(square)).toEqual(square);
     expect(counterClockwise(square.toReversed())).toEqual(square);
+  });
+});
+
+describe('refineTracedArcs', () => {
+  const fine = presentationArcResolution;
+  const polygon = (sides: number, radius: number, options: { center?: ArcPoint; phase?: number } = {}) =>
+    Array.from({ length: sides }, (_, index) => {
+      const { center = { x: 0, y: 0 }, phase = 0 } = options;
+      const angle = phase + (index * 2 * Math.PI) / sides;
+      // Written to the micrometre, as tscircuit writes a pour's ring.
+      return {
+        x: Math.round((center.x + radius * Math.cos(angle)) * 1000) / 1000,
+        y: Math.round((center.y + radius * Math.sin(angle)) * 1000) / 1000,
+      };
+    });
+  const offCircle = (points: ArcPoint[], center: ArcPoint, radius: number) =>
+    Math.max(...points.map((p) => Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - radius)));
+
+  it('should trace a 32-gon clearance ring again as a fine circle on the same circle', () => {
+    const refined = refineTracedArcs(polygon(32, 1.05, { center: { x: -10.16, y: 6.35 } }), fine);
+
+    expect(refined.length).toBeGreaterThanOrEqual(64);
+    expect(offCircle(refined, { x: -10.16, y: 6.35 }, 1.05)).toBeLessThan(0.002);
+  });
+
+  it('should refine the rounded corners of a slot and keep its straight sides and their ends', () => {
+    // A pill: two half 16-gons joined by straight sides 2 mm long.
+    const half = (cx: number, from: number) =>
+      Array.from({ length: 17 }, (_, index) => {
+        const angle = from + (index * Math.PI) / 16;
+        return { x: cx + 0.5 * Math.cos(angle), y: 0.5 * Math.sin(angle) };
+      });
+    const pill = [...half(1, -Math.PI / 2), ...half(-1, Math.PI / 2)];
+    const refined = refineTracedArcs(pill, fine);
+
+    expect(refined.length).toBeGreaterThan(pill.length);
+    for (const end of [pill[0]!, pill[16]!, pill[17]!, pill[33]!]) {
+      expect(refined).toContainEqual(end);
+    }
+    const right = refined.filter((p) => p.x > 1);
+    expect(offCircle(right, { x: 1, y: 0 }, 0.5)).toBeLessThan(1e-9);
+  });
+
+  it.each([
+    ['square', polygon(4, 1)],
+    ['hexagon', polygon(6, 1)],
+    ['octagon', polygon(8, 1)],
+    ['12-gon', polygon(12, 1)],
+  ])('should keep a %s as drawn', (_, shape) => {
+    expect(refineTracedArcs(shape, fine)).toEqual(shape);
+  });
+
+  it('should keep a chamfered rectangle as drawn', () => {
+    const chamfered = [
+      { x: -2, y: -1 },
+      { x: 1.8, y: -1 },
+      { x: 2, y: -0.8 },
+      { x: 2, y: 1 },
+      { x: -2, y: 1 },
+    ];
+    expect(refineTracedArcs(chamfered, fine)).toEqual(chamfered);
   });
 });

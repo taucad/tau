@@ -146,29 +146,35 @@ describe('face-table extractor in the published replicad (release 2)', () => {
     expect(hasFaceTableExtractor()).toBe(true);
   });
 
-  it.each(models)('%s: one record per mesh face, closed loops, no fatal face, a strict table', (_name, build) => {
-    const shape = build();
-    const { part, kernelIds, fatalFaces, diagnostics, statistics } = decodedPart(shape);
+  // The sphere and cylinder case takes about 3 s on its own (two extractions and meshes): the default 5 s timeout fails
+  // it when the suite runs under load.
+  it.each(models)(
+    '%s: one record per mesh face, closed loops, no fatal face, a strict table',
+    (_name, build) => {
+      const shape = build();
+      const { part, kernelIds, fatalFaces, diagnostics, statistics } = decodedPart(shape);
 
-    expect(fatalFaces).toEqual([]);
-    expect(diagnostics).toEqual([]);
-    expect(statistics.fittedSurfaces).toBe(0);
-    expect([...kernelIds.faces]).toEqual([...part.ids!.mesh.faces]);
-    const read = readFaceTable(written(part), { strict: true });
-    if (!read.ok) {
-      expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
-    }
-    expect(read.value.header.ids.complete).toBe(true);
-    // W27: W24's reader returns each part section of the written table byte for byte as the decoder produced it.
-    for (const name of sectionNames) {
-      const decoded = part.sections[name];
-      const actual = read.value.words(0, name);
-      expect(bytesOf(actual), name).toEqual(bytesOf(decoded!));
-    }
-    // The written table is deterministic for the same shape.
-    expect(written(decodedPart(shape).part)).toEqual(written(part));
-    shape.delete();
-  });
+      expect(fatalFaces).toEqual([]);
+      expect(diagnostics).toEqual([]);
+      expect(statistics.fittedSurfaces).toBe(0);
+      expect([...kernelIds.faces]).toEqual([...part.ids!.mesh.faces]);
+      const read = readFaceTable(written(part), { strict: true });
+      if (!read.ok) {
+        expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
+      }
+      expect(read.value.header.ids.complete).toBe(true);
+      // W27: W24's reader returns each part section of the written table byte for byte as the decoder produced it.
+      for (const name of sectionNames) {
+        const decoded = part.sections[name];
+        const actual = read.value.words(0, name);
+        expect(bytesOf(actual), name).toEqual(bytesOf(decoded!));
+      }
+      // The written table is deterministic for the same shape.
+      expect(written(decodedPart(shape).part)).toEqual(written(part));
+      shape.delete();
+    },
+    30_000,
+  );
 
   // The mesh view draws no triangle for a face with no wire, so its face ids are not the table's here.
   it('writes a face with no wire as an untrimmed face', () => {

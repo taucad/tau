@@ -1389,6 +1389,14 @@
       "owner": "Provider permission readback"
     },
     {
+      "id": "ACP-DISCOVERY-REFRESH",
+      "bound": "A host re-discovers its ACP agents and their models every ten minutes, so a degraded boot list or a withdrawn model does not stand forever; a model leaves only after three refreshes in a row miss it, and a refresh that rejects keeps the last answer",
+      "site": "packages/host/src/acp/discovery-refresh.ts",
+      "token": "acpDiscoveryRefreshMilliseconds",
+      "class": "Liveness",
+      "owner": "W10"
+    },
+    {
       "id": "HI1",
       "bound": "Headless image worker idle release (30 s with no queued or running render)",
       "site": "apps/ui/app/services/headless-image.service.ts",

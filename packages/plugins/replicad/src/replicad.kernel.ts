@@ -46,8 +46,7 @@ import type {
   RealmHold,
 } from '@taucad/runtime/kernel';
 
-import { replicadOptionsSchema } from '#replicad.schemas.js';
-import { replicadBuiltinPackages, replicadExports, replicadPackage, replicadViews } from '#replicad.contract.js';
+import { replicadOptionsSchema, replicadRenderSchema, replicadExportSchemas } from '#replicad.schemas.js';
 
 import {
   detectMultiThreadSupport,
@@ -322,6 +321,14 @@ const tierBuiltHandles = new WeakSet<NativeHandle>();
 
 type ReplicadLibrary = typeof ReplicadModule;
 
+/**
+ * The installed `replicad` dependency's own `name` and `version`: Tau runs the `@taulabs/replicad`
+ * fork under the `replicad` import name. The fork exports no `./package.json`, and a built kernel
+ * cannot read an unexported manifest, so this pins it; `replicad-package-identity.test.ts` fails
+ * when it differs from the installed package.
+ */
+const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.3' } as const;
+
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
 const replicadKernelVersion = '1.8.0';
 
@@ -517,7 +524,10 @@ export const replicadKernel = defineKernel({
   builtinModuleNames: ['replicad', '@taucad/replicad/annotations'],
   // Resolves through the bundler and reads model sources only as bundle output.
   sourceIdentity: 'bundle',
-  builtinPackages: replicadBuiltinPackages,
+  builtinPackages: {
+    replicad: replicadPackage,
+    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.4' },
+  },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
   // snapshots from 1.4.0 stop matching and age out; there is nothing to migrate.
@@ -527,10 +537,47 @@ export const replicadKernel = defineKernel({
   // evaluation, so entries without it stop matching and age out.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
-  views: replicadViews,
+  views: {
+    model: {
+      title: 'Model',
+      mimeType: 'model/gltf-binary',
+      optionsSchema: replicadRenderSchema,
+      content: ['includeEdges', 'includeTopology'],
+    },
+    drawing: { title: 'Drawing', mimeType: 'image/svg+xml', instances: true },
+    // The face table at capability `table` (W30). Its options pick the edge polylines' deflection, as the model's do.
+    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadRenderSchema },
+  },
   // D2: in-worker OpenCascade yields cooperatively, so a superseded drag render is abandoned, not killed.
   cancellation: 'cooperative',
-  exports: replicadExports,
+  exports: {
+    stl: {
+      title: 'STL',
+      mimeType: 'model/stl',
+      extension: 'stl',
+      optionsSchema: replicadExportSchemas.stl,
+    },
+    step: {
+      title: 'STEP',
+      mimeType: 'application/step',
+      extension: 'step',
+      optionsSchema: replicadExportSchemas.step,
+    },
+    glb: {
+      title: 'glTF binary',
+      mimeType: 'model/gltf-binary',
+      extension: 'glb',
+      optionsSchema: replicadExportSchemas.glb,
+      content: ['includeEdges', 'includeTopology'],
+    },
+    gltf: {
+      title: 'glTF JSON',
+      mimeType: 'model/gltf+json',
+      extension: 'gltf',
+      optionsSchema: replicadExportSchemas.gltf,
+      content: ['includeEdges', 'includeTopology'],
+    },
+  },
   async initialize(options, runtime): Promise<ReplicadContext> {
     const replicadModule = await import('replicad');
     // A mutable facade: the library tracer's proxies need configurable properties.

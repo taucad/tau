@@ -8,6 +8,7 @@ import { KernelSettings, kernelSettingsGroups } from '#cad/kernel-settings.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFieldPath, ViewerViewFieldSource, ViewerViewFields } from '#cad/viewer-view-fields.jsx';
+import type * as DisplayRefreshModule from '#graphics/three/display-refresh.js';
 
 type GraphicsState = {
   readonly context: {
@@ -52,6 +53,19 @@ const mocks = vi.hoisted(() => ({
   isGridSizeLocked: false,
   hasLightSources: false,
   operationTimeout: 60_000,
+  setFrameRate: vi.fn(),
+  frameRate: 'native' as 'native' | '60',
+  displayHz: 144 as number | undefined,
+}));
+
+vi.mock('#graphics/three/display-refresh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof DisplayRefreshModule>()),
+  displayRefresh: {
+    hz: () => mocks.displayHz,
+    measure: async () => mocks.displayHz,
+    subscribe: () => () => undefined,
+    observe: () => undefined,
+  },
 }));
 
 vi.mock('#hooks/use-graphics.jsx', () => ({
@@ -112,6 +126,7 @@ const renderViewerSettings = (viewFields?: ViewerViewFields): void => {
             defaultValue: 180_000,
             onChange: mocks.setOperationTimeout,
           }}
+          frameRate={{ value: mocks.frameRate, onChange: mocks.setFrameRate }}
         />
       </ViewerViewFieldsProvider>
     </TooltipProvider>,
@@ -157,6 +172,7 @@ describe('ViewerSettings', () => {
     mocks.smallSize = 0.001;
     mocks.isGridSizeLocked = false;
     mocks.operationTimeout = 60_000;
+    mocks.frameRate = 'native';
   });
 
   it('should omit the always-on post-processing switch and removed viewer controls', async () => {
@@ -515,6 +531,31 @@ describe('ViewerSettings', () => {
       const user = userEvent.setup();
       await openViewerSettings(user);
       expect(screen.queryByRole('menuitem', { name: /^Grid & units/u })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Frame rate', () => {
+    it('should name the display refresh rate at Native, and what 60 fps gives on this display', async () => {
+      const user = userEvent.setup();
+      await openViewerSettings(user);
+      await user.click(screen.getByRole('menuitem', { name: 'Frame rate, Native (144 Hz)' }));
+
+      const view = screen.getByRole('group', { name: 'Frame rate' });
+      expect(within(view).getByRole('menuitemradio', { name: 'Native (144 Hz)' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await user.click(within(view).getByRole('menuitemradio', { name: '60 fps (72 on this display)' }));
+      expect(mocks.setFrameRate).toHaveBeenCalledWith('60');
+    });
+
+    it('should reset a 60 fps cap to Native with the rest of the viewer settings', async () => {
+      mocks.frameRate = '60';
+      const user = userEvent.setup();
+      await openViewerSettings(user);
+      expect(screen.getByRole('menuitem', { name: 'Frame rate, 60 fps' })).toBeVisible();
+      await user.click(screen.getByRole('menuitem', { name: /Reset viewer settings/u }));
+      expect(mocks.setFrameRate).toHaveBeenCalledWith('native');
     });
   });
 

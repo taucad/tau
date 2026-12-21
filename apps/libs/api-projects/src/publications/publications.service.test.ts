@@ -1141,6 +1141,54 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
   });
 });
 
+describe('PublicationsService.getShareCard', () => {
+  const thumbnailKey = `blobs/${servedBlobKey('c'.repeat(64), 'image/webp')}`;
+  const publicLink = { link: { visibility: 'public' }, publication: { title: 'Détente Spring', thumbnailKey } };
+
+  it('gives a public link with a thumbnail a card named after its project', async () => {
+    const storage = createManifestStorageStub();
+    vi.mocked(storage.publicUrl).mockImplementation(() => 'https://cdn.example/blob');
+    const service = createLinkService(seedLink(publicLink), { storage });
+
+    const { urls } = await service.getShareForViewer({ shareId: shareIdOf('test') });
+    const card = await service.getShareCard({ shareId: shareIdOf('test') });
+
+    expect(new URL(urls.card ?? '').pathname).toBe(`/v1/shares/${shareIdOf('test')}/card/detente-spring.jpg`);
+    expect(new URL(urls.card ?? '').searchParams.get('v')).toMatch(/^\d+-[\da-f]{8}$/u);
+    expect(card.fileName).toBe('detente-spring.jpg');
+    expect(card.key).toMatch(/^1-cc\/c{62}/u);
+  });
+
+  it('names no card for a private link, even to its owner', async () => {
+    const storage = createManifestStorageStub();
+    vi.mocked(storage.publicUrl).mockImplementation(() => 'https://cdn.example/blob');
+    const service = createLinkService(seedLink({ ...publicLink, link: { visibility: 'private' } }), { storage });
+
+    const { urls } = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+
+    expect(urls).not.toHaveProperty('card');
+  });
+
+  it.each([
+    ['a private link', { ...publicLink, link: { visibility: 'private' } }, UnauthorizedException],
+    ['a stopped link', { ...publicLink, link: { visibility: 'public', disabledAt: new Date() } }, GoneException],
+    ['a version without a thumbnail', { link: { visibility: 'public' } }, NotFoundException],
+  ])('refuses the card of %s', async (_state, link, refusal) => {
+    const service = createLinkService(seedLink(link));
+
+    await expect(service.getShareCard({ shareId: shareIdOf('test') })).rejects.toBeInstanceOf(refusal);
+  });
+
+  it('draws a card even when the stored thumbnail is not a picture', async () => {
+    const service = createLinkService(seedLink(publicLink));
+    const card = await service.getShareCard({ shareId: shareIdOf('test') });
+
+    /* A JPEG's first bytes. */
+    const bytes = await card.render();
+    expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  });
+});
+
 describe('PublicationsService.getShareForViewer', () => {
   const createStorageForManifest = (): PublicationsServiceDeps[1] => {
     const storage = createManifestStorageStub();

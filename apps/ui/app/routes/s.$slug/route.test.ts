@@ -106,30 +106,72 @@ describe('/s provider dispatch', () => {
     expect(loadPublication).not.toHaveBeenCalled();
   });
 
-  it('marks portable shares as no-index and no-referrer', () => {
-    // oxlint-disable-next-line typescript/no-unsafe-assignment -- React Router's generic MetaArgs fixture is partial by design.
-    const tags = meta({ loaderData: { kind: 'portable' } } as Parameters<typeof meta>[0]);
+  it('points a builtin at its own card, versioned by its picture', async () => {
+    await expect(loader(loaderArgs('builtin~replicad.birdhouse'))).resolves.toMatchObject({
+      // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest's asymmetric matcher is typed `any`.
+      builtin: { cardPath: expect.stringMatching(/^\/share-cards\/replicad\/birdhouse\.jpg\?v=\d+-[\da-f]{8}$/u) },
+    });
+  });
+});
+
+describe('/s link previews', () => {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the environment variable's name.
+  const rootMatch = { id: 'root', loaderData: { env: { TAU_FRONTEND_URL: 'https://tau.new' } } };
+  const tagsOf = (slug: string, state: Readonly<{ loaderData?: unknown; error?: unknown }>) =>
+    meta({ matches: [rootMatch], location: { pathname: `/s/${slug}` }, ...state } as unknown as Parameters<
+      typeof meta
+    >[0]);
+
+  it('shows a builtin by name with its card', () => {
+    const builtin = { title: 'Birdhouse', description: '', cardPath: '/share-cards/replicad/birdhouse.jpg?v=1' };
+    const tags = tagsOf('builtin~replicad.birdhouse', { loaderData: { kind: 'portable', builtin } });
+
     expect(tags).toEqual(
       expect.arrayContaining([
+        { title: 'Birdhouse · Tau' },
+        { property: 'og:title', content: 'Birdhouse' },
+        { property: 'og:description', content: 'A CAD example from Tau.' },
+        { property: 'og:url', content: 'https://tau.new/s/builtin~replicad.birdhouse' },
+        { property: 'og:image', content: 'https://tau.new/share-cards/replicad/birdhouse.jpg?v=1' },
+        { property: 'og:image:alt', content: 'Preview of Birdhouse' },
+      ]),
+    );
+    expect(tags).not.toContainEqual({ name: 'robots', content: 'noindex, nofollow' });
+  });
+
+  it.each([
+    ['direct', undefined],
+    ['github-gist~0123456789abcdef', 'https://tau.new/s/github-gist~0123456789abcdef'],
+  ])('says nothing about the project behind %s', (slug, url) => {
+    const tags = tagsOf(slug, { loaderData: { kind: 'portable' } });
+
+    expect(tags).toEqual(
+      expect.arrayContaining([
+        { title: 'Shared project · Tau' },
+        { property: 'og:image', content: 'https://tau.new/share-cards/tau.jpg?v=1' },
         { name: 'robots', content: 'noindex, nofollow' },
         { name: 'referrer', content: 'no-referrer' },
       ]),
     );
+    expect(tags?.find((tag) => 'property' in tag && tag.property === 'og:url')).toEqual(
+      url === undefined ? undefined : { property: 'og:url', content: url },
+    );
   });
 
-  it('makes trusted builtin metadata indexable', () => {
+  it('answers a refused cloud link from its status', () => {
+    const error = { status: 401, statusText: '', internal: false, data: '{"reason":"sign-in-required"}' };
+
+    expect(tagsOf('tau~shr_1', { error })).toContainEqual({ property: 'og:title', content: 'Private project' });
+  });
+
+  it('gives no relative address when the origin is unknown', () => {
     const tags = meta({
-      loaderData: {
-        kind: 'portable',
-        builtin: {
-          title: 'Birdhouse',
-          description: 'A portable example',
-          thumbnail: 'https://tau.new/bird.webp',
-        },
-      },
-    } as Parameters<typeof meta>[0]);
-    expect(tags).toEqual(expect.arrayContaining([{ title: 'Birdhouse · Tau' }]));
-    expect(tags).not.toEqual(expect.arrayContaining([{ name: 'robots', content: 'noindex, nofollow' }]));
+      matches: [],
+      location: { pathname: '/s/direct' },
+      loaderData: { kind: 'portable' },
+    } as unknown as Parameters<typeof meta>[0]);
+
+    expect(JSON.stringify(tags)).not.toMatch(/og:url|og:image|canonical/u);
   });
 });
 

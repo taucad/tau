@@ -58,6 +58,8 @@ import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
 import { resolveLfsObjectLocation } from '@taucad/api-git-core/lfs-keys';
 import { publicationRepositoryLeasesKey } from '#publications/repository-leases.js';
 import type { PublicationRepositoryLeases, ReadLease } from '#publications/repository-leases.js';
+import { cardFileSlug, cardVersion, shareCard } from '@taucad/share-card';
+import { renderGenericCard, renderModelCard, thumbnailMaxBytes } from '@taucad/share-card/render';
 import { DatabaseService } from '@taucad/api-database';
 import { assertProjectActive, assertActiveProjectLocked } from '@taucad/api-database/project-lifecycle';
 import { buildCloudLinkUrl, EmailDeliverabilityService, EmailService } from '@taucad/api-email';
@@ -129,6 +131,10 @@ const splitNamespaceKey = (storedKey: string): { namespace: StorageNamespace; ke
   }
   return { namespace: storedKey.slice(0, slash) as StorageNamespace, key: storedKey.slice(slash + 1) };
 };
+
+/** The `blobs` key of a version's own thumbnail, or `undefined` when it has only the shared default. */
+const publishedThumbnailKeyOf = ({ thumbnailKey }: Pick<PublicationRow, 'thumbnailKey'>): string | undefined =>
+  thumbnailKey?.startsWith('blobs/') === true ? thumbnailKey.slice('blobs/'.length) : undefined;
 
 /** The hydrate-budget caller a publication viewer's derived-state repair is charged as. */
 const publicationRepairCaller = 'publication-repair';
@@ -430,12 +436,7 @@ export class PublicationsService {
     shareId: ProjectShareId;
     viewerUserId?: string;
   }): Promise<PublicationViewResponse> {
-    const link = await this.selectLinkOrThrow(eq(schema.projectShare.id, args.shareId));
-    const { share, publication, viewerRole } = await this.repairCurrentOrThrow({
-      ...link,
-      viewerUserId: args.viewerUserId,
-      viewerRole: await this.authorizeShareViewer(link.share, args.viewerUserId),
-    });
+    const { share, publication, viewerRole } = await this.openShare(args);
 
     const { manifestKey, ogImageKey, thumbnailKey } = publication;
     const shareUrl = this.cloudLinkUrl(share.id);
@@ -446,6 +447,8 @@ export class PublicationsService {
       share: shareUrl,
       og: this.storage.publicUrl(splitNamespaceKey(ogImageKey ?? 'defaults/og.png')),
       thumbnail: this.storage.publicUrl(splitNamespaceKey(thumbnailKey ?? 'defaults/thumb.webp')),
+      ...(visibility === 'public' &&
+        publishedThumbnailKeyOf(publication) !== undefined && { card: this.shareCardUrl(share.id, publication) }),
     };
 
     const manifest = await this.loadStoredManifest(manifestKey);
@@ -493,6 +496,39 @@ export class PublicationsService {
       urls,
       manifest,
       files,
+    };
+  }
+
+  /**
+   * The preview card of a public cloud link (`GET /v1/shares/:shareId/card/:fileName`), answered as to a visitor with
+   * no session whoever asks: a card is for whoever the link is sent to. Authorized on every request and stored
+   * nowhere, so making the link private or stopping it takes the card away at once.
+   *
+   * @param args - The link id.
+   * @returns What the card is made from, its file name and how to make it.
+   */
+  public async getShareCard(args: { shareId: ProjectShareId }): Promise<{
+    key: string;
+    fileName: string;
+    render: () => Promise<Uint8Array<ArrayBuffer>>;
+  }> {
+    const { publication } = await this.openShare({ shareId: args.shareId });
+    const key = publishedThumbnailKeyOf(publication);
+    if (key === undefined) {
+      throw new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'This link has no preview card' });
+    }
+
+    return {
+      key: `${shareCard.version}-${key}`,
+      fileName: `${cardFileSlug(publication.title)}.jpg`,
+      render: async () => {
+        const blob = await this.getBlobPreferPrivate({ namespace: 'blobs', key });
+        if (blob.contentLength !== undefined && blob.contentLength > thumbnailMaxBytes) {
+          blob.body.destroy();
+          return renderGenericCard();
+        }
+        return renderModelCard(await this.readStreamToBuffer(blob.body));
+      },
     };
   }
 
@@ -1331,6 +1367,26 @@ export class PublicationsService {
     }
 
     return match[1];
+  }
+
+  /** A link and the version it shows, for a viewer it lets in: the one gate for everything read through a link id. */
+  private async openShare(args: {
+    readonly shareId: ProjectShareId;
+    readonly viewerUserId?: string;
+  }): ReturnType<PublicationsService['repairCurrentOrThrow']> {
+    const link = await this.selectLinkOrThrow(eq(schema.projectShare.id, args.shareId));
+    return this.repairCurrentOrThrow({
+      ...link,
+      viewerUserId: args.viewerUserId,
+      viewerRole: await this.authorizeShareViewer(link.share, args.viewerUserId),
+    });
+  }
+
+  /** The card's address. The file name is for people and `v` for chat apps' caches: the route reads neither. */
+  private shareCardUrl(shareId: string, publication: Pick<PublicationRow, 'title' | 'thumbnailKey'>): string {
+    const apiUrl = this.configService.get('TAU_API_URL', { infer: true }).replace(/\/$/u, '');
+    const version = cardVersion(publication.thumbnailKey ?? undefined);
+    return `${apiUrl}/v1/shares/${shareId}/card/${cardFileSlug(publication.title)}.jpg?v=${version}`;
   }
 
   private buildPublicationFileUrl(publicationId: string, relativePath: string): string {

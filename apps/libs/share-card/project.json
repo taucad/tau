@@ -1,0 +1,7 @@
+{
+  "name": "share-card",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/libs/share-card",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:app-lib", "layer:util"]
+}

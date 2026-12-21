@@ -34,10 +34,12 @@ vi.mock('@taucad/billing/hooks/use-entitlements', () => ({
   useEntitlements: useEntitlementsMock,
 }));
 
-vi.mock('#components/chat/chat-model-selector.js', () => ({
-  ChatModelSelector: (props: { readonly children: (values: { selectedModel: { id: string } }) => React.ReactNode }) => {
-    return <div data-testid='model-selector'>{props.children({ selectedModel: { id: 'cookie-model' } })}</div>;
-  },
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({
+  ChatAgentSheetButton: ({ children }: { readonly children: React.ReactNode }) => (
+    <div data-testid='model-selector'>
+      <button type='button'>{children}</button>
+    </div>
+  ),
 }));
 
 vi.mock('#hooks/use-models.js', () => ({

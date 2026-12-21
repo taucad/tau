@@ -1,6 +1,6 @@
 {
   "name": "@taucad/scalar-core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.12",
   "description": "Traced scalars, the word-program instruction set, the 64-bit evaluator, guards, slots and preview planning",
   "type": "module",
   "sideEffects": false,

@@ -50,7 +50,6 @@ describe('traceReplicadBuild', () => {
     const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
     const computedByBuild = tier.stats().misses;
     const trace = await traceLastBuild(vm, tier, build);
-
     expect([trace.outcome, trace.detail]).toEqual(['answered', undefined]);
     expect(trace.replay?.hits).toBeGreaterThan(0);
     expect(computedByBuild).toBeGreaterThan(0);
@@ -165,9 +164,9 @@ export default function main(p = defaultParams) {
     expect(trace.slots.every((slot) => slot.detail === trace.detail)).toBe(true);
   });
 
-  it('refuses a replay whose callback operation the library never keyed (parity-unavailable, unkeyed step)', async () => {
-    // The callback is evaluated in JavaScript and the library keys no step after it (PA-2 question 1). A seam fix
-    // that keys this function's interpolation step on its sampled points changes this case to answered.
+  it('answers a replay whose callback operation the library keys on its sampled points', async () => {
+    // The callback is evaluated in JavaScript (PA-2 question 1); the seam keys the interpolation step after it on its
+    // sampled points, so the replay is answered.
     const parametric = `
 import { sketchParametricFunction } from 'replicad';
 export const defaultParams = { radius: 10, height: 4 };
@@ -179,13 +178,7 @@ export default function main(p = defaultParams) {
     const tier = freshTier();
     const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
     const trace = await traceLastBuild(vm, tier, build);
-    expect(trace.outcome).toBe('parity-unavailable');
-    expect(trace.detail).toBe('sketchParametricFunction ran without a keyed step');
-    expect(trace.slots.map(({ pointer, level, reason }) => [pointer, level, reason])).toEqual([
-      ['/radius', 'structural', 'parity-unavailable'],
-      ['/height', 'structural', 'parity-unavailable'],
-    ]);
-    expect(trace.slots.every((slot) => slot.detail === trace.detail)).toBe(true);
+    expect([trace.outcome, trace.detail]).toEqual(['answered', undefined]);
   });
 
   it('marks count, equality and toggles structural with their reasons', async () => {

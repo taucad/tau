@@ -145,7 +145,11 @@ describe('the composers’ model selector', () => {
     const owners = sourceFiles(appRoot)
       .map((path) => relative(appRoot, path))
       .filter((path) => /import \{[^}]*\bChatAgentSheet\b[^}]*\} from/u.test(read(path)));
-    expect(owners).toEqual(['components/chat/chat-textarea-desktop.tsx']);
+    /* The composer's pill, and the error cards' Switch model, which opens the same sheet from the card. */
+    expect(owners).toEqual([
+      'components/chat/chat-agent-sheet-button.tsx',
+      'components/chat/chat-textarea-desktop.tsx',
+    ]);
     expect(read('components/chat/chat-textarea.tsx')).toMatch(/<ChatTextareaDesktop\b/u);
   });
 

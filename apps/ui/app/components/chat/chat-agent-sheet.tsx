@@ -68,7 +68,7 @@ import {
 import { menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '@taucad/ui/components/combobox-search';
-import { ComboBoxActionGroups, ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
+import { ComboBoxActionGroups, ComboBoxPinnedRows, ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
 import {
   stepBackOnEmptySearch,
   usePushPageHost,
@@ -76,6 +76,7 @@ import {
   viewStackEnterClass,
 } from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
+import { Slot as SlotPrimitive } from 'radix-ui';
 import { SwitchRow } from '@taucad/ui/components/switch';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -978,7 +979,10 @@ function ModelList({
   title,
   backLabel,
   searchCloseRef,
+  backRow,
 }: {
+  /** A popover's Back row, under the search field and over the scrolling list; a sheet's header carries Back. */
+  readonly backRow?: React.ReactNode;
   readonly agent: SheetAgent;
   readonly current: SheetAgent;
   readonly sheetModel: SheetModel;
@@ -1021,6 +1025,7 @@ function ModelList({
   /* A search covers every model, as the kernel picker's does; otherwise this page's cut. */
   const cut = query === '' ? (isMore ? 'more' : 'top') : 'all';
   const hasMore = cut === 'top' && (acpLineup ?? tauLineup).more.length > 0;
+  const isAddModelsShown = agent.kind === 'tau' && !isMore && query === '';
   /* R3-4, OP91: search shows above 8 models across this view and More models; a header magnifier in a sheet. */
   const isSearchEnabled =
     !(agent.kind === 'acp' && agent.models.length === 0) &&
@@ -1078,6 +1083,7 @@ function ModelList({
           onValueChange={search}
         />
       ) : null}
+      {backRow}
       <CommandList
         ref={listRef}
         className='max-h-none min-h-0 flex-1'
@@ -1137,29 +1143,31 @@ function ModelList({
             onChoose={onChoose}
           />
         )}
-        {hasMore ? <MoreModelsRow onOpen={onMore} /> : null}
-        {/* Add models is the list's own action, the combobox's: in a drawer a card of standard rows in the flow under
-            the lists' cards, in a popover the closing band pinned under the scrolling choices. */}
-        <ComboBoxActionGroups
-          groups={[
-            {
-              id: 'add-models',
-              actions: [
+        {/* More models and Add models are the list's footer, the combobox's: in a drawer cards of standard rows in the
+            flow under the lists' cards, in a popover a band pinned under the scrolling choices. */}
+        {hasMore || isAddModelsShown ? (
+          <ComboBoxPinnedRows edge='bottom' isPinned={!isInsideDrawer}>
+            {hasMore ? <MoreModelsRow onOpen={onMore} /> : null}
+            <ComboBoxActionGroups
+              groups={[
                 {
                   id: 'add-models',
-                  label: 'Add models',
-                  icon: <Plus aria-hidden='true' />,
-                  onSelect() {
-                    openSettings('models');
-                  },
+                  actions: [
+                    {
+                      id: 'add-models',
+                      label: 'Add models',
+                      icon: <Plus aria-hidden='true' />,
+                      onSelect() {
+                        openSettings('models');
+                      },
+                    },
+                  ],
                 },
-              ],
-            },
-          ]}
-          isShown={agent.kind === 'tau' && !isMore}
-          isHidden={query !== ''}
-          isPinned={!isInsideDrawer}
-        />
+              ]}
+              isShown={isAddModelsShown}
+            />
+          </ComboBoxPinnedRows>
+        ) : null}
       </CommandList>
     </Command>
   );
@@ -1177,7 +1185,10 @@ function AgentList({
   sheetModel,
   onBrowse,
   onBack,
+  backRow,
 }: {
+  /** A popover's Back row, under the search field and over the scrolling list. */
+  readonly backRow?: React.ReactNode;
   readonly agents: readonly SheetAgent[];
   readonly current: SheetAgent;
   readonly sheetModel: SheetModel;
@@ -1235,6 +1246,7 @@ function AgentList({
       onKeyDown={stepBackOnEmptySearch(query, onBack)}
     >
       <CommandInput autoFocus={autoFocusSearch} placeholder='Search agents…' value={query} onValueChange={setQuery} />
+      {backRow}
       <CommandList className='max-h-none min-h-0 flex-1'>
         <CommandEmpty className='mx-2'>No agents match “{query}”.</CommandEmpty>
         <CommandGroup>{agents.filter((agent) => agent.kind === 'tau').map((agent) => row(agent))}</CommandGroup>
@@ -1380,6 +1392,16 @@ function Sheet({
   }, [isRootView, onRootChange]);
   const isInsideDrawer = useIsInsideDrawer();
   const isModelView = view === 'models' || view === 'more-models';
+  /* The views that draw their own Back: a sheet's model lists in their search header, a popover's searching lists
+     under their search field. A refused agent's view lists nothing, so the sheet draws its Back. */
+  const isListView =
+    (isModelView && !(browsed.kind === 'acp' && browsed.refusal !== undefined)) ||
+    (!isInsideDrawer && view === 'agents');
+  const popoverBackRow = isInsideDrawer ? undefined : (
+    <div className={cn('flex', menuViewHeaderClass)}>
+      <ViewStackBack parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]} onBack={back} />
+    </div>
+  );
   /* In a phone drawer (its own, or a page pushed in the chat's) the rows are a menu drawer's: grouped cards on the
      drawer's ground, each row a drawer row that lights only while pressed or keyboard-focused, never for the focus the
      drawer moves to it as it opens (Rule 5, OP2). A desktop popover keeps the menu's rows. */
@@ -1539,10 +1561,9 @@ function Sheet({
           className={cn('flex flex-col', !isInsideDrawer && 'max-h-[min(25rem,70vh)]', viewStackEnterClass('forward'))}
         >
           {/* A full-width back row as tall as the list rows below it; in a sheet the models views carry Back in their
-              header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row. */}
-          {isInsideDrawer &&
-          isModelView &&
-          !(browsed.kind === 'acp' && browsed.refusal !== undefined) ? null : isInsideDrawer ? (
+              header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row.
+              In a popover a list that searches draws Back under its search field, as a combobox's sub-view does. */}
+          {isListView ? null : isInsideDrawer ? (
             /* Every other view's header is a drawer header too: Back at the start, its title centred (Rule 6a). */
             <ComboBoxSearchHeader
               title={viewTitles[view]}
@@ -1560,12 +1581,7 @@ function Sheet({
               onSearchChange={noop}
             />
           ) : (
-            <div className={cn('flex', menuViewHeaderClass)}>
-              <ViewStackBack
-                parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
-                onBack={back}
-              />
-            </div>
+            popoverBackRow
           )}
           {view === 'options' ? (
             <SettingsPage settings={settings} />
@@ -1590,6 +1606,7 @@ function Sheet({
                 go('models');
               }}
               onBack={back}
+              backRow={popoverBackRow}
             />
           ) : (
             <ModelList
@@ -1606,6 +1623,7 @@ function Sheet({
               title={view === 'more-models' ? 'More models' : 'Models'}
               backLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
               searchCloseRef={searchCloseRef}
+              backRow={popoverBackRow}
             />
           )}
         </div>
@@ -1647,14 +1665,21 @@ export function ChatAgentSheet({
   focusEditor,
   onOpen,
   enableShortcut = true,
+  trigger: customTrigger,
 }: {
   readonly agentConfig: AgentConfig;
   readonly placements: readonly AgentHostPlacementTarget[];
-  readonly focusEditor: () => void;
+  /** Where focus goes when the sheet closes; without it, focus returns to the trigger. */
+  readonly focusEditor?: () => void;
   /** Called each time the sheet opens, so a refused agent the person has since fixed can be listed again. */
   readonly onOpen?: () => void;
   /** Only the composer being typed in owns ⌘/ (F6). */
   readonly enableShortcut?: boolean | (() => boolean);
+  /**
+   * A control of the caller's own in place of the composer's pill, such as an error card's Switch model: it opens the
+   * same sheet, without the pill's tooltip.
+   */
+  readonly trigger?: React.ReactElement;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -1684,23 +1709,28 @@ export function ChatAgentSheet({
   }, [changeOpen]);
   useKeybinding(openModelSelectorKeyCombination, open, { enabled: enableShortcut });
 
-  const trigger = (
+  const pageTriggerProps = isPage
+    ? ({
+        'aria-haspopup': 'dialog',
+        'aria-expanded': isOpen,
+        'data-state': isOpen ? 'open' : 'closed',
+        onClick() {
+          changeOpen(!isOpen);
+        },
+      } as const)
+    : undefined;
+  const trigger = customTrigger ? (
+    <SlotPrimitive.Slot data-chat-textarea-focustrap {...pageTriggerProps}>
+      {customTrigger}
+    </SlotPrimitive.Slot>
+  ) : (
     <Button
       {...chatComposerModelPillProps}
       data-slot='agent-trigger'
       data-chat-textarea-focustrap
       aria-label={`Agent and model: ${name}`}
       aria-keyshortcuts={ariaKeyShortcuts(openModelSelectorKeyCombination, platform)}
-      {...(isPage
-        ? {
-            'aria-haspopup': 'dialog',
-            'aria-expanded': isOpen,
-            'data-state': isOpen ? 'open' : 'closed',
-            onClick() {
-              changeOpen(!isOpen);
-            },
-          }
-        : undefined)}
+      {...pageTriggerProps}
     >
       {sheetModel.glyph}
       {sheetModel.isNamePending ? (
@@ -1742,7 +1772,7 @@ export function ChatAgentSheet({
   const onCloseAutoFocus = (event: Event): void => {
     const wasOutside = closedOutside.current;
     closedOutside.current = false;
-    if (!wasOutside) {
+    if (!wasOutside && focusEditor) {
       event.preventDefault();
       focusEditor();
     }
@@ -1772,6 +1802,10 @@ export function ChatAgentSheet({
               return true;
             }}
             onClosed={() => {
+              /* Without an editor to return to, the page hands focus back to its opener. */
+              if (!focusEditor) {
+                return false;
+              }
               focusEditor();
               return true;
             }}
@@ -1827,29 +1861,36 @@ export function ChatAgentSheet({
     );
   }
 
+  const popover = (
+    <Popover open={isOpen} onOpenChange={changeOpen}>
+      <PopoverTrigger asChild>
+        {customTrigger ? trigger : <TooltipTrigger asChild>{trigger}</TooltipTrigger>}
+      </PopoverTrigger>
+      <PopoverContent
+        align='end'
+        data-chat-textarea-focustrap
+        className='w-80 overflow-hidden p-0'
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          focusOnOpen(event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined);
+        }}
+        onInteractOutside={() => {
+          closedOutside.current = true;
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={onEscapeKeyDown}
+      >
+        {sheet}
+      </PopoverContent>
+    </Popover>
+  );
+  if (customTrigger) {
+    return popover;
+  }
+
   return (
     <Tooltip>
-      <Popover open={isOpen} onOpenChange={changeOpen}>
-        <PopoverTrigger asChild>
-          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-        </PopoverTrigger>
-        <PopoverContent
-          align='end'
-          data-chat-textarea-focustrap
-          className='w-80 overflow-hidden p-0'
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            focusOnOpen(event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined);
-          }}
-          onInteractOutside={() => {
-            closedOutside.current = true;
-          }}
-          onCloseAutoFocus={onCloseAutoFocus}
-          onEscapeKeyDown={onEscapeKeyDown}
-        >
-          {sheet}
-        </PopoverContent>
-      </Popover>
+      {popover}
       <TooltipContent>
         <span className='flex items-center gap-1.5'>
           {/* The trigger's own name (I6). */}

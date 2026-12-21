@@ -417,7 +417,7 @@ ManifoldBox: Box
 
 ## API reference
 
-To read any other signature, find its name in `api-index.md`, which lists all 869 symbols by file with the lines that hold each, and read that range of the named file.
+To read any other signature, find its name in `api-index.md`, which lists all 874 symbols by file with the lines that hold each, and read that range of the named file.
 
 - `api-functions.md` — Functions
 - `api-classes.md` — Classes

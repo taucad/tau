@@ -1,6 +1,6 @@
 # replicad — Types
 
-31 top-level symbols. Signatures are verbatim typescript.
+32 top-level symbols. Signatures are verbatim typescript.
 
 AnyShape: Vertex | Edge | Wire | Face | Shell | Solid | CompSolid | Compound
 
@@ -47,6 +47,14 @@ FilterFcn: {
 
   normal: Vector | null
 
+// One clause user code called on a finder
+FinderClause: readonly [
+name: string,
+args: readonly unknown[],
+filters: number,
+listed?: boolean
+]
+
 FinderFunction: (finder: FinderType, shape: ShapeType) => FinderType
 
 ManifoldBox: Box
@@ -62,7 +70,7 @@ ManifoldMesh: Mesh
 ManifoldVec3: Vec3
 
 // How an operation treats its receiver
-// Remarks: - `pure`: the receiver is unchanged; the result may be reused. - `consumes`: the operation deletes its receiver (and possibly some of its arguments). A cache that reuses a result calls `consume` so the caller sees the same deletions as when the operation runs. - `mutates`: the operation changes its receiver (pens, sketchers, finders, setters). It always runs; the receiver's identity advances. - `alias`: the result is a new handle on the receiver's geometry (`clone`).
+// Remarks: - `pure`: the receiver is unchanged; the result may be reused. - `consumes`: the operation deletes its receiver (and possibly some of its arguments). A cache that reuses a result calls `consume` so the caller sees the same deletions as when the operation runs. - `mutates`: the operation changes its receiver (pens, sketchers, finders, setters). It always runs; the receiver's identity advances. A routed constructor (`new Sketch`, op `new <Class>`, no receiver) is `mutates` too: it wraps its arguments and takes them over, so it always runs, and its result's identity is the call. - `alias`: the result is a new handle on the receiver's geometry (`clone`).
 OperationEffect: "pure" | "consumes" | "mutates" | "alias"
 
 PlaneName: "XY" | "YZ" | "ZX" | "XZ" | "YX" | "ZY" | "front" | "back" | "left" | "right" | "top" | "bottom"

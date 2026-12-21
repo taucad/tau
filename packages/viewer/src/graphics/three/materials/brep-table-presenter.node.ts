@@ -43,6 +43,7 @@ import {
   wgsl,
   wgslFn,
 } from 'three/tsl';
+import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import {
@@ -257,6 +258,8 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   material.maskNode = mask;
   const color = (colorOf({ draw }) as unknown as Node<'vec4'>).toVar('tauBrepColor');
   const surface = (surfaceOf({ draw }) as unknown as Node<'vec2'>).toVar('tauBrepSurface');
+  // Lights read the hit, never the proxy box fragment behind it.
+  material.contextNode = hitSurfaceContext(hit);
   material.colorNode = Fn(() => {
     // Lighting reads the view direction of the hit, not of the proxy box's fragment.
     const eyeward = view.negate().normalize() as unknown as Node<'vec3'>;

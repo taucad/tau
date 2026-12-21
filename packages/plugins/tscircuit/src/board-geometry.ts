@@ -22,6 +22,7 @@ import {
   maskThicknessOverKnee,
   maskThicknessOverLaminate,
 } from '#engine/mask-optics.js';
+import { creaseCosine } from '#engine/shading.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
 import { circleSegmentsFor, counterClockwise, minCircleSegments, ringPoints, roundedRectPoints } from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
@@ -94,8 +95,6 @@ const silkOutlineWidth = 0.1;
  * a refined glyph has many of them.
  */
 const textCircleSegments = 12;
-/** Faces of a slab meeting at less than this angle shade as one smooth surface (a round pad's or stroke's wall). */
-const creaseCosine = Math.cos((40 * Math.PI) / 180);
 
 // =============================================================================
 // Circuit JSON access

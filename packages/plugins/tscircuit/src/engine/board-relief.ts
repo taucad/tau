@@ -17,6 +17,8 @@ import type { Document, Material, Node } from '@gltf-transform/core';
 import earcut from 'earcut';
 import type { CrossSection, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
+import { creaseCosine } from '#engine/shading.js';
+
 /** A triangulated height field: board-frame positions `[x, y, h, ...]`, unit normals and CCW (outward) triangles. */
 export type Relief = {
   readonly positions: Float32Array;
@@ -577,25 +579,55 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
   const all = [...indices];
   const bandOf = bands.band ? [...bands.band] : undefined;
   if (skirtBase !== undefined) {
+    // Each edge's outward normal: right of its direction, for a counter-clockwise outer contour and a clockwise hole
+    // alike. A wall corner shared by two edges within the crease angle takes their mean, so a round outline's wall
+    // shades as one curved surface; a sharper corner keeps each edge's own.
+    const edgeNormals = new Float64Array(skirtEdges * 2);
+    const startsAt = new Map<string, number[]>();
+    const endsAt = new Map<string, number[]>();
+    const keyOf = (vertex: number): string => vertexKey(bands.xy[vertex * 2]!, bands.xy[vertex * 2 + 1]!);
+    for (let edge = 0; edge < skirtEdges; edge++) {
+      const a = bands.skirt[edge * 2]!;
+      const b = bands.skirt[edge * 2 + 1]!;
+      const [dx, dy] = [bands.xy[b * 2]! - bands.xy[a * 2]!, bands.xy[b * 2 + 1]! - bands.xy[a * 2 + 1]!];
+      const length = Math.hypot(dx, dy);
+      if (length > 0) {
+        edgeNormals[edge * 2] = dy / length;
+        edgeNormals[edge * 2 + 1] = -dx / length;
+      }
+      startsAt.set(keyOf(a), [...(startsAt.get(keyOf(a)) ?? []), edge]);
+      endsAt.set(keyOf(b), [...(endsAt.get(keyOf(b)) ?? []), edge]);
+    }
+    const cornerNormal = (edge: number, neighbours: number[] | undefined): [number, number] => {
+      const [nx, ny] = [edgeNormals[edge * 2]!, edgeNormals[edge * 2 + 1]!];
+      if (neighbours?.length !== 1) {
+        return [nx, ny];
+      }
+      const [mx, my] = [edgeNormals[neighbours[0]! * 2]!, edgeNormals[neighbours[0]! * 2 + 1]!];
+      if (nx * mx + ny * my < creaseCosine) {
+        return [nx, ny];
+      }
+      const length = Math.hypot(nx + mx, ny + my);
+      return [(nx + mx) / length, (ny + my) / length];
+    };
     let next = vertexCount;
     for (let edge = 0; edge < skirtEdges; edge++) {
       const a = bands.skirt[edge * 2]!;
       const b = bands.skirt[edge * 2 + 1]!;
       const [ax, ay, bx, by] = [bands.xy[a * 2]!, bands.xy[a * 2 + 1]!, bands.xy[b * 2]!, bands.xy[b * 2 + 1]!];
-      const length = Math.hypot(bx - ax, by - ay);
-      if (length === 0) {
+      if (Math.hypot(bx - ax, by - ay) === 0) {
         continue;
       }
-      // Outward for a counter-clockwise outer contour and for a clockwise hole alike.
-      const [nx, ny] = [(by - ay) / length, -(bx - ax) / length];
-      const corners: Array<[number, number, number]> = [
-        [ax, ay, baseAt(a)],
-        [bx, by, baseAt(b)],
-        [bx, by, heights[b]!],
-        [ax, ay, heights[a]!],
+      const atA = cornerNormal(edge, endsAt.get(keyOf(a)));
+      const atB = cornerNormal(edge, startsAt.get(keyOf(b)));
+      const corners: Array<[number, number, number, [number, number]]> = [
+        [ax, ay, baseAt(a), atA],
+        [bx, by, baseAt(b), atB],
+        [bx, by, heights[b]!, atB],
+        [ax, ay, heights[a]!, atA],
       ];
-      for (const [offset, corner] of corners.entries()) {
-        positions.set(corner, (next + offset) * 3);
+      for (const [offset, [x, y, h, [nx, ny]]] of corners.entries()) {
+        positions.set([x, y, h], (next + offset) * 3);
         normals.set([nx, ny, 0], (next + offset) * 3);
       }
       all.push(next, next + 1, next + 2, next, next + 2, next + 3);

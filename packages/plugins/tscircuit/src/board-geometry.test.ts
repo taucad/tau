@@ -986,6 +986,45 @@ describe('buildPresentationBoard', () => {
     });
   });
 
+  describe('wall shading', () => {
+    /** The distinct wall normals at each wall vertex position of a layer. */
+    const wallNormals = (document: Document, name: string): Map<string, Set<string>> => {
+      const positions = layerPositions(document, name)!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === `${name}-normal`)!
+        .getArray()!;
+      const byPosition = new Map<string, Set<string>>();
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        if (Math.abs(normals[vertex * 3 + 1]!) > 1e-6) {
+          continue;
+        }
+        const key = [...positions.subarray(vertex * 3, vertex * 3 + 3)].map((value) => value.toFixed(5)).join(',');
+        const normal = [...normals.subarray(vertex * 3, vertex * 3 + 3)].map((value) => value.toFixed(4)).join(',');
+        byPosition.set(key, (byPosition.get(key) ?? new Set()).add(normal));
+      }
+      return byPosition;
+    };
+
+    it('should shade a round pad’s wall as one curved surface and keep a rectangular pad’s corners crisp', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        { type: 'pcb_smtpad', shape: 'circle', layer: 'top', x: -3, y: 0, radius: 0.4 },
+        { type: 'pcb_smtpad', shape: 'rect', layer: 'top', x: 3, y: 0, width: 1, height: 1 },
+      ]);
+
+      const walls = [...wallNormals(document, 'top-finish').entries()];
+      const round = walls.filter(([key]) => Number(key.split(',')[0]) > 0);
+      const square = walls.filter(([key]) => Number(key.split(',')[0]) < 0);
+      expect(round.length).toBeGreaterThan(32);
+      expect(round.every(([, normals]) => normals.size === 1)).toBe(true);
+      // Each of the square pad's four corners carries both of its sides' normals.
+      expect(square.filter(([, normals]) => normals.size === 2).length).toBeGreaterThanOrEqual(4 * 2);
+    });
+  });
+
   describe('via tenting', () => {
     const via = {
       type: 'pcb_via',

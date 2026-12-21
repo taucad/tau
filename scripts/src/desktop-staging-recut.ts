@@ -175,7 +175,9 @@ const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined
     `/repos/${github.repository}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`,
   );
   const selection = jobs.find((job) => job.name === 'Select the staging desktop candidate');
-  return selection
+  /* A skipped selection released nothing and has no log: GitHub answers 404 for it, which failed every re-cut whose
+   * window held such a cut (2026-12-18 onward). */
+  return selection && selection.conclusion !== 'skipped'
     ? releasedSha(await github.getText(`/repos/${github.repository}/actions/jobs/${selection.id}/logs`))
     : undefined;
 };
@@ -206,11 +208,21 @@ const main = async (args: readonly string[]): Promise<number> => {
     `/repos/${repository}/actions/workflows/${workflowFile}/runs?branch=main&created=>=${since}&per_page=100`,
   );
   const cuts = runs.filter((run) => isCut(run)).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const [newest] = cuts;
+  /* The newest cut is the newest run whose selection released a commit: a run can take `cutMinutes` waiting for a
+   * runner and still release nothing (a skipped selection), and it must not hide an earlier red cut. */
+  let newest: RecutRun | undefined;
+  let sha: string | undefined;
+  for (const cut of cuts) {
+    // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first that released a commit
+    sha = await cutSha(github, cut);
+    if (sha) {
+      newest = cut;
+      break;
+    }
+  }
   let newestCut;
   let cutsOn = 0;
-  if (newest) {
-    const sha = await cutSha(github, newest);
+  if (newest && sha) {
     const { jobs } = await github.get<{ jobs: RecutJob[] }>(
       `/repos/${repository}/actions/runs/${newest.id}/jobs?per_page=100`,
     );
@@ -223,12 +235,10 @@ const main = async (args: readonly string[]): Promise<number> => {
       }),
     );
     newestCut = { run: newest, sha, redLostRunner };
-    if (sha) {
-      for (const cut of cuts) {
-        // oxlint-disable-next-line no-await-in-loop -- one selection log per cut of the window, in order
-        if (cut.id === newest.id || (await cutSha(github, cut)) === sha) {
-          cutsOn += cut.run_attempt ?? 1;
-        }
+    for (const cut of cuts) {
+      // oxlint-disable-next-line no-await-in-loop -- one selection log per cut of the window, in order
+      if (cut.id === newest.id || (await cutSha(github, cut)) === sha) {
+        cutsOn += cut.run_attempt ?? 1;
       }
     }
   }

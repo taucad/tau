@@ -344,6 +344,12 @@ export const refineTracedArcs = (points: readonly ArcPoint[], resolution: ArcRes
   return out;
 };
 
+/**
+ * The fewest pieces a curved taper's side is drawn with. A few already meet the tolerance, but turn up to 8° at each
+ * joint, which shows as facets up close; 24 keep a teardrop's joints near 2° or less.
+ */
+const minTaperSteps = 24;
+
 /** A tapered wire of a circuit JSON route: its width runs from `startWidth` to `endWidth` over the segment it starts. */
 export type WireTaper = {
   readonly startWidth: number;
@@ -391,7 +397,8 @@ export const wireTaperPoints = (
   const direction = Math.atan2(to.y - from.y, to.x - from.x);
   const [narrow, change] = [Math.min(startWidth, endWidth), Math.abs(endWidth - startWidth)];
   // A chord across 1/n of the parabola `change / 2 × u²` stands `change / 8n²` off it.
-  const steps = mode === 'linear' ? 1 : Math.max(1, Math.ceil(Math.sqrt(change / (8 * resolution.tolerance))));
+  const steps =
+    mode === 'linear' ? 1 : Math.max(minTaperSteps, Math.ceil(Math.sqrt(change / (8 * resolution.tolerance))));
   const right: ArcPoint[] = [];
   const left: ArcPoint[] = [];
   for (let step = 0; step <= steps; step++) {

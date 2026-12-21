@@ -292,6 +292,19 @@ describe('wireTaperPoints', () => {
     }
   });
 
+  it('should turn a teardrop’s sides in small steps, so no facet shows', () => {
+    // A short, wide teardrop: 0.15 mm to 0.48 mm over 0.32 mm.
+    const end = { x: 0.32, y: 0 };
+    const points = wireTaperPoints({ startWidth: 0.15, endWidth: 0.48, mode: 'quadratic' }, from, end);
+    const side = points.slice(0, 25);
+    const headings = side
+      .slice(1)
+      .map((point, index) => Math.atan2(point.y - side[index]!.y, point.x - side[index]!.x));
+    const turns = headings.slice(1).map((heading, index) => Math.abs(heading - headings[index]!) * (180 / Math.PI));
+    expect(side.at(-1)).toEqual({ x: 0.32, y: -0.24 });
+    expect(Math.max(...turns)).toBeLessThan(2.6);
+  });
+
   it('should read a taper only from a route point that carries both widths and a known curve', () => {
     const taper = { start_width: 0.2, end_width: 0.8, width_interpolation_mode: 'quadratic' };
     expect(wireTaperOf(taper)).toEqual({ startWidth: 0.2, endWidth: 0.8, mode: 'quadratic' });

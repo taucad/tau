@@ -1,5 +1,5 @@
 diff --git a/dist/chunk-RKH7BH7N.js b/dist/chunk-RKH7BH7N.js
-index 6ee31a7dbc511833453e3bee1b72889c03c767c8..5ac7d0b025e16b775b56ab18054872ed4eb7b40a 100644
+index 6ee31a7dbc511833453e3bee1b72889c03c767c8..e727b6dfa15060c0ab8a493bf9f237f3c286517d 100644
 --- a/dist/chunk-RKH7BH7N.js
 +++ b/dist/chunk-RKH7BH7N.js
 @@ -320,7 +320,7 @@ var getLayerCount = (circuitJson) => {
@@ -20,7 +20,7 @@ index 6ee31a7dbc511833453e3bee1b72889c03c767c8..5ac7d0b025e16b775b56ab18054872ed
 +  const { start_width: startWidth, end_width: endWidth } = wire;
 +  const direction = Math.atan2(to.y - wire.y, to.x - wire.x);
 +  const delta = Math.abs(endWidth - startWidth);
-+  const steps = wire.width_interpolation_mode === "linear" ? 1 : Math.max(1, Math.ceil(Math.sqrt(delta / 8e-3)));
++  const steps = wire.width_interpolation_mode === "linear" ? 1 : Math.max(24, Math.ceil(Math.sqrt(delta / 8e-3)));
 +  const right = [];
 +  const left = [];
 +  for (let step = 0; step <= steps; step++) {

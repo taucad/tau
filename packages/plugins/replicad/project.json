@@ -20,6 +20,9 @@
     "wasm-inspect": {
       "command": "tsx scripts/wasm-inspect.mts",
       "options": { "cwd": "{projectRoot}" }
+    },
+    "test": {
+      "inputs": ["default", "^production", "{workspaceRoot}/libs/tau-examples/src/kernels/replicad/**/*"]
     }
   }
 }

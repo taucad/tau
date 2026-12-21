@@ -4,7 +4,8 @@
  * Bundles a TSX board with the runtime bundler, evaluates it once through
  * `@tscircuit/core` to settled circuit JSON (the native handle), and meshes that
  * JSON by view: a GLB board, a schematic SVG or a
- * PCB SVG. Exports (`glb`, `csv` BOM, `txt` netlist, `json`) derive from the same
+ * PCB SVG. Exports (`glb`, `csv` BOM, `txt` netlist, `json`; for a board also a Gerber and drill `zip` and a
+ * pick-and-place `csv`) derive from the same
  * handle without re-evaluating (charter D8). Evaluation and conversion read only local inputs: no parts
  * engine, local autorouter, and `fetch` is trapped during evaluation and GLB
  * conversion so every URL becomes a warning issue instead of a request
@@ -104,6 +105,12 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 /** `circuit-json-to-gltf` writes Y-up millimetres; Tau's GLB space is Y-up metres. */
 const millimetersToMeters = 0.001;
 
+/** The kernel's version; it is also the provenance of the electrical document. */
+const kernelVersion = `1.24.7+kicad.${kicadPackVersion}`;
+
+/** Who wrote a board's electrical document. */
+const producer = { name: 'tscircuit', version: kernelVersion } as const;
+
 /** Quaternion rotating +90° about X: Y-up to Z-up. */
 const zUpRotation: [number, number, number, number] = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
@@ -134,18 +141,34 @@ export const tscircuitOptionsSchema = z.object({
   }),
 });
 
+/**
+ * The schema annotation that names a view's board-side option, so the viewer bar's Flip sets it without knowing its
+ * name (electronics viewer charter D15).
+ */
+const boardSideRole = { 'x-tau-role': 'board-side' } as const;
+
 const pcbViewOptionsSchema = z.object({
-  side: z.enum(['top', 'bottom']).optional().meta({
-    title: 'Side',
-    description: 'The top side, or the bottom side seen from below (mirrored left to right).',
-  }),
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: 'The top side, or the bottom side seen from below (mirrored left to right).',
+      ...boardSideRole,
+    }),
   palette: z.enum(['fabrication', 'engineering']).optional().meta({
     title: 'Palette',
     description: 'Fabrication preview (mask, finish, silkscreen) or engineering layer colours.',
   }),
+  /*
+   * Deprecated: the viewer's Layers section shows one copper layer alone in any palette. Kept because the runtime
+   * refuses an option the schema would strip, so a saved view that set it would stop rendering; it is removed in the
+   * next major version.
+   */
   layer: z.enum(['all', 'top', 'inner1', 'inner2', 'inner3', 'inner4', 'inner5', 'inner6', 'bottom']).optional().meta({
     title: 'Copper layer',
-    description: 'Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+    description: 'Deprecated: choose layers in the Model pane.',
+    deprecated: true,
   }),
   pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
   courtyards: z.boolean().optional().meta({ title: 'Courtyards' }),
@@ -154,6 +177,24 @@ const pcbViewOptionsSchema = z.object({
     description: 'Fabrication-layer notes and outlines; off by default in the fabrication palette, on in engineering.',
   }),
   paste: z.boolean().optional().meta({ title: 'Solder paste' }),
+});
+
+const assemblyViewOptionsSchema = z.object({
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
+      ...boardSideRole,
+    }),
+});
+
+const breadboardViewOptionsSchema = z.object({
+  labels: z.boolean().optional().meta({
+    title: 'Labels',
+    description: "Each part's designator and value beside it, and each rail's net (on by default).",
+  }),
 });
 
 const schematicViewOptionsSchema = z.object({
@@ -183,12 +224,14 @@ const boardViewOptionsSchema = z.object({
 
 type BoardViewOptions = z.output<typeof boardViewOptionsSchema>;
 
-/** Per-format export option schemas: GLB shares the runtime's glTF convention; the text formats take none. @public */
+/** Per-format export option schemas: GLB shares the runtime's glTF convention; the other formats take none. @public */
 const tscircuitExportSchemas = {
   board: gltfExportConventionSchema.extend(boardViewOptionsSchema.shape),
   bom: z.object({}),
   netlist: z.object({}),
   circuit: z.object({}),
+  gerber: z.object({}),
+  pnp: z.object({}),
 } as const satisfies Record<string, z.ZodType>;
 
 type GlbConvention = z.output<typeof gltfExportConventionSchema>;
@@ -334,6 +377,38 @@ const orphanPartIssues = (circuitJson: CircuitElement[]): KernelIssue[] => {
         },
       ];
 };
+
+/**
+ * The breadboard view's problems: parts it leaves off the board, and (never expected) wiring that differs from the
+ * circuit's nets, which the view would otherwise show as if it were right.
+ */
+const breadboardIssues = (view: {
+  skipped: ReadonlyArray<{ name: string; reason: string }>;
+  connected: boolean;
+}): KernelIssue[] => [
+  ...view.skipped
+    .filter(({ reason }) => reason !== 'it has no physical part')
+    .map(
+      ({ name, reason }): KernelIssue => ({
+        message: `${name} is not on the breadboard: ${reason}.`,
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: { producer: 'tscircuit', view: 'breadboard', component: name },
+      }),
+    ),
+  ...(view.connected
+    ? []
+    : [
+        {
+          message: "The breadboard's wiring does not match the circuit's nets.",
+          code: 'RUNTIME',
+          type: 'runtime',
+          severity: 'error',
+          details: { producer: 'tscircuit', view: 'breadboard' },
+        } satisfies KernelIssue,
+      ]),
+];
 
 // Map tscircuit `*_error` / `*_warning` elements to kernel issues. A failed library or URL
 // footprint leaves the part unplaced but the board renders, so it is a warning (charter D4), as is
@@ -837,6 +912,9 @@ const boardSlabTest = (circuitJson: CircuitElement[]): ((node: Node) => boolean)
   };
 };
 
+/** The name `circuit-json-to-gltf` gives the node of its own via barrels. */
+const converterViaPlatingName = 'Via Plating';
+
 // Swap the converter's untextured board slab for the layered presentation board, and give the
 // component bodies presentation materials. With edges, the part bodies and the board core (its
 // outline and holes) get feature edges; copper, mask, finish and silkscreen get none, as their
@@ -859,7 +937,7 @@ const presentBoard = async (
     input: readonly CircuitElement[];
     markings: boolean;
   },
-): Promise<void> => {
+): Promise<Node | undefined> => {
   const { buildPresentationBoard } = await import('#board-geometry.js');
   const { applyPartAppearances } = await import('#presentation-materials.js');
   const isBoardSlab = boardSlabTest(circuitJson);
@@ -877,6 +955,30 @@ const presentBoard = async (
   }
   for (const material of slabMaterials) {
     material.dispose();
+  }
+  // The converter also lines some vias' drills with a tube of its own ("Via Plating"), core face to core face at the
+  // drill's radius: hidden behind the presentation board's bore wall, coincident with the core's drilled wall, and
+  // coloured as gold whatever the finish. The presentation board draws every plated bore itself.
+  const viaPlating: Node[] = [];
+  scene?.traverse((node) => {
+    if (node.getName() === converterViaPlatingName) {
+      viaPlating.push(node);
+    }
+  });
+  for (const node of viaPlating) {
+    const mesh = node.getMesh();
+    const materials = new Set(mesh?.listPrimitives().map((primitive) => primitive.getMaterial()));
+    for (const primitive of mesh?.listPrimitives() ?? []) {
+      primitive.dispose();
+    }
+    mesh?.dispose();
+    node.dispose();
+    for (const material of materials) {
+      // A material another primitive still uses stays.
+      if (material && !material.listParents().some((parent) => parent instanceof Primitive)) {
+        material.dispose();
+      }
+    }
   }
   const partNodes: Node[] = [];
   scene?.traverse((node) => {
@@ -905,6 +1007,7 @@ const presentBoard = async (
     const corePrimitives = primitivesOf().filter((primitive) => primitive.getMaterial()?.getName() === 'pcb-core');
     addFeatureEdges(document, [...partPrimitives, ...corePrimitives]);
   }
+  return board;
 };
 
 // Re-parent the converter's Y-up millimetre scene under one node carrying the requested convention.
@@ -924,14 +1027,14 @@ const applyGlbConvention = async (
     appearances: ReadonlyMap<string, PartAppearance>;
     input: readonly CircuitElement[];
   },
-): Promise<Uint8Array<ArrayBuffer>> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const io = new WebIO().registerExtensions(allExtensions);
   const document = await io.readBinary(glb);
   const root = document.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   // Converter part bodies only: the presentation board below is built afterwards.
   markClosedMeshesSingleSided(document);
-  await presentBoard(document, scene, {
+  const board = await presentBoard(document, scene, {
     circuitJson,
     options: { finish },
     includeEdges,
@@ -940,7 +1043,7 @@ const applyGlbConvention = async (
     markings,
   });
   if (!scene) {
-    return glb;
+    return { content: glb, issues: [] };
   }
   const scale = unit.length === 'meter' ? millimetersToMeters : 1;
   const wrapper = document.createNode('tscircuit').setScale([scale, scale, scale]);
@@ -953,11 +1056,36 @@ const applyGlbConvention = async (
     wrapper.addChild(child);
   }
   scene.addChild(wrapper);
+  // Every part and the board become components, and the board carries its electrical document (charter W2).
+  const metadata = await import('#engine/electrical-model.js');
+  const payload = metadata.attachElectricalMetadata(document, { circuitJson, producer, board });
+  const content = await writeGlb(io, document);
+  const problems = metadata.glbMetadataIssues(content, payload);
+  if (problems.length === 0) {
+    return { content, issues: [] };
+  }
+  // Fail soft (charter D9): the board ships without metadata a reader would reject.
+  metadata.detachElectricalMetadata(document);
+  return {
+    content: await writeGlb(io, document),
+    issues: [
+      {
+        message: `The board's part and electrical metadata were left out: ${problems.slice(0, 5).join('; ')}.`,
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: { producer: 'tscircuit', kind: 'electrical-metadata', problems },
+      },
+    ],
+  };
+};
+
+// Write the board's document and clear the converter's generated names (`Scene`, `Material_1`, `Box0`) at the Tau
+// boundary, per the geometry naming policy.
+const writeGlb = async (io: WebIO, document: Document): Promise<Uint8Array<ArrayBuffer>> => {
   const written = await io.writeBinary(document);
   const copy = new Uint8Array(written.byteLength);
   copy.set(written);
-  // The converter labels its output with generated names (`Scene`, `Material_1`, `Box0`);
-  // clear them at the Tau boundary per the geometry naming policy.
   return normalizeGltfGeometryNames(copy, {
     format: 'glb',
     rewriteLegacyGeneratedShapeNames: true,
@@ -1502,7 +1630,10 @@ const circuitJsonToGlb = async (
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const converted = await convertedGlb(circuitJson, sources);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
-  const { value: content, issues } = await withOfflineFetch(async () =>
+  const {
+    value: { content, issues: metadataIssues },
+    issues,
+  } = await withOfflineFetch(async () =>
     applyGlbConvention(new Uint8Array(converted.glb), convention, {
       circuitJson,
       options,
@@ -1511,7 +1642,7 @@ const circuitJsonToGlb = async (
       input: converted.input,
     }),
   );
-  return { content, issues: [...converted.issues, ...issues] };
+  return { content, issues: [...converted.issues, ...issues, ...metadataIssues] };
 };
 
 const textExportFile = (format: 'csv' | 'txt' | 'json', name: string, text: string) =>
@@ -1656,7 +1787,35 @@ export const tscircuitKernel = defineKernel({
   // along each trace's foot.
   // 1.19: a mask's scattering is inferred from its colour, so the titanium white mask hides copper and the translucent
   // `yellow` preset (#a08307) shows it; every mask has a satin coat.
-  version: `1.19.0+kicad.${kicadPackVersion}`,
+  // 1.20: a board also exports its Gerber and Excellon drill files as one zip (`gerber`) and its pick-and-place CSV
+  // (`pnp`), both from tscircuit's own exporters; the drill files cover boards of up to ten copper layers.
+  // 1.21: a board adds the `assembly` view: one side's part outlines, pin-1 marks, designators and values, in the PCB
+  // view's colours and scale, the bottom seen from below.
+  // 1.22: the 3D board carries `TAU_cad_topology` (one component per designator and one for the board, ids from the
+  // designator) and `TAU_electrical` (nets, pads, traces, vias, pours, layers and check markers, bound to the board node);
+  // board primitives declare their electrical role and side.
+  // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
+  // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
+  // 1.23.2: circular arcs (pour edges with a bulge, large circles and corners) are traced to 5 µm.
+  // 1.24: a circuit with parts adds the `breadboard` view: its through-hole twin built on BB830 (or BB400) breadboards
+  // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
+  // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
+  // view's `layer` option is deprecated in favour of the viewer's Layers section.
+  // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
+  // viewer's SVG sanitizer strips (it had left only the labels on screen).
+  // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
+  // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
+  // 1.24.4: part metals take their measured reflectance (gold, tin, stainless, copper, aluminium), and a user glTF
+  // exported from KiCad is read by KiCad's palette, so its gold pins render as metal.
+  // 1.24.5: the 3D board's mask fillets onto the laminate and covers a trace's knee above the pad finish up to a mask
+  // opening, ENIG pads are measured gold with a rounded edge, tented-via dimples and relief walls shade smoothly, and
+  // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
+  // 1.24.6: copper pour outlines retrace the circular clearances tscircuit writes as 32-gons as true arcs, so the
+  // mask border around a pour's clearance shows no facets.
+  // 1.24.7: a plated bore is one wall from mouth to mouth with a plating knee onto an exposed finish, carrying the
+  // bore's geometric visibility in the glTF occlusion channel; the laminate's faces have their own material, apart from
+  // its routed edge; the converter's duplicate "Via Plating" barrels are dropped.
+  version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1675,6 +1834,18 @@ export const tscircuitKernel = defineKernel({
       title: 'PCB',
       mimeType: 'image/svg+xml',
       optionsSchema: pcbViewOptionsSchema,
+    },
+    // Board only, as `board` and `pcb` are: `evaluate` offers it only when the circuit has a `pcb_board`.
+    assembly: {
+      title: 'Assembly',
+      mimeType: 'image/svg+xml',
+      optionsSchema: assemblyViewOptionsSchema,
+    },
+    // Any circuit with parts, board or not.
+    breadboard: {
+      title: 'Breadboard',
+      mimeType: 'image/svg+xml',
+      optionsSchema: breadboardViewOptionsSchema,
     },
   },
   exports: {
@@ -1702,6 +1873,19 @@ export const tscircuitKernel = defineKernel({
       mimeType: 'application/json',
       extension: 'json',
       optionsSchema: tscircuitExportSchemas.circuit,
+    },
+    // Board only: `evaluate` offers these two when the circuit has a `pcb_board`.
+    gerber: {
+      title: 'Gerber and drill files (zip)',
+      mimeType: 'application/zip',
+      extension: 'zip',
+      optionsSchema: tscircuitExportSchemas.gerber,
+    },
+    pnp: {
+      title: 'Pick-and-place',
+      mimeType: 'text/csv',
+      extension: 'csv',
+      optionsSchema: tscircuitExportSchemas.pnp,
     },
   },
 
@@ -1930,6 +2114,14 @@ export const tscircuitKernel = defineKernel({
     const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map };
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
+    // Without a board, a circuit offers its schematic and, with parts, its breadboard.
+    const boardlessViews: Array<'schematic' | 'breadboard'> = [];
+    if (hasSchematic) {
+      boardlessViews.push('schematic');
+    }
+    if (circuitJson.some((element) => element.type === 'source_component')) {
+      boardlessViews.push('breadboard');
+    }
     // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
     let silkscreen: KernelIssue[] = [];
     if (hasBoard) {
@@ -1945,7 +2137,7 @@ export const tscircuitKernel = defineKernel({
         ...ignoredPropertyIssues(ignoredProps),
         ...networkIssues,
       ],
-      views: hasBoard ? undefined : hasSchematic ? (['schematic'] as const) : ([] as const),
+      views: hasBoard ? undefined : boardlessViews,
       exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
       ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),
     };
@@ -1971,8 +2163,22 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'pcb': {
-        const { renderPcbView } = await import('#engine/pcb-view.js');
-        return { content: withViewBox(renderPcbView(circuitJson, request.options)) };
+        const { renderPcbView, withElectricalDocument } = await import('#engine/pcb-view.js');
+        // The same document as the board GLB's, from the same handle and producer (charter I5).
+        const { content, issues } = withElectricalDocument(renderPcbView(circuitJson, request.options), {
+          circuitJson,
+          producer,
+        });
+        return { content: withViewBox(content), issues };
+      }
+      case 'assembly': {
+        const { renderAssemblyView } = await import('#engine/assembly-view.js');
+        return { content: withViewBox(renderAssemblyView(circuitJson, request.options)) };
+      }
+      case 'breadboard': {
+        const { renderBreadboardView } = await import('#engine/breadboard-view.js');
+        const view = renderBreadboardView(circuitJson, request.options);
+        return { content: view.svg, issues: breadboardIssues(view) };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {
@@ -2067,6 +2273,20 @@ export const tscircuitKernel = defineKernel({
       case 'circuit': {
         return {
           files: [textExportFile('json', 'circuit.json', JSON.stringify(circuitJson, null, 2))],
+          issues,
+        };
+      }
+      case 'gerber': {
+        const { fabricationZip } = await import('#engine/fabrication.js');
+        return {
+          files: [createExportFile('zip', 'gerbers.zip', fabricationZip(asCircuitJson(circuitJson)))],
+          issues,
+        };
+      }
+      case 'pnp': {
+        const { pickAndPlaceCsv } = await import('#engine/fabrication.js');
+        return {
+          files: [textExportFile('csv', 'pnp.csv', pickAndPlaceCsv(asCircuitJson(circuitJson)))],
           issues,
         };
       }

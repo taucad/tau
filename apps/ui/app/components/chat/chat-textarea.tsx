@@ -37,9 +37,9 @@ import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
+import { gpuPresentedMediaTypes } from '#lib/gpu-presented-media.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
-import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
-import { latestAcpSessionData } from '@taucad/chat-ui/services/agent-host-event-projection';
+import { useActiveAcpSessionData } from '#components/chat/use-composer-agent.js';
 import { findEntryGraphics, listGeometryEntryPaths } from '#routes/w.$workspace.$project/geometry-unit.utils.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
@@ -351,20 +351,9 @@ export const ChatTextarea = memo(function ({
   const { treeService } = useFileManager();
   const imageService = useHeadlessImageService();
   const { chats } = useChatRecords(projectContext?.routeKey ?? '');
-  const {
-    session,
-    execution: { execution },
-  } = useChatComposer();
-  const acpAgentId = execution.kind === 'acp' ? execution.agentId : undefined;
-  const acpSessionData = useChatSessionSnapshot(session?.activeChatKey, (active) =>
-    acpAgentId === undefined
-      ? undefined
-      : latestAcpSessionData(
-          active?.messages ?? [],
-          acpAgentId,
-          execution.kind === 'acp' ? execution.hostId : undefined,
-        ),
-  );
+  const { session } = useChatComposer();
+  const acpAgentId = composerExecution.kind === 'acp' ? composerExecution.agentId : undefined;
+  const acpSessionData = useActiveAcpSessionData();
   const { setDraftText: setMainDraftText, setEditDraftText } = useDraftActions();
 
   /* The draft hint mirrors the main composer's draft, so the next load paints it in its first frame (A15d, H-e): Home's
@@ -427,12 +416,12 @@ export const ChatTextarea = memo(function ({
     state?.context.rendering?.success ? state.context.rendering.artifact.mimeType : undefined,
   );
   const screenshotActionItems = useMemo((): ContextSuggestionItem[] => {
-    // A field has no picture route until the image service learns one (WP-12), so it offers no screenshot.
+    // A GPU-presented kind (a field, a BRep table) has no screenshot route of its own, so it offers none.
     if (
       !geometryUnits ||
       !viewRecords ||
       !logic.imageInputSupported ||
-      mainGeometryFormat === 'model/vnd.tau.field+json'
+      (mainGeometryFormat !== undefined && gpuPresentedMediaTypes.has(mainGeometryFormat))
     ) {
       return [];
     }

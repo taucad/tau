@@ -14,6 +14,21 @@ export const downloadsOrigin = 'https://downloads.tau.new';
  */
 export const appHomePath = '/?app';
 
+/** The query marker of {@link appHomePath}, which the hero composer's form submits as its only field. */
+export const appHomeMarker = 'app';
+
+/**
+ * The hero composer's hand-off to the app (one contract, two sides). On submit, the head bootstrap (`src/entry.ts`)
+ * stores the typed idea under this same-origin `sessionStorage` key and the form opens {@link appHomePath}; the app's
+ * Home composer reads the key once, shows the text in its own composer and removes the key
+ * (`apps/ui/app/lib/marketing-idea.ts`, which holds the same key and limit). The idea is never put in a URL, a cookie
+ * or an analytics event, and it is not sent: the visitor presses Send in the app.
+ */
+export const heroIdeaStorageKey = 'tau-hero-idea';
+
+/** The longest idea handed over, in UTF-16 code units; the app ignores a longer one. */
+export const heroIdeaTextLimit = 4000;
+
 /**
  * A link into the Tau app. Every page here is served through the app's own hostname (the UI's marketing edge
  * function), so a same-origin path reaches the app wherever the page loaded: local development, a site's netlify.app

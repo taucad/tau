@@ -461,6 +461,72 @@ describe('compact permission requests', () => {
       expect(screen.getByText(expected)).toBeInTheDocument();
     },
   );
+  describe('a Claude request the host ledger keeps', () => {
+    const claudeOptions = [
+      { optionId: 'reject', name: 'Deny', kind: 'reject_once' },
+      { optionId: 'allow', name: 'Allow Once', kind: 'allow_once' },
+      { optionId: 'allow_always', name: 'Always Allow', kind: 'allow_always' },
+    ];
+    const ledgerApproval = (answeredBy?: 'host-ledger'): AgentHostApproval => ({
+      ...approval,
+      agentId: 'claude',
+      options: claudeOptions,
+      providerPermission: {
+        owner: 'provider',
+        persistence: 'host-ledger',
+        ...(answeredBy === undefined ? {} : { answeredBy }),
+        options: [
+          { optionId: 'reject', requestedScope: 'once' },
+          { optionId: 'allow', requestedScope: 'once' },
+          { optionId: 'allow_always', requestedScope: 'project' },
+        ],
+      },
+    });
+
+    it('should offer the always choice as a project grant without changing its decision', async () => {
+      const respond = vi.fn(async () => undefined);
+      render(<ChatPermissionRequest approval={ledgerApproval()} name='Claude Code' onRespond={respond} />);
+      expect(screen.queryByRole('button', { name: 'Always Allow' })).toBeNull();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Always allow in this project' }));
+      expect(respond).toHaveBeenCalledExactlyOnceWith(true, 'allow_always');
+    });
+
+    it.each([
+      { optionId: 'allow_always', outcome: 'approved', expected: 'Always allowed in this project' },
+      { optionId: 'allow', outcome: 'approved', expected: 'Allowed once · response recorded' },
+      { optionId: 'reject', outcome: 'denied', expected: 'Denied · response recorded' },
+    ] as const)('should settle $optionId as $expected', ({ optionId, outcome, expected }) => {
+      render(
+        <ChatPermissionRequest approval={ledgerApproval()} name='Claude Code' resolution={{ outcome, optionId }} />,
+      );
+      expect(screen.getByText(expected)).toBeInTheDocument();
+      expect(screen.queryByText(/saving unverified/iu)).toBeNull();
+    });
+
+    it('should say a request the ledger answered was allowed automatically', () => {
+      render(
+        <ChatPermissionRequest
+          approval={ledgerApproval('host-ledger')}
+          name='Claude Code'
+          resolution={{ outcome: 'approved', optionId: 'allow' }}
+        />,
+      );
+      expect(screen.getByText('Allowed automatically · always allowed in this project')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /allow|deny/iu })).toBeNull();
+    });
+
+    it('should not claim a project grant for an always choice the host ledger does not keep', () => {
+      const unkept = ledgerApproval();
+      render(
+        <ChatPermissionRequest
+          approval={{ ...unkept, providerPermission: { ...unkept.providerPermission!, persistence: 'unverified' } }}
+          name='Claude Code'
+          resolution={{ outcome: 'approved', optionId: 'allow_always' }}
+        />,
+      );
+      expect(screen.getByText('Response recorded · saving unverified')).toBeInTheDocument();
+    });
+  });
   it('should explain unavailable persistent approval before selection', () => {
     render(
       <ChatPermissionRequest

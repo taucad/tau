@@ -11,11 +11,20 @@ declare module 'vitest/internal/browser' {
 
 type Edges = { readonly left: number; readonly right: number };
 
-/** The alpha of a resolved `<color>` edge: 1 draws the content whole, 0 fades it out. */
-const alphaOf = (color: string): number => {
-  const channels = /rgba?\(([^)]+)\)/.exec(color)?.[1]?.split(',') ?? [];
-  expect(channels.length, `a colour, not ${JSON.stringify(color)}`).toBeGreaterThanOrEqual(3);
-  return channels.length === 4 ? Number(channels[3]) : 1;
+/**
+ * The mask alpha at one edge: 1 draws the content whole, 0 fades it out. The edge's stop sits at
+ * `min(distance, --scroll-fade-size)`, so the alpha is the share of the fade the distance has not reached.
+ */
+const alphaAt = (style: CSSStyleDeclaration, distanceProperty: string): number => {
+  const distance = style.getPropertyValue(distanceProperty);
+  expect(distance, `${distanceProperty} resolves to a length`).toMatch(/px$/);
+  const size = Number.parseFloat(style.getPropertyValue('--scroll-fade-size'));
+  return 1 - Math.min(Math.max(Number.parseFloat(distance), 0), size) / size;
+};
+
+const edgesOf = (element: HTMLElement): Edges => {
+  const style = getComputedStyle(element);
+  return { left: alphaAt(style, '--scroll-before-x'), right: alphaAt(style, '--scroll-after-x') };
 };
 
 const frames = async (count = 2): Promise<void> => {
@@ -48,12 +57,7 @@ const strip = async (
   document.body.append(root);
   element.scrollLeft = scroll === 'end' ? element.scrollWidth : scroll;
   await frames();
-  const style = getComputedStyle(element);
-  return {
-    element,
-    left: alphaOf(style.getPropertyValue('--scroll-fade-left')),
-    right: alphaOf(style.getPropertyValue('--scroll-fade-right')),
-  };
+  return { element, ...edgesOf(element) };
 };
 
 afterEach(async () => {
@@ -85,6 +89,42 @@ describe('scroll-shadows-x', () => {
     expect(left).toBeGreaterThan(0.9);
   });
 
+  it('drops the leading fade once a scrolled strip widens until it fits', async () => {
+    /* The reported failure: scrolled to its active tab while its pane was narrow, the strip kept its leading tab
+       faded at scrollLeft 0 after the pane widened and nothing was left to scroll. A finished scroll-driven
+       animation holds its last value once its timeline goes inactive. */
+    const { element } = await strip(400, 'end');
+
+    expect(edgesOf(element)).toMatchObject({ left: 0, right: 1 });
+    element.style.width = '500px';
+    await frames();
+
+    expect(element.scrollLeft).toBe(0);
+    expect(edgesOf(element)).toMatchObject({ left: 1, right: 1 });
+  });
+
+  it('drops the trailing fade once a strip at rest widens until it fits', async () => {
+    const { element } = await strip(400, 0);
+
+    expect(edgesOf(element)).toMatchObject({ left: 1, right: 0 });
+    element.style.width = '500px';
+    await frames();
+
+    expect(edgesOf(element)).toMatchObject({ left: 1, right: 1 });
+  });
+
+  it('follows a strip mid-scroll that narrows its overflow to a sliver', async () => {
+    const { element } = await strip(400, 50);
+
+    expect(edgesOf(element)).toMatchObject({ left: 0, right: 0 });
+    element.style.width = '396px';
+    await frames();
+
+    expect(element.scrollLeft).toBe(4);
+    expect(edgesOf(element).left).toBeGreaterThan(0.8);
+    expect(edgesOf(element).right).toBe(1);
+  });
+
   it('resolves an auto duration on every edge, whatever the initial duration of the engine', async () => {
     const { element } = await strip(900, 0);
 
@@ -101,5 +141,32 @@ describe('scroll-shadows-x', () => {
 
     expect(await strip(300, 0)).toMatchObject({ left: 1, right: 1 });
     expect(await strip(900, 0)).toMatchObject({ left: 1, right: 0 });
+  });
+});
+
+describe('scroll-shadows-y', () => {
+  it('tracks the distance to each edge and drops both once the list fits', async () => {
+    const element = document.createElement('div');
+    element.className = 'scroll-shadows-y';
+    element.style.cssText = 'height:300px;width:24px';
+    const content = document.createElement('div');
+    content.style.cssText = 'height:900px';
+    element.append(content);
+    document.body.append(element);
+    element.scrollTop = 200;
+    await frames();
+    const style = getComputedStyle(element);
+
+    expect([style.getPropertyValue('--scroll-before-y'), style.getPropertyValue('--scroll-after-y')]).toEqual([
+      '200px',
+      '400px',
+    ]);
+    element.style.height = '1000px';
+    await frames();
+
+    expect([style.getPropertyValue('--scroll-before-y'), style.getPropertyValue('--scroll-after-y')]).toEqual([
+      '0px',
+      '0px',
+    ]);
   });
 });

@@ -176,9 +176,9 @@ describe('tourMachine', () => {
 
       facts({ turnRunning: false });
       expect(seenOf(emitted)).toEqual([['adjust', 'passedOver']]);
-      expect(tip()).toBe('verify');
+      expect(tip()).toBe('build');
 
-      /* No other tip is passed over: Verify and Export wait, they are never marked seen by a condition. */
+      /* No other tip is passed over: Export waits, it is never marked seen by a condition. */
       facts({ turnRunning: true });
       expect(tip()).toBeUndefined();
       expect(actor.getSnapshot().context.stored.seen).toEqual(['ask', 'look', 'adjust']);
@@ -248,7 +248,7 @@ describe('tourMachine', () => {
       expect(tip()).toBeUndefined();
 
       facts({ turnRunning: false });
-      expect(tip()).toBe('verify');
+      expect(tip()).toBe('build');
     });
 
     it('waits through "no model yet" and shows nothing if the first turn never produces a model', () => {
@@ -262,8 +262,8 @@ describe('tourMachine', () => {
     });
   });
 
-  it('completes once all five are seen', () => {
-    const { actor, facts, emitted } = start({ ...guided, stored: { seen: ['ask', 'look', 'adjust', 'verify'] } });
+  it('completes once all four are seen', () => {
+    const { actor, facts, emitted } = start({ ...guided, stored: { seen: ['ask', 'look', 'adjust'] } });
     facts({ modelOnScreen: true, turnRunning: false, messageSent: true });
     actor.send({ type: 'actionDone', step: 'build' });
 
@@ -326,22 +326,22 @@ describe('tourMachine', () => {
 
   describe('replay', () => {
     const finished: TourMachineInput = {
-      stored: { seen: ['ask', 'look', 'adjust', 'verify', 'build'], ended: 'completed' },
+      stored: { seen: ['ask', 'look', 'adjust', 'build'], ended: 'completed' },
       wanted: true,
       paused: false,
     };
 
-    it('steps through all five with Next whatever the project holds, and leaves what is stored unchanged', () => {
+    it('steps through all four with Next whatever the project holds, and leaves what is stored unchanged', () => {
       const { actor, tip, emitted, facts } = start({ ...finished, replay: true });
       facts(emptyProject);
       expect(emitted[0]).toEqual({ type: 'started', mode: 'replay' });
       const visited: Array<TourStepId | undefined> = [tip()];
-      for (let step = 0; step < 4; step++) {
+      for (let step = 0; step < 3; step++) {
         actor.send({ type: 'next' });
         visited.push(tip());
       }
 
-      expect(visited).toEqual(['ask', 'look', 'adjust', 'verify', 'build']);
+      expect(visited).toEqual(['ask', 'look', 'adjust', 'build']);
       expect(selectTourTip(actor.getSnapshot())?.isLast).toBe(true);
       actor.send({ type: 'next' });
 

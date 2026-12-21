@@ -8,7 +8,7 @@ import type {
 } from '#plugins/plugin-types.js';
 import type { RuntimeSource, RuntimeSourceFiles } from '#client/runtime-document-source.js';
 import type { Artifact, BuildReport, ExportFile, ViewInstance } from '#types/runtime-kernel-v2.types.js';
-import type { KernelIssue, SourceRevision } from '#types/runtime.types.js';
+import type { DeclaredExportRoute, KernelIssue, SourceRevision } from '#types/runtime.types.js';
 import type {
   RuntimeContentInput,
   RuntimeContentKey,
@@ -33,6 +33,17 @@ export type ExportOffer<Id extends string = string> = Readonly<{
   mimeType: string;
   extension: string;
   options?: Readonly<{ schema: JSONSchema7; defaults: Readonly<Record<string, unknown>> }>;
+  /**
+   * The framework content this export takes, its own declaration's keys with those of enabled middleware for its
+   * extension; absent when it takes none. Sibling exports of one extension can differ, so a host offers these per ID.
+   */
+  content?: Readonly<{ schema: JSONSchema7; defaults: RuntimeContentInput }>;
+  /**
+   * The transcoded routes `document.export(route.targetFormat)` takes from this export, in manifest order. A format
+   * that an offered export writes directly, or whose source extension two offered exports share, is listed under none.
+   * Absent when the export serves none. A route's option and content forms stay on `CapabilitiesManifest.routes`.
+   */
+  routes?: readonly DeclaredExportRoute[];
 }>;
 
 /** One admitted evaluation; a failed evaluation never silently retains an older export source. @public */

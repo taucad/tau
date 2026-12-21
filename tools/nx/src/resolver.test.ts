@@ -65,8 +65,9 @@ describe('workspace()', () => {
 
 describe('projects()', () => {
   it('resolves an Nx tag selector the same way `nx show projects --projects tag:…` does', () => {
+    // Every type:package project, a private one held from npm until its name is reserved (bootstrap-package) included.
     expect(projects(live, 'tag:type:package').map((entry) => entry.name)).toEqual(
-      publishable(live).map((entry) => entry.name),
+      projects(live, { tags: ['type:package'] }).map((entry) => entry.name),
     );
     expect(projects(live, 'type:tool')).toEqual(projects(live, 'tag:type:tool'));
   });
@@ -91,13 +92,13 @@ describe('projects()', () => {
 });
 
 describe('publishable()', () => {
-  it('is every non-private type:package project, sorted — sixty-one today', () => {
+  it('is every non-private type:package project, sorted — sixty-five today', () => {
     const names = publishable(live).map((entry) => entry.name);
 
     // The count is the tripwire; re-baselining it is the point at which a new
     // package is noticed. Pinning the whole list would only restate the rule.
-    // `geospec` left for taucad/geospec (59 to 58), then `rhino` was removed (58 to 57), then `heif` was added (57 to 58, #2337), then `cadmpeg` was added (58 to 59, #2588), then `field-core` was added (59 to 60, #3716), then `wgsl` was added (60 to 61, #3720).
-    expect(names).toHaveLength(61);
+    // `geospec` left for taucad/geospec (59 to 58), then `rhino` was removed (58 to 57), then `heif` was added (57 to 58, #2337), then `cadmpeg` was added (58 to 59, #2588), then `field-core` was added (59 to 60, #3716), then `wgsl` was added (60 to 61, #3720), then `brep-table-core` was added (61 to 62, #3851), then `scalar-core` was added (62 to 63, #3840), then `electrical` dropped `private` once its npm name was reserved (63 to 64), then `brep-lift-core` was added (64 to 65, #3874).
+    expect(names).toHaveLength(65);
     expect(names).toEqual([...names].sort());
     // Both ends of the train.
     for (const name of ['archive-core', 'runtime', 'runtime-testing', 'cli']) {
@@ -422,8 +423,10 @@ describe('publishableClosure()', () => {
       'field-core',
       'project-core',
       'rpc',
+      'scalar-core',
       'spatial',
       'units',
+      'brep-table-core',
       'kinematics',
       'filesystem',
       'parameters',

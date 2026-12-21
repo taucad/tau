@@ -31,6 +31,8 @@ it('keeps the approved issue registry exact and validates only its members', () 
     'GLTF_BYTES_INVALID',
     'SVG_DOCUMENT_INVALID',
     'FIELD_PROGRAM_INVALID',
+    'BREP_TABLE_INVALID',
+    'BREP_FACE_UNSUPPORTED',
     'SHADER_INVALID',
     'GPU_UNAVAILABLE',
     'GPU_FAILED',

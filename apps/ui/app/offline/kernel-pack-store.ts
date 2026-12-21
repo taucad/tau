@@ -80,7 +80,7 @@
 import { Topic } from '@taucad/events';
 import { base64ToUint8Array, uint8ArrayToBase64, uint8ArrayToHex } from 'uint8array-extras';
 import { cachePrefix, precacheNamePart } from '#offline/pwa-messages.js';
-import { isQuotaError } from '#offline/service-worker-routing.js';
+import { isQuotaError } from '#offline/quota-error.js';
 
 /** The pack store's verified files, keyed by digest. */
 export const kernelBlobCacheName = 'tau-kernel-blobs-v1';

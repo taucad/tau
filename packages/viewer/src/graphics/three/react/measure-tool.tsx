@@ -50,7 +50,7 @@ import type {
 } from '#graphics/three/react/measure-tool.adapter.js';
 import type { GraphicsContext, KinematicsRef } from '#machines/graphics.machine.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
-import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
+import { getKinematicsUnitState, selectKinematicsPoseMoving } from '#machines/kinematics.machine.js';
 import { useExactMeasurement } from '#graphics/three/react/exact-measurement.jsx';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
@@ -269,7 +269,9 @@ type MeasureToolGraphicsContext = Pick<
   | 'measureActiveCandidateId'
   | 'measureCandidates'
   | 'measurePreviewDistance'
+  | 'currentMeasurementStart'
   | 'currentMeasurementAnchor'
+  | 'currentMeasurementPoseRevision'
   | 'measureChosenCandidateId'
   | 'measureLockedTargetId'
   | 'measureFilter'
@@ -277,6 +279,7 @@ type MeasureToolGraphicsContext = Pick<
   | 'hoveredMeasurementId'
   | 'isSectionViewActive'
   | 'committedSectionCuts'
+  | 'measurements'
 >;
 
 /**
@@ -290,7 +293,9 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureActiveCandidateId,
     measureCandidates,
     measurePreviewDistance,
+    currentMeasurementStart,
     currentMeasurementAnchor,
+    currentMeasurementPoseRevision,
     measureChosenCandidateId,
     measureLockedTargetId,
     measureFilter,
@@ -298,6 +303,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     hoveredMeasurementId,
     isSectionViewActive,
     committedSectionCuts,
+    measurements,
   } = graphics.getSnapshot().context;
   return {
     isMeasureActive,
@@ -305,7 +311,9 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureActiveCandidateId,
     measureCandidates,
     measurePreviewDistance,
+    currentMeasurementStart,
     currentMeasurementAnchor,
+    currentMeasurementPoseRevision,
     measureChosenCandidateId,
     measureLockedTargetId,
     measureFilter,
@@ -313,11 +321,25 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     hoveredMeasurementId,
     isSectionViewActive,
     committedSectionCuts,
+    measurements,
   };
 };
 
-/** The kinematic pose revision graphics folds from its kinematics child, read where the host functions run. */
-const selectPoseRevision = (graphics: GraphicsActorRef): number => graphics.getSnapshot().context.poseRevision;
+/**
+ * The pose revision graphics folds when a pose episode begins and rests; it keys work that a pose does not change
+ * within an episode, such as which meshes are visible.
+ */
+const selectEpisodePoseRevision = (graphics: GraphicsActorRef): number => graphics.getSnapshot().context.poseRevision;
+
+/** Whether parts are moving now (playback or a drag), when a pick would describe a pose already gone. */
+const selectPoseMoving = (kinematics: KinematicsRef): boolean =>
+  selectKinematicsPoseMoving(kinematics.getSnapshot().context);
+
+/** What Measure says when a pick lands while parts move. */
+const movingMeasureMessage = 'Measuring waits while parts move. Pause playback or release the part to measure.';
+
+/** The kinematics actor's pose revision now: the pose a picked point stands at, which a measurement is stamped with. */
+const selectPoseRevision = (kinematics: KinematicsRef): number => kinematics.getSnapshot().context.revision;
 
 /** Whether a unit stands as built (every joint coordinate zero), read where a commit runs. */
 const selectUnitAsBuilt = (kinematics: KinematicsRef, unitId: string): boolean =>
@@ -436,6 +458,12 @@ export function MeasureTool(): React.JSX.Element {
   const selectedTargetRef = useRef<
     { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } } | undefined
   >(undefined);
+  /** Drops the hint that a pick waits on moving parts, and leaves any other message alone. */
+  const clearMovingMessage = useCallback((): void => {
+    if (selectGraphicsContext(graphicsActor).measureMessage === movingMeasureMessage) {
+      graphicsActor.send({ type: 'setMeasureMessage' });
+    }
+  }, [graphicsActor]);
   const describeTarget = useCallback(
     (target: MeasurementTarget, mesh: THREE.Object3D): string => {
       return describeMeasurementTarget(target, mesh as THREE.Object3D & { geometry: THREE.BufferGeometry }, manifest);
@@ -572,7 +600,7 @@ export function MeasureTool(): React.JSX.Element {
   ]);
 
   const getCachedMeshes = useCallback((): THREE.Mesh[] => {
-    const poseRevision = selectPoseRevision(graphicsActorRef.current);
+    const poseRevision = selectEpisodePoseRevision(graphicsActorRef.current);
     const currentKey = `${geometryKeyRef.current}:${pickableMeshesVersionRef.current}:${modelDisplayRevisionRef.current}:${poseRevision}:${cameraRef.current.layers.mask}`;
     if (currentKey === cachedMeshKeyRef.current) {
       return cachedMeshesRef.current;
@@ -802,9 +830,15 @@ export function MeasureTool(): React.JSX.Element {
         hoverRef.current = hover;
         dispatchHoverState({ type: 'set', ...hover });
       }
+      // Parts have stopped: the hint that a pick waits on them no longer applies.
+      if (!selectPoseMoving(kinematicsRef)) {
+        clearMovingMessage();
+      }
       let previewDistance: number | undefined;
+      const { currentMeasurementPoseRevision } = selectGraphicsContext(graphicsActor);
       if (
         currentStartRef.current &&
+        currentMeasurementPoseRevision === selectPoseRevision(kinematicsRef) &&
         hover.mousePosition &&
         (measureMode === 'point' || measureOperation === 'point-distance')
       ) {
@@ -833,6 +867,7 @@ export function MeasureTool(): React.JSX.Element {
     },
     [
       camera,
+      clearMovingMessage,
       describeTarget,
       getCachedLines,
       getCachedMeshes,
@@ -840,6 +875,7 @@ export function MeasureTool(): React.JSX.Element {
       gl.domElement,
       graphicsActor,
       invalidate,
+      kinematicsRef,
       measureFilter,
       measureMode,
       measureSnapEnabled,
@@ -854,6 +890,12 @@ export function MeasureTool(): React.JSX.Element {
       if (!point) {
         return undefined;
       }
+      // Measuring waits while parts move (playback or a drag): a pick would describe a pose already gone.
+      if (selectPoseMoving(kinematicsRef)) {
+        graphicsActor.send({ type: 'setMeasureMessage', message: movingMeasureMessage });
+        return {};
+      }
+      clearMovingMessage();
       // Any commit that places a point replaces a running exact query: the session cancels it on `committed`.
       const pointMeters = [...fromThreeRenderPoint({ renderFrame, point })] as [number, number, number];
       const { target } = snapshot;
@@ -924,7 +966,7 @@ export function MeasureTool(): React.JSX.Element {
               : 'Calculated from the rendered mesh; source deviation bound unknown.',
         anchors: [first ?? anchor, second],
         geometryKey,
-        poseRevision: selectPoseRevision(graphicsActor),
+        poseRevision: selectPoseRevision(kinematicsRef),
         status: 'current',
       });
       if (!currentStartRef.current) {
@@ -996,11 +1038,18 @@ export function MeasureTool(): React.JSX.Element {
           }
         }
         selectedTargetRef.current = source;
-        graphicsActor.send({ type: 'startMeasurement', payload: pointMeters, anchor });
+        graphicsActor.send({
+          type: 'startMeasurement',
+          payload: pointMeters,
+          anchor,
+          poseRevision: selectPoseRevision(kinematicsRef),
+        });
         return {};
       }
-      const firstAnchor = selectGraphicsContext(graphicsActor).currentMeasurementAnchor;
-      if (firstAnchor?.geometryKey !== geometryKey) {
+      const { currentMeasurementAnchor: firstAnchor, currentMeasurementPoseRevision: firstPose } =
+        selectGraphicsContext(graphicsActor);
+      // Two points picked at different poses (parts moved between the clicks) measure nothing that ever stood.
+      if (firstAnchor?.geometryKey !== geometryKey || firstPose !== selectPoseRevision(kinematicsRef)) {
         graphicsActor.send({ type: 'cancelCurrentMeasurement' });
         return {};
       }
@@ -1010,7 +1059,7 @@ export function MeasureTool(): React.JSX.Element {
         first?.feature.kind === 'body' &&
         source?.target.feature.kind === 'body'
       ) {
-        const pose = selectPoseRevision(graphicsActor);
+        const pose = selectPoseRevision(kinematicsRef);
         const componentA = (
           selectedTargetRef.current?.mesh.userData['measurementFeatures'] as { componentId?: string } | undefined
         )?.componentId;
@@ -1115,6 +1164,7 @@ export function MeasureTool(): React.JSX.Element {
       return {};
     },
     [
+      clearMovingMessage,
       geometryKey,
       graphicsActor,
       kinematicsRef,
@@ -1438,13 +1488,34 @@ export function MeasureTool(): React.JSX.Element {
     renderFrame: () => renderFrame,
     currentStart: () => currentStartRef.current,
     invalidateCandidates,
-    poseChanged: (revision, isActive) => {
-      graphicsActor.send({ type: 'measurementPoseChanged', revision });
+    // Pausing or releasing a part may leave the pose as it was: the hint that a pick waits on motion goes now.
+    motionStopped: clearMovingMessage,
+    // Graphics hears only when a pose episode begins and rests. Each frame of the episode refreshes what this tool
+    // offers under the pointer, and drops a first point picked at an earlier pose, so its preview never spans two
+    // poses. That sends Graphics one event, and only while a first point is held.
+    poseChanged: (isActive) => {
       if (!isActive) {
         return;
       }
-      graphicsActor.send({ type: 'cancelCurrentMeasurement' });
       selectedTargetRef.current = undefined;
+      const { currentMeasurementStart, currentMeasurementPoseRevision, measurements } =
+        selectGraphicsContext(graphicsActor);
+      const livePoseRevision = selectPoseRevision(kinematicsRef);
+      if (currentMeasurementStart && currentMeasurementPoseRevision !== livePoseRevision) {
+        graphicsActor.send({ type: 'cancelCurrentMeasurement' });
+      }
+      // Graphics learns of a pose only when an episode begins and rests. A result taken between two steps of one
+      // episode would read as current until the rest, so its first stale step is reported now, once.
+      if (
+        measurements.some(
+          (measurement) =>
+            measurement.status === 'current' &&
+            measurement.poseRevision !== undefined &&
+            measurement.poseRevision !== livePoseRevision,
+        )
+      ) {
+        graphicsActor.send({ type: 'poseRevisionObserved', revision: livePoseRevision });
+      }
       invalidateCandidates();
     },
     // A committed cut change (S adds a cut, Delete removes one): what was measured against the old cut is stale, and

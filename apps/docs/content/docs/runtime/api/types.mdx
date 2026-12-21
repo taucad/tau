@@ -43,9 +43,9 @@ A resource-bound refusal carries `ResourceLimitDetails` in `details`: `limit`, `
 
 <auto-type-table path='./props/types.ts' name='ExportOffer' />
 
-Document results carry `issues`. Successful evaluations offer ordered view and export IDs, possibly no views. A rendering correlates `requestId` and `evaluationId`; its `artifact` carries MIME type, content, and optional units. `hash` identifies it. Successful exports carry a nonempty file tuple. Optional `sourceRevision` records evaluated source provenance.
+Document results carry `issues`. Evaluations offer ordered view and export IDs; offers carry export `routes`. A rendering correlates `requestId` and `evaluationId`; its `artifact`, identified by `hash`, carries MIME type, content and units. Exports carry a nonempty file tuple; `sourceRevision` records source provenance.
 
-`DocumentStatus` and `ViewStatus` describe separate owners. Their events and supersession outcomes are in [Client API](./client).
+`DocumentStatus` and `ViewStatus` events and supersession are in [Client API](./client).
 
 ## Dependency Types
 
@@ -109,7 +109,7 @@ Document results carry `issues`. Successful evaluations offer ordered view and e
 
 <auto-type-table path='./props/types.ts' name='ViewInstance' />
 
-`evaluate` returns an opaque handle and the ordered IDs; the first is the default. `render` selects one view and optional instance without re-evaluating.
+`evaluate` returns an opaque handle and ordered IDs; the first non-table view is the default. `render` selects one view and optional instance without re-evaluating.
 
 <auto-type-table path='./props/types.ts' name='EvaluateInput' />
 
@@ -165,7 +165,7 @@ Node hosts persist batches through `openTelemetryFileSink()`, a non-blocking `Te
 
 <auto-type-table path='./props/types.ts' name='KnownArtifact' />
 
-`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB, SVG and field programs; others remain valid. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
+`Artifact` takes any MIME type, text or bytes. `asKnownArtifact` narrows GLB, SVG, fields and BRep tables (`BrepTableArtifact`), and `isGpuPresentedArtifact` the last two (`GpuPresentedArtifact`). `ExportOutput` carries a nonempty `ExportFile` tuple; `RenderOutput` one artifact of the declared MIME type.
 
 A field program (`fieldMimeType`, from `@taucad/field-core`) pairs a WGSL module with a JSON manifest. A kernel passes a `FieldRender` to `createFieldRender` and returns its `FieldRenderOutput` for the view `fieldViewId`. `readFieldProgram` reads a `FieldArtifact` as a checked `FieldProgram`; `planFieldPreview` gives its `FieldPreviewPlan`. A broken envelope fails with `FIELD_PROGRAM_INVALID`.
 
@@ -175,11 +175,11 @@ A field program (`fieldMimeType`, from `@taucad/field-core`) pairs a WGSL module
 
 <auto-type-table path='./props/types.ts' name='TranscodeResult' />
 
-`TranscoderServices` supplies a logger, tracer and cancellation signal. `MediaType` names artifact MIME types; `JSONSchema7` carries serializable option metadata.
+`TranscoderServices` supplies logger, tracer and cancellation. `MediaType` names artifact MIME types; `JSONSchema7` carries serializable option metadata.
 
 ## Content and Capability Types
 
-Framework content requirements stay separate from plugin option schemas. A route advertises supported content and an `ExportFidelity` (`'brep' | 'mesh'`) used for ranking.
+Content requirements stay separate from option schemas. A route advertises supported content and an `ExportFidelity` (`'brep' | 'mesh'`) used for ranking.
 
 <auto-type-table path='./props/types.ts' name='RuntimeContentInput' />
 
@@ -190,6 +190,12 @@ Framework content requirements stay separate from plugin option schemas. A route
 <auto-type-table path='./props/types.ts' name='RenderCapability' />
 
 <auto-type-table path='./props/types.ts' name='CapabilitiesManifest' />
+
+<auto-type-table path='./props/types.ts' name='DeclaredView' />
+
+<auto-type-table path='./props/types.ts' name='DeclaredExport' />
+
+<auto-type-table path='./props/types.ts' name='DeclaredExportRoute' />
 
 ## Related
 

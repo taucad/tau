@@ -290,6 +290,7 @@ export function SettingsSurface({
         ref={searchRef}
         aria-label='Search settings'
         controlSize='chrome'
+        hasFindShortcut
         placeholder='Search settings…'
         value={query}
         onClear={clearSearch}

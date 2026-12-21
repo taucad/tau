@@ -1,6 +1,6 @@
 {
   "name": "@taucad/esbuild",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "description": "Native Node and WASM browser esbuild bundler plugin for Tau",
   "type": "module",
   "sideEffects": false,
@@ -64,6 +64,7 @@
   },
   "dependencies": {
     "@taucad/bundler-core": "workspace:*",
+    "acorn": "catalog:",
     "esbuild": "catalog:",
     "esbuild-wasm": "catalog:"
   },

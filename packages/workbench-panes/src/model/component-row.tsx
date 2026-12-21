@@ -338,44 +338,50 @@ export const ComponentRow = memo(function ComponentRow({
           {previewStatus}
         </span>
       )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type='button'
-            variant='nested'
-            size='icon-xs'
-            tabIndex={-1}
-            /* A hidden part keeps its Show action in view, so it can be brought back without hover. */
-            className={cn(actionRevealClassName, isHidden && 'opacity-100')}
-            aria-label={visibilityAction.ariaLabel}
-            onClick={() => {
-              graphicsRef.send(visibilityAction.event);
-            }}
-          >
-            <VisibilityIcon />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{visibilityAction.tooltip}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type='button'
-            variant='nested'
-            size='icon-xs'
-            tabIndex={-1}
-            className={cn(actionRevealClassName, isolationAction.className)}
-            aria-label={isolationAction.ariaLabel}
-            aria-pressed={isolationAction.pressed}
-            onClick={() => {
-              graphicsRef.send(isolationAction.event);
-            }}
-          >
-            <Target />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{isolationAction.tooltip}</TooltipContent>
-      </Tooltip>
+      {/* A view that cannot hide parts, such as a board drawing, offers no Hide (charter D11). */}
+      {node.capabilities.canHide ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type='button'
+              variant='nested'
+              size='icon-xs'
+              tabIndex={-1}
+              /* A hidden part keeps its Show action in view, so it can be brought back without hover. */
+              className={cn(actionRevealClassName, isHidden && 'opacity-100')}
+              aria-label={visibilityAction.ariaLabel}
+              onClick={() => {
+                graphicsRef.send(visibilityAction.event);
+              }}
+            >
+              <VisibilityIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{visibilityAction.tooltip}</TooltipContent>
+        </Tooltip>
+      ) : undefined}
+      {/* Nor Isolate where the view cannot isolate. */}
+      {node.capabilities.canIsolate ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type='button'
+              variant='nested'
+              size='icon-xs'
+              tabIndex={-1}
+              className={cn(actionRevealClassName, isolationAction.className)}
+              aria-label={isolationAction.ariaLabel}
+              aria-pressed={isolationAction.pressed}
+              onClick={() => {
+                graphicsRef.send(isolationAction.event);
+              }}
+            >
+              <Target />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{isolationAction.tooltip}</TooltipContent>
+        </Tooltip>
+      ) : undefined}
       {actions ? <actions.Dropdown {...menuProps} actionButtonClassName={actionButtonClassName} /> : undefined}
     </div>
   );

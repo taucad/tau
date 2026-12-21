@@ -18,6 +18,7 @@ import { ManifoldRoundTripExtension } from '#extensions/manifold-round-trip.js';
 import { FbNgonEncodingExtension } from '#extensions/fb-ngon-encoding.js';
 import { KittyCadBoundaryRepresentation } from '#extensions/kittycad-boundary-representation.js';
 import { TauCadTopology } from '#extensions/tau-cad-topology.js';
+import { TauElectrical } from '#extensions/tau-electrical.js';
 
 /**
  * Extensions preserved by Tau glTF-Transform pipelines.
@@ -41,6 +42,7 @@ export const tauCadGltfExtensions = [
   EXTTextureWebP,
   KittyCadBoundaryRepresentation,
   TauCadTopology,
+  TauElectrical,
   FbNgonEncodingExtension,
 ] as const satisfies ReadonlyArray<typeof Extension>;
 

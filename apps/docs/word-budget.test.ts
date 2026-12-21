@@ -78,7 +78,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
 // Raised 36,350 -> 36,800 on 2026-11-18 for the editor Native CAD Files page (cadmpeg plugin W8).
 // Raised 36,800 -> 36,850 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
 // Raised 36,850 -> 36,950 on 2026-12-15 for the WGSL kernel rows and install section (WGSL field T-09).
-const siteCeiling = 36_950;
+// Raised 36,950 -> 38,500 on 2026-12-19 for the Electrical Metadata reference page (electronics viewer charter W10).
+const siteCeiling = 38_500;
 
 const documentTypeCaps = {
   tutorial: 1500,

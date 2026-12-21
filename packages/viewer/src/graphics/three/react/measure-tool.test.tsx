@@ -38,7 +38,8 @@ const mocks = vi.hoisted(() => ({
       geometryKey: 'geometry',
       pickableMeshesVersion: 0,
       measurements: [] as MeasurementRecord[],
-      currentMeasurementStart: undefined,
+      currentMeasurementStart: undefined as [number, number, number] | undefined,
+      currentMeasurementPoseRevision: undefined as number | undefined,
       measureSnapDistance: 12,
       measureMode: 'auto',
       measureFilter: 'auto',
@@ -46,7 +47,7 @@ const mocks = vi.hoisted(() => ({
       measureFrame: 'tau:root',
       measureSnapEnabled: true,
       measureCandidates: [],
-      measureActiveCandidateId: undefined,
+      measureActiveCandidateId: undefined as string | undefined,
       measureChosenCandidateId: undefined,
       measureLockedTargetId: undefined,
       measureMessage: undefined as string | undefined,
@@ -196,6 +197,8 @@ describe('MeasureTool', () => {
     mocks.graphicsSnapshot.context.gltfPresentation.presentedKey = 'geometry';
     mocks.graphicsSnapshot.context.pickableMeshesVersion = 0;
     mocks.graphicsSnapshot.context.measureMessage = undefined;
+    mocks.graphicsSnapshot.context.currentMeasurementStart = undefined;
+    mocks.graphicsSnapshot.context.currentMeasurementPoseRevision = undefined;
     mocks.graphicsSnapshot.context.measurements = [];
     canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 });
@@ -231,13 +234,49 @@ describe('MeasureTool', () => {
     vi.unstubAllGlobals();
   });
 
-  it('cancels a pending selection when the model pose changes', () => {
+  it('should leave a pending selection to graphics when the model pose changes, sending it nothing per pose', () => {
     pressCentre();
+    mocks.send.mockClear();
     act(() => {
       mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
     });
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'measurementPoseChanged' }));
+    // Graphics' pose observer drops the measurement in progress when the episode begins and when it rests.
+    expect(mocks.send).not.toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'poseRevisionObserved' }));
+  });
+
+  it('should drop a first point picked at an earlier pose once the model moves, so no preview spans two poses', () => {
+    pressCentre();
+    mocks.graphicsSnapshot.context.currentMeasurementStart = [0, 0, 0];
+    mocks.graphicsSnapshot.context.currentMeasurementPoseRevision = mocks.kinematics!.getSnapshot().context.revision;
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
+    });
     expect(mocks.send).toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
+  });
+
+  it('should mark a result taken mid-episode out of date on the next step, before the pose rests', () => {
+    const { revision } = mocks.kinematics!.getSnapshot().context;
+    const midEpisode: MeasurementRecord = {
+      id: 'mid-episode',
+      frameId: 'tau:root',
+      startPoint: [0, 0, 0],
+      endPoint: [1, 0, 0],
+      distance: 1,
+      status: 'current',
+      poseRevision: revision,
+    };
+    mocks.graphicsSnapshot.context.measurements = [midEpisode];
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
+    });
+    expect(mocks.send).toHaveBeenCalledWith({
+      type: 'poseRevisionObserved',
+      revision: mocks.kinematics!.getSnapshot().context.revision,
+    });
+    mocks.graphicsSnapshot.context.measurements = [];
   });
 
   it('should revise active measurement candidates only when camera values change', () => {
@@ -496,6 +535,68 @@ describe('MeasureTool', () => {
     });
     expect(published()?.candidates?.at(-1)?.id).toBe(`${mesh.uuid}:late:200`);
     expect(published()?.hasMore).toBe(false);
+  });
+
+  it('should not place a point while parts move, and say why', async () => {
+    getMeshMeasurementFeatures(mesh);
+    act(() => {
+      canvas.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 400, clientY: 300 }));
+    });
+    const firstCandidate = (): string | undefined =>
+      mocks.send.mock.calls.findLast(([sent]) => sent.type === 'setMeasureCandidates' && sent.activeId)?.[0].activeId;
+    await vi.waitFor(() => {
+      expect(firstCandidate()).toBeDefined();
+    });
+    mocks.graphicsSnapshot.context.measureActiveCandidateId = firstCandidate();
+    const unitId = 'file:main.ts';
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId, mechanism });
+      mocks.kinematics!.send({ type: 'setDragEnabled', unitId, enabled: true });
+      mocks.kinematics!.send({ type: 'dragStart', unitId, componentId: 'component:arm', point: [1, 0, 0] });
+    });
+    mocks.send.mockClear();
+    act(() => {
+      emitGraphics({ type: 'measureCandidateCommitRequested' });
+    });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledWith({
+        type: 'setMeasureMessage',
+        message: 'Measuring waits while parts move. Pause playback or release the part to measure.',
+      });
+    });
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'startMeasurement' }));
+
+    act(() => {
+      mocks.kinematics!.send({ type: 'dragEnd', unitId });
+    });
+    mocks.graphicsSnapshot.context.measureMessage =
+      'Measuring waits while parts move. Pause playback or release the part to measure.';
+    mocks.send.mockClear();
+    act(() => {
+      emitGraphics({ type: 'measureCandidateCommitRequested' });
+    });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'startMeasurement' }));
+    });
+    // The hint about moving parts is cleared once a point is accepted.
+    expect(mocks.send).toHaveBeenCalledWith({ type: 'setMeasureMessage' });
+    mocks.graphicsSnapshot.context.measureActiveCandidateId = undefined;
+  });
+
+  it('should clear the moving-parts hint when parts stop, without the pointer moving', () => {
+    const unitId = 'file:main.ts';
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId, mechanism });
+      mocks.kinematics!.send({ type: 'setDragEnabled', unitId, enabled: true });
+      mocks.kinematics!.send({ type: 'dragStart', unitId, componentId: 'component:arm', point: [1, 0, 0] });
+    });
+    mocks.graphicsSnapshot.context.measureMessage =
+      'Measuring waits while parts move. Pause playback or release the part to measure.';
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'dragEnd', unitId });
+    });
+    expect(mocks.send).toHaveBeenCalledWith({ type: 'setMeasureMessage' });
   });
 
   it('lists targets with the filter chosen in the same handler that asked for the list', async () => {

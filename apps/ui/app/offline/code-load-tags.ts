@@ -1,9 +1,10 @@
 /**
  * What the error tracker is told about the page's service worker with every code-load failure (offline-first course
  * review R7): whether a worker controlled the page (`controlled`), and whether that worker, of the page's own build,
- * had its precache list fully stored (`version_whole`). The list is the precached tier, today the T1 closure, not every
- * file of the version: `true` says the precache was whole, not that every chunk the page could load was held. The
- * course review's claim is that a page opened from a version the device wholly holds never sees a module-load error,
+ * holds its whole catalogue (`version_whole`): every catalogue entry stored or superseded, the boot tier its install
+ * stored and the rest its update's diff batch and the fill stored (offline PWA blueprint revision 6, OW3). Packs are
+ * outside the catalogue, so `true` says every chunk the page could load from the version is held, packs aside; `false`
+ * is the fill window, a version whose missing files only the fill fetches. The course review's claim is that a page opened from a version the device wholly holds never sees a module-load error,
  * so the target is zero events tagged `controlled` = `true` and `version_whole` = `true`. Instrumentation only: nothing
  * here recovers, retries or changes what the page does.
  */
@@ -14,7 +15,7 @@ import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /**
  * The two tags, as Sentry tag values. `version_whole`: `true` or `false` for the page's own build's worker,
- * `other_build` when the worker that answered is another build (its precache says nothing of the page's), and
+ * `other_build` when the worker that answered is another build (its catalogue says nothing of the page's), and
  * `unknown` when no worker controls the page, the page does not know its own build, the worker did not answer in time,
  * or the page was hidden.
  */
@@ -132,7 +133,7 @@ const askWorker = async (
       // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
       return { ...now, version_whole: answer.whole ? 'true' : 'false' };
     }
-    // Another build's worker: its precache list is not the page's, whole or not.
+    // Another build's worker: its catalogue is not the page's, whole or not.
     // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
     return { ...now, version_whole: 'other_build' };
   } catch {

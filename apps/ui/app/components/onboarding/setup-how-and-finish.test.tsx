@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
@@ -46,18 +46,22 @@ describe('setup step 4 and Finish', () => {
     tourSession.reset();
   });
 
-  it("shows Design, Verify and Build cards in that order with the marketing site's copy", () => {
+  it('shows Describe, Adjust and Export cards in that order, describing only what a new project does by default', () => {
     renderSetup();
-    const steps = [...screen.getByTestId('design-verify-build').querySelectorAll('article')].map(
-      (card) => card.dataset['testid'],
-    );
-    expect(steps).toEqual(['concept-design', 'concept-verify', 'concept-build']);
+    const cards = screen.getByTestId('describe-adjust-export');
+    const steps = [...cards.querySelectorAll('article')].map((card) => card.dataset['testid']);
+    expect(steps).toEqual(['concept-design', 'concept-adjust', 'concept-build']);
+    expect(screen.getByTestId('concept-design')).toHaveTextContent('Tell the agent in chat what the part does');
     expect(screen.getByTestId('concept-design')).toHaveTextContent(
       'picks the kernel from your prompt and tells you why',
     );
+    expect(screen.getByTestId('concept-adjust')).toHaveTextContent('Change a value and the model rebuilds');
+    expect(within(screen.getByRole('list', { name: 'Example parameters' })).getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByTestId('concept-build')).toHaveTextContent(
       'Export STEP for machining, or STL and 3MF for 3D printing.',
     );
+    /* Verification is not part of a default project, so step 4 neither names nor shows it. */
+    expect(cards.textContent).not.toMatch(/geospec|verif|could not measure/iu);
     expect(screen.getByTestId('concept-kernels')).toHaveTextContent('the engine that turns code into geometry');
     expect(screen.queryByTestId('concept-desktop')).not.toBeInTheDocument();
     expect(screen.queryByTestId('concept-warehouse')).not.toBeInTheDocument();

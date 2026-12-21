@@ -247,7 +247,53 @@ describe('createExternalAgentDiscovery', () => {
     });
 
     const kept = await harness.discovery.list();
-    expect(kept[0]?.models).toEqual(full);
+    expect(kept[0]?.models).toEqual([{ id: 'opus', name: 'Opus' }, full[1]]);
+  });
+
+  it('should drop a model once it has been missing from three refreshes in a row, and not before', async () => {
+    const harness = createHarness();
+    const full = [
+      { id: 'fable', name: 'Fable' },
+      { id: 'fable[1m]', name: 'Fable (1M context)' },
+    ];
+    const initial = harness.discovery.list();
+    await harness.settle({ agents: [{ ...adapterFor('claude'), models: full }], refused: [] });
+    await initial;
+
+    const refresh = async (models: ReadonlyArray<{ id: string; name: string }>) => {
+      harness.advance(externalAgentRefreshMilliseconds);
+      await harness.discovery.list();
+      await harness.settle({ agents: [{ ...adapterFor('claude'), models: [...models] }], refused: [] });
+      return harness.discovery.list();
+    };
+    const ids = (descriptors: Awaited<ReturnType<typeof refresh>>) => descriptors[0]?.models.map(({ id }) => id);
+
+    expect(ids(await refresh([full[0]!]))).toEqual(['fable', 'fable[1m]']);
+    expect(ids(await refresh([full[0]!]))).toEqual(['fable', 'fable[1m]']);
+    expect(ids(await refresh([full[0]!]))).toEqual(['fable']);
+    expect(harness.configure.mock.lastCall?.[0]?.[0]?.models?.map(({ id }) => id)).toEqual(['fable']);
+  });
+
+  it('should keep a model a degraded refresh omitted once a later refresh lists it again', async () => {
+    const harness = createHarness();
+    const full = [
+      { id: 'fable', name: 'Fable' },
+      { id: 'fable[1m]', name: 'Fable (1M context)' },
+    ];
+    const initial = harness.discovery.list();
+    await harness.settle({ agents: [{ ...adapterFor('claude'), models: full }], refused: [] });
+    await initial;
+
+    for (const models of [[full[0]!], [full[0]!], full, [full[0]!], [full[0]!]]) {
+      harness.advance(externalAgentRefreshMilliseconds);
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.discovery.list();
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.settle({ agents: [{ ...adapterFor('claude'), models }], refused: [] });
+    }
+
+    const listed = await harness.discovery.list();
+    expect(listed[0]?.models.map(({ id }) => id)).toEqual(['fable', 'fable[1m]']);
   });
 
   it('should take the default model from the refresh while it keeps the longer list', async () => {
@@ -271,7 +317,7 @@ describe('createExternalAgentDiscovery', () => {
     });
 
     const [adapter] = harness.configure.mock.lastCall?.[0] ?? [];
-    expect(adapter?.models).toEqual(full);
+    expect(adapter?.models?.map(({ id }) => id)).toEqual(['opus', 'claude-opus-5']);
     expect(adapter?.defaultModel).toBe('opus');
   });
 

@@ -39,7 +39,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
   - No doc comment: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
 - `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
-  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`, `ComboBoxSheetList`, `ComboBoxActionGroups`
+  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`, `ComboBoxPinnedRows`, `ComboBoxSheetList`, `ComboBoxActionGroups`
   - Types: `ComboBoxSubView`, `ComboBoxAction`, `ComboBoxActionGroup`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
 - `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
   - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`
@@ -297,7 +297,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui/components/inline-code`: Render a short code span inside running text, such as a key, a path or a parameter name.
   - Exports: `InlineCode`
 - `@taucad/ui/components/keyboard`: Global keyboard service provider.
-  - Exports: `KeyboardProvider`, `useModifiers`, `useKeybinding`
+  - Exports: `KeyboardProvider`, `useHasKeyboardProvider`, `useModifiers`, `useKeybinding`
   - Types: `ModifierState`
 - `@taucad/ui/components/key-shortcut`: Renders a key combination with proper styling
   - Exports: `keyHintRowClassName`, `KeyShortcut`

@@ -1,6 +1,6 @@
 # Tau
 
-> Tau is code-CAD: a parametric model is code (replicad, OpenSCAD, JSCAD, Manifold, PicoVoxel, SMLib, tscircuit, build123d, SMLibPy or PicoGK) and Tau evaluates it, checks its geometry with GeoSpec tests, renders screenshots and exports STEP, STL, 3MF or glTF. The Tau plugin gives Claude Code and Codex those tools and the kernel skills; the server runs on your computer, and the Tau app and Tau Desktop open the same project folder.
+> Tau is code-CAD: a parametric model is code (replicad, OpenSCAD, JSCAD, Manifold, PicoVoxel, SMLib, tscircuit, build123d, SMLibPy or PicoGK) and Tau evaluates it, renders screenshots and exports STEP, STL, 3MF or glTF. The Tau plugin gives Claude Code and Codex those tools and the kernel skills; the server runs on your computer, and the Tau app and Tau Desktop open the same project folder.
 
 {release}
 
@@ -65,7 +65,7 @@ A `.py` or `.cs` model downloads a native runtime once with `prepare_kernel`; as
 
 ## Next
 
-Say it is installed and offer: "Model a parametric wall bracket in replicad and show me a screenshot." · "Run the GeoSpec tests for this Tau project and fix what fails." · "Export main.ts as STEP and tell me where the file is."
+Say it is installed and offer: "Model a parametric wall bracket in replicad and show me a screenshot." · "Change the bracket's hole spacing to 40 mm and show me the result." · "Export main.ts as STEP and tell me where the file is."
 
 ## Links
 

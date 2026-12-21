@@ -25,8 +25,8 @@ describe('@taucad/tscircuit', () => {
   it('keeps the public root and documented view/export IDs in sync', async () => {
     expect(Object.keys(await import('#index.js')).sort()).toEqual(['plugin', 'tscircuit', 'tscircuitKernel']);
     const definition = tscircuitKernel();
-    expect(Object.keys(definition.views)).toEqual(['board', 'schematic', 'pcb']);
-    expect(Object.keys(definition.exports)).toEqual(['board', 'bom', 'netlist', 'circuit']);
+    expect(Object.keys(definition.views)).toEqual(['board', 'schematic', 'pcb', 'assembly', 'breadboard']);
+    expect(Object.keys(definition.exports)).toEqual(['board', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']);
     expect(
       Object.fromEntries(Object.entries(definition.exports).map(([id, declaration]) => [id, declaration.extension])),
     ).toEqual({
@@ -34,12 +34,33 @@ describe('@taucad/tscircuit', () => {
       bom: 'csv',
       netlist: 'txt',
       circuit: 'json',
+      gerber: 'zip',
+      pnp: 'csv',
     });
     expect(definition.views.pcb.optionsSchema).toMatchObject({
       properties: { pinNumbers: { title: 'Pin numbers', type: 'boolean' } },
     });
+    // The viewer bar's Flip finds the board side by its role, never by name (electronics viewer charter D15).
+    for (const view of ['pcb', 'assembly'] as const) {
+      expect(definition.views[view].optionsSchema).toMatchObject({
+        properties: { side: { enum: ['top', 'bottom'], 'x-tau-role': 'board-side' } },
+      });
+    }
+    // The Layers section shows one copper layer alone; the option stays for saved views until the next major version.
+    expect(definition.views.pcb.optionsSchema).toMatchObject({ properties: { layer: { deprecated: true } } });
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    for (const id of ['board', 'schematic', 'pcb', 'bom', 'netlist', 'circuit']) {
+    for (const id of [
+      'board',
+      'schematic',
+      'pcb',
+      'assembly',
+      'breadboard',
+      'bom',
+      'netlist',
+      'circuit',
+      'gerber',
+      'pnp',
+    ]) {
       expect(readme).toContain(`\`${id}\``);
     }
   });

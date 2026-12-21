@@ -2395,6 +2395,43 @@ public static class Params
 
       expect(result).toEqual({ resolved: expectedDependencies, unresolved: [] });
     });
+
+    it('should bundle with a kernel source transform past the bundle cache, and store nothing', async () => {
+      const worker = createConfiguredWorker();
+      const cached = { code: 'cached-code', dependencies: [], unresolvedPaths: [], issues: [], success: true };
+      // @ts-expect-error - accessing private for test verification
+      worker.bundleResultCache.set('main.ts', cached);
+      // @ts-expect-error - accessing private for test verification
+      worker.bundleGlobalsKeys.set('main.ts', 'null');
+      const transformed = { code: 'traced-code', dependencies: [], unresolvedPaths: [], issues: [], success: true };
+      const bundle = vi.fn().mockResolvedValue(transformed);
+      const definition = {
+        name: 'MockBundler',
+        version: '1.0.0',
+        extensions: ['ts'],
+        initialize: vi.fn(),
+        detectImports: vi.fn(),
+        bundle,
+        execute: vi.fn(),
+        registerModule: vi.fn(),
+      };
+      // @ts-expect-error - accessing protected for test verification
+      worker.loadedBundlers.set('ts', { definition, ctx: {} });
+      const transform = { name: 'test-transform', transform: (module: { code: string }) => module.code };
+
+      // @ts-expect-error - accessing private for test verification
+      const facade = worker.createBundlerFacade(new AbortController().signal);
+
+      await expect(facade.bundle('main.ts', { transform })).resolves.toBe(transformed);
+      expect(bundle).toHaveBeenCalledWith(
+        expect.objectContaining({ entryPath: 'main.ts', transform }),
+        expect.anything(),
+        {},
+      );
+      // @ts-expect-error - accessing private for test verification
+      expect(worker.bundleResultCache.get('main.ts')).toBe(cached);
+      await expect(facade.bundle('main.ts')).resolves.toBe(cached);
+    });
   });
 
   describe('render preparation reuse', () => {

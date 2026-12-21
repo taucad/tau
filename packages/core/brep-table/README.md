@@ -1,0 +1,144 @@
+# @taucad/brep-table-core
+
+[![npm](https://img.shields.io/npm/v/@taucad/brep-table-core)](https://www.npmjs.com/package/@taucad/brep-table-core)
+[![license](https://img.shields.io/npm/l/@taucad/brep-table-core)](./LICENSE)
+[![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
+
+The kernel-neutral BRep face table, `tau.face-table/1`: a binary container (`TFT1`) holding a JSON header, a word
+directory and one block of 32-bit words for each part — faces, surface records, trim loops and curves, derived boxes,
+edges — that a GPU presenter can upload unchanged. This package reads, validates and writes it, computes its
+structure signature and derived boxes, builds hierarchies over it, and casts rays against it on the CPU.
+
+## Why @taucad/brep-table-core?
+
+- **One reader and one writer.** Kernels hand neutral part input to `writeFaceTable`; hosts read with
+  `readFaceTable`. Nothing else lays out the bytes, so a table is the same whichever kernel wrote it.
+- **Refused before it is drawn.** The validator applies rules V1 to V15 and reports `TABLE_` issues in a fixed order
+  (rule, part, face, loop, curve, word). A committed negative corpus holds one table for each code.
+- **A reference to test against.** `intersectRay` is the 64-bit CPU intersector a presenter's GPU programs must agree
+  with; it agrees with OpenCascade section queries to within 0.01 mm on the committed fixtures.
+- **The parametric artifact too.** `writeParametricArtifact` and `readParametricArtifact` wrap a table in the `TPA0`
+  container of `tau.parametric/0` with its slots, word program, outputs and guards, and validate the capability rules,
+  outputs and caps on top of the table's rules.
+- **No kernel, no GPU.** The table holds no kernel type (an import test enforces it); its one dependency is the
+  kernel-neutral `@taucad/scalar-core`, whose program and guard validators the artifact reader runs. SHA-256 is built
+  in, so it runs synchronously in a browser worker, Node and Electron.
+
+Published under the shared-package exception of the workspace project policy (Rule 0): the kernel plugins that write
+tables, the viewer that draws them and the lift core that edits them compile against one table type.
+
+## Install
+
+```bash
+npm i @taucad/brep-table-core
+```
+
+## Quick start
+
+A host reads and checks a table once, then casts rays or builds hierarchies over it:
+
+```typescript
+import { buildInstanceHierarchy, intersectRay, readFaceTable } from '@taucad/brep-table-core';
+
+const read = readFaceTable(bytes, { strict: true }); // strict also recomputes derived boxes
+if (!read.ok) {
+  throw new Error(read.issues.map((issue) => `${issue.code}: ${issue.message}`).join('\n'));
+}
+const table = read.value;
+const hit = intersectRay(table, [0, 0, 100], [0, 0, -1]); // { instance, part, face, t, point, u, v } or undefined
+const instances = buildInstanceHierarchy(table);
+```
+
+A writer normalises each part's frames, then writes:
+
+```typescript
+import { normalizeFrames, writeFaceTable } from '@taucad/brep-table-core';
+
+const written = writeFaceTable({ build, parts: parts.map(normalizeFrames), instances, materials, edgeTolerance });
+if (written.ok) {
+  upload(written.value);
+}
+```
+
+A producer wraps a written table in a parametric artifact; a host reads it back with every rule applied:
+
+```typescript
+import { readParametricArtifact, writeParametricArtifact } from '@taucad/brep-table-core';
+
+if (!written.ok) {
+  throw new Error(written.issues[0].message);
+}
+const artifact = writeParametricArtifact({
+  format: 'tau.parametric/0',
+  producer,
+  capability: 'traced',
+  table: written.value,
+  slots,
+  structural,
+  program,
+  outputs,
+  guards,
+  checked,
+});
+if (!artifact.ok) {
+  throw new Error(artifact.issues[0].message);
+}
+const read = readParametricArtifact(artifact.value, { strict: true });
+// when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
+```
+
+After a host writes new surface words into a face, it recomputes that face's derived boxes:
+
+```typescript
+import { recomputeDerived } from '@taucad/brep-table-core';
+
+recomputeDerived(table, [[part, face]]);
+```
+
+## API
+
+| Export                                                                     | Purpose                                                    |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `faceTableFormat`, `faceTableMagic`, `brepTableKind`, `brepTableMediaType` | Format tag, container magic, artifact kind and media type  |
+| `faceKind`, `curveType`, `faceFlag`, `faceTableLimits`, `none`             | Record constants and limits                                |
+| `readFaceTable`, `readFaceTableBody`, `validateFaceTable`, `readContainer` | Read and validate (V1 to V15)                              |
+| `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
+| `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
+| `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
+| `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
+| `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
+| `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
+| `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |
+
+## Environment
+
+| Host           | Supported | Notes                                 |
+| -------------- | --------- | ------------------------------------- |
+| Browser worker | Yes       | no Node built-ins, no Web Crypto need |
+| Node.js        | Yes       | `>=24`                                |
+
+## Versioning and stability
+
+Pre-1.0: a minor version may break. Pin `~0.1.0` rather than `^0.1.0`. This package releases in the fixed version
+group with `@taucad/runtime`. The table's format tag changes only when an earlier reader would accept new bytes and
+read them differently; issue codes are append-only. See
+[version-policy.md](https://github.com/taucad/tau/blob/main/docs/policy/version-policy.md).
+
+## Security and provenance
+
+Every release is published from GitHub Actions with npm trusted publishing and
+[provenance](https://docs.npmjs.com/generating-provenance-statements). Verify a downloaded tree:
+
+```bash
+npm audit signatures
+```
+
+## License
+
+Apache-2.0 — see [LICENSE](./LICENSE).
+
+## Links
+
+- [Source](https://github.com/taucad/tau/tree/main/packages/core/brep-table)
+- [Changelog](https://github.com/taucad/tau/blob/main/packages/core/brep-table/CHANGELOG.md)
+- [Issues](https://github.com/taucad/tau/issues)

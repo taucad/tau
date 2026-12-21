@@ -214,8 +214,6 @@ describe('Vitest Browser test-runner ownership', () => {
       // The shared primitives' browser suite emulates a coarse pointer, forced colours and more contrast.
       'packages/ui/vitest.browser.config.ts',
       // Production SSR audits own isolated no-JavaScript contexts and graphics failure injection.
-      // The story harness imports only the Page type; tooling owns the runtime driver import.
-      'apps/www/scripts/check-story.ts',
       'apps/www/scripts/tooling.ts',
       // The agent plugin's host suite serves the viewer page in a sandboxed host frame and drives `tau mcp` over
       // stdio beside it, which Browser Mode cannot host.
@@ -344,6 +342,8 @@ describe('Vitest Browser test-runner ownership', () => {
     // gate's WASM pass runs headed only in the real-GPU check on macOS, beside the headed viewer capture.
     const headedConfigs = new Set([
       'libs/tau-examples/vitest.viewer-parity.config.ts',
+      // Operator-only: BREP_GH_HEADED=1 opens a window where a driver gives headless Chromium no GPU.
+      'packages/viewer/src/bench/brep-gh/brep-gh.vitest.browser.config.ts',
       'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',
     ]);
     const configs = vitestPlaywrightConfigs();
@@ -389,7 +389,9 @@ describe('Vitest Browser test-runner ownership', () => {
         'packages/plugins/rolldown/vitest.browser.benchmark.config.ts',
         'packages/plugins/rolldown/vitest.browser.config.ts',
         'packages/plugins/rolldown/vitest.browser.nonisolated.config.ts',
+        'packages/plugins/tscircuit/vitest.browser.config.ts',
         'packages/ui/vitest.browser.config.ts',
+        'packages/viewer/src/bench/brep-gh/brep-gh.vitest.browser.config.ts',
         'packages/viewer/src/graphics/svg/svg-viewer.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/utils/gltf-batches.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',

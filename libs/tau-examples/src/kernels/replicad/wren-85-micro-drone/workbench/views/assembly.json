@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "entryPath": "assembly/wren-85-open.usda",
+  "name": "Assembly",
+  "camera": { "kind": "look", "direction": [-0.62, -0.6, 0.5] }
+}

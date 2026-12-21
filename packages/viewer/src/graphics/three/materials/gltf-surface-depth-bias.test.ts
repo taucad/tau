@@ -2,8 +2,18 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { float } from 'three/tsl';
 import { describe, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshMatcapMaterial, MeshStandardMaterial, Plane } from 'three';
-import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+import {
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshMatcapMaterial,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Plane,
+} from 'three';
+import type { Material, Vector3, Vector4, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import {
   applyGltfSurfaceDepthBias,
   applyGltfSurfaceDepthBiasToScene,
@@ -25,12 +35,17 @@ import {
 import { createSectionClip, installSectionClip } from '#graphics/three/materials/section-clip.js';
 
 type ShaderProbe = {
+  vertexShader: string;
   fragmentShader: string;
   uniforms: Record<string, { value: unknown }>;
 };
 
-const compile = (material: MeshStandardMaterial, fragmentShader = '#include <logdepthbuf_fragment>'): ShaderProbe => {
-  const shader = { fragmentShader, uniforms: {} };
+const compile = (
+  material: MeshStandardMaterial,
+  fragmentShader = '#include <logdepthbuf_fragment>',
+  vertexShader = '#include <project_vertex>',
+): ShaderProbe => {
+  const shader = { vertexShader, fragmentShader, uniforms: {} };
   material.onBeforeCompile(shader as unknown as WebGLProgramParametersWithUniforms, {} as unknown as WebGLRenderer);
   return shader;
 };
@@ -143,6 +158,50 @@ describe('GLTF surface depth bias', () => {
       render({ getPixelRatio: () => pixelRatio });
       expect(scale.value).toBe(margin);
     }
+  });
+
+  it('takes the WebGL slope from the triangle plane, keeping the screen derivative only where the quad is degenerate', () => {
+    const material = new MeshStandardMaterial();
+    applyGltfSurfaceDepthBias(material, 'webgl');
+    const shader = compile(material);
+
+    expect(shader.vertexShader).toContain('#include <project_vertex>\n  tauSurfaceView = mvPosition.xyz;');
+    expect(shader.fragmentShader).toContain('cross(tauSurfaceAcross, tauSurfaceUp)');
+    expect(shader.fragmentShader).toContain(': tauSurfaceDepthScreenSlope;');
+    expect(shader.uniforms['tauSurfaceDepthPixel']).toBeDefined();
+  });
+
+  it('sizes the WebGL plane slope to the device pixel of the draw camera and viewport', () => {
+    const material = new MeshStandardMaterial();
+    applyGltfSurfaceDepthBias(material, 'webgl');
+    const pixel = compile(material).uniforms['tauSurfaceDepthPixel']!.value as Vector3;
+    const render = material.onBeforeRender as (
+      renderer: Readonly<{ getPixelRatio: () => number; getCurrentViewport: (target: Vector4) => Vector4 }>,
+      scene: unknown,
+      camera: PerspectiveCamera | OrthographicCamera,
+    ) => void;
+    const renderer = { getPixelRatio: () => 2, getCurrentViewport: (target: Vector4) => target.set(0, 0, 800, 600) };
+
+    const perspective = new PerspectiveCamera(60, 4 / 3, 1, 100);
+    render(renderer, undefined, perspective);
+    // A device pixel spans 2 tan(30°) / 600 view units at unit depth, both ways.
+    expect(pixel.x).toBeCloseTo((2 * Math.tan(Math.PI / 6)) / 600, 12);
+    expect(pixel.y).toBeCloseTo((2 * Math.tan(Math.PI / 6)) / 600, 12);
+
+    const orthographic = new OrthographicCamera(-4, 4, 3, -3, 1, 101);
+    render(renderer, undefined, orthographic);
+    expect(pixel.x).toBeCloseTo(8 / 800, 12);
+    expect(pixel.y).toBeCloseTo(6 / 600, 12);
+    // The orthographic window depth moves by 1 / (far - near) per view unit.
+    expect(pixel.z).toBeCloseTo(1 / 100, 12);
+  });
+
+  it('fails compilation when the vertex shader has no single projection chunk', () => {
+    const material = new MeshStandardMaterial();
+    applyGltfSurfaceDepthBias(material, 'webgl');
+    expect(() => compile(material, '#include <logdepthbuf_fragment>', 'void main() {}')).toThrow(
+      'GLTF surface depth bias requires exactly one <project_vertex> chunk',
+    );
   });
 
   it.each([true, false])('sizes node surface separation to actual DPR and reversed depth %s', (reversedDepthBuffer) => {

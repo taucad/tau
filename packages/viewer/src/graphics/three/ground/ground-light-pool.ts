@@ -79,31 +79,62 @@ export type GroundLightPool = Readonly<{
 }>;
 
 /**
+ * A derived emitter light (named by `attachEmitterLights`) that a pool draws.
+ *
+ * @public
+ */
+export type PoolLightSource = Light & { target?: Object3D };
+
+/**
+ * Find the visible derived emitter lights under `root`. The set changes only with the model, its display or its
+ * render frame, so a caller keeps it and reads placements each frame with `readPoolLights`.
+ *
+ * @param root - The model.
+ * @returns At most `viewerRenderProfile.emission.lights.maxLights` lights.
+ * @public
+ */
+export const findPoolLights = (root: Object3D): PoolLightSource[] => {
+  const sources: PoolLightSource[] = [];
+  root.traverseVisible((object) => {
+    if (object.name === 'Tau emitter light' && 'isLight' in object) {
+      sources.push(object as unknown as PoolLightSource);
+    }
+  });
+  return sources.slice(0, maxLights);
+};
+
+/**
+ * Read where `sources` are now, in world space: they move with the model's pose.
+ *
+ * @param sources - Lights from `findPoolLights`.
+ * @param out - Entries to reuse, so a frame allocates nothing.
+ * @returns `out`, holding one entry per source.
+ * @public
+ */
+export const readPoolLights = (sources: readonly PoolLightSource[], out: GroundPoolLight[] = []): GroundPoolLight[] => {
+  out.length = Math.min(out.length, sources.length);
+  for (const [index, light] of sources.entries()) {
+    out[index] ??= { position: new Vector3(), radiantColor: new Vector3(), direction: new Vector3() };
+    const entry = out[index];
+    light.getWorldPosition(entry.position);
+    if (light.target) {
+      light.target.getWorldPosition(entry.direction).sub(entry.position).normalize();
+    } else {
+      entry.direction.set(0, 0, 0);
+    }
+    entry.radiantColor.set(light.color.r, light.color.g, light.color.b).multiplyScalar(light.intensity);
+  }
+  return out;
+};
+
+/**
  * The derived emitter lights under `root` (named by `attachEmitterLights`), in world space.
  *
  * @param root - The model.
  * @returns The lights a pool draws.
  * @public
  */
-export const collectPoolLights = (root: Object3D): GroundPoolLight[] => {
-  const lights: GroundPoolLight[] = [];
-  root.traverseVisible((object) => {
-    if (object.name !== 'Tau emitter light' || !('isLight' in object)) {
-      return;
-    }
-    const light = object as unknown as Light & { target?: Object3D };
-    const position = light.getWorldPosition(new Vector3());
-    const direction = light.target
-      ? light.target.getWorldPosition(new Vector3()).sub(position).normalize()
-      : new Vector3();
-    lights.push({
-      position,
-      radiantColor: new Vector3(light.color.r, light.color.g, light.color.b).multiplyScalar(light.intensity),
-      direction,
-    });
-  });
-  return lights.slice(0, maxLights);
-};
+export const collectPoolLights = (root: Object3D): GroundPoolLight[] => readPoolLights(findPoolLights(root));
 
 /**
  * Build the floor light pool: one additive floor quad summing each light's Lambert irradiance.

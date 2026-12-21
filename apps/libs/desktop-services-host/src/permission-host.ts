@@ -13,12 +13,25 @@ import type { PermissionStore } from '#permission-store.js';
 /** @public */
 export type PermissionHostOptions = Readonly<{
   store: PermissionStore;
-  /** The utility's own admitted-root check. */
-  isTrustedRoot: (root: string) => boolean;
+  /**
+   * The utility's own admitted-root check. It may wait, bounded, for a root main has just published to settle: a new
+   * chat's seed can arrive right after the grant that admits its folder, and refusing it then left the chat in Ask with
+   * no word (R12).
+   */
+  isTrustedRoot: (root: string) => boolean | Promise<boolean>;
   /** Post one answer back to main. */
   answer: (frame: PermissionAnswerFrame) => void;
   log?: ((event: string, detail?: unknown, level?: 'info' | 'warn') => void) | undefined;
 }>;
+
+/**
+ * What a refused root answers. Distinct from a malformed frame's refusal, so the renderer can say the folder is not
+ * trusted rather than show Ask as if nothing were wrong (R12).
+ *
+ * @public
+ */
+export const untrustedRootMessage =
+  'This project’s folder is not trusted on this computer, so its permissions cannot be read or saved.';
 
 /** @public */
 export type PermissionHost = Readonly<{
@@ -64,15 +77,19 @@ export const createPermissionHost = (options: PermissionHostOptions): Permission
     }
     /* The chat id enters the process that writes the store here, parsed to its kind. */
     const operation = permissionOperationOf(frame);
-    /* Removing only ever lowers a chat to Ask, so a chat whose folder was disconnected can still drop its entry. */
-    if (
-      operation === undefined ||
-      ('projectRoot' in operation &&
-        operation.operation !== 'remove-chat' &&
-        !options.isTrustedRoot(operation.projectRoot))
-    ) {
+    if (operation === undefined) {
       options.log?.('permissions.refused', { operation: frame['operation'] }, 'warn');
       options.answer({ type: 'permissions-failed', requestId, message: 'The permission request was refused.' });
+      return;
+    }
+    /* Removing only ever lowers a chat to Ask, so a chat whose folder was disconnected can still drop its entry. */
+    if (
+      'projectRoot' in operation &&
+      operation.operation !== 'remove-chat' &&
+      !(await options.isTrustedRoot(operation.projectRoot))
+    ) {
+      options.log?.('permissions.untrusted-root', { operation: operation.operation }, 'warn');
+      options.answer({ type: 'permissions-failed', requestId, message: untrustedRootMessage });
       return;
     }
     try {

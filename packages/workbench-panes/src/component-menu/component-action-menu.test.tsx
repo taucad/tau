@@ -718,6 +718,59 @@ describe('model component action menu', () => {
     expect(mocks.showMotion).toHaveBeenCalledWith(expect.objectContaining({ node, unitId }), componentId);
   });
 
+  it("should offer the file's other views by title and show the part in the one picked", async () => {
+    const user = userEvent.setup();
+    const node = createNode();
+    const show = vi.fn();
+    const data = {
+      manifest: createManifest(node, 'src/main.ts'),
+      node,
+      graphicsRef: createSpyGraphicsRef(),
+      unitId,
+      source: 'viewer',
+      isFocused: false,
+      isIsolated: false,
+      hasHiddenComponents: false,
+      hasOpacityOverrides: false,
+      opacity: 1,
+    } as const;
+    const { rerender } = render(
+      <ViewerModelComponentActionMenu
+        isOpen
+        point={{ clientX: 120, clientY: 160 }}
+        data={{ ...data, actions: allActions }}
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('menuitem', { name: /^Show in / })).not.toBeInTheDocument();
+
+    rerender(
+      <ViewerModelComponentActionMenu
+        isOpen
+        point={{ clientX: 120, clientY: 160 }}
+        data={{
+          ...data,
+          actions: {
+            ...allActions,
+            showInView: {
+              views: [
+                { kernelView: 'pcb', title: 'PCB' },
+                { kernelView: 'schematic', title: 'Schematic' },
+              ],
+              show,
+            },
+          },
+        }}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('menuitem', { name: 'Show in Schematic' })).toBeEnabled();
+    await user.click(screen.getByRole('menuitem', { name: 'Show in PCB' }));
+
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ node, unitId }), { kernelView: 'pcb', title: 'PCB' });
+  });
+
   it('should enable and dispatch unit-wide visibility and opacity recovery actions', async () => {
     const user = userEvent.setup();
     const node = createNode();

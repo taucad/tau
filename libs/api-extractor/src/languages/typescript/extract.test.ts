@@ -46,11 +46,13 @@ describe('extractTypescriptApi over replicad', () => {
   it('emits one entry per exported name, with no duplicates', () => {
     // 238 is what `checker.getExportsOfModule` reports for replicad 1.2's
     // bundle (1.2.0-beta.1 added `ocScope`, `withOcScope` and `OcScope`;
-    // 1.2.1-beta.0 adds `extrudeFaceUntil` and `ExtrudeUntilOptions`); a
-    // syntactic count would add 16 bare `declare` statements that the module
-    // never exports.
-    expect(corpus.entries).toHaveLength(238);
-    expect(new Set(corpus.entries.map((entry) => entry.name)).size).toBe(238);
+    // 1.2.1-beta.0 adds `extrudeFaceUntil` and `ExtrudeUntilOptions`;
+    // 1.2.1-taulabs.2 adds `ResolveSite`; 1.2.1-taulabs.3 adds `FinderClause`,
+    // `finderClauseLog`, `releaseFinderClauseLog`, `isLibraryObject` and
+    // `libraryVersion`); a syntactic count would add bare `declare` statements
+    // that the module never exports.
+    expect(corpus.entries).toHaveLength(244);
+    expect(new Set(corpus.entries.map((entry) => entry.name)).size).toBe(244);
     expect(duplicateNames(corpus.entries)).toStrictEqual([]);
   });
 
@@ -59,7 +61,6 @@ describe('extractTypescriptApi over replicad', () => {
     // Names the syntactic extractor admitted through `ModifierFlags.Ambient`.
     const ambientOnly = [
       'ApproximationOptions',
-      'CartesianAxis',
       'CoordSystem',
       'FaceOrEdge',
       'Finder',
@@ -67,7 +68,6 @@ describe('extractTypescriptApi over replicad', () => {
       'GenericTopo',
       'Offset2DConfig',
       'PhysicalProperties',
-      'ShapeExtremumFilter',
       'SplineTangent',
       'StandardPlane',
       'StartSplineTangent',

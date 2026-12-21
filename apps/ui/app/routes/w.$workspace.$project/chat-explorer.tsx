@@ -30,7 +30,7 @@ import type { PartThumbnailRequest, PartThumbnailService } from '#services/part-
 import { canonicalPartPreviews, sourceGlbDigest } from '#services/part-thumbnail-visual.js';
 import { useProject } from '#hooks/use-project.js';
 import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
-import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
+import { ProjectWorkbenchPanesHost, useProjectLayerViews } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { subscribeWorkbenchReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
 
@@ -224,6 +224,7 @@ function ModelPanelBodyContent({ onRequestOpen }: { readonly onRequestOpen?: () 
       model: {
         usePanelLayout: useModelPanelLayout,
         useThumbnails: useExplorerPartThumbnails,
+        useLayerViews: useProjectLayerViews,
         openPartGallery,
         componentActions,
         reveal: editorRef && {

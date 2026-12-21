@@ -492,6 +492,7 @@ export function PluginStoreView({
                     setQuery('');
                   }}
                   aria-label='Search plugins'
+                  hasFindShortcut
                   placeholder='Search plugins…'
                 />
               </div>

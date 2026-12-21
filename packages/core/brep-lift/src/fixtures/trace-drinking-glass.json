@@ -1,0 +1,362 @@
+{
+  "example": "drinking-glass",
+  "params": {
+    "height": {
+      "kind": "number",
+      "value": 140
+    },
+    "topRadius": {
+      "kind": "number",
+      "value": 45
+    },
+    "baseRadius": {
+      "kind": "number",
+      "value": 80
+    },
+    "wallThickness": {
+      "kind": "number",
+      "value": 1
+    },
+    "filletRim": {
+      "kind": "boolean",
+      "value": true
+    },
+    "rimFilletRadius": {
+      "kind": "number",
+      "value": 0.4
+    },
+    "filletBase": {
+      "kind": "boolean",
+      "value": true
+    },
+    "baseFilletRadius": {
+      "kind": "number",
+      "value": 40
+    }
+  },
+  "calls": [
+    {
+      "seq": 1,
+      "name": "draw",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 0
+        },
+        {
+          "path": "[0][1]",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "BaseSketcher2d.lineTo",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 80,
+          "expr": 29
+        },
+        {
+          "path": "[0][1]",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "BaseSketcher2d.lineTo",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 45,
+          "expr": 28
+        },
+        {
+          "path": "[0][1]",
+          "value": 140,
+          "expr": 27
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "BaseSketcher2d.lineTo",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 0
+        },
+        {
+          "path": "[0][1]",
+          "value": 140,
+          "expr": 27
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "DrawingPen.close",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 6,
+      "name": "Drawing.sketchOnPlane",
+      "kind": "call",
+      "strings": ["[0]=XZ"],
+      "leaves": []
+    },
+    {
+      "seq": 7,
+      "name": "Sketch.revolve",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 8,
+      "name": "_3DShape.shell",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 1,
+          "expr": 30
+        }
+      ]
+    },
+    {
+      "seq": 9,
+      "name": "FaceFinder.inPlane",
+      "kind": "call",
+      "strings": ["[0]=XY"],
+      "leaves": [
+        {
+          "path": "[1]",
+          "value": 140,
+          "expr": 27
+        }
+      ]
+    },
+    {
+      "seq": 11,
+      "name": "_3DShape.fillet",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 0.4,
+          "expr": 31
+        }
+      ]
+    },
+    {
+      "seq": 12,
+      "name": "EdgeFinder.inPlane",
+      "kind": "call",
+      "strings": ["[0]=XY"],
+      "leaves": [
+        {
+          "path": "[1]",
+          "value": 140,
+          "expr": 27
+        }
+      ]
+    },
+    {
+      "seq": 14,
+      "name": "_3DShape.fillet",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 40,
+          "expr": 32
+        }
+      ]
+    },
+    {
+      "seq": 15,
+      "name": "EdgeFinder.inPlane",
+      "kind": "call",
+      "strings": ["[0]=XY"],
+      "leaves": [
+        {
+          "path": "[1]",
+          "value": 1,
+          "expr": 30
+        }
+      ]
+    },
+    {
+      "seq": 17,
+      "name": "_3DShape.fillet",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 40,
+          "expr": 32
+        }
+      ]
+    },
+    {
+      "seq": 18,
+      "name": "EdgeFinder.inPlane",
+      "kind": "call",
+      "strings": ["[0]=XY"],
+      "leaves": [
+        {
+          "path": "[1]",
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "nodes": {
+    "27": {
+      "id": 27,
+      "op": "param",
+      "v": 140,
+      "a": [],
+      "name": "height"
+    },
+    "28": {
+      "id": 28,
+      "op": "param",
+      "v": 45,
+      "a": [],
+      "name": "topRadius"
+    },
+    "29": {
+      "id": 29,
+      "op": "param",
+      "v": 80,
+      "a": [],
+      "name": "baseRadius"
+    },
+    "30": {
+      "id": 30,
+      "op": "param",
+      "v": 1,
+      "a": [],
+      "name": "wallThickness"
+    },
+    "31": {
+      "id": 31,
+      "op": "param",
+      "v": 0.4,
+      "a": [],
+      "name": "rimFilletRadius"
+    },
+    "32": {
+      "id": 32,
+      "op": "param",
+      "v": 40,
+      "a": [],
+      "name": "baseFilletRadius"
+    }
+  },
+  "guards": [
+    {
+      "site": 11,
+      "text": "p.topRadius <= 0",
+      "line": 25,
+      "kind": "<=",
+      "a": 28,
+      "b": {
+        "c": 0
+      },
+      "outcome": false
+    },
+    {
+      "site": 13,
+      "text": "p.topRadius < p.wallThickness",
+      "line": 31,
+      "kind": "<",
+      "a": 28,
+      "b": 30,
+      "outcome": false
+    },
+    {
+      "site": 14,
+      "text": "p.baseRadius < 0",
+      "line": 37,
+      "kind": "<",
+      "a": 29,
+      "b": {
+        "c": 0
+      },
+      "outcome": false
+    },
+    {
+      "site": 16,
+      "text": "p.baseRadius < p.wallThickness",
+      "line": 42,
+      "kind": "<",
+      "a": 29,
+      "b": 30,
+      "outcome": false
+    },
+    {
+      "site": 19,
+      "text": "p.height <= 0",
+      "line": 48,
+      "kind": "<=",
+      "a": 27,
+      "b": {
+        "c": 0
+      },
+      "outcome": false
+    },
+    {
+      "site": 20,
+      "text": "p.wallThickness <= 0",
+      "line": 53,
+      "kind": "<=",
+      "a": 30,
+      "b": {
+        "c": 0
+      },
+      "outcome": false
+    },
+    {
+      "site": 22,
+      "text": "p.rimFilletRadius > 0",
+      "line": 89,
+      "kind": ">",
+      "a": 31,
+      "b": {
+        "c": 0
+      },
+      "outcome": true
+    },
+    {
+      "site": 26,
+      "text": "p.baseRadius > 0",
+      "line": 101,
+      "kind": ">",
+      "a": 29,
+      "b": {
+        "c": 0
+      },
+      "outcome": true
+    },
+    {
+      "site": 27,
+      "text": "p.baseFilletRadius > 0",
+      "line": 101,
+      "kind": ">",
+      "a": 32,
+      "b": {
+        "c": 0
+      },
+      "outcome": true
+    }
+  ]
+}

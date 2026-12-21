@@ -194,3 +194,51 @@ it('retains a transport operation-timeout cause on later client calls', async ()
   });
   await owned.close();
 });
+
+it("offers each export's own content, so sibling exports of one extension can differ", async () => {
+  const glb = { mimeType: 'model/gltf-binary', extension: 'glb' } as const;
+  const kernel = defineKernelV2({
+    id: 'sibling-content',
+    extensions: ['circuit'] as const,
+    name: 'Sibling content',
+    version: '1.0.0',
+    views: {},
+    exports: {
+      edged: { ...glb, title: 'With edges', content: ['includeEdges'] },
+      plain: { ...glb, title: 'Plain' },
+    },
+    async initialize() {
+      return {};
+    },
+    async resolve({ entryPath }) {
+      return { resolved: [entryPath], unresolved: [] };
+    },
+    async describe() {
+      return createKernelSuccess({ parameters });
+    },
+    async evaluate() {
+      return { handle: {}, views: [] as const, exports: ['edged', 'plain'] as const };
+    },
+    async export() {
+      return {
+        files: nonemptyExportFiles([{ name: 'model.glb', mimeType: glb.mimeType, bytes: new Uint8Array([1]) }]),
+      };
+    },
+  })();
+  const runtime = defineRuntime({ kernels: [kernel] });
+  const client = createRuntimeClient({ transport: inProcessTransport({ runtime, fileSystem: fromMemoryFs({}) }) });
+  const document = client.open({ source: { files: { 'model.circuit': 'board' } }, watch: false });
+  try {
+    const outcome = await document.evaluation();
+    expect(outcome).toMatchObject({ superseded: false, evaluation: { success: true } });
+    const exports = !outcome.superseded && outcome.evaluation.success ? outcome.evaluation.exports : [];
+    const edged = exports.find(({ id }) => id === 'edged');
+    const plain = exports.find(({ id }) => id === 'plain');
+    expect(Object.keys(edged?.content?.schema.properties ?? {})).toEqual(['includeEdges']);
+    expect(Object.keys(edged?.content?.defaults ?? {})).toEqual(['includeEdges']);
+    expect(plain).not.toHaveProperty('content');
+  } finally {
+    document.close();
+    await client.shutdown();
+  }
+});

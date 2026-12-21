@@ -1,0 +1,197 @@
+import type { FaceTable, PartShadows } from '@taucad/brep-table-core';
+import type { ScalarGuard, ScalarProgram, ScalarReason, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
+
+/**
+ * A traced value as the lift reads it: a plain number, or an expression node. `@taucad/scalar-core/tracer`'s `Scalar`
+ * satisfies it as it stands. A parameter node has `op: 'parameter'` and its `label` is the parameter's index in
+ * {@link LiftInput.parameters} or its JSON pointer.
+ * @public
+ */
+export type LiftExpression = number | LiftNode;
+
+/**
+ * One expression node: its value at the base, the operation (scalar-core's trace operation names) and its operands.
+ * @public
+ */
+export type LiftNode = Readonly<{
+  value: number;
+  op: string;
+  operands: readonly LiftExpression[];
+  label?: number | string | undefined;
+}>;
+
+/**
+ * One recorded operation of a trace, kernel-neutral: the kernel's operation name and its arguments as user code
+ * passed them (numbers, expression nodes, strings, and arrays or plain objects of those).
+ * @public
+ */
+export type TracedOperation = Readonly<{
+  op: string;
+  args: readonly unknown[];
+  site?: string;
+}>;
+
+/**
+ * 64-bit shadows of each part's float words (face-table-v1.md § 12), frame-normalised. In process only.
+ * @public
+ */
+export type Shadows = readonly PartShadows[];
+
+/**
+ * A guard the script took at the base: `value` keeps the outcome while it stays above zero. It becomes a `script`
+ * guard.
+ * @public
+ */
+export type LiftScriptGuard = Readonly<{
+  value: LiftExpression;
+  detail?: string;
+}>;
+
+/**
+ * The names of the rule vocabulary. A kernel plugin maps each of its operations to one of these (W33).
+ * @public
+ */
+export type LiftRuleName =
+  | 'draw'
+  | 'pen.lineTo'
+  | 'pen.line'
+  | 'pen.hLine'
+  | 'pen.vLine'
+  | 'pen.hLineTo'
+  | 'pen.vLineTo'
+  | 'pen.tangentArc'
+  | 'pen.close'
+  | 'pen.closeWithMirror'
+  | 'drawing.mirror'
+  | 'drawing.fuse'
+  | 'drawing.roundedRectangle'
+  | 'drawing.rectangle'
+  | 'drawing.circle'
+  | 'sketch.onPlane'
+  | 'solid.extrude'
+  | 'solid.revolve'
+  | 'solid.shell'
+  | 'solid.fillet'
+  | 'solid.translate'
+  | 'solid.fuse'
+  | 'solid.cut'
+  | 'faces.inPlane'
+  | 'faces.inDirection'
+  | 'faces.parallelTo'
+  | 'faces.inBox'
+  | 'edges.inPlane'
+  | 'edges.inDirection'
+  | 'edges.parallelTo'
+  | 'edges.inBox'
+  | 'edges.ofLength';
+
+/**
+ * Everything `lift` reads. Nothing here is a kernel type (I5).
+ * @public
+ */
+export type LiftInput = Readonly<{
+  /** The kernel's table of the build at the base point. */
+  table: FaceTable;
+  /** Its 64-bit shadows, one entry a part. */
+  shadows: Shadows;
+  /**
+   * The slots of the build, in program slot order, as the trace leaves them: live slots at any level (the lift sets
+   * their level), structural slots with their reason (kept).
+   */
+  slots: readonly ScalarSlot[];
+  /** Parameters with no slot (booleans, text, counts), passed through. */
+  structural?: readonly ScalarStructural[];
+  /** Parameter pointers by the tracer's parameter index, for parameter nodes whose label is an index. */
+  parameters?: readonly string[];
+  /** The operation stream, in call order. Finder clauses follow the operation whose selection they make. */
+  operations: readonly TracedOperation[];
+  /** The kernel plugin's mapping from its operations to the rule vocabulary. Unmapped operations have no rule. */
+  rules: ReadonlyMap<string, LiftRuleName>;
+  /** The script's inequality guards. */
+  guards?: readonly LiftScriptGuard[];
+  /** Per part, per face: the table's parameter map (0 the kernel's; bits 0 and 1 patch-linear in u and v). */
+  parameterMaps?: ReadonlyArray<Uint8Array<ArrayBuffer> | undefined>;
+}>;
+
+/**
+ * A word program output, as parametric-v0.md § 5 puts it: a table word of the artifact's own table.
+ * @public
+ */
+export type LiftOutput = Readonly<{
+  reg: number;
+  part: number;
+  section: 'faces' | 'surfaces' | 'curves' | 'trimPoles';
+  word: number;
+  angle?: true;
+}>;
+
+/**
+ * The traced artifact without its table (parametric-v0.md § 1): the producer adds the table and the producer fields.
+ * @public
+ */
+export type LiftedArtifact = Readonly<{
+  capability: 'traced';
+  structure: string;
+  slots: readonly ScalarSlot[];
+  structural: readonly ScalarStructural[];
+  program: ScalarProgram;
+  outputs: readonly LiftOutput[];
+  guards: readonly ScalarGuard[];
+  solves?: ReadonlyArray<
+    Readonly<{
+      kind: 'gauss-newton';
+      iterations: number;
+      vertices: number;
+      seed: 'base-vertex';
+    }>
+  >;
+  checked: Readonly<{
+    base: Readonly<{ maxWordError: number; words: number }>;
+  }>;
+  notLifted: Readonly<Record<string, number>>;
+}>;
+
+/**
+ * What the lift did, for the census and the tests.
+ * @public
+ */
+export type LiftStatistics = Readonly<{
+  faces: number;
+  facesMatched: number;
+  ambiguous: number;
+  vertices: number;
+  linear: number;
+  lineQuadric: number;
+  newton: number;
+  unsolved: number;
+  curvesLifted: number;
+  curvesKept: number;
+  /** Instructions before dead-code removal. */
+  instructionsBuilt: number;
+}>;
+
+/**
+ * The result of `lift`.
+ * @public
+ */
+export type LiftResult = Readonly<{
+  artifact: LiftedArtifact;
+  /** Slots demoted by the lift, with the reason, for the census. */
+  demoted: ReadonlyArray<Readonly<{ pointer: string; reason: ScalarReason; detail?: string }>>;
+  statistics: LiftStatistics;
+}>;
+
+/**
+ * The rule families of version 0.
+ * @public
+ */
+export type LiftFamilyName =
+  | 'profile'
+  | 'extrude'
+  | 'revolve'
+  | 'shell'
+  | 'fillet-revolved'
+  | 'translate'
+  | 'boolean'
+  | 'finder'
+  | 'finder-unguarded';

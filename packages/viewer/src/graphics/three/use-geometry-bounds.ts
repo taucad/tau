@@ -6,19 +6,16 @@ import { useFrame, useThree } from '@react-three/fiber';
 import type { CameraView } from '@taucad/camera';
 import type { ThreeCameraRig } from '@taucad/three/camera';
 import { fromThreeRenderBounds } from '@taucad/three/spatial';
+import { useCameraRig, useGraphics, useGraphicsSelector, useRenderFrame } from '#hooks/use-graphics.jsx';
 import {
-  useCameraRig,
-  useGraphics,
-  useGraphicsSelector,
-  useKinematicsSelector,
-  useRenderFrame,
-} from '#hooks/use-graphics.jsx';
-import { selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+  selectFitBoundsRequests,
+  selectPresentedGeometryKey,
+  selectRestedPoseRevision,
+} from '#machines/graphics.machine.js';
 import type { graphicsMachine } from '#machines/graphics.machine.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { resolveFramingStage } from '#graphics/three/framing-stage.js';
 import type { StageOptions } from '#graphics/three/stage-options.js';
-import type { KinematicsMachineContext, kinematicsMachine } from '#machines/kinematics.machine.js';
 
 /** Retains Three's default object bounds while omitting presentation-only subtrees. */
 class GeometryBoundsBox extends THREE.Box3 {
@@ -34,18 +31,6 @@ class GeometryBoundsBox extends THREE.Box3 {
 const _box3 = new GeometryBoundsBox();
 const _centerPoint = new THREE.Vector3();
 const _sphere = new THREE.Sphere();
-
-/** Whether a drag or a playing clip is still moving a unit's pose. */
-const isPoseMoving = ({ unitsById }: KinematicsMachineContext): boolean =>
-  Object.values(unitsById).some((unit) => unit.drag !== undefined || unit.playback.status === 'playing');
-
-/**
- * The pose revision once it has settled, and `undefined` while a drag or a clip still moves it. A settled revision
- * covers every pose change: the drags `poseSettled` reports, and the slider edits, resets, seeks and finished clips it
- * does not.
- */
-const selectSettledPoseRevision = ({ context }: SnapshotFrom<typeof kinematicsMachine>): number | undefined =>
-  isPoseMoving(context) ? undefined : context.revision;
 
 /** The revision of the presentation on screen, which each committed presentation advances. */
 const selectPresentedRevision = ({ context }: SnapshotFrom<typeof graphicsMachine>): number =>
@@ -106,17 +91,21 @@ export function useGeometryBounds(
   const lastGeometryKeyRef = useRef<string | undefined>(undefined);
   const boundsStableRef = useRef(false);
 
-  // A pose moves parts without a new geometry key, so bounds are measured again once it settles. Measuring
-  // mid-drag would move the bounds under the pointer. The same key re-measured only refreshes the camera's bounds,
-  // so settled pose bounds keep the camera where the person put it.
-  const settledPoseRevision = useKinematicsSelector(selectSettledPoseRevision);
-  const lastPoseRevisionRef = useRef(settledPoseRevision);
+  // A pose moves parts without a new geometry key, so bounds are measured again once it rests. Measuring mid-drag
+  // would move the bounds under the pointer, and each scrub step would walk the scene. The same key re-measured only
+  // refreshes the camera's bounds, so rested pose bounds keep the camera where the person put it.
+  const restedPoseRevision = useGraphicsSelector(selectRestedPoseRevision);
+  const lastPoseRevisionRef = useRef(restedPoseRevision);
 
   // Each committed presentation is measured, so a new entry whose geometry keeps its key (an identical artifact)
   // still gets its first frame. An entry switch alone measures nothing; a remount or a settled pose before the new
   // entry's presentation commits still measures the geometry on screen, as before this lane.
   const presentedRevision = useGraphicsSelector(selectPresentedRevision);
   const lastPresentedRevisionRef = useRef(presentedRevision);
+
+  // Fit view within a pose episode waits on the pose on screen, not the last rested one: it is measured once, now.
+  const fitBoundsRequests = useGraphicsSelector(selectFitBoundsRequests);
+  const lastFitBoundsRequestsRef = useRef(fitBoundsRequests);
 
   // Framing keeps the stage of the last measurement for Fit view, so a new fit margin is measured again.
   const fitMargin = stageOptions?.fitMargin;
@@ -136,8 +125,12 @@ export function useGeometryBounds(
       lastPresentedRevisionRef.current = presentedRevision;
       boundsStableRef.current = false;
     }
-    if (settledPoseRevision !== undefined && settledPoseRevision !== lastPoseRevisionRef.current) {
-      lastPoseRevisionRef.current = settledPoseRevision;
+    if (restedPoseRevision !== undefined && restedPoseRevision !== lastPoseRevisionRef.current) {
+      lastPoseRevisionRef.current = restedPoseRevision;
+      boundsStableRef.current = false;
+    }
+    if (fitBoundsRequests !== lastFitBoundsRequestsRef.current) {
+      lastFitBoundsRequestsRef.current = fitBoundsRequests;
       boundsStableRef.current = false;
     }
     if (fitMargin !== lastFitMarginRef.current) {
@@ -231,9 +224,10 @@ export function useGeometryBounds(
     get,
     graphicsActor,
     innerRef,
+    fitBoundsRequests,
     outerRef,
     renderFrame,
-    settledPoseRevision,
+    restedPoseRevision,
     stageOptions,
   ]);
 
@@ -241,7 +235,7 @@ export function useGeometryBounds(
   // framed, before the frame that first shows them. The canvas draws on demand, so each one asks for that frame.
   useLayoutEffect(() => {
     invalidate();
-  }, [fitMargin, geometryKey, invalidate, presentedRevision, settledPoseRevision]);
+  }, [fitBoundsRequests, fitMargin, geometryKey, invalidate, presentedRevision, restedPoseRevision]);
   useFrame(measureBounds);
 
   return { geometryRadius, geometryCenter, geometryBounds };

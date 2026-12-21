@@ -84,6 +84,37 @@ describe('DefaultPermissionsSetting (D19, RQ2a, RQ4)', () => {
     expect(screen.queryByRole('group', { name: bypassConfirmation.title })).not.toBeInTheDocument();
   });
 
+  it('should say it governs the Tau agent, and point an external agent to the composer (R12)', async () => {
+    renderSetting();
+    await screen.findByRole('radio', { name: /^Ask/u });
+    expect(screen.getByText(/For new chats with the Tau agent\./u).textContent).toMatch(
+      /External agents such as Claude Code use the Permission mode in the chat composer\./u,
+    );
+  });
+
+  it('should show an unreadable default as unavailable with a retry, never as Ask (R12)', async () => {
+    let failures = 3;
+    bridge.current = {
+      ...bridge.current!,
+      defaultMode: vi.fn(async (): Promise<PermissionMode> => {
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error('The permission request was refused.');
+        }
+        return 'bypass';
+      }),
+    };
+    const user = userEvent.setup();
+    renderSetting();
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
+      'Tau could not read the default permissions.',
+    );
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('radio', { name: /^Bypass/u })).toBeChecked();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('renders nothing without the desktop bridge', () => {
     bridge.current = undefined;
     const { container } = renderSetting();

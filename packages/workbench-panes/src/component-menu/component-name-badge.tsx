@@ -9,7 +9,15 @@
 import { useCallback } from 'react';
 import { popoverSurfaceVariants } from '@taucad/ui/components/popover.variants';
 import { cn } from '@taucad/ui/utils/cn';
-import { useKinematicsSelector, useModelInteractionSelector } from '@taucad/viewer/hooks/use-graphics';
+import {
+  useGraphicsSelector,
+  useKinematicsSelector,
+  useModelInteractionSelector,
+} from '@taucad/viewer/hooks/use-graphics';
+import {
+  describeElectricalObject,
+  inspectedElectricalDocument,
+} from '@taucad/viewer/graphics/metadata/electrical-inspect';
 import { describeKinematicsHover, getKinematicsUnitState } from '@taucad/viewer/machines/kinematics.machine';
 import { getModelInteractionUnitState } from '@taucad/viewer/machines/model-interaction.machine';
 
@@ -200,7 +208,8 @@ export type HoveredModelComponentName = {
 
 /**
  * The part the pointer is over in one model unit, read from the nearest `GraphicsProvider`'s model interaction and
- * kinematics actors.
+ * kinematics actors. On a board (a unit whose manifest carries an electrical document) it is the part, pad, trace, via
+ * or pour under the pointer, named from the document.
  *
  * @param unitId - The model interaction unit the viewer draws; `undefined` before it has one.
  * @returns The hovered part's name and detail, or `undefined` when no named part is hovered.
@@ -210,6 +219,15 @@ export function useHoveredModelComponentName(unitId: string | undefined): Hovere
   const componentId = useModelInteractionSelector((state) =>
     unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).hoveredComponentId,
   );
+  const featureId = useModelInteractionSelector((state) =>
+    unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).hoveredFeatureId,
+  );
+  const document = useModelInteractionSelector((state) =>
+    unitId === undefined
+      ? undefined
+      : inspectedElectricalDocument(getModelInteractionUnitState(state.context, unitId).manifest),
+  );
+  const lengthUnit = useGraphicsSelector((state) => state.context.displayUnits.length);
   const name = useModelInteractionSelector((state) =>
     unitId === undefined || componentId === undefined
       ? undefined
@@ -220,6 +238,15 @@ export function useHoveredModelComponentName(unitId: string | undefined): Hovere
       ? undefined
       : describeKinematicsHover(getKinematicsUnitState(state.context, unitId), componentId),
   );
+  // On a board the label names what the document says is there: `U1` over `pin 3 · GND`, or a trace's net over its
+  // layer and width. A trace has no part, so the board's label stands without one.
+  const board =
+    document === undefined || (componentId === undefined && featureId === undefined)
+      ? undefined
+      : describeElectricalObject(document, { componentId, featureId }, lengthUnit);
+  if (board !== undefined) {
+    return board.detail === undefined ? { name: board.name } : { name: board.name, detail: board.detail };
+  }
   if (name === undefined || name === '') {
     return undefined;
   }

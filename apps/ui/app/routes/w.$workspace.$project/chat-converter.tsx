@@ -10,7 +10,8 @@ import { useObservation } from '@taucad/fs-client/react/use-observation';
 import { useCallback, memo, useState, useMemo, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { useSelector } from '@xstate/react';
-import type { ExportFile, FileExtension } from '@taucad/types';
+import type { ExportFile } from '@taucad/types';
+import type { ExportOffer, RuntimeContentInput } from '@taucad/runtime';
 import { getActiveGroupValues } from '@taucad/types';
 import { randomUuid } from '@taucad/utils/id';
 import { compileExportConfigurationManifest } from '#components/machines/configuration-manifest.js';
@@ -31,13 +32,16 @@ import { selectCadFailureIssues } from '#machines/cad.machine.js';
 import {
   bestRouteForActiveKernel,
   deriveAvailableFormats,
+  exportDocumentByIdWithValidatedInput,
   exportDocumentWithValidatedInput,
+  routeForEvaluation,
 } from '@taucad/files-ui/utils/export-formats.utils';
 import type { AppRuntimeExportRoute } from '@taucad/files-ui/utils/export-formats.utils';
 import { ExportPane, ExportSchemaForm as SharedExportSchemaForm } from '@taucad/workbench-panes/export/export-pane';
 import type { ExportSchemaFormProps } from '@taucad/workbench-panes/export/export-pane';
 import {
   defaultExportPreferences,
+  exportTargetOf,
   runtimeContentFromRecord,
   sanitizeFormDelta,
 } from '@taucad/workbench-panes/export/export-source';
@@ -50,6 +54,7 @@ import type {
   ExportRequest,
   ExportSchema,
   ExportSource,
+  ExportTarget,
 } from '@taucad/workbench-panes/export/export-source';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { AppRuntimeClient } from '#types/runtime-client.alias.js';
@@ -233,13 +238,37 @@ function routeSchema(capability: { schema: ExportSchema['schema']; defaults: unk
  *
  * @param client - The entry's runtime client.
  * @param activeKernelId - The kernel the entry runs on.
- * @returns One entry per format, each reduced to its best route.
+ * @param exports - The current evaluation's exports, absent before an evaluation succeeds: a format none of them
+ *   writes is left out, and an extension several of them write is listed once per export.
+ * @returns One entry per format, each reduced to its best route, or per export of a shared extension.
  */
-export function deriveExportFormatEntries(client: AppRuntimeClient, activeKernelId: string): ExportFormatEntry[] {
-  return deriveAvailableFormats(client, activeKernelId).flatMap(({ format, fidelity, direct }) => {
-    const route = bestRouteForActiveKernel(client, format, activeKernelId);
+export function deriveExportFormatEntries(
+  client: AppRuntimeClient,
+  activeKernelId: string,
+  exports?: readonly ExportOffer[],
+): ExportFormatEntry[] {
+  return deriveAvailableFormats(client, activeKernelId, exports).flatMap((available): ExportFormatEntry[] => {
+    const { format, fidelity, direct, exportId, title, options } = available;
+    // The route this evaluation can serve, the one `deriveAvailableFormats` listed, so its options and provider match.
+    const route = routeForEvaluation(client, bestRouteForActiveKernel(client, format, activeKernelId), exports);
     if (!route || route.kernelId !== activeKernelId) {
       return [];
+    }
+    if (exportId !== undefined) {
+      // The export's own declaration, not the extension's route: it is exported by ID from the kernel itself.
+      return [
+        {
+          format,
+          exportId,
+          title,
+          fidelity,
+          direct,
+          provider: String(activeKernelId),
+          ...(options && Object.keys(options.schema).length > 0
+            ? { exportOptions: routeSchema({ schema: options.schema, defaults: options.defaults }) }
+            : {}),
+        },
+      ];
     }
     return [
       {
@@ -268,18 +297,20 @@ function useProjectExportEntry(entryPath: string): ExportEntryState {
   const capabilities = useSelector(selectedActor, (state) => state?.context.capabilities);
   const activeKernelId = useSelector(selectedActor, (state) => state?.context.activeKernelId);
   const kernelClient = useSelector(selectedActor, (state) => state?.context.kernelClient);
+  const offeredExports = evaluation?.success ? evaluation.exports : undefined;
   const formats = useMemo(
     () =>
       kernelClient && activeKernelId && capabilities !== undefined
-        ? deriveExportFormatEntries(kernelClient, activeKernelId)
+        ? deriveExportFormatEntries(kernelClient, activeKernelId, offeredExports)
         : undefined,
     // Capabilities is included so format list refreshes whenever the manifest mutates
-    [kernelClient, activeKernelId, capabilities],
+    [kernelClient, activeKernelId, capabilities, offeredExports],
   );
   return useMemo(() => ({ hasGeometry, formats }), [formats, hasGeometry]);
 }
 
-type DownloadEntry = { format: FileExtension; files: ExportFile[] };
+/** `target` keys the download (an extension, or an export ID); `extension` names its file. */
+type DownloadEntry = { target: ExportTarget; extension: string; files: ExportFile[] };
 
 async function downloadExports(
   queue: DownloadEntry[],
@@ -291,16 +322,16 @@ async function downloadExports(
   recordMemoryBreadcrumb('export');
 
   if (zipMultiple && queue.length > 1) {
-    const zipBlob = await createExportArtifactZip(queue.map(({ format, files }) => ({ directory: format, files })));
+    const zipBlob = await createExportArtifactZip(queue.map(({ target, files }) => ({ directory: target, files })));
     downloadBlob(zipBlob, `${projectName}-export.zip`);
     return;
   }
 
-  for (const { format, files } of queue) {
+  for (const { target, extension, files } of queue) {
     // oxlint-disable-next-line no-await-in-loop -- Multiple browser downloads are intentionally serialized.
     await downloadExportArtifactSet(files, {
-      singleFileName: `${projectName}.${format}`,
-      archiveName: `${projectName}-${format}.zip`,
+      singleFileName: `${projectName}.${extension}`,
+      archiveName: `${projectName}-${target}.zip`,
     });
   }
 }
@@ -309,14 +340,82 @@ async function downloadExports(
 // Preference persistence
 // =============================================================================
 
+/**
+ * `.tau/export/preferences.json` stays readable by a client from before export IDs, which validates `selectedFormats`,
+ * `formatContent` and `formatOptions` as catalogue extensions and rejects the whole file on any other key: those fields
+ * hold extensions only, and the choices keyed by an export ID (one of several exports of an extension, such as a
+ * board's `bom` and `pnp` CSVs) go in `selectedExports`, `exportContent` and `exportOptions`, which such a client
+ * strips. In memory both are one map keyed by {@link ExportTarget}.
+ */
 const exportPreferencesSchema = z.object({
-  formatContent: z.partialRecord(z.enum(fileExtensions), runtimeContentSchema).optional(),
-  formatOptions: z.partialRecord(z.enum(fileExtensions), z.record(z.string(), z.unknown())).optional(),
-  selectedFormats: z.array(z.enum(fileExtensions)).optional(),
+  formatContent: z.record(z.string(), runtimeContentSchema).optional(),
+  formatOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  selectedFormats: z.array(z.string()).optional(),
+  exportContent: z.record(z.string(), runtimeContentSchema).optional(),
+  exportOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  selectedExports: z.array(z.string()).optional(),
   shouldDownload: z.boolean().optional(),
   shouldSaveToProject: z.boolean().optional(),
   zipMultiple: z.boolean().optional(),
 });
+
+type StoredExportPreferences = z.output<typeof exportPreferencesSchema>;
+
+const isCatalogTarget = (target: ExportTarget): boolean => fileExtensions.some((format) => format === target);
+
+/** A target-keyed record split into its catalogue-extension keys and its export-ID keys. */
+const splitByTarget = <Value,>(
+  record: Readonly<Partial<Record<ExportTarget, Value>>>,
+): readonly [formats: Record<string, Value>, exports: Record<string, Value>] => {
+  const formats: Record<string, Value> = {};
+  const exports: Record<string, Value> = {};
+  for (const [target, value] of Object.entries(record)) {
+    if (value !== undefined) {
+      (isCatalogTarget(target) ? formats : exports)[target] = value;
+    }
+  }
+  return [formats, exports];
+};
+
+/**
+ * The preferences as the file stores them: extensions in the fields an older client reads, export IDs beside them.
+ *
+ * @param preferences - The pane's preferences.
+ * @returns The stored record.
+ */
+export const storedExportPreferences = (preferences: ExportPreferences): StoredExportPreferences => {
+  const { formatContent, formatOptions, selectedFormats, ...flags } = preferences;
+  const [extensionContent, exportContent] = splitByTarget(formatContent);
+  const [extensionOptions, exportOptions] = splitByTarget(formatOptions);
+  const selectedExports = selectedFormats.filter((target) => !isCatalogTarget(target));
+  return {
+    ...flags,
+    formatContent: extensionContent,
+    formatOptions: extensionOptions,
+    selectedFormats: selectedFormats.filter((target) => isCatalogTarget(target)),
+    ...(Object.keys(exportContent).length === 0 ? {} : { exportContent }),
+    ...(Object.keys(exportOptions).length === 0 ? {} : { exportOptions }),
+    ...(selectedExports.length === 0 ? {} : { selectedExports }),
+  };
+};
+
+/**
+ * The pane's preferences from the stored record, written by this client or an older one.
+ *
+ * @param stored - The file's JSON.
+ * @returns The preferences, with defaults for what the file does not hold.
+ */
+export const readStoredExportPreferences = (stored: unknown): ExportPreferences => {
+  const { formatContent, formatOptions, selectedFormats, exportContent, exportOptions, selectedExports, ...flags } =
+    exportPreferencesSchema.parse(stored);
+  return {
+    ...defaultPreferences,
+    ...flags,
+    formatContent: { ...formatContent, ...exportContent },
+    formatOptions: { ...formatOptions, ...exportOptions },
+    selectedFormats: [...(selectedFormats ?? []), ...(selectedExports ?? [])],
+  };
+};
 
 export function useExportPreferences(
   fileManager: ReturnType<typeof useFileManager>,
@@ -331,12 +430,9 @@ export function useExportPreferences(
               const result = await read.observe(contentService.observeContent(preferencesPath));
               return result.kind === 'orphaned'
                 ? defaultPreferences
-                : {
-                    ...defaultPreferences,
-                    ...exportPreferencesSchema.parse(
-                      JSON.parse(new TextDecoder().decode(fileContentBytes({ path: preferencesPath, result }))),
-                    ),
-                  };
+                : readStoredExportPreferences(
+                    JSON.parse(new TextDecoder().decode(fileContentBytes({ path: preferencesPath, result }))),
+                  );
             },
             equal: (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
           })
@@ -403,7 +499,7 @@ export function useExportPreferences(
         try {
           await writeFiles({
             [preferencesPath]: {
-              content: new TextEncoder().encode(JSON.stringify(preferences, null, 2)),
+              content: new TextEncoder().encode(JSON.stringify(storedExportPreferences(preferences), null, 2)),
             },
           });
           if (activeSource.current !== service) {
@@ -498,6 +594,87 @@ const exportNotices = {
   error: reportError,
 };
 
+/**
+ * Export an extension through its best route, with the option and content values kept for it.
+ *
+ * @param input - The document, the route and its kept values.
+ * @returns The exported files, or `undefined` when the export failed.
+ */
+async function exportByRoute(
+  input: Readonly<{
+    document: Parameters<typeof exportDocumentWithValidatedInput>[0];
+    route: AppRuntimeExportRoute;
+    target: ExportTarget;
+    parameterService: ParameterSetService;
+    legacyOptions: Record<string, unknown>;
+    legacyContent: RuntimeContentInput;
+  }>,
+): Promise<ExportFile[] | undefined> {
+  const { document, route, target, parameterService, legacyOptions, legacyContent } = input;
+  const provider = routeProvider(route);
+  const optionsResolved =
+    Object.keys(route.exportOptions.schema).length === 0
+      ? undefined
+      : await resolveExportConfigurationValues({
+          parameterService,
+          provider,
+          configuration: `export/${target}/options`,
+          resolved: routeSchema(route.exportOptions),
+          legacyValues: sanitizeFormDelta(route.exportOptions.schema, legacyOptions),
+        });
+  const contentResolved = route.content
+    ? await resolveExportConfigurationValues({
+        parameterService,
+        provider,
+        configuration: `export/${target}/content`,
+        resolved: routeSchema(route.content),
+        legacyValues: sanitizeFormDelta(route.content.schema, { ...legacyContent }),
+      })
+    : undefined;
+  const options = sanitizeFormDelta(route.exportOptions.schema, optionsResolved?.values ?? legacyOptions);
+  const content = contentResolved
+    ? runtimeContentFromRecord(sanitizeFormDelta(route.content!.schema, contentResolved.values))
+    : undefined;
+  const result = await exportDocumentWithValidatedInput(document, route, {
+    ...(content && Object.keys(content).length > 0 ? { content } : {}),
+    options,
+  });
+  return result.success ? [...result.files] : undefined;
+}
+
+/**
+ * Export one of several exports of an extension by its ID, with the option values kept for that export.
+ *
+ * @param input - The document, the entry and its kept option values.
+ * @returns The exported files, or `undefined` when the export failed.
+ */
+async function exportById(
+  input: Readonly<{
+    document: Parameters<typeof exportDocumentByIdWithValidatedInput>[0];
+    entry: ExportFormatEntry;
+    exportId: string;
+    parameterService: ParameterSetService;
+    legacyValues: Record<string, unknown>;
+  }>,
+): Promise<ExportFile[] | undefined> {
+  const { document, entry, exportId, parameterService, legacyValues } = input;
+  const { exportOptions } = entry;
+  const resolved =
+    exportOptions === undefined
+      ? undefined
+      : await resolveExportConfigurationValues({
+          parameterService,
+          provider: entry.provider,
+          configuration: `export/${exportId}/options`,
+          resolved: exportOptions,
+          legacyValues: sanitizeFormDelta(exportOptions.schema, legacyValues),
+        });
+  const options =
+    exportOptions === undefined ? {} : sanitizeFormDelta(exportOptions.schema, resolved?.values ?? legacyValues);
+  const result = await exportDocumentByIdWithValidatedInput(document, exportId, { options });
+  return result.success ? [...result.files] : undefined;
+}
+
 function useProjectExportPreferences(): ReturnType<typeof useExportPreferences> {
   return useExportPreferences(useFileManager());
 }
@@ -531,8 +708,8 @@ function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boole
         operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
       });
 
-      const succeeded: FileExtension[] = [];
-      const failed: FileExtension[] = [];
+      const succeeded: ExportTarget[] = [];
+      const failed: ExportTarget[] = [];
       const downloadQueue: DownloadEntry[] = [];
 
       try {
@@ -550,58 +727,49 @@ function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boole
         if (!freshKernelClient || !freshDocument) {
           throw new Error('The selected CAD runtime is unavailable');
         }
+        const freshEvaluation = settled.context.evaluation;
+        const freshExports = freshEvaluation?.success ? freshEvaluation.exports : undefined;
+        const freshEntries =
+          freshKernelId === undefined ? [] : deriveExportFormatEntries(freshKernelClient, freshKernelId, freshExports);
         /* oxlint-disable no-await-in-loop -- Sequential: each export depends on shared kernel state */
         for (const format of formats) {
           try {
-            const route = bestRouteForActiveKernel(freshKernelClient, format, freshKernelId);
-            if (!route || route.kernelId !== freshKernelId) {
+            const entry = freshEntries.find((candidate) => exportTargetOf(candidate) === format);
+            const route =
+              entry &&
+              routeForEvaluation(
+                freshKernelClient,
+                bestRouteForActiveKernel(freshKernelClient, entry.format, freshKernelId),
+                freshExports,
+              );
+            if (!entry || !route || route.kernelId !== freshKernelId) {
               failed.push(format);
               continue;
             }
-
-            const provider = routeProvider(route);
-            const optionsResolved =
-              Object.keys(route.exportOptions.schema).length === 0
-                ? undefined
-                : await resolveExportConfigurationValues({
+            const files =
+              entry.exportId === undefined
+                ? await exportByRoute({
+                    document: freshDocument,
+                    route,
+                    target: format,
                     parameterService,
-                    provider,
-                    configuration: `export/${format}/options`,
-                    resolved: routeSchema(route.exportOptions),
-                    legacyValues: sanitizeFormDelta(route.exportOptions.schema, formatOptions[format] ?? {}),
+                    legacyOptions: formatOptions[format] ?? {},
+                    legacyContent: formatContent[format] ?? {},
+                  })
+                : await exportById({
+                    document: freshDocument,
+                    entry,
+                    exportId: entry.exportId,
+                    parameterService,
+                    legacyValues: formatOptions[format] ?? {},
                   });
-            const contentResolved = route.content
-              ? await resolveExportConfigurationValues({
-                  parameterService,
-                  provider,
-                  configuration: `export/${format}/content`,
-                  resolved: routeSchema(route.content),
-                  legacyValues: sanitizeFormDelta(route.content.schema, {
-                    ...formatContent[format],
-                  }),
-                })
-              : undefined;
-            const options = sanitizeFormDelta(
-              route.exportOptions.schema,
-              optionsResolved?.values ?? formatOptions[format] ?? {},
-            );
-            const content = contentResolved
-              ? runtimeContentFromRecord(sanitizeFormDelta(route.content!.schema, contentResolved.values))
-              : undefined;
-            const result = await exportDocumentWithValidatedInput(freshDocument, route, {
-              ...(content && Object.keys(content).length > 0 ? { content } : {}),
-              options,
-            });
-
-            if (!result.success) {
+            if (files === undefined) {
               failed.push(format);
               continue;
             }
-
-            const files = [...result.files];
 
             if (download) {
-              downloadQueue.push({ format, files });
+              downloadQueue.push({ target: format, extension: entry.format, files });
             }
 
             if (saveToProject) {

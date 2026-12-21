@@ -26,11 +26,25 @@
  * is announced once (`onWorkerInstalled`), so the kernel pack update rule (`kernel-pack-page.ts`) prepares the pinned
  * kernels' packs for that build whether or not the worker activates soon after.
  *
- * **Fleet rule.** An install that started and ended `redundant` without reaching `installed` (an install handler that
- * failed, or the storage quota) counts as a failed install, in `localStorage` across loads; an install that completes
- * resets the count. An update check that fails before an install starts (offline, a 404) counts nothing. After
- * {@link failedInstallLimit} failed installs in a row the page unregisters and deletes the worker caches, so a browser
- * whose successor can never install is not held by its current worker.
+ * **Fleet rule** (offline PWA blueprint revision 6, H3). An install that started and ended `redundant` without
+ * reaching `installed` counts as a failed install, in `localStorage` across loads, only when it never stored its boot
+ * tier and no newer worker took its place ({@link judgeRedundantInstall}): the worker's "boot tier stored" message, or
+ * the "boot tier stored" record carrying the newest "install started" record's nonce, clears it, and so does another
+ * installing or waiting worker. Each failed install is counted once across tabs, by that nonce, under a Web Lock
+ * ({@link countFailedInstall}), with no time window. An install that completes resets the count. An update check that
+ * fails before an install starts (offline, a 404) counts nothing. After {@link failedInstallLimit} failed installs in a
+ * row the page unregisters and deletes the worker caches, so a browser whose successor can never install is not held
+ * by its current worker.
+ *
+ * **Fill** (offline PWA blueprint revision 6, Two phases; Q3 B). A page the active worker controls asks it for the next
+ * fill batch at idle ({@link createFillDriver}) and acts on its answer (`FillResult`): it never asks offline, under
+ * `Save-Data` without the person's stored request (`offline-request.ts`), while its own project open holds the fill, or
+ * on a route whose class is off the allowlist (`startsFill`, card C1 option A). Settings' "Make Tau available offline"
+ * switch (OW4) announces each change of the request, and every page asks again at once ({@link subscribeOfflineRequest}),
+ * so under `Save-Data` the fill starts when the switch is turned on, in the page that turned it on and any other, and
+ * goes on after Settings closes. Only `stopped`, `nothing-storable`,
+ * `whole` and `no-headroom` end its requests, until a new worker takes control. A project open sends the worker a hold
+ * ({@link createOpenHold}) that ends at the open's useful mark, its canvas's first presented frame, or after the lease.
  *
  * **Orphan rule** (offline PWA blueprint revision 6, OW2; H3). A page that finds no registration deletes nothing: a
  * first install that was cut short (the browser ended its event, the worker was stopped) leaves no registration, and
@@ -48,17 +62,27 @@
  * script for updates, so the retiring worker every build ships at the old URL would never reach it: left to the rule,
  * the old worker would keep its pages and its caches for as long as a tab stays open.
  */
+import { randomUuid } from '@taucad/ids';
 import type { ServerVerdict } from '#filesystem/build-skew.js';
 import type { ReportedBuildFloor } from '#lib/build-identity.js';
 import {
   activateIfBuildMessageType,
   buildFloorMessageType,
+  fillHoldLease,
+  fillHoldMessageType,
+  fillMessageType,
+  isUpdateWaiting,
   retiredServiceWorkerUrl,
   serviceWorkerMessageType,
   skipWaitingMessageType,
+  usefulMarkName,
+  versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
-import type { ServiceWorkerInstallStatus, ServiceWorkerMessage } from '#offline/pwa-messages.js';
+import { pageOfflineRequestStore, saveDataBlocksFill, subscribeOfflineRequest } from '#offline/offline-request.js';
+import { readBootTierStored, readInstallStarted } from '#offline/version-records.js';
+import type { InstallStarted } from '#offline/version-records.js';
+import type { FillAnswer, ServiceWorkerInstallStatus, ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** Where the build writes the worker (`scripts/build-service-worker.ts`); its scope is the whole origin. */
 export const serviceWorkerUrl = '/service-worker.js';
@@ -136,6 +160,438 @@ export const recordInstallOutcome = (
   }
 };
 
+/** Where the page keeps the nonces of the failed installs any tab already counted (H3), newest last. */
+export const countedInstallsKey = 'tau-service-worker-counted-installs';
+
+/** How many counted nonces the page keeps: more than {@link failedInstallLimit}, so a retirement's are all kept. */
+const countedInstallsKept = 16;
+
+/** The Web Lock under which a tab counts a failed install, so the tabs count each install once. */
+export const fleetLockName = 'tau-service-worker-fleet';
+
+/** What a page knows about an install that ended `redundant` before `installed`. */
+export type RedundantInstall = Readonly<{
+  /** Another worker in the registration's installing or waiting place, or `null`. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- The platform's `installing` and `waiting` are `null` when absent.
+  replacedBy: object | null;
+  /** Whether the worker posted that it stored its boot tier (its "boot tier stored" message, by `event.source`). */
+  messagedBootTier: boolean;
+  /** The newest "install started" record, or `undefined` when none is stored. */
+  newest: InstallStarted | undefined;
+  /** The nonce of the "boot tier stored" record for the newest record's build, or `undefined`. */
+  storedNonce: string | undefined;
+}>;
+
+/**
+ * Whether a `redundant` install counts as failed (H3).
+ *
+ * - `replaced`: another installing or waiting worker took its place (the guard).
+ * - `stored`: it stored its boot tier, by its message or by the record that carries the newest nonce.
+ * - `count`: neither; the newest nonce names the install to count once across tabs.
+ *
+ * @param install - What the page knows about it.
+ * @returns The judgement.
+ */
+export const judgeRedundantInstall = (install: RedundantInstall): 'replaced' | 'stored' | 'count' => {
+  if (install.replacedBy !== null) {
+    return 'replaced';
+  }
+  if (install.messagedBootTier) {
+    return 'stored';
+  }
+  const { newest, storedNonce } = install;
+  return newest !== undefined && storedNonce === newest.nonce ? 'stored' : 'count';
+};
+
+/** Runs a callback under a named exclusive lock: `navigator.locks.request`, or the callback alone where locks are absent. */
+export type FleetLock = <T>(name: string, callback: () => Promise<T>) => Promise<T>;
+
+const readCounted = (store: FailedInstallStore): string[] => {
+  try {
+    const parsed = JSON.parse(store.getItem(countedInstallsKey) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((nonce): nonce is string => typeof nonce === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Count a failed install once across tabs (H3): under {@link fleetLockName}, a nonce any tab already counted counts
+ * nothing; otherwise the nonce is kept and the install counted ({@link recordInstallOutcome}). An install with no
+ * "install started" record (`nonce` undefined) is counted by this tab alone.
+ *
+ * @param store - Where the counts are kept, or `undefined` (nothing is counted).
+ * @param nonce - The newest "install started" record's nonce.
+ * @param lock - The lock to count under.
+ * @returns `true` when this count reached {@link failedInstallLimit}: this tab, and only this tab, retires the worker.
+ */
+export const countFailedInstall = async (
+  store: FailedInstallStore | undefined,
+  nonce: string | undefined,
+  lock: FleetLock,
+): Promise<boolean> =>
+  lock(fleetLockName, async () => {
+    if (store === undefined) {
+      return false;
+    }
+    if (nonce !== undefined) {
+      const counted = readCounted(store);
+      if (counted.includes(nonce)) {
+        return false;
+      }
+      try {
+        store.setItem(countedInstallsKey, JSON.stringify([...counted, nonce].slice(-countedInstallsKept)));
+      } catch {
+        return false;
+      }
+    }
+    return recordInstallOutcome(store, 'failed');
+  });
+
+/** The page's Web Lock, or the callback alone where the platform has none. */
+const pageLock: FleetLock = async <T>(name: string, callback: () => Promise<T>): Promise<T> => {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  return locks === undefined ? callback() : (locks.request(name, callback) as Promise<T>);
+};
+
+/** The install records in the version records' cache (H3); none when the cache or storage is absent. */
+const readInstallRecords = async (): Promise<Pick<RedundantInstall, 'newest' | 'storedNonce'>> => {
+  try {
+    const storage = globalThis.caches;
+    if (!(await storage.has(versionStateCacheName))) {
+      return { newest: undefined, storedNonce: undefined };
+    }
+    const state = await storage.open(versionStateCacheName);
+    const { origin } = globalThis.location;
+    const newest = await readInstallStarted(state, origin);
+    return {
+      newest,
+      storedNonce: newest === undefined ? undefined : await readBootTierStored(state, origin, newest.buildId),
+    };
+  } catch {
+    return { newest: undefined, storedNonce: undefined };
+  }
+};
+
+/** First wait after a `network` answer before asking again while online (Triggered). Milliseconds. */
+export const fillBackoffStart = 30_000;
+
+/** Longest wait after `network` answers in a row. Milliseconds. */
+export const fillBackoffLimit = 600_000;
+
+/** How long a page waits for the worker's answer to a fill request: past the batch's 150 s abort bound. */
+export const fillAnswerTimeout = 180_000;
+
+/** A clock the fill's page side runs on: the page's, or a test's fake. */
+export type PageClock = Readonly<{
+  now: () => number;
+  setTimer: (callback: () => void, milliseconds: number) => () => void;
+}>;
+
+const pageClock: PageClock = {
+  now: () => Date.now(),
+  setTimer: (callback, milliseconds) => {
+    const timer = setTimeout(callback, milliseconds);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+};
+
+/** What the fill driver reads and calls. */
+export type FillDriverDeps = Readonly<{
+  clock: PageClock;
+  /** Runs the callback once the main thread is idle; returns a cancel. */
+  whenIdle: (callback: () => void) => () => void;
+  isOnline: () => boolean;
+  /** Runs the listener on each `online` event; returns an unsubscribe. */
+  subscribeOnline: (listener: () => void) => () => void;
+  /** The page's predicate at the time of asking: an allowlisted route and no `Save-Data` without the request. */
+  mayAsk: () => Promise<boolean>;
+  /** Whether this page's own project open holds the fill. */
+  isHolding: () => boolean;
+  /**
+   * Whether the registration has a waiting worker. No request goes to the active worker then: Chrome activated a
+   * waiting worker whose `skipWaiting()` came while the active one had an event in flight only if no event followed
+   * (K1, D6: a request sent after it, even one answered at once, left the update waiting past 200 s). The page asks again
+   * when the new worker takes control.
+   */
+  isUpdateWaiting?: () => boolean;
+  /** Sends one fill request to the controlling worker; `undefined` with no controller, `network` on no answer. */
+  ask: () => Promise<FillAnswer | undefined>;
+}>;
+
+/** The page's fill trigger (Triggered). */
+export type FillDriver = Readonly<{
+  /** Ask at the next idle period, unless stopped, waiting or already asking. */
+  schedule: () => void;
+  /** A new worker took control: end any stop or wait and ask again. */
+  onControllerChange: () => void;
+  /** Stop for the page's life. */
+  stop: () => void;
+}>;
+
+/**
+ * The page's fill trigger: asks at idle, acts on each answer, and never asks offline, while its own open holds the
+ * fill, or when its predicate refuses (the caller schedules again when that changes).
+ *
+ * @param deps - The clock, the idle signal, the network state, the predicate, the hold and the request.
+ * @returns The driver.
+ */
+export const createFillDriver = (deps: FillDriverDeps): FillDriver => {
+  /** Read through an object: a callback may stop the driver while a request is awaited. */
+  const life = { stopped: false };
+  const isStopped = (): boolean => life.stopped;
+  /** Ended by `stopped`, `nothing-storable`, `whole`, `no-headroom` or no controller, until a new worker controls. */
+  let halted = false;
+  let asking = false;
+  let backoff = fillBackoffStart;
+  let pending: (() => void) | undefined;
+
+  const clearPending = (): void => {
+    pending?.();
+    pending = undefined;
+  };
+
+  const wait = (resumeDelay: number | undefined): void => {
+    clearPending();
+    const cancels: Array<() => void> = [];
+    const resume = (): void => {
+      clearPending();
+      schedule();
+    };
+    if (resumeDelay !== undefined) {
+      cancels.push(deps.clock.setTimer(resume, resumeDelay));
+    }
+    cancels.push(deps.subscribeOnline(resume));
+    pending = () => {
+      for (const cancel of cancels) {
+        cancel();
+      }
+    };
+  };
+
+  const act = (answer: FillAnswer | undefined): void => {
+    switch (answer?.result) {
+      case 'stored': {
+        backoff = fillBackoffStart;
+        schedule();
+        return;
+      }
+      case 'held': {
+        clearPending();
+        pending = deps.clock.setTimer(
+          () => {
+            pending = undefined;
+            schedule();
+          },
+          Math.max(0, (answer.until ?? deps.clock.now()) - deps.clock.now()),
+        );
+        return;
+      }
+      case 'network': {
+        wait(backoff);
+        backoff = Math.min(backoff * 2, fillBackoffLimit);
+        return;
+      }
+      default: {
+        halted = true;
+      }
+    }
+  };
+
+  const ask = async (): Promise<void> => {
+    if (life.stopped || halted || asking) {
+      return;
+    }
+    if (!deps.isOnline()) {
+      wait(undefined);
+      return;
+    }
+    if (deps.isHolding() || deps.isUpdateWaiting?.() === true || !(await deps.mayAsk()) || isStopped()) {
+      return;
+    }
+    asking = true;
+    let answer: FillAnswer | undefined;
+    try {
+      answer = await deps.ask();
+    } catch {
+      answer = { type: fillMessageType, result: 'network' };
+    } finally {
+      asking = false;
+    }
+    if (!isStopped()) {
+      act(answer);
+    }
+  };
+
+  function schedule(): void {
+    if (life.stopped || halted || asking || pending !== undefined) {
+      return;
+    }
+    pending = deps.whenIdle(() => {
+      pending = undefined;
+      // async-iife: bootstrap -- an idle callback cannot await; the answer re-enters through `act`.
+      void ask();
+    });
+  }
+
+  return {
+    schedule,
+    onControllerChange: () => {
+      halted = false;
+      backoff = fillBackoffStart;
+      clearPending();
+      schedule();
+    },
+    stop: () => {
+      life.stopped = true;
+      clearPending();
+    },
+  };
+};
+
+/**
+ * Send one fill request to a worker on a message port and wait for its answer.
+ *
+ * @param worker - The controlling worker, or `null` with none (no request: the page is not controlled).
+ * @param clock - The clock its timeout runs on.
+ * @returns The answer; `network` when none comes within {@link fillAnswerTimeout}; `undefined` with no worker.
+ */
+export const askWorkerForFill = async (
+  // oxlint-disable-next-line typescript/no-restricted-types -- The platform's `controller` is `null` when absent.
+  worker: Pick<ServiceWorker, 'postMessage'> | null,
+  clock: PageClock = pageClock,
+): Promise<FillAnswer | undefined> => {
+  if (worker === null) {
+    return undefined;
+  }
+  const channel = new MessageChannel();
+  try {
+    return await new Promise<FillAnswer>((resolve) => {
+      const cancel = clock.setTimer(() => {
+        resolve({ type: fillMessageType, result: 'network' });
+      }, fillAnswerTimeout);
+      channel.port1.addEventListener('message', (event: MessageEvent) => {
+        cancel();
+        const data = event.data as Partial<FillAnswer> | undefined;
+        resolve(
+          data?.type === fillMessageType && typeof data.result === 'string'
+            ? (data as FillAnswer)
+            : { type: fillMessageType, result: 'network' },
+        );
+      });
+      channel.port1.start();
+      worker.postMessage({ type: fillMessageType }, [channel.port2]);
+    });
+  } finally {
+    channel.port1.close();
+  }
+};
+
+/** What a project open's hold reads and calls (H1). */
+export type OpenHoldDeps = Readonly<{
+  clock: PageClock;
+  /** Posts the hold (`until` 0 releases it) to the workers that may fill: the controller and an installing worker. */
+  post: (message: Readonly<{ type: typeof fillHoldMessageType; nonce: string; until: number }>) => void;
+  /** Runs the callback once the open's useful mark is reached; returns a cancel. */
+  watchUsefulMark: (callback: () => void) => () => void;
+  /** Called when the hold ends, so the page's own fill may ask again. */
+  onRelease: () => void;
+  /** Draws the hold's nonce, which names it to the workers until it ends. */
+  newNonce?: () => string;
+}>;
+
+/** A page's hold on the fill while its project open runs (H1). */
+export type OpenHold = Readonly<{
+  /** A project open started: hold until its useful mark or the lease, whichever is first. */
+  start: () => void;
+  isHolding: () => boolean;
+  stop: () => void;
+}>;
+
+/**
+ * The hold a project open sends: the worker starts no fetch while it is live, from this page or any other (H1).
+ *
+ * @param deps - The clock, the post, the useful mark and the release callback.
+ * @returns The hold.
+ */
+export const createOpenHold = (deps: OpenHoldDeps): OpenHold => {
+  let live: Readonly<{ nonce: string; cancel: () => void }> | undefined;
+  const release = (): void => {
+    if (live === undefined) {
+      return;
+    }
+    const { nonce, cancel } = live;
+    live = undefined;
+    cancel();
+    deps.post({ type: fillHoldMessageType, nonce, until: 0 });
+    deps.onRelease();
+  };
+  return {
+    start: () => {
+      live?.cancel();
+      const nonce = live?.nonce ?? (deps.newNonce ?? randomUuid)();
+      const cancelTimer = deps.clock.setTimer(release, fillHoldLease);
+      const cancelMark = deps.watchUsefulMark(release);
+      live = {
+        nonce,
+        cancel: () => {
+          cancelTimer();
+          cancelMark();
+        },
+      };
+      deps.post({ type: fillHoldMessageType, nonce, until: deps.clock.now() + fillHoldLease });
+    },
+    isHolding: () => live !== undefined,
+    stop: () => {
+      release();
+    },
+  };
+};
+
+/** Watch the page's timeline for the useful mark measured from now on. */
+const watchPageUsefulMark = (callback: () => void): (() => void) => {
+  if (typeof PerformanceObserver === 'undefined') {
+    return () => undefined;
+  }
+  const observer = new PerformanceObserver((list) => {
+    if (list.getEntriesByName(usefulMarkName).length > 0) {
+      observer.disconnect();
+      callback();
+    }
+  });
+  try {
+    observer.observe({ type: 'measure' });
+  } catch {
+    return () => undefined;
+  }
+  return () => {
+    observer.disconnect();
+  };
+};
+
+/** Run the callback at the next idle period. */
+const whenPageIdle = (callback: () => void): (() => void) => {
+  if ('requestIdleCallback' in globalThis) {
+    const handle = requestIdleCallback(callback, { timeout: 10_000 });
+    return () => {
+      cancelIdleCallback(handle);
+    };
+  }
+  return pageClock.setTimer(callback, 0);
+};
+
+/** The fill's page side, as `use-pwa.ts` hands it in. */
+export type FillOptions = Readonly<{
+  /** Whether the page now shows a route whose class asks for the fill (`startsFill`, card C1 option A). */
+  startsFill: () => boolean;
+  /** Runs the listener when a project open starts, and when the route changes; returns an unsubscribe. */
+  subscribeRoute: (listener: (openStarted: boolean) => void) => () => void;
+  /** Whether a project open is under way when the registration starts: its useful mark not yet reached. */
+  openUnderWay: () => boolean;
+}>;
+
 /** The fleet rule's sweep of every worker cache; a failure (no Cache Storage, a storage error) leaves them. */
 const deleteWorkerCaches = async (): Promise<void> => {
   try {
@@ -186,6 +642,10 @@ export const startServiceWorker = (
      * lasting `waiting`, which the update rule may cut to one message.
      */
     onWorkerInstalled?: () => void;
+    /** The fill's page side; without it the page asks for no fill batch and sends no hold. */
+    fill?: FillOptions;
+    /** The lock the fleet rule counts under: the page's Web Lock by default. */
+    fleetLock?: FleetLock;
   }>,
 ): (() => void) => {
   const { readServerVerdict, subscribeServerVerdict, queryLiveBuild } = options.verdict;
@@ -275,6 +735,26 @@ export const startServiceWorker = (
     await deleteWorkerCaches();
   };
 
+  /** Workers that posted that they stored their boot tier (H3), by the message's `event.source`. */
+  const storedBootTier = new WeakSet<MessageEventSource>();
+
+  /** The fleet rule for an install that ended `redundant` before `installed` (H3); retires on the limit. */
+  const judgeAndCount = async (current: ServiceWorkerRegistration, worker: ServiceWorker): Promise<void> => {
+    const others = [current.installing, current.waiting].find((other) => other !== null && other !== worker);
+    const records = await readInstallRecords();
+    const judgement = judgeRedundantInstall({
+      replacedBy: others ?? null,
+      messagedBootTier: storedBootTier.has(worker),
+      ...records,
+    });
+    if (judgement !== 'count' || stopped) {
+      return;
+    }
+    if (await countFailedInstall(readStore(), records.newest?.nonce, options.fleetLock ?? pageLock)) {
+      await retire(current);
+    }
+  };
+
   const watchInstalls = (current: ServiceWorkerRegistration): void => {
     // oxlint-disable-next-line typescript/no-restricted-types -- The platform's `installing` is `null` when absent.
     const watch = (worker: ServiceWorker | null): void => {
@@ -291,10 +771,9 @@ export const startServiceWorker = (
             recordInstallOutcome(readStore(), 'installed');
             announceInstalled(worker, hadActive);
           }
-        } else if (worker.state === 'redundant' && !installed && recordInstallOutcome(readStore(), 'failed')) {
-          // async-iife: bootstrap -- a state listener cannot await; the page carries on worker-free.
-          void retire(current);
-          return;
+        } else if (worker.state === 'redundant' && !installed) {
+          // async-iife: bootstrap -- a state listener cannot await; a retirement leaves the page worker-free.
+          void judgeAndCount(current, worker);
         }
         applyRule();
       });
@@ -307,10 +786,68 @@ export const startServiceWorker = (
 
   const onMessage = (event: MessageEvent): void => {
     if (isServiceWorkerMessage(event.data)) {
+      if (event.data.bootTierStored !== undefined && event.source !== null) {
+        storedBootTier.add(event.source);
+      }
       options.onInstallStatus(event.data.status);
     }
   };
   container.addEventListener('message', onMessage);
+
+  /** The fill's page side (Triggered) and the open's hold (H1), when the caller hands them in. */
+  const { fill } = options;
+  const hold =
+    fill === undefined
+      ? undefined
+      : createOpenHold({
+          clock: pageClock,
+          post: (message) => {
+            const targets = new Set([container.controller, registration?.installing ?? null]);
+            for (const target of targets) {
+              target?.postMessage(message);
+            }
+          },
+          watchUsefulMark: watchPageUsefulMark,
+          onRelease: () => {
+            driver?.schedule();
+          },
+        });
+  const driver =
+    fill === undefined || hold === undefined
+      ? undefined
+      : createFillDriver({
+          clock: pageClock,
+          whenIdle: whenPageIdle,
+          isOnline: () => globalThis.navigator.onLine,
+          subscribeOnline: (listener) => {
+            globalThis.addEventListener('online', listener);
+            return () => {
+              globalThis.removeEventListener('online', listener);
+            };
+          },
+          mayAsk: async () =>
+            fill.startsFill() && !(await saveDataBlocksFill(globalThis.navigator, pageOfflineRequestStore())),
+          isHolding: hold.isHolding,
+          isUpdateWaiting: () => isUpdateWaiting(registration),
+          ask: async () => askWorkerForFill(container.controller),
+        });
+  const onControllerChange = (): void => {
+    driver?.onControllerChange();
+  };
+  container.addEventListener('controllerchange', onControllerChange);
+  // Settings' switch stored or removed the person's request (OW4), in this page or another: ask now, not at the next load.
+  const unsubscribeRequest =
+    driver === undefined
+      ? undefined
+      : subscribeOfflineRequest(() => {
+          driver.schedule();
+        });
+  const unsubscribeRoute = fill?.subscribeRoute((openStarted) => {
+    if (openStarted) {
+      hold?.start();
+    }
+    driver?.schedule();
+  });
   const unsubscribeVerdict = subscribeServerVerdict(applyRule);
   const unsubscribeFloor = options.buildFloor?.subscribeReportedBuildFloor(handOnBuildFloor);
 
@@ -328,6 +865,10 @@ export const startServiceWorker = (
       }
       watchInstalls(current);
       applyRule();
+      if (fill?.openUnderWay() === true) {
+        hold?.start();
+      }
+      driver?.schedule();
     } catch {
       options.onInstallStatus('failed');
     }
@@ -339,6 +880,11 @@ export const startServiceWorker = (
     stopped = true;
     unsubscribeVerdict();
     unsubscribeFloor?.();
+    unsubscribeRoute?.();
+    unsubscribeRequest?.();
+    driver?.stop();
+    hold?.stop();
     container.removeEventListener('message', onMessage);
+    container.removeEventListener('controllerchange', onControllerChange);
   };
 };

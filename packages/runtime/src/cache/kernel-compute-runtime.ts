@@ -214,6 +214,43 @@ export const _registerComputeStore = (input: {
   return input.spec;
 };
 
+/**
+ * Mint the opaque spec of one workspace of a durable engine (SQLite, IndexedDB), whose control reads through the
+ * engine's own authority for that workspace on every call.
+ * @param input - The engine and the workspace key the spec addresses.
+ * @returns The registered opaque spec.
+ * @internal
+ */
+export const _registerEngineWorkspace = (input: {
+  readonly store: {
+    readonly engine: ComputeStoreEngine;
+    readonly control: (input: { readonly workspace: string }) => Promise<ComputeStoreControl>;
+  };
+  readonly workspace: string;
+}): ComputeStore => {
+  const authority = async (): Promise<ComputeStoreControl> => input.store.control({ workspace: input.workspace });
+  return _registerComputeStore({
+    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the brand is established by registration.
+    spec: {} as ComputeStore,
+    engine: input.store.engine,
+    workspace: input.workspace,
+    control: {
+      async inspect(request) {
+        const control = await authority();
+        return control.inspect(request);
+      },
+      async clear(request) {
+        const control = await authority();
+        return control.clear(request);
+      },
+      async collect(request) {
+        const control = await authority();
+        return control.collect(request);
+      },
+    },
+  });
+};
+
 /** Resolve a same-realm opaque store for trusted transport composition. @internal */
 export const _resolveComputeStore = (
   spec: ComputeStore,

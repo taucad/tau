@@ -136,7 +136,9 @@ const annotationLines = (entry: ApiEntry, indent: string, parentCategory?: strin
     lines.push(`${indent}// Throws: ${exception.replaceAll(/\s+/gu, ' ').trim()}`);
   }
   if (entry.deprecated !== undefined) {
-    lines.push(`${indent}// DEPRECATED${entry.deprecated === true ? '' : `: ${entry.deprecated}`}`);
+    lines.push(
+      `${indent}// DEPRECATED${entry.deprecated === true ? '' : `: ${entry.deprecated.replaceAll(/\s+/gu, ' ').trim()}`}`,
+    );
   }
   if (entry.languageSpecific?.language === 'kcl' && entry.languageSpecific.experimental === true) {
     lines.push(`${indent}// EXPERIMENTAL`);
@@ -233,7 +235,10 @@ const layoutShard = (
   ];
   const ranges = new Map<string, readonly [number, number]>();
   for (const entry of shard.entries) {
-    const body = nativeComments(renderEntryBody(entry, 0), corpus.metadata.language);
+    // An index range counts physical lines, so an entry that spans several gives each its own.
+    const body = nativeComments(renderEntryBody(entry, 0), corpus.metadata.language).flatMap((line) =>
+      line.split('\n'),
+    );
     ranges.set(entry.id, [lines.length + 1, lines.length + body.length]);
     lines.push(...body, '');
   }

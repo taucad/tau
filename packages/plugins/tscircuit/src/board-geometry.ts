@@ -43,10 +43,17 @@ export type BoardPresentationOptions = {
   finish?: BoardFinish;
 };
 
+/**
+ * Each finish's base colour (sRGB) and roughness, metallic. ENIG is a flat, uniform, matte gold deposit over
+ * micro-etched copper: the measured gold of the palette's `gold pins` (presentation materials), at a roughness that
+ * keeps a pad from mirroring the dark parts of the room around it. Gold's own reflectance, (1, 0.86, 0.6), washes out
+ * to beige beside the cream laminate. Bare copper is micro-etched too: between copper's reflectance, which reads
+ * pink, and a brick orange.
+ */
 const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
-  enig: { color: [0.98, 0.78, 0.42], roughness: 0.24 },
+  enig: { color: [1, 0.82, 0.5], roughness: 0.45 },
   hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
-  bare: { color: [0.85, 0.47, 0.32], roughness: 0.3 },
+  bare: { color: [0.93, 0.62, 0.47], roughness: 0.4 },
 };
 
 /** The laminate's colour ({@link laminateColor}), matte as a routed glass-epoxy edge is. */

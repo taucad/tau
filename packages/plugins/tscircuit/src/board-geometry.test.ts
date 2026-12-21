@@ -458,6 +458,19 @@ describe('buildPresentationBoard', () => {
     expect(Math.abs(finish[0] - finish[2])).toBeLessThan(0.1);
   });
 
+  it('should finish ENIG pads as a matte gold metal, not a mirror of the room', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, circuitJson, { finish: 'enig' });
+    const finish = materialNamed(document, 'pcb-finish')!;
+
+    expect(finish.getMetallicFactor()).toBe(1);
+    // A flat, uniform deposit over micro-etched copper: a near mirror at 0.24 showed the room's dark half as brown.
+    expect(finish.getRoughnessFactor()).toBeGreaterThanOrEqual(0.4);
+    const [r, g, b] = srgbOf(document, 'pcb-finish');
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
+  });
+
   it('should author every solder mask as a diffuse body under a satin coat at the resin interface', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [...circuitJson, { ...viaAt(0, 3) }]);

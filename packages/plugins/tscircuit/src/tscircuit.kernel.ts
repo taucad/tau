@@ -1779,7 +1779,7 @@ export const tscircuitKernel = defineKernel({
   // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
   // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
   // 1.24.4: part metals take their measured reflectance (gold, tin, stainless, copper, aluminium), and a user glTF
-  // exported from KiCad is read by KiCad's palette, so its gold pins render as metal; ENIG pads are the same measured gold.
+  // exported from KiCad is read by KiCad's palette, so its gold pins render as metal.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

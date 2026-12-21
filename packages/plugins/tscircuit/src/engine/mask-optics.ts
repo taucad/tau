@@ -18,9 +18,9 @@ export const maskThicknessOverCopper = 0.01;
 /**
  * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
  * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator
- * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 57° hue, off the
- * ENIG finish's measured gold at 43°; that the edge is a matte dielectric and the pad a metal is what keeps an edge
- * from reading as plating. It is also the reflectance the mask is seen against where it covers laminate.
+ * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 57° hue, kept
+ * clearly off the ENIG finish's 39° so a board edge never reads as gold plating. It is also the reflectance the mask
+ * is seen against where it covers laminate.
  */
 export const laminateColor: Rgb = [0.77, 0.76, 0.58];
 

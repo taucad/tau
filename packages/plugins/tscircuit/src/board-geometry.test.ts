@@ -717,19 +717,16 @@ describe('buildPresentationBoard', () => {
     });
   });
 
-  it('should colour the FR-4 edge a matte pale laminate, a dielectric off the ENIG metal', async () => {
+  it('should colour the FR-4 edge a matte pale laminate clearly off the ENIG hue', async () => {
     const document = new Document();
     await buildPresentationBoard(document, circuitJson, { finish: 'enig' });
     const core = srgbOf(document, 'pcb-core');
     const finish = srgbOf(document, 'pcb-finish');
 
-    // ENIG is measured gold, which is as pale as natural FR-4 (14° of hue and ΔE 21 apart). What keeps an edge from
-    // reading as plating is that the pad is a metal, mirroring the studio, and the edge a matte dielectric.
-    expect(materialNamed(document, 'pcb-finish')!.getMetallicFactor()).toBe(1);
-    expect(Math.abs(hueOf(core) - hueOf(finish))).toBeGreaterThanOrEqual(12);
+    expect(Math.abs(hueOf(core) - hueOf(finish))).toBeGreaterThanOrEqual(15);
     const [l1, a1, b1] = labOf(core);
     const [l2, a2, b2] = labOf(finish);
-    expect(Math.hypot(l1 - l2, a1 - a2, b1 - b2)).toBeGreaterThanOrEqual(20);
+    expect(Math.hypot(l1 - l2, a1 - a2, b1 - b2)).toBeGreaterThanOrEqual(25);
     expect(luminance(core)).toBeGreaterThan(0.6);
     expect(materialNamed(document, 'pcb-core')!.getMetallicFactor()).toBe(0);
     expect(materialNamed(document, 'pcb-core')!.getRoughnessFactor()).toBeGreaterThanOrEqual(0.8);

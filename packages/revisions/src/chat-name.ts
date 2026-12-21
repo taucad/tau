@@ -7,7 +7,7 @@
  * the lease still holds its checkout, and the chat is still recorded, pushed and projected (program rule).
  */
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { idSchema, opaqueIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import type { ChatId } from '#revision-ids.types.js';
 
@@ -52,14 +52,8 @@ export const legacyChatNameSchema: IdSchema<LegacyChatName> = idSchema(
  * @returns The chat name, or `undefined` when the value is no chat name at all (not text, empty, or not one segment).
  * @public
  */
-export const parseChatName = (value: unknown): ChatName | undefined => {
-  const chat = chatIdSchema.safeParse(value);
-  if (chat.success) {
-    return chat.data;
-  }
-  const legacy = legacyChatNameSchema.safeParse(value);
-  return legacy.success ? legacy.data : undefined;
-};
+export const parseChatName = (value: unknown): ChatName | undefined =>
+  readStored(chatIdSchema, value) ?? readStored(legacyChatNameSchema, value);
 
 /**
  * The chat id a chat name is, when it is one: where a chat is announced to a page or matched against an attempt, which
@@ -69,10 +63,7 @@ export const parseChatName = (value: unknown): ChatName | undefined => {
  * @returns The chat id, or `undefined` for a legacy name.
  * @public
  */
-export const chatIdOfName = (name: ChatName): ChatId | undefined => {
-  const chat = chatIdSchema.safeParse(name);
-  return chat.success ? chat.data : undefined;
-};
+export const chatIdOfName = (name: ChatName): ChatId | undefined => readStored(chatIdSchema, name);
 
 /**
  * The chat ids among chat names: the chats a page is told of, which only chat ids name. A chat under a legacy name is

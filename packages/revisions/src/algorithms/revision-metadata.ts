@@ -1,3 +1,4 @@
+import { absentIfRefused } from '@taucad/ids';
 import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
@@ -58,24 +59,20 @@ const warnedLimit = 256;
  * @param field - The field, for the warning.
  * @returns The field's schema.
  */
-export const setAsideIfRefused = <Kind, Input>(
-  schema: z.ZodType<Kind, Input>,
+export const setAsideIfRefused = <Kind>(
+  schema: z.ZodType<Kind>,
   field: string,
-): z.ZodUnion<[z.ZodOptional<z.ZodType<Kind, Input>>, z.ZodPipe<z.ZodUnknown, z.ZodTransform<undefined>>]> =>
-  z.union([
-    schema.optional(),
-    z.unknown().transform((value) => {
-      const key = `${field}\u0000${JSON.stringify(value)}`;
-      if (!warned.has(key)) {
-        if (warned.size >= warnedLimit) {
-          warned.clear();
-        }
-        warned.add(key);
-        console.warn(`[revisions] a revision record's ${field} is not one, so it is set aside`);
+): z.ZodOptional<z.ZodType<Kind | undefined>> =>
+  absentIfRefused(schema, (value) => {
+    const key = `${field}\u0000${JSON.stringify(value)}`;
+    if (!warned.has(key)) {
+      if (warned.size >= warnedLimit) {
+        warned.clear();
       }
-      return undefined;
-    }),
-  ]);
+      warned.add(key);
+      console.warn(`[revisions] a revision record's ${field} is not one, so it is set aside`);
+    }
+  });
 
 /**
  * Who one capture is by, as version 2 of the record carries it (blueprint B1):

@@ -27,5 +27,39 @@ export const generateProjectId = (): ProjectId => projectIdSchema.parse(generate
 | `idPrefix`, `IdPrefix`                                   | One prefix per minted kind; a shared prefix is a compile error                                                                                                                                                      |
 | `generatePrefixedId`, `randomUuid`                       | The mints                                                                                                                                                                                                           |
 | `@taucad/ids/testing`: `examplePrefixedId(prefix, seed)` | A well-formed, deterministic fixture id                                                                                                                                                                             |
+| `readStored(schema, value)`                              | One stored value: the kind, or `undefined` for a value its schema refuses. Never throws                                                                                                                             |
+| `readStoredRows(rowSchema, rows)`                        | Stored rows, each alone: the ones that parse, and the ones set aside with their index, value and issues                                                                                                             |
+| `absentIfRefused(schema, onSetAside?)`                   | A stored record's field that reads as absent when its kind refuses it, so the rest of the record still reads                                                                                                        |
+| `@taucad/ids/testing`: `exampleId(schema, seed)`         | A well-formed, deterministic id of any kind for a test                                                                                                                                                              |
+
+## Reading stored ids
+
+A value an earlier build wrote is never refused whole, hidden, lost or rewritten. A kind's format admits only today's shape, so the read answers for older ones:
+
+```ts
+import { absentIfRefused, readStored, readStoredRows } from '@taucad/ids';
+
+// One value: the kind or undefined.
+const projectId = readStored(projectIdSchema, localStorage.getItem('last-project'));
+
+// Rows: an older one is set aside alone, and a refused field reads as absent.
+const jobRowSchema = z.object({ projectId: projectIdSchema, runId: absentIfRefused(runIdSchema) });
+const { rows, setAside } = readStoredRows(jobRowSchema, stored);
+
+// Old work that must still finish: a legacy kind beside the current one, never a wider format.
+export type StoredRunId = RunId | LegacyRunId;
+export const storedRunIdSchema: z.ZodType<StoredRunId, string> = z.union([runIdSchema, legacyRunIdSchema]);
+```
+
+These are for stored values only. On a wire, use the kind's schema, so a caller's mistake is refused.
+
+## Ids in tests
+
+```ts
+import { exampleId } from '@taucad/ids/testing';
+
+const projectId = exampleId(projectIdSchema, 'a'); // 'proj_a00000000000000000000'
+const chatId = exampleId(chatIdSchema, 'chat-1'); // 'chat-1': the kind accepts the seed itself
+```
 
 The rule is [TypeScript policy § 14](../../docs/policy/typescript-policy.md); `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds` enforce it.

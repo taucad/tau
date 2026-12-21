@@ -6,3 +6,5 @@ export { opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '#id-format
 export { gitObjectIdFormat } from '#git-object-id-format.js';
 export type { OpaqueIdAlphabet } from '#id-formats.js';
 export { generatePrefixedId, randomUuid } from '#id-mint.js';
+export { absentIfRefused, readStored, readStoredRows } from '#stored-read.js';
+export type { SetAsideRow } from '#stored-read.js';

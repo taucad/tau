@@ -29,7 +29,41 @@ export type SvgSnapTarget = Readonly<{
 }>;
 
 /**
- * A pad's centre: the centre of its circle or rectangle, the mean of its first ring's vertices for a polygon.
+ * The centroid of a closed ring: the centre of the area it encloses, which neither a repeated closing vertex nor an
+ * extra vertex along an edge moves. A ring that encloses no area falls back to the mean of its distinct vertices.
+ *
+ * @param ring - Flat `[x0, y0, x1, y1, …]` vertices, closed or not.
+ * @returns The centroid, or `undefined` for a ring without a vertex.
+ */
+const ringCentroid = (ring: readonly number[]): ElectricalPoint | undefined => {
+  let count = Math.floor(ring.length / 2);
+  if (count > 1 && ring[0] === ring[2 * count - 2] && ring[1] === ring[2 * count - 1]) {
+    count -= 1;
+  }
+  if (count === 0) {
+    return undefined;
+  }
+  // Relative to the first vertex, so board coordinates far from the origin keep their precision.
+  const [originX, originY] = [ring[0]!, ring[1]!];
+  let [twiceArea, sumX, sumY, meanX, meanY] = [0, 0, 0, 0, 0];
+  for (let index = 0; index < count; index += 1) {
+    const next = (index + 1) % count;
+    const [x0, y0] = [ring[2 * index]! - originX, ring[2 * index + 1]! - originY];
+    const [x1, y1] = [ring[2 * next]! - originX, ring[2 * next + 1]! - originY];
+    const cross = x0 * y1 - x1 * y0;
+    twiceArea += cross;
+    sumX += (x0 + x1) * cross;
+    sumY += (y0 + y1) * cross;
+    meanX += x0;
+    meanY += y0;
+  }
+  return Math.abs(twiceArea) > Number.EPSILON
+    ? [originX + sumX / (3 * twiceArea), originY + sumY / (3 * twiceArea)]
+    : [originX + meanX / count, originY + meanY / count];
+};
+
+/**
+ * A pad's centre: the centre of its circle or rectangle, the area centroid of its first ring for a polygon.
  *
  * @param pad - The pad.
  * @returns The centre in board millimetres, or `undefined` for a pad without copper.
@@ -43,16 +77,7 @@ const padCentre = (pad: ElectricalPad): ElectricalPoint | undefined => {
     }
     case 'polygon': {
       const [ring] = shape.rings;
-      if (ring === undefined || ring.length < 2) {
-        return undefined;
-      }
-      let [sumX, sumY, count] = [0, 0, 0];
-      for (let index = 0; index + 1 < ring.length; index += 2) {
-        sumX += ring[index]!;
-        sumY += ring[index + 1]!;
-        count += 1;
-      }
-      return [sumX / count, sumY / count];
+      return ring === undefined ? undefined : ringCentroid(ring);
     }
     case 'unknown': {
       return undefined;
@@ -74,8 +99,9 @@ export const createSvgSnapTargets = (
 ): readonly SvgSnapTarget[] => {
   const lookup = electricalLookup(document);
   const firstBoard = document.boards[0]?.id;
-  // An object without a board is on the first board (the contract's default).
-  const isOnBoard = (id: ElectricalBoardId | undefined): boolean => board === undefined || (id ?? firstBoard) === board;
+  // The board drawn, and the board of an object that names none, default to the first board (the contract's default).
+  const shown = board ?? firstBoard;
+  const isOnBoard = (id: ElectricalBoardId | undefined): boolean => (id ?? firstBoard) === shown;
   const targets: SvgSnapTarget[] = [];
   for (const pad of document.pads) {
     const component = lookup.components.get(pad.component);
@@ -114,28 +140,44 @@ export const createSvgSnapTargets = (
 };
 
 /**
+ * A linear map of a board offset in millimetres to the units a snap tolerance is in, such as CSS pixels: the offset
+ * `[x, y]` maps to `[a·x + c·y, b·x + d·y]`, as in `DOMMatrix`.
+ *
+ * @public
+ */
+export type SvgSnapScale = readonly [a: number, b: number, c: number, d: number];
+
+/**
  * The snap target nearest a board point within a tolerance. Pads win a tie with a via or trace end at the same
  * distance, so a trace ending on a pad's centre snaps to the pad.
  *
  * @param targets - The board's targets.
  * @param point - The board point, in millimetres.
- * @param options - The tolerance in millimetres and the layers shown (`undefined` shows every layer).
+ * @param options - The tolerance, the layers shown (`undefined` shows every layer), and the map of a board offset into
+ * the tolerance's units: with `scale`, a distance is measured on screen, so a view stretched more one way than the
+ * other keeps its radius; without it, the tolerance is in millimetres.
  * @returns The target, or `undefined` when none is close enough.
  * @public
  */
 export const snapSvgBoardPoint = (
   targets: readonly SvgSnapTarget[],
   point: ElectricalPoint,
-  options: Readonly<{ tolerance: number; visibleLayers: readonly ElectricalLayerId[] | undefined }>,
+  options: Readonly<{
+    tolerance: number;
+    visibleLayers: readonly ElectricalLayerId[] | undefined;
+    scale?: SvgSnapScale;
+  }>,
 ): SvgSnapTarget | undefined => {
   const visible = options.visibleLayers === undefined ? undefined : new Set(options.visibleLayers);
+  const [a, b, c, d] = options.scale ?? [1, 0, 0, 1];
   let best: SvgSnapTarget | undefined;
   let bestDistance = options.tolerance;
   for (const target of targets) {
     if (visible !== undefined && !target.layers.some((layer) => visible.has(layer))) {
       continue;
     }
-    const distance = Math.hypot(target.point[0] - point[0], target.point[1] - point[1]);
+    const [offsetX, offsetY] = [target.point[0] - point[0], target.point[1] - point[1]];
+    const distance = Math.hypot(a * offsetX + c * offsetY, b * offsetX + d * offsetY);
     if (distance < bestDistance || (distance === bestDistance && best === undefined)) {
       best = target;
       bestDistance = distance;

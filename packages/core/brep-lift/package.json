@@ -1,6 +1,6 @@
 {
   "name": "@taucad/brep-lift-core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.12",
   "description": "Lift rules that turn a traced build and its kernel face table into a word program with outputs, guards and slot levels",
   "type": "module",
   "sideEffects": false,

@@ -19,8 +19,7 @@ import { createCallbackLogic } from 'xstate';
 import type { CallbackActorLogic } from 'xstate';
 import type { CadAgentExecution, TauAgentExecution } from '@taucad/chat';
 import { reasoningLevels } from '@taucad/chat/constants';
-import { cadAgentExecutionSchema } from '@taucad/chat/schemas';
-import { resolveNewChatExecution } from '@taucad/chat-ui/utils/new-chat-execution';
+import { readStoredExecution, resolveNewChatExecution } from '@taucad/chat-ui/utils/new-chat-execution';
 import { withoutHostId } from '@taucad/chat-ui/utils/chat-execution';
 import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import {
@@ -107,12 +106,6 @@ export type ProjectChoices = Readonly<{
 /** The one event `choices` sends its parent. */
 export type ChoicesChangedEvent = Readonly<{ type: 'choicesChanged'; choices: ProjectChoices }>;
 
-/** A stored execution is untrusted: one that fails the wire schema would fail the turn. */
-const parseStoredExecution = (value: unknown): CadAgentExecution | undefined => {
-  const parsed = cadAgentExecutionSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-};
-
 /**
  * The default execution, as `useModels` derives it: the last execution used, else the last Tau model and level (the
  * stored model, else the catalog's default), resolved against the catalog and then placed on a host this tab reaches.
@@ -131,7 +124,8 @@ const readDefaultExecution = (ports: ChoicesPorts, catalog: ChoicesModelCatalog)
     ...(selectedEffort === undefined ? {} : { effort: selectedEffort }),
   };
   const execution = resolveNewChatExecution({
-    last: parseStoredExecution(ports.cookies.read(cookieName.chatExecution)),
+    /* Versioned as `useModels` writes it; a pre-R5 value loses its permission mode once. */
+    last: readStoredExecution(ports.cookies.read(cookieName.chatExecution)),
     lastTau,
     catalog,
   });

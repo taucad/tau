@@ -3,7 +3,7 @@ import type React from 'react';
 import { CircleAlert, RefreshCcw, Repeat } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { useChatActions } from '#hooks/use-chat.js';
-import { ChatModelSelector } from '#components/chat/chat-model-selector.js';
+import { ChatAgentSheetButton } from '#components/chat/chat-agent-sheet-button.js';
 import { ChatErrorCard } from '#routes/w.$workspace.$project/chat-error-card.js';
 // The provider table lives with the self-host card, which is the flavour that
 // needs its billing hosts; Cloud borrows only the display name from it.
@@ -52,14 +52,10 @@ export const ChatErrorProviderAccountFunded = memo(function ({
       actions={
         <>
           {/* Other suppliers keep working, so switching comes before retrying. */}
-          <ChatModelSelector popoverProperties={{ align: 'end' }}>
-            {() => (
-              <Button variant='outline' size='xs' glyph='sm'>
-                <Repeat />
-                Switch model
-              </Button>
-            )}
-          </ChatModelSelector>
+          <ChatAgentSheetButton>
+            <Repeat />
+            Switch model
+          </ChatAgentSheetButton>
           <Button
             variant='outline'
             size='xs'

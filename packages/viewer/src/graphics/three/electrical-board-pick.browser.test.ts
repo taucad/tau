@@ -26,7 +26,7 @@ import {
   createElectricalEmphasisMaterial,
   createElectricalEmphasisMeshes,
   electricalEmphasisLayers,
-  electricalEmphasisWorldMatrix,
+  placeElectricalEmphasisMeshes,
 } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
 import type { ElectricalEmphasisLayer } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
 import { createSectionClip, writeSectionClip } from '#graphics/three/materials/section-clip.js';
@@ -404,11 +404,8 @@ describe.each(['webgl', 'webgpu'] as const)('3D board pick on %s (gate G3)', (ba
     const materials = Object.fromEntries(
       electricalEmphasisLayers.map((layer) => [layer, createElectricalEmphasisMaterial(layer)]),
     ) as Record<ElectricalEmphasisLayer, THREE.MeshBasicMaterial>;
-    // Placed as the overlay places itself each frame: the board's frame, pulled toward this camera.
     const overlay = new THREE.Group();
-    overlay.matrixAutoUpdate = false;
     scene.updateMatrixWorld(true);
-    electricalEmphasisWorldMatrix({ frame, camera, target: overlay.matrix });
     scene.add(overlay);
     const shapes = createElectricalEmphasisShapes(document, frame.board);
     const read = async (netIds: readonly ElectricalNetId[]): Promise<Uint8Array<ArrayBuffer>> => {
@@ -427,6 +424,8 @@ describe.each(['webgl', 'webgpu'] as const)('3D board pick on %s (gate G3)', (ba
         overlay.add(...meshes);
       }
       scene.updateMatrixWorld(true);
+      // Placed as the overlay places them each frame: the board's frame, each tint pulled toward this camera.
+      placeElectricalEmphasisMeshes({ frame, camera, meshes });
       const pixels = await drawTo(scene, camera);
       for (const mesh of meshes) {
         mesh.geometry.dispose();

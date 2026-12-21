@@ -319,6 +319,43 @@ describe('SVG inspect pointer and overlay on a fixture board (charter W5 review)
     });
   });
 
+  it('hovers the same pad again once Measure is turned on and off with the pointer held still', async () => {
+    const { graphicsRef, root } = await mountBoard(electricalDocumentText());
+    const over = clientAt(root, [-1.2, -0.3]);
+    await commands.svgMouse('move', over);
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBe(pad);
+    });
+    // Measure takes the pointer and clears the hover; turning it off again hands the pointer back, unmoved.
+    act(() => {
+      graphicsRef.send({ type: 'setMeasureActive', payload: true });
+    });
+    expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBeUndefined();
+    act(() => {
+      graphicsRef.send({ type: 'setMeasureActive', payload: false });
+    });
+    expect(graphicsRef.getSnapshot().context.isMeasureActive).toBe(false);
+
+    // A move within the same pad hovers it again.
+    await commands.svgMouse('move', { x: over.x + 1, y: over.y });
+    await vi.waitFor(() => {
+      expect(boardUnit(graphicsRef)?.hoveredFeatureId).toBe(pad);
+    });
+  });
+
+  it('selects nothing at the release of a press made before Measure took the pointer', async () => {
+    const { graphicsRef, root } = await mountBoard(electricalDocumentText());
+    await commands.svgMouse('move', clientAt(root, [-1, -0.2]));
+    await commands.svgMouse('down');
+    act(() => {
+      graphicsRef.send({ type: 'setMeasureActive', payload: true });
+    });
+    await commands.svgMouse('up');
+    // The handlers run before the release resolves; an inspect click would have selected the pad here.
+    expect(boardUnit(graphicsRef)).toMatchObject({ selectedComponentIds: [], selectedFeatureId: undefined });
+    expect(graphicsRef.getSnapshot().context.svgMeasurement).toBeUndefined();
+  });
+
   it('finds no part of another board under the pointer', async () => {
     const { graphicsRef, root } = await mountBoard(twoBoardElectricalDocumentText());
     await commands.svgMouse('move', clientAt(root, [-1.2, -0.3]));

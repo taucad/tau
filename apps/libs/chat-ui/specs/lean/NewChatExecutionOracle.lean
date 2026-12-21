@@ -8,8 +8,10 @@ Commands (`-` means absent):
 - `T <name>` starts a case with an empty state and prints `T <name>`.
 - `CAT loading` | `CAT unavailable` | `CAT loaded <id>:<0|1>,…` | `CAT loaded -` sets the catalog (`1` = recommended).
 - `LASTTAU <model> <host> <effort>` sets the last Tau choice.
-- `LAST none` | `LAST tau <model> <host> <effort>` | `LAST acp <selection>` sets the remembered execution.
-- `RESOLVE` prints `R tau <model> <host> <effort>` or `R acp <selection>`.
+- `LAST none` | `LAST tau <model> <host> <effort>` | `LAST acp <agent> <model> <rest>` sets the remembered execution.
+- `LIST <agent> <id>,…` | `LIST <agent> -` sets what an agent lists now (`-` = an empty list); an agent never listed
+  is unknown.
+- `RESOLVE` prints `R tau <model> <host> <effort>` or `R acp <agent> <model> <rest>`.
 - `READY <model>` prints `Q ready|checking|catalog-unavailable|not-offered`.
 -/
 open NewChatExecution
@@ -18,6 +20,7 @@ structure St where
   catalog : Catalog := .loading
   lastTau : Tau := ⟨0, none, none⟩
   last : Option Exec := none
+  lists : List (Nat × List Nat) := []
 
 def num (s : String) : Nat := s.toNat!
 
@@ -40,7 +43,7 @@ def readinessName : Readiness → String
 
 def execText : Exec → String
   | .tau t => s!"R tau {t.model} {optText t.host} {optText t.effort}"
-  | .acp a => s!"R acp {a}"
+  | .acp a => s!"R acp {a.agent} {optText a.model} {a.rest}"
 
 def runLine (st : St) (line : String) : St × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
@@ -53,8 +56,12 @@ def runLine (st : St) (line : String) : St × List String :=
   | ["LASTTAU", m, h, e] => ({ st with lastTau := ⟨num m, opt h, opt e⟩ }, [])
   | ["LAST", "none"] => ({ st with last := none }, [])
   | ["LAST", "tau", m, h, e] => ({ st with last := some (.tau ⟨num m, opt h, opt e⟩) }, [])
-  | ["LAST", "acp", a] => ({ st with last := some (.acp (num a)) }, [])
-  | ["RESOLVE"] => (st, [execText (resolve st.last st.lastTau st.catalog)])
+  | ["LAST", "acp", a, m, r] => ({ st with last := some (.acp ⟨num a, opt m, num r⟩) }, [])
+  | ["LIST", a, "-"] => ({ st with lists := (num a, []) :: st.lists }, [])
+  | ["LIST", a, ids] => ({ st with lists := (num a, (ids.splitOn ",").map num) :: st.lists }, [])
+  | ["RESOLVE"] =>
+    let lists : Lists := fun a => (st.lists.find? (·.1 == a)).map (·.2)
+    (st, [execText (resolve st.last st.lastTau st.catalog lists)])
   | ["READY", m] => (st, [s!"Q {readinessName (readiness (num m) st.catalog)}"])
   | _ => (st, [s!"ERROR {line}"])
 

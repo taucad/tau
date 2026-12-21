@@ -103,8 +103,13 @@ export const childContextSchema = z.object({
   pluginDirectories: z.boolean(),
   grokControls: z.boolean(),
   grokAutoAvailable: z.boolean().optional(),
-  /* The mode Tau last chose by default (PR5); `null` once the person picked one; absent until a turn decides. */
-  defaultModeId: z.string().nullable().optional(),
+  /*
+   * The person's permission-mode pick, stored host-side (R4): its value, `null` once a turn decided there is none,
+   * absent until this child decides (the chat's record stands until then). Never inferred from an echoed value.
+   */
+  modePick: z.string().nullable().optional(),
+  /* Every model id Tau has seen the agent list for this chat: discovery, the record, and this child (R8). */
+  knownModels: z.array(z.string()),
   /* The session the record names until the restore ladder answers; then the one this child prompts. */
   acpSessionId: acpSessionIdSchema.optional(),
   contextLost: z.boolean(),
@@ -148,6 +153,10 @@ export const busyContextSchema = childContextSchema.extend({
   outcome: json<AcpTurnResult | undefined>(),
   /* Config ids already set this turn, so a vendor that ignores one is not asked again. */
   configured: z.array(z.string()),
+  /* Mode values set this turn (R6): one that did not hold is refused for the rest of the turn. */
+  modeTried: z.array(z.string()),
+  /* Times this turn reopened its session for a model missing from a short list (R8, `maxModelReopens`). */
+  modelReopens: z.number().int().nonnegative(),
   /* Permission requests awaiting the person, answered `cancelled` on cancel. */
   permissions: z.array(z.string()),
   report: json<

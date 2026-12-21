@@ -35,7 +35,7 @@ import {
 import type { ViewerToolOverflow } from '#cad/section-view-control.jsx';
 import { SectionEditor, SectionOptions, focusFirstControl, useFocusHandOff } from '#cad/section-tool-row.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
-import type { ViewerOperationTimeout } from '#cad/viewer-settings.jsx';
+import type { ViewerFrameRate, ViewerOperationTimeout } from '#cad/viewer-settings.jsx';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 import { useViewerShortcuts } from '#hooks/use-viewer-shortcuts.js';
 
@@ -302,6 +302,8 @@ export type ViewerControlsProps = Readonly<{
   kernelSettings?: React.ReactNode;
   /** The render timeout Viewer settings offers, when the host runs a kernel. */
   operationTimeout?: ViewerOperationTimeout;
+  /** The Frame rate setting Viewer settings offers, when the host keeps one for the device. */
+  frameRate?: ViewerFrameRate;
   /** The view and instance menus and the build status segment, at the start of the controls line. */
   leading?: React.ReactNode;
   /** A row directly above the controls line, below any running tool's row: the open issues list. */
@@ -766,6 +768,7 @@ function ViewerControlsBody({
   mobileAction,
   kernelSettings,
   operationTimeout,
+  frameRate,
   leading,
   aboveControls,
   actions,
@@ -1047,7 +1050,13 @@ function ViewerControlsBody({
             </>
           )}
           <Hairline />
-          <ViewerSettings side='top' align='end' kernelSettings={kernelSettings} operationTimeout={operationTimeout} />
+          <ViewerSettings
+            side='top'
+            align='end'
+            kernelSettings={kernelSettings}
+            operationTimeout={operationTimeout}
+            frameRate={frameRate}
+          />
           {actions === undefined ? null : (
             <>
               <Hairline />

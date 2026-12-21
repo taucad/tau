@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   Object3D,
   Raycaster,
+  StaticDrawUsage,
   Texture,
   TextureLoader,
   Vector3,
@@ -39,6 +40,8 @@ afterEach(() => {
   }
   vi.restoreAllMocks();
 });
+// The batch's draw hook reads none of the renderer's arguments.
+const renderHookArguments = [] as unknown as Parameters<InstancedMesh['onAfterRender']>;
 const createBatches: typeof createGltfSurfaceBatches = (...args) => {
   const owner = createGltfSurfaceBatches(...args);
   cleanup.push(owner.dispose);
@@ -488,6 +491,30 @@ describe('glTF surface batches', () => {
     batch.getMatrixAt(1, matrix);
     expect(matrix.elements[13]).toBe(50);
     expect(batch.boundingBox).toBeTruthy();
+    batches.dispose();
+  });
+
+  it('should keep one bounded update span across playback and clear it once the batch draws', () => {
+    const { root, occurrences } = fixture(3);
+    const batches = createBatches(root, occurrences);
+    batches.sync();
+    const batch = batches.group.children[0]!;
+    if (!(batch instanceof InstancedMesh)) {
+      throw new Error('Expected an instance batch');
+    }
+    const attribute = batch.instanceMatrix;
+    expect(attribute.usage).toBe(StaticDrawUsage);
+    batch.onAfterRender(...renderHookArguments);
+    for (let frame = 1; frame <= 1000; frame++) {
+      occurrences[frame % 2]!.position.y = frame;
+      batches.syncMatrices([occurrences[frame % 2]!]);
+    }
+    expect(attribute.updateRanges).toEqual([{ start: 0, count: 32 }]);
+    batch.onAfterRender(...renderHookArguments);
+    expect(attribute.updateRanges).toEqual([]);
+    occurrences[2]!.position.y = 5;
+    batches.syncMatrices([occurrences[2]!]);
+    expect(attribute.updateRanges).toEqual([{ start: 32, count: 16 }]);
     batches.dispose();
   });
 

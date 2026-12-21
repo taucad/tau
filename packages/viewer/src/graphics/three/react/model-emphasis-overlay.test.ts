@@ -473,4 +473,21 @@ describe('model emphasis registry', () => {
     expect(getModelEmphasisSet(root)).toBe(emptyModelEmphasisSet);
     expect(listener).not.toHaveBeenCalled();
   });
+  it("publishes the union of every owner's share, and one owner never clears another's", () => {
+    const root = new Scene();
+    const part = makeSource();
+    const copper = makeSource();
+    const parts = { hover: [part], selected: [] };
+    setModelEmphasisSet(root, parts);
+    setModelEmphasisSet(root, { hover: [copper], selected: [] }, 'board');
+    expect(getModelEmphasisSet(root).hover).toEqual([part, copper]);
+
+    setModelEmphasisSet(root, emptyModelEmphasisSet, 'board');
+    // A lone owner's set is published as it was given, so subscribers keep its identity.
+    expect(getModelEmphasisSet(root)).toBe(parts);
+
+    setModelEmphasisSet(root, { hover: [copper], selected: [] }, 'board');
+    setModelEmphasisSet(root, emptyModelEmphasisSet);
+    expect(getModelEmphasisSet(root).hover).toEqual([copper]);
+  });
 });

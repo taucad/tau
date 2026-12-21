@@ -3,7 +3,6 @@ import {
   Float32BufferAttribute,
   BufferAttribute,
   InstancedBufferAttribute,
-  DynamicDrawUsage,
   InstancedBufferGeometry,
   Matrix4,
   Mesh,
@@ -20,6 +19,7 @@ import {
 } from '#graphics/three/materials/gltf-edges.js';
 import { Line2NodeMaterial } from '#graphics/three/materials/line2.material.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { markPlacementDirty } from '#graphics/three/utils/placement-upload.js';
 import type { GltfFatLineMaterial } from '#graphics/three/materials/gltf-edges.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 
@@ -169,10 +169,7 @@ export function createEdgePrototypeGeometry(
     geometry.setAttribute('instanceStart', new Float32BufferAttribute(starts, 3));
     geometry.setAttribute('instanceEnd', new Float32BufferAttribute(ends, 3));
     for (let column = 0; column < 4; column++) {
-      geometry.setAttribute(
-        `tauOccurrence${column}`,
-        new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage),
-      );
+      geometry.setAttribute(`tauOccurrence${column}`, new InstancedBufferAttribute(new Float32Array(capacity * 4), 4));
     }
     geometry.instanceCount = 0;
   } else {
@@ -184,7 +181,7 @@ export function createEdgePrototypeGeometry(
     for (let column = 0; column < 4; column++) {
       geometry.setAttribute(
         `tauOccurrence${column}`,
-        new Float32BufferAttribute(new Float32Array(capacity * quadVertices * 4), 4).setUsage(DynamicDrawUsage),
+        new Float32BufferAttribute(new Float32Array(capacity * quadVertices * 4), 4),
       );
     }
     geometry.instanceCount = segments;
@@ -261,8 +258,7 @@ export function writeEdgePlacement(geometry: InstancedBufferGeometry, slot: numb
         buffer.array[first + vertex * 4 + row] = matrix.elements[column * 4 + row]!;
       }
     }
-    buffer.addUpdateRange(first, vertices * 4);
-    buffer.needsUpdate = true;
+    markPlacementDirty(buffer, first, vertices * 4);
   }
 }
 

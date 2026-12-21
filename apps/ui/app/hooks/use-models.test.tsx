@@ -10,7 +10,8 @@ import type { Model } from '#hooks/use-models.js';
 import { store } from '#hooks/use-cookie.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { metaConfig } from '#constants/meta.constants.js';
-import { redeemLoopbackHandOff, resetLoopbackAgentHosts } from '#lib/agent-host-placement.js';
+import { listAgentHostPlacements, redeemLoopbackHandOff, resetLoopbackAgentHosts } from '#lib/agent-host-placement.js';
+import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 
 const codex: AcpAgentExecution = {
   kind: 'acp',
@@ -93,6 +94,72 @@ describe('useModels', () => {
       });
       expect(result.current.lastTauExecution).toEqual(tau);
       expect(result.current.defaultExecution).toEqual(codex);
+    });
+
+    it('should remember the execution in the versioned format that holds only picks', () => {
+      respond([]);
+      const { result } = renderHook(() => useModels(), { wrapper });
+      act(() => {
+        result.current.rememberExecution(codex);
+      });
+      expect(store.get(`${metaConfig.cookiePrefix}${cookieName.chatExecution}`)).toEqual({
+        version: 2,
+        execution: codex,
+      });
+    });
+
+    it('should drop the permission mode of a pre-R5 stored execution once, keeping the rest', async () => {
+      respond([]);
+      const legacy: AcpAgentExecution = {
+        kind: 'acp',
+        hostId: desktopAgentHostId,
+        agentId: 'claude',
+        model: 'fable[1m]',
+        config: { mode: 'default' },
+      };
+      store.update(`${metaConfig.cookiePrefix}${cookieName.chatExecution}`, legacy);
+      const { result } = renderHook(() => useModels(), { wrapper });
+      await waitFor(() => {
+        expect(result.current.defaultExecution).toEqual({
+          kind: 'acp',
+          hostId: desktopAgentHostId,
+          agentId: 'claude',
+          model: 'fable[1m]',
+        });
+      });
+    });
+
+    it('should start a new chat on the agent default when the agent no longer lists the remembered model', async () => {
+      respond([]);
+      const { result } = renderHook(() => useModels(), { wrapper });
+      act(() => {
+        result.current.rememberExecution({
+          kind: 'acp',
+          hostId: desktopAgentHostId,
+          agentId: 'claude',
+          model: 'retired',
+        });
+      });
+      expect(result.current.defaultExecution).toEqual({
+        kind: 'acp',
+        hostId: desktopAgentHostId,
+        agentId: 'claude',
+        model: 'retired',
+      });
+      await act(async () => {
+        await listAgentHostPlacements({
+          desktop: true,
+          bridge: () =>
+            ({
+              externalAgents: async () => [
+                { id: 'claude', displayName: 'Claude Code', models: [{ id: 'fable[1m]', name: 'Fable' }] },
+              ],
+            }) as unknown as DesktopBridge,
+          discoverOrigin: async () => undefined,
+          listHosts: async () => [],
+        });
+      });
+      expect(result.current.defaultExecution).toEqual({ kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude' });
     });
 
     it('should ignore a stored execution that fails the execution schema', async () => {

@@ -14,15 +14,24 @@ import type { Rgb } from '#board-colors.js';
  */
 export const maskThicknessOverLaminate = 0.022;
 export const maskThicknessOverCopper = 0.01;
+/**
+ * The mask's thinnest cover, over a conductor's knee (its top edge), millimetres: the cover over copper scaled by the
+ * 0.3 to 0.5 mil a fabricator gives for screen-printed mask over a knee and over a conductor's top (Tony Lentz, FCT
+ * Assembly, circuitnet.com/experts/87940). A fabricator's guide asks for more than 7 µm on a conductor's top and side
+ * edges, and a sprayed or curtain-coated mask covers a knee better, so this is a lower bound. It stays above the pad
+ * finish's thickness, so the mask beside an exposed pad's trace stands above the finish everywhere over copper.
+ */
+export const maskThicknessOverKnee = 0.006;
 
 /**
  * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
  * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator
- * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 57° hue, kept
- * clearly off the ENIG finish's 39° so a board edge never reads as gold plating. It is also the reflectance the mask
- * is seen against where it covers laminate.
+ * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 58° hue, kept
+ * at least 25 CIELAB units and 15° of hue off measured gold (the ENIG finish) so a board edge never reads as gold
+ * plating, and no lighter in red and green than the yellow mask's calibration over copper allows. It is also the
+ * reflectance the mask is seen against where it covers laminate.
  */
-export const laminateColor: Rgb = [0.77, 0.76, 0.58];
+export const laminateColor: Rgb = [0.77, 0.766, 0.64];
 
 /**
  * Copper's reflectance seen from inside the mask, linear RGB: the normal-incidence Fresnel reflectance of copper's

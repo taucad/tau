@@ -3,18 +3,24 @@ import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 
 /**
  * Provider-owned permission choices, separate from a Tau authority receipt.
- * Requested scopes describe the reviewed adapter's option, never proof of saving or effective policy.
+ *
+ * Requested scopes describe the reviewed adapter's option, never proof of saving or effective policy, with one
+ * exception the host itself keeps: `persistence: 'host-ledger'` says the host records an `allow_always` choice in its
+ * own grant ledger for this project and agent, so that option's `requestedScope` is `project` and the same request is
+ * answered from the ledger without asking again. `answeredBy: 'host-ledger'` marks a request the host answered from
+ * that ledger with no card. Both are additions: a record without them reads as before.
  * @public
  */
 export const providerPermissionSchema = z.strictObject({
   owner: z.literal('provider'),
-  persistence: z.literal('unverified'),
+  persistence: z.enum(['unverified', 'host-ledger']),
   readback: z.enum(['config-layers', 'permission-file', 'unsupported']).optional(),
   unsupportedReason: z.literal('unconfigured-mcp-server').optional(),
+  answeredBy: z.literal('host-ledger').optional(),
   options: z.array(
     z.strictObject({
       optionId: z.string().min(1),
-      requestedScope: z.enum(['once', 'session', 'persistent', 'unspecified']),
+      requestedScope: z.enum(['once', 'session', 'persistent', 'project', 'unspecified']),
     }),
   ),
 });

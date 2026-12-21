@@ -7,6 +7,7 @@ import {
   discoveredModeOptions,
   grokNoAutoFallback,
   modeDecisionOf,
+  modePickOf,
   planModeId,
   withoutPlanModes,
 } from '#acp/acp-modes.js';
@@ -80,66 +81,96 @@ describe('defaultModeOf', () => {
 describe('modeDecisionOf', () => {
   const claude = preferenceOf('claude');
 
-  it('should choose the default when the turn names no mode', () => {
+  it('should choose the default when the turn names no mode and none is stored', () => {
     const option = select('mode', claudeModes, 'default');
     expect(
-      modeDecisionOf({ option, offered: claudeModes, requested: undefined, defaulted: undefined, preference: claude }),
-    ).toEqual({ configId: 'mode', value: 'auto', defaulted: true });
+      modeDecisionOf({ option, offered: claudeModes, named: undefined, stored: undefined, preference: claude }),
+    ).toEqual({ configId: 'mode', value: 'auto', defaulted: true, pick: undefined });
   });
 
-  it("should keep the person's pick", () => {
+  it('should make a named mode the pick, even when it equals the default', () => {
     const option = select('mode', claudeModes, 'auto');
-    expect(
-      modeDecisionOf({ option, offered: claudeModes, requested: 'default', defaulted: 'auto', preference: claude }),
-    ).toEqual({ configId: 'mode', value: 'default', defaulted: false });
-  });
-
-  it('should treat an echo of the last default as no pick, so a model with auto upgrades it', () => {
-    const option = select('mode', claudeModes, 'acceptEdits');
-    expect(
-      modeDecisionOf({
-        option,
-        offered: claudeModes,
-        requested: 'acceptEdits',
-        defaulted: 'acceptEdits',
-        preference: claude,
-      }),
-    ).toEqual({ configId: 'mode', value: 'auto', defaulted: true });
-  });
-
-  it('should keep a picked acceptEdits when a model switch brings auto back', () => {
-    const option = select('mode', claudeModes, 'acceptEdits');
-    expect(
-      modeDecisionOf({
-        option,
-        offered: claudeModes,
-        requested: 'acceptEdits',
-        defaulted: undefined,
-        preference: claude,
-      }),
-    ).toEqual({ configId: 'mode', value: 'acceptEdits', defaulted: false });
-  });
-
-  it('should fall back when the picked or defaulted mode is no longer offered', () => {
-    const option = select('mode', claudeModesWithoutAuto, 'default');
-    for (const defaulted of ['auto', undefined]) {
-      expect(
-        modeDecisionOf({
-          option,
-          offered: claudeModesWithoutAuto,
-          requested: 'auto',
-          defaulted,
-          preference: claude,
-        }),
-      ).toEqual({ configId: 'mode', value: 'acceptEdits', defaulted: true });
+    for (const named of ['default', 'auto', 'acceptEdits']) {
+      expect(modeDecisionOf({ option, offered: claudeModes, named, stored: undefined, preference: claude })).toEqual({
+        configId: 'mode',
+        value: named,
+        defaulted: false,
+        pick: named,
+      });
     }
   });
 
-  it('should move a session off plan even when the turn asks for it', () => {
+  it('should use the stored pick on a turn that names no mode, never the session value (Finding 5, case 4)', () => {
+    /* A fresh child opens in `default`; the stored pick is `acceptEdits`. */
+    const option = select('mode', claudeModes, 'default');
+    expect(
+      modeDecisionOf({ option, offered: claudeModes, named: undefined, stored: 'acceptEdits', preference: claude }),
+    ).toEqual({ configId: 'mode', value: 'acceptEdits', defaulted: false, pick: 'acceptEdits' });
+  });
+
+  it('should never turn a session value into a pick (DefaultNeverBecomesPick)', () => {
+    for (const current of claudeModes) {
+      const decision = modeDecisionOf({
+        option: select('mode', claudeModes, current),
+        offered: claudeModes,
+        named: undefined,
+        stored: undefined,
+        preference: claude,
+      });
+      expect(decision).toEqual({ configId: 'mode', value: 'auto', defaulted: true, pick: undefined });
+    }
+  });
+
+  it('should keep a pick equal to the default when the default moves, and return to it (PickEqualToDefaultIsKept)', () => {
+    /* `auto` picked while it was the default; a model without `auto` defaults to `acceptEdits`. */
+    const withoutAuto = modeDecisionOf({
+      option: select('mode', claudeModesWithoutAuto, 'default'),
+      offered: claudeModesWithoutAuto,
+      named: undefined,
+      stored: 'auto',
+      preference: claude,
+    });
+    expect(withoutAuto).toEqual({ configId: 'mode', value: 'acceptEdits', defaulted: true, pick: 'auto' });
+    const withAuto = modeDecisionOf({
+      option: select('mode', claudeModes, 'acceptEdits'),
+      offered: claudeModes,
+      named: undefined,
+      stored: withoutAuto?.pick,
+      preference: claude,
+    });
+    expect(withAuto).toEqual({ configId: 'mode', value: 'auto', defaulted: false, pick: 'auto' });
+  });
+
+  it('should keep a picked acceptEdits when a model switch brings auto back', () => {
+    expect(
+      modeDecisionOf({
+        option: select('mode', claudeModes, 'acceptEdits'),
+        offered: claudeModes,
+        named: undefined,
+        stored: 'acceptEdits',
+        preference: claude,
+      }),
+    ).toEqual({ configId: 'mode', value: 'acceptEdits', defaulted: false, pick: 'acceptEdits' });
+  });
+
+  it('should let a newly named mode replace the stored pick', () => {
+    expect(
+      modeDecisionOf({
+        option: select('mode', claudeModes, 'acceptEdits'),
+        offered: claudeModes,
+        named: 'default',
+        stored: 'acceptEdits',
+        preference: claude,
+      }),
+    ).toEqual({ configId: 'mode', value: 'default', defaulted: false, pick: 'default' });
+  });
+
+  it('should move a session off plan even when the turn asks for it, and never store plan', () => {
     const option = select('mode', claudeModes, 'plan');
     expect(
-      modeDecisionOf({ option, offered: claudeModes, requested: 'plan', defaulted: undefined, preference: claude }),
-    ).toEqual({ configId: 'mode', value: 'auto', defaulted: true });
+      modeDecisionOf({ option, offered: claudeModes, named: 'plan', stored: undefined, preference: claude }),
+    ).toEqual({ configId: 'mode', value: 'auto', defaulted: true, pick: undefined });
+    expect(modePickOf('plan', 'default')).toBe('default');
   });
 
   it("should keep the agent's own mode when no preferred mode is offered", () => {
@@ -148,11 +179,33 @@ describe('modeDecisionOf', () => {
       modeDecisionOf({
         option,
         offered: ['default', 'plan'],
-        requested: undefined,
-        defaulted: undefined,
+        named: undefined,
+        stored: undefined,
         preference: claude,
       }),
-    ).toEqual({ configId: 'mode', value: 'default', defaulted: true });
+    ).toEqual({ configId: 'mode', value: 'default', defaulted: true, pick: undefined });
+  });
+
+  it('should decide every case of the small domain by the R4 rule', () => {
+    /* Exhaustive over named x stored x offered: the pick is named, else stored; the value is the pick when offered. */
+    const names = [undefined, ...claudeModes];
+    for (const offered of [claudeModes, claudeModesWithoutAuto]) {
+      for (const named of names) {
+        for (const stored of names) {
+          const decision = modeDecisionOf({
+            option: select('mode', offered, 'default'),
+            offered,
+            named,
+            stored,
+            preference: claude,
+          });
+          const pick = named !== undefined && named !== planModeId ? named : stored;
+          expect(decision?.pick).toBe(pick);
+          expect(decision?.defaulted).toBe(!(pick !== undefined && offered.includes(pick)));
+          expect(decision?.value).toBe(decision?.defaulted ? defaultModeOf(offered, claude) : pick);
+        }
+      }
+    }
   });
 });
 

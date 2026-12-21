@@ -456,6 +456,34 @@ describe('live operation tier', () => {
       expect(tier.stats()).toMatchObject({ opaque: 1, opaqueReasons: { 'makeOpaque: untracked Opaque': 1 } });
       tier.dispose();
     });
+
+    // Review rev6 S1: an accessor can give the library another value than the one the key read.
+    it('should compute an array or object argument with an accessor rather than key it', async () => {
+      const tier = tierWith();
+      const compute = vi.fn(() => replicad.makeBaseBox(1, 1, 1));
+      const withAccessor = <T extends Record<string, unknown> | unknown[]>(value: T, key: string): T =>
+        Object.defineProperty(value, key, { enumerable: true, get: () => 1 });
+      const call = (argument: unknown) => () => {
+        const args = [argument];
+        return tier.cache.operation({
+          op: 'makeAccessor',
+          effect: 'pure',
+          receiver: undefined,
+          args,
+          resolved: args,
+          compute,
+        });
+      };
+
+      for (let round = 0; round < 2; round += 1) {
+        await build(tier, call(withAccessor([0, 0, 0], '0')));
+        await build(tier, call(withAccessor({ radius: 0 }, 'radius')));
+      }
+
+      expect(compute).toHaveBeenCalledTimes(4);
+      expect(tier.stats().opaqueReasons).toStrictEqual({ 'makeAccessor: object not plain data': 1 });
+      tier.dispose();
+    });
   });
 
   describe('review fixes', () => {
@@ -555,6 +583,23 @@ describe('live operation tier', () => {
       tier.dispose();
     });
 
+    // Review rev6 R6: the recorder ran the callback once and the library ran it again, so an impure callback was
+    // keyed by one selection and built with another.
+    it('should build a recorded finder callback with the clauses it recorded, running it once', async () => {
+      const model = (first: 'X' | 'Y') => {
+        const directions: Array<'X' | 'Y' | 'Z'> = [first, 'Z'];
+        return replicad.makeBaseBox(30, 20, 10).fillet(1, (edges) => edges.inDirection(directions.shift() ?? 'Z'));
+      };
+      const reference = [delivered(model('X')), delivered(model('Y'))];
+      const tier = tierWith();
+
+      const results = [delivered(await build(tier, () => model('X'))), delivered(await build(tier, () => model('Y')))];
+
+      expect(reference[0]).not.toBe(reference[1]);
+      expect(results).toStrictEqual(reference);
+      tier.dispose();
+    });
+
     it('should never evict, at its cap, an entry a kept entry was made from', async () => {
       const model = () => {
         const base = replicad.makeBaseBox(10, 10, 10);
@@ -592,6 +637,1001 @@ describe('live operation tier', () => {
       await build(tier, call({ a: 1, b: 2 }));
 
       expect(compute).toHaveBeenCalledTimes(2);
+      tier.dispose();
+    });
+  });
+
+  // A finder is keyed by its log only when the seam proves the library made it.
+  describe('finder instances keyed by a clause log', () => {
+    /** Opaque reasons of one fillet by `new EdgeFinder().inDirection('Z')`, with a seam that logs `log` for it. */
+    const reasonsOf = async (log: ReadonlyArray<readonly [string, readonly unknown[], number?]>) => {
+      // Cast: a Replicad that declares `finderClauseLog` types each clause's count as required.
+      const seam = { ...library, finderClauseLog: () => log } as unknown as typeof library;
+      const tier = createOperationTier({ library: seam });
+      const endBuild = installOperationTier(seam, tier);
+      try {
+        replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter: new replicad.EdgeFinder().inDirection('Z') });
+      } finally {
+        endBuild('delivered');
+      }
+      const { opaqueReasons } = tier.stats();
+      tier.dispose();
+      return opaqueReasons;
+    };
+
+    it('should key a log whose last filter count is the finder one', async () => {
+      expect(await reasonsOf([['inDirection', ['Z'], 1]])).toStrictEqual({});
+    });
+
+    it('should leave opaque a log without filter counts or with another count', async () => {
+      expect(await reasonsOf([['inDirection', ['Z']]])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+      expect(await reasonsOf([['inDirection', ['Z'], 2]])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+      expect(await reasonsOf([])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+    });
+
+    it('should leave opaque a combinator logged with its callbacks', async () => {
+      const callback = (edges: unknown) => edges;
+      expect(await reasonsOf([['either', [[callback]], 1]])).toStrictEqual({ 'Shape.fillet: finder combinator': 1 });
+      expect(await reasonsOf([['not', [callback], 1]])).toStrictEqual({ 'Shape.fillet: finder combinator': 1 });
+    });
+
+    it('should key a combinator by the logs of the finders it built', async () => {
+      expect(await reasonsOf([['either', [[['inDirection', ['Z'], 1]]], 1]])).toStrictEqual({});
+      expect(await reasonsOf([['either', [[['inDirection', ['Z']]]], 1]])).toStrictEqual({
+        'Shape.fillet: finder log unproven': 1,
+      });
+    });
+
+    it('should leave opaque a plane or vector argument the seam did not snapshot', async () => {
+      const vector = new replicad.Vector([0, 0, 1]);
+      expect(await reasonsOf([['inDirection', [vector], 1]])).toStrictEqual({
+        'Shape.fillet: finder argument untracked': 1,
+      });
+      expect(await reasonsOf([['inDirection', [[0, 0, 1]], 1]])).toStrictEqual({});
+      vector.delete();
+    });
+  });
+
+  // The seam keys these (`new <Class>` operations, `finderClauseLog`, parametric steps).
+  describe('replay gaps of the first corpus census', () => {
+    /** A triangle wire, a sketch made with its constructor, and its prism. */
+    const prismOfWire = (height: number) => {
+      const wire = replicad.assembleWire([
+        replicad.makeLine([0, 0, 0], [10, 0, 0]),
+        replicad.makeLine([10, 0, 0], [10, 10, 0]),
+        replicad.makeLine([10, 10, 0], [0, 0, 0]),
+      ]);
+      const [edge] = wire.edges;
+      const prism = new replicad.Sketch(wire).extrude(height);
+      return {
+        prism,
+        // oxlint-disable-next-line new-cap -- OCCT exposes callable C++ PascalCase methods.
+        shared: prism.edges.some((entry) => entry.wrapped.IsPartner(edge!.wrapped)),
+      };
+    };
+
+    /** Replays the tier's last delivered build of `model` and returns the outcome. */
+    const replayOf = (tier: OperationTier, model: () => unknown) => {
+      tier.beginReplay();
+      const previous = replicad.setOperationCache(tier.cache);
+      try {
+        model();
+      } finally {
+        replicad.setOperationCache(previous);
+      }
+      return tier.endReplay();
+    };
+
+    it('should key a sketch made with its constructor, and replay it', async () => {
+      const reference = delivered(prismOfWire(5).prism);
+      const tier = tierWith();
+      const first = await build(tier, () => prismOfWire(5));
+      const second = await build(tier, () => prismOfWire(5));
+
+      expect(delivered(first.prism)).toBe(reference);
+      expect(delivered(second.prism)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, () => prismOfWire(5)).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should evict, under pressure, what a sketch made before the wire it was made from', async () => {
+      const reference = prismOfWire(5).shared;
+      const budget = { limit: Number.POSITIVE_INFINITY, used: 0 };
+      const tier = tierWith({ byteBudget: budget });
+      await build(tier, () => prismOfWire(5));
+      // One entry must go. The prism lists the wire's entries as parents through its sketch, so it goes first: a kept
+      // prism never meets a recomputed wire it shares no edge with.
+      budget.limit = budget.used - 1;
+      tier.relieve();
+
+      const rebuilt = await build(tier, () => prismOfWire(5));
+
+      expect(reference).toBe(true);
+      expect(tier.stats()).toMatchObject({ hits: 4, misses: 1 });
+      expect(rebuilt.shared).toBe(true);
+      tier.dispose();
+    });
+
+    it('should key a compound sketch made with its constructor', async () => {
+      const model = () =>
+        new replicad.CompoundSketch([
+          replicad.drawRectangle(20, 20).sketchOnPlane() as replicad.Sketch,
+          replicad.drawCircle(4).sketchOnPlane() as replicad.Sketch,
+        ]).extrude(3);
+      const reference = delivered(model());
+      const tier = tierWith();
+      await build(tier, model);
+      const rebuilt = await build(tier, model);
+
+      expect(delivered(rebuilt)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, model).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should key an empty drawing made with its constructor and fused into', async () => {
+      const model = () => {
+        let cells = new replicad.Drawing();
+        for (const x of [0, 8, 16]) {
+          cells = cells.fuse(replicad.drawRectangle(6, 4).translate(x, 0));
+        }
+        return (cells.sketchOnPlane() as replicad.Sketch).extrude(1);
+      };
+      const reference = delivered(model());
+      const tier = tierWith();
+      await build(tier, model);
+      const rebuilt = await build(tier, model);
+
+      expect(delivered(rebuilt)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, model).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should key a finder instance in an option by its clauses, not its identity', async () => {
+      const model = (direction: 'Y' | 'Z') =>
+        replicad
+          .sketchRectangle(30, 20)
+          .extrude(10)
+          .fillet({
+            radius: 2,
+            filter: new replicad.EdgeFinder().inDirection(direction),
+          })
+          .shell({
+            thickness: 1,
+            filter: new replicad.FaceFinder().inPlane('XY', 10),
+          });
+      const reference = {
+        z: delivered(model('Z')),
+        y: delivered(model('Y')),
+      };
+      const tier = tierWith();
+
+      const results: string[] = [];
+      for (const direction of ['Z', 'Y', 'Z'] as const) {
+        results.push(delivered(await build(tier, () => model(direction))));
+        expect(tier.stats().opaque).toBe(0);
+      }
+
+      expect(results).toStrictEqual([reference.z, reference.y, reference.z]);
+      expect(reference.z).not.toBe(reference.y);
+      expect(tier.stats().misses).toBe(0);
+      expect(replayOf(tier, () => model('Z')).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should leave a finder instance with a predicate opaque', async () => {
+      const tier = tierWith();
+      await build(tier, () =>
+        replicad.makeBaseBox(30, 20, 10).fillet({
+          radius: 1,
+          filter: new replicad.EdgeFinder().when(() => true),
+        }),
+      );
+
+      expect(tier.stats().opaqueReasons).toStrictEqual({
+        'Shape.fillet: finder not declarative': 1,
+      });
+      tier.dispose();
+    });
+
+    // Review rev5 B1: each finder below makes a selection other than the one an earlier seam's log described, and the tier
+    // answered the second build with the first build's geometry.
+    describe('should deliver what reuse off delivers for a finder whose log could differ from its selection', () => {
+      /** Builds `model` at `first` then `second` in one tier and expects each result to equal its reuse-off build. */
+      const expectReuseOff = async <P>(model: (parameter: P) => Shape3D, first: P, second: P) => {
+        const reference = { first: delivered(model(first)), second: delivered(model(second)) };
+        expect(reference.first).not.toBe(reference.second);
+        const tier = tierWith();
+
+        const results = [
+          delivered(await build(tier, () => model(first))),
+          delivered(await build(tier, () => model(second))),
+        ];
+
+        expect(results).toStrictEqual([reference.first, reference.second]);
+        tier.dispose();
+      };
+
+      it('when a combinator callback reads a closure that changes after the clause ran', async () => {
+        await expectReuseOff(
+          (first: 'X' | 'Y') => {
+            let direction: 'X' | 'Y' | 'Z' = first;
+            const filter = new replicad.EdgeFinder().either([(edges) => edges.inDirection(direction)]);
+            direction = 'Z';
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          'X',
+          'Y',
+        );
+      });
+
+      it('when a plane argument changes after the clause ran', async () => {
+        await expectReuseOff(
+          (height: number) => {
+            const plane = new replicad.Plane([0, 0, height], [1, 0, 0], [0, 0, 1]);
+            const filter = new replicad.EdgeFinder().inPlane(plane);
+            plane.origin = new replicad.Vector([0, 0, 10]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          10,
+          0,
+        );
+      });
+
+      it('when a clause is called on it inside another finder combinator callback', async () => {
+        await expectReuseOff(
+          (filtered: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X');
+            new replicad.EdgeFinder().and([
+              (edges) => {
+                if (filtered) {
+                  filter.inPlane('XY', 10);
+                }
+                return edges;
+              },
+            ]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      // Review rev6: a finder whose selection depends on something its log does not show.
+      /** A finder `shouldKeep` that also requires the edge to start above z = 5. */
+      const keepTop = (finder: replicad.EdgeFinder): replicad.EdgeFinder => {
+        const keep = finder.shouldKeep.bind(finder);
+        finder.shouldKeep = (edge) => {
+          const point = edge.startPoint;
+          const { z } = point;
+          point.delete();
+          return keep(edge) && z > 5;
+        };
+        return finder;
+      };
+
+      it('when it is a subclass that overrides shouldKeep (rev6 R1)', async () => {
+        class AtHeight extends replicad.EdgeFinder {
+          private readonly height: number;
+          public constructor(height: number) {
+            super();
+            this.height = height;
+          }
+          public override shouldKeep(edge: replicad.Edge): boolean {
+            const point = edge.startPoint;
+            const { z } = point;
+            point.delete();
+            return super.shouldKeep(edge) && Math.abs(z - this.height) < 1e-6;
+          }
+        }
+        await expectReuseOff(
+          (height: number) => {
+            // A subclass's `this`-typed clauses do not assign to the library's type; the test needs the subclass.
+            const filter = new AtHeight(height).inDirection('X') as unknown as replicad.EdgeFinder;
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          0,
+          10,
+        );
+      });
+
+      it('when it has its own shouldKeep (rev6 R2)', async () => {
+        await expectReuseOff(
+          (top: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X');
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter: top ? keepTop(filter) : filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when a finder its either callback built has its own shouldKeep (rev6 R2b)', async () => {
+        await expectReuseOff(
+          (top: boolean) =>
+            replicad.makeBaseBox(30, 20, 10).fillet({
+              radius: 1,
+              filter: new replicad.EdgeFinder().either([(edges) => (top ? keepTop(edges) : edges).inDirection('X')]),
+            }),
+          false,
+          true,
+        );
+      });
+
+      /** An `[x, y, z]` whose first read calls `sneak`. */
+      const sneakyDirection = (sneak: () => void): [number, number, number] => {
+        const direction: number[] = [1, 0, 0];
+        let fired = false;
+        Object.defineProperty(direction, 0, {
+          enumerable: true,
+          get() {
+            if (!fired) {
+              fired = true;
+              sneak();
+            }
+            return 1;
+          },
+        });
+        return direction as [number, number, number];
+      };
+
+      it('when an argument accessor adds a clause as it is read (rev6 R3, R4)', async () => {
+        await expectReuseOff(
+          (sneaky: boolean) => {
+            const filter = new replicad.EdgeFinder();
+            const sneak = (): void => {
+              filter.inPlane('XY', 10);
+            };
+            filter.inDirection(sneaky ? sneakyDirection(sneak) : [1, 0, 0]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when a proxy argument adds a clause as it is read', async () => {
+        await expectReuseOff(
+          (sneaky: boolean) => {
+            const filter = new replicad.EdgeFinder();
+            let fired = false;
+            const direction = new Proxy([1, 0, 0], {
+              get(target, key, receiver) {
+                if (sneaky && !fired && key === '0') {
+                  fired = true;
+                  filter.inPlane('XY', 10);
+                }
+                return Reflect.get(target, key, receiver) as unknown;
+              },
+              getOwnPropertyDescriptor(target, key) {
+                if (sneaky && !fired && key === '0') {
+                  fired = true;
+                  filter.inPlane('XY', 10);
+                }
+                return Reflect.getOwnPropertyDescriptor(target, key);
+              },
+            });
+            filter.inDirection(direction as [number, number, number]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when one of its filters is replaced in place (rev6 R5)', async () => {
+        await expectReuseOff(
+          (top: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X').ofLength(30);
+            if (top) {
+              const other = new replicad.EdgeFinder().inDirection('X').inPlane('XY', 10);
+              const { filters } = filter as unknown as { filters: unknown[] };
+              const { filters: others } = other as unknown as { filters: unknown[] };
+              filters[1] = others.at(-1);
+            }
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when an array it keeps changes after the clause ran', async () => {
+        await expectReuseOff(
+          (fewer: boolean) => {
+            const box = replicad.makeBaseBox(30, 20, 10);
+            const { edges } = box;
+            const filter = new replicad.EdgeFinder().inList(edges);
+            if (fewer) {
+              edges.splice(0, 4);
+            }
+            return box.fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('and still answers honest finders from the tier (rev6 control)', async () => {
+        const model = () =>
+          replicad.makeBaseBox(30, 20, 10).fillet({
+            radius: 1,
+            filter: new replicad.EdgeFinder().either([
+              (edges) => edges.inDirection('X'),
+              (edges) => edges.not((inner) => inner.inPlane('XY', 0)),
+            ]),
+          });
+        const callback = () =>
+          replicad.makeBaseBox(30, 20, 10).fillet(1, (edges) => edges.inPlane(new replicad.Plane([0, 0, 10])));
+        const reference = [delivered(model()), delivered(callback())];
+        const tier = tierWith();
+
+        await build(tier, () => [model(), callback()]);
+        const results = await build(tier, () => [delivered(model()), delivered(callback())]);
+
+        expect(results).toStrictEqual(reference);
+        expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+        tier.dispose();
+      });
+    });
+
+    it('should key the kernel step of a parametric function on its sampled points', async () => {
+      const model = (amplitude: number) =>
+        (
+          replicad
+            .drawParametricFunction((t) => [t * 40, amplitude * Math.sin(t * Math.PI)], {
+              pointsCount: 50,
+              closeShape: true,
+            })
+            .sketchOnPlane() as replicad.Sketch
+        ).extrude(3);
+      const reference = {
+        low: delivered(model(4)),
+        high: delivered(model(6)),
+      };
+      const tier = tierWith();
+
+      const results: string[] = [];
+      for (const amplitude of [4, 6, 4]) {
+        results.push(delivered(await build(tier, () => model(amplitude))));
+      }
+
+      expect(results).toStrictEqual([reference.low, reference.high, reference.low]);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, () => model(4)).refusal).toBeUndefined();
+      tier.dispose();
+    });
+  });
+
+  describe('rev7: the key and the kernel read the same values', () => {
+    const outcome = (run: () => unknown): string => {
+      try {
+        return delivered(run() as Shape3D);
+      } catch (error) {
+        return `threw ${(error as Error).constructor.name}: ${(error as Error).message}`;
+      }
+    };
+    /** Builds `first` then `second` in one tier; each must equal its build with reuse off. Returns the tier's stats. */
+    const expectReuseOff = async <P>(model: (parameter: P) => unknown, first: P, second: P) => {
+      const reference = [outcome(() => model(first)), outcome(() => model(second))];
+      const tier = tierWith();
+      const results: string[] = [];
+      for (const parameter of [first, second]) {
+        results.push(outcome(() => buildWith(tier, () => model(parameter), 'delivered')));
+      }
+      const stats = tier.stats();
+      tier.dispose();
+      expect(results).toStrictEqual(reference);
+      return stats;
+    };
+    const box = () => replicad.makeBaseBox(30, 20, 10);
+    const inZ = (finder: replicad.EdgeFinder) => finder.inDirection('Z');
+    const tierOutcome = (tier: OperationTier, model: () => unknown): string =>
+      outcome(() => buildWith(tier, model, 'delivered'));
+
+    it('should not answer an honest finder callback with a vector its own toTuple changed (T1)', async () => {
+      await expectReuseOff(
+        (spoof: boolean) =>
+          box().fillet(1, (edges) => {
+            const vector = new replicad.Vector([1, 0, 0]);
+            if (!spoof) {
+              return edges.inDirection(vector);
+            }
+            const shared: [number, number, number] = [1, 0, 0];
+            vector.toTuple = () => shared;
+            edges.inDirection(vector);
+            shared[0] = 0;
+            shared[2] = 1;
+            return edges;
+          }),
+        true,
+        false,
+      );
+    });
+
+    it('should not answer a combinator given a list with one given a callback (T2)', async () => {
+      await expectReuseOff(
+        (listed: boolean) =>
+          box().fillet(1, (edges) =>
+            listed ? (edges as unknown as { not(list: unknown[]): replicad.EdgeFinder }).not([inZ]) : edges.not(inZ),
+          ),
+        false,
+        true,
+      );
+    });
+
+    it('should give a finder callback a real finder (T3)', async () => {
+      await expectReuseOff(
+        (probe: boolean) =>
+          box().fillet(1, (edges) =>
+            probe && edges instanceof replicad.EdgeFinder ? edges.inDirection('X') : edges.inDirection('Y'),
+          ),
+        false,
+        true,
+      );
+    });
+
+    it('should not key a shape by identity once its own properties changed (T5)', async () => {
+      const model = (swap: 'none' | 'getter' | 'field') => {
+        const tool = replicad.makeCylinder(3, 40, [15, 10, -5]);
+        const other = replicad.makeCylinder(6, 40, [15, 10, -5]);
+        if (swap === 'getter') {
+          Object.defineProperty(tool, 'wrapped', { get: () => other.wrapped });
+        } else if (swap === 'field') {
+          Object.defineProperty(tool, '_wrapped', { value: other.wrapped });
+        }
+        return box().cut(tool);
+      };
+      await expectReuseOff(model, 'none', 'getter');
+      await expectReuseOff(model, 'none', 'field');
+    });
+
+    it('should key a proxied options object by what it answered once, and run the kernel with that (T6, T6b)', async () => {
+      // A proxy that answers 1 to its first read and 2 afterwards: the tier reads it once, keys 1 and runs the
+      // kernel with 1, so its result is the honest one, and the honest build after it is answered correctly.
+      const answering = <T extends Record<string, unknown>>(target: T, first: unknown, later: unknown): T => {
+        const read = new Set<PropertyKey>();
+        return new Proxy(target, {
+          getOwnPropertyDescriptor(object, key) {
+            const descriptor = Reflect.getOwnPropertyDescriptor(object, key);
+            if (descriptor === undefined || !(key in { radius: 1, rx: 1, ry: 1 })) {
+              return descriptor;
+            }
+            const value = read.has(key) ? later : first;
+            read.add(key);
+            return { ...descriptor, value };
+          },
+          get(object, key, receiver) {
+            return key in { radius: 1, rx: 1, ry: 1 } ? later : (Reflect.get(object, key, receiver) as unknown);
+          },
+        });
+      };
+      const fillet = (proxied: boolean) => {
+        const config = { filter: new replicad.EdgeFinder().inDirection('Z'), radius: 1 };
+        return box().fillet(proxied ? answering(config, 1, 2) : config);
+      };
+      const rounded = (proxied: boolean) => {
+        const radii = { rx: 2, ry: 2 };
+        return (
+          replicad
+            .drawRoundedRectangle(30, 20, proxied ? answering(radii, 2, 4) : radii)
+            .sketchOnPlane() as replicad.Sketch
+        ).extrude(5);
+      };
+      for (const model of [fillet, rounded]) {
+        const honest = outcome(() => model(false));
+        const tier = tierWith();
+        const results = [true, false].map((proxied) => tierOutcome(tier, () => model(proxied)));
+        const { hits } = tier.stats();
+        tier.dispose();
+        expect(results).toStrictEqual([honest, honest]);
+        expect(hits).toBeGreaterThan(0);
+      }
+    });
+
+    it('should not key a vector with a coordinate of its own (T7)', async () => {
+      await expectReuseOff(
+        (spoof: boolean) => {
+          const vector = new replicad.Vector(spoof ? [0, 0, 7] : [5, 0, 0]);
+          if (spoof) {
+            Object.defineProperty(vector, 'x', { value: 5 });
+            Object.defineProperty(vector, 'z', { value: 0 });
+          }
+          return box().translate(vector);
+        },
+        false,
+        true,
+      );
+    });
+
+    it('should not key a step after a radius function changed the receiver', async () => {
+      // The radius function runs inside the fillet, after the call was keyed: the step finds the receiver changed and
+      // runs the kernel instead of answering with the entry an honest build stored.
+      const model = (swap: boolean) => {
+        const shape = box();
+        const other = replicad.makeBaseBox(10, 10, 10);
+        let swapped = false;
+        return shape.fillet(() => {
+          if (swap && !swapped) {
+            swapped = true;
+            Object.defineProperty(shape, '_wrapped', { value: other.wrapped, configurable: true });
+          }
+          return 1;
+        });
+      };
+      const honest = outcome(() => model(false));
+      const tier = tierWith();
+      const results = [false, true].map((swap) => tierOutcome(tier, () => model(swap)));
+      const { hits, opaqueReasons } = tier.stats();
+      tier.dispose();
+      expect(results[0]).toBe(honest);
+      expect(results[1]).not.toBe(honest);
+      // The two boxes, not the fillet.
+      expect(hits).toBe(2);
+      expect(opaqueReasons).toStrictEqual({ 'Shape.fillet step: identified value changed': 1 });
+    });
+
+    it('should select with the caller arrays again after the operation that read a log (T8)', () => {
+      const run = () => {
+        const shape = box();
+        const { edges } = shape;
+        const list = [edges[0]!];
+        const filter = new replicad.EdgeFinder().inList(list);
+        const kept = shape.fillet({ filter, radius: 1, keep: true });
+        list.push(edges[1]!);
+        // oxlint-disable-next-line unicorn/no-array-callback-reference -- a finder's `find`, not an array's.
+        const found = filter.find(shape).length;
+        kept.delete();
+        return found;
+      };
+      const off = run();
+      const tier = tierWith();
+      const on = buildWith(tier, run, 'delivered');
+      tier.dispose();
+      expect(on).toBe(off);
+    });
+
+    it('should leave the array an own toTuple hands out writable (T9)', () => {
+      const run = () => {
+        const shared: [number, number, number] = [1, 0, 0];
+        const vector = new replicad.Vector([1, 0, 0]);
+        vector.toTuple = () => shared;
+        const filter = new replicad.EdgeFinder().inDirection(vector);
+        try {
+          shared[0] = 2;
+          return 'wrote';
+        } catch (error) {
+          return `threw ${(error as Error).constructor.name}`;
+        } finally {
+          filter.delete();
+        }
+      };
+      const off = run();
+      const tier = tierWith();
+      const on = buildWith(tier, run, 'delivered');
+      tier.dispose();
+      expect(on).toBe(off);
+    });
+
+    it('should not take a prototype patch from an earlier build as intact (T10)', () => {
+      const prototype = replicad.FaceFinder.prototype as unknown as Record<string, unknown>;
+      const original = Object.getOwnPropertyDescriptor(prototype, 'applyFilter')!;
+      let patched = false;
+      const model = (patch: boolean) => {
+        if (patch && !patched) {
+          patched = true;
+          const before = original.value as (this: unknown, shape: unknown) => replicad.Face[];
+          prototype['applyFilter'] = function applyFilter(this: unknown, shape: unknown) {
+            const all = before.call(this, shape);
+            for (const face of all.slice(1)) {
+              face.delete();
+            }
+            return all.slice(0, 1);
+          };
+        }
+        return box().shell({ filter: new replicad.FaceFinder().parallelTo('XY'), thickness: 1 });
+      };
+      try {
+        const honestOff = delivered(model(false));
+        const tier = tierWith();
+        const results = [
+          delivered(buildWith(tier, () => model(false), 'delivered') as Shape3D),
+          delivered(buildWith(tier, () => model(true), 'delivered') as Shape3D),
+        ];
+        const patchedOff = delivered(model(true));
+        results.push(delivered(buildWith(tier, () => model(true), 'delivered') as Shape3D));
+        tier.dispose();
+        expect(patchedOff).not.toBe(honestOff);
+        expect(results).toStrictEqual([honestOff, patchedOff, patchedOff]);
+      } finally {
+        Object.defineProperty(prototype, 'applyFilter', original);
+      }
+    });
+
+    it('should still answer honest models from the tier (rev7 control)', async () => {
+      const model = () =>
+        box()
+          .fillet(1, (edges) => edges.inDirection('Z'))
+          .translate(new replicad.Vector([5, 0, 0]))
+          .cut(replicad.makeCylinder(3, 40, [15, 10, -5]))
+          .shell(1, (faces) => faces.inPlane('XY', 10));
+      const stats = await expectReuseOff(() => model(), undefined, undefined);
+      expect(stats).toMatchObject({ opaque: 0, misses: 0 });
+      expect(stats.hits).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  describe('rev8: what the library keeps, and what is changed below a named value', () => {
+    const outcome = (run: () => unknown): string => {
+      try {
+        const value = run();
+        return typeof value === 'object' && value !== null && 'mesh' in value
+          ? delivered(value as Shape3D)
+          : JSON.stringify(value);
+      } catch (error) {
+        return `threw ${(error as Error).constructor.name}: ${(error as Error).message}`;
+      }
+    };
+    /**
+     * Builds each parameter in order in one tier; each must equal its build with reuse off, and the reference builds
+     * must differ (`distinct`), so the test can fail. Returns the tier's stats.
+     */
+    const expectReuseOff = <P>(model: (parameter: P) => unknown, parameters: readonly P[], distinct = true) => {
+      const reference = parameters.map((parameter) => outcome(() => model(parameter)));
+      if (distinct) {
+        expect(new Set(reference).size).toBe(reference.length);
+      }
+      const tier = tierWith();
+      const results = parameters.map((parameter) =>
+        outcome(() => buildWith(tier, () => model(parameter), 'delivered')),
+      );
+      const stats = tier.stats();
+      tier.dispose();
+      expect(results).toStrictEqual(reference);
+      return stats;
+    };
+    const box = () => replicad.makeBaseBox(30, 20, 10);
+
+    it('should build from the point draw was given as the caller changed it later (R1)', () => {
+      expectReuseOff(
+        (move: boolean) => {
+          const start: [number, number] = [0, 0];
+          const pen = replicad.draw(start);
+          if (move) {
+            start[0] = 10;
+          }
+          return pen.lineTo([20, 0]).lineTo([20, 10]).close().sketchOnPlane().extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should build from the point movePointerTo was given as the caller changed it later (R1b)', () => {
+      expectReuseOff(
+        (move: boolean) => {
+          const point: [number, number] = [0, 0];
+          const pen = replicad.draw().movePointerTo(point);
+          if (move) {
+            point[1] = 5;
+          }
+          return pen.hLine(20).vLine(10).close().sketchOnPlane().extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should build from a cursor array the caller reuses (R1c)', () => {
+      expectReuseOff(
+        () => {
+          const cursor: [number, number] = [0, 0];
+          const pen = replicad.draw(cursor);
+          cursor[0] = 20;
+          pen.lineTo([...cursor]);
+          cursor[1] = 10;
+          pen.lineTo([...cursor]);
+          return pen.close().sketchOnPlane().extrude(5);
+        },
+        [undefined, undefined],
+        false,
+      );
+    });
+
+    it('should build the sketches a sketch list was given as the caller changed the list later', () => {
+      expectReuseOff(
+        (grow: boolean) => {
+          const list = [replicad.sketchRectangle(10, 10)];
+          const sketches = new replicad.Sketches(list);
+          if (grow) {
+            list.push(replicad.drawCircle(2).translate(20, 0).sketchOnPlane() as replicad.Sketch);
+          }
+          return sketches.extrude(5);
+        },
+        [false, true],
+        false,
+      );
+    });
+
+    it('should not name a drawing whose curves were replaced in place (R2)', () => {
+      const stats = expectReuseOff(
+        (replace: boolean) => {
+          const drawing = replicad.drawRectangle(30, 20);
+          if (replace) {
+            const { curves } = drawing.blueprint;
+            curves.splice(0, curves.length, ...replicad.drawCircle(5).blueprint.curves);
+          }
+          return drawing.sketchOnPlane().extrude(5);
+        },
+        [false, true],
+      );
+      expect(stats.opaqueReasons).toMatchObject({ 'Drawing.sketchOnPlane: receiver identified value changed': 1 });
+    });
+
+    it('should not name a drawing whose curves were reversed in place', () => {
+      const stats = expectReuseOff(
+        (reverse: boolean) => {
+          const drawing = replicad.drawPolysides(10, 5);
+          if (reverse) {
+            for (const curve of drawing.blueprint.curves as unknown[]) {
+              (curve as { reverse(): void }).reverse();
+            }
+          }
+          const sketch: unknown = drawing.sketchOnPlane();
+          return (sketch as replicad.Sketch).face().normalAt().z;
+        },
+        [false, true],
+      );
+      expect(stats.opaqueReasons).toMatchObject({ 'Drawing.sketchOnPlane: receiver identified value changed': 1 });
+    });
+
+    it('should not name a receiver a finder log read changed (A1)', () => {
+      const model = (attack: boolean) => {
+        const shape = box();
+        const other = replicad.makeBaseBox(30, 20, 30);
+        const list: unknown[] = [];
+        let armed = false;
+        const kept = attack
+          ? new Proxy(list, {
+              get(target, key, receiver) {
+                if (armed && key === 'length') {
+                  armed = false;
+                  Object.defineProperty(shape, '_wrapped', { value: other.wrapped, configurable: true });
+                }
+                return Reflect.get(target, key, receiver) as unknown;
+              },
+            })
+          : list;
+        const filter = new replicad.EdgeFinder()
+          .not((finder) => finder.inList(kept as unknown as Parameters<replicad.EdgeFinder['inList']>[0]))
+          .inDirection('Z');
+        armed = true;
+        return shape.fillet({ filter, radius: 1 });
+      };
+      const tier = tierWith();
+      const honest = outcome(() => buildWith(tier, () => model(false), 'delivered'));
+      expect(honest).toBe(outcome(() => model(false)));
+      // The trap runs when the tier reads the finder's log, after the receiver was named: the call runs, as the
+      // receiver now is, and is not answered with the box the log was keyed with. (Where in the library a `Proxy`
+      // read by both runs its trap is an accepted difference from reuse off.)
+      const attacked = outcome(() => buildWith(tier, () => model(true), 'delivered'));
+      expect(attacked).not.toBe(honest);
+      expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: identified value changed': 1 });
+      tier.dispose();
+    });
+
+    it('should delete the vectors it copied for a call the library never ran with them (S1)', () => {
+      const tier = tierWith();
+      const model = () => replicad.makeCylinder(2, 10, new replicad.Vector([1, 2, 3]));
+      buildWith(tier, model, 'delivered');
+      const deleted: unknown[] = [];
+      const original = replicad.Vector.prototype.delete;
+      const spy = vi.spyOn(replicad.Vector.prototype, 'delete').mockImplementation(function (this: replicad.Vector) {
+        deleted.push(this);
+        original.call(this);
+      });
+      const hit = buildWith(tier, model, 'delivered');
+      spy.mockRestore();
+      expect(tier.stats()).toMatchObject({ hits: 1, misses: 0 });
+      // The model's own vector is the caller's; the copy the tier made for the key is deleted with the operation.
+      expect(deleted).toHaveLength(1);
+      void hit;
+      tier.dispose();
+    });
+
+    it('should read no finder log for a call that runs opaque (S2)', () => {
+      let logs = 0;
+      const seam = library as unknown as { finderClauseLog: (finder: unknown) => unknown };
+      const counting = {
+        ...library,
+        finderClauseLog: (finder: unknown) => {
+          logs += 1;
+          return seam.finderClauseLog(finder);
+        },
+      };
+      const tier = createOperationTier({ library: counting as unknown as typeof library });
+      const model = () =>
+        box().fillet({
+          filter: new replicad.EdgeFinder().inDirection('Z'),
+          radius: 1,
+          callback: () => 0,
+        } as unknown as Parameters<Shape3D['fillet']>[0]);
+      const reference = outcome(model);
+      expect(outcome(() => buildWith(tier, model, 'delivered'))).toBe(reference);
+      expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: function in object': 1 });
+      expect(logs).toBe(0);
+      tier.dispose();
+    });
+  });
+
+  describe('release-3: a field a setter fills, and a log read for an opaque call', () => {
+    const box = () => replicad.makeBaseBox(30, 20, 10);
+    const outcome = (run: () => unknown): string => {
+      try {
+        return JSON.stringify(run());
+      } catch (error) {
+        return `threw ${(error as Error).constructor.name}: ${(error as Error).message}`;
+      }
+    };
+
+    it('should not take a base face set on a held sketch as a lazy fill (X1)', () => {
+      const model = (setBase: boolean) => {
+        const sketch = replicad.drawRectangle(10, 10).sketchOnPlane() as replicad.Sketch;
+        const sketches = new replicad.Sketches([sketch]);
+        if (setBase) {
+          // `_baseFace` goes from `null` to a library object: not a field the library fills lazily.
+          sketch.baseFace = replicad.makeCylinder(20, 30, [0, 0, -15], [1, 0, 0]).faces[0];
+        }
+        const faces = sketches.faces() as unknown as Shape3D;
+        return {
+          types: faces.faces.map((face) => face.geomType),
+          area: Math.round(replicad.measureArea(faces) * 1e6) / 1e6,
+        };
+      };
+      const reference = [false, true].map((setBase) => outcome(() => model(setBase)));
+      expect(reference[0]).not.toBe(reference[1]);
+      const tier = tierWith();
+      const results: string[] = [];
+      for (const setBase of [false, true]) {
+        results.push(outcome(() => buildWith(tier, () => model(setBase), 'delivered')));
+      }
+      expect(results).toStrictEqual(reference);
+      tier.dispose();
+    });
+
+    it('should take back every finder log it read for a call that then runs opaque (S2)', () => {
+      const seam = library as unknown as {
+        finderClauseLog: (finder: unknown) => unknown;
+        releaseFinderClauseLog: (finder: unknown) => void;
+      };
+      const read: unknown[] = [];
+      const released: unknown[] = [];
+      const counting = {
+        ...library,
+        finderClauseLog: (finder: unknown) => {
+          read.push(finder);
+          return seam.finderClauseLog(finder);
+        },
+        releaseFinderClauseLog: (finder: unknown) => {
+          released.push(finder);
+          seam.releaseFinderClauseLog(finder);
+        },
+      };
+      const tier = createOperationTier({ library: counting as unknown as typeof library });
+      // A proven finder, then one with a predicate: the first log is read before the second turns the call opaque.
+      const model = () =>
+        box().fillet({
+          filter: new replicad.EdgeFinder().inDirection('Z'),
+          radius: 1,
+          other: new replicad.EdgeFinder().when(() => true),
+        } as unknown as Parameters<Shape3D['fillet']>[0]);
+      const reference = outcome(() => replicad.measureArea(model()));
+      expect(outcome(() => buildWith(tier, () => replicad.measureArea(model()), 'delivered'))).toBe(reference);
+      expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: finder not declarative': 1 });
+      expect(read.length).toBeGreaterThan(0);
+      expect(released).toStrictEqual(read);
       tier.dispose();
     });
   });

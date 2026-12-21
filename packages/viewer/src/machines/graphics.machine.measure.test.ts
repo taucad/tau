@@ -54,7 +54,7 @@ describe('graphics machine measure', () => {
     try {
       actor.send({ type: 'setMeasureActive', payload: false });
       const { measurements } = actor.getSnapshot().context;
-      actor.send({ type: 'measurementPoseChanged', revision: 1 });
+      actor.send({ type: 'poseRevisionObserved', revision: 1 });
       actor.send({ type: 'measurementSourceChanged', geometryKey: 'new' });
       actor.send({ type: 'measurementCutChanged' });
       expect(actor.getSnapshot().context.measurements).toBe(measurements);
@@ -188,11 +188,11 @@ describe('graphics machine measure', () => {
           quality: 'cad',
         },
       });
-      actor.send({ type: 'measurementPoseChanged', revision: 2 });
+      actor.send({ type: 'poseRevisionObserved', revision: 2 });
       actor.send({ type: 'resolveMeasurementRecord', id: 'pending', patch: { status: 'current', distance: 1 } });
       expect(actor.getSnapshot().context.measurements[0]).toMatchObject({ status: 'out-of-date', distance: 0 });
       const { measurements } = actor.getSnapshot().context;
-      actor.send({ type: 'measurementPoseChanged', revision: 3 });
+      actor.send({ type: 'poseRevisionObserved', revision: 3 });
       actor.send({ type: 'measurementSourceChanged', geometryKey: 'different' });
       actor.send({ type: 'measurementCutChanged' });
       expect(actor.getSnapshot().context.measurements).toBe(measurements);

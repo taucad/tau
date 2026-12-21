@@ -4,7 +4,17 @@
  * the host's fix action. A host keeps where the issues come from and what its actions do.
  */
 import { Fragment, useId, useRef, useState } from 'react';
-import { ChevronRight, ChevronUp, CircleX, Download, FileCode, Info, Sparkles, TriangleAlert } from 'lucide-react';
+import {
+  ChevronRight,
+  ChevronUp,
+  CircleX,
+  Download,
+  FileCode,
+  Info,
+  LocateFixed,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
@@ -36,6 +46,8 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { IssueSeverity, KernelIssue, KernelStackFrame } from '@taucad/runtime';
+import { readIssueMarker } from '@taucad/viewer/graphics/metadata/issue-marker';
+import type { IssueMarkerId } from '@taucad/viewer/graphics/metadata/issue-marker';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
@@ -96,6 +108,13 @@ export type ViewerIssuesProps = Readonly<{
   onPrepareKernel?: ((issue: KernelIssue) => void) | undefined;
   /** Draws an issue's message, such as through the host's Markdown renderer. Absent, plain text. */
   renderMessage?: ((message: string) => React.ReactNode) | undefined;
+  /**
+   * The check markers the view draws, by id. An issue whose details name one of them (`IssueMarkerDetails`) offers
+   * "Show on board", which calls {@link ViewerIssuesProps.onShowMarker}. Absent or empty, no issue offers it.
+   */
+  markerIds?: ReadonlySet<IssueMarkerId> | undefined;
+  /** Frames and marks a check marker in the view: the host's "Show on board". Absent, no issue offers it. */
+  onShowMarker?: ((markerId: IssueMarkerId) => void) | undefined;
   /**
    * Places the two parts in the viewer bar: `segment` (the failure and the issue counts, which toggles the list) at
    * the start of its controls line, and `list` (the open issues) directly above that line.
@@ -184,6 +203,12 @@ const NewChatHint = (): React.JSX.Element => (
     <KeyShortcut variant='tooltip'>{shiftKey}</KeyShortcut> for new chat
   </span>
 );
+
+/** The label of the action that frames and marks an issue's check marker in the view. */
+const showMarkerLabel = 'Show on board';
+
+/** "Show on board" for one issue, or `undefined` when it names no marker the view draws. */
+type ShowMarkerOf = (issue: KernelIssue) => (() => void) | undefined;
 
 /** Each severity's glyph: status colour lives in the glyph alone. */
 const severityGlyphs = {
@@ -348,6 +373,7 @@ function IssueRow({
   onPrepare,
   onOpenLocation,
   renderMessage,
+  onShowMarker,
 }: Readonly<{
   issue: KernelIssue;
   /** The action's name while Shift is up or held. */
@@ -359,6 +385,8 @@ function IssueRow({
   onPrepare: (() => void) | undefined;
   onOpenLocation: ViewerIssuesProps['onOpenLocation'];
   renderMessage: ViewerIssuesProps['renderMessage'];
+  /** Frames and marks the issue's check marker; absent when it names none the view draws. */
+  onShowMarker: (() => void) | undefined;
 }>): React.JSX.Element {
   const fileName = issue.location?.fileName;
   const startLineNumber = issue.location?.startLineNumber;
@@ -391,6 +419,22 @@ function IssueRow({
           <Button size='xs' variant='outline' className='shrink-0' onClick={onPrepare}>
             Prepare
           </Button>
+        )}
+        {onShowMarker === undefined ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size='icon-xs'
+                variant='ghost'
+                aria-label={showMarkerLabel}
+                className='shrink-0 text-muted-foreground hover:text-foreground'
+                onClick={onShowMarker}
+              >
+                <LocateFixed />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side='top'>{showMarkerLabel}</TooltipContent>
+          </Tooltip>
         )}
         {onAct === undefined ? null : (
           <Tooltip>
@@ -498,6 +542,7 @@ function IssueDrawerPage({
   onBack,
   onAct,
   onPrepare,
+  onShowMarker,
   onOpenLocation,
   renderMessage,
 }: Readonly<{
@@ -506,6 +551,7 @@ function IssueDrawerPage({
   onBack: () => void;
   onAct: (() => void) | undefined;
   onPrepare: (() => void) | undefined;
+  onShowMarker: (() => void) | undefined;
   onOpenLocation: ViewerIssuesProps['onOpenLocation'];
   renderMessage: ViewerIssuesProps['renderMessage'];
 }>): React.JSX.Element {
@@ -568,9 +614,16 @@ function IssueDrawerPage({
             </DrawerGroup>
           </>
         ) : null}
-        {onPrepare === undefined && onAct === undefined ? null : (
-          /* The page's one primary action (Mobile UI Policy, Rule 7), with Prepare beside it when the kernel waits. */
+        {onPrepare === undefined && onAct === undefined && onShowMarker === undefined ? null : (
+          /* The page's one primary action (Mobile UI Policy, Rule 7), with Prepare beside it when the kernel waits and
+          Show on board when the view draws the issue's marker. */
           <div className='mt-6 flex flex-wrap justify-center gap-2 px-4'>
+            {onShowMarker === undefined ? null : (
+              <Button variant='outline' surface='chrome' controlSize='chrome' onClick={onShowMarker}>
+                <LocateFixed aria-hidden='true' />
+                {showMarkerLabel}
+              </Button>
+            )}
             {onPrepare === undefined ? null : (
               <Button variant='outline' surface='chrome' controlSize='chrome' onClick={onPrepare}>
                 Prepare
@@ -608,6 +661,7 @@ function IssuesDrawer({
   onPrepareKernel,
   onOpenLocation,
   renderMessage,
+  showMarkerOf,
 }: Readonly<{
   open: boolean;
   /** The list's id, which the segment that opens it controls. */
@@ -624,6 +678,7 @@ function IssuesDrawer({
   onPrepareKernel: ViewerIssuesProps['onPrepareKernel'];
   onOpenLocation: ViewerIssuesProps['onOpenLocation'];
   renderMessage: ViewerIssuesProps['renderMessage'];
+  showMarkerOf: ShowMarkerOf;
 }>): React.JSX.Element | undefined {
   const isMobile = useIsMobile();
   const [shownKey, setShownKey] = useState<string | undefined>(undefined);
@@ -648,6 +703,7 @@ function IssuesDrawer({
   if (!isMobile) {
     return undefined;
   }
+  const showShownMarker = shown === undefined ? undefined : showMarkerOf(shown);
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
@@ -761,6 +817,15 @@ function IssuesDrawer({
                     onPrepareKernel(shown);
                   }
             }
+            onShowMarker={
+              showShownMarker === undefined
+                ? undefined
+                : () => {
+                    /* The sheet covers the view: it closes so the framed marker shows. */
+                    showShownMarker();
+                    close();
+                  }
+            }
             onOpenLocation={
               onOpenLocation === undefined
                 ? undefined
@@ -794,6 +859,7 @@ function IssuesList({
   onPrepareKernel,
   onOpenLocation,
   renderMessage,
+  showMarkerOf,
 }: Readonly<{
   listId: string;
   close: (event: React.KeyboardEvent) => void;
@@ -807,6 +873,7 @@ function IssuesList({
   onPrepareKernel: ViewerIssuesProps['onPrepareKernel'];
   onOpenLocation: ViewerIssuesProps['onOpenLocation'];
   renderMessage: ViewerIssuesProps['renderMessage'];
+  showMarkerOf: ShowMarkerOf;
 }>): React.JSX.Element | undefined {
   if (useIsMobile()) {
     return undefined;
@@ -869,6 +936,7 @@ function IssuesList({
             }
             onOpenLocation={onOpenLocation}
             renderMessage={renderMessage}
+            onShowMarker={showMarkerOf(issue)}
           />
         ))}
       </ul>
@@ -971,6 +1039,8 @@ export function ViewerIssues({
   fixLabel,
   onPrepareKernel,
   renderMessage,
+  markerIds,
+  onShowMarker,
   children,
 }: ViewerIssuesProps): React.ReactNode {
   // Closed by default; a notice present from the start opens it.
@@ -1002,6 +1072,14 @@ export function ViewerIssues({
         : `${fixLabel} (${count})`;
   const act = (targets: readonly KernelIssue[]): void => {
     void fix?.({ issues: targets });
+  };
+  const showMarkerOf: ShowMarkerOf = (issue) => {
+    const markerId = readIssueMarker(issue.details);
+    return markerId === undefined || onShowMarker === undefined || markerIds?.has(markerId) !== true
+      ? undefined
+      : () => {
+          onShowMarker(markerId);
+        };
   };
 
   const total = sorted.length + notices.length;
@@ -1052,6 +1130,7 @@ export function ViewerIssues({
           onPrepareKernel={onPrepareKernel}
           onOpenLocation={onOpenLocation}
           renderMessage={renderMessage}
+          showMarkerOf={showMarkerOf}
           onOpenChange={setIsOpen}
         />
       </>
@@ -1071,6 +1150,7 @@ export function ViewerIssues({
       onPrepareKernel={onPrepareKernel}
       onOpenLocation={onOpenLocation}
       renderMessage={renderMessage}
+      showMarkerOf={showMarkerOf}
     />
   ) : null;
 

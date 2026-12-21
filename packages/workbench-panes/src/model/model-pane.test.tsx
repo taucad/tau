@@ -514,6 +514,8 @@ describe('ModelPane', () => {
         layers: [{ id: 'layer:top', name: 'Top copper', kind: 'copper', side: 'top', count: 2 }],
       },
       svgLayerView: { hidden: [], dim: false },
+      svgMarkers: [],
+      isSvgMarkersShown: true,
     });
     renderPane({ units: [{ entryPath: 'src/board.tsx', graphicsRef }] });
     expect(

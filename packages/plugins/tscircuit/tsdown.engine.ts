@@ -213,6 +213,8 @@ export default defineConfig({
     shading: 'src/engine/shading.ts',
     fabrication: 'src/engine/fabrication.ts',
     'electrical-model': 'src/engine/electrical-model.ts',
+    'circuit-issues': 'src/engine/circuit-issues.ts',
+    'board-checks': 'src/engine/board-checks.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

@@ -16,7 +16,8 @@ class PreviewResponseError extends Error {
   }
 }
 
-const previewMaximumBytes = 256 * 1024;
+/** The API's `projectPreviewMaximumBytes`: the project thumbnail as written. */
+const previewMaximumBytes = 1024 * 1024;
 const previewRequests: Array<() => void> = [];
 let activePreviewRequests = 0;
 

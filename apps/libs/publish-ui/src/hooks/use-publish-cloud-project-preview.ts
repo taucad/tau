@@ -11,12 +11,18 @@ export type CloudProjectPreviewThumbnail = Readonly<{ status: string; url: strin
 /**
  * Projects, per signed-in user, whose saved preview the server is known to hold this page session: a create-only
  * backfill answered (created, or 412 because one exists) or a capture replaced it. The backfill skips them, so a
- * reopen no longer re-encodes the thumbnail and re-sends a create-only upload that can only answer 412 (Tau #2012).
+ * reopen no longer re-sends a create-only upload that can only answer 412 (Tau #2012).
  */
 const savedPreviews = new Set<string>();
 const savedPreviewKey = (userId: string, projectId: ProjectId): string => `${userId}\u0000${projectId}`;
 
-/** Reuse the existing saved capture; browsing cloud cards never starts a kernel. */
+/** The API's ceiling for a saved preview (`projectPreviewMaximumBytes`), checked here before anything is sent. */
+const previewMaximumBytes = 1024 * 1024;
+
+/**
+ * Save the project's NanoRaster thumbnail as its cloud preview, byte for byte. Nothing is redrawn or re-encoded, so the
+ * library card shows the same image as the local card; browsing cloud cards never starts a kernel.
+ */
 export const publishCloudProjectPreview = async (input: {
   /** The Tau API base, read when the upload is sent. */
   apiBaseUrl: () => string;
@@ -27,35 +33,16 @@ export const publishCloudProjectPreview = async (input: {
   createOnly?: boolean;
 }): Promise<void> => {
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(10_000)]);
-  let blob: Blob;
+  let bytes: Uint8Array<ArrayBuffer>;
   if (typeof input.source === 'string') {
     const local = await fetch(input.source, { signal });
-    blob = await local.blob();
+    bytes = new Uint8Array(await local.arrayBuffer());
   } else {
-    blob = new Blob([input.source], { type: 'image/webp' });
+    bytes = input.source;
   }
-  const bitmap = await createImageBitmap(blob);
-  let image: Blob;
-  try {
-    const scale = Math.min(1, 768 / bitmap.width, 576 / bitmap.height);
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Preview image conversion is unavailable');
-    }
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    image = await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
-    if (image.type !== 'image/webp' || image.size > 256 * 1024) {
-      throw new Error('Preview image exceeds its transfer limit');
-    }
-  } finally {
-    bitmap.close();
+  if (bytes.length > previewMaximumBytes) {
+    throw new Error('Preview image exceeds its transfer limit');
   }
-  signal.throwIfAborted();
-  const bytes = new Uint8Array(await image.arrayBuffer());
   const response = await fetch(cloudProjectUrl(input.apiBaseUrl(), input.projectId, 'preview'), {
     method: 'PUT',
     credentials: 'include',

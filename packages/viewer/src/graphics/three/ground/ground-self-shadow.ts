@@ -35,19 +35,16 @@ import {
 } from 'three';
 import type { Camera, Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import type { Node, UniformNode, WebGPURenderer } from 'three/webgpu';
+import type { Node, NodeBuilder, UniformNode, WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
   If,
   Loop,
   dot,
-  faceDirection,
   float,
   floor,
   int,
-  normalWorld,
   positionLocal,
-  positionWorld,
   renderGroup,
   select,
   smoothstep,
@@ -64,6 +61,7 @@ import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profi
 import { groundElevationFade, keyLightDirection, keyLightShears } from '#graphics/three/ground/ground-frame.js';
 import type { GroundBasis, GroundFrame } from '#graphics/three/ground/ground-frame.js';
 import type { StudioShare } from '#graphics/three/utils/lights.utils.js';
+import { litSurface } from '#graphics/three/materials/hit-surface.node.js';
 import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
 import { cameraElevationSine, groundPoint } from '#graphics/three/ground/ground-shadow-bake.js';
 
@@ -111,18 +109,20 @@ const createAtlasUniforms = () => ({
 });
 type AtlasUniforms = ReturnType<typeof createAtlasUniforms>;
 
-/** The part of the key's light that reaches the fragment, 0 to 1. */
-const visibilityNode = (atlas: AtlasUniforms, map: Texture, tier: SelfShadowTier): Node<'float'> => {
+/** The part of the key's light that reaches a surface point, 0 to 1. */
+const visibilityNode = (
+  { position, normal }: ReturnType<typeof litSurface>,
+  { atlas, map, tier }: { atlas: AtlasUniforms; map: Texture; tier: SelfShadowTier },
+): Node<'float'> => {
   const tile = key.tile[tier];
   const taps = key.taps[tier];
   const shearNodes = uniformArray(shearVectors, 'vec2');
   // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
   return Fn(() => {
-    const normal = normalWorld.mul(faceDirection as Node<'float'>);
     const slope = vec2(dot(normal, atlas.across), dot(normal, atlas.along)).toVar();
     const rise = dot(normal, atlas.up).toVar();
     // A curved wall's facets stand a little off the plane its smooth normal describes: lift walls clear of them.
-    const point = positionWorld.add(normal.mul(atlas.texel.mul(key.wallOffset).mul(rise.abs().oneMinus()))).toVar();
+    const point = position.add(normal.mul(atlas.texel.mul(key.wallOffset).mul(rise.abs().oneMinus()))).toVar();
     const height = dot(point, atlas.up).sub(atlas.floor).toVar();
     const plan = vec2(dot(point, atlas.across), dot(point, atlas.along)).toVar();
 
@@ -285,12 +285,13 @@ export class KeyLight {
 
     this.light.name = 'key';
     // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
-    const visibility = Fn(() => {
+    const visibility = Fn((builder: NodeBuilder) => {
+      const surface = litSurface(builder);
       const lit = float(1).toVar();
-      const facing = dot(normalWorld.mul(faceDirection as Node<'float'>), this.#direction);
+      const facing = dot(surface.normal, this.#direction);
       // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
       If(this.#shadow.mul(this.#intensity).greaterThan(0).and(facing.greaterThan(0)), () => {
-        lit.assign(visibilityNode(this.#atlas, this.#target.texture, tier));
+        lit.assign(visibilityNode(surface, { atlas: this.#atlas, map: this.#target.texture, tier }));
       });
       return lit;
     })();

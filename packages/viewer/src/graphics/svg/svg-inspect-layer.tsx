@@ -11,6 +11,8 @@ import type {
   ElectricalBoardId,
   ElectricalHit,
   ElectricalLayerId,
+  ElectricalMarker,
+  ElectricalMarkerSeverity,
   ElectricalNetId,
   ElectricalPad,
   ElectricalPoint,
@@ -25,10 +27,12 @@ import {
   componentOutline,
   describeElectricalObject,
   electricalBoardOf,
+  electricalClickTarget,
   electricalComponentAt,
   electricalDisplayedBoard,
   electricalLookup,
   electricalNetName,
+  formatBoardLength,
   electricalPadBoard,
 } from '#graphics/metadata/electrical-inspect.js';
 import type { ElectricalInspectTarget, ElectricalLookup } from '#graphics/metadata/electrical-inspect.js';
@@ -171,8 +175,9 @@ type SvgInspectPointerHandlers = Readonly<{
 
 /**
  * The inspect pointer: hovering sets the hovered part and feature, a click selects what is under the pointer (a second
- * click at the same spot steps to the next object under it), a click on nothing clears the selection, and a secondary
- * press selects the part (or its pad) under it and names the part to the part menu. A press that travels is a pan and selects nothing.
+ * click at the same spot steps to the next object under it), a click on the selected object with nothing left to step to
+ * or on nothing clears the selection, and a secondary press selects the part (or its pad) under it and names the part to
+ * the part menu. A press that travels is a pan and selects nothing.
  *
  * @param options - The document, frame, unit and part-menu callback.
  * @returns Handlers for the element that holds the drawing.
@@ -201,6 +206,12 @@ export function useSvgInspectPointer({
       drawnLayers === undefined || drawnLayers.length === 0 ? undefined : visibleSvgLayers(drawnLayers, layerView),
     [drawnLayers, layerView],
   );
+  const selectedComponentId = useModelInteractionSelector((state) =>
+    unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).selectedComponentIds[0],
+  );
+  const selectedFeatureId = useModelInteractionSelector((state) =>
+    unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).selectedFeatureId,
+  );
   // The hover last sent and the click cycle belong to one document of one unit: a new drawing, or another unit, starts
   // them afresh, since its reconciliation may have cleared the hover this would otherwise think is still set.
   const hovered = useRef<Readonly<{ scope: InspectScope; candidate: InspectCandidate | undefined }> | undefined>(
@@ -210,7 +221,7 @@ export function useSvgInspectPointer({
     { readonly pointerId: number; readonly clientX: number; readonly clientY: number; travelled: boolean } | undefined
   >(undefined);
   const lastClick = useRef<
-    Readonly<{ scope: InspectScope; key: string; step: number; clientX: number; clientY: number }> | undefined
+    Readonly<{ scope: InspectScope; key: string; clientX: number; clientY: number }> | undefined
   >(undefined);
   const scope = useMemo((): InspectScope => ({ document, unitId }), [document, unitId]);
   // Handing the pointer to another tool ends inspect's gestures there and then, whether or not the pointer moves: the
@@ -348,14 +359,27 @@ export function useSvgInspectPointer({
           previous !== undefined &&
           previous.scope === scope &&
           previous.key === key &&
-          key !== '' &&
           Math.hypot(event.clientX - previous.clientX, event.clientY - previous.clientY) <= clickSlopPx;
-        const step = isRepeat ? previous.step + 1 : 0;
-        lastClick.current = { scope, key, step, clientX: event.clientX, clientY: event.clientY };
-        select(candidates.length === 0 ? undefined : candidates[step % candidates.length]);
+        lastClick.current = { scope, key, clientX: event.clientX, clientY: event.clientY };
+        select(
+          electricalClickTarget(candidates, {
+            selected: { componentId: selectedComponentId, featureId: selectedFeatureId },
+            isRepeat,
+          }),
+        );
       },
     }),
-    [candidatesFor, hover, isEnabled, onComponentSecondaryPointerCandidate, scope, select, unitId],
+    [
+      candidatesFor,
+      hover,
+      isEnabled,
+      onComponentSecondaryPointerCandidate,
+      scope,
+      select,
+      selectedComponentId,
+      selectedFeatureId,
+      unitId,
+    ],
   );
 }
 
@@ -627,6 +651,8 @@ export type SvgInspectLayerProps = Readonly<{
   unitId: string | undefined;
   /** The part of the drawing on screen, which the dimming covers. */
   viewBox: InspectViewBox;
+  /** The drawing's user units per CSS pixel at the current zoom, which keeps the check markers one size on screen. */
+  unitsPerPixel: number;
 }>;
 
 const matrixAttribute = (matrix: AffineMatrix): string => `matrix(${matrix.join(' ')})`;
@@ -640,7 +666,7 @@ const matrixAttribute = (matrix: AffineMatrix): string => `matrix(${matrix.join(
  * @returns The overlay group.
  * @public
  */
-export function SvgInspectLayer({ document, frame, unitId, viewBox }: SvgInspectLayerProps): ReactNode {
+export function SvgInspectLayer({ document, frame, unitId, viewBox, unitsPerPixel }: SvgInspectLayerProps): ReactNode {
   const maskId = `tau-inspect-dim-${useId().replaceAll(/[^\w-]/gu, '')}`;
   const unit = useModelInteractionSelector((state) =>
     unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId),
@@ -713,6 +739,137 @@ export function SvgInspectLayer({ document, frame, unitId, viewBox }: SvgInspect
           </g>
         ))}
       </g>
+      <SvgCheckMarkers document={document} frame={frame} unitsPerPixel={unitsPerPixel} />
+    </g>
+  );
+}
+
+/** Each severity's glyph colour: the dock's status tokens (`packages/ui/src/styles/tokens.css`). */
+const severityColors: Readonly<Record<ElectricalMarkerSeverity, string>> = {
+  error: 'var(--destructive)',
+  warning: 'var(--warning)',
+  info: 'var(--information)',
+  unknown: 'var(--muted-foreground)',
+};
+
+/** A marker glyph's radius, in CSS pixels; a marker an issue revealed is drawn larger, inside a ring. */
+const markerRadiusPx = 7;
+const revealedScale = 1.5;
+
+/**
+ * One check's glyph, centred on the origin, in CSS pixels. Severity is a shape as well as a colour, as in the issues
+ * dock (accessibility policy: never colour alone): an error is a circle with a cross, a warning a triangle with a bar
+ * and dot, a note a circle with an `i`, and a check of unknown severity a diamond with a dot. Each is outlined in the
+ * background colour so it stands off any copper under it.
+ *
+ * @param props - The check's severity.
+ * @returns The glyph.
+ */
+function MarkerGlyph({ severity }: Readonly<{ severity: ElectricalMarkerSeverity }>): ReactNode {
+  const fill = severityColors[severity];
+  const outline = { stroke: 'var(--background)', strokeWidth: 1.5, strokeLinejoin: 'round' } as const;
+  const ink = { stroke: 'var(--background)', strokeWidth: 1.75, strokeLinecap: 'round', fill: 'none' } as const;
+  const r = markerRadiusPx;
+  switch (severity) {
+    case 'error': {
+      const arm = r * 0.42;
+      return (
+        <g data-marker-shape='circle-cross'>
+          <circle r={r} fill={fill} {...outline} />
+          <path d={`M${-arm} ${-arm}L${arm} ${arm}M${arm} ${-arm}L${-arm} ${arm}`} {...ink} />
+        </g>
+      );
+    }
+    case 'warning': {
+      const top = -r * 1.15;
+      const base = r * 0.85;
+      const half = r * 1.1;
+      return (
+        <g data-marker-shape='triangle-bang'>
+          <path d={`M0 ${top}L${half} ${base}L${-half} ${base}Z`} fill={fill} {...outline} />
+          <path d={`M0 ${-r * 0.45}L0 ${r * 0.15}`} {...ink} />
+          <circle cy={r * 0.5} r={0.95} fill='var(--background)' />
+        </g>
+      );
+    }
+    case 'info': {
+      return (
+        <g data-marker-shape='circle-i'>
+          <circle r={r} fill={fill} {...outline} />
+          <path d={`M0 ${-r * 0.05}L0 ${r * 0.5}`} {...ink} />
+          <circle cy={-r * 0.42} r={0.95} fill='var(--background)' />
+        </g>
+      );
+    }
+    case 'unknown': {
+      return (
+        <g data-marker-shape='diamond-dot'>
+          <path d={`M0 ${-r * 1.1}L${r * 1.1} 0L0 ${r * 1.1}L${-r * 1.1} 0Z`} fill={fill} {...outline} />
+          <circle r={1.5} fill='var(--background)' />
+        </g>
+      );
+    }
+  }
+}
+
+/** The order markers paint in: notes first, errors last and so on top. */
+const paintRank: Readonly<Record<ElectricalMarkerSeverity, number>> = { unknown: 0, info: 1, warning: 2, error: 3 };
+
+/**
+ * The board's check markers (charter W6): a glyph per marker of the document at its board point, one size on screen
+ * at every zoom. The pane's Check markers switch hides them; a marker an issue's "Show on board" revealed stays drawn,
+ * larger and ringed, above the rest.
+ *
+ * @param props - The document, the frame and the drawing's user units per CSS pixel.
+ * @returns The markers' group, or nothing when none is drawn.
+ */
+function SvgCheckMarkers({
+  document,
+  frame,
+  unitsPerPixel,
+}: Readonly<{ document: TauElectricalPayload; frame: SvgInspectFrame; unitsPerPixel: number }>): ReactNode {
+  const isShown = useGraphicsSelector((state) => state.context.isSvgMarkersShown);
+  const revealedId = useGraphicsSelector((state) => state.context.revealedSvgMarkerId);
+  const markers = useMemo(
+    () =>
+      document.markers
+        .filter((marker) => marker.board === undefined || frame.board === undefined || marker.board === frame.board)
+        .toSorted((left, right) => paintRank[left.severity] - paintRank[right.severity]),
+    [document.markers, frame.board],
+  );
+  const revealed = markers.find(({ id }) => id === revealedId);
+  const shown = isShown ? markers.filter((marker) => marker !== revealed) : [];
+  if (shown.length === 0 && revealed === undefined) {
+    return null;
+  }
+  const placed = (marker: ElectricalMarker, scale: number): string => {
+    const [x, y] = applyAffine(frame.realToScreen, marker.at);
+    return `translate(${x} ${y}) scale(${unitsPerPixel * scale})`;
+  };
+  return (
+    <g data-slot='check-markers'>
+      {shown.map((marker) => (
+        <g
+          key={marker.id}
+          data-marker-id={marker.id}
+          data-marker-severity={marker.severity}
+          transform={placed(marker, 1)}
+        >
+          <MarkerGlyph severity={marker.severity} />
+        </g>
+      ))}
+      {revealed === undefined ? null : (
+        <g
+          data-marker-id={revealed.id}
+          data-marker-severity={revealed.severity}
+          data-revealed=''
+          transform={placed(revealed, revealedScale)}
+        >
+          <circle r={markerRadiusPx * 1.9} fill='none' stroke='var(--background)' strokeWidth={4} />
+          <circle r={markerRadiusPx * 1.9} fill='none' stroke='var(--primary)' strokeWidth={2} />
+          <MarkerGlyph severity={revealed.severity} />
+        </g>
+      )}
     </g>
   );
 }
@@ -771,6 +928,20 @@ export const describeInspectState = (
 };
 
 /**
+ * The sentence the live region says for a marker an issue revealed: its severity, where it is and its message.
+ *
+ * @param marker - The marker.
+ * @returns The sentence.
+ * @public
+ */
+export const describeMarker = (marker: Pick<ElectricalMarker, 'severity' | 'at' | 'message'>): string => {
+  const [x, y] = marker.at;
+  const severity =
+    marker.severity === 'unknown' ? 'Check' : `${marker.severity[0]!.toUpperCase()}${marker.severity.slice(1)}`;
+  return `${severity} shown on the board at ${formatBoardLength(x)}, ${formatBoardLength(y)}: ${marker.message}`;
+};
+
+/**
  * The inspect live region: it says what is selected and which net is highlighted, whether the change came from the
  * canvas, the Model pane or a key, so a person who selects from the tree by keyboard hears what the canvas now marks.
  *
@@ -791,9 +962,16 @@ export function SvgInspectStatus({
   const netIds = useModelInteractionSelector((state) =>
     unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).highlightedNetIds,
   );
+  const revealedId = useGraphicsSelector((state) => state.context.revealedSvgMarkerId);
+  const revealed = document.markers.find(({ id }) => id === revealedId);
   return (
     <div role='status' aria-label='Board inspection' data-slot='inspect-status' style={visuallyHidden}>
-      {describeInspectState(document, { componentId, featureId, netIds: netIds ?? [] })}
+      {[
+        describeInspectState(document, { componentId, featureId, netIds: netIds ?? [] }),
+        revealed === undefined ? '' : describeMarker(revealed),
+      ]
+        .filter((sentence) => sentence !== '')
+        .join(' ')}
     </div>
   );
 }

@@ -508,7 +508,13 @@ function SvgInspect({
   return (
     <div data-slot='inspect-surface' style={{ position: 'absolute', inset: 0 }} {...handlers}>
       {children((view) => (
-        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={view.viewBox} />
+        <SvgInspectLayer
+          document={document}
+          frame={frame}
+          unitId={unitId}
+          viewBox={view.viewBox}
+          unitsPerPixel={view.unitsPerPixel}
+        />
       ))}
       <SvgInspectStatus document={document} unitId={unitId} />
     </div>

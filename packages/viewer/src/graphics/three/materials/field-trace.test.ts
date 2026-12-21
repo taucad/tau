@@ -120,7 +120,10 @@ describe('createFieldTraceSource', () => {
     expect(source.cone).toContain('m_radius = tau_slot_m_radius;');
     expect(callSites(source.cone, 'm_field')).toEqual(['q']);
     expect(source.cone).toContain('let q = clamp(p, boundsMin, boundsMax);');
-    expect(source.cone).toContain('let radius = m_field(q) * march.y - length(p - q);');
+    expect(source.cone).toContain('var safe = m_field(q) * march.y;');
+    // A radius that outgrows the distance from the last sample breaks the field's bound: held to it, and trusted less.
+    expect(source.cone).toContain('let r_most = r_held + length(q - q_held);');
+    expect(source.cone).toContain('let radius = safe * share - length(p - q);');
     expect(source.cone).toContain(`i < ${String(fieldConeSamples)}u`);
     // A tile none of whose rays meets the box, or whose parent tile proved them all misses, is empty.
     expect(source.cone).toContain('if (span.x > span.y || tFrom > 1.0e37) { return 3.0e38; }');

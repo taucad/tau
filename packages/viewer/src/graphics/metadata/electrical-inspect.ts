@@ -292,6 +292,30 @@ export type ElectricalInspectTarget = Readonly<{
   featureId?: ElectricalFeatureId;
 }>;
 
+const isSameTarget = (left: ElectricalInspectTarget, right: ElectricalInspectTarget): boolean =>
+  left.componentId === right.componentId && left.featureId === right.featureId;
+
+/**
+ * What a click on a board selects. It takes the topmost object under it, or nothing when that is selected already, as a
+ * click on a selected part does. A repeated click steps from the selected object to the next one under it, and after the
+ * last one selects nothing.
+ *
+ * @param candidates - Everything under the click, best first.
+ * @param input - What is selected now, and whether the click repeats the last one over the same objects.
+ * @returns The object to select, or `undefined` to clear the selection.
+ * @public
+ */
+export const electricalClickTarget = <Candidate extends ElectricalInspectTarget>(
+  candidates: readonly Candidate[],
+  { selected, isRepeat }: Readonly<{ selected: ElectricalInspectTarget; isRepeat: boolean }>,
+): Candidate | undefined => {
+  const selectedIndex = candidates.findIndex((candidate) => isSameTarget(candidate, selected));
+  if (isRepeat) {
+    return candidates[selectedIndex + 1];
+  }
+  return selectedIndex === 0 ? undefined : candidates[0];
+};
+
 /**
  * The hover label for a board object: its name, and a quieter second line. A pad is named by its part with
  * `pin 3 · GND`; a trace by its net with `Top copper · 0.25 mm`; a via and a pour by their net; a part alone by its

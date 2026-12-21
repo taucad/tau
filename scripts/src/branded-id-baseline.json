@@ -366,7 +366,7 @@
       "branded-id-signature:revisionId": 3,
       "branded-id-signature:sessionUserId": 2,
       "branded-id-signature:userId": 3,
-      "branded-id-signature:viewerUserId": 3
+      "branded-id-signature:viewerUserId": 2
     },
     "apps/libs/api-redis": {
       "branded-id-signature:ownerId": 1

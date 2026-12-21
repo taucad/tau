@@ -7,8 +7,18 @@
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import type { UserId } from '@taucad/types/user-id';
 
-/** A catalog image is bounded separately from optional generated exports. */
-export const projectPreviewMaximumBytes = 256 * 1024;
+/**
+ * A catalog image is bounded separately from optional generated exports. The preview is the project's NanoRaster
+ * thumbnail as written (1536 × 1152 WebP at quality 0.95, twice the largest card slot); the 116 example thumbnails
+ * measure 50 KiB at the median and 213 KiB at the largest, so 1 MiB leaves headroom for busy models.
+ */
+export const projectPreviewMaximumBytes = 1024 * 1024;
+
+/** A catalog preview's largest width: the project thumbnail's. */
+export const projectPreviewMaximumWidth = 1536;
+
+/** A catalog preview's largest height: the project thumbnail's. */
+export const projectPreviewMaximumHeight = 1152;
 
 /**
  * @param input - The project's owner and id.

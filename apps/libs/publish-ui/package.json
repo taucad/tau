@@ -68,6 +68,7 @@
     "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/share": "workspace:*",
+    "@taucad/share-card": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/ui-core": "workspace:*",
     "@taucad/ui-kit": "workspace:*",

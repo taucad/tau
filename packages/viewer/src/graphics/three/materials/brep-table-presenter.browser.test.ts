@@ -20,6 +20,7 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import {
+  AmbientLight,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
@@ -38,9 +39,22 @@ import {
 import type { Camera } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { attribute, float, positionWorld, screenCoordinate, storage, vec3, vec4, wgsl, wgslFn } from 'three/tsl';
+import {
+  attribute,
+  cameraWorldMatrix,
+  float,
+  positionWorld,
+  screenCoordinate,
+  storage,
+  vec3,
+  vec4,
+  wgsl,
+  wgslFn,
+} from 'three/tsl';
+import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 import { intersectRay, readFaceTable, recomputeDerived } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
+import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
 import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
@@ -844,6 +858,62 @@ describe('BRep table presenter in the scene pass', () => {
     expect(controlInfo.messages.some((message: { type: string }) => message.type === 'error')).toBe(true);
     expect(await scoped).not.toBeNull();
     presenter.dispose();
+  });
+
+  it('should darken near the ground by the height and normal of the hit, not of the proxy box', async () => {
+    const pack = await loadPack({ name: 'drinking-glass', path: `${fixtureRoot}/tables/drinking-glass.tft1.gz` });
+    const presenter = createBrepTablePresenter(pack);
+    const camera = cameraFor(pack.table, views[0]!);
+    const draw = async (): Promise<Float32Array> => {
+      rig.renderer.setRenderTarget(rig.target);
+      rig.renderer.render(rig.scene, camera);
+      rig.renderer.setRenderTarget(null);
+      return (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
+    };
+    // The oracle's inputs: the height and the up component of the normal of the hit itself.
+    const { hit } = presenter;
+    const { material } = presenter.mesh;
+    const normalUp = cameraWorldMatrix.mul(vec4(hit.normalView, 0)).z;
+    const hits = presenter.createHitMaterial(vec4(1, hit.world.z, normalUp, 1) as unknown as Node<'vec4'>, 'TauHits');
+    presenter.mesh.material = hits;
+    rig.scene.clear();
+    rig.scene.add(presenter.mesh);
+    const surface = await draw();
+    // Under ambient light alone, the occlusion is the ratio of the frames with and without it.
+    registerGroundOcclusion(rig.renderer);
+    const floor = pack.table.header.bounds[2];
+    const top = pack.table.header.bounds[5];
+    const occlusion = new GroundOcclusionLight();
+    occlusion.floor.value = floor;
+    occlusion.falloff.value = (top - floor) / 3;
+    presenter.mesh.material = material;
+    rig.scene.add(new AmbientLight(0xff_ff_ff, 3), occlusion);
+    const open = await draw();
+    occlusion.strength.value = 0.5;
+    const shaded = await draw();
+    let judged = 0;
+    let worst = 0;
+    let darkest = 1;
+    for (let index = 0; index < size * size; index++) {
+      if (surface[index * 4] !== 1 || !(open[index * 4]! > 0.01)) {
+        continue;
+      }
+      const near = Math.exp(-Math.max(surface[index * 4 + 1]! - floor, 0) / occlusion.falloff.value);
+      const downward = 0.5 - surface[index * 4 + 2]! / 2;
+      const { upward } = viewerRenderProfile.ground.occlusion;
+      const expected = 1 - 0.5 * near * (upward + (1 - upward) * downward);
+      judged += 1;
+      worst = Math.max(worst, Math.abs(shaded[index * 4]! / open[index * 4]! - expected));
+      darkest = Math.min(darkest, expected);
+    }
+    hits.dispose();
+    presenter.dispose();
+    rig.scene.clear();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    expect(judged).toBeGreaterThanOrEqual(minimumInteriorHits);
+    expect(darkest).toBeLessThan(0.75);
+    expect(worst).toBeLessThan(0.01);
   });
 
   describe.each([...benchTables, ...corpusTables, hemisphere, ...referenceBenchTables])(

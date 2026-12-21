@@ -130,7 +130,7 @@
           "env": "STATS"
         }
       ],
-      "command": "node ../../tools/build-lock.mjs build -- \"react-router build --sourcemapClient hidden --sourcemapServer hidden && node scripts/compress-static-assets.mts && node scripts/split-server-sourcemaps.mts\"",
+      "command": "node ../../tools/build-lock.mjs build -- \"react-router build --sourcemapClient hidden --sourcemapServer hidden && node scripts/compress-static-assets.mts && node scripts/split-server-sourcemaps.mts && node scripts/write-share-cards.mts build/client\"",
       "options": {
         "cwd": "{projectRoot}",
         "env": {

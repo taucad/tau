@@ -58,6 +58,8 @@ export const shaderSites = [
     helpers: [
       'packages/viewer/src/graphics/three/ground/backdrop.ts',
       'packages/viewer/src/graphics/three/ground/ground-occlusion.ts',
+      // Where a traced presenter hands its hit to the lights, the ground occlusion among them.
+      'packages/viewer/src/graphics/three/materials/hit-surface.node.ts',
     ],
     modules: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.ts',

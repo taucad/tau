@@ -70,6 +70,20 @@ const coreStyle: { color: Rgb; roughness: number } = {
   roughness: 0.85,
 };
 
+/**
+ * The laminate's moulded top and bottom faces, as linear reflectance, matte. An estimate (tier E), not a measurement:
+ * glass cloth in an index-matched epoxy scatters weakly, so a 1.6 mm sheet over a dark back returns roughly a fifth of
+ * the light, less in the blue; photographed boards show the 50 µm mask clearance around a pad as a thin dark outline,
+ * not the routed edge's pale cream. Replace it with a reading of bare laminate over black and over white.
+ *
+ * The routed edge keeps {@link coreStyle}, which the mask's layer model also still reads as its backing
+ * (`laminateColor`): until that model reads this face's reflectance, the drawn face and the mask's backing disagree.
+ */
+const laminateFaceStyle: { linear: [number, number, number]; roughness: number } = {
+  linear: [0.24, 0.22, 0.1],
+  roughness: 0.7,
+};
+
 /** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
 const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 const linear = (rgb: Rgb): [number, number, number, number] => [
@@ -932,6 +946,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 
 type LayerMaterials = {
   core: Material;
+  laminateFace: Material;
   finish: Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
@@ -1013,6 +1028,11 @@ const createMaterials = (
   const finish = finishColors[options.finish ?? 'enig'];
   return {
     core: make('pcb-core', coreStyle.color, coreStyle.roughness),
+    laminateFace: document
+      .createMaterial('pcb-laminate-face')
+      .setBaseColorFactor([...laminateFaceStyle.linear, 1])
+      .setRoughnessFactor(laminateFaceStyle.roughness)
+      .setMetallicFactor(0),
     finish: make('pcb-finish', finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
@@ -1033,7 +1053,10 @@ const createMaterials = (
   };
 };
 
-/** Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive. */
+/**
+ * Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive, or, with `faces`,
+ * as two (`split`): its walls in `material` and its top and bottom faces in `split`'s, divided by triangle normal.
+ */
 // oxlint-disable-next-line eslint/max-params -- one slab is a region, a height span and a material, read as a row per layer.
 const addSlab = (
   document: Document,
@@ -1043,6 +1066,7 @@ const addSlab = (
   z0: number,
   z1: number,
   material: Material,
+  split?: { name: string; material: Material },
 ): void => {
   if (region.isEmpty() || z1 <= z0) {
     return;
@@ -1102,23 +1126,44 @@ const addSlab = (
     }
   }
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer();
-  const primitive = document
-    .createPrimitive()
-    .setMaterial(material)
-    .setAttribute(
-      'POSITION',
-      document.createAccessor(`${name}-position`).setType('VEC3').setArray(positions).setBuffer(buffer),
-    )
-    .setAttribute(
-      'NORMAL',
-      document.createAccessor(`${name}-normal`).setType('VEC3').setArray(normals).setBuffer(buffer),
-    );
   let target = node.getMesh();
   if (!target) {
     target = document.createMesh('pcb');
     node.setMesh(target);
   }
-  target.addPrimitive(primitive);
+  // A face of the slab's top or bottom looks along the board's normal (scene Y); a wall across it.
+  const isFace = (tri: number): boolean => Math.abs(unit(tri)[1]) > 0.5;
+  const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = split
+    ? [
+        { name, material, keep: (tri) => !isFace(tri) },
+        { name: split.name, material: split.material, keep: isFace },
+      ]
+    : [{ name, material, keep: () => true }];
+  for (const part of parts) {
+    const kept = Array.from({ length: triangleCount }, (_, tri) => tri).filter((tri) => part.keep(tri));
+    if (kept.length === 0) {
+      continue;
+    }
+    const pick = (source: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> => {
+      const out = new Float32Array(kept.length * 9);
+      for (const [index, tri] of kept.entries()) {
+        out.set(source.subarray(tri * 9, tri * 9 + 9), index * 9);
+      }
+      return out;
+    };
+    const primitive = document
+      .createPrimitive()
+      .setMaterial(part.material)
+      .setAttribute(
+        'POSITION',
+        document.createAccessor(`${part.name}-position`).setType('VEC3').setArray(pick(positions)).setBuffer(buffer),
+      )
+      .setAttribute(
+        'NORMAL',
+        document.createAccessor(`${part.name}-normal`).setType('VEC3').setArray(pick(normals)).setBuffer(buffer),
+      );
+    target.addPrimitive(primitive);
+  }
 };
 
 /**
@@ -1144,6 +1189,7 @@ export const buildPresentationBoard = async (
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
   const { addDrapedLayer, addFinish, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
+  const { addBoreWall } = await import('#engine/bore-wall.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
   // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
@@ -1182,26 +1228,19 @@ export const buildPresentationBoard = async (
       const coreArea = own(outline.subtract(drills));
       // Everything but the open bores: the core and the plating lining its drills, which the copper, finish and mask
       // above cover out to the bore's edge.
-      const boardArea = own(outline.subtract(own(shapes.union(regions.bores))));
+      const boreUnion = own(shapes.union(regions.bores));
+      const boardArea = own(outline.subtract(boreUnion));
 
-      addSlab(document, root, 'core', coreArea, -half, half, materials.core);
+      // The laminate's routed edge and drilled walls, and its moulded faces in their own material: one extrusion, split
+      // by triangle normal, so nothing is added or coplanar.
+      addSlab(document, root, 'core', coreArea, -half, half, materials.core, {
+        name: 'laminate-face',
+        material: materials.laminateFace,
+      });
       declare('core');
-      // The plating spans the core only, meeting the core's drilled wall back to back and the pad's finish or mask
-      // at the core faces, so the bore's wall is the barrel's alone at every height and no two surfaces z-fight. Where
-      // another hole overlaps a drill, that hole cuts away the plating it crosses, as drilling does, so no arc of the
-      // barrel stands across it.
-      addSlab(
-        document,
-        root,
-        'barrels',
-        own(own(shapes.union(regions.barrels)).intersect(boardArea)),
-        -half,
-        half,
-        materials.finish,
-      );
-      declare('barrel');
-
-      for (const side of ['top', 'bottom'] as const) {
+      // The plating lining each drill, cut where another hole overlaps it, as drilling does.
+      const barrels = own(own(shapes.union(regions.barrels)).intersect(boardArea));
+      const sideRegions = (['top', 'bottom'] as const).map((side) => {
         const {
           copper: copperParts,
           openings: openingParts,
@@ -1213,18 +1252,57 @@ export const buildPresentationBoard = async (
         const openings = own(shapes.union(openingParts));
         // A tented via's mask covers its drill too: a dimple sunk from the mask over its pad.
         const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
+        return { side, copperUnion, copper, openings, tents, silkParts, exposed: own(copper.intersect(openings)) };
+      });
+      const [topRegions, bottomRegions] = sideRegions as [(typeof sideRegions)[0], (typeof sideRegions)[0]];
+      // Only the plating's face into the bore is drawn, from mouth to mouth: its outer face lies against the core's
+      // drilled wall and its ends under the pad's finish or mask, where neither can be seen. Where the finish is
+      // exposed it rounds over onto the pad through the plating knee; where the mask covers the rim it ends at the
+      // core face.
+      if (
+        !barrels.isEmpty() &&
+        addBoreWall(
+          document,
+          root,
+          {
+            barrels,
+            bores: boreUnion,
+            outline,
+            sides: {
+              top: { exposed: topRegions.exposed, tents: topRegions.tents, copper: topRegions.copper },
+              bottom: { exposed: bottomRegions.exposed, tents: bottomRegions.tents, copper: bottomRegions.copper },
+            },
+          },
+          {
+            half,
+            wall: barrelWall,
+            mouths: {
+              finish: padSurfaceHeight,
+              maskOverCopper: copperThickness + maskThicknessOverCopper,
+              maskOverLaminate: maskThickness,
+            },
+            finish: materials.finish,
+            name: 'barrels',
+          },
+        )
+      ) {
+        declare('barrel');
+      }
+
+      for (const { side, copperUnion, copper, openings, tents, silkParts, exposed } of sideRegions) {
         const raised = own(copper.add(tents));
         const maskArea = own(own(boardArea.add(tents)).subtract(openings));
-        const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
-        // The finish's edge rounds over from the pad's own outline, drills filled, so it stays square at a drill's
-        // rim, where the barrel's plating continues it, and where an opening cuts across a trace.
+        // The finish's edge rounds over from the pad's own outline, drills filled, so it stays level up to a drill's
+        // wall, where the bore wall's knee continues it, and square where an opening cuts across a trace. It stops at
+        // the drill wall with no wall of its own: the knee covers the plating ring.
         addFinish(document, root, exposed, {
           side,
           half,
           top: padSurfaceHeight,
           copper: own(copperUnion.intersect(outline)),
           material: materials.finish,
+          cut: own(barrels.intersect(exposed)),
         });
         declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own

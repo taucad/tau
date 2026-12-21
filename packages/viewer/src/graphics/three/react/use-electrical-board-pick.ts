@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef } from 'react';
 import { OrthographicCamera, PerspectiveCamera } from 'three';
 import type { Camera, Object3D, Vector3 } from 'three';
 import type { TauElectricalPayload } from '@taucad/electrical';
+import { electricalClickTarget } from '#graphics/metadata/electrical-inspect.js';
+import type { ElectricalInspectTarget } from '#graphics/metadata/electrical-inspect.js';
 import {
   createElectricalBoardFrame,
   electricalBoardPointAt,
@@ -72,7 +74,10 @@ export function useElectricalBoardPick({
 }>): Readonly<{
   frame: ElectricalBoardFrame | undefined;
   pickAt: (event: BoardPointerEvent) => ElectricalBoardPick | undefined;
-  stepClick: (candidates: readonly ElectricalPickCandidate[]) => ElectricalPickCandidate | undefined;
+  stepClick: (
+    candidates: readonly ElectricalPickCandidate[],
+    selected: ElectricalInspectTarget,
+  ) => ElectricalPickCandidate | undefined;
 }> {
   const frame = useMemo(
     () =>
@@ -81,7 +86,7 @@ export function useElectricalBoardPick({
         : createElectricalBoardFrame({ document, scene, associations }),
     [associations, document, scene],
   );
-  const lastClick = useRef<Readonly<{ key: string; step: number }> | undefined>(undefined);
+  const lastClick = useRef<string | undefined>(undefined);
 
   const pickAt = useCallback(
     (event: BoardPointerEvent): ElectricalBoardPick | undefined => {
@@ -101,12 +106,12 @@ export function useElectricalBoardPick({
     [document, frame, viewportHeight],
   );
 
-  // A second click at the same spot steps to the next object under it, as in the PCB view.
-  const stepClick = useCallback((candidates: readonly ElectricalPickCandidate[]) => {
+  // A second click over the same objects steps to the next one, then to nothing, as in the PCB view.
+  const stepClick = useCallback((candidates: readonly ElectricalPickCandidate[], selected: ElectricalInspectTarget) => {
     const key = candidates.map(({ componentId, featureId }) => `${componentId}\0${featureId}`).join('\n');
-    const step = lastClick.current?.key === key && key !== '' ? lastClick.current.step + 1 : 0;
-    lastClick.current = { key, step };
-    return candidates.length === 0 ? undefined : candidates[step % candidates.length];
+    const isRepeat = lastClick.current === key;
+    lastClick.current = key;
+    return electricalClickTarget(candidates, { selected, isRepeat });
   }, []);
 
   return useMemo(() => ({ frame, pickAt, stepClick }), [frame, pickAt, stepClick]);

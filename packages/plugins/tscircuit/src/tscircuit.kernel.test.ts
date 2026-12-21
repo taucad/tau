@@ -875,6 +875,44 @@ describe('TscircuitKernel', () => {
       expect((terminal.max[0]! + terminal.min[0]!) / 2).toBeCloseTo(10, 0);
     });
 
+    it("drops the converter's own via barrels, which the presentation board draws itself", async () => {
+      // A via in a pad: the converter lines such vias with a "Via Plating" tube of its own.
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="20mm">
+              <inductor
+                name="L1"
+                inductance="10uH"
+                footprint={
+                  <footprint>
+                    <smtpad portHints={['pin1']} shape="rect" width="2mm" height="2mm" pcbX={-3} pcbY={0} />
+                    <smtpad portHints={['pin2']} shape="rect" width="2mm" height="2mm" pcbX={3} pcbY={0} />
+                  </footprint>
+                }
+              />
+              <via pcbX={-3} pcbY={0} holeDiameter="0.3mm" outerDiameter="0.6mm" fromLayer="top" toLayer="bottom" />
+            </board>
+          );
+        `,
+      });
+
+      const glb = expectGlb(await render(client, 'main.tsx'));
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      const names = document
+        .getRoot()
+        .listNodes()
+        .map((node) => node.getName());
+      expect(names).not.toContain('Via Plating');
+      // The board's own bore wall lines the via.
+      const barrel = document
+        .getRoot()
+        .listMaterials()
+        .find((material) => material.getName() === 'pcb-barrel');
+      expect(barrel?.getOcclusionTexture()).toBeTruthy();
+    }, 20_000);
+
     it('seats each part on its pads, so no body wall shares height with a pad finish wall', async () => {
       const inline = (name: string, placement: string) => `
         <inductor
@@ -1685,8 +1723,10 @@ describe('TscircuitKernel', () => {
       const lineMeshes = async (content: Uint8Array<ArrayBuffer>) => {
         const document = await io.readBinary(content);
         const root = document.getRoot();
-        // No raster board texture: the board is layer geometry.
-        expect(root.listTextures()).toHaveLength(0);
+        // No raster board texture: the board is layer geometry. Its only image is the plated bores' visibility lookup.
+        const occlusion = new Set(root.listMaterials().map((material) => material.getOcclusionTexture()));
+        expect(root.listTextures().every((texture) => occlusion.has(texture))).toBe(true);
+        expect(root.listMaterials().filter((material) => material.getBaseColorTexture())).toHaveLength(0);
         expect(root.listNodes().some((node) => node.getName() === 'pcb')).toBe(true);
         return root.listMeshes().filter((mesh) => mesh.listPrimitives().some((primitive) => primitive.getMode() === 1));
       };

@@ -538,6 +538,7 @@ const withSkirt = (
 ): RingBands => {
   const skirt: number[] = [];
   const skirtBand: number[] = [];
+  const onCutRim = cutRim ? nearContours(cutRim, 1e-6) : undefined;
   const bandCount = ringOf.length;
   // The apron: level, with its own vertices (a crease at the seam, an upward normal across it), each at the
   // coordinates of the band vertex with its key, so both surfaces share the seam's positions bit for bit.
@@ -603,7 +604,7 @@ const withSkirt = (
   for (let index = 0; index + 1 < bandOpen.length; index += 2) {
     const [from, to] = [bandOpen[index]!, bandOpen[index + 1]!];
     const [x, y] = [(xy[from * 2]! + xy[to * 2]!) / 2, (xy[from * 2 + 1]! + xy[to * 2 + 1]!) / 2];
-    if (unmatched[0]![index / 2] && (!cutRim || distanceToContours(cutRim, x, y) > 1e-6)) {
+    if (unmatched[0]![index / 2] && !onCutRim?.(x, y)) {
       skirt.push(from, to);
       skirtBand.push(band[owners[index / 2]!]!);
     }
@@ -1137,6 +1138,50 @@ const registerSegment = (
 };
 
 /**
+ * Whether a point lies within a tolerance of some contours, looked up in a grid of their segments rather than against
+ * every segment: a cut's rim can hold every plated drill of a board.
+ * @param contours - The contours.
+ * @param tolerance - The distance, millimetres; well under a quarter of {@link gridCell}.
+ * @returns The test.
+ */
+const nearContours = (contours: readonly SimplePolygon[], tolerance: number): ((x: number, y: number) => boolean) => {
+  const segments: Array<[number, number, number, number]> = [];
+  const cells = new Map<number, number[]>();
+  for (const contour of contours) {
+    for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
+      const segment: [number, number, number, number] = [...contour[previous]!, ...contour[index]!];
+      registerSegment(cells, segment, segments.length);
+      segments.push(segment);
+    }
+  }
+  return (x, y) => {
+    const [ix, iy] = [Math.floor(x / gridCell), Math.floor(y / gridCell)];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const item of cells.get(cellKey(ix + dx, iy + dy)) ?? []) {
+          const [ax, ay, bx, by] = segments[item]!;
+          if (
+            distanceToContours(
+              [
+                [
+                  [ax, ay],
+                  [bx, by],
+                ],
+              ],
+              x,
+              y,
+            ) <= tolerance
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+};
+
+/**
  * A terrace's height under a point, read from the surface as drawn, so what lies on it touches it: the sloped
  * triangles of its height field in a grid, interpolated at the point.
  * @param terrace - The terrace, after {@link terraceRelief}.
@@ -1592,16 +1637,24 @@ const finishEdgeDrop = 0.008;
  * @param node - The board node the primitive joins.
  * @param exposed - The exposed copper (the caller keeps ownership).
  * @param finish - The side, the board's half thickness, the finish's top above the core face, the copper the profile
- *   is measured from (before the openings cut it; the caller keeps ownership) and the material.
+ *   is measured from (before the openings cut it; the caller keeps ownership), the material, and `cut`: the plating
+ *   rings, left out with no wall at their rim, since the bore wall's knee rounds over them onto the finish there.
  */
 // oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
 export const addFinish = (
   document: Document,
   node: Node,
   exposed: CrossSection,
-  finish: { side: 'top' | 'bottom'; half: number; top: number; copper: CrossSection; material: Material },
+  finish: {
+    side: 'top' | 'bottom';
+    half: number;
+    top: number;
+    copper: CrossSection;
+    material: Material;
+    cut?: CrossSection;
+  },
 ): void => {
-  const { side, half, top, copper, material } = finish;
+  const { side, half, top, copper, material, cut } = finish;
   if (exposed.isEmpty()) {
     return;
   }
@@ -1616,7 +1669,7 @@ export const addFinish = (
     return;
   }
   try {
-    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0 });
+    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0, cut });
     addRelief(document, node, `${side}-finish`, [relief], { side, half, offset: 0, material });
   } finally {
     freeTerrace(terrace);

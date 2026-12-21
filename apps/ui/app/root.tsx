@@ -4,6 +4,8 @@ import { rootMiddleware } from '#lib/root-middleware.server.js';
 import { staleBuildMiddleware } from '#lib/stale-build-navigation.js';
 import { getClientEnvironment } from '#environment.config.js';
 import { metaConfig } from '#constants/meta.constants.js';
+import { genericCardImage, socialMeta } from '@taucad/share-card';
+import { siteOriginOf } from '#lib/site-origin.js';
 import { isStaticShellPath } from '#lib/route-classes.js';
 import { OfflineShell } from '#offline/offline-shell.js';
 import { webManifestLinks } from '#lib/web-manifest.js';
@@ -35,9 +37,15 @@ export const handle: Handle = {
 
 export const links: LinksFunction = () => [...globalStylesLinks, ...webManifestLinks];
 
-export const meta: MetaFunction = () => [
-  { title: metaConfig.name },
-  { name: 'description', content: metaConfig.description },
+/* No `og:url`: a static shell is one document for every URL of its class. */
+export const meta: MetaFunction = ({ matches }) => [
+  ...socialMeta({
+    documentTitle: metaConfig.name,
+    title: metaConfig.name,
+    description: metaConfig.description,
+    image: genericCardImage(siteOriginOf(matches)),
+    isIndexable: true,
+  }),
   // oxlint-disable-next-line tau-lint/no-hardcoded-color -- browser meta tag
   { name: 'theme-color', content: '#ffffff' },
   { name: 'apple-mobile-web-app-title', content: metaConfig.name },

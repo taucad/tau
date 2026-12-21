@@ -34,8 +34,8 @@ export type PortFieldSampler = Readonly<{
   receive: (message: Readonly<{ data: unknown; ports?: readonly unknown[] }>) => void;
 }>;
 
-/** What settles one request: a window's answer, or `closed` when the channel closed under it. */
-type Settle = (answer: DesktopFieldSamplerAnswer | 'closed') => void;
+/** What settles one request: a window's answer, `closed` when the channel closed under it, or `unreadable`. */
+type Settle = (answer: DesktopFieldSamplerAnswer | 'closed' | 'unreadable') => void;
 
 const closedMessage = 'the Tau window sampling this field closed; open a window and try again.';
 
@@ -149,6 +149,12 @@ export const createPortFieldSampler = (): PortFieldSampler => {
     port.on('message', ({ data }) => {
       const answer = readAnswer(data);
       if (answer === undefined) {
+        // It cannot be matched to its request, whose job would otherwise wait forever: refuse every open one.
+        const unreadable = [...requests.values()];
+        requests.clear();
+        for (const settle of unreadable) {
+          settle('unreadable');
+        }
         return;
       }
       const key = keyOf(answer.id, answer.kind === 'opened' ? 0 : answer.call);
@@ -239,6 +245,9 @@ export const createPortFieldSampler = (): PortFieldSampler => {
         if (answer === 'closed') {
           // The window closed or its renderer crashed: nothing serves this job any more.
           reject(new FieldGpuError('GPU_UNAVAILABLE', closedMessage));
+        } else if (answer === 'unreadable') {
+          port.postMessage({ kind: 'cancel', id: request.id });
+          reject(new FieldGpuError('GPU_FAILED', 'the Tau window sent an answer this kernel cannot read.'));
         } else if (answer.kind === 'refused') {
           reject(new FieldGpuError(answer.code, answer.message));
         } else {

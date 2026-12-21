@@ -16,8 +16,14 @@ const harness = () => {
       return stop;
     },
   });
-  const worker = { postMessage: vi.fn(), terminate: vi.fn() };
+  const worker = Object.assign(new EventTarget(), { postMessage: vi.fn(), terminate: vi.fn() });
   const createWorker = vi.fn((_onCodeLoadFailure: () => void) => worker as unknown as Worker);
+  const ready = async (): Promise<void> => {
+    await vi.waitFor(() => {
+      expect(createWorker).toHaveBeenCalled();
+    });
+    worker.dispatchEvent(new MessageEvent('message', { data: { kind: 'ready' } }));
+  };
   const awaitPort = vi.fn(async () => {
     order.push('listen');
     return new Promise<MessagePort>((resolve) => {
@@ -32,7 +38,7 @@ const harness = () => {
     waiting.shift()!(port);
     return port;
   };
-  return { order, stop, worker, createWorker, awaitPort, relay };
+  return { order, stop, worker, createWorker, ready, awaitPort, relay };
 };
 
 describe('serveDesktopFieldSampling', () => {
@@ -47,7 +53,7 @@ describe('serveDesktopFieldSampling', () => {
   });
 
   it('listens before it offers to serve, and hands every channel to one worker started by the first', async () => {
-    const { order, worker, createWorker, awaitPort, relay } = harness();
+    const { order, worker, createWorker, ready, awaitPort, relay } = harness();
     serveDesktopFieldSampling({ awaitPort, createWorker });
 
     await vi.waitFor(() => {
@@ -55,6 +61,7 @@ describe('serveDesktopFieldSampling', () => {
     });
     expect(createWorker).not.toHaveBeenCalled();
     const first = await relay();
+    await ready();
     const second = await relay();
 
     await vi.waitFor(() => {
@@ -66,10 +73,44 @@ describe('serveDesktopFieldSampling', () => {
     expect(createWorker).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [
+      'whose code never loaded',
+      (_worker: EventTarget, onCodeLoadFailure: () => void) => {
+        onCodeLoadFailure();
+      },
+    ],
+    [
+      'that threw before it was ready',
+      (worker: EventTarget) => {
+        worker.dispatchEvent(new ErrorEvent('error', { message: 'boom' }));
+      },
+    ],
+  ])('closes the channels held for a worker %s, and starts another for the next', async (_case, failWorker) => {
+    const { worker, createWorker, ready, awaitPort, relay } = harness();
+    serveDesktopFieldSampling({ awaitPort, createWorker });
+    const stranded = await relay();
+    await vi.waitFor(() => {
+      expect(createWorker).toHaveBeenCalledOnce();
+    });
+    expect(worker.postMessage).not.toHaveBeenCalled();
+
+    failWorker(worker, createWorker.mock.calls[0]![0]);
+    expect(stranded.close).toHaveBeenCalledOnce();
+    const next = await relay();
+    await vi.waitFor(() => {
+      expect(createWorker).toHaveBeenCalledTimes(2);
+    });
+    await ready();
+
+    expect(worker.postMessage.mock.calls).toEqual([[{ kind: 'port' }, [next]]]);
+  });
+
   it('stops serving, ends the worker and closes a channel that arrives after', async () => {
-    const { stop, worker, createWorker, awaitPort, relay } = harness();
+    const { stop, worker, createWorker, ready, awaitPort, relay } = harness();
     const stopServing = serveDesktopFieldSampling({ awaitPort, createWorker });
     await relay();
+    await ready();
     await vi.waitFor(() => {
       expect(worker.postMessage).toHaveBeenCalledOnce();
     });

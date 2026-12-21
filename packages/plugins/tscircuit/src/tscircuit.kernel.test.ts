@@ -23,6 +23,7 @@ import {
 } from '@taucad/runtime-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { padSurfaceHeight } from '#board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import { tscircuitDetectPattern, tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -873,6 +874,47 @@ describe('TscircuitKernel', () => {
       expect(terminal.max[0]! - terminal.min[0]!).toBeLessThan(11.5);
       expect((terminal.max[0]! + terminal.min[0]!) / 2).toBeCloseTo(10, 0);
     });
+
+    it('seats each part on its pads, so no body wall shares height with a pad finish wall', async () => {
+      const inline = (name: string, placement: string) => `
+        <inductor
+          name="${name}"
+          inductance="10uH"
+          ${placement}
+          footprint={
+            <footprint>
+              <smtpad portHints={['pin1']} shape="rect" width="2mm" height="3.2mm" pcbX={-3} pcbY={0} />
+              <smtpad portHints={['pin2']} shape="rect" width="2mm" height="3.2mm" pcbX={3} pcbY={0} />
+            </footprint>
+          }
+        />`;
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="40mm" height="30mm">
+              ${inline('L_TOP', 'pcbX={-8}')}
+              ${inline('L_BOT', 'layer="bottom" pcbX={8}')}
+            </board>
+          );
+        `,
+      });
+
+      const glb = expectGlb(await render(client, 'main.tsx'));
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      const nodes = document.getRoot().listNodes();
+      // Y-up metres in the converter's frame: Y is height above the board's mid-plane.
+      const heightsMm = (name: string) => {
+        const node = nodes.find((candidate) => candidate.getName() === name && candidate.getMesh());
+        expect(node, name).toBeDefined();
+        const { min, max } = getBounds(node!);
+        return { min: min[1] * 1000, max: max[1] * 1000 };
+      };
+      // Each generic body is sized from its pads, so its walls are theirs: it starts on the pads' finish surface, where
+      // their walls end, not on the 1.6 mm board's laminate face beside them.
+      expect(heightsMm('L_TOP').min).toBeCloseTo(0.8 + padSurfaceHeight, 5);
+      expect(heightsMm('L_BOT').max).toBeCloseTo(-0.8 - padSurfaceHeight, 5);
+    }, 20_000);
 
     it('requests a kicad: footprint outside the pack from kicad-mod-cache only, and never a model on another host', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);

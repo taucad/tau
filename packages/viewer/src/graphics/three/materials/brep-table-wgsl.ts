@@ -20,7 +20,8 @@
 
 /**
  * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
- * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset.
+ * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset, 7
+ * to 11 the grids at each level of `brepGridLevels` (the grids are stored level by level, in that order).
  */
 export const brepHostHeaderWords = 16;
 
@@ -28,11 +29,17 @@ export const brepHostHeaderWords = 16;
 export const brepHostGridWords = 4;
 
 /**
- * Cells per side of the parameter grid one grid instance evaluates: `(n + 1)²` vertices and `2n²` triangles a
+ * The most cells per side of the parameter grid one grid instance evaluates: `(n + 1)²` vertices and `2n²` triangles a
  * sub-patch. A power of two, so the geometry's fractions `k / n` and the sub-patch ends are exact in `f32` and two
  * neighbouring sub-patches evaluate their shared edge at the same parameters (no crack inside a face).
  */
 export const brepGridCells = 16;
+
+/**
+ * The grid levels: cells per side of the grid a level's instances draw, one instanced draw each. A face's patches all
+ * use one level, so its shared patch edges meet; a patch that needs more than {@link brepGridCells} cells is split.
+ */
+export const brepGridLevels: readonly number[] = [1, 2, 4, 8, 16];
 
 /** The highest Bézier degree a kind 7 record carries (face-table-v1.md § 6). */
 export const brepBezierMaxDegree = 13;
@@ -474,25 +481,10 @@ fn tb_bernstein_derivative(n: u32, t: f32) -> array<f32, ${brepBezierMaxDegree +
   return d;
 }
 
-// A patch's point in part space at local (s, r).
-fn tb_patch_point(g: TbGrid, sr: vec2f) -> vec3f {
-  let bu = tb_bernstein(g.degU, sr.x);
-  let bv = tb_bernstein(g.degV, sr.y);
-  var h = vec4f(0.0);
-  for (var j = 0u; j <= g.degV; j++) {
-    var row = vec4f(0.0);
-    for (var i = 0u; i <= g.degU; i++) {
-      let at = g.poles + (i + j * (g.degU + 1u)) * 4u;
-      row += bu[i] * vec4f(tb_v3(at), tb_f(at + 3u));
-    }
-    h += bv[j] * row;
-  }
-  return h.xyz / h.w;
-}
-
-// The patch's unoriented normal in part space at local (s, r), from the rational partial derivatives; unit length,
-// or 0 where both vanish.
-fn tb_patch_normal_at(g: TbGrid, sr: vec2f) -> vec3f {
+// A patch's point and unoriented unit normal in part space at local (s, r), from one evaluation with the rational
+// partial derivatives; the normal is 0 where both derivatives vanish.
+struct TbPatchPoint { p: vec3f, n: vec3f }
+fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   let bu = tb_bernstein(g.degU, sr.x);
   let bv = tb_bernstein(g.degV, sr.y);
   let du = tb_bernstein_derivative(g.degU, sr.x);
@@ -516,36 +508,29 @@ fn tb_patch_normal_at(g: TbGrid, sr: vec2f) -> vec3f {
   let p = h.xyz / h.w;
   let n = cross(hu.xyz - p * hu.w, hv.xyz - p * hv.w);
   let length2 = dot(n, n);
-  if (!(length2 > 1.0e-30)) { return vec3f(0.0); }
-  return n * inverseSqrt(length2);
+  if (!(length2 > 1.0e-30)) { return TbPatchPoint(p, vec3f(0.0)); }
+  return TbPatchPoint(p, n * inverseSqrt(length2));
 }
 
-// The normal, stepping a little toward the patch's centre where the derivatives vanish (a pole collapsed to an apex).
-fn tb_patch_normal(g: TbGrid, sr: vec2f) -> vec3f {
-  var n = tb_patch_normal_at(g, sr);
-  if (all(n == vec3f(0.0))) { n = tb_patch_normal_at(g, mix(sr, vec2f(0.5), 1.0e-3)); }
-  if (all(n == vec3f(0.0))) { n = tb_patch_normal_at(g, mix(sr, vec2f(0.5), 1.0e-1)); }
-  return n;
+// The point and normal, the normal stepped a little toward the patch's centre where the derivatives vanish (a pole
+// collapsed to an apex); the point is always the one at (s, r), so neighbouring grids meet.
+fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
+  var e = tb_patch_frame(g, sr);
+  if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-3)).n; }
+  if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-1)).n; }
+  return e;
 }
 
-// A grid vertex in table space: the patch's point through the instance transform.
-fn tau_brep_grid_point(instance: u32, xy: vec2f) -> vec3f {
-  let g = tb_grid(instance);
-  return tb_xf_point(tb_transform(g.f.instance), tb_patch_point(g, tb_grid_local(g, xy)));
-}
-
-// A grid vertex's normal in table space (unoriented; the presenter turns it toward the eye).
-fn tau_brep_grid_normal(instance: u32, xy: vec2f) -> vec3f {
-  let g = tb_grid(instance);
-  return tb_xf_vector(tb_transform(g.f.instance), tb_patch_normal(g, tb_grid_local(g, xy)));
-}
-
-// A grid vertex's face parameter (u, v): linear in the grid fraction, so the interpolated value is the parameter of
-// the point on the chord triangle's parameter-space preimage.
-fn tau_brep_grid_uv(instance: u32, xy: vec2f) -> vec2f {
+// A grid vertex from one patch evaluation: its point in table space (column 0), its unit normal in table space
+// (column 1, unoriented; the presenter turns it toward the eye) and its face parameter (u, v) (column 2, .xy): linear
+// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage.
+fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
   let g = tb_grid(instance);
   let sr = tb_grid_local(g, xy);
-  return vec2f(mix(g.box.x, g.box.y, sr.x), mix(g.box.z, g.box.w, sr.y));
+  let e = tb_patch_point_normal(g, sr);
+  let xf = tb_transform(g.f.instance);
+  let uv = vec2f(mix(g.box.x, g.box.y, sr.x), mix(g.box.z, g.box.w, sr.y));
+  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, 0.0));
 }
 
 // ---------------------------------------------------------------------------------------------------- entry points
@@ -627,17 +612,12 @@ export const brepTableColorEntry = 'fn tau_brep_color_entry(draw: u32) -> vec4f 
 /** The roughness and metallic entry. */
 export const brepTableSurfaceEntry = 'fn tau_brep_surface_entry(draw: u32) -> vec2f { return tau_brep_surface(draw); }';
 
-/** The grid vertex entry: a sub-patch's point in table space at a grid fraction. */
-export const brepTableGridPointEntry =
-  'fn tau_brep_grid_point_entry(instance: u32, xy: vec2f) -> vec3f { return tau_brep_grid_point(instance, xy); }';
-
-/** The grid normal entry: the patch's unit normal in table space at a grid fraction (evaluated in the vertex stage). */
-export const brepTableGridNormalEntry =
-  'fn tau_brep_grid_normal_entry(instance: u32, xy: vec2f) -> vec3f { return tau_brep_grid_normal(instance, xy); }';
-
-/** The grid parameter entry: the face's `(u, v)` at a grid fraction (interpolated to the fragment stage). */
-export const brepTableGridUvEntry =
-  'fn tau_brep_grid_uv_entry(instance: u32, xy: vec2f) -> vec2f { return tau_brep_grid_uv(instance, xy); }';
+/**
+ * The grid vertex entry: from one patch evaluation, the point in table space (column 0), the unit normal in table space
+ * (column 1) and the face's `(u, v)` (column 2, `.xy`) at a grid fraction. Evaluated once a vertex in the vertex stage.
+ */
+export const brepTableGridVertexEntry =
+  'fn tau_brep_grid_vertex_entry(instance: u32, xy: vec2f) -> mat3x3f { return tau_brep_grid_vertex(instance, xy); }';
 
 /** The grid draw entry: the draw of the face a grid instance belongs to (its id, colour and trims). */
 export const brepTableGridDrawEntry =

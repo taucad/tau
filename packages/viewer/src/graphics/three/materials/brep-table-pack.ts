@@ -20,7 +20,9 @@ import { curveType, faceKind, faceTableMagic, hostTableIssueCodes, readFaceTable
 import type { ContractIssue, FaceTable, TableIssueCode } from '@taucad/brep-table-core';
 
 import {
+  brepBezierMaxDegree,
   brepGridCells,
+  brepGridLevels,
   brepHostDrawWords,
   brepHostGridWords,
   brepHostHeaderWords,
@@ -101,6 +103,8 @@ export type BrepTablePackCounts = Readonly<{
   analyticDraws: number;
   /** Grid instances: one for each sub-patch of each Bézier-set patch of each drawn instance (W41). */
   grids: number;
+  /** Grid instances at each level of `brepGridLevels`, in that order (the host block holds them so). */
+  gridLevels: readonly number[];
   /**
    * Faces of kinds this program set does not draw yet (8 and 9: W37), on drawn instances. `loadBrepTable` refuses
    * a table where this is not 0 (I7); only {@link packBrepTable}, which tests call directly, returns such a pack.
@@ -330,66 +334,105 @@ export const brepGridChordFloor = 1e-3;
 /** The most sub-patches a patch is split into along each direction. */
 export const brepGridMaxSplit = 64;
 
+/** Scratch for one patch's projected poles: at most 14 × 14 poles of three coordinates. */
+const projected = new Float64Array((brepBezierMaxDegree + 1) ** 2 * 3);
+
 /**
- * The largest second differences of a patch's projected control net: along `u`, along `v`, and the twist.
+ * The bend of one patch from its control net: the largest second differences of the projected poles along `u` and
+ * along `v` and of the twist, each times its degree factor and the weights' spread.
  *
  * @param floats - The part's `surfaces` words as floats.
  * @param base - The word of the patch's first pole.
- * @param degreeU - The patch's degree in `u`: poles a row, less one.
- * @param degreeV - The patch's degree in `v`: rows, less one.
- * @returns `[along u, along v, twist]` in millimetres.
+ * @param degrees - The patch's degrees `[u, v]`.
+ * @returns `[along u, along v, twist]` bounds of the second derivatives, in millimetres.
  */
-// oxlint-disable-next-line max-params -- The poles, where they start and the two degrees.
-const netDifferences = (
+const patchBend = (
   floats: Float32Array,
   base: number,
-  degreeU: number,
-  degreeV: number,
+  degrees: readonly [number, number],
 ): readonly [number, number, number] => {
+  const [degreeU, degreeV] = degrees;
   const columns = degreeU + 1;
-  const point = (index: number): readonly [number, number, number] => {
+  const count = columns * (degreeV + 1);
+  let low = Number.POSITIVE_INFINITY;
+  let high = 0;
+  for (let index = 0; index < count; index++) {
     const at = base + index * 4;
     const weight = floats[at + 3]!;
-    return [floats[at]! / weight, floats[at + 1]! / weight, floats[at + 2]! / weight];
-  };
-  // The second difference of three poles, or the twist of four: the length of a·p0 + b·p1 + c·p2 (+ d·p3).
-  const norm = (points: ReadonlyArray<readonly [number, number, number]>): number => {
-    const signs = points.length === 3 ? [1, -2, 1] : [1, -1, -1, 1];
-    return Math.hypot(
-      ...[0, 1, 2].map((axis) => points.reduce((sum, point, index) => sum + signs[index]! * point[axis], 0)),
-    );
-  };
+    low = Math.min(low, Math.abs(weight));
+    high = Math.max(high, Math.abs(weight));
+    projected[index * 3] = floats[at]! / weight;
+    projected[index * 3 + 1] = floats[at + 1]! / weight;
+    projected[index * 3 + 2] = floats[at + 2]! / weight;
+  }
+  // A rational patch bends more than its projected net shows where the weights differ: scale by their spread.
+  const spread = low > 0 ? (high / low) ** 2 : Number.POSITIVE_INFINITY;
+  // Squared lengths in the loop (Math.hypot is slow on a hot path); one square root each at the end.
   let alongU = 0;
   let alongV = 0;
   let twist = 0;
+  const p = projected;
+  const square = (x: number, y: number, z: number): number => x * x + y * y + z * z;
   for (let j = 0; j <= degreeV; j++) {
     for (let i = 0; i <= degreeU; i++) {
-      const at = i + j * columns;
+      const at = (i + j * columns) * 3;
+      const right = at + 3;
+      const up = at + columns * 3;
       if (i >= 1 && i < degreeU) {
-        alongU = Math.max(alongU, norm([point(at + 1), point(at), point(at - 1)]));
+        const left = at - 3;
+        alongU = Math.max(
+          alongU,
+          square(
+            p[right]! - 2 * p[at]! + p[left]!,
+            p[right + 1]! - 2 * p[at + 1]! + p[left + 1]!,
+            p[right + 2]! - 2 * p[at + 2]! + p[left + 2]!,
+          ),
+        );
       }
       if (j >= 1 && j < degreeV) {
-        alongV = Math.max(alongV, norm([point(at + columns), point(at), point(at - columns)]));
+        const down = at - columns * 3;
+        alongV = Math.max(
+          alongV,
+          square(
+            p[up]! - 2 * p[at]! + p[down]!,
+            p[up + 1]! - 2 * p[at + 1]! + p[down + 1]!,
+            p[up + 2]! - 2 * p[at + 2]! + p[down + 2]!,
+          ),
+        );
       }
       if (i < degreeU && j < degreeV) {
-        twist = Math.max(twist, norm([point(at + columns + 1), point(at + columns), point(at + 1), point(at)]));
+        const diagonal = up + 3;
+        twist = Math.max(
+          twist,
+          square(
+            p[diagonal]! - p[up]! - p[right]! + p[at]!,
+            p[diagonal + 1]! - p[up + 1]! - p[right + 1]! + p[at + 1]!,
+            p[diagonal + 2]! - p[up + 2]! - p[right + 2]! + p[at + 2]!,
+          ),
+        );
       }
     }
   }
-  return [alongU, alongV, twist];
+  return [
+    spread * degreeU * (degreeU - 1) * Math.sqrt(alongU),
+    spread * degreeV * (degreeV - 1) * Math.sqrt(alongV),
+    spread * degreeU * degreeV * Math.sqrt(twist),
+  ];
 };
 
 /**
- * The split of a Bézier set: sub-patches along `u` and `v`, the same for every patch of the face so the patches' shared
- * edges are evaluated at the same parameters. Chosen from the control net once per structure: the second differences
- * of the projected poles bound the second derivatives (scaled by the degree and by the weights' spread for a rational
- * patch), and a grid of step `h` leaves a chord of at most `M h² / 8`.
+ * The grid of a Bézier set: the cells a side of each grid instance (a level of {@link brepGridLevels}) and the
+ * sub-patches along `u` and `v`, the same for every patch of the face so the patches' shared edges are evaluated at the
+ * same parameters. Chosen from the control net once per structure: the second differences of the projected poles bound
+ * the second derivatives (scaled by the degree and by the weights' spread for a rational patch), and a grid of step `h`
+ * leaves a chord of at most `M h² / 8`. A face whose patches need few cells (many small patches, nearly flat ones) is
+ * drawn with a coarser level rather than 16 cells a patch.
  *
  * @param surfaces - The part's `surfaces` words.
  * @param surfaceFloats - The same words as floats.
  * @param offset - The record's word offset in the part's `surfaces`.
  * @param chord - The chord to stay within, in millimetres.
- * @returns `[su, sv]`, each in `[1, brepGridMaxSplit]`.
+ * @returns `[cells, su, sv]`: cells a level of `brepGridLevels`, su and sv each in `[1, brepGridMaxSplit]`.
  * @public
  */
 // oxlint-disable-next-line max-params -- The record's words, as integers and as floats, its offset and the chord.
@@ -398,62 +441,56 @@ export function brepGridSplit(
   surfaceFloats: Float32Array,
   offset: number,
   chord: number,
-): readonly [number, number] {
-  const degreeU = surfaces[offset + 12]!;
-  const degreeV = surfaces[offset + 13]!;
+): readonly [number, number, number] {
+  const degrees = [surfaces[offset + 12]!, surfaces[offset + 13]!] as const;
   const patches = surfaces[offset + 15]!;
-  const columns = degreeU + 1;
-  const poleWords = 4 * columns * (degreeV + 1);
+  const poleWords = 4 * (degrees[0] + 1) * (degrees[1] + 1);
   let bendU = 0;
   let bendV = 0;
   let twist = 0;
   for (let patch = 0; patch < patches; patch++) {
-    const base = offset + 16 + patch * (4 + poleWords) + 4;
-    let low = Number.POSITIVE_INFINITY;
-    let high = 0;
-    for (let index = 0; index < columns * (degreeV + 1); index++) {
-      const weight = Math.abs(surfaceFloats[base + index * 4 + 3]!);
-      low = Math.min(low, weight);
-      high = Math.max(high, weight);
-    }
-    // A rational patch bends more than its projected net shows where the weights differ: scale by their spread.
-    const spread = low > 0 ? (high / low) ** 2 : 1;
-    const [patchU, patchV, patchTwist] = netDifferences(surfaceFloats, base, degreeU, degreeV);
-    bendU = Math.max(bendU, spread * degreeU * (degreeU - 1) * patchU);
-    bendV = Math.max(bendV, spread * degreeV * (degreeV - 1) * patchV);
-    twist = Math.max(twist, spread * degreeU * degreeV * patchTwist);
+    const [u, v, uv] = patchBend(surfaceFloats, offset + 16 + patch * (4 + poleWords) + 4, degrees);
+    bendU = Math.max(bendU, u);
+    bendV = Math.max(bendV, v);
+    twist = Math.max(twist, uv);
   }
   // A triangle of steps hu, hv leaves at most (hu² Muu + 2 hu hv Muv + hv² Mvv) / 8; each direction is given half of
-  // the chord, the twist shared between them.
-  const along = (bend: number): number => {
+  // the chord, the twist shared between them. Cells a patch side, along each direction:
+  const cellsAlong = (bend: number): number => {
     const curvature = bend + twist;
-    if (!Number.isFinite(curvature)) {
-      return brepGridMaxSplit;
-    }
-    const cells = Math.sqrt(curvature / (4 * chord));
-    return Math.min(brepGridMaxSplit, Math.max(1, Math.ceil(cells / brepGridCells)));
+    return Number.isFinite(curvature)
+      ? Math.max(1, Math.ceil(Math.sqrt(curvature / (4 * chord))))
+      : brepGridCells * brepGridMaxSplit;
   };
-  return [along(bendU), along(bendV)];
+  const [cellsU, cellsV] = [cellsAlong(bendU), cellsAlong(bendV)];
+  const most = Math.max(cellsU, cellsV);
+  if (most <= brepGridCells) {
+    return [brepGridLevels.find((level) => level >= most) ?? brepGridCells, 1, 1];
+  }
+  const split = (cells: number): number => Math.min(brepGridMaxSplit, Math.ceil(cells / brepGridCells));
+  return [brepGridCells, split(cellsU), split(cellsV)];
 }
 
 /**
- * The grids of one part's Bézier-set faces: for each, its face ordinal, patch count and split (once per part, so a part
- * drawn by several instances is split once).
+ * The grids of one part's Bézier-set faces: for each, its face ordinal, patch count, level and split (once per part, so
+ * a part drawn by several instances is split once).
  *
  * @param table - A validated table.
  * @param part - The part whose Bézier sets are split, at a chord from its own size.
- * @returns `[face, patches, su, sv]` four numbers a Bézier-set face.
+ * @returns `[face, patches, level index, su, sv]` five numbers a Bézier-set face.
  */
 const partGrids = (table: FaceTable, part: number): number[] => {
   const faces = table.words(part, 'faces');
   const surfaces = table.words(part, 'surfaces');
   const surfaceFloats = table.floats(part, 'surfaces');
   const bounds = table.floats(part, 'faceBoxes');
-  let low = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-  let high = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const low = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const high = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (let face = 0; face * 6 < bounds.length; face++) {
-    low = low.map((value, axis) => Math.min(value, bounds[face * 6 + axis]!));
-    high = high.map((value, axis) => Math.max(value, bounds[face * 6 + 3 + axis]!));
+    for (let axis = 0; axis < 3; axis++) {
+      low[axis] = Math.min(low[axis]!, bounds[face * 6 + axis]!);
+      high[axis] = Math.max(high[axis]!, bounds[face * 6 + 3 + axis]!);
+    }
   }
   const diagonal = Math.hypot(high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!);
   const chord = Math.max(brepGridChordFloor, brepGridChordFraction * (Number.isFinite(diagonal) ? diagonal : 0));
@@ -461,8 +498,8 @@ const partGrids = (table: FaceTable, part: number): number[] => {
   for (let face = 0; face * recordWords.face < faces.length; face++) {
     if (freeformKinds.has(faces[face * recordWords.face]!)) {
       const offset = faces[face * recordWords.face + 1]!;
-      const [su, sv] = brepGridSplit(surfaces, surfaceFloats, offset, chord);
-      grids.push(face, surfaces[offset + 15]!, su, sv);
+      const [cells, su, sv] = brepGridSplit(surfaces, surfaceFloats, offset, chord);
+      grids.push(face, surfaces[offset + 15]!, brepGridLevels.indexOf(cells), su, sv);
     }
   }
   return grids;
@@ -515,7 +552,7 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
         analytic.push(instance, part, face, faceBase[part]! + face);
       } else if (freeformKinds.has(kind)) {
         gridsOfDraws.push([freeform.length / brepHostDrawWords, grids, gridAt]);
-        gridAt += 4;
+        gridAt += 5;
         freeform.push(instance, part, face, faceBase[part]! + face);
       } else {
         deferredFaces += 1;
@@ -525,10 +562,12 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
 
   const analyticDraws = analytic.length / brepHostDrawWords;
   const drawCount = analyticDraws + freeform.length / brepHostDrawWords;
-  let gridCount = 0;
+  // Grids in level order: each level is one draw over a contiguous range.
+  const gridLevels = brepGridLevels.map(() => 0);
   for (const [, grids, at] of gridsOfDraws) {
-    gridCount += grids[at + 1]! * grids[at + 2]! * grids[at + 3]!;
+    gridLevels[grids[at + 2]!]! += grids[at + 1]! * grids[at + 3]! * grids[at + 4]!;
   }
+  const gridCount = gridLevels.reduce((sum, count) => sum + count, 0);
   const transformsOffset = brepHostHeaderWords + drawCount * brepHostDrawWords;
   const gridsOffset = transformsOffset + instanceCount * brepHostTransformWords;
   const host = new Uint32Array(gridsOffset + gridCount * brepHostGridWords);
@@ -540,6 +579,7 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
   host[4] = analyticDraws;
   host[5] = gridCount;
   host[6] = gridsOffset;
+  host.set(gridLevels, 7);
   host.set(analytic, brepHostHeaderWords);
   host.set(freeform, brepHostHeaderWords + analytic.length);
   for (let instance = 0; instance < instanceCount; instance++) {
@@ -549,11 +589,12 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
     hostFloats.set(transform, base);
     hostFloats.set(invertTransform(transform), base + 12);
   }
-  let grid = gridsOffset;
+  const levelStart = gridLevels.map((_, level) => gridLevels.slice(0, level).reduce((sum, count) => sum + count, 0));
   for (const [freeformDraw, grids, at] of gridsOfDraws) {
     const draw = analyticDraws + freeformDraw;
-    const [patches, su, sv] = [grids[at + 1]!, grids[at + 2]!, grids[at + 3]!];
+    const [patches, level, su, sv] = [grids[at + 1]!, grids[at + 2]!, grids[at + 3]!, grids[at + 4]!];
     const split = su | (sv << 16);
+    let grid = gridsOffset + levelStart[level]! * brepHostGridWords;
     for (let patch = 0; patch < patches; patch++) {
       for (let j = 0; j < sv; j++) {
         for (let i = 0; i < su; i++) {
@@ -565,6 +606,7 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
         }
       }
     }
+    levelStart[level] = (grid - gridsOffset) / brepHostGridWords;
   }
   return {
     table,
@@ -576,6 +618,7 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
       draws: drawCount,
       analyticDraws,
       grids: gridCount,
+      gridLevels,
       deferredFaces,
       instances: instanceCount,
       drawnInstances,

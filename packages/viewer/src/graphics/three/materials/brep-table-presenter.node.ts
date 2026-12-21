@@ -46,6 +46,7 @@ import {
   cameraWorldMatrix,
   depth as fragmentDepth,
   instanceIndex,
+  int,
   modelWorldMatrix,
   modelWorldMatrixInverse,
   normalViewGeometry,
@@ -65,15 +66,13 @@ import {
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import {
-  brepGridCells,
+  brepGridLevels,
   brepTableColorEntry,
   brepTableCornerEntry,
   brepTableFaceEntry,
   brepTableGridDrawEntry,
   brepTableGridInsideEntry,
-  brepTableGridNormalEntry,
-  brepTableGridPointEntry,
-  brepTableGridUvEntry,
+  brepTableGridVertexEntry,
   brepTableHitEntry,
   brepTableLibrary,
   brepTableSurfaceEntry,
@@ -120,7 +119,7 @@ export type BrepTableHit = Readonly<{
  */
 export type BrepTablePresenter = Readonly<{
   /**
-   * The analytic proxy set, with the evaluated grids ({@link BrepTablePresenter.freeformMesh}) as its child: adding it
+   * The analytic proxy set, with the evaluated grids ({@link BrepTablePresenter.freeformMeshes}) as children: adding it
    * to a scene adds both. Its transform maps table millimetres to the scene.
    */
   mesh: Mesh;
@@ -137,10 +136,13 @@ export type BrepTablePresenter = Readonly<{
    * @param name - The material's name.
    */
   createHitMaterial: (output: Node<'vec4'>, name: string) => MeshBasicNodeMaterial;
-  /** The evaluated grids of the Bézier-set faces (W41): a child of {@link BrepTablePresenter.mesh}. */
-  freeformMesh: Mesh;
+  /**
+   * The evaluated grids of the Bézier-set faces (W41): one instanced mesh a level of `brepGridLevels`, children of
+   * {@link BrepTablePresenter.mesh}, sharing one material and its variants.
+   */
+  freeformMeshes: readonly Mesh[];
   freeformMaterial: MeshStandardNodeMaterial;
-  /** The grids' pick variant. */
+  /** The grids' scene material and pick variant. */
   freeformPickMaterial: MeshBasicNodeMaterial;
   /** The grids' hit: the same fields as the proxies', from the rasterised grid. */
   freeformHit: BrepTableHit;
@@ -217,6 +219,9 @@ const gridAttributes = (cells: number): { position: BufferAttribute; index: Buff
   }
   return { position: new BufferAttribute(position, 3), index: new BufferAttribute(index, 1) };
 };
+
+/** The `userData` key of a grid level mesh's first grid in the host block. */
+const gridOffsetKey = 'tauBrepGridOffset';
 
 /** What the presenter reaches of a renderer to free a storage buffer: its attribute store (Three r184). */
 type AttributeStore = Readonly<{ delete: (attribute: StorageBufferAttribute) => unknown }>;
@@ -414,30 +419,54 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   });
 
   // ------------------------------------------------------------------------------------------ evaluated grids (W41)
-  const gridPoint = wgslFn(brepTableGridPointEntry, [library]);
-  const gridNormal = wgslFn(brepTableGridNormalEntry, [library]);
-  const gridUv = wgslFn(brepTableGridUvEntry, [library]);
+  const gridVertex = wgslFn(brepTableGridVertexEntry, [library]);
   const gridDraw = wgslFn(brepTableGridDrawEntry, [library]);
   const gridInside = wgslFn(brepTableGridInsideEntry, [library]);
-  const grid = gridAttributes(brepGridCells);
-  const freeformGeometry = new InstancedBufferGeometry();
-  freeformGeometry.index = grid.index;
-  freeformGeometry.setAttribute('position', grid.position);
-  freeformGeometry.instanceCount = current.counts.grids;
-  const freeformMesh = new Mesh(freeformGeometry);
-  freeformMesh.name = 'TauBrepTableGrids';
-  freeformMesh.raycast = () => undefined;
-  freeformMesh.frustumCulled = false;
-  freeformMesh.castShadow = false;
-  freeformMesh.receiveShadow = false;
-  mesh.add(freeformMesh);
+  // One instanced draw a grid level, over that level's contiguous range of grids; the ranges start where the host
+  // block's level counts say, passed as each mesh's grid offset.
+  const freeformGeometries = brepGridLevels.map((cells) => {
+    const grid = gridAttributes(cells);
+    const levelGeometry = new InstancedBufferGeometry();
+    levelGeometry.index = grid.index;
+    levelGeometry.setAttribute('position', grid.position);
+    return levelGeometry;
+  });
+  const freeformMeshes = freeformGeometries.map((levelGeometry, level) => {
+    const levelMesh = new Mesh(levelGeometry);
+    levelMesh.name = `TauBrepTableGrids${brepGridLevels[level]}`;
+    levelMesh.raycast = () => undefined;
+    levelMesh.frustumCulled = false;
+    levelMesh.castShadow = false;
+    levelMesh.receiveShadow = false;
+    mesh.add(levelMesh);
+    return levelMesh;
+  });
+  const setGridRanges = (levels: readonly number[]): void => {
+    let offset = 0;
+    for (const [level, levelMesh] of freeformMeshes.entries()) {
+      const count = levels[level] ?? 0;
+      freeformGeometries[level]!.instanceCount = count;
+      levelMesh.userData[gridOffsetKey] = offset;
+      levelMesh.visible = count > 0;
+      offset += count;
+    }
+  };
+  setGridRanges(current.counts.gridLevels);
+  const gridOffset = uniform(0).onObjectUpdate(({ object }) =>
+    object ? ((object.userData[gridOffsetKey] as number | undefined) ?? 0) : 0,
+  );
+  const gridInstance = instanceIndex.add(gridOffset.toUint()) as unknown as Node<'uint'>;
 
   const fraction = positionGeometry.xy as unknown as Node<'vec2'>;
-  const gridPosition = gridPoint({ instance: instanceIndex, xy: fraction }) as unknown as Node<'vec3'>;
-  // Evaluated in the vertex stage and interpolated: the face parameter is linear on each grid triangle.
-  const gridParameter = varying(gridUv({ instance: instanceIndex, xy: fraction }) as unknown as Node<'vec2'>);
-  const gridTableNormal = varying(gridNormal({ instance: instanceIndex, xy: fraction }) as unknown as Node<'vec3'>);
-  const freeformDraw = (gridDraw({ instance: instanceIndex }) as unknown as Node<'uint'>).toVar('tauBrepGridDraw');
+  // One patch evaluation a vertex, used by the position and both varyings (one temporary in the vertex stage).
+  const gridEvaluation = gridVertex({ instance: gridInstance, xy: fraction }) as unknown as Node<'mat3'>;
+  const gridPosition = gridEvaluation.element(int(0)) as unknown as Node<'vec3'>;
+  // Interpolated to the fragment stage: the face parameter is linear on each grid triangle.
+  const gridParameter = varying(
+    (gridEvaluation.element(int(2)) as unknown as Node<'vec3'>).xy as unknown as Node<'vec2'>,
+  );
+  const gridTableNormal = varying(gridEvaluation.element(int(1)) as unknown as Node<'vec3'>);
+  const freeformDraw = (gridDraw({ instance: gridInstance }) as unknown as Node<'uint'>).toVar('tauBrepGridDraw');
   const freeformMask = (gridInside({ draw: freeformDraw, uv: gridParameter }) as unknown as Node<'float'>).greaterThan(
     0.5,
   ) as unknown as Node<'bool'>;
@@ -484,7 +513,9 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   freeformMaterial.roughnessNode = Fn(() => freeformSurface.x)();
   freeformMaterial.metalnessNode = Fn(() => freeformSurface.y)();
   freeformMaterial.normalNode = Fn(() => freeformNormalView)();
-  freeformMesh.material = freeformMaterial;
+  for (const levelMesh of freeformMeshes) {
+    levelMesh.material = freeformMaterial;
+  }
 
   const createFreeformHitMaterial = (output: Node<'vec4'>, name: string): MeshBasicNodeMaterial => {
     const variant = new MeshBasicNodeMaterial({
@@ -507,7 +538,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     vec4(pickId, freeformWorld) as unknown as Node<'vec4'>,
     'TauBrepTableGridsPick',
   );
-  setModelOwnMaterials(freeformMesh, {
+  const freeformOwnMaterials = {
     pick: (): Material => freeformPickMaterial,
     basic: overlayVariantsOf({
       name: 'TauBrepTableGrids',
@@ -516,7 +547,10 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       mask: freeformMask,
     }),
     revision: () => revision,
-  });
+  };
+  for (const levelMesh of freeformMeshes) {
+    setModelOwnMaterials(levelMesh, freeformOwnMaterials);
+  }
 
   const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
     (attribute.array as Uint32Array).set(values, start);
@@ -531,7 +565,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     pickMaterial,
     hit,
     createHitMaterial,
-    freeformMesh,
+    freeformMeshes,
     freeformMaterial,
     freeformPickMaterial,
     freeformHit,
@@ -566,7 +600,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
         release(dropped);
       }
       geometry.instanceCount = next.counts.analyticDraws;
-      freeformGeometry.instanceCount = next.counts.grids;
+      setGridRanges(next.counts.gridLevels);
       revision += 1;
     },
     dispose: () => {
@@ -574,7 +608,9 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       release(hostAttribute);
       renderers.clear();
       setModelOwnMaterials(mesh, undefined);
-      setModelOwnMaterials(freeformMesh, undefined);
+      for (const levelMesh of freeformMeshes) {
+        setModelOwnMaterials(levelMesh, undefined);
+      }
       for (const variant of overlayVariants) {
         variant.dispose();
       }
@@ -584,7 +620,9 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       box.dispose();
       freeformMaterial.dispose();
       freeformPickMaterial.dispose();
-      freeformGeometry.dispose();
+      for (const levelGeometry of freeformGeometries) {
+        levelGeometry.dispose();
+      }
     },
   };
 }

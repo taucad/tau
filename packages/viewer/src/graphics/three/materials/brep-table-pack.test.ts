@@ -43,6 +43,7 @@ describe('loadBrepTable', () => {
       draws: 19,
       analyticDraws: 19,
       grids: 0,
+      gridLevels: [0, 0, 0, 0, 0],
       deferredFaces: 0,
       instances: 1,
       drawnInstances: 1,
@@ -177,6 +178,9 @@ describe('loadBrepTable', () => {
         expect([cell! & 0xff_ff, cell! >>> 16]).toSatisfy(([i, j]: number[]) => i! < su && j! < sv);
       }
       expect(covered.size).toBe(bezier);
+      // Level by level: the host block's level counts add up, and a face's grids all sit in one level's range.
+      expect([...host.subarray(7, 12)]).toEqual(counts.gridLevels);
+      expect(counts.gridLevels.reduce((sum, count) => sum + count, 0)).toBe(counts.grids);
     },
   );
 
@@ -204,10 +208,15 @@ describe('loadBrepTable', () => {
     const flat = record(0);
     const arch = record(100);
 
-    expect(brepGridSplit(flat.words, flat.floats, 0, 0.01)).toEqual([1, 1]);
-    // |S''| = 2 · |2 · 100 mm| = 400 mm: cells ≥ sqrt(400 / (4 · 0.01)) = 100, so 7 sub-patches of 16 cells.
-    expect(brepGridSplit(arch.words, arch.floats, 0, 0.01)).toEqual([7, 1]);
-    expect(brepGridSplit(arch.words, arch.floats, 0, 1e-9)).toEqual([brepGridMaxSplit, 1]);
+    const low = record(0.1);
+
+    // Flat: one cell. The 0.1 mm arch: |S''| = 2 · |2 · 0.1 mm| = 0.4 mm, cells ≥ sqrt(0.4 / (4 · 0.01)) = 3.2, so the
+    // 4-cell level and no split.
+    expect(brepGridSplit(flat.words, flat.floats, 0, 0.01)).toEqual([1, 1, 1]);
+    expect(brepGridSplit(low.words, low.floats, 0, 0.01)).toEqual([4, 1, 1]);
+    // The 100 mm arch: |S''| = 400 mm, cells ≥ 100, so 7 sub-patches of 16 cells along u.
+    expect(brepGridSplit(arch.words, arch.floats, 0, 0.01)).toEqual([16, 7, 1]);
+    expect(brepGridSplit(arch.words, arch.floats, 0, 1e-9)).toEqual([16, brepGridMaxSplit, 1]);
   });
 
   it('should build the grids of the largest freeform bench tables within 16 ms a structure', () => {

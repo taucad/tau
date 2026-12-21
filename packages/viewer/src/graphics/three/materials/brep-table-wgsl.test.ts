@@ -7,9 +7,7 @@ import {
   brepTableFaceEntry,
   brepTableGridDrawEntry,
   brepTableGridInsideEntry,
-  brepTableGridNormalEntry,
-  brepTableGridPointEntry,
-  brepTableGridUvEntry,
+  brepTableGridVertexEntry,
   brepTableHitEntry,
   brepTableLibrary,
   brepTableSurfaceEntry,
@@ -38,9 +36,7 @@ ${brepTableHitEntry}
 ${brepTableFaceEntry}
 ${brepTableColorEntry}
 ${brepTableSurfaceEntry}
-${brepTableGridPointEntry}
-${brepTableGridNormalEntry}
-${brepTableGridUvEntry}
+${brepTableGridVertexEntry}
 ${brepTableGridDrawEntry}
 ${brepTableGridInsideEntry}
 @vertex fn vs(@builtin(instance_index) draw: u32) -> @builtin(position) vec4f {
@@ -58,9 +54,10 @@ struct GridOut {
 }
 @vertex fn vsGrid(@builtin(instance_index) instance: u32, @location(0) xy: vec2f) -> GridOut {
   var out: GridOut;
-  out.position = vec4f(tau_brep_grid_point_entry(instance, xy), 1.0);
-  out.uv = tau_brep_grid_uv_entry(instance, xy);
-  out.normal = tau_brep_grid_normal_entry(instance, xy);
+  let vertex = tau_brep_grid_vertex_entry(instance, xy);
+  out.position = vec4f(vertex[0], 1.0);
+  out.uv = vertex[2].xy;
+  out.normal = vertex[1];
   out.instance = instance;
   return out;
 }

@@ -677,10 +677,13 @@ const showIds = (rig: Rig, presenter: BrepTablePresenter): void => {
     vec4((hit.draw as any).toFloat().add(1), hit.world) as unknown as Node<'vec4'>,
     'TauBrepTableIds',
   );
-  presenter.freeformMesh.material = presenter.createFreeformHitMaterial(
+  const gridIds = presenter.createFreeformHitMaterial(
     vec4((freeformHit.draw as any).toFloat().add(1), freeformHit.world) as unknown as Node<'vec4'>,
     'TauBrepTableGridIds',
   );
+  for (const levelMesh of presenter.freeformMeshes) {
+    levelMesh.material = gridIds;
+  }
   rig.scene.clear();
   rig.scene.add(presenter.mesh);
 };

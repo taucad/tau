@@ -4,7 +4,7 @@ import type React from 'react';
 import { ArrowUp, CircleCheck, CreditCard, Play, Repeat } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { useChatActions } from '#hooks/use-chat.js';
-import { ChatModelSelector } from '#components/chat/chat-model-selector.js';
+import { ChatAgentSheetButton } from '#components/chat/chat-agent-sheet-button.js';
 import { useModels } from '#hooks/use-models.js';
 import { ChatErrorCard } from '#routes/w.$workspace.$project/chat-error-card.js';
 import { useChatComposerSubmit } from '#hooks/chat-composer-submit.js';
@@ -175,14 +175,10 @@ export const ChatErrorCreditsCard = memo(function ({
   const switchModel = canSwitchModel ? (
     /* A cheaper tier is the other fix for a shortfall (P4); the composer's
      * picker is the owner, opened here without claiming its shortcut. */
-    <ChatModelSelector popoverProperties={{ align: 'end' }}>
-      {() => (
-        <Button variant='outline' size='xs' glyph='sm'>
-          <Repeat />
-          Switch model
-        </Button>
-      )}
-    </ChatModelSelector>
+    <ChatAgentSheetButton>
+      <Repeat />
+      Switch model
+    </ChatAgentSheetButton>
   ) : undefined;
 
   if (!resumable) {

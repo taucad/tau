@@ -81,9 +81,9 @@ vi.mock('@taucad/agent-host', async (importOriginal) => {
 
 /* The card's "Switch Model" action mounts the composer's own picker, which
  * reads the chat-scoped model resolver; this suite renders the banner alone. */
-vi.mock('#components/chat/chat-model-selector.js', () => ({
-  ChatModelSelector: ({ children }: { readonly children: (props: unknown) => React.ReactNode }) => (
-    <div>{children({})}</div>
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({
+  ChatAgentSheetButton: ({ children }: { readonly children: React.ReactNode }) => (
+    <button type='button'>{children}</button>
   ),
 }));
 

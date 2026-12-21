@@ -52,6 +52,7 @@ import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } 
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { createFieldFrame, fieldConePrepass } from '#graphics/three/materials/field-frame.js';
 import type { FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
+import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { setFieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
 import type { FieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
@@ -628,6 +629,12 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const isResolvedHit = resolvedKind.greaterThan(0.5);
   const isResolvedCap = resolvedKind.greaterThan(1.5).and(resolvedKind.lessThan(2.5));
   material.maskNode = (options.sceneCap ?? true) ? isResolvedHit : isResolvedHit.and(isResolvedCap.not());
+  // Lights read the marched hit, never the proxy box fragment behind it.
+  material.contextNode = hitSurfaceContext({
+    world: resolvedWorld as unknown as Node<'vec3'>,
+    view: resolvedView as unknown as Node<'vec3'>,
+    normalView: resolvedNormal as unknown as Node<'vec3'>,
+  });
   material.colorNode = Fn(() => {
     // The scene pass owns the trace: before the box draws, the G-buffer is brought to this camera and state.
     OnBeforeMaterialUpdate((update: FieldTraceFrame) => {

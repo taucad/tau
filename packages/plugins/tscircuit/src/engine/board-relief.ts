@@ -50,6 +50,15 @@ export type RingBands = {
   readonly apronIndices?: Uint32Array;
   /** Pairs of apron vertex indices along the apron's open edges, for its skirt wall. */
   readonly apronSkirt?: Uint32Array;
+  /**
+   * `[x, y, ...]` per vertex: the outward direction of the level contour through it, `[0, 0]` for a vertex on none.
+   */
+  readonly direction?: Float32Array;
+  /**
+   * Per vertex, the profile's slope there (height per millimetre outward), `NaN` where unknown: with `direction`, the
+   * vertex's normal is the true profile's ({@link reliefOf}).
+   */
+  readonly slope?: Float64Array;
 };
 
 /**
@@ -324,29 +333,42 @@ export const ringBands = (
   // Membership comes from the unclipped levels when the rings were clipped: a vertex on the clip's edge lies on no
   // level, so it is found by distance instead.
   const membershipContours = (levels ?? rings).map((ring) => ring.toPolygons());
+  // Each contour vertex's outward direction: the mean of its two edges' outward normals (right of the direction of
+  // travel, for a counter-clockwise outer contour and a clockwise hole alike).
+  const directions = new Map<string, [number, number]>();
   for (const [ring, contours] of membershipContours.entries()) {
     for (const contour of contours) {
-      for (const [x, y] of contour) {
+      for (const [index, [x, y]] of contour.entries()) {
         const key = vertexKey(x, y);
-        if (!membership.has(key)) {
-          membership.set(key, ring);
+        if (membership.has(key)) {
+          continue;
         }
+        membership.set(key, ring);
+        const [px, py] = contour[(index + contour.length - 1) % contour.length]!;
+        const [nx, ny] = contour[(index + 1) % contour.length]!;
+        const [ax, ay] = [y - py, px - x];
+        const [bx, by] = [ny - y, x - nx];
+        const [la, lb] = [Math.hypot(ax, ay) || 1, Math.hypot(bx, by) || 1];
+        const [dx, dy] = [ax / la + bx / lb, ay / la + by / lb];
+        const length = Math.hypot(dx, dy);
+        directions.set(key, length > 1e-9 ? [dx / length, dy / length] : [0, 0]);
       }
     }
   }
   // A vertex rounded across a grid line: look in the neighbouring cells.
-  const ringNear = (x: number, y: number): number => {
+  const keyNear = (x: number, y: number): string | undefined => {
     const [gx, gy] = [Math.round(x * 1e6), Math.round(y * 1e6)];
     for (let dx = -2; dx <= 2; dx++) {
       for (let dy = -2; dy <= 2; dy++) {
-        const ring = membership.get(`${gx + dx},${gy + dy}`);
-        if (ring !== undefined) {
-          return ring;
+        const key = `${gx + dx},${gy + dy}`;
+        if (membership.has(key)) {
+          return key;
         }
       }
     }
-    return -1;
+    return undefined;
   };
+  const direction: number[] = [];
   const shared = new Map<string, number>();
   const plateau = new Map<string, number>();
   const vertex = (map: Map<string, number>, isPlateau: boolean) => (point: Vec2) => {
@@ -356,12 +378,17 @@ export const ringBands = (
       index = ringOf.length;
       map.set(key, index);
       xy.push(point[0], point[1]);
-      ringOf.push(membership.get(key) ?? ringNear(point[0], point[1]));
+      const found = membership.has(key) ? key : keyNear(point[0], point[1]);
+      ringOf.push(found === undefined ? -1 : membership.get(found)!);
+      direction.push(...(found === undefined ? [0, 0] : directions.get(found)!));
       plateauOf.push(isPlateau ? 1 : 0);
     }
     return index;
   };
-  const triangulate = (whole: CrossSection, indexOf: (point: Vec2) => number, sloped: boolean, band: number): void => {
+  const triangulate = (
+    whole: CrossSection,
+    { indexOf, sloped, band }: { indexOf: (point: Vec2) => number; sloped: boolean; band: number },
+  ): void => {
     const region = cut && !cut.isEmpty() ? whole.subtract(cut) : whole;
     const pieces = region.decompose();
     try {
@@ -383,14 +410,18 @@ export const ringBands = (
   for (let ring = 0; ring + 1 < rings.length; ring++) {
     const band = rings[ring]!.subtract(rings[ring + 1]!);
     try {
-      triangulate(band, vertex(shared, false), true, ring);
+      triangulate(band, { indexOf: vertex(shared, false), sloped: true, band: ring });
     } finally {
       band.delete();
     }
   }
   const innermost = rings.at(-1);
   if (innermost) {
-    triangulate(innermost, flatTop ? vertex(plateau, true) : vertex(shared, false), false, rings.length - 1);
+    triangulate(innermost, {
+      indexOf: flatTop ? vertex(plateau, true) : vertex(shared, false),
+      sloped: false,
+      band: rings.length - 1,
+    });
   }
   return withSkirt(
     {
@@ -399,11 +430,81 @@ export const ringBands = (
       plateau: plateauOf,
       triangles,
       band: bandOf,
+      direction,
       twinOf: (key) => shared.get(key) ?? plateau.get(key),
       cutRim: cut && !cut.isEmpty() ? cut.toPolygons() : undefined,
     },
     apron,
   );
+};
+
+/**
+ * How far an open edge's midpoint may lie off an opposite open edge for the two to be one seam split differently,
+ * millimetres: over a boolean's rounding and a dropped nearly collinear vertex, under any gap that could show.
+ */
+const seamTolerance = 5e-4;
+
+/**
+ * Which open edges no opposite open edge overlaps ({@link withSkirt}): an edge is matched when its midpoint lies on an
+ * open edge that runs the other way.
+ * @param xy - The vertices.
+ * @param lists - Lists of open edges, as vertex index pairs.
+ * @returns For each list, whether each of its edges is unmatched.
+ */
+const overlapUnmatched = (xy: readonly number[], lists: ReadonlyArray<readonly number[]>): boolean[][] => {
+  const edges: Array<[number, number, number, number]> = lists.flatMap((list) =>
+    Array.from({ length: list.length / 2 }, (_, edge): [number, number, number, number] => {
+      const [from, to] = [list[edge * 2]!, list[edge * 2 + 1]!];
+      return [xy[from * 2]!, xy[from * 2 + 1]!, xy[to * 2]!, xy[to * 2 + 1]!];
+    }),
+  );
+  const cells = new Map<number, number[]>();
+  for (const [index, edge] of edges.entries()) {
+    registerSegment(cells, edge, index);
+  }
+  let offset = 0;
+  return lists.map((list) => {
+    const flags = Array.from({ length: list.length / 2 }, (_, local) => {
+      const [ax, ay, bx, by] = edges[offset + local]!;
+      const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
+      const [dx, dy] = [bx - ax, by - ay];
+      const length = Math.hypot(dx, dy);
+      const [cx, cy] = [Math.floor(mx / gridCell), Math.floor(my / gridCell)];
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        for (let iy = cy - 1; iy <= cy + 1; iy++) {
+          for (const other of cells.get(cellKey(ix, iy)) ?? []) {
+            const [px, py, qx, qy] = edges[other]!;
+            const [ex, ey] = [qx - px, qy - py];
+            const otherLength = Math.hypot(ex, ey);
+            if (other === offset + local || length === 0 || otherLength === 0) {
+              continue;
+            }
+            // Opposite directions, and the midpoint on the other edge.
+            if ((dx * ex + dy * ey) / (length * otherLength) > -0.999) {
+              continue;
+            }
+            if (
+              distanceToContours(
+                [
+                  [
+                    [px, py],
+                    [qx, qy],
+                  ],
+                ],
+                mx,
+                my,
+              ) < seamTolerance
+            ) {
+              return false;
+            }
+          }
+        }
+      }
+      return true;
+    });
+    offset += list.length / 2;
+    return flags;
+  });
 };
 
 /**
@@ -420,6 +521,7 @@ const withSkirt = (
     plateau: plateauOf,
     triangles,
     band,
+    direction,
     twinOf,
     cutRim,
   }: {
@@ -428,6 +530,7 @@ const withSkirt = (
     plateau: number[];
     triangles: number[];
     band: number[];
+    direction: number[];
     twinOf: (key: string) => number | undefined;
     cutRim?: SimplePolygon[];
   },
@@ -449,6 +552,7 @@ const withSkirt = (
       xy.push(twin === undefined ? point[0] : xy[twin * 2]!, twin === undefined ? point[1] : xy[twin * 2 + 1]!);
       ringOf.push(0);
       plateauOf.push(0);
+      direction.push(0, 0);
     }
     return index;
   };
@@ -486,16 +590,20 @@ const withSkirt = (
       }
     }
   };
-  // The bands' wall stands on their open edges: the board's outline and the mask openings, and a stretch of seam the
-  // two surfaces split differently (a boolean's extra vertex on one side), where a wall on each side closes the sliver
-  // between them. The cut's rim is not open: another surface fills the cut.
+  // The walls stand on the open edges: the board's outline and the mask openings. A stretch of seam two booleans split
+  // differently (one keeps a nearly collinear vertex the other drops) leaves an edge on one side and two on the other,
+  // none matched by position; they are matched by overlap instead, since a wall there would stand hidden inside the
+  // surface, where the viewer's depth bias shows it through. The cut's rim is not open: another surface fills the cut.
   const bandOpen: number[] = [];
   const owners: number[] = [];
   openEdges(triangles, bandOpen, owners);
+  const apronOpen: number[] = [];
+  openEdges(apronTriangles, apronOpen);
+  const unmatched = overlapUnmatched(xy, [bandOpen, apronOpen]);
   for (let index = 0; index + 1 < bandOpen.length; index += 2) {
     const [from, to] = [bandOpen[index]!, bandOpen[index + 1]!];
     const [x, y] = [(xy[from * 2]! + xy[to * 2]!) / 2, (xy[from * 2 + 1]! + xy[to * 2 + 1]!) / 2];
-    if (!cutRim || distanceToContours(cutRim, x, y) > 1e-6) {
+    if (unmatched[0]![index / 2] && (!cutRim || distanceToContours(cutRim, x, y) > 1e-6)) {
       skirt.push(from, to);
       skirtBand.push(band[owners[index / 2]!]!);
     }
@@ -508,12 +616,12 @@ const withSkirt = (
     skirt: Uint32Array.from(skirt),
     band: Int32Array.from(band),
     skirtBand: Int32Array.from(skirtBand),
+    direction: Float32Array.from(direction),
   };
   if (!apron) {
     return topology;
   }
-  const apronSkirt: number[] = [];
-  openEdges(apronTriangles, apronSkirt);
+  const apronSkirt = apronOpen.filter((_, index) => unmatched[1]![Math.floor(index / 2)]);
   return {
     ...topology,
     apron: Uint8Array.from({ length: ringOf.length }, (_, index) => (index < bandCount ? 0 : 1)),
@@ -568,8 +676,16 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
   for (let index = 0; index < vertexCount; index++) {
     const [nx, ny, nz] = [accumulated[index * 3]!, accumulated[index * 3 + 1]!, accumulated[index * 3 + 2]!];
     const length = Math.hypot(nx, ny, nz);
+    const slope = bands.slope?.[index] ?? Number.NaN;
+    const [dx, dy] = [bands.direction?.[index * 2] ?? 0, bands.direction?.[index * 2 + 1] ?? 0];
     if (bands.plateau[index] === 1 || length === 0) {
       normals[index * 3 + 2] = 1;
+    } else if (Number.isFinite(slope) && (dx !== 0 || dy !== 0)) {
+      // On a level contour of a known profile: the true surface's normal, whatever the triangles around the vertex.
+      const tilt = Math.hypot(slope, 1);
+      normals[index * 3] = (-slope * dx) / tilt;
+      normals[index * 3 + 1] = (-slope * dy) / tilt;
+      normals[index * 3 + 2] = 1 / tilt;
     } else {
       normals[index * 3] = nx / length;
       normals[index * 3 + 1] = ny / length;
@@ -679,8 +795,11 @@ const partOfRelief = (relief: Relief, keep: (band: number) => boolean): Relief =
   };
 };
 
-/** Segments per full turn of a round join in the relief's offsets: smooth at a few tens of micrometres. */
-const reliefJoinSegments = 16;
+/**
+ * Segments per full turn of a round join in the relief's offsets: the board's presentation arcs' 64 (5.6° each), so a
+ * fillet around a corner is as smooth as the copper it surrounds.
+ */
+const reliefJoinSegments = 64;
 
 /**
  * A region with a height profile across its edge: the region and insets of it, outer to inner, each at one height. A
@@ -710,6 +829,8 @@ type Terrace = {
   readonly seam?: number;
   /** The profile's height at a signed distance from `outline` (positive outside it), for a vertex on no level. */
   readonly heightAt?: (distance: number) => number;
+  /** The profile's slope at a ring's inset: its height per millimetre outward. */
+  readonly slopeAt?: (inset: number) => number;
   /** The terrace as drawn ({@link terraceRelief}): its vertices, and the triangles of its height field. */
   field?: { readonly positions: Float32Array; readonly indices: Uint32Array };
 };
@@ -770,6 +891,8 @@ const splitApron = (
         skirt: bands.skirt,
         band: bands.band,
         skirtBand: bands.skirtBand,
+        direction: bands.direction?.slice(0, count * 2),
+        slope: bands.slope?.slice(0, count),
       },
       heights.slice(0, count),
     ],
@@ -791,7 +914,7 @@ const splitApron = (
  * A terrace as a relief: the bands between its rings, each vertex at its ring's height.
  * @param terrace - The terrace.
  * @param options - `flatTop`, `cut` and `apron` as {@link ringBands} takes them; `base`, the height a skirt wall around
- *   the open edges drops to; `level`, the rings where the profile is level, whose vertices face straight out.
+ *   the open edges drops to.
  * @returns The relief; for a profile terrace with a `seam` past its first level, the part inside its outline as
  *   `relief` and the part outside as `fillet`, which shade as one surface; and the apron's (level at the outer ring's
  *   height) when one is given. The terrace keeps its whole height field.
@@ -803,8 +926,7 @@ const terraceRelief = (
     cut,
     apron,
     base,
-    level = [],
-  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number; level?: readonly number[] } = {},
+  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number } = {},
 ): { relief: Relief; fillet?: Relief; apron?: Relief } => {
   const { rings, heights: ringHeights, levels, outline, seam = 0, heightAt } = terrace;
   const bands = ringBands(rings, { flatTop, cut, apron, levels });
@@ -841,18 +963,23 @@ const terraceRelief = (
     }
     heights[index] = ringHeights[ring]!;
   }
-  // Where the profile is level at a ring, its vertices face straight out, so the slope meets the level surface beside
-  // it without a shading crease.
-  const shaded =
-    level.length > 0
-      ? {
-          ...bands,
-          plateau: bands.plateau.map((plateau, index) =>
-            level.includes(bands.ring[index]!) && bands.apron?.[index] !== 1 ? 1 : plateau,
-          ),
-        }
-      : bands;
-  const parts = apron ? splitApron(shaded, heights) : { own: [shaded, heights] as const, apron: undefined };
+  // A vertex on a ring of a profile with a known slope faces as the true profile does there, so the shading follows
+  // the curve, not the chance diagonals of the bands' triangles (concentric rings of a circle split every quad by an
+  // arbitrary diagonal, and area-weighted normals then streak the highlight).
+  const { slopeAt } = terrace;
+  const shaded = slopeAt
+    ? {
+        ...bands,
+        slope: Float64Array.from(bands.ring, (ring, index) =>
+          ring >= 0 && bands.apron?.[index] !== 1 && bands.plateau[index] !== 1
+            ? slopeAt(terrace.insets[ring]!)
+            : Number.NaN,
+        ),
+      }
+    : bands;
+  const parts: { own: [RingBands, Float64Array]; apron?: [RingBands, Float64Array] } = apron
+    ? splitApron(shaded, heights)
+    : { own: [shaded, heights] };
   const whole = reliefOf(...parts.own, base);
   terrace.field = { positions: whole.positions, indices: bands.indices };
   const split =
@@ -873,8 +1000,8 @@ const terraceRelief = (
  * trace) instead of following the cut.
  *
  * An outward round join turns each vertex of a round outline into two points a few micrometres apart, which leaves
- * every long edge of a level shading flat between them; each offset level is simplified at 1 µm, which merges those
- * pairs and keeps a real rounded corner.
+ * every long edge of a level shading flat between them; each offset level is simplified ({@link levelSimplify}),
+ * which merges those pairs and keeps the round outline's own vertices.
  *
  * @param outline - The outline the profile is measured from (the caller keeps ownership).
  * @param clip - The region the profile covers (the caller keeps ownership).
@@ -919,11 +1046,17 @@ const profileTerrace = (
     outline,
     seam: offsets.indexOf(0),
     heightAt,
+    // A central difference over a tenth of a micrometre: the curve's own slope, finite at a vertical tangent.
+    slopeAt: (inset) => (heightAt(-inset + 1e-4) - heightAt(-inset - 1e-4)) / 2e-4,
   };
 };
 
-/** How far a simplified offset level may stray from the true offset, millimetres ({@link profileTerrace}). */
-const levelSimplify = 0.001;
+/**
+ * How far a simplified offset level may stray from the true offset, millimetres ({@link profileTerrace}): 0.25 µm.
+ * Dropping one point of a join's pair moves the outline under 0.2 µm; dropping a vertex of a 64-sided circle more than
+ * 50 µm in radius moves it more than 0.25 µm, so the level keeps the circle's resolution.
+ */
+const levelSimplify = 2.5e-4;
 
 /**
  * How far from a tented drill's rim the mask goes on sinking into the hole, and how deep it ends, millimetres.
@@ -949,14 +1082,21 @@ const dimpleTerrace = (tents: CrossSection, top: number): Terrace | undefined =>
     return undefined;
   }
   const insets = [0, 1, 2, 3, 4].map((step) => (dimpleShoulder * step) / 4);
-  return terraceOf(
-    tents,
-    insets,
-    insets.map((inset) => {
-      const t = inset / dimpleShoulder;
-      return top - dimpleDepth * t * t * (3 - 2 * t);
-    }),
-  );
+  return {
+    ...terraceOf(
+      tents,
+      insets,
+      insets.map((inset) => {
+        const t = inset / dimpleShoulder;
+        return top - dimpleDepth * t * t * (3 - 2 * t);
+      }),
+    ),
+    // Rising outward, toward the rim.
+    slopeAt: (inset) => {
+      const t = Math.min(1, inset / dimpleShoulder);
+      return (dimpleDepth * 6 * t * (1 - t)) / dimpleShoulder;
+    },
+  };
 };
 
 // -----------------------------------------------------------------------------
@@ -1403,24 +1543,16 @@ export const addMaskBevel = (
         cut: dimples ? tents?.region : undefined,
         apron: flat.isEmpty() ? undefined : flat,
         base: 0,
-        // The fillet's foot and the round's top are level.
-        level: [0, ridge.rings.length - 1],
       });
       addRelief(document, node, `${side}-mask-copper`, [surface.relief], { ...place, material });
       const level = [surface.apron, surface.fillet].filter((relief) => relief !== undefined);
       addRelief(document, node, `${side}-mask`, level, { ...place, material: laminate });
       if (dimples && tents) {
         terraces.push(dimples);
-        addRelief(
-          document,
-          node,
-          `${side}-mask-tent`,
-          [terraceRelief(dimples, { flatTop: true, level: [0, dimples.rings.length - 1] }).relief],
-          {
-            ...place,
-            material: tents.material,
-          },
-        );
+        addRelief(document, node, `${side}-mask-tent`, [terraceRelief(dimples, { flatTop: true }).relief], {
+          ...place,
+          material: tents.material,
+        });
       }
     } finally {
       flat.delete();
@@ -1484,8 +1616,7 @@ export const addFinish = (
     return;
   }
   try {
-    // Level on the pad, inside the last ring.
-    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0, level: [terrace.rings.length - 1] });
+    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0 });
     addRelief(document, node, `${side}-finish`, [relief], { side, half, offset: 0, material });
   } finally {
     freeTerrace(terrace);

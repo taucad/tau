@@ -24,7 +24,13 @@ import {
 } from '#engine/mask-optics.js';
 import { creaseCosine } from '#engine/shading.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
-import { circleSegmentsFor, counterClockwise, minCircleSegments, ringPoints, roundedRectPoints } from '#engine/arcs.js';
+import {
+  circleSegmentsFor,
+  counterClockwise,
+  presentationArcResolution,
+  ringPoints,
+  roundedRectPoints,
+} from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -86,8 +92,13 @@ const barrelWall = 0.025;
 const finishThickness = 0.004;
 /** The exposed finish's top above the core face. */
 const padSurfaceHeight = copperThickness + finishThickness;
-/** Sides of a stroke end's circle up to a 1 mm radius ({@link circleSegmentsFor} gives larger ones more). */
-const circleSegments = minCircleSegments;
+/**
+ * The sides of a pad's, via's, opening's or stroke end's circle of `radius`: the presentation resolution
+ * ({@link presentationArcResolution}), fine enough that a macro view shows no facet.
+ */
+const segmentsFor = (radius: number): number => circleSegmentsFor(radius, presentationArcResolution);
+/** Sides of a stroke end's circle up to the radius where {@link segmentsFor} starts giving more. */
+const circleSegments = presentationArcResolution.minSegments;
 /** Stroke width of a silkscreen pill or oval outline, which circuit JSON does not give: circuit-to-svg's 0.1 mm. */
 const silkOutlineWidth = 0.1;
 /**
@@ -143,7 +154,7 @@ type Shapes = {
   polygon: (points: Point[]) => CrossSection | undefined;
   /**
    * Append the outline of a round-capped stroke to `contours`, one capsule per segment, built in JavaScript: `stroke`
-   * is its width, with ends of {@link circleSegmentsFor} sides, or its width and side count.
+   * is its width, with ends of {@link segmentsFor} sides, or its width and side count.
    */
   strokeContours: (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds) => void;
   /** One cross-section filling the union of `contours`, or `undefined` when there are none. */
@@ -214,7 +225,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
       'Positive',
     );
   const circle = (x: number, y: number, radius: number): CrossSection => {
-    const base = m.CrossSection.circle(Math.max(radius, 1e-4), circleSegmentsFor(radius));
+    const base = m.CrossSection.circle(Math.max(radius, 1e-4), segmentsFor(radius));
     return consume(() => base.translate([x, y]), base);
   };
   // oxlint-disable-next-line eslint/max-params -- matches `Shapes.rect`.
@@ -223,7 +234,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
     let core: CrossSection;
     if (r > 0) {
       const square = m.CrossSection.square([Math.max(width - 2 * r, 1e-4), Math.max(height - 2 * r, 1e-4)], true);
-      core = consume(() => square.offset(r, 'Round', 2, circleSegmentsFor(r)), square);
+      core = consume(() => square.offset(r, 'Round', 2, segmentsFor(r)), square);
     } else {
       core = m.CrossSection.square([Math.max(width, 1e-4), Math.max(height, 1e-4)], true);
     }
@@ -238,7 +249,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
   // `CrossSection.circle` vertices for a unit radius, read once per build so a stroke's capsules
   // use the same points as the circles they replace.
   let unitCircle: Vec2[] | undefined;
-  const circleContour = ({ x, y }: Point, radius: number, segments = circleSegmentsFor(radius)): Vec2[] => {
+  const circleContour = ({ x, y }: Point, radius: number, segments = segmentsFor(radius)): Vec2[] => {
     if (!unitCircle) {
       const unit = m.CrossSection.circle(1, circleSegments);
       unitCircle = unit.toPolygons()[0] ?? [];
@@ -256,7 +267,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
   };
   const strokeContours = (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds): void => {
     const { width, segments } =
-      typeof stroke === 'number' ? { width: stroke, segments: circleSegmentsFor(stroke / 2) } : stroke;
+      typeof stroke === 'number' ? { width: stroke, segments: segmentsFor(stroke / 2) } : stroke;
     if (points.length === 0 || width <= 0) {
       return;
     }
@@ -483,7 +494,7 @@ const ellipsePoints = (center: Point, [radiusX, radiusY, rotation]: readonly [nu
   if (radiusX <= 0 || radiusY <= 0) {
     return [];
   }
-  const segments = circleSegmentsFor(Math.max(radiusX, radiusY));
+  const segments = segmentsFor(Math.max(radiusX, radiusY));
   const turn = (rotation * Math.PI) / 180;
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   return Array.from({ length: segments }, (_, index) => {
@@ -771,13 +782,16 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const center = (element['center'] ?? { x: 0, y: 0 }) as Point;
           const outline =
             element.type === 'pcb_silkscreen_pill'
-              ? roundedRectPoints({
-                  center,
-                  width: numberOf(element, 'width'),
-                  height: numberOf(element, 'height'),
-                  rotation: numberOf(element, 'ccw_rotation'),
-                  radius: Math.min(numberOf(element, 'width'), numberOf(element, 'height')) / 2,
-                })
+              ? roundedRectPoints(
+                  {
+                    center,
+                    width: numberOf(element, 'width'),
+                    height: numberOf(element, 'height'),
+                    rotation: numberOf(element, 'ccw_rotation'),
+                    radius: Math.min(numberOf(element, 'width'), numberOf(element, 'height')) / 2,
+                  },
+                  presentationArcResolution,
+                )
               : ellipsePoints(center, [
                   numberOf(element, 'radius_x'),
                   numberOf(element, 'radius_y'),

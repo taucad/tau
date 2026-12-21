@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 
 import { buildPresentationBoard } from '#board-geometry.js';
-import { arcTolerance } from '#engine/arcs.js';
+import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
 import { maskThicknessOverKnee } from '#engine/mask-optics.js';
 
@@ -801,7 +801,7 @@ describe('buildPresentationBoard', () => {
       // The knee, on the outline: copper plus the mask's thinnest cover.
       expect(at(0.15)).toBeCloseTo(0.035 + maskThicknessOverKnee, 4);
       // Halfway out the fillet, and level on the laminate from its width on.
-      expect(at(0.17)).toBeCloseTo(0.026_75, 3);
+      expect(at(0.17)).toBeCloseTo(0.02675, 3);
       expect(profile.filter(({ y }) => y >= 0.19).every(({ h }) => Math.abs(h - 0.022) < 5e-4)).toBe(true);
       // Falling all the way, steeper at the outline than at either end.
       expect(profile.every((sample, index) => index === 0 || sample.h <= profile[index - 1]!.h + 1e-7)).toBe(true);
@@ -908,8 +908,9 @@ describe('buildPresentationBoard', () => {
       await buildPresentationBoard(document, [circuitJson[0]!, zigzag(0.15)]);
       const triangles = (name: string): number => trianglesOf(document, name).length / 9;
 
-      // Measured at 1,215 (the fillet, the round over the knee and the level mask); pinned with about 15% headroom.
-      expect(triangles('top-mask') + triangles('top-mask-copper')).toBeLessThanOrEqual(1400);
+      // Measured at 2,338 (the fillet, the round over the knee and the level mask, around trace ends of 64 sides);
+      // pinned with about 15% headroom. It was 1,215 with 32-sided ends, which showed facets under a macro view.
+      expect(triangles('top-mask') + triangles('top-mask-copper')).toBeLessThanOrEqual(2700);
     });
 
     it.each([0.15, 0.3])(
@@ -919,9 +920,9 @@ describe('buildPresentationBoard', () => {
         const document = new Document();
         const trace = zigzag(width);
         await buildPresentationBoard(document, [circuitJson[0]!, trace]);
-        // The flat slab: the same capsules, unioned and extruded.
+        // The flat slab: the same capsules, with the board's own round ends, unioned and extruded.
         const circleAt = (x: number, y: number) => {
-          const circle = m.CrossSection.circle(width / 2, 32);
+          const circle = m.CrossSection.circle(width / 2, circleSegmentsFor(width / 2, presentationArcResolution));
           const placed = circle.translate([x, y]);
           circle.delete();
           return placed;
@@ -957,7 +958,7 @@ describe('buildPresentationBoard', () => {
 
       // The pad's top edge is y = 0.5: level 10 µm inside it, 8 µm lower on it.
       expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.49 }) - coreTop).toBeCloseTo(top, 5);
-      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.499_95 }) - coreTop).toBeCloseTo(top - 0.008, 3);
+      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.49995 }) - coreTop).toBeCloseTo(top - 0.008, 3);
       expect(boundsOf(document, 'top-finish')!.min[1]).toBeCloseTo(coreTop, 6);
     });
 
@@ -1097,6 +1098,30 @@ describe('buildPresentationBoard', () => {
       expect(ringTop - surfaceHeightAt(document, 'top-mask-tent', { x: 0.145, y: 0 })).toBeLessThan(0.003);
     });
 
+    it('should shade the dimple as the true profile does, the same all the way round', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, via]);
+
+      const positions = layerPositions(document, 'top-mask-tent')!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-normal')!
+        .getArray()!;
+      // The ring halfway down the shoulder, 50 µm inside the 0.15 mm drill's rim: its slope is steepest there.
+      const tilts: number[] = [];
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        if (Math.abs(Math.hypot(positions[vertex * 3]!, positions[vertex * 3 + 2]!) - 0.1) < 1e-4) {
+          tilts.push(normals[vertex * 3 + 1]!);
+        }
+      }
+      expect(tilts.length).toBeGreaterThanOrEqual(64);
+      // Area-weighted normals of the concentric rings' arbitrary diagonals streaked the highlight.
+      expect(Math.max(...tilts) - Math.min(...tilts)).toBeLessThan(1e-5);
+      // Smoothstep: 1.5 times the shoulder's mean slope, 0.75 here.
+      expect(tilts[0]).toBeCloseTo(1 / Math.hypot(1, 0.75), 4);
+    });
+
     it('should expose a via that asks for it, on that side only', async () => {
       const document = new Document();
       await buildPresentationBoard(document, [circuitJson[0]!, { ...via, tented_on_top: false }]);
@@ -1195,6 +1220,20 @@ describe('buildPresentationBoard', () => {
       const [angle, radius] = [Math.PI / 32, 3.3 - 0.007];
       const point = { x: 15 + radius * Math.cos(angle), y: -9 + radius * Math.sin(angle) };
       expect(covers(document, 'bottom-mask-underside', point)).toBe(false);
+    });
+
+    it('should draw an open via’s ring and its mask opening with at least 64 sides', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, { ...viaAt(0, 0), tented_on_top: false }]);
+
+      const angles = (name: string, radius: number): number =>
+        new Set(
+          verticesOf(document, name)
+            .filter(({ x, y }) => Math.abs(Math.hypot(x, y) - radius) < 1e-4)
+            .map(({ x, y }) => Math.round(((Math.atan2(y, x) * 180) / Math.PI) * 100)),
+        ).size;
+      expect(angles('top-finish', 0.3)).toBeGreaterThanOrEqual(64);
+      expect(angles('top-mask', 0.35)).toBeGreaterThanOrEqual(64);
     });
 
     it('should print a B-rep silkscreen graphic, a filled circle, a pill and an oval', async () => {

@@ -77,7 +77,7 @@ import type { RevisionTrailer } from '#revision-headers.js';
 import { walkRevisionLog } from '#revision-log-order.js';
 import { RevisionPortError, versionTagName, versionTagRef } from '#revision-port.js';
 import { versionNumberOfTag, versionTagWrite } from '#version-numbers.js';
-import { assertMaterializableRevisionTree } from '#portable-tree.js';
+import { assertMaterializableRevisionTree, leftBehindOnMaterialize } from '#portable-tree.js';
 import type {
   AddCheckoutInput,
   Checkout,
@@ -2953,7 +2953,9 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    *
    * Every path in `HEAD` must be one the registry versions and a regular file,
    * or the first revision would drop it (rule 4) or record a link as a file
-   * (rule 5). Large-file pointers are carried (D16): the tree's own attributes
+   * (rule 5). The exception is a path the registry leaves behind
+   * (`leftBehindOnMaterialize`): a person's agent-local file is meant to drop
+   * out of the next revision while staying on disk (R1). Large-file pointers are carried (D16): the tree's own attributes
    * decide which paths are pointers, on every repository, so an unchanged
    * entry keeps its representation (rule 13).
    */
@@ -2976,7 +2978,9 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (mode !== '100644' && mode !== '100755') {
         refuse(`${path} is a link or a nested repository, which a revision cannot hold.`);
       }
-      if (!tauRevisionPolicy.policy.classify(path).versioned) {
+      const classification = tauRevisionPolicy.policy.classify(path);
+      /* A person's agent-local file their own history tracked is left behind, not refused (R1). */
+      if (!classification.versioned && !leftBehindOnMaterialize(classification)) {
         refuse(`${path} is a path Tau reserves for its own records.`);
       }
     }

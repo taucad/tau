@@ -62,4 +62,21 @@ describe('portable revision tree admission', () => {
     }).toThrow();
     expect(entries).not.toHaveBeenCalled();
   });
+
+  /* R1: an older tree that carried a person's agent-local file is still a tree a checkout can write; Tau's own
+   * records are not. */
+  it("should admit a coding agent's local file an older tree carried and still refuse Tau's records", () => {
+    expect(() => {
+      assertMaterializableRevisionTree(
+        new ImmutableRevisionTree([
+          ['main.ts', 'x'],
+          ['.claude/settings.local.json', '{}'],
+          ['CLAUDE.local.md', 'notes'],
+        ]),
+      );
+    }).not.toThrow();
+    expect(() => {
+      assertMaterializableRevisionTree(new ImmutableRevisionTree([['.tau/chats/old.json', '{}']]));
+    }).toThrow(/reserved by Tau/u);
+  });
 });

@@ -24,7 +24,7 @@ import { PublicationsController } from '@taucad/api-projects/publications/public
 import { PublicationsService } from '@taucad/api-projects/publications/publications.service';
 import { ViewerIdentityInterceptor } from '@taucad/api-projects/publications/viewer-identity.interceptor';
 import { ViewerIdentityService } from '@taucad/api-projects/publications/viewer-identity.service';
-import { AuthGuard, isOptionalAuth } from '@taucad/api-auth';
+import { AuthGuard, isOptionalAuth, isPublicAuth } from '@taucad/api-auth';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { ConfigService } from '@nestjs/config';
@@ -57,12 +57,11 @@ class PublicationsHttpTestAuthGuard implements CanActivate {
     request.user =
       authorization === 'Bearer owner-token' ? { id: 'user-owner', name: 'Owner', email: 'owner@test.com' } : null;
 
-    const optionalAuth = this.reflector.getAllAndOverride<boolean>(isOptionalAuth, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-
-    if (optionalAuth) {
+    const targets = [context.getHandler(), context.getClass()];
+    if (
+      this.reflector.getAllAndOverride<boolean>(isPublicAuth, targets) ||
+      this.reflector.getAllAndOverride<boolean>(isOptionalAuth, targets)
+    ) {
       return true;
     }
 

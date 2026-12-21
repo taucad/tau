@@ -20,7 +20,7 @@ import type { FastifyReply } from 'fastify';
 import { shareCard } from '@taucad/share-card';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { ZodSerializerDto } from 'nestjs-zod';
-import { AuthGuard, OptionalAuth, OptionalUser, UseAuth, User } from '@taucad/api-auth';
+import { AuthGuard, OptionalAuth, OptionalUser, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import {
   InviteProjectShareAccessDto,
   ProjectShareAccessGrantDto,
@@ -111,7 +111,6 @@ export class ProjectShareController {
 
 /** What `cardFileSlug` writes; the name is cosmetic, so any well-formed one is answered. */
 const cardFileNamePattern = /^[\da-z-]{1,64}\.jpg$/u;
-const cardCacheControl = 'public, no-cache';
 
 /**
  * The viewer's side of a cloud link: `GET /v1/shares/:shareId` answers the
@@ -143,7 +142,7 @@ export class SharesController {
    */
   // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- NestJS parameter decorators bind the route's independent request facets.
   @Get(':shareId/card/:fileName')
-  @OptionalAuth()
+  @PublicAuth()
   public async getShareCard(
     @Param('shareId', shareIdPipe) shareId: ProjectShareId,
     @Param('fileName') fileName: string,
@@ -156,16 +155,17 @@ export class SharesController {
       }
       const card = await this.publicationsService.getShareCard({ shareId });
       const etag = `"${card.key}"`;
+      const headers = { etag, 'cache-control': 'public, no-cache' };
       if (ifNoneMatch !== undefined && ifNoneMatchSatisfied(ifNoneMatch, etag)) {
         this.metrics.shareCardRequestsTotal.add(1, { outcome: 'revalidated' });
-        void reply.headers({ etag, 'cache-control': cardCacheControl });
+        void reply.headers(headers);
         void reply.status(HttpStatus.NOT_MODIFIED);
         return undefined;
       }
 
       const bytes = await this.cards.get(card.key, card.render);
       this.metrics.shareCardRequestsTotal.add(1, { outcome: 'served' });
-      void reply.headers({ etag, 'cache-control': cardCacheControl });
+      void reply.headers(headers);
       return new StreamableFile(bytes, {
         type: shareCard.mimeType,
         length: bytes.byteLength,

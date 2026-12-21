@@ -61,7 +61,7 @@ GET /repositories/archive | v1 | - | public | RepositoriesController.getArchive
 GET /repositories/branches | v1 | - | public | RepositoriesController.listBranches
 GET /revisions/salt | v1 | AuthGuard | required | RevisionSaltController.salt
 GET /shares/:shareId | v1 | AuthGuard | optional | SharesController.getShare
-GET /shares/:shareId/card/:fileName | v1 | AuthGuard | optional | SharesController.getShareCard
+GET /shares/:shareId/card/:fileName | v1 | AuthGuard | public | SharesController.getShareCard
 GET /streams/:streamId/events | v1 | AuthGuard,AuthGuard | required | DurableEventsController.readEvents
 GET /telemetry-purposes | v1 | CloudHostEvidenceGuard | required | TelemetryPurposeController.getEffectivePurposes
 GET /telemetry/policy | v1 | AuthGuard | public | TelemetryController.policy

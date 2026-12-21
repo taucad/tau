@@ -434,7 +434,7 @@ export class PublicationsService {
    */
   public async getShareForViewer(args: {
     shareId: ProjectShareId;
-    viewerUserId?: string;
+    viewerUserId?: UserId;
   }): Promise<PublicationViewResponse> {
     const { share, publication, viewerRole } = await this.openShare(args);
 
@@ -1372,7 +1372,7 @@ export class PublicationsService {
   /** A link and the version it shows, for a viewer it lets in: the one gate for everything read through a link id. */
   private async openShare(args: {
     readonly shareId: ProjectShareId;
-    readonly viewerUserId?: string;
+    readonly viewerUserId?: UserId;
   }): ReturnType<PublicationsService['repairCurrentOrThrow']> {
     const link = await this.selectLinkOrThrow(eq(schema.projectShare.id, args.shareId));
     return this.repairCurrentOrThrow({

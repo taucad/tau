@@ -3,5 +3,16 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/libs/share-card",
   "projectType": "library",
-  "tags": ["scope:shared", "type:app-lib", "layer:util"]
+  "tags": ["scope:shared", "type:app-lib", "layer:util"],
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "serviceEnvironment",
+        "{projectRoot}/quarantine.json",
+        "{workspaceRoot}/apps/ui/public/wordmark.svg"
+      ]
+    }
+  }
 }

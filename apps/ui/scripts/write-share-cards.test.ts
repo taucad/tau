@@ -1,16 +1,14 @@
 // @vitest-environment node
-import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { renderGenericCard, renderModelCard } from '@taucad/share-card/render';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { writeShareCards } from '#scripts/write-share-cards.mjs';
 
 let directory = '';
-const thumbnail = resolve(
-  import.meta.dirname,
-  '../../../libs/tau-examples/src/kernels/replicad/turbofan/thumbnail.webp',
-);
+/* Any decodable picture will do as a thumbnail; an opaque one covers its whole card. */
+const thumbnail = await renderGenericCard();
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'share-cards-'));
@@ -18,8 +16,8 @@ beforeAll(async () => {
     // oxlint-disable-next-line no-await-in-loop -- three directories.
     await mkdir(join(directory, project), { recursive: true });
   }
-  await cp(thumbnail, join(directory, 'examples/replicad/turbofan/thumbnail.webp'));
-  await cp(thumbnail, join(directory, 'parts/bolt/thumbnail.webp'));
+  await writeFile(join(directory, 'examples/replicad/turbofan/thumbnail.webp'), thumbnail);
+  await writeFile(join(directory, 'parts/bolt/thumbnail.webp'), thumbnail);
 });
 
 afterAll(async () => {
@@ -38,7 +36,7 @@ it('should write each project’s card, the Community card and the generic one, 
 
   const read = async (name: string): Promise<Uint8Array<ArrayBuffer>> =>
     new Uint8Array(await readFile(join(directory, 'client/share-cards', name)));
-  const model = await renderModelCard(new Uint8Array(await readFile(thumbnail)));
+  const model = await renderModelCard(thumbnail);
   await expect(read('replicad/turbofan.jpg')).resolves.toEqual(model);
   await expect(read('warehouse/bolt.jpg')).resolves.toEqual(model);
   await expect(read('tau.jpg')).resolves.toEqual(await renderGenericCard());

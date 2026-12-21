@@ -1,4 +1,6 @@
-type RouteMatch = Readonly<{ id: string; loaderData?: unknown }>;
+import type { UIMatch } from 'react-router';
+
+type RouteMatch = Readonly<Pick<UIMatch, 'id'> & { loaderData?: unknown }>;
 
 /**
  * The site's public origin, for a route's `meta`: link previews need absolute URLs, and the root loader is where the

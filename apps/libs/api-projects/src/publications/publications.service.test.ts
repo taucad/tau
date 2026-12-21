@@ -1164,7 +1164,10 @@ describe('PublicationsService.getShareCard', () => {
     vi.mocked(storage.publicUrl).mockImplementation(() => 'https://cdn.example/blob');
     const service = createLinkService(seedLink({ ...publicLink, link: { visibility: 'private' } }), { storage });
 
-    const { urls } = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const { urls } = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(urls).not.toHaveProperty('card');
   });
@@ -1312,7 +1315,7 @@ describe('PublicationsService.getShareForViewer', () => {
     const service = createLinkService(seedLink({ link: { disabledAt: new Date() } }));
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') }),
     ).rejects.toBeInstanceOf(GoneException);
   });
 
@@ -1320,7 +1323,7 @@ describe('PublicationsService.getShareForViewer', () => {
     const service = createLinkService(seedLink({ publication: { unpublishedAt: new Date() } }));
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -1349,7 +1352,10 @@ describe('PublicationsService.getShareForViewer', () => {
   it('marks the link owner with viewerRole owner', async () => {
     const service = createLinkService(seedLink(), { storage: createStorageForManifest() });
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.viewerRole).toBe('owner');
   });
@@ -1371,7 +1377,10 @@ describe('PublicationsService.getShareForViewer', () => {
       { storage: createStorageForManifest() },
     );
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_friend' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_friend'),
+    });
 
     expect(result.viewerRole).toBe('grantee');
   });
@@ -1389,7 +1398,7 @@ describe('PublicationsService.getShareForViewer', () => {
     );
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_friend' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_friend') }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
@@ -2743,7 +2752,10 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
       },
     });
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.files['main.ts']).toBe(
       `http://api.test/v1/publications/${publicationIdOf('test')}/files?path=main.ts`,
@@ -2797,7 +2809,10 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
   it('should expose neither raw storage keys nor a manifest URL on the wire', async () => {
     const { service } = createViewerService({});
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.publication).not.toHaveProperty('manifestKey');
     expect(result.publication).not.toHaveProperty('ogImageKey');
@@ -2808,7 +2823,7 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
   it('should read the manifest from the private tier before falling back to the public bucket', async () => {
     const { service, storage } = createViewerService({});
 
-    await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') });
 
     expect(vi.mocked(storage.getBlob)).toHaveBeenCalledWith({
       namespace: 'derivatives',

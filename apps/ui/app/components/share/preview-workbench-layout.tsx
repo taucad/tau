@@ -18,20 +18,27 @@ import { MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workb
 import { sharedSurfaceIds, sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
 
 /**
- * The viewer, whose own frame keeps the page's one status in its place while the dock's code arrives: under the dock's
- * 36px tab strip, except on a phone, where the dock draws none.
+ * The viewer, under its own frame until its dock is ready, so the page's one status keeps its place while the dock's
+ * code arrives and while the dock starts, which draws nothing for a few frames. The frame sits below the dock's 36px tab
+ * strip, except on a phone, where the dock draws none.
  */
 function SharedViewer(): React.JSX.Element {
+  const [isDockReady, setIsDockReady] = useState(false);
+  /* The dock reports its actions in the commit that mounts its first viewer. */
+  const handleFileActionsChange = useCallback((actions: unknown) => {
+    setIsDockReady(actions !== undefined);
+  }, []);
   return (
-    <Suspense
-      fallback={
-        <div className='size-full md:pt-9'>
+    <div className='relative size-full'>
+      <Suspense fallback={null}>
+        <ViewerDockview profile='shared' onFileActionsChange={handleFileActionsChange} />
+      </Suspense>
+      {isDockReady ? null : (
+        <div className='absolute inset-0 md:pt-9'>
           <ViewerFrame />
         </div>
-      }
-    >
-      <ViewerDockview profile='shared' />
-    </Suspense>
+      )}
+    </div>
   );
 }
 

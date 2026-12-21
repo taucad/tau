@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { use, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { mobileDrawerOpenSnapPoint, mobileDrawerSnapPoints } from '@taucad/ui-core/constants/editor.constants';
 import { PreviewWorkbenchLayout } from '#components/share/preview-workbench-layout.js';
@@ -18,10 +18,13 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
-  ViewerDockview() {
+  ViewerDockview({ onFileActionsChange }: { readonly onFileActionsChange?: (actions: unknown) => void }) {
     if (dockCode.pending !== undefined) {
       use(dockCode.pending);
     }
+    useEffect(() => {
+      onFileActionsChange?.({});
+    }, [onFileActionsChange]);
     return <div>Model stage</div>;
   },
   ViewerFrame: () => <div>Viewer frame</div>,
@@ -113,6 +116,7 @@ describe('PreviewWorkbenchLayout on a phone (Mobile UI Policy, Rule 14)', () => 
     expect(screen.queryByRole('navigation', { name: 'Workbench' })).toBeNull();
     expect(screen.getByText('Workbench panes')).toBeInTheDocument();
     expect(screen.getByText('Model stage')).toBeInTheDocument();
+    expect(screen.queryByText('Viewer frame'), 'the ready dock draws its own').toBeNull();
   });
 
   it.each([true, false])(

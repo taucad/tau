@@ -84,6 +84,8 @@ export type Decision =
 /** Whether a completed run cut a candidate: its gates ran, so it took at least `cutMinutes`. */
 export const isCut = (run: RecutRun): boolean =>
   run.status === 'completed' &&
+  /* A skipped run selected nothing however long it waited for a runner (run 50374903147: 15 min, skipped). */
+  run.conclusion !== 'skipped' &&
   Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at) >= cutMinutes * 60 * 1000;
 
 /** The commit a run's selection released, from its log line `Releasing <sha>, the newest main commit with green CI.` */
@@ -167,7 +169,8 @@ export const decideRecut = (input: {
 
 const workflowFile = 'release-desktop-staging.yml';
 
-/** The commit a cut released, from its selection job's log. */
+/** What a cut released, from its selection job's log: a commit, `skipped` when its selection was skipped and released
+ * nothing, or `undefined` when the commit is unknown. */
 const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined> => {
   const { jobs } = await github.get<{ jobs: RecutJob[] }>(
     `/repos/${github.repository}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`,
@@ -175,7 +178,10 @@ const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined
   const selection = jobs.find((job) => job.name === 'Select the staging desktop candidate');
   /* A skipped selection released nothing and has no log: GitHub answers 404 for it, which failed every re-cut whose
    * window held such a cut (2026-12-18 onward). */
-  return selection && selection.conclusion !== 'skipped'
+  if (selection?.conclusion === 'skipped') {
+    return 'skipped';
+  }
+  return selection
     ? releasedSha(await github.getText(`/repos/${github.repository}/actions/jobs/${selection.id}/logs`))
     : undefined;
 };
@@ -206,11 +212,23 @@ const main = async (args: readonly string[]): Promise<number> => {
     `/repos/${repository}/actions/workflows/${workflowFile}/runs?branch=main&created=>=${since}&per_page=100`,
   );
   const cuts = runs.filter((run) => isCut(run)).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const [newest] = cuts;
+  /* The newest cut is the newest run whose selection was not skipped: a run can take `cutMinutes` waiting for a runner
+   * and still release nothing, and it must not hide an earlier red cut. A cut whose commit is unknown still stops the
+   * search, so the decision stays `none` rather than retrying an older cut. */
+  let newest: RecutRun | undefined;
+  let sha: string | undefined;
+  for (const cut of cuts) {
+    // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first that was not skipped
+    const released = await cutSha(github, cut);
+    if (released !== 'skipped') {
+      newest = cut;
+      sha = released;
+      break;
+    }
+  }
   let newestCut;
   let cutsOn = 0;
   if (newest) {
-    const sha = await cutSha(github, newest);
     const { jobs } = await github.get<{ jobs: RecutJob[] }>(
       `/repos/${repository}/actions/runs/${newest.id}/jobs?per_page=100`,
     );

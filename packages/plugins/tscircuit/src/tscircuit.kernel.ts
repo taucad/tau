@@ -882,6 +882,9 @@ const boardSlabTest = (circuitJson: CircuitElement[]): ((node: Node) => boolean)
   };
 };
 
+/** The name `circuit-json-to-gltf` gives the node of its own via barrels. */
+const converterViaPlatingName = 'Via Plating';
+
 // Swap the converter's untextured board slab for the layered presentation board, and give the
 // component bodies presentation materials. With edges, the part bodies and the board core (its
 // outline and holes) get feature edges; copper, mask, finish and silkscreen get none, as their
@@ -922,6 +925,30 @@ const presentBoard = async (
   }
   for (const material of slabMaterials) {
     material.dispose();
+  }
+  // The converter also lines some vias' drills with a tube of its own ("Via Plating"), core face to core face at the
+  // drill's radius: hidden behind the presentation board's bore wall, coincident with the core's drilled wall, and
+  // coloured as gold whatever the finish. The presentation board draws every plated bore itself.
+  const viaPlating: Node[] = [];
+  scene?.traverse((node) => {
+    if (node.getName() === converterViaPlatingName) {
+      viaPlating.push(node);
+    }
+  });
+  for (const node of viaPlating) {
+    const mesh = node.getMesh();
+    const materials = new Set(mesh?.listPrimitives().map((primitive) => primitive.getMaterial()));
+    for (const primitive of mesh?.listPrimitives() ?? []) {
+      primitive.dispose();
+    }
+    mesh?.dispose();
+    node.dispose();
+    for (const material of materials) {
+      // A material another primitive still uses stays.
+      if (material && !material.listParents().some((parent) => parent instanceof Primitive)) {
+        material.dispose();
+      }
+    }
   }
   const partNodes: Node[] = [];
   scene?.traverse((node) => {
@@ -1755,6 +1782,9 @@ export const tscircuitKernel = defineKernel({
   // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
   // 1.24.6: copper pour outlines retrace the circular clearances tscircuit writes as 32-gons as true arcs, so the
   // mask border around a pour's clearance shows no facets.
+  // 1.24.7: a plated bore is one wall from mouth to mouth with a plating knee onto an exposed finish, carrying the
+  // bore's geometric visibility in the glTF occlusion channel; the laminate's faces have their own material, apart from
+  // its routed edge; the converter's duplicate "Via Plating" barrels are dropped.
   // 1.24.8: every check with a board position, silkscreen checks included, is a marker of the electrical document, and
   // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   version: kernelVersion,

@@ -1,3 +1,5 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- `remark-parse` declares `Data['micromarkExtensions']` by augmenting `unified`; a workspace consumer (chat-surfaces, ui) compiles this file from source without loading `remark-parse`, and the reference gives it the augmentation.
+/// <reference types="remark-parse" />
 import { createMathPlugin } from '@streamdown/math';
 import type { MathPlugin } from '@streamdown/math';
 import type { Data, Processor } from 'unified';

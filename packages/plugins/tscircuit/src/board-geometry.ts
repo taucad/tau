@@ -558,6 +558,12 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
   const plate = (drill: CrossSection): void => {
     drills.push(drill);
     const bore = drill.offset(-barrelWall, 'Round');
+    // A drill too narrow for the wall stays open unplated rather than closing into a solid plug.
+    if (bore.isEmpty()) {
+      bore.delete();
+      bores.push(drill);
+      return;
+    }
     bores.push(bore);
     barrels.push(drill.subtract(bore));
   };

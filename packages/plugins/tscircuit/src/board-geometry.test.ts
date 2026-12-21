@@ -512,6 +512,14 @@ describe('buildPresentationBoard', () => {
     },
   );
 
+  it('should leave a drill too narrow for the plating open rather than plug it', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, [circuitJson[0]!, { ...viaAt(3, 0), hole_diameter: 0.04 }]);
+
+    expect(layerNames(document)).not.toContain('barrels');
+    expect(covers(document, 'core', { x: 3, y: 0 })).toBe(false);
+  });
+
   it('should carry an exposed pad finish over the plating to the bore', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);

@@ -804,6 +804,17 @@ describe('buildPresentationBoard', () => {
       expect(outline.every(({ h }) => Math.abs(h - laminateTop) < 1e-6)).toBe(true);
     });
 
+    it('should keep the ridge at full height up to the pad opening instead of bevelling down to it', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The 0.3 mm trace leaves the pad's opening (x = -4.2) along y = 0: just past the cut the mask is at the ridge
+      // top, above the exposed finish, as a developed mask ends in a wall square to the trace.
+      for (const x of [-4.1975, -4.19, -4.17]) {
+        expect(surfaceHeightAt(document, 'top-mask-copper', { x, y: 0 }) - coreTop).toBeCloseTo(0.045, 4);
+      }
+    });
+
     it.each([0.15, 0.3])(
       'should grow the triangle count of a %d mm trace by no more than 3x over the flat mask-over-copper slab',
       async (width) => {

@@ -264,7 +264,12 @@ const triangulatePiece = (
  */
 export const ringBands = (
   rings: readonly CrossSection[],
-  { flatTop = false, cut, apron }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection } = {},
+  {
+    flatTop = false,
+    cut,
+    apron,
+    levels,
+  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; levels?: readonly CrossSection[] } = {},
 ): RingBands => {
   const xy: number[] = [];
   const ringOf: number[] = [];
@@ -272,7 +277,10 @@ export const ringBands = (
   const triangles: number[] = [];
   const membership = new Map<string, number>();
   const contoursOf = rings.map((ring) => ring.toPolygons());
-  for (const [ring, contours] of contoursOf.entries()) {
+  // Membership comes from the unclipped levels when the rings were clipped: a vertex on the clip's edge lies on no
+  // level, so it is found by distance instead.
+  const membershipContours = levels ? levels.map((level) => level.toPolygons()) : contoursOf;
+  for (const [ring, contours] of membershipContours.entries()) {
     for (const contour of contours) {
       for (const [x, y] of contour) {
         const key = vertexKey(x, y);
@@ -567,6 +575,13 @@ type Terrace = {
   readonly insets: number[];
   /** Each ring's height. */
   readonly heights: number[];
+  /**
+   * The unclipped insets of the outline the profile is measured from, when the rings are those insets clipped to a
+   * smaller region (the mask over copper, cut at the mask openings); owned.
+   */
+  readonly levels?: CrossSection[];
+  /** The profile's height at a distance from `levels[0]`'s outline, for a vertex on the clip's edge. */
+  readonly heightAt?: (distance: number) => number;
   /** The terrace as drawn ({@link terraceRelief}): its vertices, and the triangles of its height field. */
   field?: { readonly positions: Float32Array; readonly indices: Uint32Array };
 };
@@ -594,6 +609,9 @@ const terraceOf = (region: CrossSection, insets: readonly number[], heights: rea
 const freeTerrace = (terrace: Terrace): void => {
   for (const ring of terrace.rings.slice(1)) {
     ring.delete();
+  }
+  for (const level of terrace.levels?.slice(1) ?? []) {
+    level.delete();
   }
 };
 
@@ -654,12 +672,19 @@ const terraceRelief = (
     base,
   }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number } = {},
 ): { relief: Relief; apron?: Relief } => {
-  const { rings, heights: ringHeights } = terrace;
-  const bands = ringBands(rings, { flatTop, cut, apron });
+  const { rings, heights: ringHeights, levels, heightAt } = terrace;
+  const bands = ringBands(rings, { flatTop, cut, apron, levels });
   let ringContours: SimplePolygon[][] | undefined;
+  let outlineContours: SimplePolygon[] | undefined;
   const heights = new Float64Array(bands.ring.length);
   for (let index = 0; index < heights.length; index++) {
     let ring = bands.ring[index]!;
+    if (ring < 0 && levels && heightAt && bands.apron?.[index] !== 1 && bands.plateau[index] !== 1) {
+      // A vertex on the clip's edge: as high as its distance from the unclipped outline says.
+      outlineContours ??= levels[0]!.toPolygons();
+      heights[index] = heightAt(distanceToContours(outlineContours, bands.xy[index * 2]!, bands.xy[index * 2 + 1]!));
+      continue;
+    }
     if (bands.apron?.[index] === 1) {
       ring = 0;
     } else if (bands.plateau[index] === 1) {
@@ -702,17 +727,46 @@ const terraceRelief = (
  */
 const bevelTerrace = (
   region: CrossSection,
-  { foot, top, width, steps = 3 }: { foot: number; top: number; width: number; steps?: number },
+  {
+    foot,
+    top,
+    width,
+    steps = 3,
+    outline,
+  }: { foot: number; top: number; width: number; steps?: number; outline?: CrossSection },
 ): Terrace | undefined => {
   if (region.isEmpty()) {
     return undefined;
   }
   const insets = [0, ...Array.from({ length: steps }, (_, step) => (width * (step + 1)) / steps)];
-  return terraceOf(
-    region,
-    insets,
-    insets.map((inset) => foot + (top - foot) * Math.sin((Math.PI / 2) * (inset / width))),
-  );
+  const heightAt = (distance: number): number =>
+    foot + (top - foot) * Math.sin((Math.PI / 2) * Math.min(1, distance / width));
+  const heights = insets.map((inset) => heightAt(inset));
+  if (!outline) {
+    return terraceOf(region, insets, heights);
+  }
+  // Measured from the copper's own outline and then clipped to the region: where a mask opening cuts the copper, the
+  // mask keeps its height up to the cut instead of bevelling down to it.
+  const levels: CrossSection[] = [outline];
+  const rings: CrossSection[] = [region];
+  for (const inset of insets.slice(1)) {
+    const level = outline.offset(-inset, 'Round', 2, reliefJoinSegments);
+    const ring = level.intersect(region);
+    if (ring.isEmpty()) {
+      level.delete();
+      ring.delete();
+      break;
+    }
+    levels.push(level);
+    rings.push(ring);
+  }
+  return {
+    rings,
+    insets: insets.slice(0, rings.length),
+    heights: heights.slice(0, rings.length),
+    levels,
+    heightAt,
+  };
 };
 
 /**
@@ -1122,9 +1176,11 @@ export const addMaskBevel = (
     material: Material;
     tents?: { region: CrossSection; material: Material };
     laminate: { region: CrossSection; material: Material };
+    /** The copper (and tented drills) before the mask openings cut it: the outline the bevel is measured from. */
+    copper?: CrossSection;
   },
 ): MaskSurface => {
-  const { side, half, foot, top, elements, material, tents, laminate } = bevel;
+  const { side, half, foot, top, elements, material, tents, laminate, copper } = bevel;
   const place = { side, half, offset: 0 } as const;
   let narrowest = Number.POSITIVE_INFINITY;
   for (const element of elements as ReadonlyArray<Record<string, unknown>>) {
@@ -1139,7 +1195,12 @@ export const addMaskBevel = (
     }
   }
   const terraces: Terrace[] = [];
-  const ridge = bevelTerrace(region, { foot, top, width: Math.min(maskBevelWidth, maskBevelShare * narrowest) });
+  const ridge = bevelTerrace(region, {
+    foot,
+    top,
+    width: Math.min(maskBevelWidth, maskBevelShare * narrowest),
+    outline: copper,
+  });
   const apron = laminate.region.isEmpty() ? undefined : laminate.region;
   // Over a tented drill the mask sinks below the core face into the hole, where no laminate is under it.
   const covered = region.add(laminate.region);

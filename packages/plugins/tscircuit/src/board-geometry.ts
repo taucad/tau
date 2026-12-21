@@ -1171,6 +1171,7 @@ export const buildPresentationBoard = async (
           material: materials.maskOverCopper[side],
           tents: { region: tents, material: materials.maskOverHole[side] },
           laminate: { region: maskOnLaminate, material: materials.mask[side] },
+          copper: raised,
         });
         declare('mask', side);
         try {

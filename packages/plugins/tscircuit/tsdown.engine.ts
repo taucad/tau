@@ -203,6 +203,7 @@ export default defineConfig({
     alignment: 'src/engine/alignment.ts',
     markings: 'src/engine/markings.ts',
     'board-relief': 'src/engine/board-relief.ts',
+    'bore-wall': 'src/engine/bore-wall.ts',
     'pcb-view': 'src/engine/pcb-view.ts',
     'assembly-view': 'src/engine/assembly-view.ts',
     'breadboard-view': 'src/engine/breadboard-view.ts',

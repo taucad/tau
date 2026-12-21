@@ -14,7 +14,6 @@ import {
   electricalBoardIdSchema,
   electricalComponentIdSchema,
   electricalLayerIdSchema,
-  electricalMarkerIdSchema,
   electricalNetIdSchema,
   electricalPadIdSchema,
   electricalPourIdSchema,
@@ -58,6 +57,7 @@ import type {
 import { tauCadTopologyExtension, tauElectricalExtension } from '@taucad/runtime/types';
 import type { JSONObject } from '@taucad/runtime/types';
 import { getFullConnectivityMapFromCircuitJson } from 'circuit-json-to-connectivity-map';
+import { boardChecks } from '#engine/board-checks.js';
 import { circlePoints, ringPoints, roundedRectPoints } from '#engine/arcs.js';
 import type { AnyCircuitElement } from 'circuit-json';
 
@@ -706,39 +706,27 @@ export const electricalModelOf = (
     }
   }
 
-  const markers: ElectricalMarker[] = circuitJson.flatMap((element) => {
-    const severity = element.type.endsWith('_error')
-      ? 'error'
-      : element.type.endsWith('_warning')
-        ? 'warning'
-        : undefined;
-    const centre = pointOf(element['center']);
-    const message = stringOf(element, 'message');
-    if (severity === undefined || !centre || message === undefined) {
+  // The board's positioned checks, numbered as the kernel numbers the issues that name them (`details.marker`).
+  const layerIds = new Set(layers.map(({ id }) => id));
+  const markers: ElectricalMarker[] = boardChecks(circuitJson).flatMap(({ issue, marker }) => {
+    if (marker === undefined) {
       return [];
     }
-    const own = ownIdOf(element);
-    const references = [
-      ...new Set(
-        Object.values(element)
-          .flatMap((value): unknown[] => (Array.isArray(value) ? (value as unknown[]) : [value]))
-          .filter((value): value is string => typeof value === 'string' && value !== own)
-          .flatMap((value) => circuitToElectrical.get(value) ?? []),
-      ),
-    ];
-    const code = (stringOf(element, 'error_type') ?? stringOf(element, 'warning_type') ?? element.type)
-      .replace(/^pcb_/u, '')
-      .replace(/_(?:error|warning)$/u, '')
-      .replaceAll('_', '-');
-    const markerLayer = copperLayer(element['layer']);
+    const markerLayer =
+      marker.layer?.kind === 'copper'
+        ? copperLayer(marker.layer.name)
+        : marker.layer === undefined
+          ? undefined
+          : electricalLayerIdSchema.parse(`layer:${marker.layer.name}-silkscreen`);
+    const references = [...new Set(marker.sources.flatMap((value) => circuitToElectrical.get(value) ?? []))];
     return [
       {
-        id: electricalMarkerIdSchema.parse('marker:0'),
-        severity,
-        code,
-        message,
-        at: at(centre.x, centre.y),
-        ...(markerLayer === undefined ? {} : { layer: markerLayer }),
+        id: marker.id,
+        severity: issue.severity,
+        code: marker.code,
+        message: issue.message,
+        at: at(marker.at[0], marker.at[1]),
+        ...(markerLayer === undefined || !layerIds.has(markerLayer) ? {} : { layer: markerLayer }),
         refs: references,
       },
     ];
@@ -755,10 +743,7 @@ export const electricalModelOf = (
     traces: electricalTraces,
     vias: electricalVias,
     pours: electricalPours,
-    markers: markers.map((marker, index) => ({
-      ...marker,
-      id: electricalMarkerIdSchema.parse(`marker:${String(index)}`),
-    })),
+    markers,
   };
   const netted = (elements: readonly Element[]): number =>
     elements.filter((element) => netIdOf(element) !== undefined).length;

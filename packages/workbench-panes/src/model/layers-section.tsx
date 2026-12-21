@@ -43,6 +43,8 @@ type GraphicsSnapshot = ReturnType<GraphicsRef['getSnapshot']>;
 
 const selectDrawnLayers = (snapshot: GraphicsSnapshot) => snapshot.context.svgLayers;
 const selectLayerView = (snapshot: GraphicsSnapshot): SvgLayerView => snapshot.context.svgLayerView;
+const selectMarkerCount = (snapshot: GraphicsSnapshot): number => snapshot.context.svgMarkers.length;
+const selectIsMarkersShown = (snapshot: GraphicsSnapshot): boolean => snapshot.context.isSvgMarkersShown;
 
 const paneKeys = new WeakMap<GraphicsRef, number>();
 let nextPaneKey = 0;
@@ -143,8 +145,11 @@ function PaneLayers({
   const { graphicsRef } = view;
   const drawn = useSelector(graphicsRef, selectDrawnLayers);
   const layerView = useSelector(graphicsRef, selectLayerView);
+  const markerCount = useSelector(graphicsRef, selectMarkerCount);
+  const isMarkersShown = useSelector(graphicsRef, selectIsMarkersShown);
   const headingId = useId();
   const dimId = useId();
+  const markersId = useId();
   if (drawn === undefined || drawn.layers.length === 0) {
     return undefined;
   }
@@ -207,6 +212,24 @@ function PaneLayers({
           />
           <span id={`${dimId}-hint`} className='sr-only'>
             Fades every copper layer but the active one and draws the active one on top.
+          </span>
+        </div>
+      ) : null}
+      {markerCount > 0 ? (
+        <div className='flex items-center justify-between gap-2 px-1'>
+          <Label htmlFor={markersId} className='font-normal'>
+            Check markers <span className='text-xs text-muted-foreground tabular-nums'>{markerCount}</span>
+          </Label>
+          <Switch
+            id={markersId}
+            checked={isMarkersShown}
+            aria-describedby={`${markersId}-hint`}
+            onCheckedChange={(checked) => {
+              graphicsRef.send({ type: 'setSvgMarkersShown', isShown: checked });
+            }}
+          />
+          <span id={`${markersId}-hint`} className='sr-only'>
+            Shows a glyph on the board at each check the kernel reported; the issues list offers Show on board for each.
           </span>
         </div>
       ) : null}

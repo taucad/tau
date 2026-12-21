@@ -1,4 +1,4 @@
-import type { ElectricalPolyline, TauElectricalPayload } from '@taucad/electrical';
+import type { ElectricalMarker, ElectricalPolyline, TauElectricalPayload } from '@taucad/electrical';
 import { componentOutline, electricalLookup, rotatedRectangle } from '#graphics/metadata/electrical-inspect.js';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 
@@ -83,4 +83,17 @@ export const electricalSelectionRect = (
     Math.max(rect[3] - rect[1], minimumFramedSize) / 2,
   ];
   return [centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight];
+};
+
+/**
+ * The board box an issue's "Show on board" frames: a {@link minimumFramedSize} square about the check's marker.
+ *
+ * @param marker - The marker, from an admitted document.
+ * @returns The box.
+ * @public
+ */
+export const electricalMarkerRect = (marker: Pick<ElectricalMarker, 'at'>): ElectricalBoardRect => {
+  const [x, y] = marker.at;
+  const half = minimumFramedSize / 2;
+  return [x - half, y - half, x + half, y + half];
 };

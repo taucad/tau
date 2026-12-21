@@ -26,7 +26,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   // Raised 550 -> 560 on 2026-10-13 for the RealmGroup and RealmHoldInput tables (typed realm groups).
   // Raised 560 -> 610 on 2026-10-24 for ResourceLimitDetails and the Node telemetry file sink (runtime observability PR-1a).
   // Raised 610 -> 660 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
-  'runtime/api/types.mdx': 660,
+  // Raised 660 -> 700 on 2026-12-19 for IssueMarkerDetails, a check's marker in a view (charter W6).
+  'runtime/api/types.mdx': 700,
   'runtime/concepts/architecture.mdx': 1650,
   'runtime/concepts/interactive-architecture.mdx': 1100,
   'runtime/concepts/kernel-selection.mdx': 850,

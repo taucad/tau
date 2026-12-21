@@ -95,5 +95,20 @@
     "name": "shell-execution-id closure (file-only; dependencies excluded): the shell execution id kind, its legacy lease name and the bundled @taucad/ids files it loads. 661 B brotli on Linux, 2026-12-16, from a clean build (ID9)",
     "path": ["dist/shell-execution-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
     "limit": "0.7 kB"
+  },
+  {
+    "name": "supplier-model-id closure (file-only; dependencies excluded): the supplier model id kind and the bundled @taucad/ids files it loads. 466 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
+    "path": ["dist/supplier-model-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
+  },
+  {
+    "name": "parameter-request-id closure (file-only; dependencies excluded): the parameter request id kind and the bundled @taucad/ids files it loads. 464 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
+    "path": ["dist/parameter-request-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
+  },
+  {
+    "name": "record-device-id closure (file-only; dependencies excluded): the record device id kind and the bundled @taucad/ids files it loads. 506 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
+    "path": ["dist/record-device-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
   }
 ]

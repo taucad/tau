@@ -110,6 +110,12 @@ which parses what it generates.
 
 `@taucad/project-core/shell-execution-id` declares `ShellExecutionId` and `shellExecutionIdSchema`: one prepared shell execution, a UUID the shell provider mints before any process exists and names its custody record by. A turn lease reads the executions it holds with `parseLeasedShellExecutionName`, which keeps any other non-empty text, the lease's earlier rule, as a `LegacyShellExecutionId`.
 
+`@taucad/project-core/supplier-model-id` declares `SupplierModelId` and `supplierModelIdSchema`: one model, as the supplier that serves it names it. It is opaque: any characters, 1 to 256 of them. It is not the handle a viewer gives a loaded model.
+
+`@taucad/project-core/parameter-request-id` declares `ParameterRequestId` and `parameterRequestIdSchema`: one parameter operation, named by whoever proposes it and named again to confirm or cancel it. It is opaque: any characters, 1 to 256 of them.
+
+`@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated and branded by `revisionIdSchema` (1 to 256 letters, digits and `. _ : -`, starting with a letter or digit), with `revisionId(value)` as its throwing parse.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

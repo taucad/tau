@@ -44,6 +44,9 @@
     "./acp-session-id": "./src/acp-session-id.ts",
     "./workspace-id": "./src/workspace-id.ts",
     "./shell-execution-id": "./src/shell-execution-id.ts",
+    "./supplier-model-id": "./src/supplier-model-id.ts",
+    "./parameter-request-id": "./src/parameter-request-id.ts",
+    "./record-device-id": "./src/record-device-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -110,6 +113,21 @@
         "types": "./dist/shell-execution-id.d.mts",
         "import": "./dist/shell-execution-id.mjs",
         "default": "./dist/shell-execution-id.mjs"
+      },
+      "./supplier-model-id": {
+        "types": "./dist/supplier-model-id.d.mts",
+        "import": "./dist/supplier-model-id.mjs",
+        "default": "./dist/supplier-model-id.mjs"
+      },
+      "./parameter-request-id": {
+        "types": "./dist/parameter-request-id.d.mts",
+        "import": "./dist/parameter-request-id.mjs",
+        "default": "./dist/parameter-request-id.mjs"
+      },
+      "./record-device-id": {
+        "types": "./dist/record-device-id.d.mts",
+        "import": "./dist/record-device-id.mjs",
+        "default": "./dist/record-device-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

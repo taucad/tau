@@ -58,7 +58,7 @@ import type {
 import { tauCadTopologyExtension, tauElectricalExtension } from '@taucad/runtime/types';
 import type { JSONObject } from '@taucad/runtime/types';
 import { getFullConnectivityMapFromCircuitJson } from 'circuit-json-to-connectivity-map';
-import { circlePoints, ringPoints, roundedRectPoints } from '#engine/arcs.js';
+import { circlePoints, ringPoints, roundedRectPoints, wireTaperOf } from '#engine/arcs.js';
 import type { AnyCircuitElement } from 'circuit-json';
 
 type Element = { readonly type: string } & Readonly<Record<string, unknown>>;
@@ -369,7 +369,13 @@ const traceRuns = (trace: Element): Run[] => {
       continue;
     }
     const name = layerName(point['layer']) ?? current?.layer ?? 'top';
-    const width = numberOf(point, 'width') ?? current?.width ?? numberOf(trace, 'width') ?? 0;
+    // A teardrop's taper keeps its trace's own width: the document's runs have one width each, and the narrow one is it.
+    const taper = wireTaperOf(point);
+    const width =
+      (taper ? Math.min(taper.startWidth, taper.endWidth) : numberOf(point, 'width')) ??
+      current?.width ??
+      numberOf(trace, 'width') ??
+      0;
     if (current?.layer !== name || current.width !== width) {
       const shared = current?.layer === name ? current.points.slice(-2) : [];
       current = { layer: name, width, points: shared };

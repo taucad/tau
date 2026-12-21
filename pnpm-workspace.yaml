@@ -569,7 +569,14 @@ patchedDependencies:
   # copper layers failed to export its drill file; the patch accepts any inner layer the board's `num_layers` holds
   # (the range check that follows already bounds it). Blind and buried spans are unchanged. On a bump, drop the patch
   # if upstream accepts `inner7` and up, and re-run the ten-layer case in packages/plugins/tscircuit/src/tscircuit.fabrication.test.ts.
+  # The same patch plots a tapered wire (a `pcbTeardrops` teardrop, `width_interpolation_mode`) as a filled region along
+  # its curve; the exporter drew it at its start width alone. Upstream: tscircuit/circuit-json-to-gerber#301, #302. On a
+  # bump, drop it if upstream plots tapers, and re-run the teardrop case in the same test file.
   circuit-json-to-gerber@0.0.132: tools/pnpm/patches/circuit-json-to-gerber@0.0.132.patch
+  # `pcbTeardrops` widened a trace only into its own vias and its pads, not into a free-standing `<via>` on the same net
+  # (a fan-out via): the patch adds those as contacts where the trace's point is the via's centre. On a bump, drop it
+  # if upstream does, and re-run the same teardrop case.
+  '@tscircuit/core@0.0.2509': tools/pnpm/patches/@tscircuit__core@0.0.2509.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

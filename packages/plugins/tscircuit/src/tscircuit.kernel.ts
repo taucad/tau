@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.7+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.8+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1815,6 +1815,8 @@ export const tscircuitKernel = defineKernel({
   // 1.24.7: a plated bore is one wall from mouth to mouth with a plating knee onto an exposed finish, carrying the
   // bore's geometric visibility in the glTF occlusion channel; the laminate's faces have their own material, apart from
   // its routed edge; the converter's duplicate "Via Plating" barrels are dropped.
+  // 1.24.8: a tapered trace (a teardrop) is drawn to its curve on the board and in the Gerber export, a free-standing
+  // via on the trace's net takes one, and the board opens the mask at a `pcbsoldermaskopening`.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

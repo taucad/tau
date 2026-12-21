@@ -1,0 +1,22 @@
+diff --git a/dist/index.js b/dist/index.js
+index 2e2a100b78af10c38a9ca80970cb4d46189627d5..66960de3aee1f59d154fdecc9c6386f50fc6fe8b 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6807,9 +6807,14 @@ function getTeardropContacts({
+   enableUnmatchedVias
+ }) {
+   const contacts = [...padContacts];
+-  for (const via of root.db.pcb_via.list({
+-    pcb_trace_id: pcbTrace.pcb_trace_id
+-  })) {
++  const connectivityKey = pcbTrace.source_trace_id ? root.db.source_trace.get(pcbTrace.source_trace_id)?.subcircuit_connectivity_map_key : void 0;
++  const standaloneVias = connectivityKey ? root.db.pcb_via.list({ subcircuit_connectivity_map_key: connectivityKey }).filter((via) => !via.pcb_trace_id) : [];
++  for (const via of [
++    ...root.db.pcb_via.list({
++      pcb_trace_id: pcbTrace.pcb_trace_id
++    }),
++    ...standaloneVias
++  ]) {
+     const endpoint = enabledPorts.find(({ port }) => {
+       const position2 = port._getGlobalPcbPositionAfterLayout();
+       return Math.hypot(position2.x - via.x, position2.y - via.y) < 1e-6;

@@ -1077,8 +1077,9 @@ patchedDependencies:
   '@radix-ui/react-focus-guards@1.2.0': 434c26b253835197c034ac40a29dbf36383ad0e7e5116950091074e9705d85c6
   '@react-router/dev@8.5.1': 86e3078c6a1fb1b68b7449039726334f5fcd7640514a672f32c78b2d468db996
   '@react-router/fs-routes@8.5.1': b44264b6c993f0838c896f37482192fdfb55b5ec1392fb69cb0ff380075432e3
+  '@tscircuit/core@0.0.2509': fd27d2d43a3932e0ff7450114227115c1d81bc94db31d42ed11e04f6f99feedc
   '@tscircuit/jscad@0.0.6': 6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40
-  circuit-json-to-gerber@0.0.132: 51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579
+  circuit-json-to-gerber@0.0.132: 56a6ec8c64f6d07fa4d494926b27806a693fd02dcc4c067c2a24794338202633
   circuit-json-to-gltf@0.0.169: de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440
   n8ao@1.10.2: 7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887
   react-remove-scroll-bar@2.3.8: b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013
@@ -8185,7 +8186,7 @@ importers:
         version: 0.0.74(typescript@5.9.3)
       '@tscircuit/core':
         specifier: 'catalog:'
-        version: 0.0.2509(ee8518437d2ea680c4f3f862d8077ee2)
+        version: 0.0.2509(patch_hash=fd27d2d43a3932e0ff7450114227115c1d81bc94db31d42ed11e04f6f99feedc)(ee8518437d2ea680c4f3f862d8077ee2)
       '@tscircuit/create-fdm-enclosure':
         specifier: 'catalog:'
         version: 0.0.7(@resvg/resvg-js@2.6.2)(@tscircuit/image-utils@0.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -8245,7 +8246,7 @@ importers:
         version: 0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3)
       circuit-json-to-gerber:
         specifier: 'catalog:'
-        version: 0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
+        version: 0.0.132(patch_hash=56a6ec8c64f6d07fa4d494926b27806a693fd02dcc4c067c2a24794338202633)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
       circuit-json-to-gltf:
         specifier: 'catalog:'
         version: 0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(169ac1c4da06b0779675e24926c86c42)
@@ -37582,7 +37583,7 @@ snapshots:
       '@tscircuit/manifold-2d': 0.0.6
       typescript: 5.9.3
 
-  '@tscircuit/core@0.0.2509(ee8518437d2ea680c4f3f862d8077ee2)':
+  '@tscircuit/core@0.0.2509(patch_hash=fd27d2d43a3932e0ff7450114227115c1d81bc94db31d42ed11e04f6f99feedc)(ee8518437d2ea680c4f3f862d8077ee2)':
     dependencies:
       '@dagrejs/dagre': 2.0.4
       '@flatten-js/core': 1.7.0
@@ -40081,7 +40082,7 @@ snapshots:
       - circuit-json
       - transformation-matrix
 
-  circuit-json-to-gerber@0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
+  circuit-json-to-gerber@0.0.132(patch_hash=56a6ec8c64f6d07fa4d494926b27806a693fd02dcc4c067c2a24794338202633)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
     dependencies:
       '@tscircuit/alphabet': 0.0.26(typescript@5.9.3)
       '@tscircuit/circuit-json-util': 0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)

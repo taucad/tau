@@ -1,6 +1,5 @@
 import 'katex/dist/katex.min.css';
 import { cjk } from '@streamdown/cjk';
-import { createMathPlugin } from '@streamdown/math';
 import { defaultRehypePlugins, defaultRemarkPlugins as streamdownRemarkPlugins, Streamdown } from 'streamdown';
 import type { Components, ControlsConfig, PluginConfig, StreamdownProps } from 'streamdown';
 import { memo, useMemo } from 'react';
@@ -8,6 +7,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { MarkdownHyperlink } from '#components/markdown/markdown-hyperlink.js';
 import { MarkdownCode } from '#components/markdown/markdown-code.js';
 import { MarkdownImage } from '#components/markdown/markdown-image.js';
+import { markdownMathPlugin } from '#components/markdown/markdown-math.js';
 import { markdownRehypeSanitize } from '#components/markdown/markdown-sanitize.js';
 
 type MarkdownViewerProps = {
@@ -57,7 +57,7 @@ const tauRehypePlugins = Object.values(beforeHardenPlugins);
  * highlighter caches that are never evicted. */
 const streamdownPlugins = {
   cjk,
-  math: createMathPlugin({ singleDollarTextMath: true }),
+  math: markdownMathPlugin,
 } satisfies PluginConfig;
 
 export const MarkdownViewer = memo(function ({

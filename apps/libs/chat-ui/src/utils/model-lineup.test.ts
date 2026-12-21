@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  defaultTargetOf,
   isDefaultChoice,
   latestInFamily,
   lineupOf,
@@ -78,6 +79,21 @@ describe('resolveDefaultChoice', () => {
       { id: 'opus', name: 'Opus 5.5 (recommended)' },
     ];
     expect(resolveDefaultChoice(choices, 'default')).toBe('opus');
+  });
+});
+
+describe('defaultTargetOf', () => {
+  it('should name the concrete row a default alias stands for', () => {
+    expect(defaultTargetOf(claude)).toBe('opus');
+  });
+
+  it('should name nothing when the agent lists no default alias', () => {
+    expect(defaultTargetOf(claude.slice(1))).toBeUndefined();
+    expect(defaultTargetOf([])).toBeUndefined();
+  });
+
+  it('should name nothing when the alias is the only row', () => {
+    expect(defaultTargetOf([{ id: 'default', name: 'Default' }])).toBeUndefined();
   });
 });
 

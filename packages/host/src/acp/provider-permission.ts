@@ -62,14 +62,22 @@ export const redactPermissionMetadata = (value: JsonValue): JsonValue => {
  * @internal
  * @param request - Permission request from the current connection.
  * @param adapter - Host-resolved adapter identity, never request-supplied identity.
- * @param readback - Connection-negotiated or host-qualified settings reader facts for this exact request.
+ * @param readback - Connection-negotiated or host-qualified settings reader facts for this exact request, and the host
+ *   ledger's part in it: `grant.state` is `offered` when choosing `grant.alwaysOptionId` records a project grant in the
+ *   host's ledger, `answered` when the ledger already holds it and the host answers without a card. Without `grant`
+ *   the host keeps no grant for this request and the provider's scope stays as reviewed.
  * @returns Safe permission presentation facts for the durable interrupt.
  */
 export const providerPermissionPayload = (
   request: RequestPermissionRequest,
   adapter: Pick<AcpAdapter, 'id' | 'package' | 'version'>,
-  readback: { readonly negotiated?: boolean | undefined; readonly localPrepared?: boolean | undefined } = {},
+  readback: {
+    readonly negotiated?: boolean | undefined;
+    readonly localPrepared?: boolean | undefined;
+    readonly grant?: { readonly state: 'offered' | 'answered'; readonly alwaysOptionId: string } | undefined;
+  } = {},
 ): JsonValue => {
+  const { grant } = readback;
   // Codex ACP v1.7.0 permissions/mcp.ts: both session and always use ACP allow_always.
   const codexMcp =
     adapter.id === 'codex' &&
@@ -89,7 +97,9 @@ export const providerPermissionPayload = (
   const grokQualified = adapter.id === 'grok' && readback.localPrepared;
   const providerPermission: ProviderPermission = {
     owner: 'provider',
-    persistence: 'unverified',
+    /* The host's own ledger is the one persistence Tau can vouch for: it holds the grant whatever the CLI saves. */
+    persistence: grant === undefined ? 'unverified' : 'host-ledger',
+    ...(grant?.state === 'answered' ? { answeredBy: 'host-ledger' } : {}),
     ...(codexMcp && readback.negotiated ? { readback: unsupported ? 'unsupported' : 'config-layers' } : {}),
     ...(grokQualified ? { readback: 'permission-file' } : {}),
     ...(unsupported ? { unsupportedReason: 'unconfigured-mcp-server' } : {}),
@@ -100,15 +110,17 @@ export const providerPermissionPayload = (
       requestedScope:
         option.kind === 'allow_once' || option.kind === 'reject_once'
           ? 'once'
-          : codexMcp
-            ? option.kind === 'allow_always' && option.optionId === 'allow_session'
-              ? 'session'
-              : option.kind === 'allow_always' && option.optionId === 'allow_always'
+          : grant !== undefined && option.kind === 'allow_always' && option.optionId === grant.alwaysOptionId
+            ? 'project'
+            : codexMcp
+              ? option.kind === 'allow_always' && option.optionId === 'allow_session'
+                ? 'session'
+                : option.kind === 'allow_always' && option.optionId === 'allow_always'
+                  ? 'persistent'
+                  : 'unspecified'
+              : grokQualified && option.kind === 'allow_always' && option.optionId === 'always-allow'
                 ? 'persistent'
-                : 'unspecified'
-            : grokQualified && option.kind === 'allow_always' && option.optionId === 'always-allow'
-              ? 'persistent'
-              : 'unspecified',
+                : 'unspecified',
     })),
   };
   const { toolCall } = request;

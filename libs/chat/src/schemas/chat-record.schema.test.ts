@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { Chat } from '#types/chat.types.js';
+import type { AcpAgentExecution } from '#schemas/agent-config.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import { chatRecordSchema, parseChatRecord, serializeChatRecord } from '#schemas/chat-record.schema.js';
 
@@ -161,6 +163,48 @@ describe('chat record', () => {
       }),
     );
     expect(parsed?.startupRequest?.message).toBeUndefined();
+  });
+
+  /* R5: a pre-R5 record may hold a mode the composer copied from a session; it is dropped once, and a record this build
+   * writes is marked, so a later pick survives every read. */
+  describe('external-agent mode provenance', () => {
+    const claude: AcpAgentExecution = {
+      kind: 'acp',
+      hostId: desktopAgentHostId,
+      agentId: 'claude',
+      model: 'fable[1m]',
+      config: { mode: 'default', effort: 'high' },
+    };
+
+    it('should drop the mode of an unmarked record once, keeping every other choice', () => {
+      const legacy = JSON.stringify({ ...chat, messages: undefined, activeExecution: claude });
+      expect(parseChatRecord(legacy)?.activeExecution).toEqual({ ...claude, config: { effort: 'high' } });
+    });
+
+    it('should drop the configuration of an unmarked record when the mode was all it held', () => {
+      const legacy = JSON.stringify({
+        ...chat,
+        messages: undefined,
+        activeExecution: { ...claude, config: { mode: 'auto' } },
+      });
+      const { config: _config, ...bare } = claude;
+      expect(parseChatRecord(legacy)?.activeExecution).toEqual(bare);
+    });
+
+    it('should mark what it writes and keep the mode of a marked record', () => {
+      const bytes = serializeChatRecord({ ...chat, activeExecution: claude });
+      expect(JSON.parse(bytes)).toMatchObject({ executionPicks: true });
+      const parsed = parseChatRecord(bytes);
+      expect(parsed?.activeExecution).toEqual(claude);
+      expect(parsed).not.toHaveProperty('executionPicks');
+    });
+
+    it('should not mark a record without an external-agent execution', () => {
+      expect(serializeChatRecord(chat)).not.toContain('executionPicks');
+      expect(serializeChatRecord({ ...chat, activeExecution: { kind: 'tau', model: 'm' } })).not.toContain(
+        'executionPicks',
+      );
+    });
   });
 
   it('drops keys whose value is undefined rather than writing them', () => {

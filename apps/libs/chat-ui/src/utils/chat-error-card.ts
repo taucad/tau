@@ -47,7 +47,17 @@ type CodeCard = Readonly<{
    * its bound, and the words of its card. The send stays queued, so the line offers nothing to press.
    */
   waitLine?: string;
+  /**
+   * A path that works without the person knowing what to pick (R10): `agentDefaultModel` moves the chat to its
+   * external agent's own default model, which the agent always offers.
+   */
+  recovery?: CardRecovery;
+  /** What the card tells the person to do, in place of the generic "change the model or its settings". */
+  guidance?: string;
 }>;
+
+/** A one-press recovery a card offers beside its generic actions. @public */
+export type CardRecovery = 'agentDefaultModel';
 
 /** The page's one typed code-to-card map; retry classes remain the host registry's (§5.8, SC-G3). */
 /* eslint-disable @typescript-eslint/naming-convention -- these are the wire's SCREAMING_SNAKE codes. */
@@ -71,7 +81,12 @@ const codeCards = {
   FRAME_UNREADABLE: { category: 'updateHost' },
   WIRE_VALIDATION_FAILED: { category: 'updateHost' },
   INVALID_REQUEST: { category: 'switchModel' },
-  EXTERNAL_AGENT_MODEL_UNAVAILABLE: { category: 'switchModel' },
+  EXTERNAL_AGENT_MODEL_UNAVAILABLE: {
+    category: 'switchModel',
+    headline: 'This agent does not offer this model now',
+    recovery: 'agentDefaultModel',
+    guidance: "Use the agent's default model, or switch to another, then resume.",
+  },
   MODEL_ROUTE_PAUSED: { category: 'switchModel', headline: 'This model is paused' },
   REASONING_REPLAY_REJECTED: { category: 'switchModel', headline: 'This model cannot continue this chat' },
   BILLING_ACCOUNT_RESTRICTED: { category: 'accountRestricted' },
@@ -174,3 +189,21 @@ export const pageHeadlineOf = (code: string | undefined): string | undefined => 
  * @public
  */
 export const waitLineOf = (code: string | undefined): string | undefined => knownCodeCard(code)?.waitLine;
+
+/**
+ * A code's one-press recovery (R10), or `undefined` for a code whose card offers only its generic actions.
+ *
+ * @param code - The refusal's wire code.
+ * @returns The recovery.
+ * @public
+ */
+export const recoveryOf = (code: string | undefined): CardRecovery | undefined => knownCodeCard(code)?.recovery;
+
+/**
+ * What a code's card tells the person to do, or `undefined` for the category's own words.
+ *
+ * @param code - The refusal's wire code.
+ * @returns The guidance.
+ * @public
+ */
+export const guidanceOf = (code: string | undefined): string | undefined => knownCodeCard(code)?.guidance;

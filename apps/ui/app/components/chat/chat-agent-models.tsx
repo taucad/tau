@@ -17,6 +17,7 @@ import {
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import type { IconId } from '@taucad/ui-kit/icons/svg-icon';
 import {
+  defaultTargetOf,
   isDefaultChoice,
   lineupOf,
   resolveDefaultChoice,
@@ -123,6 +124,17 @@ export const useAcpModelLineup = (
   };
 };
 
+/**
+ * The model a row stores when chosen: none for the row the agent's default alias stands for (R10), so the chat follows
+ * the agent's default instead of pinning the concrete id it resolves to today.
+ *
+ * @param agent - The agent whose row it is.
+ * @param modelId - The row's model.
+ * @returns The model to store, or `undefined` for the agent's default.
+ */
+export const acpModelChoiceOf = (agent: AcpSheetAgent, modelId: string): string | undefined =>
+  isDefaultChoice({ id: modelId, name: '' }) || modelId === defaultTargetOf(agent.models) ? undefined : modelId;
+
 /** An external agent's model rows: agent-authored names, rendered as text and never resolved against Tau's catalog (VI3). */
 export function AcpModelRows({
   agent,
@@ -152,7 +164,7 @@ export function AcpModelRows({
                 value={entry.id}
                 keywords={[name, agent.name]}
                 onSelect={() => {
-                  onChoose(agent, entry.id);
+                  onChoose(agent, acpModelChoiceOf(agent, entry.id));
                 }}
               >
                 <ModelRow

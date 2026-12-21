@@ -26,6 +26,8 @@ import { createActor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 
 import { createAcpExternalAgentPort } from '#acp/index.js';
+import { createAcpGrantLedger } from '#acp/acp-grants.js';
+import { defaultConfigDirectory } from '#credential-store.js';
 import type { AcpAdapter, AgentMediaTranscoder } from '#acp/index.js';
 import { createHostRootMutationQueues, createHostToolRegistry, createHostWebResearchClient } from '#agent-tools.js';
 import type { HostRuntimeClient, HostToolFileSystem, HostToolRegistryOptions } from '#agent-tools.js';
@@ -598,11 +600,19 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
       ? {}
       : {
           externalAgents: createAcpExternalAgentPort({
-            agents: externalAgents.agents,
+            /* Read per call: a host that re-discovers (R11) hands each run the adapters it found last. */
+            get agents() {
+              return externalAgents.agents;
+            },
             workspaceRoot,
             checkouts,
             ...(options.systemSkillBundles === undefined ? {} : { systemSkillBundles: options.systemSkillBundles }),
             ...(options.mediaTranscoder === undefined ? {} : { mediaTranscoder: options.mediaTranscoder }),
+            /* Beside the project's checkouts in the host's config directory: outside the working tree, so a grant is
+             * never versioned or pushed, and keyed by project id, so it survives a restart and a moved checkout. */
+            grants: createAcpGrantLedger({
+              directory: join(defaultConfigDirectory(), 'acp-grants', options.projectId),
+            }),
             mcp: {
               /* Read per run: the caller's listener may bind after this host exists. */
               get url(): string {

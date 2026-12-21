@@ -1,16 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { CadAgentExecution, ModelFamily, ModelProvider, TauAgentExecution } from '@taucad/chat';
 import { reasoningLevels } from '@taucad/chat/constants';
-import { cadAgentExecutionSchema } from '@taucad/chat/schemas';
 import { ENV } from '#environment.config.js';
 import { useCookie } from '#hooks/use-cookie.js';
 import { usePlaceableExecution } from '#hooks/use-placeable-execution.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
-import { resolveNewChatExecution } from '@taucad/chat-ui/utils/new-chat-execution';
+import {
+  readStoredExecution,
+  resolveNewChatExecution,
+  storedExecutionOf,
+} from '@taucad/chat-ui/utils/new-chat-execution';
 import type { ModelCatalog } from '@taucad/chat-ui/utils/new-chat-execution';
 import { catalogFreshness, modelsQueryKey, readModelCatalog } from '#lib/model-catalog.js';
+import { agentModelListsSnapshot, onAgentModelsListed } from '#lib/agent-host-placement.js';
 import type { Model as CatalogModel } from '#lib/model-catalog.js';
 
 export type Model = CatalogModel;
@@ -96,12 +100,6 @@ export const catalogDefaultModelId = (
 ): string | undefined =>
   (data?.find((model) => model.default === true) ?? data?.find((model) => model.recommended === true) ?? data?.[0])?.id;
 
-/** A stored execution is untrusted: one that fails the wire schema would fail the turn. */
-const parseStoredExecution = (value: unknown): CadAgentExecution | undefined => {
-  const parsed = cadAgentExecutionSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-};
-
 /** No overrides: every model follows its `recommended` flag. */
 const noOverrides: Readonly<Record<string, boolean>> = {};
 
@@ -140,25 +138,35 @@ export const useModels = () => {
     [selectedModelId, selectedEffort],
   );
 
+  /* What each external agent lists now, so a model it no longer lists is not inherited (R10). */
+  const agentModels = useSyncExternalStore(onAgentModelsListed, agentModelListsSnapshot, agentModelListsSnapshot);
+
   /**
    * The execution a chat with none of its own starts on: the last one used, of any agent, on a host this tab reaches.
-   * The cookie is shared by every tab on this device, so a loopback daemon another tab was handed is dropped here.
+   * The cookie is shared by every tab on this device, so a loopback daemon another tab was handed is dropped here. It
+   * holds only what the person picked: a pre-R5 value loses its permission mode once, as it is read.
    */
   const defaultExecution = usePlaceableExecution(
     useMemo<CadAgentExecution>(
       () =>
-        resolveNewChatExecution({ last: parseStoredExecution(storedExecution), lastTau: lastTauExecution, catalog }),
-      [storedExecution, lastTauExecution, catalog],
+        resolveNewChatExecution({
+          last: readStoredExecution(storedExecution),
+          lastTau: lastTauExecution,
+          catalog,
+          agentModels,
+        }),
+      [storedExecution, lastTauExecution, catalog, agentModels],
     ),
   );
 
   /**
    * Remember the execution a chat chose or ran on as the next new chat's, whatever its agent. The cookie is this
-   * device's own default, so it keeps a device-relative host as chosen; only a chat record drops one (XD2).
+   * device's own default, so it keeps a device-relative host as chosen; only a chat record drops one (XD2). Callers
+   * pass the person's picks only (R5): a value a session reported never reaches here.
    */
   const rememberExecution = useCallback(
     (execution: CadAgentExecution): void => {
-      setStoredExecution(execution);
+      setStoredExecution(storedExecutionOf(execution));
       if (execution.kind !== 'tau') {
         return;
       }

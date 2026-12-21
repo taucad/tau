@@ -7,8 +7,9 @@
  * goldens `<corpus>.expected`. `ui:formal:lean` regenerates the goldens with the oracle and fails on stale ones, so
  * this test needs no Lean. `FORMAL_UPDATE=1` rewrites the traces; the oracle's header is the line-format reference.
  *
- * Ids map to strings one way: model `n` is `m<n>`, host `n` is `h<n>`, level `n` is `reasoningLevels[n]`, and
- * external selection `n` is agent `a<n>` on the desktop host.
+ * Ids map to strings one way: model `n` is `m<n>`, host `n` is `h<n>`, level `n` is `reasoningLevels[n]`; an external
+ * selection is agent `a<n>` on the desktop host, its model `m<n>`, and the rest of it `n` is the configuration
+ * `{ x: 'r<n>' }`. An agent's listed models are `m<n>` too.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agent-host-id';
@@ -17,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import type { CadAgentExecution, TauAgentExecution } from '@taucad/chat';
 import { reasoningLevels } from '@taucad/chat/constants';
 import { resolveNewChatExecution, tauModelReadiness } from '#utils/new-chat-execution.js';
-import type { ModelCatalog } from '#utils/new-chat-execution.js';
+import type { AgentModelLists, ModelCatalog } from '#utils/new-chat-execution.js';
 
 const corpusDirectory = fileURLToPath(new URL('../../specs/lean/corpus/', import.meta.url));
 const updating = process.env['FORMAL_UPDATE'] === '1';
@@ -37,10 +38,13 @@ const randomOf = (seed: number) => {
 /* eslint-enable no-bitwise -- end of mulberry32 */
 
 type Tau = readonly [model: number, host: number | undefined, effort: number | undefined];
+type Acp = readonly [agent: number, model: number | undefined, rest: number];
 type Case = {
   readonly catalog: 'loading' | 'unavailable' | ReadonlyArray<readonly [id: number, recommended: boolean]>;
   readonly lastTau: Tau;
-  readonly last: undefined | { readonly tau: Tau } | { readonly acp: number };
+  readonly last: undefined | { readonly tau: Tau } | { readonly acp: Acp };
+  /** What each listed agent offers now; an agent not here is unknown. */
+  readonly lists: ReadonlyArray<readonly [agent: number, models: readonly number[]]>;
   readonly probe: number;
 };
 
@@ -57,9 +61,22 @@ const catalogOf = (catalog: Case['catalog']): ModelCatalog =>
   typeof catalog === 'string'
     ? { status: catalog }
     : { status: 'loaded', models: catalog.map(([id, recommended]) => ({ id: `m${id}`, recommended })) };
+const acpExecution = ([agent, model, rest]: Acp): CadAgentExecution => ({
+  kind: 'acp',
+  hostId: desktopAgentHostId,
+  agentId: `a${agent}`,
+  ...(model === undefined ? {} : { model: `m${model}` }),
+  config: { x: `r${rest}` },
+});
+const agentModelsOf =
+  (lists: Case['lists']): AgentModelLists =>
+  (hostId, agentId) =>
+    hostId === desktopAgentHostId
+      ? lists.find(([agent]) => `a${agent}` === agentId)?.[1].map((model) => `m${model}`)
+      : undefined;
 const resultText = (execution: CadAgentExecution): string =>
   execution.kind === 'acp'
-    ? `R acp ${execution.agentId.slice(1)}`
+    ? `R acp ${execution.agentId.slice(1)} ${execution.model?.slice(1) ?? '-'} ${String(execution.config?.['x']).slice(1)}`
     : `R tau ${execution.model.slice(1)} ${execution.hostId?.slice(1) ?? '-'} ${
         execution.effort === undefined ? '-' : String(reasoningLevels.indexOf(execution.effort))
       }`;
@@ -78,12 +95,13 @@ const generate = (seed: number, count: number): Case[] => {
           ? 'unavailable'
           : Array.from({ length: below(5) }, () => [below(6), random() < 0.3] as const);
     const kind = random();
-    return {
-      catalog,
-      lastTau: tau(),
-      last: kind < 0.3 ? undefined : kind < 0.6 ? { acp: below(4) } : { tau: tau() },
-      probe: below(6),
-    };
+    const lastTau = tau();
+    const last =
+      kind < 0.3 ? undefined : kind < 0.6 ? { acp: [below(4), maybe(6), below(3)] as const } : { tau: tau() };
+    const lists = Array.from({ length: 4 }, (_, agent) => agent)
+      .filter(() => random() < 0.6)
+      .map((agent) => [agent, Array.from({ length: below(4) }, () => below(6))] as const);
+    return { catalog, lastTau, last, lists, probe: below(6) };
   });
 };
 
@@ -96,8 +114,9 @@ const traceLines = (name: string, entry: Case): string[] => [
   entry.last === undefined
     ? 'LAST none'
     : 'acp' in entry.last
-      ? `LAST acp ${entry.last.acp}`
+      ? `LAST acp ${entry.last.acp[0]} ${optionText(entry.last.acp[1])} ${entry.last.acp[2]}`
       : `LAST tau ${tauText(entry.last.tau)}`,
+  ...entry.lists.map(([agent, models]) => `LIST ${agent} ${models.length === 0 ? '-' : models.join(',')}`),
   'RESOLVE',
   `READY ${entry.probe}`,
 ];
@@ -108,12 +127,19 @@ const typescriptLines = (name: string, entry: Case): string[] => {
     entry.last === undefined
       ? undefined
       : 'acp' in entry.last
-        ? ({ kind: 'acp', hostId: desktopAgentHostId, agentId: `a${entry.last.acp}` } as const)
+        ? acpExecution(entry.last.acp)
         : tauExecution(entry.last.tau);
   const readiness = tauModelReadiness(`m${entry.probe}`, catalog);
   return [
     `T ${name}`,
-    resultText(resolveNewChatExecution({ last, lastTau: tauExecution(entry.lastTau), catalog })),
+    resultText(
+      resolveNewChatExecution({
+        last,
+        lastTau: tauExecution(entry.lastTau),
+        catalog,
+        agentModels: agentModelsOf(entry.lists),
+      }),
+    ),
     `Q ${readiness}`,
   ];
 };

@@ -99,6 +99,40 @@ const withReadableExecution = (record: Record<string, unknown>): Record<string, 
   return readable;
 };
 
+/**
+ * Marks a record whose external-agent execution holds only what the person picked (R5 of
+ * `claude-agent-permissions-and-model-resolution`). Before it, the composer copied what a session reported into
+ * `activeExecution.config`, so a stored permission mode may be one nobody chose; such a record loses its mode once, on
+ * read, and the chat returns to Tau's default mode. Every write of an external-agent execution sets the marker.
+ *
+ * @public
+ */
+export const executionPicksField = 'executionPicks';
+
+/** The ACP configuration id of the permission mode, as the host and the composer name it. */
+const modeConfigId = 'mode';
+
+const acpExecutionConfigSchema = z
+  .object({ kind: z.literal('acp'), config: z.record(z.string(), z.unknown()).optional() })
+  .loose();
+
+/** The record without a pre-R5 permission mode, and without the marker, which only the file carries. */
+const withProvenExecution = (record: Record<string, unknown>): Record<string, unknown> => {
+  const { [executionPicksField]: marker, ...readable } = record;
+  const acp = acpExecutionConfigSchema.safeParse(readable['activeExecution']);
+  if (
+    marker === true ||
+    !acp.success ||
+    acp.data.config === undefined ||
+    !Object.hasOwn(acp.data.config, modeConfigId)
+  ) {
+    return readable;
+  }
+  const { [modeConfigId]: _mode, ...config } = acp.data.config;
+  const { config: _config, ...execution } = acp.data;
+  return { ...readable, activeExecution: Object.keys(config).length === 0 ? execution : { ...execution, config } };
+};
+
 /* The *paths* a chat lives at belong to `@taucad/revisions`' `chat-refs`
  * module, which has to know them to build the ref's tree; this module owns the
  * record's shape and nothing else, so the two cannot drift into two spellings
@@ -129,9 +163,10 @@ export const serializeChatRecord = (chat: Chat | ChatRecord): string => {
   /* `undefined` is not JSON: a cleared field has to *leave* the record rather
    * than sit in it as a key with no value, or two devices would disagree about
    * whether the field is set. */
-  const entries = Object.entries(withoutDroppedFields(chat));
+  const entries = Object.entries(withoutDroppedFields(chat)).filter(([key]) => key !== executionPicksField);
   const record = Object.fromEntries(entries.filter(([, value]) => value !== undefined));
-  return `${JSON.stringify(record, undefined, 2)}\n`;
+  const marked = chat.activeExecution?.kind === 'acp' ? { ...record, [executionPicksField]: true } : record;
+  return `${JSON.stringify(marked, undefined, 2)}\n`;
 };
 
 /**
@@ -151,6 +186,10 @@ export const parseChatRecord = (text: string): ChatRecord | undefined => {
     return undefined;
   }
   const result = chatRecordSchema.safeParse(parsed);
+  if (!result.success) {
+    return undefined;
+  }
+  const record = withProvenExecution(withReadableExecution(withoutDroppedFields(result.data)));
   // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the open schema validates the required half; the rest rides through as written (D14).
-  return result.success ? (withReadableExecution(withoutDroppedFields(result.data)) as ChatRecord) : undefined;
+  return record as ChatRecord;
 };

@@ -1262,6 +1262,57 @@ describe('a case-insensitive checkout', () => {
   });
 });
 
+/* R1: a coding agent's per-person local file (`.claude/settings.local.json`) is the person's on one device. Tau once
+ * recorded it, Claude Code then distrusted every grant saved there, and the person was asked again. */
+describe("a coding agent's local file (R1)", () => {
+  const localSettings = '.claude/settings.local.json';
+
+  it('should record a revision without it and leave it on disk', async () => {
+    const context = await project({ 'main.ts': 'export const size = 1;\n', [localSettings]: '{"mine":true}\n' });
+
+    const { revisionId: recorded } = await save(context.open());
+
+    const stored = await context.port.readTree(revisionId(recorded));
+    const paths = stored?.entries().map((entry) => entry.path) ?? [];
+    expect(paths).toContain('main.ts');
+    expect(paths).not.toContain(localSettings);
+    expect(await context.tree.readFile(localSettings, 'utf8')).toBe('{"mine":true}\n');
+  }, 30_000);
+
+  it('should apply an older tree that carried it without writing or removing the live file', async () => {
+    const context = await project({ 'main.ts': 'new\n', [localSettings]: '{"mine":true}\n' });
+    const before = new ImmutableRevisionTree([
+      ['main.ts', 'new\n'],
+      [localSettings, '{"stale":true}\n'],
+    ]);
+    const older = new ImmutableRevisionTree([
+      ['main.ts', 'old\n'],
+      [localSettings, '{"old":true}\n'],
+    ]);
+
+    await materializer(context.checkout)(liveCheckout, older, { before });
+
+    expect(await context.tree.readFile('main.ts', 'utf8')).toBe('old\n');
+    expect(await context.tree.readFile(localSettings, 'utf8')).toBe('{"mine":true}\n');
+  });
+
+  it("should still refuse a tree that carries one of Tau's records", async () => {
+    const context = await project({ 'keep.txt': 'before\n' });
+    const before = await captureRevisionTree(context.checkout);
+    const records = new ImmutableRevisionTree([
+      ['keep.txt', 'after\n'],
+      ['.tau/chats/old.json', '{}\n'],
+    ]);
+    context.reset();
+
+    await expect(materializer(context.checkout)(liveCheckout, records, { before })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_OPERATION',
+      message: 'Tracked path is reserved by Tau: .tau/chats/old.json',
+    });
+    expect(context.counts.mutations).toBe(0);
+  });
+});
+
 describe('reopening a project an apply died in', () => {
   const uuid = '0f9e8d7c-1234-4abc-8def-0123456789ab';
   const oldPattern = `.main.ts.0.${uuid}.tmp`;

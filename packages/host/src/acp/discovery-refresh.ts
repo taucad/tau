@@ -51,20 +51,18 @@ export type AcpDiscoveryRefresh = {
  * @returns The refreshed discovery and the counts for the next refresh.
  * @public
  *
- * @example <caption>Refresh on a timer</caption>
+ * @example <caption>Fold one re-discovery into the last answer</caption>
  * ```typescript
  * import { discoverAcpAgents, refreshAcpAgentDiscovery } from '@taucad/host';
  * import type { AcpModelMisses } from '@taucad/host';
  *
  * let current = await discoverAcpAgents({ resolveFrom: import.meta.url });
  * let misses: AcpModelMisses = new Map();
- * setInterval(async () => {
- *   ({ discovery: current, misses } = refreshAcpAgentDiscovery(
- *     current,
- *     await discoverAcpAgents({ resolveFrom: import.meta.url }),
- *     { misses },
- *   ));
- * }, 600_000);
+ * ({ discovery: current, misses } = refreshAcpAgentDiscovery(
+ *   current,
+ *   await discoverAcpAgents({ resolveFrom: import.meta.url }),
+ *   { misses },
+ * ));
  * ```
  */
 export const refreshAcpAgentDiscovery = (

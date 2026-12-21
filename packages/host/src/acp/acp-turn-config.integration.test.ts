@@ -44,7 +44,10 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) {
     stop();
   }
-  await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
+  /* Windows keeps a stopped adapter's working directory busy until its process has exited, so the removal retries. */
+  await Promise.all(
+    roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })),
+  );
 });
 
 /* One `acpSession` over the fixture, with stubbed turn seams that keep what the turn said and recorded. */

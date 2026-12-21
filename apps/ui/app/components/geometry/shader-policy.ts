@@ -497,15 +497,15 @@ export const shaderEvidence = {
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made %s the headlamp',
     ],
     pixels: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made %s the headlamp',
     ],
     'backend-differential': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made %s the headlamp',
     ],
     'depth-clipping': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
@@ -518,7 +518,7 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should hold one tile per light sample without a depth buffer and release them on dispose',
     ],
     'gpu-whole-frame': [
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made %s the headlamp',
     ],
   },
   'scene-overlay': evidence(

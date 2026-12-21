@@ -62,9 +62,9 @@ declare module 'vitest' {
  * 512 environment. The hardware profile (a real GPU, charter D7) keeps the production tier, and the capture refuses a
  * frame that tier calls software.
  *
- * Both profiles: the ground shadow's overhead self-shadow (ground/ground-self-shadow.ts) is viewer-only. nanoraster
- * has no counterpart yet, so the capture turns it off and the gate compares the shared pipeline. Remove this once
- * nanoraster draws the self-shadow.
+ * Both profiles: the key light and its shadow (ground/ground-self-shadow.ts) are viewer-only. nanoraster has no
+ * counterpart yet, so the capture turns them off and the gate compares the shared pipeline. Remove this once nanoraster
+ * draws the key light.
  */
 const renderTierOverride: RenderTierOverride =
   inject('webGpuProfile') === 'software'

@@ -12,7 +12,7 @@
 import { Light, Vector3 } from 'three';
 import { LightingNode } from 'three/webgpu';
 import type { Node, NodeBuilder, Renderer } from 'three/webgpu';
-import { dot, exp, faceDirection, float, mix, normalWorld, positionWorld, uniform } from 'three/tsl';
+import { dot, exp, faceDirection, float, mix, normalWorld, positionWorld, renderGroup, uniform } from 'three/tsl';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- TSL fluent builder is typed loosely in @types/three. */
@@ -20,19 +20,20 @@ import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profi
 const { occlusion } = viewerRenderProfile.ground;
 
 /**
- * The scene object that carries ground occlusion. Its uniforms place the floor; `strength` 0 turns it off.
+ * The scene object that carries ground occlusion. Its uniforms place the floor; `strength` 0 turns it off. They belong to
+ * the render, since the node renderer rebinds an unchanged object's own uniforms only when the object changes.
  *
  * @public
  */
 export class GroundOcclusionLight extends Light {
   /** The world up vector. */
-  public readonly up_ = uniform(new Vector3(0, 0, 1));
+  public readonly up_ = uniform(new Vector3(0, 0, 1)).setGroup(renderGroup);
   /** The floor's level along up. */
-  public readonly floor = uniform(0);
+  public readonly floor = uniform(0).setGroup(renderGroup);
   /** The falloff length in world units. */
-  public readonly falloff = uniform(1);
+  public readonly falloff = uniform(1).setGroup(renderGroup);
   /** The occlusion at the floor for a downward face; 0 turns it off. */
-  public readonly strength = uniform(0);
+  public readonly strength = uniform(0).setGroup(renderGroup);
 
   public constructor() {
     super(0xff_ff_ff, 0);

@@ -331,7 +331,7 @@ export function GroundShadow({
     if (keyLight) {
       // The bake holds the whole part at its settled pose: while a drag or a clip moves the pose, or a section exposes
       // the inside, it no longer matches what is drawn, and the key shines unshadowed.
-      keyLight.isShadowed = current.baked && restedPose !== undefined && !isSectionViewActive;
+      keyLight.showShadow(current.baked && restedPose !== undefined && !isSectionViewActive);
     }
   }, bakePriority);
 

@@ -35,7 +35,7 @@ import {
 } from 'three';
 import type { Camera, Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import type { Node, WebGPURenderer } from 'three/webgpu';
+import type { Node, UniformNode, WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
   If,
@@ -45,10 +45,10 @@ import {
   float,
   floor,
   int,
-  max,
   normalWorld,
   positionLocal,
   positionWorld,
+  renderGroup,
   select,
   smoothstep,
   texture,
@@ -84,26 +84,37 @@ const shearVectors = keyLightShears(samples).map(([across, along]) => new Vector
 /** How far apart neighbouring samples' silhouettes fall, per unit of height. */
 const spread = (key.filter * Math.tan((key.coneDegrees * Math.PI) / 180)) / Math.sqrt(samples);
 
+/**
+ * A uniform every lit object reads. It belongs to the render, not to the object: the node renderer rebinds an object's
+ * own uniforms only when the object or its material changes, so a light's would stay stale on most of the model.
+ */
+const shared = <T extends UniformNode<string, unknown>>(node: T): T => {
+  node.setGroup(renderGroup);
+  return node;
+};
+
 /** Where the last bake put the atlas: written by the bake, read by the visibility. */
 const createAtlasUniforms = () => ({
-  across: uniform(new Vector3(1, 0, 0)),
-  along: uniform(new Vector3(0, 1, 0)),
-  up: uniform(new Vector3(0, 0, 1)),
+  across: shared(uniform(new Vector3(1, 0, 0))),
+  along: shared(uniform(new Vector3(0, 1, 0))),
+  up: shared(uniform(new Vector3(0, 0, 1))),
   /** The floor's level along `up`. */
-  floor: uniform(0),
+  floor: shared(uniform(0)),
   /** The corner and size, in floor coordinates, of the rectangle every tile covers. */
-  corner: uniform(new Vector2()),
-  size: uniform(new Vector2(1, 1)),
+  corner: shared(uniform(new Vector2())),
+  size: shared(uniform(new Vector2(1, 1))),
   /** Stored heights are `(height + below) / range`; 0 is a texel nothing lands on. */
-  below: uniform(0.01),
-  range: uniform(1),
+  below: shared(uniform(0.01)),
+  range: shared(uniform(1)),
   /** The longer side of a texel, in world units. */
-  texel: uniform(0.01),
+  texel: shared(uniform(0.01)),
 });
 type AtlasUniforms = ReturnType<typeof createAtlasUniforms>;
 
 /** The part of the key's light that reaches the fragment, 0 to 1. */
-const visibilityNode = (atlas: AtlasUniforms, map: Texture, tile: number, taps: number): Node<'float'> => {
+const visibilityNode = (atlas: AtlasUniforms, map: Texture, tier: SelfShadowTier): Node<'float'> => {
+  const tile = key.tile[tier];
+  const taps = key.taps[tier];
   const shearNodes = uniformArray(shearVectors, 'vec2');
   // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
   return Fn(() => {
@@ -247,10 +258,10 @@ const createPass = (material: NodeMaterial, geometry: BufferGeometry): Readonly<
 export class KeyLight {
   /** The scene light; add it to the scene. Its colour comes from the node, so `intensity` stays 0. */
   public readonly light = new DirectionalLight(0xff_ff_ff, 0);
-  readonly #intensity = uniform(0);
+  readonly #intensity = shared(uniform(0));
   /** 1 while the bake matches what is drawn; 0 leaves the key unshadowed. */
-  readonly #shadow = uniform(0);
-  readonly #direction = uniform(new Vector3(0, 0, 1));
+  readonly #shadow = shared(uniform(0));
+  readonly #direction = shared(uniform(new Vector3(0, 0, 1)));
   readonly #atlas = createAtlasUniforms();
   readonly #tile: number;
   readonly #target: RenderTarget;
@@ -279,7 +290,7 @@ export class KeyLight {
       const facing = dot(normalWorld.mul(faceDirection as Node<'float'>), this.#direction);
       // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
       If(this.#shadow.mul(this.#intensity).greaterThan(0).and(facing.greaterThan(0)), () => {
-        lit.assign(visibilityNode(this.#atlas, this.#target.texture, this.#tile, key.taps[tier]));
+        lit.assign(visibilityNode(this.#atlas, this.#target.texture, tier));
       });
       return lit;
     })();
@@ -292,9 +303,13 @@ export class KeyLight {
     return this.#target;
   }
 
-  /** Whether the shadow shows; turn it off while the bake no longer matches the model that is drawn. */
-  public set isShadowed(value: boolean) {
-    this.#shadow.value = value ? 1 : 0;
+  /**
+   * Show the shadow, or leave the key unshadowed while the bake no longer matches the model that is drawn.
+   *
+   * @param isShown - Whether the shadow shows.
+   */
+  public showShadow(isShown: boolean): void {
+    this.#shadow.value = isShown ? 1 : 0;
   }
 
   /**

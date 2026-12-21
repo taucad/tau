@@ -223,7 +223,7 @@ export const viewerRenderProfile = {
      */
     key: {
       /** Where the light stands, in degrees about up from the floor's first axis: to the left of the default view. */
-      azimuthDegrees: 190,
+      azimuthDegrees: 165,
       elevationDegrees: 50,
       /** The light's half angle, which sets how fast penumbrae widen with height. */
       coneDegrees: 10,

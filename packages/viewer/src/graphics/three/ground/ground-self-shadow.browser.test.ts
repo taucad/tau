@@ -81,9 +81,9 @@ describe.each(['webgpu', 'webgl'] as const)('key light on %s', (backend) => {
         headlamp.position.set(0, 0, 100);
         return [new AmbientLight(0xff_ff_ff, 0.5), headlamp];
       };
-      const [earlyKey, lights, lateKey] =
-        order === 'before' ? [new KeyLight('full'), studio(), undefined] : [undefined, studio(), new KeyLight('full')];
-      const keyLight = (earlyKey ?? lateKey)!;
+      const early = order === 'before' ? new KeyLight('full') : undefined;
+      const lights = studio();
+      const keyLight = early ?? new KeyLight('full');
       const model = createModel();
       const basis = groundBasis('z');
       const frame = resolveGroundFrame({
@@ -104,7 +104,7 @@ describe.each(['webgpu', 'webgl'] as const)('key light on %s', (backend) => {
 
       const render = async (level: number, isShadowed: boolean, view = camera): Promise<number[][]> => {
         keyLight.apply(view, level);
-        keyLight.isShadowed = isShadowed;
+        keyLight.showShadow(isShadowed);
         renderer.setRenderTarget(target);
         renderer.render(scene, view);
         renderer.setRenderTarget(null);

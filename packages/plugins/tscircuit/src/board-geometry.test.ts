@@ -520,6 +520,16 @@ describe('buildPresentationBoard', () => {
     expect(covers(document, 'core', { x: 3, y: 0 })).toBe(false);
   });
 
+  it('should cut the plating where another hole overlaps a drill, so no arc of it stands across that hole', async () => {
+    const document = new Document();
+    const overlapping = { type: 'pcb_hole', hole_shape: 'circle', x: 3.6, y: 0, hole_diameter: 0.6 };
+    await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!, overlapping]);
+
+    // The ring's far side, where the unplated hole crosses it, is gone; its near side lines the drill as before.
+    expect(covers(document, 'barrels', { x: 3.4875, y: 0 })).toBe(false);
+    expect(covers(document, 'barrels', { x: 2.5125, y: 0 })).toBe(true);
+  });
+
   it('should carry an exposed pad finish over the plating to the bore', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);

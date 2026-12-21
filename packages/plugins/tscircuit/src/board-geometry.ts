@@ -68,6 +68,12 @@ const linear = (rgb: Rgb): [number, number, number, number] => [
 // =============================================================================
 
 const copperThickness = 0.035;
+/**
+ * Height of a pad's surface above the core face: the copper and 4 µm of finish plated on it. A part stands on its pads,
+ * so every part is seated at this height outward from its side of the board, and no part wall shares height with a
+ * pad's finish wall or a mask opening's wall. @public
+ */
+export const padSurfaceHeight = copperThickness + 0.004;
 const maskThickness = maskThicknessOverLaminate;
 const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
@@ -1147,12 +1153,14 @@ export const buildPresentationBoard = async (
       addSlab(document, root, 'core', coreArea, -half, half, materials.core);
       declare('core');
       // The plating spans the core only, meeting the core's drilled wall back to back and the pad's finish or mask
-      // at the core faces, so the bore's wall is the barrel's alone at every height and no two surfaces z-fight.
+      // at the core faces, so the bore's wall is the barrel's alone at every height and no two surfaces z-fight. Where
+      // another hole overlaps a drill, that hole cuts away the plating it crosses, as drilling does, so no arc of the
+      // barrel stands across it.
       addSlab(
         document,
         root,
         'barrels',
-        own(own(shapes.union(regions.barrels)).intersect(outline)),
+        own(own(shapes.union(regions.barrels)).intersect(boardArea)),
         -half,
         half,
         materials.finish,
@@ -1179,7 +1187,7 @@ export const buildPresentationBoard = async (
         // Heights measured outward from the core face; the bottom side mirrors them.
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
-        addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
+        addSlab(document, root, `${side}-finish`, exposed, ...span(0, padSurfaceHeight), materials.finish);
         declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
         // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Its edge

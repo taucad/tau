@@ -1,5 +1,5 @@
+import { defineReplicadDialect } from '@taucad/replicad/dialect';
 import { isRecordObject, registerKernelModule } from '@taucad/runtime/kernel';
-import type { KernelServices } from '@taucad/runtime/kernel';
 import { render } from '#authoring/element.js';
 import { solidcraftClassicJsx, solidcraftJsxRuntime, solidcraftModule } from '#authoring/module.js';
 import { describeParams } from '#authoring/params.js';
@@ -14,19 +14,18 @@ export const solidcraftDetectPattern = /from\s+["']solidcraft(?:\/[\w-]+)?["']|@
 const schemaOf = (module: unknown): unknown => (isRecordObject(module) ? module['params'] : undefined);
 
 /**
- * SolidCraft Code as a Replicad dialect: its identity, authoring modules and how a model's module becomes a Replicad
- * module. `@taucad/replicad` defines the `solidcraft` kernel from it, so the kernel lives in Replicad's own pack.
+ * `solidcraft` kernel capability: SolidCraft Code TSX models, lowered to OpenCascade through Replicad (beta).
  * @public
  */
-export const solidcraftDialect = {
+export const solidcraftKernel = defineReplicadDialect({
   id: 'solidcraft',
   name: 'SolidcraftKernel',
   // 0.1.0: first beta lowering.
   version: '0.1.0',
-  extensions: ['tsx'] as const,
+  extensions: ['tsx'],
   detectImport: solidcraftDetectPattern,
   builtinModuleNames: ['solidcraft', 'solidcraft/jsx-runtime', 'solidcraft/jsx-dev-runtime'],
-  registerModules(services: KernelServices): void {
+  registerModules(services) {
     registerKernelModule(services, { name: 'solidcraft', exports: solidcraftModule, version: authoringVersion });
     registerKernelModule(services, {
       name: 'solidcraft/jsx-runtime',
@@ -46,10 +45,10 @@ export const solidcraftDialect = {
       globalName: 'React',
     });
   },
-  parameters(module: unknown): ReturnType<typeof describeParams> {
+  parameters(module) {
     return describeParams(schemaOf(module));
   },
-  toReplicadModule(module: unknown): Record<string, unknown> {
+  toReplicadModule(module) {
     const exports = isRecordObject(module) ? module : {};
     const component = exports['default'];
     const { defaults } = describeParams(schemaOf(module));
@@ -66,4 +65,4 @@ export const solidcraftDialect = {
       },
     };
   },
-} as const;
+});

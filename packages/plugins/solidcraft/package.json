@@ -1,7 +1,7 @@
 {
   "name": "@taucad/solidcraft",
   "version": "0.1.0-beta.12",
-  "description": "SolidCraft Code (beta): the TSX authoring surface, lowering and PBR materials behind the solidcraft kernel in @taucad/replicad.",
+  "description": "SolidCraft Code (TSX) kernel plugin for Tau (beta)",
   "type": "module",
   "sideEffects": false,
   "private": true,
@@ -58,6 +58,8 @@
     "#*": "./src/*"
   },
   "dependencies": {
+    "@gltf-transform/core": "catalog:",
+    "@taucad/replicad": "workspace:*",
     "replicad": "catalog:"
   },
   "peerDependencies": {
@@ -66,6 +68,8 @@
   },
   "devDependencies": {
     "@taucad/runtime": "workspace:*",
+    "@taucad/runtime-testing": "workspace:*",
+    "@taucad/esbuild": "workspace:*",
     "zod": "catalog:"
   },
   "taucad": {

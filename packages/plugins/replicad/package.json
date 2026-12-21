@@ -91,7 +91,6 @@
     "@taucad/occt-core": "workspace:*",
     "@taucad/parameters": "workspace:*",
     "@taucad/scalar-core": "workspace:*",
-    "@taucad/solidcraft": "workspace:*",
     "culori": "catalog:",
     "replicad": "catalog:",
     "replicad-opencascadejs": "catalog:",

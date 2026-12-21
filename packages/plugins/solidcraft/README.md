@@ -6,12 +6,11 @@
 [![license](https://img.shields.io/npm/l/@taucad/solidcraft)](./LICENSE)
 [![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
 
-SolidCraft Code (TSX) authoring library for Tau's beta SolidCraft kernel
+SolidCraft Code (TSX) kernel plugin for Tau (beta)
 
 Runs [SolidCraft Code](https://github.com/tangency-labs/solidcraft/tree/main/typescript) parts, the TSX authoring
-language of the SolidCraft CAD app, inside Tau. This package holds the SolidCraft dialect: element lowering, PBR materials and the `cad-solidcraft`
-skill. The kernel itself is served by `@taucad/replicad` (`solidcraftKernel`, preset `withSolidcraft`), so a `.tsx` file
-that imports `solidcraft` is built on the same OpenCascade payload as Replicad parts. Each `<part>`
+language of the SolidCraft CAD app, inside Tau. A `.tsx` file that imports `solidcraft` is rendered, and its element
+tree is built on OpenCascade through `@taucad/replicad`'s dialect seam (`@taucad/replicad/dialect`). Each `<part>`
 becomes one body with its PBR material, and the parts export as STEP, STL, GLB and glTF.
 
 The beta covers single parts: `box`, `cylinder`, `cone`, `sphere`, `torus`, `extrude` and `revolve` of 2D shapes,
@@ -41,25 +40,26 @@ export default function Plate({ size }: ParamValues<typeof params>) {
 
 ## Why @taucad/solidcraft?
 
-- **One dialect, one engine** — SolidCraft parts lower to a Replicad module, so they share Replicad's OpenCascade payload and kernel pack.
-- **Named PBR materials** — `material="PETG"` resolves to a glTF PBR material in the viewer and the glTF export.
-- **No module-scope work** — the lowering runs inside the Replicad kernel's capability context.
+- **One call composes it** — `solidcraft()` registers this package's capabilities with `defineRuntime`.
+- **Role factories** — `solidcraftKernel()` support direct authoring, isolated tests, and whole-role ordering outside plugin expansion.
+- **No module-scope work** — backends load in `initialize()` and stay in capability context, one payload per worker.
 
 ## Install
 
 ```bash
-npm i @taucad/replicad @taucad/runtime
+npm i @taucad/solidcraft @taucad/runtime
 ```
 
-`@taucad/replicad` depends on this package. `@taucad/runtime` is a required peer — one install must hold one runtime.
+`@taucad/runtime` is a required peer — one install must hold one runtime. A capability with an options
+schema adds `zod` as a second required peer.
 
 ## Quick start
 
 ```typescript
 import { defineRuntime } from '@taucad/runtime/worker';
-import { replicad } from '@taucad/replicad';
+import { solidcraft } from '@taucad/solidcraft';
 
-const runtime = defineRuntime({ plugins: [replicad({ preset: 'withSolidcraft' })] });
+const runtime = defineRuntime({ plugins: [solidcraft()] });
 ```
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
@@ -67,12 +67,13 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 
 ## API
 
-| Export               | Kind    | Use                                                                      |
-| -------------------- | ------- | ------------------------------------------------------------------------ |
-| `solidcraftDialect`  | dialect | the SolidCraft dialect that `@taucad/replicad`'s `solidcraftKernel` runs |
-| `SolidcraftMaterial` | type    | a named or glTF PBR material on a `<part>`                               |
-| `SolidcraftShape`    | type    | a lowered shape with its material                                        |
-| `SolidcraftModel`    | type    | the lowered model the dialect hands to Replicad                          |
+| Export             | Kind            | Use                                                                           |
+| ------------------ | --------------- | ----------------------------------------------------------------------------- |
+| `solidcraft`       | toolkit factory | package-named authoring factory; presets select capabilities                  |
+| `plugin`           | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key |
+| `solidcraftKernel` | kernel factory  | direct `kernels` composition, with options                                    |
+
+One preset, `default`, selecting `kernels.default`.
 
 ## Environment
 

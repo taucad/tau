@@ -43,12 +43,10 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 | `replicad`           | toolkit factory | package-named factory; forwards `kernels.default` options to `replicadKernel`        |
 | `plugin`             | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key        |
 | `replicadKernel`     | kernel factory  | direct `kernels` composition; reads `ts`, `js`                                       |
-| `solidcraftKernel`   | kernel factory  | SolidCraft Code (beta); reads `tsx` files that import `solidcraft`                   |
 | `ReplicadOptions`    | type            | `wasm`, `ocTracing`, `libraryTracing`, `tessellationInstancing`, `withSourceMapping` |
 | `ReplicadWasmConfig` | type            | `{ wasmUrl, wasmBindingsUrl }` for a custom build                                    |
 
-The `default` preset selects `kernels.default`; `withSolidcraft` adds `kernels.solidcraft`, which shares the same
-OpenCascade payload. Configure that selected kernel through the toolkit,
+The `default` preset selects `kernels.default`. Configure that selected kernel through the toolkit,
 for example `replicad({ kernels: { default: { wasm: 'single' } } })` for the pthread-free build.
 
 | Subpath                        | Purpose                                                                    |

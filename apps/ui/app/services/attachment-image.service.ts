@@ -109,17 +109,6 @@ export class AttachmentImageService {
     this.transcode = async (input) => this.enqueue(input);
   }
 
-  /**
-   * Converts one image along any edge the image runtime has, on the same queue, deadline and worker as the composer's
-   * conversions. The saved cloud preview re-encodes its WebP here where the canvas cannot (Safari).
-   *
-   * @param input - The source format, the target format, the one file and the edge's options.
-   * @returns The converted bytes.
-   */
-  public async convert(input: AttachmentImageTranscodeInput): Promise<Uint8Array<ArrayBuffer>> {
-    return this.enqueue(input);
-  }
-
   /** Whether a conversion client exists (or is starting) now. */
   public get hasClient(): boolean {
     return this.client !== undefined;
@@ -132,9 +121,7 @@ export class AttachmentImageService {
     this.release();
   }
 
-  private async enqueue(
-    input: AttachmentTranscodeInput | AttachmentImageTranscodeInput,
-  ): Promise<Uint8Array<ArrayBuffer>> {
+  private async enqueue(input: AttachmentTranscodeInput): Promise<Uint8Array<ArrayBuffer>> {
     if (this.disposed) {
       throw new AttachmentImageConversionError('The image converter was disposed.');
     }
@@ -158,7 +145,7 @@ export class AttachmentImageService {
     }
   }
 
-  private async run(input: AttachmentTranscodeInput | AttachmentImageTranscodeInput): Promise<Uint8Array<ArrayBuffer>> {
+  private async run(input: AttachmentTranscodeInput): Promise<Uint8Array<ArrayBuffer>> {
     // oxlint-disable-next-line @typescript-eslint/no-unnecessary-condition -- dispose() can run while this conversion waited in the queue.
     if (this.disposed) {
       throw new AttachmentImageConversionError('The image converter was disposed.');

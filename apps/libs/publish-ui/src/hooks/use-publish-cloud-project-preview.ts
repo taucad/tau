@@ -11,28 +11,18 @@ export type CloudProjectPreviewThumbnail = Readonly<{ status: string; url: strin
 /**
  * Projects, per signed-in user, whose saved preview the server is known to hold this page session: a create-only
  * backfill answered (created, or 412 because one exists) or a capture replaced it. The backfill skips them, so a
- * reopen no longer re-encodes the thumbnail and re-sends a create-only upload that can only answer 412 (Tau #2012).
+ * reopen no longer re-sends a create-only upload that can only answer 412 (Tau #2012).
  */
 const savedPreviews = new Set<string>();
 const savedPreviewKey = (userId: string, projectId: ProjectId): string => `${userId}\u0000${projectId}`;
 
-/** The saved preview's bounds, which the API checks again. */
-const previewMaximumWidth = 768;
-const previewMaximumHeight = 576;
-const previewMaximumBytes = 256 * 1024;
-const previewQuality = 0.8;
+/** The API's ceiling for a saved preview (`projectPreviewMaximumBytes`), checked here before anything is sent. */
+const previewMaximumBytes = 1024 * 1024;
 
 /**
- * Re-encodes the project's WebP thumbnail as a bounded WebP, off the main thread. The app supplies one for a browser
- * whose canvas cannot encode WebP: Safari, on macOS and iOS alike, answers a WebP request with a PNG (WebKit bug
- * 226950, closed WONTFIX), which the API refuses.
+ * Save the project's NanoRaster thumbnail as its cloud preview, byte for byte. Nothing is redrawn or re-encoded, so the
+ * library card shows the same image as the local card; browsing cloud cards never starts a kernel.
  */
-export type CloudProjectPreviewEncoder = (
-  source: Uint8Array<ArrayBuffer>,
-  bounds: Readonly<{ maxEdge: number; maxBytes: number; quality: number }>,
-) => Promise<Uint8Array<ArrayBuffer>>;
-
-/** Reuse the existing saved capture; browsing cloud cards never starts a kernel. */
 export const publishCloudProjectPreview = async (input: {
   /** The Tau API base, read when the upload is sent. */
   apiBaseUrl: () => string;
@@ -41,52 +31,18 @@ export const publishCloudProjectPreview = async (input: {
   source: string | Uint8Array<ArrayBuffer>;
   signal: AbortSignal;
   createOnly?: boolean;
-  /** Encodes the derivative when the canvas cannot; without one such a browser saves no preview. */
-  encodeWebp?: CloudProjectPreviewEncoder;
 }): Promise<void> => {
-  let source: Uint8Array<ArrayBuffer>;
-  if (typeof input.source === 'string') {
-    const local = await fetch(input.source, { signal: AbortSignal.any([input.signal, AbortSignal.timeout(10_000)]) });
-    source = new Uint8Array(await local.arrayBuffer());
-  } else {
-    ({ source } = input);
-  }
-  const bitmap = await createImageBitmap(new Blob([source], { type: 'image/webp' }));
-  let bytes: Uint8Array<ArrayBuffer>;
-  try {
-    const scale = Math.min(1, previewMaximumWidth / bitmap.width, previewMaximumHeight / bitmap.height);
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Preview image conversion is unavailable');
-    }
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const image = await canvas.convertToBlob({ type: 'image/webp', quality: previewQuality });
-    /* A canvas that cannot encode WebP answers with a PNG instead of failing, so the type is checked, not assumed. */
-    if (image.type === 'image/webp') {
-      bytes = new Uint8Array(await image.arrayBuffer());
-    } else {
-      if (!input.encodeWebp) {
-        throw new Error(`Preview image conversion to WebP is unavailable (the canvas produced ${image.type})`);
-      }
-      bytes = await input.encodeWebp(source, {
-        maxEdge: Math.max(canvas.width, canvas.height),
-        maxBytes: previewMaximumBytes,
-        quality: previewQuality,
-      });
-    }
-    if (bytes.length > previewMaximumBytes) {
-      throw new Error('Preview image exceeds its transfer limit');
-    }
-  } finally {
-    bitmap.close();
-  }
-  input.signal.throwIfAborted();
-  /* The upload's own deadline: a fallback encode may first have to start its worker. */
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(10_000)]);
+  let bytes: Uint8Array<ArrayBuffer>;
+  if (typeof input.source === 'string') {
+    const local = await fetch(input.source, { signal });
+    bytes = new Uint8Array(await local.arrayBuffer());
+  } else {
+    bytes = input.source;
+  }
+  if (bytes.length > previewMaximumBytes) {
+    throw new Error('Preview image exceeds its transfer limit');
+  }
   const response = await fetch(cloudProjectUrl(input.apiBaseUrl(), input.projectId, 'preview'), {
     method: 'PUT',
     credentials: 'include',
@@ -114,7 +70,6 @@ export const usePublishCloudProjectPreview = ({
   userId,
   thumbnail,
   apiBaseUrl,
-  encodeWebp,
 }: {
   /**
    * The cloud project the open copy holds (route-key cloud identity S7), or `undefined` while it is not known: nothing is
@@ -133,8 +88,6 @@ export const usePublishCloudProjectPreview = ({
   thumbnail: CloudProjectPreviewThumbnail;
   /** The Tau API base, read when an upload is sent. */
   apiBaseUrl: () => string;
-  /** Encodes the preview where the canvas cannot encode WebP (Safari). */
-  encodeWebp?: CloudProjectPreviewEncoder;
 }): ((bytes: Uint8Array<ArrayBuffer>) => void) => {
   const queryClient = useQueryClient();
   const capture = useRef<AbortController | undefined>(undefined);
@@ -159,8 +112,8 @@ export const usePublishCloudProjectPreview = ({
     [],
   );
   const { mutate } = useMutation({
-    mutationFn: async (input: Omit<Parameters<typeof publishCloudProjectPreview>[0], 'apiBaseUrl' | 'encodeWebp'>) =>
-      publishCloudProjectPreview({ ...input, apiBaseUrl, ...(encodeWebp ? { encodeWebp } : {}) }),
+    mutationFn: async (input: Omit<Parameters<typeof publishCloudProjectPreview>[0], 'apiBaseUrl'>) =>
+      publishCloudProjectPreview({ ...input, apiBaseUrl }),
     // The user who started the upload, not whoever is signed in when it settles.
     onMutate: () => ({ userId }),
     onSuccess: async (_result, input, context) => {

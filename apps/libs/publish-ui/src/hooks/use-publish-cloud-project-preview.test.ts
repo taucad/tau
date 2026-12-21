@@ -1,4 +1,3 @@
-import { Blob } from 'node:buffer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
@@ -20,35 +19,13 @@ afterEach(() => {
 });
 
 describe('saved catalog preview producer', () => {
-  it('should resize an existing capture and upload only its bounded WebP derivative', async () => {
-    const close = vi.fn();
-    const drawImage = vi.fn();
-    const convertToBlob = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }));
-    const dimensions: number[][] = [];
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 1536, height: 1152, close })),
+  it('should upload the thumbnail byte for byte, with no canvas and no re-encode', async () => {
+    const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0]) =>
+      input === 'blob:local-thumbnail' ? new Response(new Uint8Array([1, 2, 3])) : new Response(new Uint8Array([1])),
     );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public convertToBlob = convertToBlob;
-        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
-        public width: number;
-        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
-        public height: number;
-        public constructor(width: number, height: number) {
-          this.width = width;
-          this.height = height;
-          dimensions.push([width, height]);
-        }
-        public getContext() {
-          return { drawImage };
-        }
-      },
-    );
-    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
     vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('OffscreenCanvas', undefined);
+    vi.stubGlobal('createImageBitmap', undefined);
     await publishCloudProjectPreview({
       apiBaseUrl,
       projectId: project,
@@ -56,8 +33,6 @@ describe('saved catalog preview producer', () => {
       createOnly: true,
       signal: new AbortController().signal,
     });
-    expect(dimensions).toEqual([[768, 576]]);
-    expect(close).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenLastCalledWith(
       `https://api.test/v1/projects/${project}/preview`,
       expect.objectContaining({
@@ -70,23 +45,6 @@ describe('saved catalog preview producer', () => {
   });
 
   it('should hold a verified fresh capture until authored sync settles, then replace the old saved preview', async () => {
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 768, height: 576, close: vi.fn() })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public width = 768;
-        public height = 576;
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array([1])], { type: 'image/webp' });
-        }
-      },
-    );
     const fetcher = vi.fn<typeof fetch>(async () => new Response());
     vi.stubGlobal('fetch', fetcher);
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -125,8 +83,8 @@ describe('saved catalog preview producer', () => {
   it.each(['account', 'project', 'disconnect'] as const)(
     'should discard a pending capture after its %s scope changes',
     async (change) => {
-      const bitmap = vi.fn();
-      vi.stubGlobal('createImageBitmap', bitmap);
+      const fetcher = vi.fn<typeof fetch>(async () => new Response());
+      vi.stubGlobal('fetch', fetcher);
       const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
       const { result, rerender, unmount } = renderHook((props) => usePublishCloudProjectPreview(props), {
         initialProps: {
@@ -149,7 +107,7 @@ describe('saved catalog preview producer', () => {
       await act(async () => {
         rerender({ ...scope, enabled: true, captureEnabled: true });
       });
-      expect(bitmap).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
       unmount();
       client.clear();
     },
@@ -158,23 +116,6 @@ describe('saved catalog preview producer', () => {
   it('should backfill a project the server already holds a preview for once per session, not on every open', async () => {
     // Tau #2012: each open re-sent the create-only backfill and the API answered 412 every time.
     const scope = { userId: 'owner-2012', thumbnail: readyThumbnail('blob:local-thumbnail'), apiBaseUrl };
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 768, height: 576, close: vi.fn() })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public width = 768;
-        public height = 576;
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array([1])], { type: 'image/webp' });
-        }
-      },
-    );
     const urlOf = (input: Parameters<typeof fetch>[0]): string =>
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const fetcher = vi.fn<typeof fetch>(async (input) =>
@@ -214,23 +155,6 @@ describe('saved catalog preview producer', () => {
     // Route-key cloud identity S7: the open copy's route key named the preview, and the API answered 404.
     const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
     const unresolved: { projectId: ProjectId | undefined } = { projectId: undefined };
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 768, height: 576, close: vi.fn() })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public width = 768;
-        public height = 576;
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array([1])], { type: 'image/webp' });
-        }
-      },
-    );
     const fetcher = vi.fn<typeof fetch>(async () => new Response());
     vi.stubGlobal('fetch', fetcher);
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -267,113 +191,17 @@ describe('saved catalog preview producer', () => {
     client.clear();
   });
 
-  it('should release the bitmap and refuse oversized derivatives without uploading', async () => {
-    const close = vi.fn();
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 1536, height: 1152, close })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public width = 768;
-        public height = 576;
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array(262_145)], { type: 'image/webp' });
-        }
-      },
-    );
+  it('should refuse a thumbnail over the API ceiling without uploading it', async () => {
     const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
     vi.stubGlobal('fetch', fetcher);
     await expect(
       publishCloudProjectPreview({
         apiBaseUrl,
         projectId: project,
-        source: 'blob:local-thumbnail',
+        source: new Uint8Array(1_048_577),
         signal: new AbortController().signal,
       }),
     ).rejects.toThrow('transfer limit');
-    expect(fetcher).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
-  });
-  it('should re-encode through the supplied encoder where the canvas answers a WebP request with a PNG (Safari)', async () => {
-    const close = vi.fn();
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 1536, height: 1152, close })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
-        public width: number;
-        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
-        public height: number;
-        public constructor(width: number, height: number) {
-          this.width = width;
-          this.height = height;
-        }
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array([9, 9])], { type: 'image/png' });
-        }
-      },
-    );
-    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
-    vi.stubGlobal('fetch', fetcher);
-    const encodeWebp = vi.fn(async () => new Uint8Array([4, 5, 6]));
-    await publishCloudProjectPreview({
-      apiBaseUrl,
-      projectId: project,
-      source: new Uint8Array([7, 8]),
-      signal: new AbortController().signal,
-      encodeWebp,
-    });
-    expect(encodeWebp).toHaveBeenCalledWith(new Uint8Array([7, 8]), {
-      maxEdge: 768,
-      maxBytes: 256 * 1024,
-      quality: 0.8,
-    });
-    expect(close).toHaveBeenCalledOnce();
-    expect(fetcher).toHaveBeenLastCalledWith(
-      `https://api.test/v1/projects/${project}/preview`,
-      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ image: 'BAUG' }) }),
-    );
-  });
-
-  it('should name the missing WebP encoder, and upload nothing, where the canvas cannot encode WebP', async () => {
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 1536, height: 1152, close: vi.fn() })),
-    );
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        public width = 768;
-        public height = 576;
-        public getContext() {
-          return { drawImage: vi.fn() };
-        }
-        public async convertToBlob() {
-          return new Blob([new Uint8Array([9])], { type: 'image/png' });
-        }
-      },
-    );
-    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
-    vi.stubGlobal('fetch', fetcher);
-    await expect(
-      publishCloudProjectPreview({
-        apiBaseUrl,
-        projectId: project,
-        source: new Uint8Array([7]),
-        signal: new AbortController().signal,
-      }),
-    ).rejects.toThrow('conversion to WebP is unavailable (the canvas produced image/png)');
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

@@ -21,7 +21,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Node Buffer fixture encodes WebP integer headers.
-const image = (width = 768, height = 576): Buffer<ArrayBuffer> => {
+const image = (width = 1536, height = 1152): Buffer<ArrayBuffer> => {
   // VP8 keyframe header fixture: validates envelope limits without decoding image content on the server.
   const bytes = Buffer.alloc(30);
   bytes.write('RIFF');
@@ -118,22 +118,23 @@ describe('authenticated project previews', () => {
   });
 
   it('should refuse oversized, animated, malformed and mismatched image envelopes', () => {
-    expect(() => inspectProjectPreview(image(769))).toThrow();
-    expect(() => inspectProjectPreview(image(768, 577))).toThrow();
-    expect(() => inspectProjectPreview(new Uint8Array(262_145))).toThrow();
+    expect(inspectProjectPreview(image())).toEqual({ width: 1536, height: 1152 });
+    expect(() => inspectProjectPreview(image(1537))).toThrow();
+    expect(() => inspectProjectPreview(image(1536, 1153))).toThrow();
+    expect(() => inspectProjectPreview(new Uint8Array(1_048_577))).toThrow();
     const animated = image();
     animated.write('ANIM', 12);
     expect(() => inspectProjectPreview(animated)).toThrow();
     const truncated = image();
     truncated.writeUInt32LE(32, 16);
     expect(() => inspectProjectPreview(truncated)).toThrow();
-    expect(projectPreviewSchema.safeParse({ image: 'x'.repeat(400_000) }).success).toBe(false);
+    expect(projectPreviewSchema.safeParse({ image: 'x'.repeat(1_400_000) }).success).toBe(false);
   });
 
   it('should bound a streamed object even if its reported length is wrong', async () => {
     storage.headBlob.mockResolvedValue({ size: 30, contentType: 'image/webp', etag: 'one', cacheControl: '' });
     storage.getBlob.mockResolvedValue({
-      body: Readable.from([Buffer.alloc(262_145)]),
+      body: Readable.from([Buffer.alloc(1_048_577)]),
       contentType: 'image/webp',
       etag: 'one',
     });

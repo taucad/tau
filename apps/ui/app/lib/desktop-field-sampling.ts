@@ -41,23 +41,52 @@ export const serveDesktopFieldSampling = (options: DesktopFieldSamplingOptions =
   const createWorker = options.createWorker ?? fieldSamplerWorker;
   let stopped = false;
   let worker: Worker | undefined;
+  /** Channels waiting for the worker to run; `undefined` once it does. A port sent to a worker that never runs never closes. */
+  let held: MessagePort[] | undefined;
   let stopServing: (() => void) | undefined;
 
+  /** Close every held channel, which refuses its utility's open jobs. */
+  const closeHeld = (): void => {
+    for (const port of held ?? []) {
+      port.close();
+    }
+    held = undefined;
+  };
+  const start = (): Worker => {
+    // It never ran: refuse what waits for it, and let the next channel start a new worker rather than ask this one again.
+    const fail = (): void => {
+      if (worker === started && held !== undefined) {
+        started.terminate();
+        worker = undefined;
+        closeHeld();
+      }
+    };
+    const started = createWorker(fail);
+    held = [];
+    // An error thrown while its module runs is not a code load failure, so the factory does not report it.
+    started.addEventListener('error', fail);
+    started.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+      if (worker !== started || (data as { readonly kind?: unknown } | undefined)?.kind !== 'ready') {
+        return;
+      }
+      for (const port of held ?? []) {
+        started.postMessage({ kind: 'port' }, [port]);
+      }
+      held = undefined;
+    });
+    return started;
+  };
   const accept = (port: MessagePort): void => {
     if (stopped) {
       port.close();
       return;
     }
-    if (worker === undefined) {
-      const started = createWorker(() => {
-        // Its code never loaded: the next channel starts a new worker rather than asking this one again.
-        if (worker === started) {
-          worker = undefined;
-        }
-      });
-      worker = started;
+    worker ??= start();
+    if (held === undefined) {
+      worker.postMessage({ kind: 'port' }, [port]);
+    } else {
+      held.push(port);
     }
-    worker.postMessage({ kind: 'port' }, [port]);
   };
   const next = async (awaitPort: () => Promise<MessagePort>): Promise<void> => {
     if (stopped) {
@@ -85,6 +114,7 @@ export const serveDesktopFieldSampling = (options: DesktopFieldSamplingOptions =
   return () => {
     stopped = true;
     stopServing?.();
+    closeHeld();
     worker?.terminate();
     worker = undefined;
   };

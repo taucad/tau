@@ -122,17 +122,35 @@ describe('createPortFieldSampler', () => {
     await expect(second).rejects.toMatchObject({ code: 'GPU_UNAVAILABLE', message: 'no adapter.' });
   });
 
-  it("refuses with the window's own code and ignores a malformed answer", async () => {
+  it("refuses with the window's own code", async () => {
     const control = new FakePort();
     const { openFieldSampler } = samplerWith(control);
 
     const opening = openFieldSampler(program, { grid });
     const channel = connectWindow(control);
     await settle();
-    channel.answer({ kind: 'opened', id: 1, api: 'webgpu', adapter: 'x', time: 0, values: [1, 2] });
     channel.answer({ kind: 'refused', id: 1, code: 'GPU_FAILED', message: 'the device was lost.' });
 
     await expect(opening).rejects.toMatchObject({ code: 'GPU_FAILED', message: 'the device was lost.' });
+  });
+
+  it.each([
+    ['empty, as Electron delivers one that transferred a buffer', undefined],
+    ['malformed', { kind: 'opened', id: 1, api: 'webgpu', adapter: 'x', time: 0, values: [1, 2] }],
+  ])('refuses the open job rather than waiting forever when an answer is %s', async (_case, answer) => {
+    const control = new FakePort();
+    const { openFieldSampler } = samplerWith(control);
+
+    const opening = openFieldSampler(program, { grid });
+    const channel = connectWindow(control);
+    await settle();
+    channel.answer(answer);
+
+    await expect(opening).rejects.toMatchObject({
+      code: 'GPU_FAILED',
+      message: 'the Tau window sent an answer this kernel cannot read.',
+    });
+    expect(channel.posted.at(-1)).toEqual({ kind: 'cancel', id: 1 });
   });
 
   it('refuses every open job with GPU_UNAVAILABLE when the window closes, and reconnects for the next job', async () => {

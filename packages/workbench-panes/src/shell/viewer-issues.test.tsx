@@ -5,6 +5,7 @@ import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { formatViewerIssue, unpreparedKernelOf, ViewerIssues } from '#shell/viewer-issues.jsx';
 import type { KernelIssue } from '@taucad/runtime';
+import { issueMarkerIdSchema } from '@taucad/viewer/graphics/metadata/issue-marker';
 import type { ViewerIssuesProps } from '#shell/viewer-issues.jsx';
 
 const syntaxError: KernelIssue = {
@@ -161,6 +162,49 @@ describe('ViewerIssues', () => {
     expect(screen.getAllByRole('button', { name: 'Prepare' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Prepare' }));
     expect(onPrepareKernel).toHaveBeenCalledWith(unprepared);
+  });
+
+  it('should offer Show on board only on an issue that names a marker the view draws', async () => {
+    const user = userEvent.setup();
+    const onShowMarker = vi.fn();
+    const clearance: KernelIssue = {
+      message: 'Pads C4.1 and C4.2 are too close',
+      code: 'RUNTIME',
+      severity: 'error',
+      details: { producer: 'any', marker: 'marker:3' },
+    };
+    const stale: KernelIssue = { ...clearance, message: 'An earlier check', details: { marker: 'marker:99' } };
+    renderIssues({
+      issues: [clearance, stale, warning],
+      markerIds: new Set([issueMarkerIdSchema.parse('marker:3')]),
+      onShowMarker,
+    });
+    await user.click(segment());
+
+    expect(screen.getAllByRole('button', { name: 'Show on board' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Show on board' }));
+    expect(onShowMarker).toHaveBeenCalledExactlyOnceWith('marker:3');
+  });
+
+  it('should offer no Show on board without a host action or markers', async () => {
+    const user = userEvent.setup();
+    const clearance: KernelIssue = {
+      message: 'Too close',
+      code: 'RUNTIME',
+      severity: 'error',
+      details: { marker: 'marker:0' },
+    };
+    const { unmount } = renderIssues({
+      issues: [clearance],
+      markerIds: new Set([issueMarkerIdSchema.parse('marker:0')]),
+    });
+    await user.click(segment());
+    expect(screen.queryByRole('button', { name: 'Show on board' })).not.toBeInTheDocument();
+    unmount();
+
+    renderIssues({ issues: [clearance], onShowMarker: vi.fn() });
+    await user.click(segment());
+    expect(screen.queryByRole('button', { name: 'Show on board' })).not.toBeInTheDocument();
   });
 
   it('should open for a notice, act on it, and inform without an action', async () => {

@@ -127,6 +127,33 @@ export type ResourceLimitDetails = Readonly<{
 }>;
 
 /**
+ * A check the kernel placed in a view: the id of the marker that a view's own document draws for this issue, such as
+ * `marker:3` in a board drawing's electrical document.
+ *
+ * Like {@link ResourceLimitDetails}, a producer opts in with `satisfies IssueMarkerDetails` beside its other details,
+ * and a reader checks the shape before it offers to show the marker (the viewer's `readIssueMarker`). The id is scoped to the
+ * evaluation that reported the issue; an issue without one has nothing to show on the canvas.
+ *
+ * @public
+ *
+ * @example <caption>Report a check that the board view marks</caption>
+ * ```typescript
+ * import type { IssueMarkerDetails, KernelIssue } from '@taucad/runtime/types';
+ *
+ * const issue: KernelIssue = {
+ *   message: 'Pads C4.1 and C4.2 are 0.08 mm apart; the minimum is 0.1 mm.',
+ *   code: 'RUNTIME',
+ *   severity: 'error',
+ *   details: { marker: 'marker:0' } satisfies IssueMarkerDetails,
+ * };
+ * ```
+ */
+export type IssueMarkerDetails = Readonly<{
+  /** The marker's id in the view's document. */
+  marker: string;
+}>;
+
+/**
  * Diagnostic produced by a kernel operation — displayed in the editor's
  * problem panel and used for error markers. The `code` discriminator is
  * the canonical classification surface; consumers must never inspect

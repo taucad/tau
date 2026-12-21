@@ -2814,7 +2814,12 @@ export function GltfMesh({
       event.stopPropagation();
       if (clickAction.type === 'toggleComponentSelection' && target.copper.length > 0) {
         // Copper selects as in the PCB view: its part (or nothing, for a trace) and the feature itself.
-        const chosen = boardPick.stepClick(target.copper);
+        // A click on the selected copper, with nothing under it left to step to, clears the selection.
+        const [componentId] = modelVisualState.selectedComponentIds;
+        const chosen = boardPick.stepClick(target.copper, {
+          componentId,
+          featureId: modelVisualState.selectedFeatureId,
+        });
         graphicsActor.send(
           chosen?.componentId === undefined
             ? { type: 'clearModelComponentSelection', unitId, source: 'viewer' }
@@ -2834,7 +2839,15 @@ export function GltfMesh({
         graphicsActor.send({ type: 'selectModelFeature', unitId, featureId: undefined, source: 'viewer' });
       }
     },
-    [boardPick, componentManifest, graphicsActor, modelVisualState.selectedFeatureId, resolvePointerTarget, unitId],
+    [
+      boardPick,
+      componentManifest,
+      graphicsActor,
+      modelVisualState.selectedComponentIds,
+      modelVisualState.selectedFeatureId,
+      resolvePointerTarget,
+      unitId,
+    ],
   );
 
   const resolveContextMenuActionFromEvent = useCallback(

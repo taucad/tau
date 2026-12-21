@@ -21,8 +21,13 @@ import { decodeTextFile } from '@taucad/ui-core/utils/filesystem.utils';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { selectCadEntryIssues, selectCadFailureIssues } from '#machines/cad.machine.js';
+import { useOptionalGraphics, useOptionalGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
+import { selectSvgMarkerIds } from '@taucad/viewer/machines/graphics.machine';
+import type { IssueMarkerId } from '@taucad/viewer/graphics/metadata/issue-marker';
 
 const severityRank: Record<IssueSeverity, number> = { error: 0, warning: 1, info: 2 };
+
+const noMarkers: ReadonlySet<IssueMarkerId> = new Set();
 
 type FormatErrorPromptOptions = {
   errors: readonly KernelIssue[];
@@ -329,9 +334,21 @@ function ViewerIssuesContent({
     failureIssues.length > 0 &&
     ((!download && sandboxNotice === undefined) || shown.length > 0);
 
+  // "Show on board": an issue that names a check marker the pane's board drawing holds frames and marks it (W6).
+  const graphics = useOptionalGraphics();
+  const markerIds = useOptionalGraphicsSelector(selectSvgMarkerIds, noMarkers);
+  const showMarker = useCallback(
+    (markerId: IssueMarkerId) => {
+      graphics?.send({ type: 'revealSvgMarker', markerId });
+    },
+    [graphics],
+  );
+
   return (
     <ViewerIssuesBar
       issues={shown}
+      markerIds={markerIds}
+      onShowMarker={showMarker}
       isFailed={isFailed}
       notices={notices}
       onOpenLocation={openLocation}

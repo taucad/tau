@@ -19,6 +19,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
+  PointLight,
   RGFormat,
   RenderTarget,
   Scene,
@@ -34,6 +35,7 @@ import { createFieldProgram } from '@taucad/field-core';
 import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-sampling.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { aoTexel, encodeAoNormal, loadAoNormal } from '#graphics/three/ao-normal.js';
+import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
 import { gtao } from '#graphics/three/gtao-node.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createInfiniteGridNodeMaterial } from '#graphics/three/materials/infinite-grid-material.node.js';
@@ -448,5 +450,68 @@ describe.each([
     // S-02: no grid pixel over the field where it is in front of the plane; the grid mask equals the mesh's.
     expect(gridOverFront).toBe(0);
     expect(differing).toBe(0);
+  });
+});
+
+describe.each([
+  ['perspective', createPerspective],
+  ['orthographic', createOrthographic],
+] as const)('the lights that read the surface point, %s camera', (_name, createCamera) => {
+  /** The ball's linear beauty with `light` in the scene, as the field and as its mesh, and without it as the mesh. */
+  const shade = async (
+    light: GroundOcclusionLight | PointLight,
+  ): Promise<Record<'field' | 'mesh' | 'unlit', Float32Array>> => {
+    const camera = createCamera();
+    stage.floor.visible = false;
+    try {
+      show('mesh');
+      const { linear: unlit } = await stage.renderPass(camera);
+      stage.scene.add(light);
+      light.updateMatrixWorld(true);
+      const { linear: mesh } = await stage.renderPass(camera);
+      show('field');
+      const { linear: field } = await stage.renderPass(camera);
+      return { field, mesh, unlit };
+    } finally {
+      stage.scene.remove(light);
+      stage.floor.visible = true;
+    }
+  };
+
+  /** Per-channel differences over the ball, upper and lower half. */
+  const differences = (camera: Camera, a: Float32Array, b: Float32Array): number[] => {
+    const expected = classify(camera);
+    return [...interiorOf(expected, 'ball'), ...interiorOf(expected, 'under')].flatMap((index) =>
+      [0, 1, 2].map((channel) => Math.abs(a[index * 4 + channel]! - b[index * 4 + channel]!)),
+    );
+  };
+
+  it('should darken the field near the ground where it darkens the mesh, not where the bounds box meets the ground', async () => {
+    registerGroundOcclusion(stage.renderer);
+    const occlusion = new GroundOcclusionLight();
+    // The ground touches the ball's lowest point; the bounds box around the ball reaches 2 mm below it.
+    occlusion.floor.value = (centreZ - radius) / 1000;
+    occlusion.falloff.value = 0.006;
+    occlusion.strength.value = 0.9;
+    const { field, mesh, unlit } = await shade(occlusion);
+    const error = meanAndP99(differences(createCamera(), field, mesh));
+
+    expect(stage.errors).toEqual([]);
+    // Negative control: the occlusion darkens the mesh, so the row compares real shading.
+    expect(meanAndP99(differences(createCamera(), mesh, unlit)).p99).toBeGreaterThan(0.05);
+    expect(error.mean).toBeLessThanOrEqual(0.002);
+    expect(error.p99).toBeLessThanOrEqual(0.01);
+  });
+
+  it('should light the field from a nearby point light as it lights the mesh', async () => {
+    const lamp = new PointLight(0xff_ff_ff, 0.004, 0, 2);
+    lamp.position.set(0.012, -0.018, 0.014);
+    const { field, mesh, unlit } = await shade(lamp);
+    const error = meanAndP99(differences(createCamera(), field, mesh));
+
+    expect(stage.errors).toEqual([]);
+    expect(meanAndP99(differences(createCamera(), mesh, unlit)).p99).toBeGreaterThan(0.05);
+    expect(error.mean).toBeLessThanOrEqual(0.002);
+    expect(error.p99).toBeLessThanOrEqual(0.01);
   });
 });

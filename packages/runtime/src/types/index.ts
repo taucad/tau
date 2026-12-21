@@ -84,6 +84,7 @@ export type {
   MiddlewareRegistration,
   MiddlewareRegistrations,
   RenderCapability,
+  IssueMarkerDetails,
   ResourceLimitDetails,
   RuntimeCapabilities,
   RuntimeCapabilityRegistration,

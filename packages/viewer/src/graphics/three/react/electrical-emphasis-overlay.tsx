@@ -1,7 +1,17 @@
 import type { JSX } from 'react';
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { DoubleSide, Group, LessDepth, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import {
+  AdditiveBlending,
+  DoubleSide,
+  Group,
+  LessDepth,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  NormalBlending,
+  Vector3,
+} from 'three';
 import type { BufferGeometry, Camera, Object3D } from 'three';
 import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
@@ -49,11 +59,15 @@ export type ElectricalEmphasisLayer = (typeof electricalEmphasisLayers)[number];
 type EmphasisLayer = ElectricalEmphasisLayer;
 
 /**
- * Each tint's colour and strength. The model's emphasis colour, as a selected part's outline is drawn. Hover draws no
- * tint, as a hovered part draws no wash: its outline carries it (see {@link electricalHoverSource}).
+ * Each tint's colour, strength and blend. The model's emphasis colour, as a selected part's outline is drawn. Hover is
+ * the outline a hovered part takes (see {@link electricalHoverSource}) over a faint glow: the emphasis colour added at
+ * {@link electricalHoverGlow} of its strength, so the copper under it only ever brightens, keeps its own shading, and
+ * reads as one hovered shape where a pour's outline alone is a tangle of clearances.
  */
-export const electricalEmphasisPaint: Readonly<Record<EmphasisLayer, Readonly<{ color: number; opacity: number }>>> = {
-  hover: { color: silhouetteColor, opacity: 0 },
+export const electricalEmphasisPaint: Readonly<
+  Record<EmphasisLayer, Readonly<{ color: number; opacity: number; additive?: boolean }>>
+> = {
+  hover: { color: silhouetteColor, opacity: 0.06, additive: true },
   selected: { color: silhouetteColor, opacity: 0.75 },
   net: { color: silhouetteColor, opacity: 0.6 },
   dim: { color: 0x00_00_00, opacity: 0.45 },
@@ -151,6 +165,9 @@ export const placeElectricalEmphasisMeshes = ({
 
 const disableRaycast = (): void => undefined;
 
+/** How much of the emphasis colour a hovered copper shape adds: subtle on mask green, blue or black alike. */
+export const electricalHoverGlow = electricalEmphasisPaint.hover.opacity;
+
 /**
  * One tint's material. Depth-tested against the frame, so parts hide it; depth-writing with a strict test, so where
  * two tints cover one pixel only the first drawn, which lies a step nearer the camera, blends. A tint's own triangles
@@ -161,11 +178,12 @@ const disableRaycast = (): void => undefined;
  * @public
  */
 export function createElectricalEmphasisMaterial(layer: ElectricalEmphasisLayer): MeshBasicMaterial {
-  const { color, opacity } = electricalEmphasisPaint[layer];
+  const { color, opacity, additive = false } = electricalEmphasisPaint[layer];
   const material = new MeshBasicMaterial({
     color,
     opacity,
     transparent: true,
+    blending: additive ? AdditiveBlending : NormalBlending,
     side: DoubleSide,
     depthTest: true,
     depthWrite: true,
@@ -274,19 +292,51 @@ export const electricalHoverSource = ({
   frame: Pick<ElectricalBoardFrame, 'top' | 'bottom'>;
   state: ElectricalEmphasisState;
 }>): Mesh | undefined => {
-  const geometry: BufferGeometry | undefined = createElectricalFaceGeometry(shapes.feature(hoveredOnly(state)), {
+  const triangles = shapes.feature(hoveredOnly(state));
+  const geometry: BufferGeometry | undefined = createElectricalFaceGeometry(triangles, {
     top: frame.top + electricalEmphasisLift,
     bottom: frame.bottom - electricalEmphasisLift,
   });
   if (geometry === undefined) {
     return undefined;
   }
+  // The top face's vertices come first: `showElectricalHoverFace` draws only the face the camera looks at.
+  geometry.userData['topVertices'] = triangles.top.length / 2;
   const mesh = new Mesh(geometry, hoverSourceMaterial);
   mesh.name = 'tau-electrical-emphasis-hover';
   mesh.matrixAutoUpdate = false;
   mesh.matrixWorldAutoUpdate = false;
   mesh.raycast = disableRaycast;
   return mesh;
+};
+
+const boardDirection = new Vector3();
+const boardToWorld = new Matrix4();
+
+/**
+ * Keeps the outline's source to the face of the board the camera looks at. The silhouette also draws an outline where
+ * it is hidden, at a lower strength, so a through feature's far face would otherwise show a second, offset outline
+ * through the board, a board's thickness away from the copper under the pointer.
+ *
+ * @param input - The source, the board's frame and the camera.
+ * @public
+ */
+export const showElectricalHoverFace = ({
+  source,
+  frame,
+  camera,
+}: Readonly<{ source: Mesh; frame: ElectricalBoardFrame; camera: Camera }>): void => {
+  const { geometry } = source;
+  const topVertices = Number(geometry.userData['topVertices'] ?? 0);
+  const vertices = geometry.getAttribute('position').count;
+  camera.getWorldDirection(boardDirection);
+  // The view direction in the board's frame: looking down its normal (-z) sees the top face.
+  boardDirection.transformDirection(electricalBoardToWorld(frame, boardToWorld).invert());
+  if (boardDirection.z <= 0) {
+    geometry.setDrawRange(0, topVertices);
+  } else {
+    geometry.setDrawRange(topVertices, vertices - topVertices);
+  }
 };
 
 /**
@@ -402,13 +452,15 @@ export function ElectricalEmphasisOverlay({
     frame.node.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
     placeElectricalEmphasisMeshes({ frame, camera, meshes: group.children });
-    // The outline's source lies where the hover tint would lie; the parts' mask pass copies its matrix after this.
+    // The outline's source lies where the hover tint lies; the parts' mask pass copies its matrix after this.
     if (hoverSource) {
       electricalEmphasisWorldMatrix({ frame, camera, target: hoverSource.matrixWorld, order: 0 });
+      showElectricalHoverFace({ source: hoverSource, frame, camera });
     }
   });
 
-  const tinted = visible && (highlightedNetIds.length > 0 || selectedFeatureId !== undefined);
+  const tinted =
+    visible && (highlightedNetIds.length > 0 || selectedFeatureId !== undefined || hoveredFeatureId !== undefined);
   return (
     <SceneOverlay overlayActive={tinted} renderPriority={electricalEmphasisPriority}>
       <primitive object={group} />

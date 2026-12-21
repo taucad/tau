@@ -226,29 +226,24 @@ it.each([
   }
 });
 
-/** The share of the board's middle whose colour moved between two frames. */
-const changedShare = (before: Capture, after: Capture): number => {
-  let changed = 0;
-  let count = 0;
-  for (let y = Math.round(before.height * 0.4); y < Math.round(before.height * 0.6); y++) {
-    for (let x = Math.round(before.width * 0.45); x < Math.round(before.width * 0.55); x++) {
-      const index = (y * before.width + x) * 4;
-      const moved = [0, 1, 2].some(
-        (channel) => Math.abs(before.pixels[index + channel]! - after.pixels[index + channel]!) > 8,
-      );
-      changed += moved ? 1 : 0;
-      count++;
-    }
-  }
-  return changed / count;
+/** How far the board's middle moved between two frames, summed over the channels. */
+const shift = (before: Capture, after: Capture): number => {
+  const [a, b] = [meanOfBoard(before), meanOfBoard(after)];
+  return [0, 1, 2].reduce((sum, channel) => sum + Math.abs(b[channel]! - a[channel]!), 0);
 };
 
-it('should outline a hovered pour without washing it, as a hovered part is', async () => {
+it('should mark a hovered pour with a faint glow and its outline, far below the selected wash', async () => {
   const bare = await capture(idle, 'no-ao');
   const hovered = await capture({ ...idle, hoveredFeatureId: pour }, 'no-ao');
   const selected = await capture({ ...idle, selectedFeatureId: pour }, 'no-ao');
-  // The outline crosses the middle in thin lines; a wash, as selection draws, moves nearly every pixel of the pour.
-  expect(changedShare(bare, hovered)).toBeGreaterThan(0);
-  expect(changedShare(bare, hovered)).toBeLessThan(0.35);
-  expect(changedShare(bare, selected)).toBeGreaterThan(0.6);
+  const [hoverShift, selectShift] = [shift(bare, hovered), shift(bare, selected)];
+  const diagnostic = JSON.stringify({ hoverShift, selectShift });
+  // Seen, but subtle: a hovered pour brightens a little; the selection wash moves the board at least twice as far, outlines and all.
+  expect(hoverShift, diagnostic).toBeGreaterThan(4);
+  expect(hoverShift, diagnostic).toBeLessThan(selectShift * 0.5);
+  // It only ever brightens: no channel of the hovered board is darker than the bare one.
+  const [plain, glowing] = [meanOfBoard(bare), meanOfBoard(hovered)];
+  for (const channel of [0, 1, 2]) {
+    expect(glowing[channel]!, diagnostic).toBeGreaterThanOrEqual(plain[channel]! - 1);
+  }
 });

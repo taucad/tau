@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector3,
+} from 'three';
 import type { Object3D } from 'three';
 import { electricalNetIdSchema, electricalPadIdSchema, electricalPourIdSchema } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
@@ -234,7 +243,7 @@ describe('board hover emphasis', () => {
   const pour = electricalPourIdSchema.parse('pour:0');
   const none = { highlightedNetIds: [], selectedFeatureId: undefined, hoveredFeatureId: undefined };
 
-  it("should draw no tint for a hovered feature: the parts' outline marks it, as it marks a hovered part", () => {
+  it('should draw a hovered feature as a faint additive glow, under the outline the parts take', () => {
     const document = admitWithBinding();
     const { frame } = frameOf(document);
     const shapes = createElectricalEmphasisShapes(document, frame.board);
@@ -249,7 +258,9 @@ describe('board hover emphasis', () => {
       materials,
     });
 
-    expect(meshes).toStrictEqual([]);
+    expect(meshes.map(({ name }) => name)).toStrictEqual(['tau-electrical-emphasis-hover']);
+    expect(materials.hover.blending).toBe(AdditiveBlending);
+    expect(materials.hover.opacity).toBeLessThan(0.25);
   });
 
   it("should give the outline the hovered copper's shape on the face it lies on", () => {

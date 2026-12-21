@@ -169,7 +169,8 @@ export const decideRecut = (input: {
 
 const workflowFile = 'release-desktop-staging.yml';
 
-/** The commit a cut released, from its selection job's log. */
+/** What a cut released, from its selection job's log: a commit, `skipped` when its selection was skipped and released
+ * nothing, or `undefined` when the commit is unknown. */
 const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined> => {
   const { jobs } = await github.get<{ jobs: RecutJob[] }>(
     `/repos/${github.repository}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`,
@@ -177,7 +178,10 @@ const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined
   const selection = jobs.find((job) => job.name === 'Select the staging desktop candidate');
   /* A skipped selection released nothing and has no log: GitHub answers 404 for it, which failed every re-cut whose
    * window held such a cut (2026-12-18 onward). */
-  return selection && selection.conclusion !== 'skipped'
+  if (selection?.conclusion === 'skipped') {
+    return 'skipped';
+  }
+  return selection
     ? releasedSha(await github.getText(`/repos/${github.repository}/actions/jobs/${selection.id}/logs`))
     : undefined;
 };
@@ -208,21 +212,23 @@ const main = async (args: readonly string[]): Promise<number> => {
     `/repos/${repository}/actions/workflows/${workflowFile}/runs?branch=main&created=>=${since}&per_page=100`,
   );
   const cuts = runs.filter((run) => isCut(run)).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  /* The newest cut is the newest run whose selection released a commit: a run can take `cutMinutes` waiting for a
-   * runner and still release nothing (a skipped selection), and it must not hide an earlier red cut. */
+  /* The newest cut is the newest run whose selection was not skipped: a run can take `cutMinutes` waiting for a runner
+   * and still release nothing, and it must not hide an earlier red cut. A cut whose commit is unknown still stops the
+   * search, so the decision stays `none` rather than retrying an older cut. */
   let newest: RecutRun | undefined;
   let sha: string | undefined;
   for (const cut of cuts) {
-    // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first that released a commit
-    sha = await cutSha(github, cut);
-    if (sha) {
+    // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first that was not skipped
+    const released = await cutSha(github, cut);
+    if (released !== 'skipped') {
       newest = cut;
+      sha = released;
       break;
     }
   }
   let newestCut;
   let cutsOn = 0;
-  if (newest && sha) {
+  if (newest) {
     const { jobs } = await github.get<{ jobs: RecutJob[] }>(
       `/repos/${repository}/actions/runs/${newest.id}/jobs?per_page=100`,
     );
@@ -235,10 +241,12 @@ const main = async (args: readonly string[]): Promise<number> => {
       }),
     );
     newestCut = { run: newest, sha, redLostRunner };
-    for (const cut of cuts) {
-      // oxlint-disable-next-line no-await-in-loop -- one selection log per cut of the window, in order
-      if (cut.id === newest.id || (await cutSha(github, cut)) === sha) {
-        cutsOn += cut.run_attempt ?? 1;
+    if (sha) {
+      for (const cut of cuts) {
+        // oxlint-disable-next-line no-await-in-loop -- one selection log per cut of the window, in order
+        if (cut.id === newest.id || (await cutSha(github, cut)) === sha) {
+          cutsOn += cut.run_attempt ?? 1;
+        }
       }
     }
   }

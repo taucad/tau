@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.5+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.6+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1783,6 +1783,8 @@ export const tscircuitKernel = defineKernel({
   // 1.24.5: the 3D board's mask fillets onto the laminate and covers a trace's knee above the pad finish up to a mask
   // opening, ENIG pads are measured gold with a rounded edge, tented-via dimples and relief walls shade smoothly, and
   // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
+  // 1.24.6: copper pour outlines retrace the circular clearances tscircuit writes as 32-gons as true arcs, so the
+  // mask border around a pour's clearance shows no facets.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

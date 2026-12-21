@@ -1,0 +1,47 @@
+diff --git a/dist/acp-agent.js b/dist/acp-agent.js
+--- a/dist/acp-agent.js
++++ b/dist/acp-agent.js
+@@ -1961,6 +1961,25 @@ export class ClaudeAcpAgent {
+                                 }
+                                 break;
+                             case "status": {
++                                // Tau patch: mirror a mode the CLI changed on its own (it left `auto`,
++                                // or a hook or slash command switched it), as ExitPlanMode does.
++                                if (message.permissionMode &&
++                                    message.permissionMode !== session.modes.currentModeId &&
++                                    session.modes.availableModes.some((m) => m.id === message.permissionMode)) {
++                                    try {
++                                        await this.client.sessionUpdate({
++                                            sessionId: params.sessionId,
++                                            update: {
++                                                sessionUpdate: "current_mode_update",
++                                                currentModeId: message.permissionMode,
++                                            },
++                                        });
++                                        await this.updateConfigOption(params.sessionId, MODE_CONFIG_ID, message.permissionMode);
++                                    }
++                                    catch (error) {
++                                        this.logger.error(`Failed to mirror the CLI's permission mode: ${error}`);
++                                    }
++                                }
+                                 // These banners count as delivered text (via sendUpdate), so
+                                 // an echo-less turn that only ever emits them (e.g. `/compact`,
+                                 // promoted at its own result) doesn't have its result text
+@@ -4067,7 +4086,7 @@ export class ClaudeAcpAgent {
+         await this.client.sessionUpdate({ sessionId, update });
+     }
+     canUseTool(sessionId) {
+-        return async (toolName, toolInput, { signal, suggestions, toolUseID, agentID, matchedAskRule }) => {
++        return async (toolName, toolInput, { signal, suggestions, toolUseID, agentID, matchedAskRule, decisionReason }) => {
+             const supportsTerminalOutput = this.clientCapabilities?._meta?.["terminal_output"] === true;
+             const session = this.sessions[sessionId];
+             if (!session) {
+@@ -4224,6 +4243,8 @@ export class ClaudeAcpAgent {
+                     },
+                 ],
+                 sessionId,
++                // Tau patch: why the CLI asked, so a prompt raised under `auto` can say so.
++                ...(decisionReason ? { _meta: { claudeCode: { decisionReason } } } : {}),
+                 toolCall: {
+                     toolCallId: toolUseID,
+                     rawInput: toolInput,

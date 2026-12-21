@@ -53,14 +53,18 @@ export const serveDesktopFieldSampling = (options: DesktopFieldSamplingOptions =
     held = undefined;
   };
   const start = (): Worker => {
-    const started = createWorker(() => {
-      // Its code never loaded: the next channel starts a new worker rather than asking this one again.
-      if (worker === started) {
+    // It never ran: refuse what waits for it, and let the next channel start a new worker rather than ask this one again.
+    const fail = (): void => {
+      if (worker === started && held !== undefined) {
+        started.terminate();
         worker = undefined;
         closeHeld();
       }
-    });
+    };
+    const started = createWorker(fail);
     held = [];
+    // An error thrown while its module runs is not a code load failure, so the factory does not report it.
+    started.addEventListener('error', fail);
     started.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
       if (worker !== started || (data as { readonly kind?: unknown } | undefined)?.kind !== 'ready') {
         return;

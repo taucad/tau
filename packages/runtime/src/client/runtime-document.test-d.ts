@@ -5,6 +5,7 @@ import type { RuntimePluginDefinitionCarrier } from '#plugins/plugin-runtime-def
 import type { RuntimeDocument, ExportResult, OpenInput } from '#client/runtime-document.types.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
 import { createRuntimeClient } from '#client/runtime-client.js';
+import type { RuntimeClient } from '#client/runtime-client.js';
 import type { TransportPlugin } from '#transport/runtime-transport.types.js';
 import { fromMemoryFs } from '#filesystem/runtime-filesystem.js';
 import { inProcessTransport } from '#transport/in-process-transport.js';
@@ -257,6 +258,25 @@ describe('typed runtime document', () => {
     await branchRouted.export('png', { options: { mode: 'batch', camera: 'front' } });
     // @ts-expect-error Pinned source options are supplied by the route, not callers.
     await branchRouted.export('png', { options: { mode: 'single', camera: 'front', delimiter: ',' } });
+  });
+
+  it('infers the active kernel id from the installed plugins', () => {
+    type KernelIdOf<Result> = Extract<Awaited<Result>, { readonly kernelId: unknown }>['kernelId'];
+    const source = { path: 'main.tsx' } as const;
+    expectTypeOf<KernelIdOf<ReturnType<typeof toolkitClient.describe>>>().toEqualTypeOf<'real-document' | undefined>();
+    toolkitClient.open({ source, evaluateOptions: { precision: 1 } }).on('described', (description) => {
+      expectTypeOf(description.kernelId).toEqualTypeOf<'real-document' | undefined>();
+    });
+    type Snapshot = Extract<Awaited<ReturnType<typeof toolkitClient.snapshotSource>>, { readonly success: true }>;
+    expectTypeOf<Snapshot['data']['kernelId']>().toEqualTypeOf<'real-document'>();
+    toolkitClient.bestRouteFor('csv', { kernelId: 'real-document' });
+    // @ts-expect-error -- no installed plugin has this id.
+    toolkitClient.bestRouteFor('csv', { kernelId: 'replicad' });
+  });
+
+  it('keeps kernel ids open for a runtime whose plugins are unknown', () => {
+    type Described = Awaited<ReturnType<RuntimeClient['describe']>>;
+    expectTypeOf<Described['kernelId']>().toEqualTypeOf<string | undefined>();
   });
 
   it('retains real factory, runtime, transport, and open inference', async () => {

@@ -1,4 +1,4 @@
-import type { KernelProvider } from '@taucad/runtime';
+import type { KernelId } from '@taucad/types/constants';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { kernelProviders } from '@taucad/types/constants';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import type { ResolvedSection } from '#prompts/prompt-section-registry.js';
 import { toolDescriptions } from '#constants/tool-description.constants.js';
 import { toolName } from '#constants/tool.constants.js';
 
-const allKernelProviders: readonly KernelProvider[] = kernelProviders;
+const allKernelProviders: readonly KernelId[] = kernelProviders;
 const maxCoreTokens = 3000;
 const maxStaticTokens = 4500;
 const maxRenderedTokens = 4500;
@@ -54,7 +54,7 @@ const migratedStaticSections = [
 
 const estimatedTokens = (value: string): number => value.length / 4;
 
-const renderDefaultPrompt = (kernel: KernelProvider) =>
+const renderDefaultPrompt = (kernel: KernelId) =>
   getCadSystemPrompt(kernel, 'agent', true, {
     chatId: chatIdSchema.parse('prompt-budget-test'),
     modelId: 'prompt-budget-model',
@@ -101,7 +101,7 @@ const promptBranches = [
 ] as const;
 
 describe('getCadSystemPrompt progressive-disclosure contract', () => {
-  it('should render byte-identical Block 1 content for every configured KernelProvider', () => {
+  it('should render byte-identical Block 1 content for every configured KernelId', () => {
     const prompts = allKernelProviders.map((kernel) => renderDefaultPrompt(kernel));
     const reference = prompts[0]?.static;
 

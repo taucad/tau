@@ -530,10 +530,27 @@ export const kernelPreferences = ['auto', ...kernelProviders] as const satisfies
 export const isKernelPreference = (v: unknown): v is KernelPreference => v === 'auto' || isKernelId(v);
 
 /** Runtime kernel ids that differ from their catalog id. Every other authoring kernel shares its id. */
-const catalogKernelIdByRuntimeKernelId: Readonly<Record<string, KernelId>> = {
+const catalogKernelIdByRuntimeKernelId = {
   openrscad: 'openscad',
   opencascade: 'opencascadejs',
-};
+} as const satisfies Readonly<Record<string, KernelId>>;
+
+type CatalogKernelIdByRuntimeKernelId = typeof catalogKernelIdByRuntimeKernelId;
+
+/**
+ * The catalog id of a runtime kernel id. A literal id, such as one inferred from a runtime's plugins with
+ * `CollectKernelIds`, resolves to its own catalog id (`undefined` for an import-only kernel); a plain `string` resolves
+ * to any catalog id or `undefined`.
+ *
+ * @public
+ */
+export type CatalogKernelIdOf<RuntimeKernelId extends string> = string extends RuntimeKernelId
+  ? KernelId | undefined
+  : RuntimeKernelId extends keyof CatalogKernelIdByRuntimeKernelId
+    ? CatalogKernelIdByRuntimeKernelId[RuntimeKernelId]
+    : RuntimeKernelId extends KernelId
+      ? RuntimeKernelId
+      : undefined;
 
 /**
  * The catalog kernel a runtime kernel authors: the id a binding (`describe`'s `kernelId`) maps to in
@@ -543,8 +560,14 @@ const catalogKernelIdByRuntimeKernelId: Readonly<Record<string, KernelId>> = {
  * @returns Its catalog id.
  * @public
  */
-export const catalogKernelOfRuntimeKernel = (runtimeKernelId: string): KernelId | undefined =>
-  catalogKernelIdByRuntimeKernelId[runtimeKernelId] ?? (isKernelId(runtimeKernelId) ? runtimeKernelId : undefined);
+export const catalogKernelOfRuntimeKernel = <const RuntimeKernelId extends string>(
+  runtimeKernelId: RuntimeKernelId,
+): CatalogKernelIdOf<RuntimeKernelId> => {
+  const renamed: Readonly<Record<string, KernelId>> = catalogKernelIdByRuntimeKernelId;
+  // SAFETY: the conditional type states the same two lookups; TypeScript does not evaluate it for a generic id.
+  return (renamed[runtimeKernelId] ??
+    (isKernelId(runtimeKernelId) ? runtimeKernelId : undefined)) as CatalogKernelIdOf<RuntimeKernelId>;
+};
 
 /** @public */
 // oxlint-disable-next-line unicorn/no-array-reduce -- we know the keys are unique

@@ -647,9 +647,10 @@ export function createMockRuntimeClient<
     capabilities: undefined,
     connect: vi.fn(async () => undefined),
     transcode: vi.fn(async (): Promise<TranscodeResult> => ({ success: false, issues: [] })),
-    snapshotSource: vi.fn(async (): Promise<RuntimeSourceSnapshotResult> => ({ success: false, issues: [] })),
+    // The mocks name no kernel, so their results fit any runtime's kernel ids.
+    snapshotSource: vi.fn(async (): Promise<RuntimeSourceSnapshotResult<never>> => ({ success: false, issues: [] })),
     open: vi.fn<RuntimeClient<Runtime>['open']>(),
-    describe: vi.fn(async (): Promise<Description> => ({ success: false, kernelId: undefined, issues: [] })),
+    describe: vi.fn(async (): Promise<Description<never>> => ({ success: false, kernelId: undefined, issues: [] })),
     setOperationTimeout: vi.fn(),
     setTranscodeTimeout: vi.fn(),
     observe: vi.fn(),

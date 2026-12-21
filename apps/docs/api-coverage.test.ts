@@ -55,7 +55,6 @@ const pendingApiReferenceMessage = 'TODO(rewrite wave): add this public export t
 
 const pendingApiReference: ReadonlySet<string> = new Set([
   'AnyPluginInstance',
-  'BackendProvider',
   'BinaryContentDelivery',
   'BinaryFileContentMetadata',
   'BundlerRegistration',
@@ -110,10 +109,7 @@ const pendingApiReference: ReadonlySet<string> = new Set([
   'KernelLibraryTraceMode',
   'KernelModules',
   'KernelPluginFactory',
-  'KernelProvider',
-  'KernelProviderId',
   'KernelRegistration',
-  'KnownKernelProvider',
   'KnownSourceFormats',
   'KnownTargetFormats',
   'KnownTranscoderIds',

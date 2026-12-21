@@ -64,7 +64,6 @@ export {
 export { isKernelIssueCode, kernelIssueCodeValues } from '#types/kernel-issue-codes.js';
 export type { KernelIssueCode } from '#types/kernel-issue-codes.js';
 export type {
-  BackendProvider,
   BundlerRegistration,
   BundlerRegistrations,
   CapabilitiesManifest,
@@ -78,13 +77,10 @@ export type {
   KernelIssue,
   KernelIssueType,
   KernelModules,
-  KernelProvider,
-  KernelProviderId,
   KernelRegistration,
   KernelResult,
   KernelStackFrame,
   KernelSuccessResult,
-  KnownKernelProvider,
   MiddlewareRegistration,
   MiddlewareRegistrations,
   RenderCapability,

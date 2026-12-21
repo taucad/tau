@@ -1,11 +1,11 @@
-import type { KernelProvider } from '@taucad/runtime';
+import type { KernelId } from '@taucad/types/constants';
 
 /**
  * Project manifest dependencies, kept separate from executable kernel plugins so the
  * desktop renderer never bundles CAD execution just to create a package.json.
  * The parity test checks these exact package identities against each plugin.
  */
-export const kernelLibraries: Partial<Record<KernelProvider, Readonly<Record<string, string>>>> = {
+export const kernelLibraries: Partial<Record<KernelId, Readonly<Record<string, string>>>> = {
   replicad: {
     replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.3',
     'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4',

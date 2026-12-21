@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
-import { Document } from '@gltf-transform/core';
+import { Document, TextureInfo } from '@gltf-transform/core';
 import type { ExtensionProperty } from '@gltf-transform/core';
 import { getManifoldModule } from '@tscircuit/manifold-2d';
+import { unzlibSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
@@ -9,6 +10,12 @@ import { readFile } from 'node:fs/promises';
 import { buildPresentationBoard } from '#board-geometry.js';
 import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
+import {
+  boreOcclusionCoordinate,
+  boreOcclusionSize,
+  boreOcclusionTexels,
+  boreVisibility,
+} from '#engine/bore-occlusion.js';
 import { maskThicknessOverKnee } from '#engine/mask-optics.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
@@ -285,7 +292,15 @@ describe('buildPresentationBoard', () => {
     expect(board?.getName()).toBe('pcb');
     expect(board?.getMesh()?.listPrimitives().length).toBe(layerNames(document).length);
     expect(layerNames(document)).toEqual(
-      expect.arrayContaining(['core', 'barrels', 'top-finish', 'top-mask', 'top-mask-copper', 'top-silkscreen']),
+      expect.arrayContaining([
+        'core',
+        'laminate-face',
+        'barrels',
+        'top-finish',
+        'top-mask',
+        'top-mask-copper',
+        'top-silkscreen',
+      ]),
     );
     const materials = document
       .getRoot()
@@ -513,36 +528,220 @@ describe('buildPresentationBoard', () => {
     expect(triangles(drilled)).toBeGreaterThan(triangles(solid));
   });
 
+  /** A layer's vertex attribute by accessor suffix. */
+  const attributeOf = (document: Document, name: string, suffix: string): number[] => [
+    ...document
+      .getRoot()
+      .listAccessors()
+      .find((accessor) => accessor.getName() === `${name}-${suffix}`)!
+      .getArray()!,
+  ];
+
   it.each([
-    ['plated hole', circuitJson[3]!, 0.5],
-    ['via', viaAt(3, 0), 0.15],
+    // An open plated hole: the finish is exposed on both sides, so the wall runs pad top to pad top.
+    { label: 'plated hole', hole: circuitJson[3]!, drillRadius: 0.5, mouth: 0.039 },
+    // A tented via: the mask covers both rims, so the wall runs core face to core face.
+    { label: 'via', hole: viaAt(3, 0), drillRadius: 0.15, mouth: 0 },
   ])(
-    'should line a %s drill with plating, so no layer shares the bore wall with it',
-    async (_label, hole, drillRadius) => {
+    'should draw a $label bore as one wall facing into it, from mouth to mouth, with no hidden outer wall or caps',
+    async ({ hole, drillRadius, mouth }) => {
       const document = new Document();
       await buildPresentationBoard(document, [circuitJson[0]!, hole]);
       const half = 0.8;
       const inPlating = { x: 3 + drillRadius - 0.0125, y: 0 };
       const inBore = { x: 3 + drillRadius - 0.04, y: 0 };
 
-      // The plating fills the drill's outer 25 µm and the core stops at the drill, so the two walls are back to back
-      // rather than one over the other, which z-fights through the whole hole.
-      expect(covers(document, 'barrels', inPlating)).toBe(true);
-      expect(covers(document, 'core', inPlating)).toBe(false);
+      // The laminate stops at the drill and the plating lines it; the bore stays open.
+      expect(covers(document, 'laminate-face', inPlating)).toBe(false);
       expect(covers(document, 'barrels', inBore)).toBe(false);
-      // It spans the core only, so the finish or mask over the pad owns the bore wall above the core faces.
+      // Over the plating ring only the knee is seen from above, where the finish is exposed; nothing at all under a
+      // tent, so no cap hides behind the mask.
+      expect(covers(document, 'barrels', inPlating)).toBe(mouth > 0);
       const barrels = boundsOf(document, 'barrels')!;
-      expect(barrels.min[1]).toBeCloseTo(-half, 6);
-      expect(barrels.max[1]).toBeCloseTo(half, 6);
+      expect(barrels.min[1]).toBeCloseTo(-half - mouth, 6);
+      expect(barrels.max[1]).toBeCloseTo(half + mouth, 6);
+      // Every vertex faces into the bore or up out of it: none faces the laminate behind the plating.
+      const positions = attributeOf(document, 'barrels', 'position');
+      const normals = attributeOf(document, 'barrels', 'normal');
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        const [x, z] = [-positions[vertex * 3]!, positions[vertex * 3 + 2]!];
+        const [nx, nz] = [-normals[vertex * 3]!, normals[vertex * 3 + 2]!];
+        expect(nx * (3 - x) + nz * (0 - z)).toBeGreaterThanOrEqual(-1e-6);
+      }
     },
   );
+
+  describe('plating knee', () => {
+    const half = 0.8;
+    const top = 0.035 + 0.004;
+    const wall = 0.025;
+    const drillRadius = 0.5;
+
+    it('should round the plating over from the bore wall onto the pad top along a quarter circle', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);
+
+      const positions = attributeOf(document, 'barrels', 'position');
+      const normals = attributeOf(document, 'barrels', 'normal');
+      let knee = 0;
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        const radius = Math.hypot(-positions[vertex * 3]! - 3, positions[vertex * 3 + 2]!);
+        const h = positions[vertex * 3 + 1]! - half;
+        if (h < top - wall + 1e-6) {
+          continue;
+        }
+        knee++;
+        // On the quarter circle about the drill wall's top less one plating thickness.
+        expect(Math.hypot(radius - drillRadius, h - (top - wall))).toBeCloseTo(wall, 4);
+        // Facing up by as much as the curve has risen: inward at its foot, straight up on the pad.
+        expect(normals[vertex * 3 + 1]).toBeCloseTo((h - (top - wall)) / wall, 3);
+      }
+      expect(knee).toBeGreaterThanOrEqual(64 * 4);
+    });
+
+    it('should stop the finish at the drill wall, sharing its rim with the knee and drawing no wall into the bore', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);
+
+      const barrel = new Set(verticesOf(document, 'barrels').map(({ x, y, h }) => `${x},${y},${h}`));
+      const finish = verticesOf(document, 'top-finish');
+      const rim = finish.filter(({ x, y }) => Math.abs(Math.hypot(x - 3, y) - drillRadius) < 1e-5);
+      expect(rim.length).toBeGreaterThanOrEqual(64);
+      for (const vertex of rim) {
+        expect(vertex.h).toBeCloseTo(half + top, 6);
+        expect(barrel.has(`${vertex.x},${vertex.y},${vertex.h}`)).toBe(true);
+      }
+      expect(finish.every(({ x, y }) => Math.hypot(x - 3, y) > drillRadius - 1e-5)).toBe(true);
+      expect(covers(document, 'top-finish', { x: 3 + drillRadius + 0.01, y: 0 })).toBe(true);
+      expect(covers(document, 'top-finish', { x: 3 + drillRadius - 0.0125, y: 0 })).toBe(false);
+    });
+  });
+
+  describe('bore visibility', () => {
+    it.each([
+      [0, 0.5],
+      [0.5, 0.171],
+      [1, 0.061],
+      [2, 0.0125],
+    ])('should see %f diameters down a round bore with visibility %f', (depth, visibility) => {
+      expect(Math.abs(boreVisibility(depth) - visibility)).toBeLessThan(1e-3);
+    });
+
+    it('should carry the visibility lookup as the occlusion of the plating alone, in the finish’s metal', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!], { finish: 'hasl' });
+
+      const occluded = document
+        .getRoot()
+        .listMaterials()
+        .filter((material) => material.getOcclusionTexture());
+      expect(occluded.map((material) => material.getName())).toEqual(['pcb-barrel']);
+      const [barrel] = occluded;
+      const finish = materialNamed(document, 'pcb-finish')!;
+      expect(barrel!.getBaseColorFactor()).toEqual(finish.getBaseColorFactor());
+      expect(barrel!.getMetallicFactor()).toBe(finish.getMetallicFactor());
+      expect(barrel!.getRoughnessFactor()).toBe(finish.getRoughnessFactor());
+      expect(barrel!.getOcclusionStrength()).toBe(1);
+      const info = barrel!.getOcclusionTextureInfo()!;
+      expect(info.getTexCoord()).toBe(0);
+      expect([info.getWrapS(), info.getWrapT()]).toEqual([
+        TextureInfo.WrapMode['CLAMP_TO_EDGE'],
+        TextureInfo.WrapMode['CLAMP_TO_EDGE'],
+      ]);
+      const barrels = document
+        .getRoot()
+        .listMeshes()
+        .flatMap((mesh) => mesh.listPrimitives())
+        .find((primitive) => primitive.getMaterial() === barrel)!;
+      expect(barrels.getAttribute('TEXCOORD_0')?.getType()).toBe('VEC2');
+
+      // The PNG decodes to the lookup: 8-bit grey, one filter byte per row, texel (u, v) = min(1, V(u) + V(v)).
+      const png = barrel!.getOcclusionTexture()!.getImage()!;
+      const view = new DataView(png.buffer, png.byteOffset);
+      expect([view.getUint32(16), view.getUint32(20), png[24], png[25]]).toEqual([
+        boreOcclusionSize,
+        boreOcclusionSize,
+        8,
+        0,
+      ]);
+      const idat = png.subarray(41, 41 + view.getUint32(33));
+      const rows = unzlibSync(idat);
+      const texels = boreOcclusionTexels();
+      for (let row = 0; row < boreOcclusionSize; row++) {
+        expect(rows[row * (boreOcclusionSize + 1)]).toBe(0);
+        expect(rows.subarray(row * (boreOcclusionSize + 1) + 1, (row + 1) * (boreOcclusionSize + 1))).toEqual(
+          texels.subarray(row * boreOcclusionSize, (row + 1) * boreOcclusionSize),
+        );
+      }
+      // Fully open on the pad, half at a mouth, and two mouths at their sum.
+      expect(texels[0]).toBe(255);
+      expect(texels[boreOcclusionSize - 1]).toBe(Math.round((0.5 + boreVisibility(4)) * 255));
+      const step = 4 / (boreOcclusionSize - 1);
+      expect(texels[16 * boreOcclusionSize + 16]! / 255).toBeCloseTo(2 * boreVisibility(16 * step), 2);
+    });
+
+    it('should give the wall its depth below each open mouth over the bore’s diameter, and a tented end none', async () => {
+      const exposed = new Document();
+      await buildPresentationBoard(exposed, [circuitJson[0]!, { ...viaAt(3, 0), tented_on_top: false }]);
+      const tented = new Document();
+      await buildPresentationBoard(tented, [circuitJson[0]!, viaAt(3, 0)]);
+      const diameter = 0.3 - 2 * 0.025;
+      const [half, top, wall] = [0.8, 0.039, 0.025];
+
+      const closed = boreOcclusionCoordinate(Number.POSITIVE_INFINITY);
+      const coordinates = (document: Document) => attributeOf(document, 'barrels', 'texcoord');
+      const heights = (document: Document) => verticesOf(document, 'barrels').map(({ h }) => h);
+      // Tented on both sides: no light enters from either end.
+      expect(new Set(coordinates(tented))).toEqual(new Set([closed]));
+      // Open on top: the wall's top, one plating thickness under the finish, is that deep below the mouth; the
+      // bottom stays closed.
+      const uv = coordinates(exposed);
+      for (const [vertex, h] of heights(exposed).entries()) {
+        const [u, v] = [uv[vertex * 2]!, uv[vertex * 2 + 1]!];
+        if (Math.abs(h - (half + top - wall)) < 1e-6) {
+          // The diameter is read from the bore's polygon, its width across flats: within 0.2% of the circle's.
+          expect(u).toBeCloseTo(boreOcclusionCoordinate(wall / diameter), 4);
+          expect(v).toBeCloseTo(closed, 6);
+        } else if (Math.abs(h + half) < 1e-6) {
+          expect(u).toBeCloseTo(boreOcclusionCoordinate((2 * half + top) / diameter), 4);
+        } else if (Math.abs(h - (half + top)) < 1e-6) {
+          // On the pad: fully open.
+          expect([u, v]).toEqual(
+            [boreOcclusionCoordinate(0), boreOcclusionCoordinate(0)].map((value) => Math.fround(value)),
+          );
+        }
+      }
+    });
+  });
+
+  it('should draw the laminate’s faces apart from its routed edge and drilled walls', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, circuitJson);
+
+    const face = document
+      .getRoot()
+      .listMeshes()
+      .flatMap((mesh) => mesh.listPrimitives())
+      .find((primitive) => primitive.getAttribute('POSITION')?.getName() === 'laminate-face-position')!;
+    expect(face.getMaterial()?.getName()).toBe('pcb-laminate-face');
+    const normals = attributeOf(document, 'laminate-face', 'normal');
+    for (let vertex = 0; vertex < normals.length / 3; vertex++) {
+      expect(Math.abs(normals[vertex * 3 + 1]!)).toBe(1);
+    }
+    expect(planArea(document, 'core', 1)).toBe(0);
+    expect(planArea(document, 'laminate-face', 1)).toBeGreaterThan(190);
+    // The face is a provisional estimate, darker than the routed edge's pale cream.
+    expect(linearLuminance(srgbOf(document, 'pcb-laminate-face'))).toBeLessThan(
+      linearLuminance(srgbOf(document, 'pcb-core')) / 2,
+    );
+  });
 
   it('should leave a drill too narrow for the plating open rather than plug it', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [circuitJson[0]!, { ...viaAt(3, 0), hole_diameter: 0.04 }]);
 
     expect(layerNames(document)).not.toContain('barrels');
-    expect(covers(document, 'core', { x: 3, y: 0 })).toBe(false);
+    expect(covers(document, 'laminate-face', { x: 3, y: 0 })).toBe(false);
   });
 
   it('should cut the plating where another hole overlaps a drill, so no arc of it stands across that hole', async () => {
@@ -553,14 +752,6 @@ describe('buildPresentationBoard', () => {
     // The ring's far side, where the unplated hole crosses it, is gone; its near side lines the drill as before.
     expect(covers(document, 'barrels', { x: 3.4875, y: 0 })).toBe(false);
     expect(covers(document, 'barrels', { x: 2.5125, y: 0 })).toBe(true);
-  });
-
-  it('should carry an exposed pad finish over the plating to the bore', async () => {
-    const document = new Document();
-    await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);
-
-    expect(covers(document, 'top-finish', { x: 3.4875, y: 0 })).toBe(true);
-    expect(covers(document, 'bottom-finish', { x: 3.4875, y: 0 })).toBe(true);
   });
 
   describe('conformal mask', () => {

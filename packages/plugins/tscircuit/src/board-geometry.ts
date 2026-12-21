@@ -13,7 +13,6 @@
  * so the converter's component bodies sit on this board unchanged.
  */
 
-import { TextureInfo } from '@gltf-transform/core';
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
 import {
   laminateColor,
@@ -23,7 +22,6 @@ import {
   maskThicknessOverKnee,
   maskThicknessOverLaminate,
 } from '#engine/mask-optics.js';
-import { boreOcclusionPng } from '#engine/bore-occlusion.js';
 import { creaseCosine } from '#engine/shading.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
 import {
@@ -950,8 +948,6 @@ type LayerMaterials = {
   core: Material;
   laminateFace: Material;
   finish: Material;
-  /** The plated bore wall: the finish's metal with the bore's visibility as its occlusion, made when first needed. */
-  barrel: () => Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
   maskOverHole: Record<Side, Material>;
@@ -1030,7 +1026,6 @@ const createMaterials = (
     return material;
   };
   const finish = finishColors[options.finish ?? 'enig'];
-  let barrel: Material | undefined;
   return {
     core: make('pcb-core', coreStyle.color, coreStyle.roughness),
     laminateFace: document
@@ -1039,28 +1034,6 @@ const createMaterials = (
       .setRoughnessFactor(laminateFaceStyle.roughness)
       .setMetallicFactor(0),
     finish: make('pcb-finish', finish.color, finish.roughness, 1),
-    // The plating is the pad's finish carried down the hole, so the same metal; its darkness inside the bore is the
-    // bore's geometric visibility in glTF's occlusion channel (`engine/bore-occlusion.ts`), which a viewer applies to
-    // indirect light only, never a darker colour.
-    barrel: () => {
-      if (!barrel) {
-        const texture = document
-          .createTexture('pcb-bore-visibility')
-          .setImage(boreOcclusionPng())
-          .setMimeType('image/png');
-        barrel = make('pcb-barrel', finish.color, finish.roughness, 1)
-          .setOcclusionTexture(texture)
-          .setOcclusionStrength(1);
-        barrel
-          .getOcclusionTextureInfo()!
-          .setTexCoord(0)
-          .setWrapS(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
-          .setWrapT(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
-          .setMagFilter(TextureInfo.MagFilter['LINEAR']!)
-          .setMinFilter(TextureInfo.MinFilter['LINEAR']!);
-      }
-      return barrel;
-    },
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
       bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
@@ -1294,6 +1267,7 @@ export const buildPresentationBoard = async (
           {
             barrels,
             bores: boreUnion,
+            outline,
             sides: {
               top: { exposed: topRegions.exposed, tents: topRegions.tents, copper: topRegions.copper },
               bottom: { exposed: bottomRegions.exposed, tents: bottomRegions.tents, copper: bottomRegions.copper },
@@ -1307,7 +1281,7 @@ export const buildPresentationBoard = async (
               maskOverCopper: copperThickness + maskThicknessOverCopper,
               maskOverLaminate: maskThickness,
             },
-            material: materials.barrel(),
+            finish: materials.finish,
             name: 'barrels',
           },
         )

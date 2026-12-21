@@ -24,7 +24,7 @@
  */
 
 /**
- * Simpson's rule intervals over `φ`: within 1e-6 of the exact integral at every depth. The integrand vanishes at both
+ * Simpson's rule intervals over `φ`: within 5e-5 of the exact integral at every depth, under 1/80 of an 8-bit step. The integrand vanishes at both
  * ends (`cos φ` is 0 there and the bracket stays finite), so they need no sample.
  */
 const quadratureIntervals = 64;
@@ -78,7 +78,7 @@ export const boreOcclusionSize = 64;
 
 /**
  * The depth, in bore diameters, at the far edge of the lookup: visibility there is 0.002, under one 8-bit step, so
- * a deeper point clamps to it with no visible error. @public
+ * a deeper point reads it with no visible error. @public
  */
 export const boreOcclusionDepth = 4;
 
@@ -86,12 +86,16 @@ export const boreOcclusionDepth = 4;
  * The texture coordinate of a depth along one axis of the lookup. Texel `i` holds the value at depth
  * `i / (size − 1) × 4` diameters, and a coordinate addresses texel centres, so the mouth (depth 0) and the far edge
  * (4 diameters) read their own texels exactly under linear filtering rather than a half texel in.
- * @param depth - `z / D`; clamped to the lookup's range.
- * @returns The coordinate, in (0, 1).
+ *
+ * The coordinate stays linear in depth past the far edge, where the sampler's clamp to edge reads the last texel: a
+ * wall is two rings of vertices the renderer interpolates between, so clamping at a vertex would compress a deeper
+ * wall's every point onto a shallower depth.
+ * @param depth - `z / D`, 0 or more; infinite for a closed mouth, which reads the far edge.
+ * @returns The coordinate: in (0, 1) to the far edge, past 1 beyond it.
  * @public
  */
 export const boreOcclusionCoordinate = (depth: number): number => {
-  const share = Math.min(1, Math.max(0, depth / boreOcclusionDepth));
+  const share = Number.isFinite(depth) ? Math.max(0, depth / boreOcclusionDepth) : 1;
   return (0.5 + share * (boreOcclusionSize - 1)) / boreOcclusionSize;
 };
 

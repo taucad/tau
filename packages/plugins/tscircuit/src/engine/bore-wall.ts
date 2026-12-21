@@ -9,14 +9,22 @@
  * corner rounds it to about its own thickness), so the rim is a narrow band turning from the pad's light into the bore
  * rather than a razor edge. Where the mask covers the rim, the wall ends at the core face, under the mask.
  *
+ * A bore the board's outline cuts (a castellation) is open to the side, so its wall gets no baked occlusion, and the
+ * plating's cross-section where the outline cuts it is drawn as a flat face continuing the barrel's profile.
+ *
+ * Limit: where two bores overlap, which is a drilling design-rule error, the knees at the cusp between them are drawn
+ * from each bore's own columns: they fold or cross within about the plating's thickness and leave rim edges up to
+ * about 30 µm long unshared with the finish. Visible only at extreme zoom; a column at a crease would need its own knee.
+ *
  * Coordinates are the board frame (millimetres, x and y as circuit JSON, z up through the board, 0 at its middle) and
  * are written in the converter's scene frame (scene X = -x, Y = z, Z = y).
  */
 
+import { TextureInfo } from '@gltf-transform/core';
 import type { Document, Material, Node } from '@gltf-transform/core';
 import type { CrossSection, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
-import { boreDepthOf, boreOcclusionCoordinate } from '#engine/bore-occlusion.js';
+import { boreDepthOf, boreOcclusionCoordinate, boreOcclusionPng } from '#engine/bore-occlusion.js';
 import { creaseCosine } from '#engine/shading.js';
 
 /** One board side's regions that decide how a bore's mouth ends there (the caller keeps ownership). */
@@ -44,8 +52,9 @@ const kneeBands = 4;
 
 /**
  * A slotted bore's straight walls see out of it as a trench does, not as a round hole of the slot's width: a round
- * hole of 1.6 widths matches a long trench's visibility within 15% from 0.3 to 2 widths deep, so straight walls take
- * that diameter and round ends the slot's width.
+ * hole of 1.6 widths matches an endless trench's visibility within 11% to one width deep and is 27% too dark at two.
+ * A real slot has ends, which let in more light than a trench, so it lies between the two. Straight walls take that
+ * diameter and round ends the slot's width.
  */
 const trenchDiameter = 1.6;
 
@@ -73,6 +82,34 @@ const findNear = <T>(map: ReadonlyMap<string, T>, [x, y]: Vec2): T | undefined =
     }
   }
   return undefined;
+};
+
+/**
+ * The nearest of a set of points within a reach of a point, over a grid of the reach's cells.
+ * @param points - The points.
+ * @param reach - The largest distance a match may lie at, millimetres.
+ * @returns The lookup: the nearest point within the reach, if any.
+ */
+const nearestWithin = (points: Iterable<Vec2>, reach: number): ((point: Vec2) => Vec2 | undefined) => {
+  const cells = new Map<string, Vec2[]>();
+  for (const point of points) {
+    const key = `${Math.floor(point[0] / reach)},${Math.floor(point[1] / reach)}`;
+    cells.set(key, [...(cells.get(key) ?? []), point]);
+  }
+  return ([x, y]) => {
+    let [best, bestDistance]: [Vec2 | undefined, number] = [undefined, reach];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const point of cells.get(`${Math.floor(x / reach) + dx},${Math.floor(y / reach) + dy}`) ?? []) {
+          const distance = Math.hypot(point[0] - x, point[1] - y);
+          if (distance <= bestDistance) {
+            [best, bestDistance] = [point, distance];
+          }
+        }
+      }
+    }
+    return best;
+  };
 };
 
 const distanceToSegment = ([px, py]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): number => {
@@ -160,13 +197,35 @@ const minimumWidth = (points: readonly Vec2[]): number => {
 type Mouth = { kind: 'knee' } | { kind: 'closed' } | { kind: 'open'; height: number };
 
 /**
- * Append the bore wall of every plated drill as one indexed primitive.
+ * The plated barrel's material: the pad's finish carried down the hole, so the same metal, with the bore's geometric
+ * visibility in glTF's occlusion channel, which a viewer applies to indirect light only, never a darker colour.
+ * @param document - The glTF document.
+ * @param finish - The exposed finish's material.
+ * @returns The material, `pcb-barrel`.
+ */
+const barrelMaterial = (document: Document, finish: Material): Material => {
+  const texture = document.createTexture('pcb-bore-visibility').setImage(boreOcclusionPng()).setMimeType('image/png');
+  const material = finish.clone().setName('pcb-barrel').setOcclusionTexture(texture).setOcclusionStrength(1);
+  // Coordinates past the lookup's far edge (a bore deeper than it covers) read its last texel.
+  material
+    .getOcclusionTextureInfo()!
+    .setTexCoord(0)
+    .setWrapS(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
+    .setWrapT(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
+    .setMagFilter(TextureInfo.MagFilter['LINEAR']!)
+    .setMinFilter(TextureInfo.MinFilter['LINEAR']!);
+  return material;
+};
+
+/**
+ * Append the bore wall of every plated drill as one indexed primitive in its own material, `pcb-barrel`.
  *
  * @param document - The glTF document.
  * @param node - The board node the primitive joins.
  * @param bore - The plating rings, from each bore out to its drill wall, cut by every other hole (the caller keeps
- *   ownership), the open bores (the union of every finished hole), and each side's regions.
- * @param placement - The board's half thickness, the plating's thickness, the mouths' heights and the material.
+ *   ownership), the open bores (the union of every finished hole), the board's outline and each side's regions.
+ * @param placement - The board's half thickness, the plating's thickness, the mouths' heights and the exposed
+ *   finish's material, whose factors the barrel shares.
  * @returns Whether anything was drawn.
  * @public
  */
@@ -174,14 +233,24 @@ type Mouth = { kind: 'knee' } | { kind: 'closed' } | { kind: 'open'; height: num
 export const addBoreWall = (
   document: Document,
   node: Node,
-  bore: { barrels: CrossSection; bores: CrossSection; sides: Record<'top' | 'bottom', BoreSide> },
-  placement: { half: number; wall: number; mouths: BoreMouths; material: Material; name: string },
+  bore: {
+    barrels: CrossSection;
+    bores: CrossSection;
+    outline: CrossSection;
+    sides: Record<'top' | 'bottom', BoreSide>;
+  },
+  placement: { half: number; wall: number; mouths: BoreMouths; finish: Material; name: string },
 ): boolean => {
-  const { half, wall, mouths, material, name } = placement;
-  // Each vertex of an open bore's outline with its neighbours, to recognise the plating's edges that face a bore.
+  const { half, wall, mouths, finish, name } = placement;
+  // Each vertex of an open bore's outline with its neighbours, to recognise the plating's edges that face a bore, and
+  // whether that bore is open to the side: one the board's outline cuts sees out sideways, so it is not a cavity.
   const boreNeighbours = new Map<string, [Vec2, Vec2]>();
+  const openSided = new Map<string, boolean>();
+  const insideBoard = regionTest(bore.outline);
   for (const contour of bore.bores.toPolygons()) {
+    const open = contour.some((point) => !insideBoard(point));
     for (const [index, point] of contour.entries()) {
+      openSided.set(vertexKey(point[0], point[1]), open);
       boreNeighbours.set(vertexKey(point[0], point[1]), [
         contour[(index + contour.length - 1) % contour.length]!,
         contour[(index + 1) % contour.length]!,
@@ -195,13 +264,12 @@ export const addBoreWall = (
   const facesBore = (a: Vec2, b: Vec2): boolean => onBoreSegment(a, b) || onBoreSegment(b, a);
 
   const contours: SimplePolygon[] = bore.barrels.toPolygons();
-  // The plating's own vertices, so a knee's top lands on the drill wall's vertex the finish shares.
-  const ringVertices = new Map<string, Vec2>();
-  for (const contour of contours) {
-    for (const point of contour) {
-      ringVertices.set(vertexKey(point[0], point[1]), point);
-    }
-  }
+  // The plating's own vertices, so a knee's top lands on the drill wall's vertex the finish shares. The miter misses it
+  // by tens of nanometres where the drill and the bore are traced separately, so it snaps within a twentieth of the
+  // plating's thickness, far closer than two of a drill's vertices lie. Limit: a slot's drill is a rectangle 0.1 µm long
+  // rounded at both ends, so each apex has two drill vertices and one bore vertex; the knee lands on one, and the
+  // finish's 0.1 µm rim edge between them has no knee edge (a gap far below a pixel).
+  const ringVertex = nearestWithin(contours.flat(), wall / 20);
   const tests = {
     top: {
       exposed: regionTest(bore.sides.top.exposed),
@@ -241,6 +309,53 @@ export const addBoreWall = (
   // turns toward the open sky, ½(1 + sin θ): read from the lookup at the mouth along one axis (0.5) and, along the
   // other, at the depth whose visibility is the remaining ½ sin θ.
   const kneeDepths = kneeAngles.map((theta) => boreDepthOf(Math.sin(theta) / 2));
+  // The lookup at both mouths reads full visibility.
+  const atMouth = boreOcclusionCoordinate(0);
+  // The plating's cross-section where the outline cuts it: on each edge of the ring that lies on the outline next to a
+  // bore-facing edge, a flat face from the bore's edge to the drill wall, its top following the knee's profile on a
+  // side with a knee (the knee's own section) and standing at the core face on one without. Only the edge next to the
+  // bore is drawn: an outline vertex inside the 25 µm ring would leave the rest open.
+  const addCutFaces = (contour: SimplePolygon, facing: readonly boolean[], edgeNormals: readonly Vec2[]): void => {
+    const count = contour.length;
+    for (let edge = 0; edge < count; edge++) {
+      const [before, after] = [(edge + count - 1) % count, (edge + 1) % count];
+      const [a, b] = [contour[edge]!, contour[after]!];
+      const outward = edgeNormals[edge]!;
+      const middle: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const behind: Vec2 = [middle[0] - (outward[0] * wall) / 10, middle[1] - (outward[1] * wall) / 10];
+      const ahead: Vec2 = [middle[0] + (outward[0] * wall) / 10, middle[1] + (outward[1] * wall) / 10];
+      if (facing[edge]! || !(facing[before]! || facing[after]!) || !insideBoard(behind) || insideBoard(ahead)) {
+        continue;
+      }
+      const [inner, outer] = facing[before]! ? [a, b] : [b, a];
+      const sides = { top: mouthAt('top', behind).kind === 'knee', bottom: mouthAt('bottom', behind).kind === 'knee' };
+      const height = (knee: boolean, theta: number): number =>
+        knee ? half + mouths.finish - wall + wall * Math.sin(theta) : half;
+      const normal: [number, number, number] = [outward[0], outward[1], 0];
+      const columns = kneeAngles.map((theta) => {
+        const share = 1 - Math.cos(theta);
+        const at: Vec2 = [inner[0] + (outer[0] - inner[0]) * share, inner[1] + (outer[1] - inner[1]) * share];
+        return [-height(sides.bottom, theta), height(sides.top, theta)].map((z) => {
+          const point = [at[0], at[1], z] as const;
+          return { point, index: vertex(point, normal, [atMouth, atMouth]) };
+        });
+      });
+      for (let column = 0; column + 1 < columns.length; column++) {
+        const [[p0, p1], [q0, q1]] = [columns[column]!, columns[column + 1]!];
+        // Wound to face out of the board, whichever way the contour runs.
+        const [u, v] = [
+          [q0!.point[0] - p0!.point[0], q0!.point[1] - p0!.point[1], q0!.point[2] - p0!.point[2]],
+          [p1!.point[0] - p0!.point[0], p1!.point[1] - p0!.point[1], p1!.point[2] - p0!.point[2]],
+        ] as const;
+        const facesOut = (u[1] * v[2] - u[2] * v[1]) * outward[0] + (u[2] * v[0] - u[0] * v[2]) * outward[1] > 0;
+        indices.push(
+          ...(facesOut
+            ? [p0!.index, q0!.index, q1!.index, p0!.index, q1!.index, p1!.index]
+            : [p0!.index, q1!.index, q0!.index, p0!.index, p1!.index, q1!.index]),
+        );
+      }
+    }
+  };
 
   for (const contour of contours) {
     const count = contour.length;
@@ -248,6 +363,9 @@ export const addBoreWall = (
     if (!facing.includes(true)) {
       continue;
     }
+    // A wall into a bore the outline cuts reads the lookup at both mouths, no baked occlusion: an upper bound, as
+    // everywhere, where the viewer's own occlusion still shades it.
+    const open = contour.some((point, index) => facing[index] === true && findNear(openSided, point) === true);
     // Each edge's outward normal: right of its direction (Manifold winds outlines counter-clockwise and holes
     // clockwise, the region on the left), which faces into the bore.
     const edgeNormals = Array.from({ length: count }, (_, edge): Vec2 => {
@@ -294,10 +412,7 @@ export const addBoreWall = (
           ? [(-wall * (n1[0] + n2[0])) / (1 + dot), (-wall * (n1[1] + n2[1])) / (1 + dot)]
           : [-wall * own[0], -wall * own[1]];
       const point = contour[index]!;
-      const rim = findNear(ringVertices, [point[0] + miter[0], point[1] + miter[1]]) ?? [
-        point[0] + miter[0],
-        point[1] + miter[1],
-      ];
+      const rim = ringVertex([point[0] + miter[0], point[1] + miter[1]]) ?? [point[0] + miter[0], point[1] + miter[1]];
       const across: Vec2 = [rim[0] - point[0], rim[1] - point[1]];
       const middle: Vec2 = [point[0] + across[0] / 2, point[1] + across[1] / 2];
       const straight =
@@ -309,14 +424,17 @@ export const addBoreWall = (
       const mouthHeight = (mouth: Mouth): number | undefined =>
         mouth.kind === 'knee' ? mouths.finish : mouth.kind === 'open' ? mouth.height : undefined;
       const [topMouth, bottomMouth] = [mouthHeight(top), mouthHeight(bottom)];
-      const wallCoordinate = (z: number): Vec2 => [
-        topMouth === undefined
-          ? boreOcclusionCoordinate(Number.POSITIVE_INFINITY)
-          : boreOcclusionCoordinate((half + topMouth - z) / diameter),
-        bottomMouth === undefined
-          ? boreOcclusionCoordinate(Number.POSITIVE_INFINITY)
-          : boreOcclusionCoordinate((z + half + bottomMouth) / diameter),
-      ];
+      const wallCoordinate = (z: number): Vec2 =>
+        open
+          ? [atMouth, atMouth]
+          : [
+              topMouth === undefined
+                ? boreOcclusionCoordinate(Number.POSITIVE_INFINITY)
+                : boreOcclusionCoordinate((half + topMouth - z) / diameter),
+              bottomMouth === undefined
+                ? boreOcclusionCoordinate(Number.POSITIVE_INFINITY)
+                : boreOcclusionCoordinate((z + half + bottomMouth) / diameter),
+            ];
       const wallNormal: [number, number, number] = [normal[0], normal[1], 0];
       // The straight wall: from the knee's foot, a plating thickness below the finish's top, or the core face.
       const ends = {
@@ -333,12 +451,11 @@ export const addBoreWall = (
             band === kneeBands - 1
               ? rim
               : ([point[0] + across[0] * (1 - cos), point[1] + across[1] * (1 - cos)] as Vec2);
-          const depth = boreOcclusionCoordinate(kneeDepths[band + 1]!);
-          const mouth = boreOcclusionCoordinate(0);
+          const depth = open ? atMouth : boreOcclusionCoordinate(kneeDepths[band + 1]!);
           return vertex(
             [out[0], out[1], sign * (half + mouths.finish - wall + wall * sin)],
             [normal[0] * cos, normal[1] * cos, sign * sin],
-            sign === 1 ? [mouth, depth] : [depth, mouth],
+            sign === 1 ? [atMouth, depth] : [depth, atMouth],
           );
         });
       const lower =
@@ -364,6 +481,9 @@ export const addBoreWall = (
         indices.push(...quad.filter((triangle) => new Set(triangle).size === 3).flat());
       }
     }
+    if (open) {
+      addCutFaces(contour, facing, edgeNormals);
+    }
   }
   if (indices.length === 0) {
     return false;
@@ -372,7 +492,7 @@ export const addBoreWall = (
   const vertexCount = positions.length / 3;
   const primitive = document
     .createPrimitive()
-    .setMaterial(material)
+    .setMaterial(barrelMaterial(document, finish))
     .setAttribute(
       'POSITION',
       document

@@ -107,13 +107,33 @@ const referenceBenchTables: readonly Fixture[] = [
 ];
 
 /**
- * The analytic rungs of the hardware bench fixtures (#3841): each table with the GLB of the same kernel build, as Tau's
- * mesh path wrote it at the high preset with `TAU_cad_topology` face groups (face ids equal the table's ordinals).
- * `gridfinity-box` (L5) has four Bézier-set faces and `bottle` two, which this program set does not draw: the loader
- * refuses both (I7), so these rows pack them directly and leave those faces' pixels out of A1. `bottle` carries
- * trimmed spheres and tori.
+ * The hardware bench fixtures (#3841) with the GLB of the same kernel build, as Tau's mesh path wrote it at the high
+ * preset with `TAU_cad_topology` face groups (face ids equal the table's ordinals): the analytic rungs, and the freeform
+ * rungs L5 (`gridfinity-box`, four Bézier-set faces), L7 (`bottle`, two, beside trimmed spheres and tori), L8
+ * (`wavy-vase`, degree up to 13) and L9 (`helical-gear`), whose Bézier sets the evaluated grids draw (W41).
  */
-const benchRungs = ['hollow-box', 'ibeam', 'lego', 'gridfinity-box', 'drinking-glass', 'bottle'] as const;
+const benchRungs = [
+  'hollow-box',
+  'ibeam',
+  'lego',
+  'gridfinity-box',
+  'drinking-glass',
+  'bottle',
+  'wavy-vase',
+  'helical-gear',
+] as const;
+
+/**
+ * The freeform rungs judged against the CPU reference (A1, and A2 as a percentile: the grid's depth is its chord's).
+ * `gridfinity-box`'s and `bottle`'s Bézier sets are fillet and thread ribbons a pixel or two wide at this size, so they
+ * show no interior pixel; `wavy-vase` and `helical-gear` are mostly Bézier sets.
+ */
+const freeformBenchTables: ReadonlyArray<Fixture & Readonly<{ interiorBezier: boolean }>> = [
+  { name: 'gridfinity-box', interiorBezier: false },
+  { name: 'bottle', interiorBezier: false },
+  { name: 'wavy-vase', interiorBezier: true },
+  { name: 'helical-gear', interiorBezier: true },
+].map((row) => ({ ...row, path: `${benchRoot}/${row.name}.table.bin.gz` }));
 
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -147,7 +167,7 @@ const loadPack = async (fixture: Fixture): Promise<BrepTablePack> => {
   return load.pack;
 };
 
-/** Validates and packs without the loader's coverage refusal: the analytic faces of a table with deferred kinds. */
+/** Validates and packs without the loader's coverage refusal: the drawn faces of a table with deferred kinds. */
 const packAnalytic = async (fixture: Fixture): Promise<BrepTablePack> => {
   const read = readFaceTable(await readTable(fixture.path));
   if (!read.ok) {
@@ -470,11 +490,18 @@ type Agreement = Readonly<{
   boundaryMismatches: number;
   /**
    * Distance from the GPU's hit to the reference's hit on the GPU's own ray (recovered from the eye and the GPU's
-   * point), so it measures the intersector, not the f32 interpolation of the ray across the proxy box.
+   * point), so it measures the intersector, not the f32 interpolation of the ray across the proxy box. Analytic faces
+   * only; a Bézier set's is in the `freeform` fields.
    */
   maxDepthErrorMm: number;
   /** The same distance between hits on the pixel-centre ray and the GPU's ray: what a ray's own f32 error adds. */
   maxPixelRayErrorMm: number;
+  /** Interior pixels that agree on a Bézier-set face (kind 7, drawn by the evaluated grids). */
+  freeformInteriorHits: number;
+  /** The depth error over those pixels: largest, 99th percentile, and the count over A2's 0.05 mm. */
+  freeformMaxDepthErrorMm: number;
+  freeformP99DepthErrorMm: number;
+  freeformDepthOverLine: number;
 }>;
 
 /**
@@ -496,7 +523,7 @@ const referenceOnGpuRay = (table: FaceTable, camera: Camera, point: Vector3): Re
 
 /**
  * Whether the GPU's face at a pixel is within a quarter pixel of where the reference shows it, or of a face this
- * program set does not draw (kinds 7 to 9, whose pixels A1 leaves out): the reference on the GPU's own ray, or on a
+ * program set does not draw (kinds 8 and 9, whose pixels A1 leaves out): the reference on the GPU's own ray, or on a
  * ray a quarter pixel off the centre in any of eight directions. Such a pixel is at a boundary narrower than the
  * one-pixel neighbourhood can see (a sliver of `bottle`'s thread run-out), not an interior disagreement. A wrong
  * intersector or trim test disagrees over whole regions, where none of these rays rescues a pixel.
@@ -509,7 +536,7 @@ const isNearBoundary = (table: FaceTable, camera: Camera, gpu: Picture, x: numbe
   const rescues = (hit: ReturnType<typeof intersectRay>): boolean =>
     hit
       ? hit.instance * 65_536 + bases[hit.part]! + hit.face === drawn ||
-        table.words(hit.part, 'faces')[hit.face * 16]! > 4
+        table.words(hit.part, 'faces')[hit.face * 16]! > 7
       : drawn < 0;
   if (drawn >= 0 && rescues(referenceOnGpuRay(table, camera, new Vector3().fromArray(gpu.points, index * 3)))) {
     return true;
@@ -531,6 +558,7 @@ const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, cam
   let boundaryMismatches = 0;
   let maxDepthErrorMm = 0;
   let maxPixelRayErrorMm = 0;
+  const freeformErrors: number[] = [];
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const index = y * size + x;
@@ -562,10 +590,12 @@ const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, cam
         const reference = new Vector3().fromArray(cpu.points, index * 3);
         maxPixelRayErrorMm = Math.max(maxPixelRayErrorMm, point.distanceTo(reference));
         const hit = referenceOnGpuRay(table, camera, point);
-        maxDepthErrorMm = Math.max(
-          maxDepthErrorMm,
-          hit ? point.distanceTo(new Vector3(...hit.point)) : Number.POSITIVE_INFINITY,
-        );
+        const error = hit ? point.distanceTo(new Vector3(...hit.point)) : Number.POSITIVE_INFINITY;
+        if (hit && table.words(hit.part, 'faces')[hit.face * 16] === 7) {
+          freeformErrors.push(error);
+        } else {
+          maxDepthErrorMm = Math.max(maxDepthErrorMm, error);
+        }
       }
     }
   }
@@ -579,6 +609,11 @@ const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, cam
     boundaryMismatches,
     maxDepthErrorMm,
     maxPixelRayErrorMm,
+    freeformInteriorHits: freeformErrors.length,
+    freeformMaxDepthErrorMm: Math.max(0, ...freeformErrors),
+    freeformP99DepthErrorMm:
+      freeformErrors.sort((a, b) => a - b)[Math.floor(0.99 * Math.max(0, freeformErrors.length - 1))] ?? 0,
+    freeformDepthOverLine: freeformErrors.filter((error) => error > 0.05).length,
   };
 };
 
@@ -637,10 +672,14 @@ const gpuPicture = async (rig: Rig, presenter: BrepTablePresenter, camera: Camer
 
 /** The presenter's id variant: the draw index plus one (0 where nothing is hit) and the hit in world space, as the scene pass's depth chooses them. */
 const showIds = (rig: Rig, presenter: BrepTablePresenter): void => {
-  const { hit } = presenter;
+  const { hit, freeformHit } = presenter;
   presenter.mesh.material = presenter.createHitMaterial(
     vec4((hit.draw as any).toFloat().add(1), hit.world) as unknown as Node<'vec4'>,
     'TauBrepTableIds',
+  );
+  presenter.freeformMesh.material = presenter.createFreeformHitMaterial(
+    vec4((freeformHit.draw as any).toFloat().add(1), freeformHit.world) as unknown as Node<'vec4'>,
+    'TauBrepTableGridIds',
   );
   rig.scene.clear();
   rig.scene.add(presenter.mesh);
@@ -836,6 +875,38 @@ describe('BRep table presenter in the scene pass', () => {
     },
   );
 
+  describe.each(freeformBenchTables)('A1 and A2 on the evaluated grids of $name', (fixture) => {
+    it.each(views)(
+      'should draw the reference face in every interior pixel of a Bézier set, within the grid chord, $name',
+      async (view) => {
+        const pack = await loadPack(fixture);
+        const presenter = createBrepTablePresenter(pack);
+        showIds(rig, presenter);
+        const camera = cameraFor(pack.table, view);
+        const agreement = compare(
+          view.name,
+          await gpuPicture(rig, presenter, camera),
+          cpuPicture(pack.table, camera),
+          pack.table,
+          camera,
+        );
+        evidence[`grids/${fixture.name}/${view.name}`] = { ...agreement, counts: pack.counts };
+        presenter.dispose();
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(pack.counts.grids).toBeGreaterThan(0);
+        expect(agreement.interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
+        expect(agreement.interiorMismatches).toBe(0);
+        expect(agreement.freeformInteriorHits > 0).toBe(fixture.interiorBezier);
+        // The analytic faces beside the grids keep A2.
+        expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
+        // A2 on the grids holds at the 99th percentile; its maximum is reported, not held: a grid's depth is its
+        // chord's, which grows as 1/cos along a grazing ray (S4: grids fail A2's maximum, D22).
+        expect(agreement.freeformP99DepthErrorMm).toBeLessThanOrEqual(0.05);
+      },
+    );
+  });
+
   describe.each(benchRungs)('A1 against the kernel mesh on %s', (name) => {
     it.each(views)(
       'should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
@@ -872,7 +943,7 @@ describe('BRep table presenter in the scene pass', () => {
             if (!neighbours.every(([dx, dy]) => meshIds[(y + dy) * size + x + dx] === id)) {
               continue;
             }
-            if (id >= 0 && faces[id * 16]! > 4) {
+            if (id >= 0 && faces[id * 16]! > 7) {
               deferred += 1;
               continue;
             }
@@ -1028,8 +1099,17 @@ describe('BRep table presenter in the scene pass', () => {
     presenter.writeHost(transform, host.slice(transform, transform + brepHostTransformWords));
     await step('pose', table);
 
-    // A table swap (equal structure) and topology changes (other tables, grown and shrunk).
-    for (const fixture of [corpusTables[0]!, benchTables[1]!, corpusTables[1]!, corpusTables[2]!, benchTables[0]!]) {
+    // A table swap (equal structure) and topology changes (other tables, grown and shrunk; the first Bézier sets, whose
+    // grids the warm-up drew none of, and back).
+    for (const fixture of [
+      corpusTables[0]!,
+      benchTables[1]!,
+      freeformBenchTables[2]!,
+      freeformBenchTables[3]!,
+      corpusTables[1]!,
+      corpusTables[2]!,
+      benchTables[0]!,
+    ]) {
       // oxlint-disable-next-line no-await-in-loop -- One table after another.
       const next = await loadPack(fixture);
       presenter.replace(next);

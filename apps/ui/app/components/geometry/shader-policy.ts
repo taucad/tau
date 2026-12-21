@@ -211,7 +211,7 @@ export const shaderSites = [
     // One entry for the program set; a program that joins it adds its own evidence here.
     id: 'brep-table-presenter',
     helpers: [
-      // The static text (analytic proxy program) and the host packer that writes the blocks it reads.
+      // The static text (analytic proxy and evaluated-grid programs) and the host packer that writes the blocks they read.
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
     ],
@@ -276,8 +276,13 @@ export const shaderEvidence = {
       // A1 and A2: the face and the hit of the CPU reference intersector (64-bit) at every interior pixel, in both
       // projections, on the analytic tables of @taucad/brep-table-core.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
-      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior analytic pixel.
+      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior pixel, Bézier sets included.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
+      // W41: the evaluated grids of the freeform rungs (L5, L7 to L9) against the CPU reference: A1, and A2 held at the
+      // 99th percentile (a grid's depth is its chord's); the grid split's bounds and the packed layout.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel of a Bézier set, within the grid chord, $name',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should split a flat patch once and a bent one more, within the chord and the cap',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should pack %s with its analytic draws first, then its Bézier sets with their evaluated grids (W41)',
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
       "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
@@ -295,6 +300,7 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel of a Bézier set, within the grid chord, $name',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -309,6 +315,8 @@ export const shaderEvidence = {
       // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
+      // The grids' host build stays under 16 ms a structure (W41).
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should build the grids of the largest freeform bench tables within 16 ms a structure',
       // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
     ],

@@ -1,11 +1,21 @@
 // @vitest-environment node
+/* oxlint-disable no-bitwise -- The host block's grid words pack two 16-bit halves. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { readFaceTable } from '@taucad/brep-table-core';
-import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
-import { brepHostDrawWords, brepHostTransformWords } from '#graphics/three/materials/brep-table-wgsl.js';
+import { faceKind, readFaceTable } from '@taucad/brep-table-core';
+import {
+  brepGridMaxSplit,
+  brepGridSplit,
+  loadBrepTable,
+  packBrepTable,
+} from '#graphics/three/materials/brep-table-pack.js';
+import {
+  brepHostDrawWords,
+  brepHostGridWords,
+  brepHostTransformWords,
+} from '#graphics/three/materials/brep-table-wgsl.js';
 
 const fixtures = fileURLToPath(new URL('../../../../../core/brep-table/src/fixtures/', import.meta.url));
 
@@ -31,6 +41,8 @@ describe('loadBrepTable', () => {
     expect(pack.counts).toEqual({
       faces: 19,
       draws: 19,
+      analyticDraws: 19,
+      grids: 0,
       deferredFaces: 0,
       instances: 1,
       drawnInstances: 1,
@@ -129,26 +141,93 @@ describe('loadBrepTable', () => {
   });
 
   it.each([
-    ['gridfinity-box', 4],
-    ['bottle', 2],
+    ['gridfinity-box', 118, 4],
+    ['bottle', 58, 2],
+    ['wavy-vase', 3, 28],
+    ['helical-gear', 8, 192],
   ])(
-    'should refuse %s, whose drawn faces include kinds no program here draws, with TABLE_FACE_KIND_UNSUPPORTED (I7)',
-    (name, deferred) => {
-      const bytes = readBench(name);
-      const load = loadBrepTable(bytes);
-      const table = readFaceTable(bytes);
+    'should pack %s with its analytic draws first, then its Bézier sets with their evaluated grids (W41)',
+    (name, analytic, bezier) => {
+      const load = loadBrepTable(readBench(name));
+      if (!load.ok) {
+        throw new Error(load.refusal.message);
+      }
+      const { host, counts, table } = load.pack;
+      const faces = table.words(0, 'faces');
+      const kindOf = (draw: number): number => faces[host[host[2]! + draw * brepHostDrawWords + 2]! * 16]!;
 
-      expect(load.ok).toBe(false);
-      // A host-level code, reported as itself (PA-2, question 4).
-      expect(load.ok ? undefined : load.refusal).toMatchObject({
-        code: 'TABLE_FACE_KIND_UNSUPPORTED',
-        detail: 'TABLE_FACE_KIND_UNSUPPORTED',
-        issues: [{ code: 'TABLE_FACE_KIND_UNSUPPORTED', part: 0 }],
-      });
-      // The packer alone still packs the analytic faces, for the rows that judge them against the kernel mesh.
-      expect(table.ok ? packBrepTable(table.value).counts.deferredFaces : undefined).toBe(deferred);
+      expect(counts).toMatchObject({ analyticDraws: analytic, draws: analytic + bezier, deferredFaces: 0 });
+      expect(host[4]).toBe(analytic);
+      expect(Array.from({ length: counts.draws }, (_, draw) => kindOf(draw) === faceKind.bezierSet)).toEqual(
+        Array.from({ length: counts.draws }, (_, draw) => draw >= analytic),
+      );
+      // Every grid names a Bézier-set draw, a patch of its record, and a cell inside its split.
+      expect(host[5]).toBe(counts.grids);
+      expect(host[6]! + counts.grids * brepHostGridWords).toBe(host.length);
+      const surfaces = table.words(0, 'surfaces');
+      const covered = new Set<number>();
+      for (let grid = 0; grid < counts.grids; grid++) {
+        const [draw, patch, cell, split] = host.subarray(host[6]! + grid * brepHostGridWords);
+        const face = host[host[2]! + draw! * brepHostDrawWords + 2]!;
+        const [su, sv] = [split! & 0xff_ff, split! >>> 16];
+        covered.add(draw!);
+
+        expect(draw).toBeGreaterThanOrEqual(analytic);
+        expect(patch).toBeLessThan(surfaces[faces[face * 16 + 1]! + 15]!);
+        expect([cell! & 0xff_ff, cell! >>> 16]).toSatisfy(([i, j]: number[]) => i! < su && j! < sv);
+      }
+      expect(covered.size).toBe(bezier);
     },
   );
+
+  it('should split a flat patch once and a bent one more, within the chord and the cap', () => {
+    // One degree (2, 1) patch: a parabolic arch 100 mm across, 50 mm high, extruded 10 mm in y; then the same flat.
+    const record = (height: number): { words: Uint32Array; floats: Float32Array } => {
+      const floats = new Float32Array(16 + 4 + 4 * 6);
+      floats.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      const words = new Uint32Array(floats.buffer);
+      words.set([2, 1, 0, 1], 12);
+      floats.set([0, 1, 0, 1], 16);
+      const poles = [
+        [0, 0, 0],
+        [50, 0, height],
+        [100, 0, 0],
+        [0, 10, 0],
+        [50, 10, height],
+        [100, 10, 0],
+      ];
+      for (const [index, pole] of poles.entries()) {
+        floats.set([...pole, 1], 20 + index * 4);
+      }
+      return { words, floats };
+    };
+    const flat = record(0);
+    const arch = record(100);
+
+    expect(brepGridSplit(flat.words, flat.floats, 0, 0.01)).toEqual([1, 1]);
+    // |S''| = 2 · |2 · 100 mm| = 400 mm: cells ≥ sqrt(400 / (4 · 0.01)) = 100, so 7 sub-patches of 16 cells.
+    expect(brepGridSplit(arch.words, arch.floats, 0, 0.01)).toEqual([7, 1]);
+    expect(brepGridSplit(arch.words, arch.floats, 0, 1e-9)).toEqual([brepGridMaxSplit, 1]);
+  });
+
+  it('should build the grids of the largest freeform bench tables within 16 ms a structure', () => {
+    const timings: Record<string, number> = {};
+    for (const name of ['wavy-vase', 'helical-gear', 'spur-gearbox', 'heat-exchanger']) {
+      const read = readFaceTable(readBench(name));
+      if (!read.ok) {
+        throw new Error(name);
+      }
+      packBrepTable(read.value);
+      const started = performance.now();
+      for (let round = 0; round < 5; round++) {
+        packBrepTable(read.value);
+      }
+      timings[name] = (performance.now() - started) / 5;
+    }
+
+    // The whole pack (the block copies, draws, transforms and the grid split), well within the charter's 16 ms.
+    expect(Math.max(...Object.values(timings))).toBeLessThan(16);
+  });
 
   it('should refuse a parametric artifact until the artifact reader reads it', () => {
     const bytes = new Uint8Array(32);

@@ -62,8 +62,10 @@ const setTableBounds = (mesh: Mesh, bounds: readonly [number, number, number, nu
  * mount: a later artifact is a `replace()` of its buffers, never a new shader or pipeline (I2). A table the host does
  * not present is reported through `onRefusal` and nothing is drawn; the mesh view of the same build is unaffected.
  *
- * Not here yet: component pick and selection, edge lines and section (W42), the governor's resolution rungs (no host
- * drives them; the analytic program set has no freeform lever) and the parameter lanes (W43).
+ * Bézier-set (kind 7) faces are drawn as evaluated grids, a child of the presenter's mesh (W41).
+ *
+ * Not here yet: component pick and selection, edge lines and section (W42), the governor's rungs (no host drives them;
+ * every rung draws freeform faces as grids until the hardware gate GH) and the parameter lanes (W43).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.

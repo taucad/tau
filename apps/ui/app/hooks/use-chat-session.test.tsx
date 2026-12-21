@@ -60,6 +60,10 @@ vi.mock('#hooks/use-project.js', () => ({
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));
+/* The chat's shared agent configuration is the composer's concern; the gate only mounts it. */
+vi.mock('#components/chat/use-composer-agent.js', async () => ({
+  ComposerAgentProvider: ({ children }: { readonly children: React.ReactNode }): React.ReactNode => children,
+}));
 vi.mock('#hooks/active-chat-provider.js', async () => {
   const { createContext, useContext } = await import('react');
   const { useChatSession: useSession } = await import('#hooks/use-chat-session.js');

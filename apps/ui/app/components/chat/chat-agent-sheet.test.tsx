@@ -433,6 +433,38 @@ describe('ChatAgentSheet', () => {
     }
   });
 
+  it('hands focus back to a caller’s trigger when its page closes on a phone, though the tap focused nothing', async () => {
+    viewport.isMobile = true;
+    try {
+      render(
+        <TooltipProvider>
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatAgentSheet
+                agentConfig={noConfig}
+                placements={state.placements}
+                enableShortcut={false}
+                trigger={<button type='button'>Switch model</button>}
+              />
+            </DrawerContent>
+          </Drawer>
+        </TooltipProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Switch model' });
+      /* A tap that leaves focus where it was, as iOS Safari does. */
+      fireEvent.click(trigger);
+      const page = await screen.findByRole('region', { name: 'Agent and model' });
+      fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Agent and model' })).toBeNull();
+      });
+      expect(trigger).toHaveFocus();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
   it('pushes the sheet as a page of the docked chat drawer on a phone, never a second drawer', async () => {
     viewport.isMobile = true;
     state.placements = [codex()];

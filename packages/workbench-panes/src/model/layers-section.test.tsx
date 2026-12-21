@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createActor, createAsyncLogic } from 'xstate';
-import { electricalLayerIdSchema } from '@taucad/electrical';
+import { electricalLayerIdSchema, electricalMarkerIdSchema } from '@taucad/electrical';
+import type { TauElectricalPayload } from '@taucad/electrical';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { SvgDrawnLayer } from '@taucad/viewer/graphics/svg/svg-layer-style';
@@ -128,5 +129,43 @@ describe('Layers section (electronics viewer W9)', () => {
     ).toBeVisible();
     await user.click(dim);
     expect(view().dim).toBe(false);
+  });
+
+  it('shows Check markers with their count only when the drawing has markers, and hides them all', async () => {
+    const user = userEvent.setup();
+    const { graphicsRef } = renderSection();
+    expect(screen.queryByRole('switch', { name: /^Check markers/u })).not.toBeInTheDocument();
+    const marker = (index: number) => ({
+      id: electricalMarkerIdSchema.parse(`marker:${index}`),
+      severity: 'error',
+      message: 'Too close',
+      at: [index, 0] as const,
+      refs: [],
+    });
+    act(() => {
+      graphicsRef.send({
+        type: 'svgElectricalRead',
+        content,
+        // A whole document: the drawing's unit reads its parts too, not only its markers.
+        electrical: {
+          schemaVersion: 1,
+          units: { length: 'mm', angle: 'deg' },
+          boards: [],
+          nets: [],
+          components: [],
+          pads: [],
+          traces: [],
+          vias: [],
+          pours: [],
+          markers: [marker(0), marker(1)],
+        } as unknown as TauElectricalPayload,
+      });
+    });
+    const toggle = screen.getByRole('switch', { name: 'Check markers 2' });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(graphicsRef.getSnapshot().context.isSvgMarkersShown).toBe(false);
+    await user.click(toggle);
+    expect(graphicsRef.getSnapshot().context.isSvgMarkersShown).toBe(true);
   });
 });

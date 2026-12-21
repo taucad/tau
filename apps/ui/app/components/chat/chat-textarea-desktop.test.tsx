@@ -1802,7 +1802,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       },
     );
 
-    it('should space every cluster 8 px apart with its reach, and hold no hit-area inset of its own (OP23, F11)', () => {
+    it('should space every cluster 8 px apart with its reach, + and the model pill closer under a mouse, and hold no hit-area inset of its own (OP23, F11)', () => {
       renderComposer('', codexSession, { enableMobileCollapse: true });
       const bar = document.querySelector('[data-slot=composer-bar]')!;
 
@@ -1812,6 +1812,9 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       )) {
         expect(cluster).toHaveClass('touch-gap-2', 'touch-reach-y-2');
       }
+      // Under a fine pointer + and the model pill are unfilled, so their own insets are the space between them.
+      expect(bar.querySelector('[data-slot=composer-left]')).toHaveClass('pointer-fine:touch-gap-0');
+      expect(bar.querySelector('[data-slot=composer-right]')).not.toHaveClass('pointer-fine:touch-gap-0');
       const classes = [bar, ...bar.querySelectorAll('[data-slot^=composer-]')].flatMap((element) => [
         ...element.classList,
       ]);

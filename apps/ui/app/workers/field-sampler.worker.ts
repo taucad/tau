@@ -14,3 +14,5 @@ globalThis.addEventListener('message', (event: MessageEvent) => {
     serveFieldSampling(port, { gpu });
   }
 });
+// The window holds each channel until this module runs, so a worker whose code never loads strands none.
+globalThis.postMessage({ kind: 'ready' });

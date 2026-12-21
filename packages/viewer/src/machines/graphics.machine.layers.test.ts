@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createActor, createAsyncLogic } from 'xstate';
-import { electricalLayerIdSchema } from '@taucad/electrical';
+import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
+import { electricalLayerIdSchema, electricalMarkerIdSchema } from '@taucad/electrical';
+import type { TauElectricalPayload } from '@taucad/electrical';
 import type { Actor } from 'xstate';
-import { graphicsMachine, selectSvgVisibleLayers } from '#machines/graphics.machine.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
+import { graphicsMachine, selectSvgMarkerIds, selectSvgVisibleLayers } from '#machines/graphics.machine.js';
 import type { SvgDrawnLayer } from '#graphics/svg/svg-layer-style.js';
+import { electricalDocumentFixture } from '#graphics/metadata/electrical-manifest.test-utils.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
 
@@ -65,5 +68,69 @@ describe('graphics layer view (charter W9)', () => {
     });
     actor.send({ type: 'updateArtifact', artifact: { mimeType: 'image/svg+xml', content: '<svg/>' }, hash: 'svg-2' });
     expect(actor.getSnapshot().context.svgLayerView).toEqual({ hidden: ['layer:top'], active: 'layer:top', dim: true });
+  });
+});
+
+describe('graphics check markers (charter W6)', () => {
+  const marker = (index: number) => ({
+    id: electricalMarkerIdSchema.parse(`marker:${index}`),
+    severity: 'error',
+    message: 'Too close',
+    at: [index, -index] as const,
+    refs: [],
+  });
+  const withMarkers = (): GraphicsActor => {
+    const actor = pane();
+    actor.send({
+      type: 'svgElectricalRead',
+      content,
+      electrical: { ...electricalDocumentFixture, markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
+    });
+    return actor;
+  };
+
+  it('holds the drawing’s markers and offers their ids to the issues dock', () => {
+    const actor = withMarkers();
+    expect([...selectSvgMarkerIds(actor.getSnapshot())]).toEqual(['marker:0', 'marker:1']);
+    expect(selectSvgMarkerIds(actor.getSnapshot())).toBe(selectSvgMarkerIds(actor.getSnapshot()));
+  });
+
+  it('marks a revealed marker the drawing holds and ignores one it does not, with no view to frame it in', () => {
+    const actor = withMarkers();
+    actor.send({ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:7') });
+    expect(actor.getSnapshot().context.revealedSvgMarkerId).toBeUndefined();
+    // No view is attached: there is nothing to frame, so nothing is marked.
+    actor.send({ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:1') });
+    expect(actor.getSnapshot().context.revealedSvgMarkerId).toBeUndefined();
+  });
+
+  it('frames the marker in the attached view, and forgets it and the markers when the view goes (I11)', () => {
+    const actor = pane();
+    const received: unknown[] = [];
+    actor.send({
+      type: 'svgViewAttached',
+      viewId: 'v',
+      adapter: createCallbackLogic(({ receive }) => {
+        receive((message) => received.push(message));
+      }),
+    });
+    actor.send({
+      type: 'svgElectricalRead',
+      content,
+      electrical: { ...electricalDocumentFixture, markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
+    });
+    actor.send({ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:1') });
+    expect(actor.getSnapshot().context.revealedSvgMarkerId).toBe('marker:1');
+    expect(received).toEqual([{ type: 'frameBoard', rect: [1 - 3, -1 - 3, 1 + 3, -1 + 3] }]);
+    actor.send({ type: 'svgViewDetached', viewId: 'v' });
+    expect(actor.getSnapshot().context.revealedSvgMarkerId).toBeUndefined();
+    expect(actor.getSnapshot().context.svgMarkers).toEqual([]);
+  });
+
+  it('turns the markers off and on', () => {
+    const actor = withMarkers();
+    expect(actor.getSnapshot().context.isSvgMarkersShown).toBe(true);
+    actor.send({ type: 'setSvgMarkersShown', isShown: false });
+    expect(actor.getSnapshot().context.isSvgMarkersShown).toBe(false);
   });
 });

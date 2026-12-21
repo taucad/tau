@@ -1,3 +1,4 @@
+import { isKernelId } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
 import { Heading } from '@taucad/ui/components/heading';
 import { useState, useCallback } from 'react';
@@ -302,15 +303,17 @@ export default function ProjectsNew(): React.JSX.Element {
                 <RadioGroup
                   value={kernel}
                   onValueChange={(value) => {
-                    setSelectedKernel(value as KernelId);
+                    if (isKernelId(value)) {
+                      setSelectedKernel(value);
+                    }
                   }}
                 >
                   <Accordion
                     type='single'
                     value={kernel}
                     onValueChange={(value) => {
-                      if (value) {
-                        setSelectedKernel(value as KernelId);
+                      if (isKernelId(value)) {
+                        setSelectedKernel(value);
                       }
                     }}
                   >
@@ -379,7 +382,9 @@ export default function ProjectsNew(): React.JSX.Element {
                       value={kernel}
                       className='gap-0'
                       onValueChange={(value) => {
-                        setSelectedKernel(value as KernelId);
+                        if (isKernelId(value)) {
+                          setSelectedKernel(value);
+                        }
                       }}
                     >
                       {availableKernelConfigurations().map((option) => (

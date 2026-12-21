@@ -150,6 +150,6 @@ describe('kernel configuration identity', () => {
     expect(catalogKernelOfRuntimeKernel('openrscad')).toBe('openscad');
     expect(catalogKernelOfRuntimeKernel('opencascade')).toBe('opencascadejs');
     expect(catalogKernelOfRuntimeKernel('replicad')).toBe('replicad');
-    expect(catalogKernelOfRuntimeKernel('gltf')).toBeUndefined();
+    expect(['gltf', 'brep'].map((id) => catalogKernelOfRuntimeKernel(id))).toEqual([undefined, undefined]);
   });
 });

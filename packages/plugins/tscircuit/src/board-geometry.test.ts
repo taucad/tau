@@ -947,6 +947,45 @@ describe('buildPresentationBoard', () => {
     );
   });
 
+  describe('rounded pad finish', () => {
+    const coreTop = 0.8;
+    const top = 0.035 + 0.004;
+
+    it('should round the finish over a pad edge and keep it level inside', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The pad's top edge is y = 0.5: level 10 µm inside it, 8 µm lower on it.
+      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.49 }) - coreTop).toBeCloseTo(top, 5);
+      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.499_95 }) - coreTop).toBeCloseTo(top - 0.008, 3);
+      expect(boundsOf(document, 'top-finish')!.min[1]).toBeCloseTo(coreTop, 6);
+    });
+
+    it('should keep the stub square where the opening cuts across the trace', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The pad's opening ends at x = -4.2 across the 0.3 mm trace: level at the finish's top right up to the cut.
+      for (const x of [-4.21, -4.2005]) {
+        expect(surfaceHeightAt(document, 'top-finish', { x, y: 0 }) - coreTop).toBeCloseTo(top, 5);
+      }
+    });
+
+    it('should keep a pad the mask defines on a pour level up to its opening', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        { type: 'pcb_copper_pour', shape: 'rect', layer: 'top', center: { x: 5, y: 0 }, width: 10, height: 10 },
+        { type: 'pcb_smtpad', shape: 'rect', layer: 'top', x: 5, y: 0, width: 1, height: 1 },
+      ]);
+
+      // The opening, 50 µm past the pad, cuts the pour: no copper edge there, so no rounding.
+      for (const y of [0, 0.5, 0.549]) {
+        expect(surfaceHeightAt(document, 'top-finish', { x: 5, y }) - coreTop, `y = ${y}`).toBeCloseTo(top, 5);
+      }
+    });
+  });
+
   describe('via tenting', () => {
     const via = {
       type: 'pcb_via',

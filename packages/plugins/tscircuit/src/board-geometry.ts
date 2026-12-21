@@ -81,6 +81,10 @@ const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
+/** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
+const finishThickness = 0.004;
+/** The exposed finish's top above the core face. */
+const padSurfaceHeight = copperThickness + finishThickness;
 /** Sides of a stroke end's circle up to a 1 mm radius ({@link circleSegmentsFor} gives larger ones more). */
 const circleSegments = minCircleSegments;
 /** Stroke width of a silkscreen pill or oval outline, which circuit JSON does not give: circuit-to-svg's 0.1 mm. */
@@ -1091,7 +1095,7 @@ export const buildPresentationBoard = async (
   }
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
-  const { addDrapedLayer, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
+  const { addDrapedLayer, addFinish, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
   // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
@@ -1148,7 +1152,8 @@ export const buildPresentationBoard = async (
           silkscreen: silkParts,
           tents: tentParts,
         } = regions.sides[side];
-        const copper = own(own(shapes.union(copperParts)).intersect(boardArea));
+        const copperUnion = own(shapes.union(copperParts));
+        const copper = own(copperUnion.intersect(boardArea));
         const openings = own(shapes.union(openingParts));
         // A tented via's mask covers its drill too: a dimple sunk from the mask over its pad.
         const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
@@ -1156,10 +1161,15 @@ export const buildPresentationBoard = async (
         const maskArea = own(own(boardArea.add(tents)).subtract(openings));
         const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
-        // Heights measured outward from the core face; the bottom side mirrors them.
-        const span = (from: number, to: number): [number, number] =>
-          side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
-        addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
+        // The finish's edge rounds over from the pad's own outline, drills filled, so it stays square at a drill's
+        // rim, where the barrel's plating continues it, and where an opening cuts across a trace.
+        addFinish(document, root, exposed, {
+          side,
+          half,
+          top: padSurfaceHeight,
+          copper: own(copperUnion.intersect(outline)),
+          material: materials.finish,
+        });
         declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
         // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Measured

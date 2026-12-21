@@ -1384,6 +1384,56 @@ export const addMaskBevel = (
   return { foot, terraces };
 };
 
+/**
+ * The rounded top edge of an exposed pad, millimetres: etched copper's sides undercut by about 10 µm at 35 µm copper
+ * (an etch factor of 2.5 to 4), plated over by the finish, so a pad's edge is a narrow rounded band that catches the
+ * light rather than a razor edge. The width and the drop are estimates in that range.
+ */
+const finishEdgeWidth = 0.008;
+const finishEdgeDrop = 0.008;
+
+/**
+ * Append one side's exposed finish with a rounded top edge: level at `top` on the pad, falling along a quarter circle
+ * by {@link finishEdgeDrop} over the last {@link finishEdgeWidth} to the copper's outline, and closed down to the core
+ * face by a wall. Measured from the copper before the mask openings cut it and clipped to the openings afterwards, a
+ * stub's end stays square where an opening cuts across a trace, and a pad the mask defines (an opening inside a pour)
+ * has no rounded edge at all.
+ *
+ * @param document - The glTF document.
+ * @param node - The board node the primitive joins.
+ * @param exposed - The exposed copper (the caller keeps ownership).
+ * @param finish - The side, the board's half thickness, the finish's top above the core face, the copper the profile
+ *   is measured from (before the openings cut it; the caller keeps ownership) and the material.
+ */
+// oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
+export const addFinish = (
+  document: Document,
+  node: Node,
+  exposed: CrossSection,
+  finish: { side: 'top' | 'bottom'; half: number; top: number; copper: CrossSection; material: Material },
+): void => {
+  const { side, half, top, copper, material } = finish;
+  if (exposed.isEmpty()) {
+    return;
+  }
+  const terrace = profileTerrace(copper, exposed, {
+    offsets: [0, -0.3 * finishEdgeWidth, -finishEdgeWidth],
+    heightAt: (distance) => {
+      const u = Math.min(1, Math.max(0, -distance) / finishEdgeWidth);
+      return top - finishEdgeDrop * (1 - Math.sqrt(1 - (1 - u) ** 2));
+    },
+  });
+  if (!terrace) {
+    return;
+  }
+  try {
+    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0 });
+    addRelief(document, node, `${side}-finish`, [relief], { side, half, offset: 0, material });
+  } finally {
+    freeTerrace(terrace);
+  }
+};
+
 /** Free the rings a {@link MaskSurface} owns. */
 export const freeMaskSurface = (surface: MaskSurface): void => {
   for (const terrace of surface.terraces) {

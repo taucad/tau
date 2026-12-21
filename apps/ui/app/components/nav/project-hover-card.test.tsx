@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type * as SidebarStatusModule from '#hooks/use-sidebar-status.js';
 import type { ProjectHoverCardProject } from '#components/nav/project-hover-card.js';
@@ -64,6 +64,41 @@ describe('ProjectHoverCard', () => {
     expect(screen.queryByText(/^(Open|Closed)$/u)).not.toBeInTheDocument();
     expect(screen.queryByText(/chats?$/u)).not.toBeInTheDocument();
     expect(screen.getByText(/^Edited /u)).toBeInTheDocument();
+  });
+
+  it('opens at once, and ends the previous row’s card as the pointer moves down the list', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <>
+          {['First', 'Second'].map((name) => (
+            <ProjectHoverCard key={name} project={{ ...project, name }} row={row('none')} isDisabled={false}>
+              <ProjectHoverCardTrigger>
+                <div data-testid={name}>Row</div>
+              </ProjectHoverCardTrigger>
+            </ProjectHoverCard>
+          ))}
+        </>,
+      );
+      const openCards = () => document.querySelectorAll('[data-slot=project-hover-card]');
+
+      hover(screen.getByTestId('First'));
+      act(() => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(openCards()).toHaveLength(1);
+      expect(openCards()[0]).toHaveTextContent('First');
+
+      fireEvent.pointerLeave(screen.getByTestId('First'), { pointerType: 'mouse' });
+      hover(screen.getByTestId('Second'));
+      act(() => {
+        vi.advanceTimersByTime(0);
+      });
+      expect(openCards()).toHaveLength(1);
+      expect(openCards()[0]).toHaveTextContent('Second');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says nothing about whether a quiet project is open or closed', async () => {

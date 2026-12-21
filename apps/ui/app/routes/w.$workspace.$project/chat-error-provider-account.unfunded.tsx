@@ -3,7 +3,7 @@ import type React from 'react';
 import { ExternalLink, RefreshCcw, Repeat, Wallet } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { useChatActions } from '#hooks/use-chat.js';
-import { ChatModelSelector } from '#components/chat/chat-model-selector.js';
+import { ChatAgentSheetButton } from '#components/chat/chat-agent-sheet-button.js';
 import { ChatErrorCard } from '#routes/w.$workspace.$project/chat-error-card.js';
 import { ChatErrorDetails } from '#routes/w.$workspace.$project/chat-error-details.js';
 
@@ -88,14 +88,10 @@ export const ChatErrorProviderAccount = memo(function ({
             </Button>
           )}
           {/* The composer's picker is the owner, opened here as the credits card opens it. */}
-          <ChatModelSelector popoverProperties={{ align: 'end' }}>
-            {() => (
-              <Button variant='outline' size='xs' glyph='sm'>
-                <Repeat />
-                Switch model
-              </Button>
-            )}
-          </ChatModelSelector>
+          <ChatAgentSheetButton>
+            <Repeat />
+            Switch model
+          </ChatAgentSheetButton>
           <Button
             variant='outline'
             size='xs'

@@ -12,6 +12,9 @@
  * - added: no pixel whose 3x3 neighbourhood the oracle sees nothing in is drawn;
  * - worth: the bracket's and the lampshade's evaluations, the prepass's included, are at most 0.7 of the plain march's.
  *
+ * A field that breaks its declared bound holds a row of its own: the prepass may place no pixel at a depth the oracle
+ * does not see there (the blocks in a bunny's scooped ears, 2026-12-21).
+ *
  * Rows with a section cut and with the eye inside the box hold the same, and a row with the eye inside the solid draws
  * exactly what the plain march draws. Spike S2b (Tau Brain `research/artifacts/wgsl-field-render-performance-blueprint`)
  * is the origin of the prepass's math and of this oracle.
@@ -20,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import { createFieldProgram } from '@taucad/field-core';
 import type { FieldProgram } from '@taucad/field-core';
+import { thinShellEar } from '@taucad/field-core/testing';
 import { maxSectionPieces } from '#graphics/section-cuts.js';
 import { fieldConeTiles } from '#graphics/three/materials/field-frame.js';
 import { createFieldTraceSource, fieldTraceKind } from '#graphics/three/materials/field-trace.js';
@@ -155,6 +159,44 @@ const lampshade: Subject = {
   radius: 300,
   isWorthChecked: true,
 };
+
+// Fields that declare a bound and break it. The usual scaled ellipsoid overstates its distance near its centre, by up to
+// its longest radius over its shortest, and a scoop cut with one puts that centre in the open air in front of a wall.
+const brokenBounds: readonly Subject[] = [
+  {
+    name: 'an ear scooped by an ellipsoid, at step scale 0.7',
+    program: createFieldProgram({
+      code: `
+fn m_ellipsoid(p: vec3f, c: vec3f, r: vec3f) -> f32 {
+  let q = p - c;
+  let k0 = length(q / r);
+  if (k0 < 1e-4) { return -min(r.x, min(r.y, r.z)); }
+  return k0 * (k0 - 1.0) / length(q / (r * r));
+}
+fn m_field(p: vec3f) -> f32 {
+  let ear = m_ellipsoid(p, vec3f(0.0, 0.0, -1.0), vec3f(6.5, 4.0, 20.0));
+  let scoop = -m_ellipsoid(p, vec3f(0.0, -4.5, 0.0), vec3f(3.5, 3.5, 14.0));
+  let h = max(1.5 - abs(ear - scoop), 0.0) / 1.5;
+  return max(ear, scoop) + h * h * 0.375;
+}`,
+      entries: { field: 'm_field' },
+      uniforms: [],
+      bounds: { min: [-20, -30, -30], max: [20, 20, 30], quality: 'declared' },
+      distance: { quality: 'bound', stepScale: 0.7 },
+      part: { id: 'ear', name: 'Ear' },
+    }),
+    target: [0, 0, 0],
+    radius: 60,
+    isWorthChecked: false,
+  },
+  {
+    name: 'the thin-shell ear, at step scale 1',
+    program: createFieldProgram(thinShellEar),
+    target: [0, 0, 0],
+    radius: 44,
+    isWorthChecked: false,
+  },
+];
 
 // O4's adversarial fixtures (Tau Brain `research/field-surface-coverage-by-design.md`), in a box the cone must enter.
 const subjects: readonly Subject[] = [
@@ -609,6 +651,35 @@ const score = (run: Run, { width, height }: Readonly<{ width: number; height: nu
   return { lost, added, plainAdded, oracleHits };
 };
 
+/**
+ * Pixels drawn at a depth the oracle sees nowhere in their 3x3 neighbourhood, among those whose whole neighbourhood it
+ * hits: a silhouette's depth jumps between neighbours, so its pixels are not counted.
+ */
+const countMisplaced = (
+  run: Run,
+  { width, height }: Readonly<{ width: number; height: number }>,
+  drawn: Float32Array,
+): number => {
+  const tolerance = 0.15;
+  let misplaced = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const index = y * width + x;
+      if (drawn[index * 4 + 1] === fieldTraceKind.miss) {
+        continue;
+      }
+      const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => index + dy * width + dx));
+      if (around.some((each) => run.oracle[each * 4 + 1]! < 0.5)) {
+        continue;
+      }
+      const depths = around.map((each) => run.oracle[each * 4]!);
+      const t = drawn[index * 4]!;
+      misplaced += t < Math.min(...depths) - tolerance || t > Math.max(...depths) + tolerance ? 1 : 0;
+    }
+  }
+  return misplaced;
+};
+
 const views = [
   ['iso', [30, 30]],
   ['low', [5, 60]],
@@ -699,6 +770,50 @@ describe('the cone prepass against the oracle walk (FP-4)', () => {
       expect(failures).toEqual([]);
     },
     120_000,
+  );
+
+  it.each(brokenBounds.map((subject) => ({ name: subject.name, subject })))(
+    'should place no pixel off the surface of a field that breaks its bound, $name',
+    async ({ subject }) => {
+      const [width, height] = sizes[1];
+      const rows: unknown[] = [];
+      for (const camera of ['perspective', 'orthographic'] as const) {
+        for (const angles of [
+          [5, 0],
+          [0, 12],
+          [20, 30],
+          [35, -20],
+        ] as const) {
+          const frame = { width, height, view: orbit(subject, angles, camera === 'orthographic') };
+          // oxlint-disable-next-line no-await-in-loop -- one frame after another on one device.
+          const run = await runFrame(subject, frame);
+          const cone = score(run, frame, run.cone);
+          const plain = score(run, frame, run.plain);
+          const misplaced = countMisplaced(run, frame, run.cone);
+          const plainMisplaced = countMisplaced(run, frame, run.plain);
+          expect(cone.oracleHits).toBeGreaterThan(2000);
+          // The prepass is held to the plain march. That march still steps over the thin shell from a few rays' first
+          // samples, which stand in the scoop and have nothing to be checked against.
+          if (misplaced > plainMisplaced || cone.added > 0 || cone.lost > plain.lost) {
+            rows.push({
+              camera,
+              angles,
+              misplaced,
+              plainMisplaced,
+              added: cone.added,
+              lost: cone.lost,
+              plainLost: plain.lost,
+            });
+          }
+          // The scooped ear's rays start outside the scoop, so there the march itself has nothing to excuse.
+          if (subject.program.distance.stepScale < 1) {
+            expect({ camera, angles, misplaced, lost: cone.lost }).toEqual({ camera, angles, misplaced: 0, lost: 0 });
+          }
+        }
+      }
+
+      expect(rows).toEqual([]);
+    },
   );
 
   it('should hold with a section cut, starting no ray past a kept surface or a cap', async () => {

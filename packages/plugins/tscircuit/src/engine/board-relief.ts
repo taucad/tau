@@ -759,7 +759,7 @@ const splitApron = (
  * A terrace as a relief: the bands between its rings, each vertex at its ring's height.
  * @param terrace - The terrace.
  * @param options - `flatTop`, `cut` and `apron` as {@link ringBands} takes them; `base`, the height a skirt wall around
- *   the open edges drops to.
+ *   the open edges drops to; `level`, the rings where the profile is level, whose vertices face straight out.
  * @returns The relief; for a profile terrace with a `seam` past its first level, the part inside its outline as
  *   `relief` and the part outside as `fillet`, which shade as one surface; and the apron's (level at the outer ring's
  *   height) when one is given. The terrace keeps its whole height field.
@@ -771,7 +771,8 @@ const terraceRelief = (
     cut,
     apron,
     base,
-  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number } = {},
+    level = [],
+  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number; level?: readonly number[] } = {},
 ): { relief: Relief; fillet?: Relief; apron?: Relief } => {
   const { rings, heights: ringHeights, levels, outline, seam = 0, heightAt } = terrace;
   const bands = ringBands(rings, { flatTop, cut, apron, levels });
@@ -808,7 +809,18 @@ const terraceRelief = (
     }
     heights[index] = ringHeights[ring]!;
   }
-  const parts = apron ? splitApron(bands, heights) : { own: [bands, heights] as const, apron: undefined };
+  // Where the profile is level at a ring, its vertices face straight out, so the slope meets the level surface beside
+  // it without a shading crease.
+  const shaded =
+    level.length > 0
+      ? {
+          ...bands,
+          plateau: bands.plateau.map((plateau, index) =>
+            level.includes(bands.ring[index]!) && bands.apron?.[index] !== 1 ? 1 : plateau,
+          ),
+        }
+      : bands;
+  const parts = apron ? splitApron(shaded, heights) : { own: [shaded, heights] as const, apron: undefined };
   const whole = reliefOf(...parts.own, base);
   terrace.field = { positions: whole.positions, indices: bands.indices };
   const split =
@@ -886,14 +898,16 @@ const levelSimplify = 0.001;
  * Liquid mask printed over an open via hole has nothing under it there: it runs over the hole's knee and down the
  * barrel and cures as a pit, not a level cap (fabricators describe the resist flowing into the hole and thinning on
  * the ring, and a small opening often left in the middle). No published profile of that pit was found, so these are
- * estimates: a parabolic shoulder that leaves the rim at 45°, as deep as a covered pad stands above the laminate.
+ * estimates: a smooth shoulder, level where it leaves the rim and where it reaches the floor, as a cured liquid
+ * surface has no crease, as deep as a covered pad stands above the laminate.
  */
 const dimpleShoulder = 0.1;
 const dimpleDepth = 0.05;
 
 /**
- * The mask over tented drills: from `top` at a drill's rim it sinks along a parabola to {@link dimpleDepth} below
- * that at {@link dimpleShoulder} inside the rim, and is level inside that.
+ * The mask over tented drills: from `top` at a drill's rim it sinks along a smoothstep to {@link dimpleDepth} below
+ * that at {@link dimpleShoulder} inside the rim, and is level inside that (drawn with a flat top, so the floor's fan
+ * of triangles does not share the slope's normals).
  * @param tents - The tented drills (the caller keeps ownership).
  * @param top - The mask's height at a drill's rim.
  * @returns The terrace, or `undefined` without tents.
@@ -902,11 +916,14 @@ const dimpleTerrace = (tents: CrossSection, top: number): Terrace | undefined =>
   if (tents.isEmpty()) {
     return undefined;
   }
-  const insets = [0, 1, 2, 3].map((step) => (dimpleShoulder * step) / 3);
+  const insets = [0, 1, 2, 3, 4].map((step) => (dimpleShoulder * step) / 4);
   return terraceOf(
     tents,
     insets,
-    insets.map((inset) => top - dimpleDepth * (1 - (1 - inset / dimpleShoulder) ** 2)),
+    insets.map((inset) => {
+      const t = inset / dimpleShoulder;
+      return top - dimpleDepth * t * t * (3 - 2 * t);
+    }),
   );
 };
 
@@ -1354,16 +1371,24 @@ export const addMaskBevel = (
         cut: dimples ? tents?.region : undefined,
         apron: flat.isEmpty() ? undefined : flat,
         base: 0,
+        // The fillet's foot and the round's top are level.
+        level: [0, ridge.rings.length - 1],
       });
       addRelief(document, node, `${side}-mask-copper`, [surface.relief], { ...place, material });
       const level = [surface.apron, surface.fillet].filter((relief) => relief !== undefined);
       addRelief(document, node, `${side}-mask`, level, { ...place, material: laminate });
       if (dimples && tents) {
         terraces.push(dimples);
-        addRelief(document, node, `${side}-mask-tent`, [terraceRelief(dimples).relief], {
-          ...place,
-          material: tents.material,
-        });
+        addRelief(
+          document,
+          node,
+          `${side}-mask-tent`,
+          [terraceRelief(dimples, { flatTop: true, level: [0, dimples.rings.length - 1] }).relief],
+          {
+            ...place,
+            material: tents.material,
+          },
+        );
       }
     } finally {
       flat.delete();
@@ -1427,7 +1452,8 @@ export const addFinish = (
     return;
   }
   try {
-    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0 });
+    // Level on the pad, inside the last ring.
+    const { relief } = terraceRelief(terrace, { flatTop: true, base: 0, level: [terrace.rings.length - 1] });
     addRelief(document, node, `${side}-finish`, [relief], { side, half, offset: 0, material });
   } finally {
     freeTerrace(terrace);

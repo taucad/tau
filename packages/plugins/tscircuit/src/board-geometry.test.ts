@@ -1027,6 +1027,37 @@ describe('buildPresentationBoard', () => {
       );
     });
 
+    it('should level the dimple at its floor and where it leaves the rim', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, via]);
+
+      const positions = layerPositions(document, 'top-mask-tent')!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-normal')!
+        .getArray()!;
+      const indices = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-index')!
+        .getArray()!;
+      const floor = boundsOf(document, 'top-mask-tent')!.min[1]!;
+      let count = 0;
+      for (let corner = 0; corner + 2 < indices.length; corner += 3) {
+        const triangle = [0, 1, 2].map((offset) => indices[corner + offset]!);
+        if (triangle.every((vertex) => Math.abs(positions[vertex * 3 + 1]! - floor) < 1e-6)) {
+          // The floor's normals point straight out: no star of facets across it.
+          expect(triangle.map((vertex) => normals[vertex * 3 + 1])).toEqual([1, 1, 1]);
+          count++;
+        }
+      }
+      expect(count).toBeGreaterThan(0);
+      // Level where it leaves the rim: 5 µm in, it has sunk by under 3 µm (a 45° parabola had sunk by 4 µm).
+      const ringTop = surfaceHeightAt(document, 'top-mask-copper', ring);
+      expect(ringTop - surfaceHeightAt(document, 'top-mask-tent', { x: 0.145, y: 0 })).toBeLessThan(0.003);
+    });
+
     it('should expose a via that asks for it, on that side only', async () => {
       const document = new Document();
       await buildPresentationBoard(document, [circuitJson[0]!, { ...via, tented_on_top: false }]);

@@ -25,6 +25,7 @@ import {
   componentOutline,
   describeElectricalObject,
   electricalBoardOf,
+  electricalClickTarget,
   electricalComponentAt,
   electricalDisplayedBoard,
   electricalLookup,
@@ -171,8 +172,9 @@ type SvgInspectPointerHandlers = Readonly<{
 
 /**
  * The inspect pointer: hovering sets the hovered part and feature, a click selects what is under the pointer (a second
- * click at the same spot steps to the next object under it), a click on nothing clears the selection, and a secondary
- * press selects the part (or its pad) under it and names the part to the part menu. A press that travels is a pan and selects nothing.
+ * click at the same spot steps to the next object under it), a click on the selected object with nothing left to step to
+ * or on nothing clears the selection, and a secondary press selects the part (or its pad) under it and names the part to
+ * the part menu. A press that travels is a pan and selects nothing.
  *
  * @param options - The document, frame, unit and part-menu callback.
  * @returns Handlers for the element that holds the drawing.
@@ -201,6 +203,12 @@ export function useSvgInspectPointer({
       drawnLayers === undefined || drawnLayers.length === 0 ? undefined : visibleSvgLayers(drawnLayers, layerView),
     [drawnLayers, layerView],
   );
+  const selectedComponentId = useModelInteractionSelector((state) =>
+    unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).selectedComponentIds[0],
+  );
+  const selectedFeatureId = useModelInteractionSelector((state) =>
+    unitId === undefined ? undefined : getModelInteractionUnitState(state.context, unitId).selectedFeatureId,
+  );
   // The hover last sent and the click cycle belong to one document of one unit: a new drawing, or another unit, starts
   // them afresh, since its reconciliation may have cleared the hover this would otherwise think is still set.
   const hovered = useRef<Readonly<{ scope: InspectScope; candidate: InspectCandidate | undefined }> | undefined>(
@@ -210,7 +218,7 @@ export function useSvgInspectPointer({
     { readonly pointerId: number; readonly clientX: number; readonly clientY: number; travelled: boolean } | undefined
   >(undefined);
   const lastClick = useRef<
-    Readonly<{ scope: InspectScope; key: string; step: number; clientX: number; clientY: number }> | undefined
+    Readonly<{ scope: InspectScope; key: string; clientX: number; clientY: number }> | undefined
   >(undefined);
   const scope = useMemo((): InspectScope => ({ document, unitId }), [document, unitId]);
   // Handing the pointer to another tool ends inspect's gestures there and then, whether or not the pointer moves: the
@@ -348,14 +356,27 @@ export function useSvgInspectPointer({
           previous !== undefined &&
           previous.scope === scope &&
           previous.key === key &&
-          key !== '' &&
           Math.hypot(event.clientX - previous.clientX, event.clientY - previous.clientY) <= clickSlopPx;
-        const step = isRepeat ? previous.step + 1 : 0;
-        lastClick.current = { scope, key, step, clientX: event.clientX, clientY: event.clientY };
-        select(candidates.length === 0 ? undefined : candidates[step % candidates.length]);
+        lastClick.current = { scope, key, clientX: event.clientX, clientY: event.clientY };
+        select(
+          electricalClickTarget(candidates, {
+            selected: { componentId: selectedComponentId, featureId: selectedFeatureId },
+            isRepeat,
+          }),
+        );
       },
     }),
-    [candidatesFor, hover, isEnabled, onComponentSecondaryPointerCandidate, scope, select, unitId],
+    [
+      candidatesFor,
+      hover,
+      isEnabled,
+      onComponentSecondaryPointerCandidate,
+      scope,
+      select,
+      selectedComponentId,
+      selectedFeatureId,
+      unitId,
+    ],
   );
 }
 

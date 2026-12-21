@@ -10,6 +10,7 @@ import {
 import type { TauElectricalPayload } from '@taucad/electrical';
 import {
   describeElectricalObject,
+  electricalClickTarget,
   electricalComponentAt,
   electricalFeatureNet,
   electricalLookup,
@@ -105,5 +106,36 @@ describe('electrical inspect text (charter W5, hover row)', () => {
         board: electricalBoardIdSchema.parse('board:0'),
       }),
     ).toBe('component:u1');
+  });
+});
+
+describe('board click target', () => {
+  const pad = { componentId: 'component:u1', featureId: electricalPadIdSchema.parse('pad:u1.1') };
+  const pour = { featureId: electricalPourIdSchema.parse('pour:0') };
+
+  it.each([true, false])('should clear a selected pour that is alone under the click (repeat: %s)', (isRepeat) => {
+    expect(electricalClickTarget([pour], { selected: {}, isRepeat })).toBe(pour);
+    expect(electricalClickTarget([pour], { selected: pour, isRepeat })).toBeUndefined();
+  });
+
+  it('should step a repeated click through everything under it, then clear, then start again', () => {
+    const click = (selected: Parameters<typeof electricalClickTarget>[1]['selected']) =>
+      electricalClickTarget([pad, pour], { selected, isRepeat: true });
+    expect(click(pad)).toBe(pour);
+    expect(click(pour)).toBeUndefined();
+    expect(click({})).toBe(pad);
+  });
+
+  it('should select the topmost object on a first click over a selected one below it', () => {
+    expect(electricalClickTarget([pad, pour], { selected: pour, isRepeat: false })).toBe(pad);
+  });
+
+  it('should select a pad when only its part is selected', () => {
+    expect(electricalClickTarget([pad], { selected: { componentId: 'component:u1' }, isRepeat: false })).toBe(pad);
+  });
+
+  it('should clear the selection on a click over nothing', () => {
+    const nothing: Array<typeof pour> = [];
+    expect(electricalClickTarget(nothing, { selected: pour, isRepeat: true })).toBeUndefined();
   });
 });

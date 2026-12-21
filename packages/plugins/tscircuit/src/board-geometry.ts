@@ -24,10 +24,11 @@ import {
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
 import { circleSegmentsFor, counterClockwise, minCircleSegments, ringPoints, roundedRectPoints } from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
-import { allExtensions } from '@taucad/geometry-core';
+import { allExtensions, linearToSrgb } from '@taucad/geometry-core';
 
 import type { Rgb } from '#board-colors.js';
 import { boardColorsOf } from '#board-colors.js';
+import { metalReflectance } from '#presentation-materials.js';
 
 // =============================================================================
 // Style
@@ -43,7 +44,8 @@ export type BoardPresentationOptions = {
 };
 
 const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
-  enig: { color: [0.98, 0.78, 0.42], roughness: 0.24 },
+  // Immersion gold: the measured reflectance of gold, as the pins' gold flash is, so a pad matches the pin in it.
+  enig: { color: metalReflectance.gold.map(linearToSrgb) as unknown as Rgb, roughness: 0.24 },
   hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
   bare: { color: [0.85, 0.47, 0.32], roughness: 0.3 },
 };

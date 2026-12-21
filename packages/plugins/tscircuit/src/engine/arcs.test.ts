@@ -8,6 +8,7 @@ import {
   circlePoints,
   circleSegmentsFor,
   counterClockwise,
+  presentationArcResolution,
   ringPoints,
   roundedRectPoints,
   signedArea2,
@@ -35,6 +36,18 @@ describe('circleSegmentsFor', () => {
     expect(circleSegmentsFor(0.1)).toBe(32);
     expect(circleSegmentsFor(1)).toBe(32);
     expect(circleSegmentsFor(0)).toBe(32);
+  });
+
+  it('should trace the 3D board’s pads and vias to 1 µm with at least 64 sides, a multiple of four', () => {
+    expect(circleSegmentsFor(0.3, presentationArcResolution)).toBe(64);
+    for (const radius of [0.05, 0.3, 0.9, 1.6, 3.3]) {
+      const segments = circleSegmentsFor(radius, presentationArcResolution);
+      expect(segments % 4).toBe(0);
+      expect(segments).toBeGreaterThanOrEqual(64);
+      expect(radius * (1 - Math.cos(Math.PI / segments))).toBeLessThanOrEqual(0.001 + 1e-12);
+      // The electrical document's resolution is unchanged.
+      expect(circleSegmentsFor(radius)).toBeLessThanOrEqual(segments);
+    }
   });
 
   it('should give a large circle enough sides for the tolerance, a multiple of four', () => {

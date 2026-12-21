@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 
 import { buildPresentationBoard } from '#board-geometry.js';
-import { arcTolerance } from '#engine/arcs.js';
+import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
+import { maskThicknessOverKnee } from '#engine/mask-optics.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
 const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
@@ -208,6 +209,16 @@ const maskHeightAt = (document: Document, point: { x: number; y: number }): numb
       .map((name) => surfaceHeightAt(document, name, point)),
   );
 
+/**
+ * The top laminate mask's height, read on flat laminate far from copper: the laminate mask's primitive also holds the
+ * fillet that climbs to a copper outline, so its highest point is the copper's knee, not its level height.
+ * @param document - The built board.
+ * @param point - A board point on bare laminate under the mask, more than the fillet's width from copper.
+ * @returns The scene height (Y) of the laminate mask's outer face there.
+ */
+const laminateMaskAt = (document: Document, point: { x: number; y: number }): number =>
+  surfaceHeightAt(document, 'top-mask', point);
+
 /** A layer's vertices in the board frame (x = -scene x, y = scene z) with their scene height. */
 const verticesOf = (document: Document, name: string): Array<{ x: number; y: number; h: number }> => {
   const positions = layerPositions(document, name)?.getArray() ?? [];
@@ -294,8 +305,9 @@ describe('buildPresentationBoard', () => {
     expect(height).toBeCloseTo(1.6, 3);
     expect(depth).toBeCloseTo(10, 3);
     // Layers stack outward from the core's top face.
-    expect(boundsOf(document, 'top-mask')!.max[1]).toBeGreaterThan(core!.max[1]!);
-    expect(boundsOf(document, 'top-silkscreen')!.max[1]).toBeGreaterThan(boundsOf(document, 'top-mask')!.max[1]!);
+    const laminateMask = laminateMaskAt(document, { x: 0, y: 4 });
+    expect(laminateMask).toBeGreaterThan(core!.max[1]!);
+    expect(boundsOf(document, 'top-silkscreen')!.max[1]).toBeGreaterThan(laminateMask);
   });
 
   describe('silkscreen height', () => {
@@ -339,7 +351,7 @@ describe('buildPresentationBoard', () => {
       const document = new Document();
       await buildPresentationBoard(document, labels.slice(0, 3));
 
-      const maskTop = boundsOf(document, 'top-mask')!.max[1]!;
+      const maskTop = laminateMaskAt(document, { x: -8, y: -4 });
       const silk = boundsOf(document, 'top-silkscreen')!;
       // No part of the ink lies inside the mask, where the viewer's depth bias could show it.
       expect(silk.min[1]).toBeCloseTo(maskTop, 6);
@@ -386,7 +398,7 @@ describe('buildPresentationBoard', () => {
       ]);
 
       expect(layerNames(document)).not.toContain('top-silkscreen-copper');
-      const laminateTop = boundsOf(document, 'top-mask')!.max[1]!;
+      const laminateTop = laminateMaskAt(document, { x: -8, y: -4 });
       const ridgeTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
       const vertices = verticesOf(document, 'top-silkscreen');
       // Every vertex is on the mask under it (a wall's foot) or one ink thickness above it (the ink's face).
@@ -444,6 +456,19 @@ describe('buildPresentationBoard', () => {
     const finish = factor(blue, 'pcb-finish')!;
     // HASL is tin: a neutral grey, not ENIG gold.
     expect(Math.abs(finish[0] - finish[2])).toBeLessThan(0.1);
+  });
+
+  it('should finish ENIG pads as a matte gold metal, not a mirror of the room', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, circuitJson, { finish: 'enig' });
+    const finish = materialNamed(document, 'pcb-finish')!;
+
+    expect(finish.getMetallicFactor()).toBe(1);
+    // A flat, uniform deposit over micro-etched copper: a near mirror at 0.24 showed the room's dark half as brown.
+    expect(finish.getRoughnessFactor()).toBeGreaterThanOrEqual(0.4);
+    const [r, g, b] = srgbOf(document, 'pcb-finish');
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
   });
 
   it('should author every solder mask as a diffuse body under a satin coat at the resin interface', async () => {
@@ -547,14 +572,16 @@ describe('buildPresentationBoard', () => {
       expect(layerNames(document).filter((name) => name.endsWith('-copper') && !name.includes('mask'))).toEqual([]);
       const coreTop = boundsOf(document, 'core')!.max[1]!;
       const overCopper = boundsOf(document, 'top-mask-copper')!;
-      const overLaminate = boundsOf(document, 'top-mask')!;
+      const overLaminate = laminateMaskAt(document, { x: 0, y: 4 });
       // The trace's walls are mask from the core face up, so no copper wall shows beside the thinner mask.
       expect(overCopper.min[1]).toBeCloseTo(coreTop, 6);
       // Over copper the mask is thinner than over laminate (10 µm against 22 µm), as the liquid drains off a trace.
       expect(overCopper.max[1]).toBeCloseTo(coreTop + 0.035 + 0.01, 6);
-      expect(overLaminate.max[1]).toBeCloseTo(coreTop + 0.022, 6);
+      expect(overLaminate).toBeCloseTo(coreTop + 0.022, 6);
       // So the ridge over a trace stands less than the copper's 35 µm above the laminate mask.
-      expect(overCopper.max[1]! - overLaminate.max[1]!).toBeCloseTo(0.023, 6);
+      expect(overCopper.max[1]! - overLaminate).toBeCloseTo(0.023, 6);
+      // The laminate mask's fillet climbs to its thinnest cover on the copper's knee, and no higher.
+      expect(boundsOf(document, 'top-mask')!.max[1]).toBeCloseTo(coreTop + 0.035 + maskThicknessOverKnee, 6);
       // The trace between the pad and the hole is under the raised mask.
       expect(covers(document, 'top-mask-copper', { x: -1, y: 0 })).toBe(true);
       expect(covers(document, 'top-mask', { x: -1, y: 0 })).toBe(false);
@@ -575,8 +602,11 @@ describe('buildPresentationBoard', () => {
 
       const coreBottom = boundsOf(document, 'core')!.min[1]!;
       const overCopper = boundsOf(document, 'bottom-mask-copper')!;
-      // A trace with no mask opening rises from the laminate mask's surface: no wall drops to the core face.
-      expect(overCopper.max[1]).toBeCloseTo(coreBottom - 0.022, 6);
+      const overLaminate = boundsOf(document, 'bottom-mask')!;
+      // A trace with no mask opening rises from the laminate mask's surface: the fillet climbs from the laminate mask
+      // to the knee, the mask over copper from the knee to the ridge, and no wall drops to the core face.
+      expect(overLaminate.min[1]).toBeCloseTo(coreBottom - 0.035 - maskThicknessOverKnee, 6);
+      expect(overCopper.max[1]).toBeCloseTo(coreBottom - 0.035 - maskThicknessOverKnee, 6);
       expect(overCopper.min[1]).toBeCloseTo(coreBottom - 0.045, 6);
     });
   });
@@ -624,8 +654,9 @@ describe('buildPresentationBoard', () => {
 
       const key = ({ x, y, h }: { x: number; y: number; h: number }): string => `${x},${y},${h}`;
       const laminate = new Set(verticesOf(document, 'bottom-mask').map((vertex) => key(vertex)));
-      const foot = boundsOf(document, 'bottom-mask')!.min[1]!;
-      const outline = verticesOf(document, 'bottom-mask-copper').filter(({ h }) => Math.abs(h - foot) < 1e-6);
+      // The two meet on the copper's outline, at the knee.
+      const knee = boundsOf(document, 'core')!.min[1]! - 0.035 - maskThicknessOverKnee;
+      const outline = verticesOf(document, 'bottom-mask-copper').filter(({ h }) => Math.abs(h - knee) < 1e-6);
       expect(outline.length).toBeGreaterThan(16);
       expect(outline.every((vertex) => laminate.has(key(vertex)))).toBe(true);
     });
@@ -806,34 +837,29 @@ describe('buildPresentationBoard', () => {
       }));
     };
 
-    it('should slope from the laminate mask at the outline to the ridge top 40 µm in', async () => {
+    it('should fillet from the laminate mask up to the knee at the outline and round over to the ridge top', async () => {
       const document = new Document();
       await buildPresentationBoard(document, circuitJson);
 
       // A cross-section of the 0.3 mm trace's straight run, at x = -1, in 0.5 µm steps out from its centre line.
-      const profile = Array.from({ length: 320 }, (_, step) => {
+      const profile = Array.from({ length: 500 }, (_, step) => {
         const y = step * 0.0005;
-        return {
-          y,
-          h: surfaceHeightAt(document, 'top-mask-copper', { x: -1, y }) - coreTop,
-        };
-      }).filter(({ h }) => h > 0);
-      const ridgeTop = Math.max(...profile.map(({ h }) => h));
-      const lastTop = Math.max(...profile.filter(({ h }) => h > ridgeTop - 1e-6).map(({ y }) => y));
-      const edge = Math.max(...profile.map(({ y }) => y));
-      // The flat top ends at the bevel's inset: w = 40 µm ± 5 µm.
-      expect(edge).toBeCloseTo(0.15, 3);
-      expect(edge - lastTop).toBeGreaterThan(0.035);
-      expect(edge - lastTop).toBeLessThan(0.045);
-      // The ridge stands at the copper plus its thinner mask, over the laminate mask at the outline, and nothing
-      // stands above it.
-      const foot = profile.at(-1)!.h;
-      expect(ridgeTop).toBeCloseTo(0.045, 6);
-      expect(foot).toBeCloseTo(0.022, 3);
+        return { y, h: maskHeightAt(document, { x: -1, y }) - coreTop };
+      });
+      const at = (y: number): number => profile.find((sample) => sample.y >= y - 1e-9)!.h;
+      // Level on the copper's top to the round's inset, 10 µm in from the outline.
+      expect(profile.filter(({ y }) => y <= 0.14).every(({ h }) => Math.abs(h - 0.045) < 5e-4)).toBe(true);
+      // The knee, on the outline: copper plus the mask's thinnest cover.
+      expect(at(0.15)).toBeCloseTo(0.035 + maskThicknessOverKnee, 4);
+      // Halfway out the fillet, and level on the laminate from its width on.
+      expect(at(0.17)).toBeCloseTo(0.02675, 3);
+      expect(profile.filter(({ y }) => y >= 0.19).every(({ h }) => Math.abs(h - 0.022) < 5e-4)).toBe(true);
+      // Falling all the way, steeper at the outline than at either end.
+      expect(profile.every((sample, index) => index === 0 || sample.h <= profile[index - 1]!.h + 1e-7)).toBe(true);
+      expect(at(0.15) - at(0.16)).toBeGreaterThan(at(0.18) - at(0.19));
+      expect(at(0.15) - at(0.16)).toBeGreaterThan(at(0.13) - at(0.14));
+      // Nothing stands above the ridge.
       expect(Math.max(...ridgeVertices(document).map(({ h }) => h))).toBeLessThanOrEqual(0.045 + 1e-6);
-      // Rounded: steep at the foot, levelling off at the top.
-      const at = (y: number): number => profile.find((sample) => sample.y >= y)!.h;
-      expect(at(edge - 0.01) - foot).toBeGreaterThan(at(lastTop) - at(lastTop + 0.01));
     });
 
     it('should keep a flat top on a trace too thin for the full bevel', async () => {
@@ -849,10 +875,93 @@ describe('buildPresentationBoard', () => {
       await buildPresentationBoard(document, circuitJson);
 
       expect(boundsOf(document, 'top-mask-copper')!.min[1]).toBeCloseTo(coreTop, 6);
-      // Every outline vertex of the bevel meets the laminate mask's top.
-      const laminateTop = boundsOf(document, 'top-mask')!.max[1]! - coreTop;
-      const outline = ridgeVertices(document).filter(({ h }) => h > 1e-6 && h < 0.0221);
-      expect(outline.every(({ h }) => Math.abs(h - laminateTop) < 1e-6)).toBe(true);
+      // Every vertex of the mask over copper on the outline, at the knee, is a vertex of the fillet too.
+      const key = ({ x, y }: { x: number; y: number }): string => `${x},${y}`;
+      const fillet = new Set(
+        verticesOf(document, 'top-mask')
+          .filter(({ h }) => Math.abs(h - coreTop - 0.035 - maskThicknessOverKnee) < 1e-6)
+          .map((vertex) => key(vertex)),
+      );
+      const outline = ridgeVertices(document).filter(({ h }) => Math.abs(h - 0.035 - maskThicknessOverKnee) < 1e-6);
+      expect(outline.length).toBeGreaterThanOrEqual(4);
+      expect(outline.every((vertex) => fillet.has(key(vertex)))).toBe(true);
+    });
+
+    it('should keep the ridge at full height up to the pad opening instead of bevelling down to it', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The 0.3 mm trace leaves the pad's opening (x = -4.2) along y = 0: just past the cut the mask is at the ridge
+      // top, above the exposed finish, as a developed mask ends in a wall square to the trace.
+      for (const x of [-4.1975, -4.19, -4.17]) {
+        expect(surfaceHeightAt(document, 'top-mask-copper', { x, y: 0 }) - coreTop).toBeCloseTo(0.045, 4);
+      }
+    });
+
+    it('should cover the copper outline above the exposed finish where a trace leaves a pad opening', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The pad's opening ends at x = -4.2 across the 0.3 mm trace. Just outside it the mask, on the trace's top, its
+      // round and its knee, stands above the finish just inside it, so no part of the stub shows beside the mask.
+      for (const y of [0.149, 0.14, 0.12]) {
+        const mask = maskHeightAt(document, { x: -4.19, y });
+        const finish = surfaceHeightAt(document, 'top-finish', { x: -4.21, y });
+        expect(mask - finish, `y = ${y}`).toBeGreaterThan(0.001);
+      }
+      // Because the knee's cover is thicker than the finish.
+      const finishThickness = boundsOf(document, 'top-finish')!.max[1]! - coreTop - 0.035;
+      expect(maskThicknessOverKnee).toBeGreaterThan(finishThickness);
+    });
+
+    it('should change the mask tone on the copper outline, not at the fillet foot', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      expect(covers(document, 'top-mask-copper', { x: -1, y: 0.149 })).toBe(true);
+      expect(covers(document, 'top-mask-copper', { x: -1, y: 0.151 })).toBe(false);
+      expect(covers(document, 'top-mask', { x: -1, y: 0.151 })).toBe(true);
+    });
+
+    it('should shade the mask over copper and its fillet as one surface across the outline', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, zigzag(0.3)]);
+
+      const normalsBy = (name: string): Map<string, string> => {
+        const positions = layerPositions(document, name)!.getArray()!;
+        const normals = document
+          .getRoot()
+          .listAccessors()
+          .find((accessor) => accessor.getName() === `${name}-normal`)!
+          .getArray()!;
+        const byPosition = new Map<string, string>();
+        for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+          const [x, h, y] = positions.subarray(vertex * 3, vertex * 3 + 3);
+          // The seam's surface vertices, at the knee; walls stand on the openings only.
+          if (
+            Math.abs(h! - coreTop - 0.035 - maskThicknessOverKnee) < 1e-6 &&
+            Math.abs(normals[vertex * 3 + 1]!) > 0.1
+          ) {
+            byPosition.set(`${x},${y}`, [...normals.subarray(vertex * 3, vertex * 3 + 3)].join(','));
+          }
+        }
+        return byPosition;
+      };
+      const copper = normalsBy('top-mask-copper');
+      const fillet = normalsBy('top-mask');
+      const shared = [...copper.keys()].filter((key) => fillet.has(key));
+      expect(shared.length).toBeGreaterThan(16);
+      expect(shared.every((key) => copper.get(key) === fillet.get(key))).toBe(true);
+    });
+
+    it('should keep the whole mask of a zigzag trace within its triangle budget', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, zigzag(0.15)]);
+      const triangles = (name: string): number => trianglesOf(document, name).length / 9;
+
+      // Measured at 2,338 (the fillet, the round over the knee and the level mask, around trace ends of 64 sides);
+      // pinned with about 15% headroom. It was 1,215 with 32-sided ends, which showed facets under a macro view.
+      expect(triangles('top-mask') + triangles('top-mask-copper')).toBeLessThanOrEqual(2700);
     });
 
     it.each([0.15, 0.3])(
@@ -862,9 +971,9 @@ describe('buildPresentationBoard', () => {
         const document = new Document();
         const trace = zigzag(width);
         await buildPresentationBoard(document, [circuitJson[0]!, trace]);
-        // The flat slab: the same capsules, unioned and extruded.
+        // The flat slab: the same capsules, with the board's own round ends, unioned and extruded.
         const circleAt = (x: number, y: number) => {
-          const circle = m.CrossSection.circle(width / 2, 32);
+          const circle = m.CrossSection.circle(width / 2, circleSegmentsFor(width / 2, presentationArcResolution));
           const placed = circle.translate([x, y]);
           circle.delete();
           return placed;
@@ -888,6 +997,84 @@ describe('buildPresentationBoard', () => {
         expect(bevelled).toBeLessThanOrEqual(3 * flat);
       },
     );
+  });
+
+  describe('rounded pad finish', () => {
+    const coreTop = 0.8;
+    const top = 0.035 + 0.004;
+
+    it('should round the finish over a pad edge and keep it level inside', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The pad's top edge is y = 0.5: level 10 µm inside it, 8 µm lower on it.
+      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.49 }) - coreTop).toBeCloseTo(top, 5);
+      expect(surfaceHeightAt(document, 'top-finish', { x: -5, y: 0.49995 }) - coreTop).toBeCloseTo(top - 0.008, 3);
+      expect(boundsOf(document, 'top-finish')!.min[1]).toBeCloseTo(coreTop, 6);
+    });
+
+    it('should keep the stub square where the opening cuts across the trace', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // The pad's opening ends at x = -4.2 across the 0.3 mm trace: level at the finish's top right up to the cut.
+      for (const x of [-4.21, -4.2005]) {
+        expect(surfaceHeightAt(document, 'top-finish', { x, y: 0 }) - coreTop).toBeCloseTo(top, 5);
+      }
+    });
+
+    it('should keep a pad the mask defines on a pour level up to its opening', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        { type: 'pcb_copper_pour', shape: 'rect', layer: 'top', center: { x: 5, y: 0 }, width: 10, height: 10 },
+        { type: 'pcb_smtpad', shape: 'rect', layer: 'top', x: 5, y: 0, width: 1, height: 1 },
+      ]);
+
+      // The opening, 50 µm past the pad, cuts the pour: no copper edge there, so no rounding.
+      for (const y of [0, 0.5, 0.549]) {
+        expect(surfaceHeightAt(document, 'top-finish', { x: 5, y }) - coreTop, `y = ${y}`).toBeCloseTo(top, 5);
+      }
+    });
+  });
+
+  describe('wall shading', () => {
+    /** The distinct wall normals at each wall vertex position of a layer. */
+    const wallNormals = (document: Document, name: string): Map<string, Set<string>> => {
+      const positions = layerPositions(document, name)!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === `${name}-normal`)!
+        .getArray()!;
+      const byPosition = new Map<string, Set<string>>();
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        if (Math.abs(normals[vertex * 3 + 1]!) > 1e-6) {
+          continue;
+        }
+        const key = [...positions.subarray(vertex * 3, vertex * 3 + 3)].map((value) => value.toFixed(5)).join(',');
+        const normal = [...normals.subarray(vertex * 3, vertex * 3 + 3)].map((value) => value.toFixed(4)).join(',');
+        byPosition.set(key, (byPosition.get(key) ?? new Set()).add(normal));
+      }
+      return byPosition;
+    };
+
+    it('should shade a round pad’s wall as one curved surface and keep a rectangular pad’s corners crisp', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        { type: 'pcb_smtpad', shape: 'circle', layer: 'top', x: -3, y: 0, radius: 0.4 },
+        { type: 'pcb_smtpad', shape: 'rect', layer: 'top', x: 3, y: 0, width: 1, height: 1 },
+      ]);
+
+      const walls = [...wallNormals(document, 'top-finish').entries()];
+      const round = walls.filter(([key]) => Number(key.split(',')[0]) > 0);
+      const square = walls.filter(([key]) => Number(key.split(',')[0]) < 0);
+      expect(round.length).toBeGreaterThan(32);
+      expect(round.every(([, normals]) => normals.size === 1)).toBe(true);
+      // Each of the square pad's four corners carries both of its sides' normals.
+      expect(square.filter(([, normals]) => normals.size === 2).length).toBeGreaterThanOrEqual(4 * 2);
+    });
   });
 
   describe('via tenting', () => {
@@ -929,6 +1116,61 @@ describe('buildPresentationBoard', () => {
       expect(linearLuminance(srgbOf(document, 'pcb-mask-hole-top'))).toBeLessThan(
         linearLuminance(srgbOf(document, 'pcb-mask-top')),
       );
+    });
+
+    it('should level the dimple at its floor and where it leaves the rim', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, via]);
+
+      const positions = layerPositions(document, 'top-mask-tent')!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-normal')!
+        .getArray()!;
+      const indices = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-index')!
+        .getArray()!;
+      const floor = boundsOf(document, 'top-mask-tent')!.min[1]!;
+      let count = 0;
+      for (let corner = 0; corner + 2 < indices.length; corner += 3) {
+        const triangle = [0, 1, 2].map((offset) => indices[corner + offset]!);
+        if (triangle.every((vertex) => Math.abs(positions[vertex * 3 + 1]! - floor) < 1e-6)) {
+          // The floor's normals point straight out: no star of facets across it.
+          expect(triangle.map((vertex) => normals[vertex * 3 + 1])).toEqual([1, 1, 1]);
+          count++;
+        }
+      }
+      expect(count).toBeGreaterThan(0);
+      // Level where it leaves the rim: 5 µm in, it has sunk by under 3 µm (a 45° parabola had sunk by 4 µm).
+      const ringTop = surfaceHeightAt(document, 'top-mask-copper', ring);
+      expect(ringTop - surfaceHeightAt(document, 'top-mask-tent', { x: 0.145, y: 0 })).toBeLessThan(0.003);
+    });
+
+    it('should shade the dimple as the true profile does, the same all the way round', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, via]);
+
+      const positions = layerPositions(document, 'top-mask-tent')!.getArray()!;
+      const normals = document
+        .getRoot()
+        .listAccessors()
+        .find((accessor) => accessor.getName() === 'top-mask-tent-normal')!
+        .getArray()!;
+      // The ring halfway down the shoulder, 50 µm inside the 0.15 mm drill's rim: its slope is steepest there.
+      const tilts: number[] = [];
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        if (Math.abs(Math.hypot(positions[vertex * 3]!, positions[vertex * 3 + 2]!) - 0.1) < 1e-4) {
+          tilts.push(normals[vertex * 3 + 1]!);
+        }
+      }
+      expect(tilts.length).toBeGreaterThanOrEqual(64);
+      // Area-weighted normals of the concentric rings' arbitrary diagonals streaked the highlight.
+      expect(Math.max(...tilts) - Math.min(...tilts)).toBeLessThan(1e-5);
+      // Smoothstep: 1.5 times the shoulder's mean slope, 0.75 here.
+      expect(tilts[0]).toBeCloseTo(1 / Math.hypot(1, 0.75), 4);
     });
 
     it('should expose a via that asks for it, on that side only', async () => {
@@ -1029,6 +1271,20 @@ describe('buildPresentationBoard', () => {
       const [angle, radius] = [Math.PI / 32, 3.3 - 0.007];
       const point = { x: 15 + radius * Math.cos(angle), y: -9 + radius * Math.sin(angle) };
       expect(covers(document, 'bottom-mask-underside', point)).toBe(false);
+    });
+
+    it('should draw an open via’s ring and its mask opening with at least 64 sides', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, { ...viaAt(0, 0), tented_on_top: false }]);
+
+      const angles = (name: string, radius: number): number =>
+        new Set(
+          verticesOf(document, name)
+            .filter(({ x, y }) => Math.abs(Math.hypot(x, y) - radius) < 1e-4)
+            .map(({ x, y }) => Math.round(((Math.atan2(y, x) * 180) / Math.PI) * 100)),
+        ).size;
+      expect(angles('top-finish', 0.3)).toBeGreaterThanOrEqual(64);
+      expect(angles('top-mask', 0.35)).toBeGreaterThanOrEqual(64);
     });
 
     it('should print a B-rep silkscreen graphic, a filled circle, a pill and an oval', async () => {

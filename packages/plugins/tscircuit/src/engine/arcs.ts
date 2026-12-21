@@ -28,35 +28,58 @@ export const arcTolerance = 0.005;
 /** The fewest sides a full circle is drawn with. */
 export const minCircleSegments = 32;
 
+/** How finely a curve is traced: the most a chord may stand off its arc, millimetres, and a full circle's fewest sides. */
+export type ArcResolution = { readonly tolerance: number; readonly minSegments: number };
+
+/** The shared resolution: {@link arcTolerance} and {@link minCircleSegments}. */
+export const arcResolution: ArcResolution = { tolerance: arcTolerance, minSegments: minCircleSegments };
+
 /**
- * The number of sides a full circle of `radius` needs for {@link arcTolerance}: at least {@link minCircleSegments}, and a
- * multiple of four so a circle and a rounded corner stay symmetric about both axes.
+ * The 3D board's resolution for pads, vias, plated holes, their mask openings and trace ends, which a macro view
+ * looks at closely and the board's lighting picks out: 1 µm off the arc and at least 64 sides (5.6° per side), so no
+ * facet shows in a silhouette or a highlight. It is presentation only; the electrical document and the KiCad reader
+ * keep {@link arcResolution}.
+ */
+export const presentationArcResolution: ArcResolution = { tolerance: 0.001, minSegments: 64 };
+
+/**
+ * The number of sides a full circle of `radius` needs for a resolution ({@link arcResolution} by default): at least its
+ * fewest sides, and a multiple of four so a circle and a rounded corner stay symmetric about both axes.
  *
  * @param radius - The circle's radius, millimetres.
+ * @param resolution - The tolerance and fewest sides.
  * @returns The side count.
  */
-export const circleSegmentsFor = (radius: number): number => {
-  if (!(radius > arcTolerance)) {
-    return minCircleSegments;
+export const circleSegmentsFor = (radius: number, resolution: ArcResolution = arcResolution): number => {
+  const { tolerance, minSegments } = resolution;
+  if (!(radius > tolerance)) {
+    return minSegments;
   }
-  const step = 2 * Math.acos(1 - arcTolerance / radius);
-  return Math.max(minCircleSegments, 4 * Math.ceil((2 * Math.PI) / step / 4));
+  const step = 2 * Math.acos(1 - tolerance / radius);
+  return Math.max(minSegments, 4 * Math.ceil((2 * Math.PI) / step / 4));
 };
 
 /**
  * The points of a circular arc after its start, up to and including its end.
  *
  * @param arc - The arc's centre, radius, start angle and signed sweep (radians, positive counter-clockwise).
+ * @param resolution - How finely to trace it.
  * @returns The points, the last one at the arc's end.
  */
-export const arcPoints = (arc: {
-  readonly center: ArcPoint;
-  readonly radius: number;
-  readonly start: number;
-  readonly sweep: number;
-}): ArcPoint[] => {
+export const arcPoints = (
+  arc: {
+    readonly center: ArcPoint;
+    readonly radius: number;
+    readonly start: number;
+    readonly sweep: number;
+  },
+  resolution: ArcResolution = arcResolution,
+): ArcPoint[] => {
   const { center, radius, start, sweep } = arc;
-  const steps = Math.max(1, Math.ceil((Math.abs(sweep) * circleSegmentsFor(radius)) / (2 * Math.PI) - 1e-9));
+  const steps = Math.max(
+    1,
+    Math.ceil((Math.abs(sweep) * circleSegmentsFor(radius, resolution)) / (2 * Math.PI) - 1e-9),
+  );
   return Array.from({ length: steps }, (_, index) => {
     const angle = start + (sweep * (index + 1)) / steps;
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
@@ -82,15 +105,19 @@ export const circlePoints = (center: ArcPoint, radius: number): ArcPoint[] => {
  *
  * @param rect - The centre, the full width and height, the counter-clockwise turn in degrees and the corner radius,
  * clamped to half the shorter side.
+ * @param resolution - How finely to trace the corners.
  * @returns The polygon's points; four corners when the radius is 0.
  */
-export const roundedRectPoints = (rect: {
-  readonly center: ArcPoint;
-  readonly width: number;
-  readonly height: number;
-  readonly rotation?: number;
-  readonly radius?: number;
-}): ArcPoint[] => {
+export const roundedRectPoints = (
+  rect: {
+    readonly center: ArcPoint;
+    readonly width: number;
+    readonly height: number;
+    readonly rotation?: number;
+    readonly radius?: number;
+  },
+  resolution: ArcResolution = arcResolution,
+): ArcPoint[] => {
   const { center, width, height, rotation = 0 } = rect;
   const radius = Math.max(0, Math.min(rect.radius ?? 0, width / 2, height / 2));
   const [halfX, halfY] = [width / 2 - radius, height / 2 - radius];
@@ -105,7 +132,7 @@ export const roundedRectPoints = (rect: {
     radius > 0
       ? [
           { x: cx + radius * Math.cos(start), y: cy + radius * Math.sin(start) },
-          ...arcPoints({ center: { x: cx, y: cy }, radius, start, sweep: Math.PI / 2 }),
+          ...arcPoints({ center: { x: cx, y: cy }, radius, start, sweep: Math.PI / 2 }, resolution),
         ]
       : [{ x: cx, y: cy }],
   );

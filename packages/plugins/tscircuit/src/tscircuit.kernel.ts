@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.4+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.5+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1780,6 +1780,9 @@ export const tscircuitKernel = defineKernel({
   // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
   // 1.24.4: part metals take their measured reflectance (gold, tin, stainless, copper, aluminium), and a user glTF
   // exported from KiCad is read by KiCad's palette, so its gold pins render as metal.
+  // 1.24.5: the 3D board's mask fillets onto the laminate and covers a trace's knee above the pad finish up to a mask
+  // opening, ENIG pads are measured gold with a rounded edge, tented-via dimples and relief walls shade smoothly, and
+  // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

@@ -19,10 +19,18 @@ import {
   maskOverCopper,
   maskOverHole,
   maskThicknessOverCopper,
+  maskThicknessOverKnee,
   maskThicknessOverLaminate,
 } from '#engine/mask-optics.js';
+import { creaseCosine } from '#engine/shading.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
-import { circleSegmentsFor, counterClockwise, minCircleSegments, ringPoints, roundedRectPoints } from '#engine/arcs.js';
+import {
+  circleSegmentsFor,
+  counterClockwise,
+  presentationArcResolution,
+  ringPoints,
+  roundedRectPoints,
+} from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -42,10 +50,17 @@ export type BoardPresentationOptions = {
   finish?: BoardFinish;
 };
 
+/**
+ * Each finish's base colour (sRGB) and roughness, metallic. ENIG is a flat, uniform, matte gold deposit over
+ * micro-etched copper: gold's measured normal-incidence reflectance, linear (1, 0.766, 0.336) (Hoffman 2015, the same
+ * gold the component materials give pins), so pads and pins are one gold. Its roughness keeps a pad from mirroring the
+ * dark parts of the room around it. Bare copper is micro-etched too: between copper's reflectance, which reads pink,
+ * and a brick orange.
+ */
 const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
-  enig: { color: [0.98, 0.78, 0.42], roughness: 0.24 },
+  enig: { color: [1, 0.889, 0.615], roughness: 0.45 },
   hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
-  bare: { color: [0.85, 0.47, 0.32], roughness: 0.3 },
+  bare: { color: [0.93, 0.62, 0.47], roughness: 0.4 },
 };
 
 /** The laminate's colour ({@link laminateColor}), matte as a routed glass-epoxy edge is. */
@@ -68,19 +83,26 @@ const linear = (rgb: Rgb): [number, number, number, number] => [
 // =============================================================================
 
 const copperThickness = 0.035;
+/** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
+const finishThickness = 0.004;
 /**
  * Height of a pad's surface above the core face: the copper and 4 µm of finish plated on it. A part stands on its pads,
  * so every part is seated at this height outward from its side of the board, and no part wall shares height with a
  * pad's finish wall or a mask opening's wall. @public
  */
-export const padSurfaceHeight = copperThickness + 0.004;
+export const padSurfaceHeight = copperThickness + finishThickness;
 const maskThickness = maskThicknessOverLaminate;
 const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
-/** Sides of a stroke end's circle up to a 1 mm radius ({@link circleSegmentsFor} gives larger ones more). */
-const circleSegments = minCircleSegments;
+/**
+ * The sides of a pad's, via's, opening's or stroke end's circle of `radius`: the presentation resolution
+ * ({@link presentationArcResolution}), fine enough that a macro view shows no facet.
+ */
+const segmentsFor = (radius: number): number => circleSegmentsFor(radius, presentationArcResolution);
+/** Sides of a stroke end's circle up to the radius where {@link segmentsFor} starts giving more. */
+const circleSegments = presentationArcResolution.minSegments;
 /** Stroke width of a silkscreen pill or oval outline, which circuit JSON does not give: circuit-to-svg's 0.1 mm. */
 const silkOutlineWidth = 0.1;
 /**
@@ -88,8 +110,6 @@ const silkOutlineWidth = 0.1;
  * a refined glyph has many of them.
  */
 const textCircleSegments = 12;
-/** Faces of a slab meeting at less than this angle shade as one smooth surface (a round pad's or stroke's wall). */
-const creaseCosine = Math.cos((40 * Math.PI) / 180);
 
 // =============================================================================
 // Circuit JSON access
@@ -138,7 +158,7 @@ type Shapes = {
   polygon: (points: Point[]) => CrossSection | undefined;
   /**
    * Append the outline of a round-capped stroke to `contours`, one capsule per segment, built in JavaScript: `stroke`
-   * is its width, with ends of {@link circleSegmentsFor} sides, or its width and side count.
+   * is its width, with ends of {@link segmentsFor} sides, or its width and side count.
    */
   strokeContours: (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds) => void;
   /** One cross-section filling the union of `contours`, or `undefined` when there are none. */
@@ -209,7 +229,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
       'Positive',
     );
   const circle = (x: number, y: number, radius: number): CrossSection => {
-    const base = m.CrossSection.circle(Math.max(radius, 1e-4), circleSegmentsFor(radius));
+    const base = m.CrossSection.circle(Math.max(radius, 1e-4), segmentsFor(radius));
     return consume(() => base.translate([x, y]), base);
   };
   // oxlint-disable-next-line eslint/max-params -- matches `Shapes.rect`.
@@ -218,7 +238,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
     let core: CrossSection;
     if (r > 0) {
       const square = m.CrossSection.square([Math.max(width - 2 * r, 1e-4), Math.max(height - 2 * r, 1e-4)], true);
-      core = consume(() => square.offset(r, 'Round', 2, circleSegmentsFor(r)), square);
+      core = consume(() => square.offset(r, 'Round', 2, segmentsFor(r)), square);
     } else {
       core = m.CrossSection.square([Math.max(width, 1e-4), Math.max(height, 1e-4)], true);
     }
@@ -233,7 +253,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
   // `CrossSection.circle` vertices for a unit radius, read once per build so a stroke's capsules
   // use the same points as the circles they replace.
   let unitCircle: Vec2[] | undefined;
-  const circleContour = ({ x, y }: Point, radius: number, segments = circleSegmentsFor(radius)): Vec2[] => {
+  const circleContour = ({ x, y }: Point, radius: number, segments = segmentsFor(radius)): Vec2[] => {
     if (!unitCircle) {
       const unit = m.CrossSection.circle(1, circleSegments);
       unitCircle = unit.toPolygons()[0] ?? [];
@@ -251,7 +271,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
   };
   const strokeContours = (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds): void => {
     const { width, segments } =
-      typeof stroke === 'number' ? { width: stroke, segments: circleSegmentsFor(stroke / 2) } : stroke;
+      typeof stroke === 'number' ? { width: stroke, segments: segmentsFor(stroke / 2) } : stroke;
     if (points.length === 0 || width <= 0) {
       return;
     }
@@ -485,7 +505,7 @@ const ellipsePoints = (center: Point, [radiusX, radiusY, rotation]: readonly [nu
   if (radiusX <= 0 || radiusY <= 0) {
     return [];
   }
-  const segments = circleSegmentsFor(Math.max(radiusX, radiusY));
+  const segments = segmentsFor(Math.max(radiusX, radiusY));
   const turn = (rotation * Math.PI) / 180;
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   return Array.from({ length: segments }, (_, index) => {
@@ -784,13 +804,16 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const center = (element['center'] ?? { x: 0, y: 0 }) as Point;
           const outline =
             element.type === 'pcb_silkscreen_pill'
-              ? roundedRectPoints({
-                  center,
-                  width: numberOf(element, 'width'),
-                  height: numberOf(element, 'height'),
-                  rotation: numberOf(element, 'ccw_rotation'),
-                  radius: Math.min(numberOf(element, 'width'), numberOf(element, 'height')) / 2,
-                })
+              ? roundedRectPoints(
+                  {
+                    center,
+                    width: numberOf(element, 'width'),
+                    height: numberOf(element, 'height'),
+                    rotation: numberOf(element, 'ccw_rotation'),
+                    radius: Math.min(numberOf(element, 'width'), numberOf(element, 'height')) / 2,
+                  },
+                  presentationArcResolution,
+                )
               : ellipsePoints(center, [
                   numberOf(element, 'radius_x'),
                   numberOf(element, 'radius_y'),
@@ -1109,7 +1132,7 @@ export const buildPresentationBoard = async (
   }
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
-  const { addDrapedLayer, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
+  const { addDrapedLayer, addFinish, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
   // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
@@ -1174,37 +1197,44 @@ export const buildPresentationBoard = async (
           silkscreen: silkParts,
           tents: tentParts,
         } = regions.sides[side];
-        const copper = own(own(shapes.union(copperParts)).intersect(boardArea));
+        const copperUnion = own(shapes.union(copperParts));
+        const copper = own(copperUnion.intersect(boardArea));
         const openings = own(shapes.union(openingParts));
         // A tented via's mask covers its drill too: a dimple sunk from the mask over its pad.
         const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
         const raised = own(copper.add(tents));
         const maskArea = own(own(boardArea.add(tents)).subtract(openings));
-        const maskOnCopper = own(maskArea.intersect(raised));
-        const maskOnLaminate = own(maskArea.subtract(raised));
         const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
-        // Heights measured outward from the core face; the bottom side mirrors them.
-        const span = (from: number, to: number): [number, number] =>
-          side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
-        addSlab(document, root, `${side}-finish`, exposed, ...span(0, padSurfaceHeight), materials.finish);
+        // The finish's edge rounds over from the pad's own outline, drills filled, so it stays square at a drill's
+        // rim, where the barrel's plating continues it, and where an opening cuts across a trace.
+        addFinish(document, root, exposed, {
+          side,
+          half,
+          top: padSurfaceHeight,
+          copper: own(copperUnion.intersect(outline)),
+          material: materials.finish,
+        });
         declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
-        // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Its edge
-        // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
-        // few tens of micrometres, as liquid photoimageable mask thins over a trace's corner, so the board catches
-        // a highlight along each trace. No copper is drawn under the mask, so no copper wall can show beside the
-        // thinner mask over the laminate. The mask over laminate is one surface with it, joined at the copper's
-        // outline with no hidden wall there for the viewer's depth bias to reveal.
-        const surface = addMaskBevel(document, root, maskOnCopper, {
+        // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Measured
+        // from the copper's outline, it fillets up from the laminate mask to its thinnest cover on the copper's knee,
+        // above the exposed finish, and rounds over to the ridge top, as liquid photoimageable mask levels around a
+        // conductor, so the board catches a highlight along each trace and no part of an exposed stub stands above
+        // the mask beside it. No copper is drawn under the mask, so no copper wall can show beside the thinner mask
+        // over the laminate. The mask's tone changes on the copper's outline, in one surface with no hidden wall there
+        // for the viewer's depth bias to reveal.
+        const surface = addMaskBevel(document, root, maskArea, {
           side,
           half,
           foot: maskThickness,
+          knee: copperThickness + maskThicknessOverKnee,
           top: copperThickness + maskThicknessOverCopper,
           elements,
+          copper: raised,
           material: materials.maskOverCopper[side],
+          laminate: materials.mask[side],
           tents: { region: tents, material: materials.maskOverHole[side] },
-          laminate: { region: maskOnLaminate, material: materials.mask[side] },
         });
         declare('mask', side);
         try {

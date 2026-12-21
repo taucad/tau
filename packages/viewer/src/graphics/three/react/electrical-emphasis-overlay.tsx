@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { DoubleSide, Group, LessDepth, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import type { Camera } from 'three';
+import type { Camera, Object3D } from 'three';
 import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 import { electricalBoardToWorld } from '#graphics/three/electrical-board-frame.js';
@@ -24,7 +24,10 @@ import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx
  * part standing on the board hides what is under it, and a section cut clips them as it clips the board.
  */
 
-/** The four tints, in drawing order: the first drawn owns a pixel (see `createElectricalEmphasisMaterial`). */
+/**
+ * The four tints, in drawing order: the first drawn owns a pixel, and each is drawn a step nearer the camera than the
+ * next (see `electricalEmphasisWorldMatrix`).
+ */
 export const electricalEmphasisLayers = ['hover', 'selected', 'net', 'dim'] as const;
 const layers = electricalEmphasisLayers;
 /** One of the overlay's tints. @public */
@@ -49,9 +52,28 @@ export const electricalEmphasisLift = 0.01;
  * How much nearer the camera the tints are drawn than the copper they mark, as a fraction of the camera's distance.
  * The tints are moved along each view ray, so every one stays on the pixels of its copper; only its depth changes,
  * enough to clear the board's own surfaces at any zoom (a fixed lift in millimetres loses to depth precision far
- * away), and far less than the height of any part standing on the board, which still hides what is under it.
+ * away), and far less than the height of any part standing on the board, which still hides what is under it. This is
+ * the last drawn tint's (the dim's); each tint drawn before it is nearer by {@link electricalEmphasisNudgeStep}.
  */
 export const electricalEmphasisNudge = 0.002;
+
+/**
+ * How much nearer the camera each tint is drawn than the tint drawn after it, as a fraction of the camera's distance:
+ * all four lie in one plane, so the strict depth test separates them only by this margin, hundreds of depth-buffer
+ * steps, and the first drawn owns a pixel. The hover tint, drawn first, ends 0.0026 of the distance from the board.
+ */
+export const electricalEmphasisNudgeStep = 2e-4;
+
+/**
+ * The nudge of the tint drawn at `order`: the last drawn takes {@link electricalEmphasisNudge}, each earlier one a step
+ * more.
+ *
+ * @param order - The tint's place in {@link electricalEmphasisLayers}, its mesh's `renderOrder`.
+ * @returns The fraction of the camera's distance the tint is drawn nearer the camera.
+ * @public
+ */
+export const electricalEmphasisLayerNudge = (order: number): number =>
+  electricalEmphasisNudge + electricalEmphasisNudgeStep * (layers.length - 1 - order);
 
 const cameraPoint = new Vector3();
 const anchorPoint = new Vector3();
@@ -59,11 +81,12 @@ const viewDirection = new Vector3();
 const nudge = new Matrix4();
 
 /**
- * The overlay's world matrix for a camera: the board's frame, pulled toward the camera along its view rays. A
- * perspective camera scales the board about its own position, which keeps every point on its ray; an orthographic one
- * moves it along its view direction, whose rays are parallel.
+ * A tint's world matrix for a camera: the board's frame, pulled toward the camera along its view rays by the tint's
+ * nudge. A perspective camera scales the board about its own position, which keeps every point on its ray; an
+ * orthographic one moves it along its view direction, whose rays are parallel.
  *
- * @param input - The board's frame, the camera that draws it and the matrix to write.
+ * @param input - The board's frame, the camera that draws it, the matrix to write and the tint's drawing order (the
+ * last tint's when omitted).
  * @returns `target`.
  * @public
  */
@@ -71,28 +94,50 @@ export const electricalEmphasisWorldMatrix = ({
   frame,
   camera,
   target,
-}: Readonly<{ frame: ElectricalBoardFrame; camera: Camera; target: Matrix4 }>): Matrix4 => {
+  order = layers.length - 1,
+}: Readonly<{ frame: ElectricalBoardFrame; camera: Camera; target: Matrix4; order?: number }>): Matrix4 => {
+  const fraction = electricalEmphasisLayerNudge(order);
   electricalBoardToWorld(frame, target);
   cameraPoint.setFromMatrixPosition(camera.matrixWorld);
   const distance = cameraPoint.distanceTo(anchorPoint.setFromMatrixPosition(target));
   if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera === true) {
-    const scale = 1 - electricalEmphasisNudge;
+    const scale = 1 - fraction;
     // Scale about the camera: x' = c + s·(x − c).
     nudge
       .makeScale(scale, scale, scale)
       .setPosition(cameraPoint.x * (1 - scale), cameraPoint.y * (1 - scale), cameraPoint.z * (1 - scale));
   } else {
     camera.getWorldDirection(viewDirection);
-    nudge.makeTranslation(viewDirection.multiplyScalar(-electricalEmphasisNudge * distance));
+    nudge.makeTranslation(viewDirection.multiplyScalar(-fraction * distance));
   }
   return target.premultiply(nudge);
+};
+
+/**
+ * Places the overlay's meshes for a camera, each tint at its own depth: writes every mesh's world matrix from its
+ * `renderOrder` and turns off its automatic matrix updates, so the scene's world update keeps it.
+ *
+ * @param input - The board's frame, the camera that draws it and the meshes of {@link createElectricalEmphasisMeshes}.
+ * @public
+ */
+export const placeElectricalEmphasisMeshes = ({
+  frame,
+  camera,
+  meshes,
+}: Readonly<{ frame: ElectricalBoardFrame; camera: Camera; meshes: readonly Object3D[] }>): void => {
+  for (const mesh of meshes) {
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    electricalEmphasisWorldMatrix({ frame, camera, target: mesh.matrixWorld, order: mesh.renderOrder });
+  }
 };
 
 const disableRaycast = (): void => undefined;
 
 /**
  * One tint's material. Depth-tested against the frame, so parts hide it; depth-writing with a strict test, so where
- * two tints (or a trace's overlapping pieces) cover one pixel at the same height only the first drawn blends, once.
+ * two tints cover one pixel only the first drawn, which lies a step nearer the camera, blends. A tint's own triangles
+ * do not overlap (`createElectricalEmphasisShapes`), so each blends once.
  *
  * @param layer - The tint.
  * @returns A new material; its owner disposes it.
@@ -261,13 +306,12 @@ export function ElectricalEmphasisOverlay({
     invalidate();
   }, [group, invalidate, visible]);
 
-  // The board can move with the stage (a render frame retarget): follow its node before the frame is drawn.
+  // The board can move with the stage (a render frame retarget): follow its node before the frame is drawn. Each tint
+  // takes its own world matrix, a step nearer the camera than the tint drawn after it.
   useFrame(({ camera }) => {
     frame.node.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
-    electricalEmphasisWorldMatrix({ frame, camera, target: group.matrixWorld });
-    // The group's own world matrix is set here, so its tints take it on the next world update.
-    group.matrixWorldNeedsUpdate = true;
+    placeElectricalEmphasisMeshes({ frame, camera, meshes: group.children });
   });
 
   return <primitive object={group} />;

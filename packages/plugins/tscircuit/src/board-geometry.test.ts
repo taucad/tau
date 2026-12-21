@@ -487,6 +487,57 @@ describe('buildPresentationBoard', () => {
     const triangles = (document: Document) => layerPositions(document, 'core')!.getCount();
     expect(triangles(drilled)).toBeGreaterThan(triangles(solid));
   });
+
+  it.each([
+    ['plated hole', circuitJson[3]!, 0.5],
+    ['via', viaAt(3, 0), 0.15],
+  ])(
+    'should line a %s drill with plating, so no layer shares the bore wall with it',
+    async (_label, hole, drillRadius) => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, hole]);
+      const half = 0.8;
+      const inPlating = { x: 3 + drillRadius - 0.0125, y: 0 };
+      const inBore = { x: 3 + drillRadius - 0.04, y: 0 };
+
+      // The plating fills the drill's outer 25 µm and the core stops at the drill, so the two walls are back to back
+      // rather than one over the other, which z-fights through the whole hole.
+      expect(covers(document, 'barrels', inPlating)).toBe(true);
+      expect(covers(document, 'core', inPlating)).toBe(false);
+      expect(covers(document, 'barrels', inBore)).toBe(false);
+      // It spans the core only, so the finish or mask over the pad owns the bore wall above the core faces.
+      const barrels = boundsOf(document, 'barrels')!;
+      expect(barrels.min[1]).toBeCloseTo(-half, 6);
+      expect(barrels.max[1]).toBeCloseTo(half, 6);
+    },
+  );
+
+  it('should leave a drill too narrow for the plating open rather than plug it', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, [circuitJson[0]!, { ...viaAt(3, 0), hole_diameter: 0.04 }]);
+
+    expect(layerNames(document)).not.toContain('barrels');
+    expect(covers(document, 'core', { x: 3, y: 0 })).toBe(false);
+  });
+
+  it('should cut the plating where another hole overlaps a drill, so no arc of it stands across that hole', async () => {
+    const document = new Document();
+    const overlapping = { type: 'pcb_hole', hole_shape: 'circle', x: 3.6, y: 0, hole_diameter: 0.6 };
+    await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!, overlapping]);
+
+    // The ring's far side, where the unplated hole crosses it, is gone; its near side lines the drill as before.
+    expect(covers(document, 'barrels', { x: 3.4875, y: 0 })).toBe(false);
+    expect(covers(document, 'barrels', { x: 2.5125, y: 0 })).toBe(true);
+  });
+
+  it('should carry an exposed pad finish over the plating to the bore', async () => {
+    const document = new Document();
+    await buildPresentationBoard(document, [circuitJson[0]!, circuitJson[3]!]);
+
+    expect(covers(document, 'top-finish', { x: 3.4875, y: 0 })).toBe(true);
+    expect(covers(document, 'bottom-finish', { x: 3.4875, y: 0 })).toBe(true);
+  });
+
   describe('conformal mask', () => {
     it('should draw no copper under the mask, only the mask rising from the core face over it', async () => {
       const document = new Document();

@@ -1,8 +1,53 @@
 diff --git a/dist/index.js b/dist/index.js
-index 2e2a100b78af10c38a9ca80970cb4d46189627d5..66960de3aee1f59d154fdecc9c6386f50fc6fe8b 100644
+index 2e2a100b78af10c38a9ca80970cb4d46189627d5..d266677aeb8e58f7a8123f1a4eb81bf6e069f166 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -6807,9 +6807,14 @@ function getTeardropContacts({
+@@ -6530,10 +6530,14 @@ function addTraceTeardrops(route, contacts) {
+     const length9 = Math.hypot(end.x - start.x, end.y - start.y);
+     const startDiameter = contactDiameter(start);
+     const endDiameter = contactDiameter(end);
++    // Straight sides from the trace's own width, half a pad past the pad's edge, to where they touch the pad's circle.
+     const size2 = (diameter) => {
+-      const width = diameter * 0.8;
+-      const taperLength = Math.min(diameter * 1.5, length9 * 0.45);
+-      return width > start.width && taperLength > diameter / 2 ? { width, length: taperLength } : void 0;
++      const taperLength = Math.min(diameter, length9 * 0.45);
++      if (start.width >= diameter || taperLength <= diameter / 2) return void 0;
++      const slope = Math.asin(diameter / 2 / Math.hypot(taperLength, start.width / 2)) - Math.atan2(start.width / 2, taperLength);
++      const width = diameter * Math.cos(slope);
++      const inset = diameter / 2 * Math.sin(slope);
++      return width > start.width && inset < taperLength ? { width, length: taperLength, inset } : void 0;
+     };
+     const startTaper = size2(startDiameter);
+     const endTaper = size2(endDiameter);
+@@ -6549,12 +6553,13 @@ function addTraceTeardrops(route, contacts) {
+       layer: start.layer
+     });
+     if (startTaper) {
++      result.push(start);
+       result.push({
+-        ...start,
++        ...atDistance(startTaper.inset),
+         width: startTaper.width,
+         start_width: startTaper.width,
+         end_width: start.width,
+-        width_interpolation_mode: "quadratic"
++        width_interpolation_mode: "linear"
+       });
+       result.push(atDistance(startTaper.length));
+     } else result.push(start);
+@@ -6563,8 +6568,9 @@ function addTraceTeardrops(route, contacts) {
+         ...atDistance(length9 - endTaper.length),
+         start_width: start.width,
+         end_width: endTaper.width,
+-        width_interpolation_mode: "quadratic"
++        width_interpolation_mode: "linear"
+       });
++      result.push(atDistance(length9 - endTaper.inset));
+     }
+   }
+   return result;
+@@ -6807,9 +6813,14 @@ function getTeardropContacts({
    enableUnmatchedVias
  }) {
    const contacts = [...padContacts];

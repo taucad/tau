@@ -173,7 +173,9 @@ const cutSha = async (github: Client, run: RecutRun): Promise<string | undefined
     `/repos/${github.repository}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`,
   );
   const selection = jobs.find((job) => job.name === 'Select the staging desktop candidate');
-  return selection
+  /* A skipped selection released nothing and has no log: GitHub answers 404 for it, which failed every re-cut whose
+   * window held such a cut (2026-12-18 onward). */
+  return selection && selection.conclusion !== 'skipped'
     ? releasedSha(await github.getText(`/repos/${github.repository}/actions/jobs/${selection.id}/logs`))
     : undefined;
 };

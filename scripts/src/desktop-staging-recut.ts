@@ -84,6 +84,8 @@ export type Decision =
 /** Whether a completed run cut a candidate: its gates ran, so it took at least `cutMinutes`. */
 export const isCut = (run: RecutRun): boolean =>
   run.status === 'completed' &&
+  /* A skipped run selected nothing however long it waited for a runner (run 50374903147: 15 min, skipped). */
+  run.conclusion !== 'skipped' &&
   Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at) >= cutMinutes * 60 * 1000;
 
 /** The commit a run's selection released, from its log line `Releasing <sha>, the newest main commit with green CI.` */

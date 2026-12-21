@@ -1688,6 +1688,8 @@ export function ChatAgentSheet({
   const sheetModel = useSheetModel(current, agentConfig);
   const name = triggerName(current, sheetModel);
   const closedOutside = useRef(false);
+  /* A caller's trigger, which a phone's page hands focus back to: a tap does not always focus the button it taps. */
+  const customTriggerRef = useRef<HTMLElement>(null);
   const backRef = useRef<(() => void) | undefined>(undefined);
   /* Opened from a drawer (the phone's docked chat pane), the sheet is a page pushed in that drawer, never a second
      drawer over it (Mobile UI Policy, Rule 5, OP19). */
@@ -1720,7 +1722,7 @@ export function ChatAgentSheet({
       } as const)
     : undefined;
   const trigger = customTrigger ? (
-    <SlotPrimitive.Slot data-chat-textarea-focustrap {...pageTriggerProps}>
+    <SlotPrimitive.Slot ref={customTriggerRef} data-chat-textarea-focustrap {...pageTriggerProps}>
       {customTrigger}
     </SlotPrimitive.Slot>
   ) : (
@@ -1801,6 +1803,7 @@ export function ChatAgentSheet({
               stepBack();
               return true;
             }}
+            {...(customTrigger ? { returnFocus: () => customTriggerRef.current ?? undefined } : {})}
             onClosed={() => {
               /* Without an editor to return to, the page hands focus back to its opener. */
               if (!focusEditor) {

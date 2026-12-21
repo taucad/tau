@@ -31,7 +31,8 @@ import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { ChatAgentSheet } from '#components/chat/chat-agent-sheet.js';
 import { useComposerPermission } from '#components/chat/chat-mode-selector.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
-import { useComposerAgent } from '#components/chat/use-composer-agent.js';
+import { useComposerAgent, useSharedComposerAgent } from '#components/chat/use-composer-agent.js';
+import type { ComposerAgent } from '#components/chat/use-composer-agent.js';
 import { ChatAddMenu } from '#components/chat/chat-add-menu.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
 import { ChatKernelFallbackNotice } from '#components/chat/chat-kernel-fallback-notice.js';
@@ -1276,19 +1277,8 @@ export function useBarCollapse(barRef: React.RefObject<HTMLDivElement | null>): 
   }, [barRef]);
 }
 
-/**
- * The composer's one bar (D6): `justify-between`, so the two clusters can
- * never overlap (F4). Start: + (which also holds the kernel, on Home the
- * location, and the permission mode, OP5) and the model pill right after it
- * (OP24). End: the context meter, dictation and Send. Every control sits on the
- * composer's `card` surface; Send alone keeps its fill.
- *
- * Memo'd to isolate Radix `TooltipTrigger asChild` composeRefs loops: every
- * callback prop must be stable.
- *
- * @internal
- */
-export const ChatTextareaBar = memo(function ({
+const ChatTextareaBarContent = memo(function ({
+  agent: { placements, refreshPlacements, agentConfig },
   dictationControl,
   skillsRecovery,
   isDictating = false,
@@ -1297,7 +1287,6 @@ export const ChatTextareaBar = memo(function ({
   enableContextActions,
   enableKernelSelector,
   creationLocation,
-  acpSessionData,
   status,
   canStop = false,
   hasDraft = false,
@@ -1317,6 +1306,7 @@ export const ChatTextareaBar = memo(function ({
   handleSubmit,
   handleCancelClick,
 }: {
+  readonly agent: ComposerAgent;
   readonly dictationControl?: React.ReactNode;
   /** Recovery for a failed skills catalog; a control in the bar, so it never grows the composer. */
   readonly skillsRecovery?: React.ReactNode;
@@ -1351,7 +1341,6 @@ export const ChatTextareaBar = memo(function ({
 }): React.JSX.Element {
   const barRef = useRef<HTMLDivElement>(null);
   useBarCollapse(barRef);
-  const { placements, refreshPlacements, agentConfig } = useComposerAgent(acpSessionData, status);
   /* F6: only the composer being typed in owns ⌘/ and ⌘. — the edit box while
    * focus is inside it, the main composer otherwise. */
   const ownsShortcuts = useCallback(
@@ -1441,6 +1430,36 @@ export const ChatTextareaBar = memo(function ({
     </div>
   );
 });
+
+type ChatTextareaBarProps = Omit<React.ComponentProps<typeof ChatTextareaBarContent>, 'agent'>;
+
+/**
+ * The composer's one bar (D6): `justify-between`, so the two clusters can
+ * never overlap (F4). Start: + (which also holds the kernel, on Home the
+ * location, and the permission mode, OP5) and the model pill right after it
+ * (OP24). End: the context meter, dictation and Send. Every control sits on the
+ * composer's `card` surface; Send alone keeps its fill.
+ *
+ * Memo'd to isolate Radix `TooltipTrigger asChild` composeRefs loops: every
+ * callback prop must be stable.
+ *
+ * @internal
+ */
+export const ChatTextareaBar = memo(function (properties: ChatTextareaBarProps): React.JSX.Element {
+  /* Under a chat, the chat's one agent configuration, which its error cards' Switch model shares; a composer outside one
+     (Home, a draft) keeps its own. */
+  const shared = useSharedComposerAgent();
+  return shared ? (
+    <ChatTextareaBarContent {...properties} agent={shared} />
+  ) : (
+    <ChatTextareaBarOwnAgent {...properties} />
+  );
+});
+
+function ChatTextareaBarOwnAgent(properties: ChatTextareaBarProps): React.JSX.Element {
+  const agent = useComposerAgent(properties.acpSessionData, properties.status);
+  return <ChatTextareaBarContent {...properties} agent={agent} />;
+}
 
 /**
  * A failed skills catalog's recovery, in the bar beside the context meter. It appears only after a

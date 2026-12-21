@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 import { Button } from '@taucad/ui/components/button';
 import { ChatAgentSheet } from '#components/chat/chat-agent-sheet.js';
-import { useActiveAcpSessionData, useComposerAgent } from '#components/chat/use-composer-agent.js';
+import {
+  useActiveAcpSessionData,
+  useComposerAgent,
+  useSharedComposerAgent,
+} from '#components/chat/use-composer-agent.js';
+import type { ComposerAgent } from '#components/chat/use-composer-agent.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 
 /**
@@ -12,10 +17,29 @@ import { useChatComposer } from '#hooks/active-chat-provider.js';
  * @public
  */
 export function ChatAgentSheetButton({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  /* The chat's one agent configuration, so a choice made here is the composer's pending choice too. */
+  const shared = useSharedComposerAgent();
+  return shared ? (
+    <AgentSheetButton agent={shared}>{children}</AgentSheetButton>
+  ) : (
+    <OwnAgentSheetButton>{children}</OwnAgentSheetButton>
+  );
+}
+
+function OwnAgentSheetButton({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const { status } = useChatComposer();
   const acpSessionData = useActiveAcpSessionData();
-  const { placements, refreshPlacements, agentConfig } = useComposerAgent(acpSessionData, status);
+  const agent = useComposerAgent(acpSessionData, status);
+  return <AgentSheetButton agent={agent}>{children}</AgentSheetButton>;
+}
 
+function AgentSheetButton({
+  agent: { placements, refreshPlacements, agentConfig },
+  children,
+}: {
+  readonly agent: ComposerAgent;
+  readonly children: ReactNode;
+}): React.JSX.Element {
   return (
     <ChatAgentSheet
       agentConfig={agentConfig}

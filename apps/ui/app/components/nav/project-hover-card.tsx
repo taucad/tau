@@ -1,4 +1,4 @@
-import { Suspense, createContext, useCallback, useContext, useRef, useState } from 'react';
+import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -16,12 +16,16 @@ const ProjectHoverCardBody = lazyCode(async () => import('#components/nav/projec
   fallback: NoCardBody,
 });
 
-/** How long the pointer rests on a row before its card opens: the list's own tooltip delay. */
-const openDelayMilliseconds = 500;
+/** The card opens as soon as the pointer reaches its row. */
+const openDelayMilliseconds = 0;
 /** Long enough to cross the gap between the row and the card without it closing. */
 const closeDelayMilliseconds = 150;
 /** The row ends 8 px inside the sidebar's edge (the group's `px-2`); the card starts 8 px past that edge. */
 const sideOffsetPixels = 16;
+
+/* Closes the card that is open, if any. One pointer opens one card: the next row's card opens at once, so it must end
+ * the previous one, which would otherwise stay under it for the close delay. */
+let closeOpenCard: (() => void) | undefined;
 
 /**
  * A project row's hover card: a picture of the model and what is worth knowing at a glance, opened beside the sidebar
@@ -58,11 +62,31 @@ export function ProjectHoverCard({
       setIsOpen(false);
     }
   }, []);
-  const onOpenChange = useCallback((open: boolean): void => {
-    if (!open || !isPressed.current) {
-      setIsOpen(open);
-    }
+  const close = useCallback((): void => {
+    setIsOpen(false);
   }, []);
+  const onOpenChange = useCallback(
+    (open: boolean): void => {
+      if (!open) {
+        close();
+      } else if (!isPressed.current) {
+        if (closeOpenCard !== close) {
+          closeOpenCard?.();
+          closeOpenCard = close;
+        }
+        setIsOpen(true);
+      }
+    },
+    [close],
+  );
+  useEffect(
+    () => () => {
+      if (closeOpenCard === close) {
+        closeOpenCard = undefined;
+      }
+    },
+    [close],
+  );
   return (
     <HoverCard
       open={isOpen && !isDisabled}

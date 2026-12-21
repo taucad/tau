@@ -17,8 +17,12 @@ import {
 import type { ElectricalBoardFrame } from '#graphics/three/electrical-board-frame.js';
 import { createElectricalEmphasisShapes } from '#graphics/three/electrical-emphasis-geometry.js';
 import {
+  createElectricalEmphasisMaterial,
+  createElectricalEmphasisMeshes,
+  electricalEmphasisLayers,
   electricalEmphasisNudge,
   electricalEmphasisWorldMatrix,
+  electricalHoverSource,
 } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
 
 /** A producer's binding that turns the board's normal to the node's +Y: board (x, y, z) is node (-x, z, y). */
@@ -221,6 +225,53 @@ describe('createElectricalEmphasisShapes', () => {
 
     expect(shapes.feature(undefined)).toStrictEqual({ top: [], bottom: [] });
     expect(shapes.nets([electricalNetIdSchema.parse('net:nothing')])).toStrictEqual({ top: [], bottom: [] });
+  });
+});
+
+describe('board hover emphasis', () => {
+  const pour = electricalPourIdSchema.parse('pour:0');
+  const none = { highlightedNetIds: [], selectedFeatureId: undefined, hoveredFeatureId: undefined };
+
+  it("should draw no tint for a hovered feature: the parts' outline marks it, as it marks a hovered part", () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+    const materials = Object.fromEntries(
+      electricalEmphasisLayers.map((layer) => [layer, createElectricalEmphasisMaterial(layer)]),
+    ) as Record<(typeof electricalEmphasisLayers)[number], ReturnType<typeof createElectricalEmphasisMaterial>>;
+
+    const meshes = createElectricalEmphasisMeshes({
+      shapes,
+      frame,
+      state: { ...none, hoveredFeatureId: pour },
+      materials,
+    });
+
+    expect(meshes).toStrictEqual([]);
+  });
+
+  it("should give the outline the hovered copper's shape on the face it lies on", () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+
+    const source = electricalHoverSource({ shapes, frame, state: { ...none, hoveredFeatureId: pour } });
+    const geometry = source?.geometry;
+    geometry?.computeBoundingBox();
+
+    // The pour is bottom copper: every vertex lies just below the board's bottom face.
+    expect(geometry?.boundingBox?.max.z).toBeLessThan(frame.bottom);
+  });
+
+  it('should outline nothing while nothing is hovered, or while the hovered feature is the selected one', () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+
+    expect(electricalHoverSource({ shapes, frame, state: none })).toBeUndefined();
+    expect(
+      electricalHoverSource({ shapes, frame, state: { ...none, hoveredFeatureId: pour, selectedFeatureId: pour } }),
+    ).toBeUndefined();
   });
 });
 

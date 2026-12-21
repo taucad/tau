@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { DoubleSide, Group, LessDepth, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import type { Camera } from 'three';
+import type { BufferGeometry, Camera } from 'three';
 import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 import { electricalBoardToWorld } from '#graphics/three/electrical-board-frame.js';
@@ -13,16 +13,30 @@ import {
 } from '#graphics/three/electrical-emphasis-geometry.js';
 import type { ElectricalFaceTriangles } from '#graphics/three/electrical-emphasis-geometry.js';
 import { silhouetteColor } from '#graphics/three/materials/model-emphasis-silhouette.js';
+import { emptyModelEmphasisSet, setModelEmphasisSet } from '#graphics/three/materials/model-emphasis-registry.js';
 import { installSectionClip } from '#graphics/three/materials/section-clip.js';
+import { modelEmphasisOverlayPriority } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
+import { SceneOverlay } from '#graphics/three/scene-overlay.jsx';
 
 /*
  * The 3D board's inspect emphasis (electronics viewer charter W7), beside the parts' silhouette overlay
- * (`model-emphasis-overlay.tsx`): the hovered and selected pad, trace, via or pour, and a highlighted net's copper,
- * drawn from the document as flat tints just above each outer face of the board, with the rest of the board dimmed
- * while a net is highlighted, as the PCB view dims it. They are ordinary depth-tested surfaces in the model's pass, so a
- * part standing on the board hides what is under it, and a section cut clips them as it clips the board.
+ * (`model-emphasis-overlay.tsx`). A hovered pad, trace, via or pour is outlined as a hovered part is: its copper's shape
+ * joins the parts' emphasis set, and the same silhouette draws it, with no wash. The selected feature and a highlighted
+ * net's copper are drawn from the document as flat tints just above each outer face of the board, with the rest of the
+ * board dimmed while a net is highlighted, as the PCB view dims it.
+ *
+ * The tints are drawn after the frame, in an overlay pass against its depth, never in the model's pass: a surface there
+ * writes the depth and normal that ambient occlusion reads, and a flat tint floating over the board, with no normal of
+ * its own, turned the board under it black from below. A part standing on the board still hides what is under it, and
+ * a section cut clips them as it clips the board.
  */
+
+/** Where the board's tints draw: after the frame, before the parts' outline, so an outline lies over a tint. */
+export const electricalEmphasisPriority = modelEmphasisOverlayPriority - 0.05;
+
+/** The owner of the board's share of the parts' emphasis set. */
+export const electricalEmphasisOwner = 'electrical-board';
 
 /** The four tints, in drawing order: the first drawn owns a pixel (see `createElectricalEmphasisMaterial`). */
 export const electricalEmphasisLayers = ['hover', 'selected', 'net', 'dim'] as const;
@@ -31,9 +45,12 @@ const layers = electricalEmphasisLayers;
 export type ElectricalEmphasisLayer = (typeof electricalEmphasisLayers)[number];
 type EmphasisLayer = ElectricalEmphasisLayer;
 
-/** Each tint's colour and strength. The model's emphasis colour, as a selected part's outline is drawn. */
+/**
+ * Each tint's colour and strength. The model's emphasis colour, as a selected part's outline is drawn. Hover draws no
+ * tint, as a hovered part draws no wash: its outline carries it (see {@link electricalHoverSource}).
+ */
 export const electricalEmphasisPaint: Readonly<Record<EmphasisLayer, Readonly<{ color: number; opacity: number }>>> = {
-  hover: { color: silhouetteColor, opacity: 0.45 },
+  hover: { color: silhouetteColor, opacity: 0 },
   selected: { color: silhouetteColor, opacity: 0.75 },
   net: { color: silhouetteColor, opacity: 0.6 },
   dim: { color: 0x00_00_00, opacity: 0.45 },
@@ -127,6 +144,15 @@ export type ElectricalEmphasisState = Readonly<{
 }>;
 
 /**
+ * The hovered feature, unless it is the selected one, which its selection already marks.
+ *
+ * @param state - What is highlighted, selected and hovered.
+ * @returns The feature to outline, if any.
+ */
+const hoveredOnly = (state: ElectricalEmphasisState): ElectricalFeatureId | undefined =>
+  state.hoveredFeatureId === state.selectedFeatureId ? undefined : state.hoveredFeatureId;
+
+/**
  * The triangles each tint draws for a state.
  *
  * @param shapes - The board's shape builders.
@@ -138,7 +164,7 @@ export const electricalEmphasisTriangles = (
   shapes: ReturnType<typeof createElectricalEmphasisShapes>,
   state: ElectricalEmphasisState,
 ): Readonly<Record<EmphasisLayer, ElectricalFaceTriangles>> => ({
-  hover: shapes.feature(state.hoveredFeatureId === state.selectedFeatureId ? undefined : state.hoveredFeatureId),
+  hover: shapes.feature(hoveredOnly(state)),
   selected: shapes.feature(state.selectedFeatureId),
   net: shapes.nets(state.highlightedNetIds),
   dim: state.highlightedNetIds.length > 0 ? shapes.outline() : { top: [], bottom: [] },
@@ -167,6 +193,9 @@ export const createElectricalEmphasisMeshes = ({
   const heights = { top: frame.top + electricalEmphasisLift, bottom: frame.bottom - electricalEmphasisLift };
   const meshes: Mesh[] = [];
   for (const [order, layer] of layers.entries()) {
+    if (electricalEmphasisPaint[layer].opacity === 0) {
+      continue;
+    }
     const geometry = createElectricalFaceGeometry(triangles[layer], heights);
     if (geometry === undefined) {
       continue;
@@ -178,6 +207,41 @@ export const createElectricalEmphasisMeshes = ({
     meshes.push(mesh);
   }
   return meshes;
+};
+
+/** The hover source's own material: the silhouette draws the source with its own, so this one is never compiled. */
+const hoverSourceMaterial = new MeshBasicMaterial({ side: DoubleSide });
+
+/**
+ * The hovered feature's copper as a mesh for the parts' silhouette: the outline's source, never drawn itself. It lies
+ * where the tints lie, so the outline follows the copper's shape on whichever face the camera sees.
+ *
+ * @param input - The board's shapes and frame and the state.
+ * @returns The source mesh, or `undefined` while nothing is hovered; the caller disposes its geometry.
+ * @public
+ */
+export const electricalHoverSource = ({
+  shapes,
+  frame,
+  state,
+}: Readonly<{
+  shapes: ReturnType<typeof createElectricalEmphasisShapes>;
+  frame: Pick<ElectricalBoardFrame, 'top' | 'bottom'>;
+  state: ElectricalEmphasisState;
+}>): Mesh | undefined => {
+  const geometry: BufferGeometry | undefined = createElectricalFaceGeometry(shapes.feature(hoveredOnly(state)), {
+    top: frame.top + electricalEmphasisLift,
+    bottom: frame.bottom - electricalEmphasisLift,
+  });
+  if (geometry === undefined) {
+    return undefined;
+  }
+  const mesh = new Mesh(geometry, hoverSourceMaterial);
+  mesh.name = 'tau-electrical-emphasis-hover';
+  mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldAutoUpdate = false;
+  mesh.raycast = disableRaycast;
+  return mesh;
 };
 
 /**
@@ -208,6 +272,7 @@ export function ElectricalEmphasisOverlay({
   visible,
 }: ElectricalEmphasisOverlayProps): JSX.Element {
   const invalidate = useThree((three) => three.invalidate);
+  const rootScene = useThree((three) => three.scene);
   const clip = useSectionClip();
   const shapes = useMemo(() => createElectricalEmphasisShapes(document, frame.board), [document, frame.board]);
   const group = useMemo(() => {
@@ -256,6 +321,32 @@ export function ElectricalEmphasisOverlay({
     };
   }, [frame, group, highlightedNetIds, hoveredFeatureId, invalidate, materials, selectedFeatureId, shapes]);
 
+  // The hovered copper joins the parts' emphasis set, so the parts' silhouette outlines it as it outlines a part.
+  const hoverSource = useMemo(
+    () =>
+      visible
+        ? electricalHoverSource({
+            shapes,
+            frame,
+            state: { highlightedNetIds: [], selectedFeatureId, hoveredFeatureId },
+          })
+        : undefined,
+    [frame, hoveredFeatureId, selectedFeatureId, shapes, visible],
+  );
+  useEffect(() => {
+    if (hoverSource === undefined) {
+      return undefined;
+    }
+    hoverSource.matrixWorld.copy(group.matrixWorld);
+    setModelEmphasisSet(rootScene, { hover: [hoverSource], selected: [] }, electricalEmphasisOwner);
+    invalidate();
+    return () => {
+      setModelEmphasisSet(rootScene, emptyModelEmphasisSet, electricalEmphasisOwner);
+      hoverSource.geometry.dispose();
+      invalidate();
+    };
+  }, [group, hoverSource, invalidate, rootScene]);
+
   useEffect(() => {
     group.visible = visible;
     invalidate();
@@ -268,7 +359,13 @@ export function ElectricalEmphasisOverlay({
     electricalEmphasisWorldMatrix({ frame, camera, target: group.matrixWorld });
     // The group's own world matrix is set here, so its tints take it on the next world update.
     group.matrixWorldNeedsUpdate = true;
+    hoverSource?.matrixWorld.copy(group.matrixWorld);
   });
 
-  return <primitive object={group} />;
+  const tinted = visible && (highlightedNetIds.length > 0 || selectedFeatureId !== undefined);
+  return (
+    <SceneOverlay overlayActive={tinted} renderPriority={electricalEmphasisPriority}>
+      <primitive object={group} />
+    </SceneOverlay>
+  );
 }

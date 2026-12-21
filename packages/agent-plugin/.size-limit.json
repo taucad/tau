@@ -10,9 +10,9 @@
     "limit": "3.5 kB"
   },
   {
-    "name": "viewer page (single file) — measured 1.77 MB gzip on 2026-10-20, after the page adopted the shared viewer shell (+0.9 kB over the same tree without it; 1.89 MB on 2026-10-16 with the shared workbench panes and part menu)",
+    "name": "viewer page (single file) — measured 2.02 MB gzip on 2026-12-21, after the board emphasis tints became one polygon union per tint, which brings in the section-cap polygon boolean (clipper2-ts), +16.4 kB over 2.00 MB; raise approved by the operator on PR 3907 (1.77 MB on 2026-10-20, after the page adopted the shared viewer shell (+0.9 kB over the same tree without it; 1.89 MB on 2026-10-16 with the shared workbench panes and part menu)",
     "path": "dist-app/app.html",
     "gzip": true,
-    "limit": "2 MB"
+    "limit": "2.2 MB"
   }
 ]

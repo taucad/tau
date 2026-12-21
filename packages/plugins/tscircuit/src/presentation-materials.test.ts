@@ -12,6 +12,7 @@ import {
   kicadPalette,
   ledTint,
   matchKicadPalette,
+  metalReflectance,
   resolveFinish,
 } from '#presentation-materials.js';
 import type { KicadColorName, PartAppearance, Rgb } from '#presentation-materials.js';
@@ -68,6 +69,32 @@ describe('KiCad palette lookup', () => {
     expect(authoredFinish([1, 0.84, 0]).metallic).toBe(1);
     expect(authoredFinish([0.8, 0.8, 0.8]).metallic).toBe(1);
     expect(authoredFinish([0.52, 0.42, 0.3])).toMatchObject({ metallic: 0, color: [0.52, 0.42, 0.3] });
+  });
+
+  it('reads a user glTF exported from KiCad by its palette, and nothing near it', () => {
+    // A KiCad pin header exported to GLB: its gold is too pale for the authored gold family.
+    expect(resolveFinish(asConverted(kicadPalette['gold pins']), { source: 'linear' })).toMatchObject({
+      rule: 'gold pins',
+      finish: { metallic: 1 },
+    });
+    expect(resolveFinish(asConverted(kicadPalette['metal silver']), { source: 'linear' }).finish.metallic).toBe(1);
+    // An authored tan 0.03 from KiCad's gold is the user's own colour, not KiCad's.
+    const [r, g, b] = kicadPalette['gold pins'];
+    expect(resolveFinish(asConverted([r, g - 0.03, b]), { source: 'linear' }).rule).toBe('authored');
+  });
+
+  it('gives metals their measured reflectance in linear light', () => {
+    for (const [name, measured] of [
+      ['gold pins', metalReflectance.gold],
+      ['metal copper', metalReflectance.copper],
+      ['metal aluminum', metalReflectance.aluminium],
+    ] as const) {
+      const { finish } = resolveFinish(asConverted(kicadPalette[name]), { source: 'kicad' });
+      expect(finish.metallic).toBe(1);
+      for (const [channel, value] of finish.color.entries()) {
+        expect(srgbToLinear(value)).toBeCloseTo(measured[channel]!, 3);
+      }
+    }
   });
 
   it('reads an authored package body as moulded epoxy and its uncoloured terminals as tin (W4)', () => {

@@ -3,6 +3,7 @@ import { isRecordObject } from '@taucad/runtime/kernel';
 import type { KernelIssue } from '@taucad/runtime/types';
 import { describe, expect, it, vi } from 'vitest';
 
+import { padSurfaceHeight } from '#board-geometry.js';
 import { parseGenericBodyUrl } from '#engine/generic-body.js';
 import { kicadFootprintCacheUrl } from '#kicad-pack.js';
 import {
@@ -50,11 +51,21 @@ const partOf = (name: string, model: Record<string, unknown>, ftype = 'simple_ch
   },
 ];
 
-/** An element as the resolver's post-condition hands it on: with its model origin named, the authored one by default. */
-const withOrigin = (element: ResolverElement | undefined): ResolverElement => ({
-  ...element!,
-  model_origin_position: { x: 0, y: 0, z: 0 },
-});
+/** The height of a top-side part seated on its pads, from core's placement on the 1.6 mm board's laminate face. */
+const seatedTop = 0.8 + padSurfaceHeight;
+
+/**
+ * A top-side part as the resolver's post-condition hands it on: with its model origin named, the authored one by
+ * default, and seated on its pads.
+ */
+const withOrigin = (element: ResolverElement | undefined): ResolverElement => {
+  const position = element!['position'] as { x: number; y: number; z: number };
+  return {
+    ...element!,
+    position: { ...position, z: position.z + padSurfaceHeight },
+    model_origin_position: { x: 0, y: 0, z: 0 },
+  };
+};
 
 const reasonOf = (issue: KernelIssue): unknown => (isRecordObject(issue.details) ? issue.details['reason'] : undefined);
 
@@ -160,7 +171,7 @@ describe('resolveModels', () => {
     const url = String(cad['model_glb_url']);
     // The courtyard less its 0.25 mm excess on each side, about the model's own position.
     expect(parseGenericBodyUrl(url)).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
-    expect(cad).toMatchObject({ model_origin_position: { x: 0, y: 0, z: 0 }, position: { x: 5, y: 2, z: 0.8 } });
+    expect(cad).toMatchObject({ model_origin_position: { x: 0, y: 0, z: 0 }, position: { x: 5, y: 2, z: seatedTop } });
     for (const field of ['model_obj_url', 'model_step_url', 'model_mtl_url', 'size', 'model_unit_to_mm_scale_factor']) {
       expect(cad, field).not.toHaveProperty(field);
     }
@@ -201,7 +212,7 @@ describe('resolveModels', () => {
     // The 4 x 3 courtyard less its excess, square to the footprint and centred on it: no 6.29 mm envelope.
     const cad = cadOf(input, 'U1');
     expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
-    expect(cad).toMatchObject({ position: { x: 5, y: 2, z: 0.8 }, rotation: { x: 0, y: 0, z: 0 } });
+    expect(cad).toMatchObject({ position: { x: 5, y: 2, z: seatedTop }, rotation: { x: 0, y: 0, z: 0 } });
     expect(issues.map((issue) => issue.message)).toEqual([
       'U1 shows a placeholder body: its 3D model is on parts.example.com, which Tau does not download 3D models from.',
     ]);
@@ -229,9 +240,39 @@ describe('resolveModels', () => {
     const position = cad['position'] as { x: number; y: number; z: number };
     expect(position.x).toBeCloseTo(5 + Math.cos(Math.PI / 6), 2);
     expect(position.y).toBeCloseTo(2 + Math.sin(Math.PI / 6), 2);
-    expect(position.z).toBe(-0.8);
+    // Seated on its pads below the board.
+    expect(position.z).toBe(-0.8 - padSurfaceHeight);
     // Core's bottom-layer convention: flipped about Y with the board-plane angle negated.
     expect(cad['rotation']).toEqual({ x: 0, y: 180, z: -30 });
+  });
+
+  it('should seat every part on its pads, outward from its own side, and leave unplaced or folded parts', async () => {
+    const onBottom = (element: ResolverElement): ResolverElement =>
+      element.type === 'pcb_component' ? { ...element, layer: 'bottom' } : element;
+    const circuit = [
+      ...partOf('TOP', { model_jscad: { type: 'cube' } }),
+      // The side is the cad_component's layer, else its footprint's, as the converter reads it.
+      ...partOf('BOT', { model_jscad: { type: 'cube' }, position: { x: 5, y: 2, z: -0.8 } }).map((element) =>
+        onBottom(element),
+      ),
+      ...partOf('CAD', { model_jscad: { type: 'cube' }, layer: 'bottom', position: { x: 5, y: 2, z: -0.8 } }),
+      ...partOf('FOLD', { model_jscad: { type: 'cube' }, is_on_folded_board: true }),
+      { type: 'cad_component', cad_component_id: 'cad_FREE', position: { x: 0, y: 0, z: 5 } },
+    ];
+
+    const { input } = await resolveModels(circuit, offline);
+
+    const heightOf = (name: string): unknown => (cadOf(input, name)['position'] as { z: number }).z;
+    // On the pads' finish surface, where their walls end, rather than on the laminate face beside them.
+    expect(heightOf('TOP')).toBe(0.8 + padSurfaceHeight);
+    expect(heightOf('BOT')).toBe(-0.8 - padSurfaceHeight);
+    expect(heightOf('CAD')).toBe(-0.8 - padSurfaceHeight);
+    expect(heightOf('FOLD')).toBe(0.8);
+    expect(heightOf('FREE')).toBe(5);
+    // The handle's circuit JSON keeps core's placement.
+    expect(circuit.find((element) => element['cad_component_id'] === 'cad_TOP')).toMatchObject({
+      position: { z: 0.8 },
+    });
   });
 
   it('should report each form with its reason, one warning per part, in circuit order', async () => {

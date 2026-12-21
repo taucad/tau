@@ -18,8 +18,8 @@ vi.mock('#hooks/use-chat.js', () => ({
 
 /* The composer's own picker reads chat-scoped model state; this suite owns only
  * the trigger the card hands it. */
-vi.mock('#components/chat/chat-model-selector.js', () => ({
-  ChatModelSelector: ({ children }: { readonly children: () => ReactNode }) => <div>{children()}</div>,
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({
+  ChatAgentSheetButton: ({ children }: { readonly children: ReactNode }) => <button type='button'>{children}</button>,
 }));
 
 vi.mock('@taucad/editor-ui/components/code/code-viewer', () => ({

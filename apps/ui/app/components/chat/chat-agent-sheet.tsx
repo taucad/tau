@@ -76,6 +76,7 @@ import {
   viewStackEnterClass,
 } from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
+import { Slot as SlotPrimitive } from 'radix-ui';
 import { SwitchRow } from '@taucad/ui/components/switch';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -1664,14 +1665,21 @@ export function ChatAgentSheet({
   focusEditor,
   onOpen,
   enableShortcut = true,
+  trigger: customTrigger,
 }: {
   readonly agentConfig: AgentConfig;
   readonly placements: readonly AgentHostPlacementTarget[];
-  readonly focusEditor: () => void;
+  /** Where focus goes when the sheet closes; without it, focus returns to the trigger. */
+  readonly focusEditor?: () => void;
   /** Called each time the sheet opens, so a refused agent the person has since fixed can be listed again. */
   readonly onOpen?: () => void;
   /** Only the composer being typed in owns ⌘/ (F6). */
   readonly enableShortcut?: boolean | (() => boolean);
+  /**
+   * A control of the caller's own in place of the composer's pill, such as an error card's Switch model: it opens the
+   * same sheet, without the pill's tooltip.
+   */
+  readonly trigger?: React.ReactElement;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -1701,23 +1709,28 @@ export function ChatAgentSheet({
   }, [changeOpen]);
   useKeybinding(openModelSelectorKeyCombination, open, { enabled: enableShortcut });
 
-  const trigger = (
+  const pageTriggerProps = isPage
+    ? ({
+        'aria-haspopup': 'dialog',
+        'aria-expanded': isOpen,
+        'data-state': isOpen ? 'open' : 'closed',
+        onClick() {
+          changeOpen(!isOpen);
+        },
+      } as const)
+    : undefined;
+  const trigger = customTrigger ? (
+    <SlotPrimitive.Slot data-chat-textarea-focustrap {...pageTriggerProps}>
+      {customTrigger}
+    </SlotPrimitive.Slot>
+  ) : (
     <Button
       {...chatComposerModelPillProps}
       data-slot='agent-trigger'
       data-chat-textarea-focustrap
       aria-label={`Agent and model: ${name}`}
       aria-keyshortcuts={ariaKeyShortcuts(openModelSelectorKeyCombination, platform)}
-      {...(isPage
-        ? {
-            'aria-haspopup': 'dialog',
-            'aria-expanded': isOpen,
-            'data-state': isOpen ? 'open' : 'closed',
-            onClick() {
-              changeOpen(!isOpen);
-            },
-          }
-        : undefined)}
+      {...pageTriggerProps}
     >
       {sheetModel.glyph}
       {sheetModel.isNamePending ? (
@@ -1759,7 +1772,7 @@ export function ChatAgentSheet({
   const onCloseAutoFocus = (event: Event): void => {
     const wasOutside = closedOutside.current;
     closedOutside.current = false;
-    if (!wasOutside) {
+    if (!wasOutside && focusEditor) {
       event.preventDefault();
       focusEditor();
     }
@@ -1789,6 +1802,10 @@ export function ChatAgentSheet({
               return true;
             }}
             onClosed={() => {
+              /* Without an editor to return to, the page hands focus back to its opener. */
+              if (!focusEditor) {
+                return false;
+              }
               focusEditor();
               return true;
             }}
@@ -1844,29 +1861,36 @@ export function ChatAgentSheet({
     );
   }
 
+  const popover = (
+    <Popover open={isOpen} onOpenChange={changeOpen}>
+      <PopoverTrigger asChild>
+        {customTrigger ? trigger : <TooltipTrigger asChild>{trigger}</TooltipTrigger>}
+      </PopoverTrigger>
+      <PopoverContent
+        align='end'
+        data-chat-textarea-focustrap
+        className='w-80 overflow-hidden p-0'
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          focusOnOpen(event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined);
+        }}
+        onInteractOutside={() => {
+          closedOutside.current = true;
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={onEscapeKeyDown}
+      >
+        {sheet}
+      </PopoverContent>
+    </Popover>
+  );
+  if (customTrigger) {
+    return popover;
+  }
+
   return (
     <Tooltip>
-      <Popover open={isOpen} onOpenChange={changeOpen}>
-        <PopoverTrigger asChild>
-          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-        </PopoverTrigger>
-        <PopoverContent
-          align='end'
-          data-chat-textarea-focustrap
-          className='w-80 overflow-hidden p-0'
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            focusOnOpen(event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined);
-          }}
-          onInteractOutside={() => {
-            closedOutside.current = true;
-          }}
-          onCloseAutoFocus={onCloseAutoFocus}
-          onEscapeKeyDown={onEscapeKeyDown}
-        >
-          {sheet}
-        </PopoverContent>
-      </Popover>
+      {popover}
       <TooltipContent>
         <span className='flex items-center gap-1.5'>
           {/* The trigger's own name (I6). */}

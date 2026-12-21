@@ -83,15 +83,19 @@ const linear = (rgb: Rgb): [number, number, number, number] => [
 // =============================================================================
 
 const copperThickness = 0.035;
+/** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
+const finishThickness = 0.004;
+/**
+ * Height of a pad's surface above the core face: the copper and 4 µm of finish plated on it. A part stands on its pads,
+ * so every part is seated at this height outward from its side of the board, and no part wall shares height with a
+ * pad's finish wall or a mask opening's wall. @public
+ */
+export const padSurfaceHeight = copperThickness + finishThickness;
 const maskThickness = maskThicknessOverLaminate;
 const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
-/** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
-const finishThickness = 0.004;
-/** The exposed finish's top above the core face. */
-const padSurfaceHeight = copperThickness + finishThickness;
 /**
  * The sides of a pad's, via's, opening's or stroke end's circle of `radius`: the presentation resolution
  * ({@link presentationArcResolution}), fine enough that a macro view shows no facet.
@@ -312,7 +316,14 @@ type BoardRegions = {
   bottomMaskOverHoleColor: Rgb;
   silkColor: Rgb;
   bottomSilkColor: Rgb;
+  /** Drilled holes, cut from the core. */
   drills: CrossSection[];
+  /**
+   * Finished holes, left open through every layer: a plated drill narrowed by its plating, an unplated drill whole.
+   * The plating lines the drill rather than standing in it, so no barrel wall coincides with the core's drilled wall.
+   */
+  bores: CrossSection[];
+  /** Plating rings, from a plated drill's bore out to the drill's wall. */
   barrels: CrossSection[];
   sides: Record<Side, SideRegions>;
 };
@@ -567,7 +578,21 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     bottom: { copper: [], openings: [], silkscreen: [], tents: [] },
   };
   const drills: CrossSection[] = [];
+  const bores: CrossSection[] = [];
   const barrels: CrossSection[] = [];
+  // Plating lines a drill: the barrel fills the drill's outer `barrelWall` and leaves the bore open inside it.
+  const plate = (drill: CrossSection): void => {
+    drills.push(drill);
+    const bore = drill.offset(-barrelWall, 'Round');
+    // A drill too narrow for the wall stays open unplated rather than closing into a solid plug.
+    if (bore.isEmpty()) {
+      bore.delete();
+      bores.push(drill);
+      return;
+    }
+    bores.push(bore);
+    barrels.push(drill.subtract(bore));
+  };
   // Cutouts are cut from the outline once every element is read; a routed slot's strokes join them then.
   const cutouts: CrossSection[] = [];
   const slots: Vec2[][] = [];
@@ -616,9 +641,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
             opening?.delete();
           }
           if (drill) {
-            drills.push(drill);
-            const wall = drill.offset(barrelWall, 'Round');
-            barrels.push(consume(() => wall.subtract(drill), wall));
+            plate(drill);
           }
           break;
         }
@@ -628,7 +651,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const outerRadius = numberOf(element, 'outer_diameter', 0.6) / 2;
           const pad = shapes.circle(x, y, outerRadius);
           const drill = shapes.circle(x, y, numberOf(element, 'hole_diameter', 0.3) / 2);
-          drills.push(drill);
+          plate(drill);
           // A via has a pad on the outer layers it reaches (`layers`), as the Gerber exporter flashes it.
           const { layers } = element;
           const padSides = (['top', 'bottom'] as const).filter(
@@ -645,14 +668,13 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
               push(side, 'openings', shapes.circle(x, y, outerRadius + maskExpansion));
             }
           }
-          const wall = drill.offset(barrelWall, 'Round');
-          barrels.push(consume(() => wall.subtract(drill), wall));
           break;
         }
         case 'pcb_hole': {
           const drill = npthShape(shapes, element, 0);
           if (drill) {
             drills.push(drill);
+            bores.push(drill);
             push('top', 'openings', npthShape(shapes, element, holeMaskExpansion));
             push('bottom', 'openings', npthShape(shapes, element, holeMaskExpansion));
           }
@@ -863,6 +885,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
   } catch (error) {
     const collected = [
       ...drills,
+      ...bores,
       ...barrels,
       ...Object.values(sides).flatMap((side) => Object.values(side).flat()),
       ...cutouts,
@@ -886,6 +909,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     maskOverHoleColor: maskOverHole(colors.maskColor),
     bottomMaskOverHoleColor: maskOverHole(colors.bottomMaskColor),
     drills,
+    bores,
     barrels,
     sides,
   };
@@ -1131,6 +1155,7 @@ export const buildPresentationBoard = async (
     const owned = new Set<CrossSection>([
       regions.outline,
       ...regions.drills,
+      ...regions.bores,
       ...regions.barrels,
       ...Object.values(regions.sides).flatMap((side) => Object.values(side).flat()),
     ]);
@@ -1143,17 +1168,24 @@ export const buildPresentationBoard = async (
       const { outline, thickness } = regions;
       const half = thickness / 2;
       const drills = own(shapes.union(regions.drills));
-      const boardArea = own(outline.subtract(drills));
+      const coreArea = own(outline.subtract(drills));
+      // Everything but the open bores: the core and the plating lining its drills, which the copper, finish and mask
+      // above cover out to the bore's edge.
+      const boardArea = own(outline.subtract(own(shapes.union(regions.bores))));
 
-      addSlab(document, root, 'core', boardArea, -half, half, materials.core);
+      addSlab(document, root, 'core', coreArea, -half, half, materials.core);
       declare('core');
+      // The plating spans the core only, meeting the core's drilled wall back to back and the pad's finish or mask
+      // at the core faces, so the bore's wall is the barrel's alone at every height and no two surfaces z-fight. Where
+      // another hole overlaps a drill, that hole cuts away the plating it crosses, as drilling does, so no arc of the
+      // barrel stands across it.
       addSlab(
         document,
         root,
         'barrels',
-        own(own(shapes.union(regions.barrels)).intersect(outline)),
-        -half - copperThickness,
-        half + copperThickness,
+        own(own(shapes.union(regions.barrels)).intersect(boardArea)),
+        -half,
+        half,
         materials.finish,
       );
       declare('barrel');

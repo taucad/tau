@@ -28,6 +28,7 @@ import {
   circleSegmentsFor,
   counterClockwise,
   presentationArcResolution,
+  refineTracedArcs,
   ringPoints,
   roundedRectPoints,
 } from '#engine/arcs.js';
@@ -471,7 +472,13 @@ type BrepShape = {
  * @param vertices - The ring's `vertices`, as circuit JSON holds them.
  * @returns The polygon's points; none when `vertices` is not a list.
  */
-const ringOf = (vertices: unknown): Point[] => ringPoints(Array.isArray(vertices) ? (vertices as unknown[]) : []);
+/**
+ * A B-rep ring's points: each bulged edge traced as its arc, and each run of straight sides that traces an arc (a
+ * pour's clearance around a round pad, written as a 32-gon) traced again at the presentation resolution, so a macro
+ * view shows no facet ({@link refineTracedArcs}).
+ */
+const ringOf = (vertices: unknown): Point[] =>
+  refineTracedArcs(ringPoints(Array.isArray(vertices) ? (vertices as unknown[]) : []), presentationArcResolution);
 
 /**
  * A B-rep region (a copper pour or a silkscreen graphic): its outer ring less its inner rings, each bulged edge traced
@@ -713,7 +720,11 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
               break;
             }
             case 'polygon': {
-              push(side, 'copper', shapes.polygon(pointsOf(element['points'])));
+              push(
+                side,
+                'copper',
+                shapes.polygon(refineTracedArcs(pointsOf(element['points']), presentationArcResolution)),
+              );
               break;
             }
             case 'rect': {

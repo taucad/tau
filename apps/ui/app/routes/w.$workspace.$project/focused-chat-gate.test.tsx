@@ -112,6 +112,10 @@ vi.mock('#chat-clients/chat-turn-host.js', () => ({
   ChatTurnHost: () => <div data-testid='chat-turn-host' />,
 }));
 
+/* The chat's shared agent configuration is the composer's concern; the gate only mounts it. */
+vi.mock('#components/chat/use-composer-agent.js', async () => ({
+  ComposerAgentProvider: ({ children }: { readonly children: React.ReactNode }): React.ReactNode => children,
+}));
 /* The provider double puts a session in scope when it is given a chat whose session is acquired: for one pass after
  * the chat id arrives, the real provider has the chat id and no session (`session.isAcquired` false models it). */
 vi.mock('#hooks/active-chat-provider.js', async () => {

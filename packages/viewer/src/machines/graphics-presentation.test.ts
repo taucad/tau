@@ -1,6 +1,6 @@
 import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import { Box3, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearRendererSpans, onViewerEvent, rendererSpans } from '#lib/renderer-telemetry.js';
 import { resetViewerEvents, viewerRendererCreated } from '#lib/viewer-events.js';
 import type { ViewerTelemetryEvent } from '#lib/viewer-events.js';
@@ -12,6 +12,7 @@ import type {
   KinematicsSceneAdapterLogic,
 } from '#machines/graphics.machine.js';
 import { graphicsMachine, selectComponentFocus } from '#machines/graphics.machine.js';
+import { poseQuiet } from '#machines/pose-observer.js';
 import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
 import type {
   PresentationHostCommand,
@@ -241,7 +242,14 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
     joints: { hinge: { type: 'revolute', parent: 'base', child: 'arm', origin: [0, 0, 0], axis: [0, 0, 1] } },
   };
 
-  it('should stamp a completed measurement with the kinematics revision current at completion', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should stamp a completed measurement with the pose that rested, and mark it out of date when parts move', () => {
     const actor = createGraphicsActor();
     actor.start();
     try {
@@ -250,9 +258,9 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
       const { revision } = kinematics.getSnapshot().context;
       expect(revision).toBeGreaterThan(0);
+      vi.advanceTimersByTime(poseQuiet);
 
-      // The joint moved before Measure was turned on: the measure tool was not mounted, so only graphics' own
-      // subscription to its kinematics child saw it.
+      // The joint moved before Measure was turned on: graphics' own pose observer saw it rest.
       actor.send({ type: 'setMeasureActive', payload: true });
       actor.send({ type: 'startMeasurement', payload: [0, 0, 0] });
       actor.send({ type: 'completeMeasurement', payload: [1, 0, 0] });
@@ -261,30 +269,140 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
         status: 'current',
       });
 
-      // The next reported pose change marks it out of date, because it carries the revision it was taken at.
+      // The first change of the next episode marks it out of date at once, before the pose rests.
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 1 });
-      actor.send({ type: 'measurementPoseChanged', revision: kinematics.getSnapshot().context.revision });
       expect(actor.getSnapshot().context.measurements.at(-1)?.status).toBe('out-of-date');
     } finally {
       actor.stop();
     }
   });
 
-  it('should stamp a measurement with the revision the measure tool reported before it started', () => {
+  it('should mark a measurement taken while parts move out of date once the pose rests elsewhere', () => {
     const actor = createGraphicsActor();
     actor.start();
     try {
       const kinematics = actor.getSnapshot().context.kinematicsRef;
       kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
       actor.send({ type: 'setMeasureActive', payload: true });
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
-      const { revision } = kinematics.getSnapshot().context;
-      // The mounted measure tool reports every pose revision, as `measure-tool.tsx` does.
-      actor.send({ type: 'measurementPoseChanged', revision });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.7 });
       actor.send({ type: 'startMeasurement', payload: [0, 0, 0] });
       actor.send({ type: 'completeMeasurement', payload: [1, 0, 0] });
+      expect(actor.getSnapshot().context.measurements.at(-1)?.status).toBe('current');
 
-      expect(actor.getSnapshot().context.measurements.at(-1)?.poseRevision).toBe(revision);
+      vi.advanceTimersByTime(poseQuiet);
+
+      expect(actor.getSnapshot().context.restedPoseRevision).toBe(kinematics.getSnapshot().context.revision);
+      expect(actor.getSnapshot().context.measurements.at(-1)?.status).toBe('out-of-date');
+    } finally {
+      actor.stop();
+    }
+  });
+
+  it('should keep a first point picked at the pose that then rests, and stamp the pose it was picked at', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'setMeasureActive', payload: true });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.7 });
+      const { revision } = kinematics.getSnapshot().context;
+      actor.send({ type: 'startMeasurement', payload: [0, 0, 0], poseRevision: revision });
+
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'completeMeasurement', payload: [1, 0, 0], poseRevision: revision });
+
+      expect(actor.getSnapshot().context.measurements.at(-1)).toMatchObject({
+        poseRevision: revision,
+        status: 'current',
+      });
+    } finally {
+      actor.stop();
+    }
+  });
+
+  it('should drop two points picked at different poses within one episode', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'setMeasureActive', payload: true });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      actor.send({
+        type: 'startMeasurement',
+        payload: [0, 0, 0],
+        poseRevision: kinematics.getSnapshot().context.revision,
+      });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.7 });
+      actor.send({
+        type: 'completeMeasurement',
+        payload: [1, 0, 0],
+        poseRevision: kinematics.getSnapshot().context.revision,
+      });
+
+      expect(actor.getSnapshot().context.measurements).toEqual([]);
+    } finally {
+      actor.stop();
+    }
+  });
+
+  it('should have Fit view within a pose episode wait for the bounds of the pose on screen', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+
+      // Rested, but its bounds not measured yet: Fit view asks for them rather than framing the pose before.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
+      const restedKey = actor.getSnapshot().context.fitAwaitingKey!;
+      actor.send({
+        type: 'geometryBoundsMeasured',
+        key: restedKey,
+        bounds: { min: [9, -2, -3], max: [11, 2, 3] },
+        radius: 3,
+      });
+
+      // Rested and measured: Fit view frames the latest measurement at once.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
+
+      // Within an episode the latest measurement is a pose already left: Fit view asks for the pose on screen.
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(2);
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeTypeOf('string');
+
+      const key = actor.getSnapshot().context.fitAwaitingKey!;
+      actor.send({ type: 'geometryBoundsMeasured', key, bounds: { min: [9, -2, -3], max: [11, 2, 3] }, radius: 3 });
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
+
+      // A replacement's first measurement drops a Fit view asked of the geometry before it.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(3);
+      actor.send({
+        type: 'geometryBoundsMeasured',
+        key: `${key}:next`,
+        bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+        radius: 1,
+      });
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
+
+      // A new entry drops a waiting Fit view, even one whose geometry key it shares.
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.25 });
+      actor.send({ type: 'fitView' });
+      const sharedKey = actor.getSnapshot().context.fitAwaitingKey!;
+      expect(sharedKey).toBeTypeOf('string');
+      actor.send({ type: 'entryChanged', identity: 'file-b' });
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
     } finally {
       actor.stop();
     }
@@ -296,10 +414,10 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
     try {
       const kinematics = actor.getSnapshot().context.kinematicsRef;
       kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
       actor.send({ type: 'setMeasureActive', payload: true });
       actor.send({ type: 'startMeasurement', payload: [0, 0, 0] });
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 1 });
-      actor.send({ type: 'measurementPoseChanged', revision: kinematics.getSnapshot().context.revision });
       actor.send({ type: 'completeMeasurement', payload: [1, 0, 0] });
 
       expect(actor.getSnapshot().context.measurements).toEqual([]);

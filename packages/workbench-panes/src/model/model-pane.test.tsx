@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { electricalNetIdSchema } from '@taucad/electrical';
+import {
+  createElectricalComponentManifest,
+  extractSvgElectrical,
+  screenSvgElectrical,
+} from '@taucad/viewer/graphics/metadata/electrical-manifest';
 import { createSourceModelInteractionUnitId } from '@taucad/viewer/machines/model-interaction.machine';
 import type { WorkbenchUnit } from '#host/workbench-host.jsx';
 import { ModelPane } from '#model/model-pane.jsx';
@@ -516,5 +522,118 @@ describe('ModelPane', () => {
       ),
     ).toEqual(['model-pane-src/board.tsx', 'model-pane-layers', 'model-pane-properties']);
     expect(screen.getByRole('checkbox', { name: /^Top copper/u })).toBeChecked();
+  });
+});
+
+/** A board's admitted document, read from a PCB drawing as the viewer reads it, in a manifest of `sourceFile`. */
+const boardManifest = (sourceFile: string, document: Record<string, unknown>) => {
+  const content = `<svg xmlns="http://www.w3.org/2000/svg" data-tau-electrical="1"><metadata data-tau-electrical="application/json">${JSON.stringify(document)}</metadata></svg>`;
+  const screened = screenSvgElectrical(content);
+  const root = new DOMParser().parseFromString(screened.content, 'image/svg+xml').documentElement;
+  const electrical = extractSvgElectrical(root, screened);
+  if (electrical === undefined) {
+    throw new Error('The board fixture is admitted.');
+  }
+  return createElectricalComponentManifest(electrical, { sourceFile });
+};
+
+const boardDocument = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
+  schemaVersion: 1,
+  units: { length: 'mm', angle: 'deg' },
+  boards: [
+    {
+      id: 'board:0',
+      outline: [[-10, -10, 10, -10, 10, 10, -10, 10]],
+      thickness: 1.6,
+      layers: [{ id: 'layer:top', name: 'Top copper', kind: 'copper', side: 'top' }],
+    },
+  ],
+  nets: [{ id: 'net:GND', name: 'GND' }],
+  components: [{ id: 'component:u1', refdes: 'U1', side: 'top', at: [0, 0], rotation: 0, size: [2, 2] }],
+  pads: [],
+  traces: [{ id: 'trace:0', net: 'net:GND', layer: 'layer:top', width: 0.25, points: [0, 0, 5, 0] }],
+  vias: [],
+  pours: [],
+  markers: [],
+  ...patch,
+});
+
+/** A graphics actor whose unit holds a board manifest. */
+const boardUnit = (entryPath: string, document: Record<string, unknown>) => {
+  const graphicsRef = createGraphicsRefForUnit(entryPath, []);
+  Object.assign(graphicsRef.getSnapshot().context, {
+    displayUnits: { length: { symbol: 'mm', metersPerUnit: 0.001 } },
+  });
+  graphicsRef.modelRef.send({
+    type: 'loadManifest',
+    unitId: createSourceModelInteractionUnitId(entryPath),
+    manifest: boardManifest(entryPath, document),
+  });
+  return graphicsRef;
+};
+
+describe('ModelPane on a board (charter W5)', () => {
+  it('lists the nets of a board that has copper but no placed parts', () => {
+    renderPane({
+      units: [
+        { entryPath: 'src/board.tsx', graphicsRef: boardUnit('src/board.tsx', boardDocument({ components: [] })) },
+      ],
+    });
+    expect(screen.getByRole('button', { name: /^Nets/u })).toBeInTheDocument();
+    expect(screen.getByText('No placed parts')).toBeInTheDocument();
+    expect(screen.queryByText('Open renderer to inspect components')).not.toBeInTheDocument();
+  });
+
+  it('gives Properties to the latest selection, the board naming its part with its own file', () => {
+    const boardPath = 'src/board.tsx';
+    const meshPath = 'src/main.ts';
+    const board = boardUnit(boardPath, boardDocument());
+    const mesh = createGraphicsRefForUnit(meshPath, [createNode(firstComponentId, 'housing')]);
+    const units = [
+      { entryPath: boardPath, graphicsRef: board },
+      { entryPath: meshPath, graphicsRef: mesh },
+    ];
+    const boardUnitId = createSourceModelInteractionUnitId(boardPath);
+    const properties = () => within(screen.getByRole('group', { name: 'Properties' }));
+    const view = renderPane({ units });
+    const rerender = () => {
+      view.rerender(
+        <ModelHost units={units}>
+          <ModelPane />
+        </ModelHost>,
+      );
+    };
+
+    act(() => {
+      board.modelRef.send({ type: 'selectComponent', unitId: boardUnitId, componentId: 'component:u1' });
+    });
+    rerender();
+    expect(properties().getByText(`part · ${boardPath}`)).toBeInTheDocument();
+
+    // A part of the other model, selected while the board keeps its own selection, takes Properties.
+    act(() => {
+      mesh.modelRef.send({
+        type: 'selectComponent',
+        unitId: createSourceModelInteractionUnitId(meshPath),
+        componentId: firstComponentId,
+      });
+    });
+    rerender();
+    expect(properties().getByText('housing')).toBeInTheDocument();
+    expect(properties().getByText(`part · ${meshPath}`)).toBeInTheDocument();
+    expect(properties().queryByText('U1')).not.toBeInTheDocument();
+
+    // A net highlighted on the board takes it back: its part reads with the board's file, not the other model's.
+    act(() => {
+      board.modelRef.send({
+        type: 'setHighlightedNets',
+        unitId: boardUnitId,
+        netIds: [electricalNetIdSchema.parse('net:GND')],
+      });
+    });
+    rerender();
+    expect(properties().getAllByText('U1').length).toBeGreaterThan(0);
+    expect(properties().getByText(`part · ${boardPath}`)).toBeInTheDocument();
+    expect(properties().queryByText(`part · ${meshPath}`)).not.toBeInTheDocument();
   });
 });

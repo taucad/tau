@@ -1,6 +1,7 @@
 import { createGltfEdgeBatches } from '#graphics/three/utils/gltf-edge-batches.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { markPlacementDirty } from '#graphics/three/utils/placement-upload.js';
 import { getCapturedModelMaterialAppearance } from '#graphics/three/materials/model-component-appearance.js';
 import {
   getGltfSurfaceDepthBiasCohort,
@@ -10,7 +11,6 @@ import {
 import type { Mesh } from 'three';
 import {
   Color,
-  DynamicDrawUsage,
   Euler,
   Group,
   InstancedMesh,
@@ -316,7 +316,6 @@ export function createGltfSurfaceBatches(
     return local.multiplyMatrices(inverseRoot, source.matrixWorld);
   };
   const bounds = (batch: Batch): void => {
-    batch.mesh.instanceMatrix.needsUpdate = true;
     batch.mesh.computeBoundingBox();
     // The aggregate box already visits every instance. Its circumsphere is conservative
     // for culling and avoids a second full instance walk.
@@ -386,7 +385,10 @@ export function createGltfSurfaceBatches(
           continue;
         }
         const mesh = new InstancedMesh(source.geometry, source.material, capacity);
-        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        // The node renderer copies these ranges each frame and never clears them, so the batch clears them once drawn.
+        mesh.onAfterRender = () => {
+          mesh.instanceMatrix.clearUpdateRanges();
+        };
         mesh.raycast = () => undefined;
         mesh.userData[gltfSurfacePresentationTag] = true;
         mesh.renderOrder = source.renderOrder;
@@ -407,7 +409,7 @@ export function createGltfSurfaceBatches(
         if (batch.occurrences[slot] !== member || !batch.matrices[slot]?.equals(matrix)) {
           batch.mesh.setMatrixAt(slot, matrix);
           (batch.matrices[slot] ??= new Matrix4()).copy(matrix);
-          batch.mesh.instanceMatrix.addUpdateRange(slot * 16, 16);
+          markPlacementDirty(batch.mesh.instanceMatrix, slot * 16, 16);
           changed = true;
         }
         occurrenceLayers.set(member, originalLayers.get(member)!);
@@ -481,7 +483,7 @@ export function createGltfSurfaceBatches(
         }
         batch.mesh.setMatrixAt(slot, matrix);
         batch.matrices[slot]!.copy(matrix);
-        batch.mesh.instanceMatrix.addUpdateRange(slot * 16, 16);
+        markPlacementDirty(batch.mesh.instanceMatrix, slot * 16, 16);
         dirty.add(batch);
       }
       for (const batch of dirty) {

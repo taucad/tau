@@ -902,7 +902,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       ? undefined
       : createPermissionHost({
           store: permissions,
-          isTrustedRoot,
+          /* A root main has just published is waited for, bounded, so a new chat's seed is not refused (R12). */
+          isTrustedRoot: async (root) => isTrustedRootSettled(root, isTrustedRoot),
           answer: (frame) => options.permissionsAnswered?.(frame),
           log,
         });

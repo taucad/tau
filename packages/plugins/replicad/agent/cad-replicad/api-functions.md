@@ -1,6 +1,6 @@
 # replicad — Functions
 
-132 top-level symbols. Signatures are verbatim typescript.
+136 top-level symbols. Signatures are verbatim typescript.
 
 // asDir (function)
 export declare function asDir(direction: Direction): gp_Dir;
@@ -52,6 +52,9 @@ export declare function importSTL(STLBlob: Blob): Promise< AnyShape>;
 // importSTLAsMesh (function)
 export declare function importSTLAsMesh(stlBlob: Blob): Promise<MeshShape>;
 
+// isLibraryObject (function)
+export declare function isLibraryObject(value: unknown): boolean;
+
 // isPoint (function)
 export declare function isPoint(p: unknown): p is Point;
 
@@ -67,6 +70,9 @@ export declare function isWire(shape: AnyShape): shape is Wire;
 // Yields each distinct sub shape of `topo` kind once, in explorer order
 // iterTopo (function)
 export declare function iterTopo<Entity extends TopoEntity>(shape: TopoDS_Shape, topo: Entity): IterableIterator<TopologyMap[Entity]>;
+
+// libraryVersion (function)
+export declare function libraryVersion(value: unknown): number;
 
 // Import a font in the text system
 // Remarks: The font should be in TTF
@@ -275,6 +281,9 @@ declare function drawText(text: string, { startX, startY, fontSize, fontFamily }
 // extrudeFaceUntil (function)
 declare function extrudeFaceUntil(profile: Face, target: Face, extrusionDirection: Point): Shape3D;
 
+// finderClauseLog (function)
+export declare function finderClauseLog(finder: unknown): readonly FinderClause[] | undefined;
+
 // frontMost (function)
 export declare function frontMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
@@ -426,6 +435,9 @@ export declare function polysideInnerRadius(outerRadius: number, sidesCount: num
 
 // polysidesBlueprint (function)
 export declare function polysidesBlueprint(radius: number, sidesCount: number, sagitta?: number): Blueprint;
+
+// releaseFinderClauseLog (function)
+export declare function releaseFinderClauseLog(finder: unknown): void;
 
 // revolution (function)
 export declare function revolution(face: Face, center?: Point, direction?: Direction, angle?: number): Shape3D;

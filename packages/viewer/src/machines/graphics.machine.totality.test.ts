@@ -109,6 +109,7 @@ const samples: Samples = {
     { type: 'cameraViewChanged', verticalSpan: 0 },
   ],
   poseRevisionObserved: [{ type: 'poseRevisionObserved', revision: 1 }],
+  poseRested: [{ type: 'poseRested', revision: 1 }],
   presentationHostAttached: [
     {
       type: 'presentationHostAttached',
@@ -140,6 +141,8 @@ const samples: Samples = {
   svgBoardChanged: [{ type: 'svgBoardChanged', board: { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } }],
   svgPointerMoved: [{ type: 'svgPointerMoved', pointer: { point: [0.005, -0.008], isOver: true } }],
   setSvgOrigin: [{ type: 'setSvgOrigin', point: [0.005, -0.008] }],
+  svgMeasurePointPlaced: [{ type: 'svgMeasurePointPlaced', point: { point: [0.005, -0.008], snap: 'U1 pin 1' } }],
+  svgMeasurementCleared: [{ type: 'svgMeasurementCleared' }],
   svgElectricalRead: [{ type: 'svgElectricalRead', content: '<svg/>', electrical: undefined }],
   svgLayersRead: [{ type: 'svgLayersRead', content: '<svg/>', side: 'top', layers: [] }],
   setSvgLayerView: [
@@ -209,7 +212,6 @@ const samples: Samples = {
   setMeasurePreviewDistance: [{ type: 'setMeasurePreviewDistance', distance: 1 }],
   setMeasureLockedTarget: [{ type: 'setMeasureLockedTarget', id: 'missing' }],
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
-  measurementPoseChanged: [{ type: 'measurementPoseChanged', revision: 1 }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
   resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],

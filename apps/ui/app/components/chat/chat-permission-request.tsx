@@ -16,8 +16,21 @@ import { ChatShellApprovalContent } from '@taucad/chat-ui/components/chat-shell-
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value : undefined;
 
-/** Only Grok's unqualified fallback labels change; scoped choices retain their wording and identity. */
+/** The host's own ledger keeps this option for the project, whatever the provider saves (R3). */
+const isProjectGrant = (approval: AgentHostApproval, optionId: string | undefined): boolean =>
+  approval.providerPermission?.persistence === 'host-ledger' &&
+  approval.providerPermission.options.some(
+    (option) => option.optionId === optionId && option.requestedScope === 'project',
+  );
+
+/**
+ * A choice the host ledger keeps says so; otherwise only Grok's unqualified fallback labels change, and scoped choices
+ * retain their wording and identity.
+ */
 const permissionLabel = (approval: AgentHostApproval, option: AgentHostApproval['options'][number]): string => {
+  if (option.kind === 'allow_always' && isProjectGrant(approval, option.optionId)) {
+    return 'Always allow in this project';
+  }
   if (approval.agentId !== 'grok') {
     return option.name;
   }
@@ -150,7 +163,10 @@ function PermissionContent({
   );
 }
 
-/** Read-back describes observed provider settings, not proof of a newly durable write. */
+/**
+ * Read-back describes observed provider settings, not proof of a newly durable write. Only the host's own grant ledger
+ * is claimed as kept: a project scope the host recorded, or a request it answered from that record.
+ */
 const permissionStatus = ({
   approval,
   outcome,
@@ -162,6 +178,9 @@ const permissionStatus = ({
   readonly resolution: ProviderPermissionResolution | undefined;
   readonly name: string;
 }): string => {
+  if (approval.providerPermission?.answeredBy === 'host-ledger' && outcome === 'approved') {
+    return 'Allowed automatically · always allowed in this project';
+  }
   if (approval.providerPermission && (outcome === 'approved' || outcome === 'denied')) {
     const selected = approval.providerPermission.options.find((option) => option.optionId === resolution?.optionId);
     /* ACP's `allow_once` and `reject_once` mean once for every adapter; a request recorded before the host said so
@@ -172,6 +191,9 @@ const permissionStatus = ({
         ? 'once'
         : selected?.requestedScope;
     if (outcome === 'approved') {
+      if (isProjectGrant(approval, selected?.optionId)) {
+        return 'Always allowed in this project';
+      }
       const observation = resolution?.observation;
       if (selected?.requestedScope === 'persistent' && observation?.optionId === selected.optionId) {
         if (observation.stored === 'present' && observation.effective === 'allowed') {

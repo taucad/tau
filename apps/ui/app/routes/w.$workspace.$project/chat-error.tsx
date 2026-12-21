@@ -12,7 +12,8 @@ import { cn } from '@taucad/ui/utils/cn';
 import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { admissionCauseKey, chatHistoryTidyFailureMessage } from '@taucad/chat-ui/utils/error.utils';
-import { cardOf, pageHeadlineOf, waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
+import { cardOf, guidanceOf, pageHeadlineOf, recoveryOf, waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
+import { withAgentDefaultModel } from '@taucad/chat-ui/utils/new-chat-execution';
 import {
   autoResumableProviderUnavailableCode,
   nextProviderUnavailableRetry,
@@ -124,6 +125,30 @@ function ComputerName(): React.JSX.Element {
   const attachedHostId = useChatSelector((state) => state.attachedHostId);
   const { execution } = useChatComposer().execution;
   return <>{useComputerName(attachedHostId ?? (execution.kind === 'tau' ? execution.hostId : undefined))}</>;
+}
+
+/**
+ * R10: the one press that works when an external agent does not offer the chat's model now: the agent's own default,
+ * which it always offers. Shown only while the chat still pins a model.
+ */
+function UseAgentDefaultModel(): React.JSX.Element | undefined {
+  const { execution, setActiveExecution } = useChatComposer().execution;
+  if (execution.kind !== 'acp' || execution.model === undefined) {
+    return undefined;
+  }
+  return (
+    <Button
+      variant='outline'
+      size='xs'
+      glyph='sm'
+      onClick={() => {
+        setActiveExecution(withAgentDefaultModel(execution));
+      }}
+    >
+      <Bot />
+      Use default model
+    </Button>
+  );
 }
 
 /** R9 on Tau Desktop: a chat placed on the page's own Tau, which the desktop app never runs. */
@@ -518,11 +543,15 @@ function codedErrorCard({
     return (
       <ChatErrorPausedTurn
         className={className}
-        title={code === 'INVALID_REQUEST' ? 'Tau could not send this request' : 'The model refused this request'}
+        title={
+          pageHeadlineOf(code) ??
+          (code === 'INVALID_REQUEST' ? 'Tau could not send this request' : 'The model refused this request')
+        }
         reason={error.message}
         resumable={retry === 'resume' && resumable}
-        guidance='Change the model or its settings, then resume.'
+        guidance={guidanceOf(code) ?? 'Change the model or its settings, then resume.'}
         canSwitchModel
+        recoveryAction={recoveryOf(code) === 'agentDefaultModel' ? <UseAgentDefaultModel /> : undefined}
         {...raw}
       />
     );

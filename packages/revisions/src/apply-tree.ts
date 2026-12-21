@@ -29,7 +29,7 @@ import { declaredPlaceholders, UnstoredLargeObjectsError } from '#large-object-f
 import { isAttributesPath } from '#workspace-config.js';
 import type { AttributesReading } from '#workspace-config.js';
 import { entryClosurePaths } from '#open/entry-closure.js';
-import { assertMaterializableRevisionTree } from '#portable-tree.js';
+import { assertMaterializableRevisionTree, leftBehindOnMaterialize } from '#portable-tree.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
@@ -969,7 +969,18 @@ export const createApplyTreeEffects = (
       signal?.throwIfAborted();
       const { deferred, held, shape, targetFiles } = targetOf(target);
       assertMaterializableRevisionTree(shape, policy);
-      const liveFiles = new Map(from.entries().map((entry) => [entry.path, entry]));
+      /* A path an older tree carries that the registry leaves behind (R1) is neither written nor removed: the
+       * checkout's own file stays the person's, and the next capture records it gone. */
+      const leftBehind = (path: string): boolean => leftBehindOnMaterialize(policy.classify(path));
+      for (const path of [...targetFiles.keys()].filter((path) => leftBehind(path))) {
+        targetFiles.delete(path);
+      }
+      const liveFiles = new Map(
+        from
+          .entries()
+          .filter((entry) => !leftBehind(entry.path))
+          .map((entry) => [entry.path, entry]),
+      );
       /* Other programs write this checkout (a folder on disk): no lock of ours holds a file between a read and a
        * write, so its replacements and removals move aside and verify, as before E1a. A checkout only Tau writes
        * takes the precondition, checked under the path's lock. */

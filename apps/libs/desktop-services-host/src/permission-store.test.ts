@@ -99,7 +99,7 @@ describe('permission store (D19, D25)', () => {
     expect(await readFile(join(project, 'tau.json'), 'utf8')).toBe(JSON.stringify({ id: 'project-same' }));
   });
 
-  it('reads a corrupt, foreign-version or tampered file as Ask, never as Bypass', async () => {
+  it('reads a corrupt, unversioned or tampered file as Ask, never as Bypass', async () => {
     await mkdir(directory, { recursive: true });
     const path = join(directory, 'permission-modes.json');
     const onError = vi.fn();
@@ -108,13 +108,10 @@ describe('permission store (D19, D25)', () => {
       'ask',
     );
     expect(onError).toHaveBeenCalledWith('permissions.store-unreadable', expect.any(String));
-    await writeFile(
-      path,
-      JSON.stringify({ version: 2, defaultMode: 'bypass', chats: { [project]: { 'chat-1': 'bypass' } } }),
-    );
-    const foreign = createPermissionStore({ directory });
-    expect(await foreign.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
-    expect(await foreign.defaultMode()).toBe('ask');
+    await writeFile(path, JSON.stringify({ defaultMode: 'bypass', chats: { [project]: { 'chat-1': 'bypass' } } }));
+    const unversioned = createPermissionStore({ directory });
+    expect(await unversioned.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
+    expect(await unversioned.defaultMode()).toBe('ask');
     await writeFile(
       path,
       JSON.stringify({ version: 1, defaultMode: 'yolo', chats: { [project]: { 'chat-1': true } } }),
@@ -122,6 +119,50 @@ describe('permission store (D19, D25)', () => {
     const tampered = createPermissionStore({ directory });
     expect(await tampered.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('ask');
     expect(await tampered.defaultMode()).toBe('ask');
+  });
+
+  it('should keep an unreadable file aside when a change replaces it, so no setting is silently discarded (R12)', async () => {
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, 'permission-modes.json');
+    await writeFile(path, '{ not json');
+    const store = createPermissionStore({ directory });
+    await store.setDefaultMode('bypass');
+    expect(await readFile(`${path}.unreadable`, 'utf8')).toBe('{ not json');
+    expect(await createPermissionStore({ directory }).defaultMode()).toBe('bypass');
+  });
+
+  it('should read a newer build’s file and write it back with its version and fields intact (R12)', async () => {
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, 'permission-modes.json');
+    const onError = vi.fn();
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 2,
+        defaultMode: 'bypass',
+        chats: { [project]: { 'chat-1': 'bypass' } },
+        grants: { kept: true },
+      }),
+    );
+    const newer = createPermissionStore({ directory, onError });
+    expect(await newer.modeOf(project, chatIdSchema.parse('chat-1'))).toBe('bypass');
+    expect(await newer.defaultMode()).toBe('bypass');
+    expect(onError).toHaveBeenCalledWith('permissions.store-newer-version', expect.any(String));
+    await newer.setChatMode(project, chatIdSchema.parse('chat-2'), 'ask');
+    const file = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    expect(file).toMatchObject({
+      version: 2,
+      defaultMode: 'bypass',
+      grants: { kept: true },
+      chats: { [project]: { 'chat-1': 'bypass', 'chat-2': 'ask' } },
+    });
+  });
+
+  it('should seed the next chat from a default changed before a restart (R12)', async () => {
+    await createPermissionStore({ directory }).setDefaultMode('bypass');
+    const restarted = createPermissionStore({ directory });
+    expect(await restarted.seed(project, chatIdSchema.parse('chat-next'))).toBe('bypass');
+    expect(await createPermissionStore({ directory }).modeOf(project, chatIdSchema.parse('chat-next'))).toBe('bypass');
   });
 
   it('treats `__proto__` as an ordinary chat id', async () => {

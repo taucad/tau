@@ -27,6 +27,7 @@ import { permissionReadbackCapability, supportsPermissionReadback } from '#acp/p
 import type { GrokQuestionRequest, GrokQuestionResponse } from '#acp/grok-questions.js';
 import { withGrokModels } from '#acp/grok-models.js';
 import { modeDecisionOf, modeOptionOf, modeValuesOf, planModeId, withoutPlanModes } from '#acp/acp-modes.js';
+import { knownModelsField, knownModelsOf, listedModelsOf, modelStepOf } from '#acp/acp-model-resolution.js';
 import { carriesReplyStyle, replyStyleSessionField } from '#acp/reply-style.js';
 import type { ModeDecision } from '#acp/acp-modes.js';
 import { createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
@@ -186,6 +187,16 @@ export type AcpOpening = {
   readonly notices: boolean;
   /** The MCP capability this child's server list carries; each lend binds it (EA-R6). */
   readonly capabilityToken?: string | undefined;
+  /**
+   * The chat's ACP session record, for a child opened with no turn (a prewarm): its stored mode pick is set at open
+   * (R6), so the session never rests in the settings default it opened in. A turn brings its own record.
+   */
+  readonly record?: JsonObject | undefined;
+  /**
+   * Model ids the host's discovery listed for this agent (R8). An id in this set, or in the record's known set, that
+   * is missing from a session's list is treated as a short list: the session is reopened before the turn is refused.
+   */
+  readonly knownModels?: readonly string[] | undefined;
 };
 
 /** Input of {@link acpSessionMachine}. */
@@ -669,36 +680,44 @@ const presented = (options: readonly SessionConfigOption[] | undefined): JsonVal
   withoutPlanModes(options ?? []).map((option) => asJson(option));
 
 /*
- * The mode this turn runs in (PR5), from the session's mode option. Grok's
- * `auto` is offered only once Grok reports it enabled. The mode Tau last chose
- * by default comes from this child, else from the chat's record; a record
- * without one (a chat from before PR5) holds the person's own mode.
+ * The pick stored for the chat (R4): this child's, once a turn of it decided, else the chat's record. A record from
+ * before R4 stored only a marker (`defaultModeId`), never the value, so it holds no pick and the chat returns to
+ * Tau's default.
  */
-const modeDecision = (context: AcpSessionContext, lent: AcpLend): ModeDecision | undefined => {
+const storedPickOf = (context: AcpSessionContext, lent: AcpLend | undefined): string | undefined =>
+  context.modePick === undefined ? stringField(lent?.record, 'modePick') : (context.modePick ?? undefined);
+
+/*
+ * The mode this turn runs in (PR5, R4), from the session's mode option. Grok's `auto` is offered only once Grok
+ * reports it enabled; a value set this turn that did not hold (`refused`) is not offered again this turn. A mode
+ * the turn names is the person's pick; a turn that names none uses the stored pick, else Tau's default — never the
+ * session's current value, which a fresh child sets from its settings and a model switch clamps.
+ */
+const modeDecision = (
+  context: AcpSessionContext,
+  lent: AcpLend | undefined,
+  refused: readonly string[] = none,
+): ModeDecision | undefined => {
   const option = modeOptionOf(context.configOptions);
   if (option === undefined) {
     return undefined;
   }
-  const values = modeValuesOf(option);
   const grokAutoUnverified =
     context.grokControls && option.id === grokPermissionConfigId && context.grokAutoAvailable !== true;
-  const recorded = lent.record?.['defaultModeId'];
-  /* A turn that names no mode keeps the person's pick (marker `null`) while it is offered. */
-  const owned = context.defaultModeId === undefined ? recorded === null : context.defaultModeId === null;
-  const named = lent.configuration?.[option.id];
   return modeDecisionOf({
     option,
-    offered: grokAutoUnverified ? values.filter((value) => value !== 'auto') : values,
-    requested: named === undefined && owned ? option.currentValue : named,
-    defaulted:
-      context.defaultModeId === undefined
-        ? typeof recorded === 'string'
-          ? recorded
-          : undefined
-        : (context.defaultModeId ?? undefined),
+    offered: modeValuesOf(option).filter(
+      (value) => !(grokAutoUnverified && value === 'auto') && !refused.includes(value),
+    ),
+    named: lent?.configuration?.[option.id],
+    stored: storedPickOf(context, lent),
     preference: context.adapter.defaultModePreference,
   });
 };
+
+/* Whether a mode decision is sent as a config option (Grok's permission control goes by notification instead). */
+const setsMode = (context: AcpSessionContext, mode: ModeDecision | undefined): mode is ModeDecision =>
+  mode !== undefined && !(context.grokControls && mode.configId === grokPermissionConfigId);
 
 /* The session the restore ladder answered with, as context. */
 const adopt = (context: AcpSessionContext, sessionId: AcpSessionId, answer: SessionAnswer) => {
@@ -712,6 +731,7 @@ const adopt = (context: AcpSessionContext, sessionId: AcpSessionId, answer: Sess
   return {
     acpSessionId: sessionId,
     configOptions,
+    knownModels: [...knownModelsOf({ discovered: context.knownModels, listed: listedModelsOf(configOptions) })],
     presentation: {
       ...context.presentation,
       sessionId,
@@ -749,6 +769,23 @@ const replyStyleMarkOf = (context: AcpSessionContext, prior: JsonObject | undefi
   return marked === undefined ? {} : { [replyStyleSessionField]: marked };
 };
 
+/* Until this child decides the mode, the chat's stored pick stands (an opening, cancelled or failed record keeps it). */
+const recordedPickOf = (context: AcpSessionContext, prior: JsonObject | undefined): AcpSessionContext['modePick'] => {
+  if (context.modePick !== undefined) {
+    return context.modePick;
+  }
+  const priorPick = prior?.['modePick'];
+  return typeof priorPick === 'string' || priorPick === null ? priorPick : undefined;
+};
+
+/* The confirmed options but the mode, which is intent kept as `modePick`: in `config` it would come back as a pick (R4). */
+const recordedConfigOf = (context: AcpSessionContext): Readonly<Record<string, string | boolean>> => {
+  const modeId = modeOptionOf(context.configOptions)?.id;
+  return Object.fromEntries(
+    Object.entries(confirmedConfiguration(context.configOptions)).filter(([id]) => id !== modeId),
+  );
+};
+
 /**
  * The chat's ACP session record, whole (W10 EA-R9).
  *
@@ -766,15 +803,10 @@ const replyStyleMarkOf = (context: AcpSessionContext, prior: JsonObject | undefi
  */
 export const sessionRecordOf = (context: AcpSessionContext, lent: AcpLend): JsonObject => {
   const prior = lent.record;
-  /* Until this child decides the mode, the chat's stored marker stands (an opening, cancelled or failed record keeps it). */
-  const priorDefault = prior?.['defaultModeId'];
-  const defaultModeId =
-    context.defaultModeId === undefined
-      ? typeof priorDefault === 'string' || priorDefault === null
-        ? priorDefault
-        : undefined
-      : context.defaultModeId;
+  const modePick = recordedPickOf(context, prior);
   const model = modelChoice(context.configOptions)?.currentValue ?? lent.model;
+  const config = recordedConfigOf(context);
+  const knownModels = knownModelsOf({ record: prior, listed: context.knownModels });
   const title = context.presentation.title ?? stringField(prior, 'title');
   const { limit } = context;
   return {
@@ -784,9 +816,10 @@ export const sessionRecordOf = (context: AcpSessionContext, lent: AcpLend): Json
     ...replyStyleMarkOf(context, prior),
     cwd: context.cwd,
     ...(context.mode === undefined ? {} : { mode: context.mode }),
-    ...(defaultModeId === undefined ? {} : { defaultModeId }),
+    ...(modePick === undefined ? {} : { modePick }),
     ...(model === undefined ? {} : { model }),
-    config: confirmedConfiguration(context.configOptions),
+    config,
+    ...(knownModels.length === 0 ? {} : { [knownModelsField]: [...knownModels] }),
     ...(context.priorUsage === undefined ? {} : { acpPriorUsage: usageState(context.priorUsage) }),
     ...(title === undefined ? {} : { title }),
     ...(limit === undefined
@@ -856,10 +889,28 @@ const promptOf = (context: AcpSessionContext, lent: AcpLend): readonly ContentBl
 };
 
 type ConfigStep =
-  | { readonly configId: string; readonly params: AgentRequestParamsByMethod['session/set_config_option'] }
+  | {
+      readonly configId: string;
+      readonly params: AgentRequestParamsByMethod['session/set_config_option'];
+      /** The mode value this set asserts, so a value that does not hold is refused for the rest of the turn. */
+      readonly mode?: string | undefined;
+    }
   | { readonly configId: string; readonly modeId: 'default' }
   | { readonly failure: AcpFailure }
+  | { readonly reopen: true }
   | undefined;
+
+/* Whether this child can reopen its session for a fresh model list: close it, then resume it (R8). */
+const canReopen = (context: AcpSessionContext): boolean =>
+  context.acpSessionId !== undefined &&
+  advertised(context.facts.agentCapabilities?.sessionCapabilities?.close) &&
+  advertised(context.facts.agentCapabilities?.sessionCapabilities?.resume);
+
+/* Mode values set this turn that the session does not report: the agent refused them (R6). */
+const refusedModes = (context: AcpBusyContext): readonly string[] => {
+  const current = modeOptionOf(context.configOptions)?.currentValue;
+  return context.modeTried.filter((value) => value !== current);
+};
 
 /* `session/set_config_option` for one select or boolean value. */
 const setParams = (
@@ -870,32 +921,42 @@ const setParams = (
   typeof value === 'boolean' ? { sessionId, configId, type: 'boolean', value } : { sessionId, configId, value };
 
 /*
- * The next `session/set_config_option` this turn needs, a refusal, or none.
+ * The next `session/set_config_option` this turn needs, a reopen, a refusal, or none.
  * Refused, never ignored: the alternative is billing the person's account for a
  * model they did not choose. Each option is set at most once per turn. The
- * model goes first, because it decides which modes are offered; the mode is
- * then `modeDecision`'s (PR5), and no option is left in a plan value.
+ * model goes first, exact and read back (R8, R9, `#acp/acp-model-resolution`),
+ * because it decides which modes are offered and the adapter clamps the mode
+ * when it switches; the mode is then `modeDecision`'s (PR5, R4), asserted every
+ * turn whatever the session reports (R6: the CLI can leave a mode on its own),
+ * and no option is left in a plan value.
  */
 // oxlint-disable-next-line eslint/complexity -- one ordered pass over model, configuration, mode and planning.
-const configStep = (context: AcpSessionContext, lent: AcpLend, configured: readonly string[]): ConfigStep => {
+const configStep = (context: AcpBusyContext): ConfigStep => {
+  const { lent, configured } = context;
   const { model, configuration } = lent;
   const { adapter, configOptions } = context;
   const sessionId = context.acpSessionId ?? '';
   if (model !== undefined) {
-    const choice = modelChoice(configOptions);
-    if (!choice?.values.includes(model)) {
-      return {
-        failure: {
-          code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE',
-          message: `${adapter.id} does not offer the model "${model}". It offers: ${(choice?.values ?? []).join(', ') || 'none'}.`,
-        },
-      };
+    const step = modelStepOf({
+      agentId: adapter.id,
+      wanted: model,
+      options: configOptions,
+      attempted: configured.includes(modelChoice(configOptions)?.configId ?? ''),
+      known: knownModelsOf({ discovered: context.knownModels, record: lent.record }),
+      reopens: context.modelReopens,
+      canReopen: canReopen(context),
+    });
+    if (step.kind === 'refuse') {
+      return { failure: step.failure };
     }
-    if (choice.currentValue !== model && !configured.includes(choice.configId)) {
-      return { configId: choice.configId, params: { sessionId, configId: choice.configId, value: model } };
+    if (step.kind === 'reopen') {
+      return { reopen: true };
+    }
+    if (step.kind === 'set') {
+      return { configId: step.configId, params: { sessionId, configId: step.configId, value: step.value } };
     }
   }
-  const mode = modeDecision(context, lent);
+  const mode = modeDecision(context, lent, refusedModes(context));
   for (const [configId, value] of Object.entries(configuration ?? {})) {
     if (configId === mode?.configId || (context.grokControls && configId === grokPlanningConfigId)) {
       continue;
@@ -936,13 +997,8 @@ const configStep = (context: AcpSessionContext, lent: AcpLend, configured: reado
       return { configId: option.id, params: setParams(sessionId, option.id, value) };
     }
   }
-  if (
-    mode !== undefined &&
-    !(context.grokControls && mode.configId === grokPermissionConfigId) &&
-    modeOptionOf(configOptions)?.currentValue !== mode.value &&
-    !configured.includes(mode.configId)
-  ) {
-    return { configId: mode.configId, params: setParams(sessionId, mode.configId, mode.value) };
+  if (setsMode(context, mode) && !context.modeTried.includes(mode.value)) {
+    return { configId: mode.configId, params: setParams(sessionId, mode.configId, mode.value), mode: mode.value };
   }
   /* Any other select left in a plan value (Codex's collaboration mode) moves to its first other value. */
   for (const option of configOptions ?? []) {
@@ -1035,6 +1091,8 @@ const lend = (lent: AcpLend) =>
       grokFailure: undefined,
       outcome: undefined,
       configured: none,
+      modeTried: none,
+      modelReopens: 0,
       promptedRequestId: undefined,
       permissions: none,
       report: undefined,
@@ -1047,7 +1105,7 @@ const lend = (lent: AcpLend) =>
   }) as const;
 
 /* The open answered: report it, then lend the opening turn or rest. */
-const opened = (context: AcpSessionContext, enq: Enqueue, patch: Partial<AcpSessionContext>) => {
+const reportOpened = (context: AcpSessionContext, enq: Enqueue, patch: Partial<AcpSessionContext>) => {
   tell(context, enq, { type: 'opened', key: context.key });
   const next = { ...patch, pending: undefined, fresh: true };
   if (context.opening === undefined) {
@@ -1055,6 +1113,29 @@ const opened = (context: AcpSessionContext, enq: Enqueue, patch: Partial<AcpSess
   }
   const lent = lend(context.opening);
   return { target: lent.target, context: { ...next, ...lent.context } } as const;
+};
+
+/*
+ * The open answered (R6). A child opened with no turn (a prewarm) sets its mode now — the stored pick, else Tau's
+ * default — so it never rests in the settings default its CLI opened in, which the composer would show. A child
+ * opened for a turn configures in that turn, at once.
+ */
+const opened = (context: AcpSessionContext, enq: Enqueue, patch: Partial<AcpSessionContext>) => {
+  const next = { ...context, ...patch };
+  const mode = context.opening === undefined ? modeDecision(next, undefined) : undefined;
+  if (!setsMode(next, mode) || next.acpSessionId === undefined) {
+    return reportOpened(context, enq, patch);
+  }
+  return {
+    target: '#opening.configuring',
+    context: {
+      ...patch,
+      ...ask(next, enq, {
+        method: 'session/set_config_option',
+        params: setParams(next.acpSessionId, mode.configId, mode.value),
+      }),
+    },
+  } as const;
 };
 
 /* Enter the close ladder: `session/close` when advertised, then the group signals. */
@@ -1190,29 +1271,55 @@ const cancelTurn = (context: AcpBusyContext, enq: Enqueue, closeAfter: boolean) 
   } as const;
 };
 
-/* The first config call this turn needs, or the prompt itself. */
-const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, patch: Partial<AcpBusyContext> = {}) => {
-  const next = { ...context, ...patch };
-  const step = configStep(next, next.lent, next.configured);
-  if (step !== undefined && 'failure' in step) {
+/* One config step: a refusal, a reopen (R8), or the next set. */
+const configure = (
+  next: AcpBusyContext,
+  enq: Enqueue,
+  { patch, step }: { readonly patch: Partial<AcpBusyContext>; readonly step: NonNullable<ConfigStep> },
+) => {
+  if ('failure' in step) {
     return flush(next, enq, { ...patch, outcome: failed(step.failure) });
   }
-  if (step !== undefined) {
+  if ('reopen' in step) {
+    /* R8: a short list. Close the vendor session and resume it, so the CLI lists its models afresh. */
     return {
-      target: 'configuring',
+      target: 'reopening',
       context: {
         ...patch,
-        configured: [...next.configured, step.configId],
-        ...ask(
-          next,
-          enq,
-          'modeId' in step
-            ? grokPlanningRequest(next.acpSessionId ?? '', step.modeId)
-            : { method: 'session/set_config_option', params: step.params },
-        ),
+        modelReopens: next.modelReopens + 1,
+        ...ask(next, enq, { method: 'session/close', params: { sessionId: next.acpSessionId ?? '' } }),
       },
     } as const;
   }
+  return {
+    target: 'configuring',
+    context: {
+      ...patch,
+      configured: [...next.configured, step.configId],
+      ...('mode' in step && step.mode !== undefined ? { modeTried: [...next.modeTried, step.mode] } : {}),
+      ...ask(
+        next,
+        enq,
+        'modeId' in step
+          ? grokPlanningRequest(next.acpSessionId ?? '', step.modeId)
+          : { method: 'session/set_config_option', params: step.params },
+      ),
+    },
+  } as const;
+};
+
+/* The first config call this turn needs, or the prompt itself. */
+const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, given: Partial<AcpBusyContext> = {}) => {
+  /* R4: the pick is stored as soon as the turn names it, so a turn that fails before its prompt still keeps it. */
+  const pick = modeDecision({ ...context, ...given }, context.lent)?.pick;
+  const patch = pick === undefined ? given : { ...given, modePick: pick };
+  const next = { ...context, ...patch };
+  const step = configStep(next);
+  return step === undefined ? promptTurn(next, enq, patch) : configure(next, enq, { patch, step });
+};
+
+/* Every option is configured: send the prompt. */
+const promptTurn = (next: AcpBusyContext, enq: Enqueue, patch: Partial<AcpBusyContext>) => {
   const prompt = promptOf(next, next.lent);
   const blocks = 'code' in prompt ? prompt : sendable(next, prompt);
   /* Read off the lent blocks: an agent with no embedded context is sent the same text without its resource. */
@@ -1221,10 +1328,11 @@ const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, patch: Partial
     return flush(next, enq, { ...patch, outcome: failed(blocks) });
   }
   /* PR5: Auto when Grok offers it, else the person's pick, else Ask; never an unverified Auto. */
-  const mode = modeDecision(next, next.lent);
+  const mode = modeDecision(next, next.lent, refusedModes(next));
   const selectedPermission =
     (mode?.configId === grokPermissionConfigId ? grokPermissionModeOf(mode.value) : undefined) ?? 'ask';
-  const defaultModeId = mode === undefined ? next.defaultModeId : mode.defaulted ? mode.value : null;
+  /* R4: once a turn decided, the pick is stored; `null` says this chat has none. */
+  const modePick = mode === undefined ? next.modePick : (mode.pick ?? null);
   const configOptions = withGrokControls(next, next.configOptions, { [grokPermissionConfigId]: selectedPermission });
   const presentation = {
     ...next.presentation,
@@ -1241,7 +1349,7 @@ const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, patch: Partial
       ...patch,
       configOptions,
       presentation,
-      defaultModeId,
+      modePick,
       promptedRequestId: next.lent.requestId,
       /* The block is sent once a vendor session: this prompt carries it, so the record marks this session. */
       ...(sendsReplyStyle ? { replyStyled: true } : {}),
@@ -1325,12 +1433,21 @@ const machineDefinition = setup({
         resuming: {},
         loading: {},
         creating: {},
+        configuring: {},
       },
     },
     busy: {
       id: 'busy',
       schemas: { context: busyContextSchema },
-      states: { binding: {}, configuring: {}, prompting: {}, cancelling: {}, flushing: {}, recording: {} },
+      states: {
+        binding: {},
+        configuring: {},
+        reopening: {},
+        prompting: {},
+        cancelling: {},
+        flushing: {},
+        recording: {},
+      },
     },
     idle: { id: 'idle', states: { resting: {}, probing: {}, persisting: {} } },
     closing: {
@@ -1369,6 +1486,9 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
     mcpServers: input.opening.mcpServers,
     ...(input.opening.capabilityToken === undefined ? {} : { capabilityToken: input.opening.capabilityToken }),
     ...(input.opening.mode === undefined ? {} : { mode: input.opening.mode }),
+    /* A prewarm's record names the chat's pick, set at open (R6); a turn's record is read when it is lent. */
+    ...(typeof input.opening.record?.['modePick'] === 'string' ? { modePick: input.opening.record['modePick'] } : {}),
+    knownModels: [...knownModelsOf({ discovered: input.opening.knownModels, record: input.opening.record })],
     notices: input.opening.notices,
     cwdMoved: input.opening.cwdMoved ?? false,
     sessionMessageId: input.opening.sessionMessageId,
@@ -1630,6 +1750,24 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
             }),
           },
         },
+        /* R6: a prewarm sets its mode before it reports open; a refusal leaves it to the first turn. */
+        configuring: {
+          on: {
+            callSettled: refines('Opened', ({ context, event }: On<'callSettled'>, enq: Enqueue) => {
+              if (!answers(context, event.id)) {
+                return {};
+              }
+              if ('error' in event.answer || event.answer.method !== 'session/set_config_option') {
+                return reportOpened(context, enq, {});
+              }
+              const configOptions = withGrokControls(context, event.answer.result.configOptions) ?? [];
+              return reportOpened(context, enq, {
+                configOptions,
+                presentation: { ...context.presentation, configOptions: presented(configOptions) },
+              });
+            }),
+          },
+        },
       },
     },
 
@@ -1760,7 +1898,11 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
                 return {};
               }
               if ('error' in event.answer) {
-                return flush(context, enq, { outcome: failed(failureOfCall(context, event.answer.error)) });
+                /* R6: a refused mode is not offered again this turn; the decision falls to the next one. */
+                return context.configured.at(-1) === modeOptionOf(context.configOptions)?.id &&
+                  event.answer.method === 'session/set_config_option'
+                  ? configureOrPrompt(context, enq, { pending: undefined })
+                  : flush(context, enq, { outcome: failed(failureOfCall(context, event.answer.error)) });
               }
               if (event.answer.method === 'session/set_mode') {
                 /* Tau only ever sends Grok's `default` (Build) planning mode (PR5). */
@@ -1784,6 +1926,66 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
               };
               enq.sendTo('lentTurn', { type: 'sessionState', presentation });
               return configureOrPrompt(context, enq, { configOptions, presentation, pending: undefined });
+            }),
+            cancel: refines('Cancel', ({ context }: On<'cancel', AcpBusyContext>, enq: Enqueue) =>
+              cancelTurn(context, enq, false),
+            ),
+            close: refines('Cancel', ({ context }: On<'close', AcpBusyContext>, enq: Enqueue) => {
+              ladder(enq);
+              return cancelTurn(context, enq, true);
+            }),
+            adapterExited: refines(
+              'Unmodelled',
+              ({ context, event }: On<'adapterExited', AcpBusyContext>, enq: Enqueue) =>
+                exitBusy(context, enq, event.stderr),
+            ),
+            vendorRequest: refines('Stutter', ({ context, event }: On<'vendorRequest', AcpBusyContext>, enq: Enqueue) =>
+              serve(context, enq, event),
+            ),
+          },
+        },
+        /*
+         * R8: the model this turn wants is missing from a short list but known. `session/close` ends the vendor
+         * session in this adapter and `session/resume` starts it again, which makes the CLI list its models afresh;
+         * the turn then configures again, at most `maxModelReopens` times.
+         */
+        reopening: {
+          on: {
+            callSettled: refines('Stutter', ({ context, event }: On<'callSettled', AcpBusyContext>, enq: Enqueue) => {
+              if (!answers(context, event.id)) {
+                return {};
+              }
+              if ('error' in event.answer) {
+                return flush(context, enq, { outcome: failed(failureOfCall(context, event.answer.error)) });
+              }
+              const sessionId = context.acpSessionId;
+              if (sessionId === undefined) {
+                return {};
+              }
+              if (event.answer.method === 'session/close') {
+                return {
+                  context: ask(context, enq, {
+                    method: 'session/resume',
+                    params: {
+                      sessionId,
+                      cwd: context.cwd,
+                      mcpServers: [...context.mcpServers],
+                      ...lifecycleDirectories(context),
+                    },
+                  }),
+                };
+              }
+              if (event.answer.method !== 'session/resume') {
+                return {};
+              }
+              const adopted = adopt(context, sessionId, event.answer.result);
+              enq.sendTo('lentTurn', { type: 'sessionState', presentation: adopted.presentation });
+              return configureOrPrompt(context, enq, {
+                ...adopted,
+                pending: undefined,
+                configured: none,
+                modeTried: none,
+              });
             }),
             cancel: refines('Cancel', ({ context }: On<'cancel', AcpBusyContext>, enq: Enqueue) =>
               cancelTurn(context, enq, false),

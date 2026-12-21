@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Group, Mesh, PointLight, SpotLight, Vector3 } from 'three';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import { collectPoolLights, createGroundLightPool } from '#graphics/three/ground/ground-light-pool.js';
+import {
+  collectPoolLights,
+  createGroundLightPool,
+  findPoolLights,
+  readPoolLights,
+} from '#graphics/three/ground/ground-light-pool.js';
 import { groundBasis, resolveGroundFrame } from '#graphics/three/ground/ground-frame.js';
 
 const emitterLight = <T extends PointLight | SpotLight>(light: T): T => {
@@ -40,6 +45,28 @@ describe('collectPoolLights', () => {
     root.children[0]!.visible = false;
 
     expect(collectPoolLights(root)).toHaveLength(maxLights);
+  });
+});
+
+describe('readPoolLights', () => {
+  it('should follow found lights as the model moves, reusing its entries and walking nothing', () => {
+    const root = new Group();
+    const bulb = emitterLight(new PointLight(0xff_ff_ff, 2));
+    bulb.position.set(0, 0, 1);
+    root.add(bulb);
+    root.updateMatrixWorld(true);
+    const sources = findPoolLights(root);
+    const walk = vi.spyOn(root, 'traverseVisible');
+    const out = readPoolLights(sources);
+    const [entry] = out;
+
+    root.position.set(3, 0, 0);
+    root.updateMatrixWorld(true);
+    expect(readPoolLights(sources, out)).toBe(out);
+
+    expect(out[0]).toBe(entry);
+    expect(entry!.position.toArray()).toEqual([3, 0, 1]);
+    expect(walk).not.toHaveBeenCalled();
   });
 });
 

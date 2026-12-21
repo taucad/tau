@@ -53,6 +53,8 @@ const mocks = vi.hoisted(() => {
       },
     );
   const emission = { visible: false };
+  /** Graphics' pose fold: an open episode has `poseRevision` ahead of `restedPoseRevision`. */
+  const pose = { poseRevision: 0, restedPoseRevision: 0 };
   const glowDispose = vi.fn();
   const bloom = vi.fn((...[input, strength, radius, threshold]: [unknown, number, number, number]) => ({
     input,
@@ -279,6 +281,7 @@ const mocks = vi.hoisted(() => {
   return {
     bloom,
     emission,
+    pose,
     glowDispose,
     node,
     denoise: vi.fn(() => ({
@@ -389,6 +392,8 @@ vi.mock('#graphics/three/emissive-sources.js', () => ({
 vi.mock('three/addons/tsl/display/BloomNode.js', () => ({ bloom: mocks.bloom }));
 
 vi.mock('#hooks/use-graphics.jsx', () => ({
+  useGraphicsSelector: <T,>(selector: (snapshot: { context: typeof mocks.pose }) => T): T =>
+    selector({ context: mocks.pose }),
   useCameraRig: () => mocks.rig,
   useRenderFrame: () => mocks.rig.renderFrame,
   useCameraRetarget: (callback: (camera: typeof mocks.perspectiveCamera, snapshot: typeof mocks.snapshot) => void) => {
@@ -585,6 +590,8 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
     mocks.bloom.mockClear();
     mocks.glowDispose.mockClear();
     mocks.emission.visible = false;
+    mocks.pose.poseRevision = 0;
+    mocks.pose.restedPoseRevision = 0;
     mocks.denoise.mockClear();
     mocks.fxaa
       .mockReset()
@@ -1310,6 +1317,29 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
         act(() => mocks.getFrame()?.(mocks.state, 0));
         expect(mocks.scenePasses).toHaveLength(2);
         expect(mocks.bloom).toHaveBeenCalledOnce();
+        mounted.unmount();
+      });
+    });
+
+    it('should check for a light source every few frames while parts move, and on the frame after they rest', async () => {
+      await withNodeOutput(async () => {
+        mocks.pose.poseRevision = 1;
+        const mounted = await mount();
+        mocks.emission.visible = true;
+        for (let frame = 1; frame < 15; frame++) {
+          act(() => mocks.getFrame()?.(mocks.state, 0));
+        }
+        expect(mocks.scenePasses).toHaveLength(1);
+        act(() => mocks.getFrame()?.(mocks.state, 0));
+        expect(outputNames(1)).toEqual(['output', 'emissive', 'normal']);
+
+        mocks.emission.visible = false;
+        mocks.pose.restedPoseRevision = 1;
+        const { PostProcessingWebGPU: PostProcessingWebGpu } =
+          await import('#graphics/three/post-processing-webgpu.jsx');
+        mounted.rerender(<PostProcessingWebGpu {...endpointProperties} />);
+        act(() => mocks.getFrame()?.(mocks.state, 0));
+        expect(outputNames(2)).toEqual(['output', 'normal']);
         mounted.unmount();
       });
     });

@@ -7,6 +7,7 @@ import { Button } from '@taucad/ui/components/button';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { useProject } from '#hooks/use-project.js';
 import { ActiveChatProvider, useChatSessionInScope } from '#hooks/active-chat-provider.js';
+import { ComposerAgentProvider } from '#components/chat/use-composer-agent.js';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { ChatSignInReturn } from '#routes/w.$workspace.$project/chat-sign-in-return.js';
 import { ENV } from '#environment.config.js';
@@ -138,7 +139,9 @@ export function ChatInterfaceSessionGate({
             too, and its hide releases the session's last view, so the store disposes it (Progressive Loading Policy
             rule 9). The fallback is the gate's own marker in the layout's place: the frame shows through, its composer
             box keeps the served input, and the hidden layout's marker leaves the accessibility tree with it. */}
-        <Suspense fallback={fallback}>{children}</Suspense>
+        <Suspense fallback={fallback}>
+          <ComposerAgentProvider>{children}</ComposerAgentProvider>
+        </Suspense>
       </ActiveChatProvider>
     </>
   );

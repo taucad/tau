@@ -18,10 +18,14 @@ import { Label } from '@taucad/ui/components/label';
  * a dialog inside the Settings dialog is not allowed; Escape or Cancel keeps Ask and focus returns to the checked
  * radio. The prompt-injection disclosure sits under the choice.
  *
+ * It governs the Tau agent only, and says so: an external agent such as Claude Code keeps its own Permission mode in
+ * the chat composer (R12). A default the host could not read is shown as unavailable with a retry, never hidden and
+ * never shown as Ask.
+ *
  * @public
  */
 export function DefaultPermissionsSetting(): React.JSX.Element | undefined {
-  const { mode, setMode, isSaving } = useDefaultPermissionMode();
+  const { mode, setMode, isSaving, isUnavailable, retry } = useDefaultPermissionMode();
   const [isConfirming, setIsConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const radios = useRef(new Map<PermissionMode, HTMLButtonElement>());
@@ -40,8 +44,30 @@ export function DefaultPermissionsSetting(): React.JSX.Element | undefined {
     radios.current.get(target)?.focus();
   };
 
+  const heading = (
+    <div className='flex flex-col gap-0.5'>
+      <span className='text-sm font-medium' id={titleId}>
+        Default permissions
+      </span>
+      <span className='text-xs text-muted-foreground'>
+        For new chats with the Tau agent. Existing chats keep their own. External agents such as Claude Code use the
+        Permission mode in the chat composer.
+      </span>
+    </div>
+  );
+
   if (mode === undefined) {
-    return undefined;
+    return isUnavailable ? (
+      <div className='flex flex-col gap-3 py-3.5'>
+        {heading}
+        <div role='alert' className='flex items-center justify-between gap-3 text-xs text-muted-foreground'>
+          <span>Tau could not read the default permissions. New chats ask before each widening until it can.</span>
+          <Button type='button' variant='outline' size='sm' onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      </div>
+    ) : undefined;
   }
 
   const apply = async (next: PermissionMode, confirmed: boolean): Promise<void> => {
@@ -62,12 +88,7 @@ export function DefaultPermissionsSetting(): React.JSX.Element | undefined {
 
   return (
     <div className='flex flex-col gap-3 py-3.5'>
-      <div className='flex flex-col gap-0.5'>
-        <span className='text-sm font-medium' id={titleId}>
-          Default permissions
-        </span>
-        <span className='text-xs text-muted-foreground'>For new chats. Existing chats keep their own.</span>
-      </div>
+      {heading}
       <RadioGroup
         aria-labelledby={titleId}
         aria-describedby={disclosureId}

@@ -325,6 +325,11 @@ type ToolToggleProps = Readonly<{
   isBusy?: boolean;
   /** The formatted shortcut the tooltip shows. */
   shortcut?: string;
+  /**
+   * Whether there is something for the tool to work on; by default, a displayed model. A board drawing passes its own
+   * answer, as it measures without a 3D model (charter D16).
+   */
+  isAvailable?: boolean;
   onToggle: () => void;
 }>;
 
@@ -341,10 +346,11 @@ export function ToolToggle({
   isActive,
   isBusy,
   shortcut,
+  isAvailable,
   onToggle,
 }: ToolToggleProps): React.JSX.Element | undefined {
   const hasGeometry = useGraphicsSelector((state) => state.context.geometryRadius > 0);
-  const unavailable = !hasGeometry && !isActive;
+  const unavailable = !(isAvailable ?? hasGeometry) && !isActive;
   return (
     <ViewerToolButton
       tool={tool}

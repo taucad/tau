@@ -69,6 +69,8 @@ import type {
   ViewerHoverSuppressionReason,
 } from '#machines/model-interaction.machine.js';
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
+import { poseObserverLogic } from '#machines/pose-observer.js';
+import type { PoseObserverEvent } from '#machines/pose-observer.js';
 import { fieldClockMachine } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
 import type { FieldUniformValue } from '@taucad/field-core';
@@ -178,6 +180,24 @@ export type SvgPointerReadout = Readonly<{
 }>;
 
 /**
+ * One end of a 2D measurement on a board, in board metres (x right and y up on the board).
+ *
+ * @public
+ */
+export type SvgMeasurePoint = Readonly<{
+  point: readonly [number, number];
+  /** What the point snapped to, such as `U1 pin 3`; absent for a point placed where it was clicked. */
+  snap?: string;
+}>;
+
+/**
+ * The 2D measurement on a board: its first point, and its second once placed (charter W8).
+ *
+ * @public
+ */
+export type SvgMeasurement = Readonly<{ start: SvgMeasurePoint; end: SvgMeasurePoint | undefined }>;
+
+/**
  * A presented glTF scene's kinematics adapter, which the scene's ref callback hands graphics in
  * `kinematicsSceneAttached`: a callback actor whose closure holds the scene's pose composer, the playback demand-frame
  * source and the page visibility listener (charter D4). Graphics spawns it with its kinematics child, which it
@@ -243,6 +263,27 @@ const markMeasurementsOutOfDate = (
       ? { ...measurement, status: 'out-of-date' }
       : measurement,
   );
+};
+
+/**
+ * Fold a pose `revision` an episode began or rested at: drop a measurement in progress started at another pose, and
+ * mark every measurement stamped with another pose out of date.
+ */
+const observePose = (context: GraphicsContext, revision: number, enq: GraphicsEnqueue): GraphicsPatch => {
+  // A first point picked at this very pose (before it rested) still pairs with a second one.
+  const isStartStale =
+    context.currentMeasurementStart !== undefined && context.currentMeasurementPoseRevision !== revision;
+  if (context.isMeasureActive && isStartStale) {
+    enq.raise({ type: 'cancelCurrentMeasurement' });
+  }
+  return {
+    poseRevision: revision,
+    ...(isStartStale ? { currentMeasurementStart: undefined, currentMeasurementAnchor: undefined } : {}),
+    measurements: markMeasurementsOutOfDate(
+      context.measurements,
+      (measurement) => measurement.poseRevision !== undefined && measurement.poseRevision !== revision,
+    ),
+  };
 };
 
 /**
@@ -336,8 +377,9 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
- *   `currentMeasurementStart`, `modelInteractionUnitId`, `selectedSectionCutId` and `svgOrigin` (the pane's own
- *   coordinate origin on a board).
+ *   `currentMeasurementStart`, `currentMeasurementPoseRevision`, `modelInteractionUnitId`, `selectedSectionCutId`,
+ *   `svgOrigin` (the pane's own coordinate origin on a board) and `svgMeasurement` (the board measurement while Measure
+ *   is on).
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
@@ -345,11 +387,12 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard`, `svgPointer` and `svgLayers` (the SVG view's board readouts and layers), every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
  *   `gltfPresentation`; `presentationRef`, `framedFocusComponentId` and `presentedManifest`, the manifest of the
- *   scene this view last committed; `poseRevision`, folded from the kinematics
- *   child; and `componentFocus`, folded from the model interaction.
+ *   scene this view last committed; `poseRevision` and `restedPoseRevision`, folded from the pose observer over the
+ *   kinematics child; and `componentFocus`, folded from the model interaction.
  *
- * No field here stores a copy of a value another actor owns, except two folds: `poseRevision`, the stamp a measurement
- * takes, folded from each snapshot of the kinematics child so a completion never reads that child's snapshot; and
+ * No field here stores a copy of a value another actor owns, except two folds: `poseRevision` and
+ * `restedPoseRevision`, the stamp a measurement takes and the pose that last rested, folded when a pose episode begins
+ * and rests (never per frame) so a completion never reads the kinematics child's snapshot; and
  * `componentFocus`, each unit's focused component, folded from each snapshot of a model interaction graphics owns, or
  * sent by the host that owns a shared one, so a commit can frame a focus that predates it without reading that
  * snapshot. The camera's field of view and pose
@@ -451,6 +494,8 @@ export interface GraphicsContext {
   measurements: MeasurementRecord[];
   currentMeasurementStart: [number, number, number] | undefined;
   currentMeasurementAnchor?: MeasurementAnchor;
+  /** The kinematics revision the measurement in progress started at. */
+  currentMeasurementPoseRevision?: number;
   measureMode: 'auto' | 'point';
   measureFrame: 'tau:root' | 'selected-local';
   measureSnapEnabled: boolean;
@@ -479,8 +524,26 @@ export interface GraphicsContext {
   kinematicsRef: KinematicsRef;
   /** The host clock of the field on screen (blueprint section 4.11); the field mesh declares it and drives its ticks. */
   fieldClockRef: FieldClockRef;
-  /** The kinematics revision last observed, which a completed measurement is stamped with. */
+  /**
+   * The pose a completed measurement is stamped with: the revision a pose episode began at, then the one it rested at.
+   * Within an episode it is not the current pose; `measure-tool.adapter.ts` reads the kinematics actor where it needs
+   * that.
+   */
   poseRevision: number;
+  /** The pose revision that last rested (held for `poseQuiet` with nothing driving it): the ground shadow and bounds follow it. */
+  restedPoseRevision: number;
+  /**
+   * How many times Fit view has asked the bounds host to measure the pose on screen: it arrived while a pose episode
+   * was open, so the last bounds were a pose already left. Each new count is one measurement to take.
+   */
+  fitBoundsRequests: number;
+  /** The presented geometry a pending Fit view frames once its bounds are measured; a replacement drops it. */
+  fitAwaitingKey?: string;
+  /**
+   * The pose revision graphics held when bounds were last measured. Behind the rested revision, the pose has rested but
+   * its bounds are not measured yet, so Fit view asks for them as it does within an episode.
+   */
+  boundsPoseRevision: number;
   /**
    * The view's camera. Its pose and render frame outlive every canvas and provider mount; its clip policy is held by
    * the canvas that draws the grid, and cleared when that canvas stops.
@@ -502,6 +565,11 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
+  /**
+   * The 2D measurement on the mounted board drawing, while Measure is on: its first point, then both. Turning Measure
+   * off, or a drawing of another file, clears it; a redraw of the same file (a flip) keeps it, as it is in board units.
+   */
+  svgMeasurement: SvgMeasurement | undefined;
   /**
    * The layers the mounted SVG view's electrical document lists, with what its drawing holds of each and the side it is
    * seen from; cleared when the view changes. Empty for a drawing without a document.
@@ -618,10 +686,11 @@ export type GraphicsEvent =
   /** The camera child's `viewChanged`, folded into the visible span. */
   | { type: 'cameraViewChanged'; verticalSpan: number }
   /**
-   * Internal: the kinematics child's revision, folded from each of its snapshots for the measurements taken at it.
-   * Graphics subscribes to its own child for this; a host has no reason to send it.
+   * Internal, from the pose observer graphics invokes: a pose episode (a playback, a drag or a scrub) began at
+   * `revision`, or the pose rested there. Graphics hears these two moments, never a frame; a host has no reason to send
+   * them.
    */
-  | { type: 'poseRevisionObserved'; revision: number }
+  | PoseObserverEvent
   // Visibility events
   | { type: 'setSurfaceVisibility'; payload: boolean }
   | { type: 'setLinesVisibility'; payload: boolean }
@@ -672,6 +741,13 @@ export type GraphicsEvent =
   | { type: 'svgPointerMoved'; pointer: SvgPointerReadout }
   /** Moves the pane's coordinate origin to a board point in metres; `undefined` restores the board's origin. */
   | { type: 'setSvgOrigin'; point: readonly [number, number] | undefined }
+  /**
+   * A click while measuring on a board drawing placed a point: the first of a new measurement, or the second of the
+   * one started. Handled only while Measure is on.
+   */
+  | { type: 'svgMeasurePointPlaced'; point: SvgMeasurePoint }
+  /** Drops the board measurement: a half-placed point, or a finished one. Handled only while Measure is on. */
+  | { type: 'svgMeasurementCleared' }
   /**
    * The SVG view read its drawing: the electrical document admitted from its metadata block, or `undefined`. Graphics
    * offers the unit a manifest built from it, used while no GLB or field manifest is loaded (charter D11). `content`
@@ -745,11 +821,14 @@ export type GraphicsEvent =
   | { type: 'setMeasureActive'; payload: boolean }
   | { type: 'setMeasureInputReady'; ready: boolean }
   | { type: 'adoptPinnedMeasurements'; measurements: readonly PinnedMeasurement[] }
-  | { type: 'startMeasurement'; payload: [number, number, number]; anchor?: MeasurementAnchor }
+  /** `poseRevision` is the kinematics revision the point was picked at; graphics' own `poseRevision` when absent. */
+  | { type: 'startMeasurement'; payload: [number, number, number]; anchor?: MeasurementAnchor; poseRevision?: number }
   | {
       type: 'completeMeasurement';
       payload: [number, number, number];
       anchor?: MeasurementAnchor;
+      /** The kinematics revision the second point was picked at; one that differs from the first's drops both. */
+      poseRevision?: number;
       operation?: MeasurementOperation;
       distance?: number;
       quality?: MeasurementRecord['quality'];
@@ -775,7 +854,6 @@ export type GraphicsEvent =
   | { type: 'setMeasurePreviewDistance'; distance?: number }
   | { type: 'setMeasureLockedTarget'; id?: string }
   | { type: 'measurementSourceChanged'; geometryKey: string }
-  | { type: 'measurementPoseChanged'; revision: number }
   | { type: 'measurementCutChanged' }
   | { type: 'addMeasurementRecord'; record: MeasurementRecord }
   | { type: 'resolveMeasurementRecord'; id: string; patch: Partial<MeasurementRecord> }
@@ -998,6 +1076,7 @@ export const graphicsEventTypes = [
   'navigateCamera',
   'cameraViewChanged',
   'poseRevisionObserved',
+  'poseRested',
   'setSurfaceVisibility',
   'setLinesVisibility',
   'setGizmoVisibility',
@@ -1020,6 +1099,8 @@ export const graphicsEventTypes = [
   'svgBoardChanged',
   'svgPointerMoved',
   'setSvgOrigin',
+  'svgMeasurePointPlaced',
+  'svgMeasurementCleared',
   'svgElectricalRead',
   'svgLayersRead',
   'setSvgLayerView',
@@ -1061,7 +1142,6 @@ export const graphicsEventTypes = [
   'setMeasurePreviewDistance',
   'setMeasureLockedTarget',
   'measurementSourceChanged',
-  'measurementPoseChanged',
   'measurementCutChanged',
   'addMeasurementRecord',
   'resolveMeasurementRecord',
@@ -1200,6 +1280,7 @@ export type ViewerShortcutOutcome =
   | 'perspective'
   | 'orthographic'
   | 'pointCancelled'
+  | 'measurementCleared'
   | 'cutRemoved'
   | 'netHighlighted'
   | 'netHighlightCleared'
@@ -1319,7 +1400,10 @@ function createSectionViewSeed(
   sectionView: GraphicsOwnedSettings['sectionView'],
 ): Pick<GraphicsContext, 'isSectionViewActive' | 'sectionCuts' | 'selectedSectionCutId' | 'hoveredSectionCutId'> {
   const sectionCuts = (sectionView?.cuts ?? []).map(
-    (cut): SectionCut => ({ ...cut, id: generatePrefixedId(idPrefix.sectionCut) }),
+    (cut): SectionCut => ({
+      ...cut,
+      id: generatePrefixedId(idPrefix.sectionCut),
+    }),
   );
   return {
     isSectionViewActive: (sectionView?.active ?? false) && sectionCuts.length > 0,
@@ -1479,10 +1563,16 @@ const decideHighlightNet = (context: GraphicsContext): ViewerShortcutDecision | 
 };
 
 /**
- * Escape steps back: a half-placed point, then a board's net highlight and selection, then Comment, then Measure,
- * then Section.
+ * Escape steps back: a half-placed point or a board's finished measurement, then a board's net highlight and selection,
+ * then Comment, then Measure, then Section.
  */
 const decideEscape = (context: GraphicsContext): ViewerShortcutDecision | undefined => {
+  if (context.isMeasureActive && context.svgMeasurement !== undefined) {
+    return {
+      outcome: context.svgMeasurement.end === undefined ? 'pointCancelled' : 'measurementCleared',
+      event: { type: 'svgMeasurementCleared' },
+    };
+  }
   if (context.currentMeasurementStart) {
     return { outcome: 'pointCancelled', event: { type: 'cancelCurrentMeasurement' } };
   }
@@ -1523,8 +1613,19 @@ const decideViewerShortcut = (
       const isShown = !context.enableGrid;
       return { outcome: isShown ? 'gridShown' : 'gridHidden', event: { type: 'setGridVisibility', payload: isShown } };
     }
+    case 'measure': {
+      if (!is2d) {
+        return decideToolToggle(context, shortcut, camera);
+      }
+      // A drawing measures only once it declares its board frame (charter D16).
+      if (context.svgBoard === undefined) {
+        return undefined;
+      }
+      return context.isMeasureActive
+        ? measureOffDecision
+        : { outcome: 'measureOn', event: { type: 'setMeasureActive', payload: true } };
+    }
     case 'section':
-    case 'measure':
     case 'comment': {
       return is2d ? undefined : decideToolToggle(context, shortcut, camera);
     }
@@ -1595,6 +1696,27 @@ const forwardToModelInteraction = (
 ): void => {
   enq.sendTo(context.modelInteractionRef, message);
 };
+
+/**
+ * The interaction unit a non-glTF artifact presents. A file's artifacts share its source-scoped unit. A drawing with no
+ * source file gets a unit scoped to that artifact, as a source-less glTF does, so its document is still read and
+ * inspected. Any other source-less artifact has none until it presents one (a field's `fieldPresented`).
+ *
+ * @param event - The artifact, its hash and its source file, if any.
+ * @returns The unit id, or `undefined` for a source-less artifact other than a drawing.
+ */
+function presentedUnitIdOf(event: {
+  readonly artifact: KnownArtifact;
+  readonly hash: string;
+  readonly sourceFile?: string;
+}): string | undefined {
+  if (event.sourceFile) {
+    return deriveModelInteractionUnitId({ sourceFile: event.sourceFile });
+  }
+  return event.artifact.mimeType === 'image/svg+xml'
+    ? deriveModelInteractionUnitId({ geometryHash: event.hash })
+    : undefined;
+}
 
 /**
  * Withdraws the drawing manifest this view offered, when it offered one.
@@ -2072,6 +2194,9 @@ const graphicsMachineDefinition = setup({
       kinematicsRef: spawn(actors.kinematics, { id: 'kinematics', input: {} }),
       fieldClockRef: spawn(actors.fieldClock, { id: 'field-clock' }),
       poseRevision: 0,
+      restedPoseRevision: 0,
+      fitBoundsRequests: 0,
+      boundsPoseRevision: 0,
       cameraRef,
       framingRef: spawn(actors.framing, {
         id: 'framing',
@@ -2095,6 +2220,7 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
+      svgMeasurement: undefined,
       svgLayers: undefined,
       svgLayerView: defaultSvgLayerView,
       drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
@@ -2146,6 +2272,8 @@ const graphicsMachineDefinition = setup({
     operational: {
       /* Seeded cuts set context directly; this raise only enters the section region's `on` state. */
       entry: ({ context }, enq) => {
+        // A measurement is stamped with the pose it was taken at; the observer reports when an episode begins and rests.
+        enq.spawn(poseObserverLogic, { id: 'poseObserver', input: { kinematics: context.kinematicsRef } });
         enq.listen(
           context.cameraRef,
           'viewChanged',
@@ -2154,11 +2282,7 @@ const graphicsMachineDefinition = setup({
             verticalSpan: (event as CameraMachineEmitted & { type: 'viewChanged' }).verticalSpan,
           }),
         );
-        // A measurement is stamped with the pose it was taken at, folded from each kinematics snapshot.
-        enq.subscribeTo(
-          context.kinematicsRef,
-          (snapshot): GraphicsEvent => ({ type: 'poseRevisionObserved', revision: snapshot.context.revision }),
-        );
+
         // A component focus on the presented unit frames the camera on that component (D20). Graphics folds the focus
         // from a model interaction it owns (MC-R11); a host that shares one sends `componentFocusObserved` itself.
         if (context.ownsModelInteractionRef) {
@@ -2245,12 +2369,27 @@ const graphicsMachineDefinition = setup({
           };
         },
         fitView: ({ context }, enq) => {
-          // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
-          enq.sendTo(context.framingRef, { type: 'fitRequested' });
           if (context.svgView) {
             enq.sendTo(context.svgView.ref, { type: 'fit' });
           }
           enq.emit({ type: 'viewFitRequested' });
+          // Bounds follow the rested pose, so within a pose episode, or after a rest whose bounds are not measured yet,
+          // the latest measurement is a pose already left: Fit view asks for the pose on screen and frames it when it
+          // is measured.
+          if (
+            context.poseRevision !== context.restedPoseRevision ||
+            context.boundsPoseRevision !== context.restedPoseRevision
+          ) {
+            return {
+              context: {
+                fitBoundsRequests: context.fitBoundsRequests + 1,
+                fitAwaitingKey:
+                  context.gltfPresentation.presentedKey ?? context.fieldPresentedKey ?? context.artifactKey,
+              },
+            };
+          }
+          // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
+          enq.sendTo(context.framingRef, { type: 'fitRequested' });
           return {};
         },
         navigateCamera: ({ context, event }, enq) => {
@@ -2262,7 +2401,9 @@ const graphicsMachineDefinition = setup({
         },
         entryChanged: ({ context, event }, enq) => {
           enq.sendTo(context.framingRef, event);
-          return {};
+          // A Fit view still waiting for bounds belongs to the entry that asked for it. A replacement can present the
+          // same geometry key, so the key check alone would replay the old request over the new entry's saved pose.
+          return context.fitAwaitingKey === undefined ? {} : { context: { fitAwaitingKey: undefined } };
         },
         geometryBoundsMeasured: ({ context, event }, enq) => {
           const anchored = event.key === context.renderFrameKey || !(event.radius > 0);
@@ -2278,6 +2419,10 @@ const graphicsMachineDefinition = setup({
             });
           }
           enq.sendTo(context.framingRef, event);
+          // A pending Fit view frames the geometry it was asked of; a replacement's first measurement drops it.
+          if (context.fitAwaitingKey !== undefined && context.fitAwaitingKey === event.key) {
+            enq.sendTo(context.framingRef, { type: 'fitRequested' });
+          }
           // The measured sphere is the scene's, for the section defaults and the observers of its radius.
           const center = boundsCenter(event.bounds);
           const sphereChanged =
@@ -2288,13 +2433,21 @@ const graphicsMachineDefinition = setup({
             enq.emit({ type: 'geometryRadiusCalculated', radius: event.radius });
           }
           const patch: GraphicsPatch = {
+            ...(context.fitAwaitingKey === undefined ? {} : { fitAwaitingKey: undefined }),
+            ...(context.boundsPoseRevision === context.poseRevision
+              ? {}
+              : { boundsPoseRevision: context.poseRevision }),
             ...(anchored ? {} : { renderFrameKey: event.key }),
             ...(sphereChanged ? { geometryRadius: event.radius, geometryCenter: center } : {}),
           };
           return Object.keys(patch).length === 0 ? {} : { context: patch };
         },
-        poseRevisionObserved: ({ context, event }) =>
-          event.revision === context.poseRevision ? {} : { context: { poseRevision: event.revision } },
+        // A measurement in progress is dropped and every one stamped with another pose is out of date, once when an
+        // episode begins and again when it rests: a start or a result taken while parts moved holds no rested pose.
+        poseRevisionObserved: ({ context, event }, enq) => ({ context: observePose(context, event.revision, enq) }),
+        poseRested: ({ context, event }, enq) => ({
+          context: { ...observePose(context, event.revision, enq), restedPoseRevision: event.revision },
+        }),
         cameraViewChanged: ({ context, event, self }, enq) => {
           // Every camera change emits `viewChanged`; only a new span re-derives the grid. An orbit re-derives the span
           // from each pose with float noise, which is the same span: taken as new, it would re-render the grid and its
@@ -2684,9 +2837,7 @@ const graphicsMachineDefinition = setup({
             !isSameField &&
             !isSameDrawing
           ) {
-            const incomingUnitId = event.sourceFile
-              ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
-              : undefined;
+            const incomingUnitId = presentedUnitIdOf(event);
             for (const unitId of new Set([context.modelInteractionUnitId, incomingUnitId])) {
               if (!unitId) {
                 continue;
@@ -2698,11 +2849,7 @@ const graphicsMachineDefinition = setup({
           }
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
-            event.artifact.mimeType === 'model/gltf-binary'
-              ? context.modelInteractionUnitId
-              : event.sourceFile
-                ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
-                : undefined;
+            event.artifact.mimeType === 'model/gltf-binary' ? context.modelInteractionUnitId : presentedUnitIdOf(event);
           emitPresentedUnitChange(context, enq, {
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,
@@ -2743,6 +2890,8 @@ const graphicsMachineDefinition = setup({
                 ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
                 : {}),
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
+              // A board measurement is in board units: a redraw of the same file keeps it, another file's drops it.
+              svgMeasurement: isSameDrawing ? context.svgMeasurement : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
               artifactSourceFile: event.sourceFile,
@@ -3254,16 +3403,6 @@ const graphicsMachineDefinition = setup({
             ),
           }),
         },
-        measurementPoseChanged: {
-          context: ({ context, event }) => ({
-            currentMeasurementStart: undefined,
-            currentMeasurementAnchor: undefined,
-            measurements: markMeasurementsOutOfDate(
-              context.measurements,
-              (measurement) => measurement.poseRevision !== undefined && measurement.poseRevision !== event.revision,
-            ),
-          }),
-        },
         measurementCutChanged: {
           context: ({ context }) => ({
             currentMeasurementStart: undefined,
@@ -3435,18 +3574,24 @@ const graphicsMachineDefinition = setup({
           states: {
             off: {
               on: {
-                setMeasureActive: ({ context, event }, enq) =>
-                  event.payload
-                    ? {
-                        target: 'on',
-                        context: {
-                          isMeasureActive: true,
-                          isCommentActive: false,
-                          isMeasureInputReady: false,
-                          ...beginMeasureHoverSuppression(context, enq),
-                        },
-                      }
-                    : undefined,
+                setMeasureActive: ({ context, event }, enq) => {
+                  const isDrawing = context.artifact?.mimeType === 'image/svg+xml';
+                  // A drawing without a declared board frame keeps Measure off (charter D16).
+                  if (!event.payload || (isDrawing && context.svgBoard === undefined)) {
+                    return undefined;
+                  }
+                  return {
+                    target: 'on',
+                    context: {
+                      isMeasureActive: true,
+                      isCommentActive: false,
+                      // A board drawing's clicks are read by its view's own handlers, ready as Measure turns on.
+                      isMeasureInputReady: isDrawing,
+                      svgMeasurement: undefined,
+                      ...beginMeasureHoverSuppression(context, enq),
+                    },
+                  };
+                },
               },
             },
 
@@ -3464,6 +3609,7 @@ const graphicsMachineDefinition = setup({
                         context: {
                           isMeasureActive: false,
                           isMeasureInputReady: false,
+                          svgMeasurement: undefined,
                           currentMeasurementStart: undefined,
                           currentMeasurementAnchor: undefined,
                           measureCandidates: [],
@@ -3474,6 +3620,19 @@ const graphicsMachineDefinition = setup({
                           ...endMeasureHoverSuppression(context),
                         },
                       },
+                // A click on a board drawing starts a measurement, or finishes the one started.
+                svgMeasurePointPlaced: ({ context, event }) => {
+                  const current = context.svgMeasurement;
+                  return {
+                    context: {
+                      svgMeasurement:
+                        current === undefined || current.end !== undefined
+                          ? { start: event.point, end: undefined }
+                          : { start: current.start, end: event.point },
+                    },
+                  };
+                },
+                svgMeasurementCleared: { context: { svgMeasurement: undefined } },
                 clearAllMeasurements: {
                   target: '.selecting',
                   context: {
@@ -3496,9 +3655,10 @@ const graphicsMachineDefinition = setup({
                     },
                     startMeasurement: {
                       target: 'selected',
-                      context: ({ event }) => ({
+                      context: ({ context, event }) => ({
                         currentMeasurementStart: event.payload,
                         currentMeasurementAnchor: event.anchor,
+                        currentMeasurementPoseRevision: event.poseRevision ?? context.poseRevision,
                       }),
                     },
                   },
@@ -3519,7 +3679,9 @@ const graphicsMachineDefinition = setup({
                     },
                     completeMeasurement: ({ context, event }) => {
                       const start = context.currentMeasurementStart;
-                      if (!start) {
+                      const pose = event.poseRevision ?? context.poseRevision;
+                      // Two points picked at different poses measure nothing that ever stood.
+                      if (!start || pose !== context.currentMeasurementPoseRevision) {
                         return {
                           target: 'selecting',
                           context: { currentMeasurementStart: undefined, currentMeasurementAnchor: undefined },
@@ -3546,7 +3708,7 @@ const graphicsMachineDefinition = setup({
                                 ? [context.currentMeasurementAnchor, event.anchor]
                                 : undefined,
                               geometryKey: sourceGeometryKey,
-                              poseRevision: context.poseRevision,
+                              poseRevision: pose,
                               status: 'current',
                               isPinned: false,
                             },
@@ -3596,6 +3758,8 @@ export const graphicsIgnoredEvents: ReadonlyArray<readonly [state: string, event
   ['operational.measure.off', 'completeMeasurement'],
   ['operational.measure.off', 'completeFeatureMeasurement'],
   ['operational.measure.off', 'cancelCurrentMeasurement'],
+  ['operational.measure.off', 'svgMeasurePointPlaced'],
+  ['operational.measure.off', 'svgMeasurementCleared'],
   // A point is placed only while selecting, and completed or cancelled only once placed.
   ['operational.measure.on.selected', 'startMeasurement'],
   ['operational.measure.on.selecting', 'completeMeasurement'],
@@ -3810,6 +3974,31 @@ export const selectGraphicsFramingIdentity = (snapshot: GraphicsSnapshot): strin
  */
 export const selectGraphicsViewportGizmoLocked = (snapshot: GraphicsSnapshot): boolean =>
   selectViewportGizmoInteractionLocked(snapshot.context.viewportGizmo?.ref);
+
+/**
+ * The pose revision that last rested, or `undefined` while a pose episode (a playback, a drag or a scrub) is open. Work
+ * a pose invalidates wholesale, such as the ground shadow's bake and the geometry bounds, follows it, so a scrub step
+ * redoes none of it.
+ *
+ * @param snapshot - The graphics actor's snapshot.
+ * @returns The rested revision, or `undefined` while the pose moves.
+ * @public
+ */
+export const selectRestedPoseRevision = ({
+  context,
+}: Readonly<{ context: Pick<GraphicsContext, 'poseRevision' | 'restedPoseRevision'> }>): number | undefined =>
+  context.poseRevision === context.restedPoseRevision ? context.restedPoseRevision : undefined;
+
+/**
+ * How many times Fit view has asked for the bounds of the pose on screen; each new count is one measurement to take.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The request count.
+ * @public
+ */
+export const selectFitBoundsRequests = ({
+  context,
+}: Readonly<{ context: Pick<GraphicsContext, 'fitBoundsRequests'> }>): number => context.fitBoundsRequests;
 
 /**
  * The layers the mounted SVG view draws and its pane shows, for a hit test's `visibleLayers` (charter W9): a hidden

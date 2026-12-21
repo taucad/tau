@@ -29,6 +29,8 @@ The generated ignore block is the one Tau artifact a person reads in their own c
 /exports/
 /thumbnail.webp
 node_modules/
+**/.claude/settings.local.json
+CLAUDE.local.md
 # END Tau generated
 ```
 

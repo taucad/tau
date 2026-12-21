@@ -27,6 +27,8 @@ import type { QuestionRecordFileSystem } from '@taucad/chat/rpc';
 import { askOfGrok, grokQuestionResponseOf } from '#acp/grok-questions.js';
 import { createGrokPermissionReadback } from '#acp/grok-permission-readback.js';
 import { providerPermissionPayload } from '#acp/provider-permission.js';
+import { answeringFromLedger, grantOfferOf } from '#acp/acp-grants.js';
+import type { AcpGrantLedger } from '#acp/acp-grants.js';
 import type { Ask, AskAnswers } from '@taucad/chat';
 import { askOutcomeOf } from '@taucad/chat/schemas/questions';
 
@@ -63,6 +65,8 @@ export type AcpSessionEffects = {
     | undefined;
   /** The skill publication's directories, named on every session open (D-040). */
   readonly publishSkills: (signal: AbortSignal) => Promise<readonly string[]>;
+  /** This project's grant ledger (R2): "Always Allow" recorded by the host, answered before a card is raised. */
+  readonly grants?: AcpGrantLedger | undefined;
 };
 
 type SessionWriter = (events: readonly ExternalAgentLogEvent[]) => Promise<void>;
@@ -159,7 +163,8 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
     });
     const agent = { id: input.adapter.id, displayName: input.adapter.displayName };
     const projection = createTurnProjection({
-      turn: seams,
+      /* A request the ledger answers is recorded, not asked, after the rows it follows (R2). */
+      turn: answeringFromLedger(seams, { agentId: input.adapter.id, createId: effects.createId }),
       requestId: input.requestId,
       createId: effects.createId,
       agentId: input.adapter.id,
@@ -290,6 +295,11 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
             let answer: AcpVendorAnswer = { result: { outcome: { outcome: 'cancelled' } } };
             try {
               const readback = await localPermissionReadback?.prepare(params).catch(() => undefined);
+              /* Read before redaction drops `_meta`: the change set the `allow_always` option would save (R2). */
+              const offer = effects.grants === undefined ? undefined : grantOfferOf(params, input.adapter);
+              const granted =
+                offer?.onceOptionId !== undefined &&
+                (await effects.grants?.has(input.adapter.id, offer.key).catch(() => false)) === true;
               seams.signal.throwIfAborted();
               const resolution = await projection.approve(
                 {
@@ -303,11 +313,23 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
                   payload: providerPermissionPayload(params, input.adapter, {
                     negotiated: input.permissionReadback,
                     localPrepared: readback !== undefined,
+                    grant:
+                      offer === undefined
+                        ? undefined
+                        : { state: granted ? 'answered' : 'offered', alwaysOptionId: offer.alwaysOptionId },
                   }),
                 },
                 readback,
               );
               const optionId = chooseOption(params.options, resolution);
+              if (optionId !== undefined && offer !== undefined && optionId === offer.alwaysOptionId && !granted) {
+                /* Only the person's own "Always Allow" is recorded; once, deny and cancel never are. Recorded before
+                 * the vendor hears the answer, so the next identical request finds it. A failed write leaves this
+                 * answer standing: the next request asks again rather than failing this one. */
+                await effects.grants
+                  ?.record(input.adapter.id, { key: offer.key, description: offer.description })
+                  .catch(() => undefined);
+              }
               if (optionId !== undefined) {
                 answer = { result: { outcome: { outcome: 'selected', optionId } } };
               }

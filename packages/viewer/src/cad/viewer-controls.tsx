@@ -23,7 +23,7 @@ import { BoardFlipControl, BoardLayerChip } from '#cad/board-layer-control.jsx';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
 import { FieldClockPlayControl, FieldClockResetControl, useHasFieldClock } from '#cad/field-clock-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
-import { MeasureControl } from '#cad/measure-control.jsx';
+import { MeasureControl, SvgMeasureReadout } from '#cad/measure-control.jsx';
 import { MeasurementList, MeasureOptions } from '#cad/measure-tool-row.jsx';
 import {
   createViewerToolOverflow,
@@ -35,7 +35,7 @@ import {
 import type { ViewerToolOverflow } from '#cad/section-view-control.jsx';
 import { SectionEditor, SectionOptions, focusFirstControl, useFocusHandOff } from '#cad/section-tool-row.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
-import type { ViewerOperationTimeout } from '#cad/viewer-settings.jsx';
+import type { ViewerFrameRate, ViewerOperationTimeout } from '#cad/viewer-settings.jsx';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 import { useViewerShortcuts } from '#hooks/use-viewer-shortcuts.js';
 
@@ -302,6 +302,8 @@ export type ViewerControlsProps = Readonly<{
   kernelSettings?: React.ReactNode;
   /** The render timeout Viewer settings offers, when the host runs a kernel. */
   operationTimeout?: ViewerOperationTimeout;
+  /** The Frame rate setting Viewer settings offers, when the host keeps one for the device. */
+  frameRate?: ViewerFrameRate;
   /** The view and instance menus and the build status segment, at the start of the controls line. */
   leading?: React.ReactNode;
   /** A row directly above the controls line, below any running tool's row: the open issues list. */
@@ -766,6 +768,7 @@ function ViewerControlsBody({
   mobileAction,
   kernelSettings,
   operationTimeout,
+  frameRate,
   leading,
   aboveControls,
   actions,
@@ -789,7 +792,10 @@ function ViewerControlsBody({
         };
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
   // A drawing that declares a board frame reads out the pointer in board units; a phone has no pointer to read.
-  const hasBoardReadout = useGraphicsSelector((state) => state.context.svgBoard !== undefined) && !isMobile;
+  const hasBoardFrame = useGraphicsSelector((state) => state.context.svgBoard !== undefined);
+  const hasBoardReadout = hasBoardFrame && !isMobile;
+  // A drawing measures only once it declares its board frame (charter D16); a model always can.
+  const canMeasure = !is2dGeometry || hasBoardFrame;
   // A board drawing whose document lists layers shows its active layer, and Flip where the host can set the side.
   const hasBoardLayers = useGraphicsSelector((state) => (state.context.svgLayers?.layers.length ?? 0) > 0);
   const hasFieldClock = useHasFieldClock();
@@ -805,7 +811,7 @@ function ViewerControlsBody({
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
   const runningTools = {
     section: !is2dGeometry && isSectionViewActive,
-    measure: !is2dGeometry && isMeasureActive,
+    measure: canMeasure && isMeasureActive,
     comment: !is2dGeometry && isCommentActive,
   };
   const isToolRunning = Object.values(runningTools).includes(true);
@@ -820,7 +826,7 @@ function ViewerControlsBody({
     clockReset: hasFieldClock,
     section: !is2dGeometry,
     // A phone has no Measure: it is little use on a touch screen, and its place goes to the tools after it.
-    measure: !is2dGeometry && !isMobile,
+    measure: canMeasure && !isMobile,
     comment: !is2dGeometry && hasCommentTool,
     fit: true,
     ar: mobileAction !== undefined,
@@ -896,7 +902,17 @@ function ViewerControlsBody({
               <SectionOptions />
             </ToolRow>
           ) : null}
-          {isMeasureActive ? (
+          {runningTools.measure && is2dGeometry ? (
+            <ToolRow
+              tool='measure'
+              name='Measuring'
+              icon={<Ruler className='size-4 -rotate-45 text-viewer-tool-active' />}
+              onDone={stopMeasure}
+            >
+              <SvgMeasureReadout />
+            </ToolRow>
+          ) : null}
+          {runningTools.measure && !is2dGeometry ? (
             <ToolRow
               tool='measure'
               name={isMeasureInputReady ? 'Measuring' : 'Measure'}
@@ -976,6 +992,14 @@ function ViewerControlsBody({
               <Hairline />
             </>
           ) : null}
+          {is2dGeometry && canMeasure && !isMobile ? (
+            <>
+              <ViewerToolSlot {...slotProps('measure')}>
+                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+              </ViewerToolSlot>
+              <Hairline />
+            </>
+          ) : null}
           {is2dGeometry ? null : (
             <>
               <ViewerToolSlot {...slotProps('section')}>
@@ -1026,7 +1050,13 @@ function ViewerControlsBody({
             </>
           )}
           <Hairline />
-          <ViewerSettings side='top' align='end' kernelSettings={kernelSettings} operationTimeout={operationTimeout} />
+          <ViewerSettings
+            side='top'
+            align='end'
+            kernelSettings={kernelSettings}
+            operationTimeout={operationTimeout}
+            frameRate={frameRate}
+          />
           {actions === undefined ? null : (
             <>
               <Hairline />

@@ -28,7 +28,7 @@ vi.mock('#routes/w.$workspace.$project/chat-error-credits.js', () => ({
 }));
 
 /* The paused-turn card's model picker is not this suite's subject. */
-vi.mock('#components/chat/chat-model-selector.js', () => ({ ChatModelSelector: () => null }));
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({ ChatAgentSheetButton: () => null }));
 
 /* The real hook only percent-encodes what it is handed; this suite asserts the
  * return URL the card arms, so the mock keeps it readable. */

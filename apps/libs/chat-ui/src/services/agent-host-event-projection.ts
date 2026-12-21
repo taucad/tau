@@ -1214,7 +1214,11 @@ export type AgentHostApproval = {
   readonly kind: 'approval' | 'operator' | 'safeguard';
   readonly prompt: string;
   readonly options: readonly AgentHostApprovalOption[];
-  /** Provider-requested scope; recording an answer does not verify provider policy persistence. */
+  /**
+   * Provider-requested scope; recording an answer does not verify provider policy persistence. The exception is
+   * `persistence: 'host-ledger'`: the host keeps an `allow_always` with `requestedScope: 'project'` in its own ledger,
+   * and `answeredBy: 'host-ledger'` marks a request it answered from that ledger without asking.
+   */
   readonly providerPermission?: ProviderPermission | undefined;
   /**
    * External agent that raised this interrupt, when one did.
@@ -1538,16 +1542,18 @@ const approvalChunks = (
           },
         }),
   };
-  return [
-    {
-      type: 'tool-input-available',
-      toolCallId: event.interruptId,
-      toolName: agentApprovalToolName,
-      dynamic: true,
-      input,
-    },
-    { type: 'tool-approval-request', approvalId: event.interruptId, toolCallId: event.interruptId },
-  ];
+  const inputChunk: UIMessageChunk = {
+    type: 'tool-input-available',
+    toolCallId: event.interruptId,
+    toolName: agentApprovalToolName,
+    dynamic: true,
+    input,
+  };
+  /* The host answered this request from its grant ledger and wrote the resolution in the same append: nobody is asked,
+   * so no approval is requested and no banner opens. The settled record still renders, saying what answered it. */
+  return providerPermission?.answeredBy === 'host-ledger'
+    ? [inputChunk]
+    : [inputChunk, { type: 'tool-approval-request', approvalId: event.interruptId, toolCallId: event.interruptId }];
 };
 
 /** Convert one durable browser-host event into the UI SDK chunk vocabulary used by API chat. */

@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector3,
+} from 'three';
 import type { Object3D } from 'three';
 import { electricalNetIdSchema, electricalPadIdSchema, electricalPourIdSchema } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
@@ -17,8 +26,14 @@ import {
 import type { ElectricalBoardFrame } from '#graphics/three/electrical-board-frame.js';
 import { createElectricalEmphasisShapes } from '#graphics/three/electrical-emphasis-geometry.js';
 import {
+  createElectricalEmphasisMaterial,
+  createElectricalEmphasisMeshes,
+  electricalEmphasisLayerNudge,
+  electricalEmphasisLayers,
   electricalEmphasisNudge,
   electricalEmphasisWorldMatrix,
+  electricalHoverSource,
+  placeElectricalEmphasisMeshes,
 } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
 
 /** A producer's binding that turns the board's normal to the node's +Y: board (x, y, z) is node (-x, z, y). */
@@ -208,8 +223,8 @@ describe('createElectricalEmphasisShapes', () => {
     const shapes = createElectricalEmphasisShapes(document, frame.board);
 
     expect(shapes.feature(electricalPadIdSchema.parse('pad:u1.1')).bottom).toStrictEqual([]);
-    // A square pad is a fan of four triangles about its centre.
-    expect(shapes.feature(electricalPadIdSchema.parse('pad:u1.1')).top).toHaveLength(24);
+    // A square pad is its outline's two triangles.
+    expect(shapes.feature(electricalPadIdSchema.parse('pad:u1.1')).top).toHaveLength(12);
     expect(shapes.feature(electricalPadIdSchema.parse('pad:j1.1')).top.length).toBeGreaterThan(0);
     expect(shapes.feature(electricalPadIdSchema.parse('pad:j1.1')).bottom.length).toBeGreaterThan(0);
   });
@@ -221,6 +236,55 @@ describe('createElectricalEmphasisShapes', () => {
 
     expect(shapes.feature(undefined)).toStrictEqual({ top: [], bottom: [] });
     expect(shapes.nets([electricalNetIdSchema.parse('net:nothing')])).toStrictEqual({ top: [], bottom: [] });
+  });
+});
+
+describe('board hover emphasis', () => {
+  const pour = electricalPourIdSchema.parse('pour:0');
+  const none = { highlightedNetIds: [], selectedFeatureId: undefined, hoveredFeatureId: undefined };
+
+  it('should draw a hovered feature as a faint additive glow, under the outline the parts take', () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+    const materials = Object.fromEntries(
+      electricalEmphasisLayers.map((layer) => [layer, createElectricalEmphasisMaterial(layer)]),
+    ) as Record<(typeof electricalEmphasisLayers)[number], ReturnType<typeof createElectricalEmphasisMaterial>>;
+
+    const meshes = createElectricalEmphasisMeshes({
+      shapes,
+      frame,
+      state: { ...none, hoveredFeatureId: pour },
+      materials,
+    });
+
+    expect(meshes.map(({ name }) => name)).toStrictEqual(['tau-electrical-emphasis-hover']);
+    expect(materials.hover.blending).toBe(AdditiveBlending);
+    expect(materials.hover.opacity).toBeLessThan(0.25);
+  });
+
+  it("should give the outline the hovered copper's shape on the face it lies on", () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+
+    const source = electricalHoverSource({ shapes, frame, state: { ...none, hoveredFeatureId: pour } });
+    const geometry = source?.geometry;
+    geometry?.computeBoundingBox();
+
+    // The pour is bottom copper: every vertex lies just below the board's bottom face.
+    expect(geometry?.boundingBox?.max.z).toBeLessThan(frame.bottom);
+  });
+
+  it('should outline nothing while nothing is hovered, or while the hovered feature is the selected one', () => {
+    const document = admitWithBinding();
+    const { frame } = frameOf(document);
+    const shapes = createElectricalEmphasisShapes(document, frame.board);
+
+    expect(electricalHoverSource({ shapes, frame, state: none })).toBeUndefined();
+    expect(
+      electricalHoverSource({ shapes, frame, state: { ...none, hoveredFeatureId: pour, selectedFeatureId: pour } }),
+    ).toBeUndefined();
   });
 });
 
@@ -270,5 +334,79 @@ describe('electricalEmphasisWorldMatrix', () => {
     const after = nudged.distanceTo(camera.position);
     expect(after).toBeLessThan(before);
     expect(before - after).toBeLessThan(before * electricalEmphasisNudge * 1.5);
+  });
+
+  it('should give the dim the base nudge and each earlier tint a step more, ending at 0.0026 for hover', () => {
+    expect(electricalEmphasisLayers.map((_, order) => electricalEmphasisLayerNudge(order))).toEqual([
+      expect.closeTo(0.0026, 12),
+      expect.closeTo(0.0024, 12),
+      expect.closeTo(0.0022, 12),
+      expect.closeTo(electricalEmphasisNudge, 12),
+    ]);
+  });
+
+  it.each([
+    ['perspective', new PerspectiveCamera(40, 1, 0.001, 10)],
+    ['orthographic', new OrthographicCamera(-0.05, 0.05, 0.05, -0.05, 0.001, 10)],
+  ] as const)(
+    'should draw each tint nearer the %s camera than the tint drawn after it, on the same pixel',
+    (_kind, camera) => {
+      const { frame } = frameOf(admitWithBinding());
+      camera.position.set(0.03, 0.08, 0.04);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+      const board = new Vector3(-1, 0, 0.8);
+      const plain = board.clone().applyMatrix4(electricalBoardToWorld(frame, new Matrix4()));
+      const distance = plain.distanceTo(camera.position);
+      const placed = electricalEmphasisLayers.map((_, order) =>
+        board.clone().applyMatrix4(electricalEmphasisWorldMatrix({ frame, camera, target: new Matrix4(), order })),
+      );
+      const project = (point: Vector3): Vector3 => point.clone().project(camera);
+
+      for (const [order, point] of placed.entries()) {
+        expect(project(point).x).toBeCloseTo(project(plain).x, 9);
+        expect(project(point).y).toBeCloseTo(project(plain).y, 9);
+        // Pulled toward the camera by the tint's own nudge of the camera's distance, give or take the board's tilt.
+        expect((distance - point.distanceTo(camera.position)) / distance).toBeCloseTo(
+          electricalEmphasisLayerNudge(order),
+          3,
+        );
+      }
+      const depths = placed.map((point) => point.distanceTo(camera.position));
+      expect(depths[0]).toBeLessThan(depths[1]!);
+      expect(depths[1]).toBeLessThan(depths[2]!);
+      expect(depths[2]).toBeLessThan(depths[3]!);
+      // The default is the last drawn tint's.
+      expect(electricalEmphasisWorldMatrix({ frame, camera, target: new Matrix4() }).elements).toEqual(
+        electricalEmphasisWorldMatrix({ frame, camera, target: new Matrix4(), order: 3 }).elements,
+      );
+    },
+  );
+
+  it('should place each mesh by its drawing order and keep it through a world update', () => {
+    const { frame } = frameOf(admitWithBinding());
+    const camera = new PerspectiveCamera(40, 1, 0.001, 10);
+    camera.position.set(0.03, 0.08, 0.04);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const group = new Group();
+    const meshes = [0, 3].map((order) => {
+      const mesh = new Mesh(new BoxGeometry(1, 1, 1));
+      mesh.renderOrder = order;
+      return mesh;
+    });
+    group.add(...meshes);
+
+    placeElectricalEmphasisMeshes({ frame, camera, meshes: group.children });
+    group.updateMatrixWorld(true);
+
+    for (const mesh of meshes) {
+      expect(mesh.matrixAutoUpdate).toBe(false);
+      expect(mesh.matrixWorldAutoUpdate).toBe(false);
+      expect(mesh.matrixWorld.elements).toEqual(
+        electricalEmphasisWorldMatrix({ frame, camera, target: new Matrix4(), order: mesh.renderOrder }).elements,
+      );
+      mesh.geometry.dispose();
+    }
   });
 });

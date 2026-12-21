@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.1+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.6+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1774,6 +1774,17 @@ export const tscircuitKernel = defineKernel({
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
+  // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
+  // viewer's SVG sanitizer strips (it had left only the labels on screen).
+  // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
+  // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
+  // 1.24.4: part metals take their measured reflectance (gold, tin, stainless, copper, aluminium), and a user glTF
+  // exported from KiCad is read by KiCad's palette, so its gold pins render as metal.
+  // 1.24.5: the 3D board's mask fillets onto the laminate and covers a trace's knee above the pad finish up to a mask
+  // opening, ENIG pads are measured gold with a rounded edge, tented-via dimples and relief walls shade smoothly, and
+  // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
+  // 1.24.6: copper pour outlines retrace the circular clearances tscircuit writes as 32-gons as true arcs, so the
+  // mask border around a pour's clearance shows no facets.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

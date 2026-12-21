@@ -19,6 +19,7 @@ import {
   maskOverCopper,
   maskOverHole,
   maskThicknessOverCopper,
+  maskThicknessOverKnee,
   maskThicknessOverLaminate,
 } from '#engine/mask-optics.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
@@ -1146,8 +1147,6 @@ export const buildPresentationBoard = async (
         const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
         const raised = own(copper.add(tents));
         const maskArea = own(own(boardArea.add(tents)).subtract(openings));
-        const maskOnCopper = own(maskArea.intersect(raised));
-        const maskOnLaminate = own(maskArea.subtract(raised));
         const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
         // Heights measured outward from the core face; the bottom side mirrors them.
@@ -1156,22 +1155,24 @@ export const buildPresentationBoard = async (
         addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
         declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
-        // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Its edge
-        // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
-        // few tens of micrometres, as liquid photoimageable mask thins over a trace's corner, so the board catches
-        // a highlight along each trace. No copper is drawn under the mask, so no copper wall can show beside the
-        // thinner mask over the laminate. The mask over laminate is one surface with it, joined at the copper's
-        // outline with no hidden wall there for the viewer's depth bias to reveal.
-        const surface = addMaskBevel(document, root, maskOnCopper, {
+        // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Measured
+        // from the copper's outline, it fillets up from the laminate mask to its thinnest cover on the copper's knee,
+        // above the exposed finish, and rounds over to the ridge top, as liquid photoimageable mask levels around a
+        // conductor, so the board catches a highlight along each trace and no part of an exposed stub stands above
+        // the mask beside it. No copper is drawn under the mask, so no copper wall can show beside the thinner mask
+        // over the laminate. The mask's tone changes on the copper's outline, in one surface with no hidden wall there
+        // for the viewer's depth bias to reveal.
+        const surface = addMaskBevel(document, root, maskArea, {
           side,
           half,
           foot: maskThickness,
+          knee: copperThickness + maskThicknessOverKnee,
           top: copperThickness + maskThicknessOverCopper,
           elements,
-          material: materials.maskOverCopper[side],
-          tents: { region: tents, material: materials.maskOverHole[side] },
-          laminate: { region: maskOnLaminate, material: materials.mask[side] },
           copper: raised,
+          material: materials.maskOverCopper[side],
+          laminate: materials.mask[side],
+          tents: { region: tents, material: materials.maskOverHole[side] },
         });
         declare('mask', side);
         try {

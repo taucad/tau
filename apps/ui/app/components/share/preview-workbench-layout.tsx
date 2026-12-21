@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { Suspense, useCallback, useRef, useState } from 'react';
 import { useResizeObserver } from '#hooks/use-resize-observer.js';
 import { ProjectWorkspaceProvider } from '#routes/w.$workspace.$project/project-workspace-provider.js';
 import { LayoutPriority } from 'allotment';
@@ -9,12 +9,31 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } 
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatContextInsertionProvider } from '@taucad/chat-ui/components/chat-context-insertion';
-import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { ViewerDockview, ViewerFrame } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import { PaneWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useChatInterfaceState } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
 import { MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
 import { sharedSurfaceIds, sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
+
+/**
+ * The viewer, whose own frame keeps the page's one status in its place while the dock's code arrives: under the dock's
+ * 36px tab strip, except on a phone, where the dock draws none.
+ */
+function SharedViewer(): React.JSX.Element {
+  return (
+    <Suspense
+      fallback={
+        <div className='size-full md:pt-9'>
+          <ViewerFrame />
+        </div>
+      }
+    >
+      <ViewerDockview profile='shared' />
+    </Suspense>
+  );
+}
 
 /**
  * A phone's shared page: the project page's phone shell with the shared surfaces (Mobile UI Policy, Rule 14). The
@@ -30,7 +49,7 @@ function PreviewPhoneShell({ topBar }: { readonly topBar: React.ReactNode }): Re
         topBar={topBar}
         stage={
           <section ref={observeViewerWidth} className='relative size-full bg-background'>
-            <ViewerDockview profile='shared' />
+            <SharedViewer />
           </section>
         }
       />
@@ -121,7 +140,7 @@ export function PreviewWorkbenchLayout({
                 </DrawerContent>
               </Drawer>
               <section ref={observeViewerWidth} className='relative min-h-0 flex-1 bg-background'>
-                <ViewerDockview profile='shared' />
+                <SharedViewer />
               </section>
             </>
           ) : (
@@ -137,12 +156,14 @@ export function PreviewWorkbenchLayout({
                 >
                   <Allotment.Pane minSize={360} priority={LayoutPriority.High}>
                     <div ref={attachViewerPane} className='size-full'>
-                      <ViewerDockview profile='shared' />
+                      <SharedViewer />
                     </div>
                   </Allotment.Pane>
                   <Allotment.Pane minSize={300} preferredSize={380} priority={LayoutPriority.Low}>
                     <div className='size-full border-l border-border'>
-                      <WorkbenchDockview profile='shared' />
+                      <Suspense fallback={<PaneWaitSkeleton shape='fields' label='Workbench' />}>
+                        <WorkbenchDockview profile='shared' />
+                      </Suspense>
                     </div>
                   </Allotment.Pane>
                 </Allotment>

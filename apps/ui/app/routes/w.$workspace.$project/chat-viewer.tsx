@@ -6,12 +6,14 @@ import {
   useViewerWaitFailure,
 } from '#routes/w.$workspace.$project/viewer-wait-status.js';
 import { isModelFilesWait } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
-import type { ViewerWait } from '#routes/w.$workspace.$project/viewer-wait-status.js';
+import type { ViewerBuild, ViewerWait } from '#routes/w.$workspace.$project/viewer-wait-status.js';
+import { useSettleOpenWait } from '#hooks/use-wait-start.js';
 import { interactiveViewContent } from '#lib/interactive-view-content.js';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import type { AppCapabilitiesManifest } from '#types/runtime-client.alias.js';
 import { useSelector } from '@xstate/react';
-import { memo, useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { SnapshotFrom } from 'xstate';
+import { memo, useEffect, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FileEntry } from '@taucad/types';
 import { asKnownArtifact } from '@taucad/runtime';
 import type { Evaluation, KernelIssue, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
@@ -54,6 +56,9 @@ import {
 } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { isEmptyGlb } from '@taucad/viewer/utils/inspect-glb';
 import { ArButton } from '#components/cad/ar-button.js';
+import { selectCanvasAwaitingFrame, selectCanvasBackend } from '@taucad/viewer/machines/canvas.machine';
+import type { CanvasRef, CanvasSnapshot } from '@taucad/viewer/machines/canvas.machine';
+import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { deriveModelInteractionUnitId } from '@taucad/viewer/machines/model-interaction.machine';
 import {
   selectCadEvaluation,
@@ -62,7 +67,9 @@ import {
   selectCadRendering,
   selectCadFieldPreview,
   selectCadDocument,
+  selectCadBuildStep,
   selectCadFailureIssues,
+  selectCadGpuIssues,
   selectIsCadLoading,
 } from '#machines/cad.machine.js';
 import { useViewerPartMenu } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
@@ -75,6 +82,8 @@ import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/thr
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
+
+type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
 
 /** The viewer's report of a field module's GPU issues. */
 type FieldGpuReport = Parameters<NonNullable<React.ComponentProps<typeof CadViewer>['onFieldGpuIssues']>>[0];
@@ -97,6 +106,7 @@ const toGpuKernelIssue = (issue: FieldGpuIssue): KernelIssue => ({
       }),
 });
 
+const noKernelIssues: readonly KernelIssue[] = [];
 const emptyViewerPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
 
 /** One visible Dockview pane owns one runtime view; the CAD unit separately keeps its default view. */
@@ -514,32 +524,6 @@ function useViewerEntryAbsence({
 }
 
 /**
- * What the view waits for before its entry is known, and whether it shows "Initializing viewer…" instead of its stage.
- * While the project opens or the model's files are checked or downloaded, an entry the tree has not landed yet is not
- * known to be absent: the stage and its last render stay, and the empty states wait for the files (A15e; UI Policy
- * § 5). A view that has shown its stage for a wait keeps it, still waiting, until its graphics arrive, which they do
- * only once the project is loaded here (cloud open loading states, option C), rather than swapping to "Initializing
- * viewer…". Kept with React's "information from previous renders" pattern; no effect runs.
- *
- * @param wait - The view's wait, if any.
- * @param hasGraphics - Whether the view has its graphics actor.
- * @returns Whether the view's entry waits, and whether its graphics are starting for a view that never waited.
- */
-function useViewerWaitStage(
-  wait: ViewerWait | undefined,
-  hasGraphics: boolean,
-): Readonly<{ isFilesWait: boolean; isGraphicsStarting: boolean }> {
-  const [hasWaitStage, setHasWaitStage] = useState(wait !== undefined);
-  if (wait !== undefined && !hasWaitStage) {
-    setHasWaitStage(true);
-  }
-  return {
-    isFilesWait: wait !== undefined || (hasWaitStage && !hasGraphics),
-    isGraphicsStarting: !hasGraphics && !hasWaitStage,
-  };
-}
-
-/**
  * Whether a viewer is the project's main viewer: the editor's view of the main entry, rendering it.
  *
  * @param viewer - The viewer's profile, why it renders no entry (if it renders none), the entry it renders and the
@@ -570,7 +554,10 @@ const ChatViewerContent = memo(function ({
   const viewCommands = useWorkbenchViewCommands();
   // Get the per-view graphics machine
   const graphicsActor = viewGraphics.get(viewId);
-  const { isFilesWait, isGraphicsStarting } = useViewerWaitStage(wait, graphicsActor !== undefined);
+  /* While the project opens, its graphics are on their way, or the model's files are checked or downloaded, an entry the
+     tree has not landed yet is not known to be absent: the stage and its last render stay, and the empty states wait for
+     the files (A15e; UI Policy § 5). */
+  const isFilesWait = wait !== undefined || graphicsActor === undefined;
 
   // Get the geometry unit for this view's entry path
   const cadActor = entryPath ? geometryUnits.get(entryPath) : undefined;
@@ -635,6 +622,8 @@ const ChatViewerContent = memo(function ({
     isMissing,
     isFilesWait,
   });
+  /* A view with nothing to render says so, which is all its project's open can show here. */
+  useSettleOpenWait(absence !== undefined);
   /* STO-25 E0: the open's canvas and model marks come from the project's main viewer alone. */
   useMainViewerOpenMarks(graphicsActor, isMainViewer({ profile, absence, renderedPath, mainEntryPath }));
 
@@ -739,15 +728,6 @@ const ChatViewerContent = memo(function ({
     }
   }, [followTarget, handleFileSelect]);
 
-  // If no graphics actor yet, and no wait to say on the stage, render a placeholder
-  if (isGraphicsStarting) {
-    return (
-      <div className='flex h-full items-center justify-center text-muted-foreground'>
-        <span className='text-sm'>Initializing viewer…</span>
-      </div>
-    );
-  }
-
   // If no file selected, render empty state with file selector
   if (absence === 'unbound') {
     return (
@@ -839,21 +819,108 @@ function stageStatus(
   return overlayFailureMessage ? { kind: 'failed', message: overlayFailureMessage } : undefined;
 }
 
+/** Whether the model the graphics hold is still being made ready to draw: its scene, or its field's pipeline. */
+const selectModelPreparing = ({
+  context: { artifact, artifactKey, fieldPresentedKey, gltfPresentation },
+}: GraphicsSnapshot): boolean =>
+  artifact?.mimeType === 'model/gltf-binary'
+    ? gltfPresentation.phase === 'preparing' || gltfPresentation.phase === 'awaiting-analysis'
+    : artifact?.mimeType === 'model/vnd.tau.field+json' && fieldPresentedKey !== artifactKey;
+
+const selectCanvasRef = ({ context }: GraphicsSnapshot): CanvasRef | undefined => context.canvas?.ref;
+const selectIsCanvasDrawing = (snapshot: CanvasSnapshot | undefined): boolean =>
+  selectCanvasBackend(snapshot) !== undefined;
+
 /**
- * The build status, and from the stage's first wait the wait's pill in the same cell (A15e; cloud open loading states,
- * option C). The pill mounts with that first wait and stays, so a shown pill keeps its minimum after the wait ends; the
- * build status stays mounted and gives way only while the pill shows (a later check over the last render).
+ * Whether the model the view was last given has yet to reach the screen. A surface that is lost or failed draws nothing
+ * more, and a drawing that is no canvas is there at once, so neither is waited for.
+ *
+ * @param renderingKey - The hash of the rendering the pane shows, or `undefined` while it has none.
+ * @returns `true` until the model is drawn.
  */
-function StageWaitStatus({ wait }: { readonly wait: ViewerWait | undefined }): React.JSX.Element {
-  const [hasWaited, setHasWaited] = useState(wait !== undefined);
-  if (wait !== undefined && !hasWaited) {
-    setHasWaited(true);
+function useModelAwaitingFrame(renderingKey: string | undefined): boolean {
+  const heldKey = useOptionalGraphicsSelector((state) => state.context.artifactKey, undefined);
+  const canvasRef = useOptionalGraphicsSelector(selectCanvasRef, undefined);
+  const isCanvasStarting = useSelector(canvasRef, selectCanvasAwaitingFrame);
+  const isCanvasDrawing = useSelector(canvasRef, selectIsCanvasDrawing);
+  const isPreparing = useOptionalGraphicsSelector(selectModelPreparing, false);
+  if (renderingKey === undefined) {
+    return false;
   }
-  if (!hasWaited) {
-    return <ChatViewerStatus />;
+  return heldKey !== renderingKey || isCanvasStarting || (isCanvasDrawing && isPreparing);
+}
+
+/** What the viewer knows of its model, for {@link StageWaitStatus}. */
+type StageWaitStatusProps = Readonly<{
+  /** The stage's wait for its files, `undefined` once there is none. */
+  wait: ViewerWait | undefined;
+  /** Whether the view has its graphics. */
+  hasGraphics: boolean;
+  /** Whether the pane's model has been evaluated. */
+  hasEvaluation: boolean;
+  /** Whether the pane has a model to draw. */
+  hasModel: boolean;
+  /** The hash of the rendering that model is, or `undefined` while the pane has none. */
+  renderingKey: string | undefined;
+  isProjectFailed: boolean;
+  /** Whether the stage says why there is no model: a failure, or a build that made none. */
+  hasNoModel: boolean;
+  /** Whether the route announces the project's open. */
+  isOpenAnnounced: boolean;
+  /** Told once the pane's first model is on screen. */
+  onModelDrawn: (isDrawn: true) => void;
+}>;
+
+/**
+ * The stage's status: its one pill, from the open's first step to the drawn model and for every later build, and what
+ * the last build left to act on. It follows the build itself, so a build's steps render this slot and not the viewer.
+ *
+ * @param props - What the viewer knows of its model.
+ * @returns The status.
+ */
+function StageWaitStatus({
+  wait,
+  hasGraphics,
+  hasEvaluation,
+  hasModel,
+  renderingKey,
+  isProjectFailed,
+  hasNoModel,
+  isOpenAnnounced,
+  onModelDrawn,
+}: StageWaitStatusProps): React.JSX.Element {
+  const buildStep = useCadSelector(selectCadBuildStep, undefined);
+  const hasGpuIssues = useCadSelector(selectCadGpuIssues, noKernelIssues).length > 0;
+  const isAwaitingFrame = useModelAwaitingFrame(renderingKey);
+  const hasOutcome = hasNoModel || hasGpuIssues;
+  let openStep: ViewerBuild['openStep'];
+  if (hasOutcome) {
+    openStep = undefined;
+  } else if (!hasGraphics) {
+    openStep = 'opening';
+  } else if (hasModel) {
+    openStep = isAwaitingFrame ? 'drawing' : undefined;
+  } else {
+    openStep = hasEvaluation ? 'viewing' : undefined;
   }
+  const isRunning = wait !== undefined || buildStep !== undefined || openStep !== undefined;
+  const isModelDrawn = hasModel && !isAwaitingFrame;
+  /* Before paint, so the status leaves the middle of the stage in the frame it is over. */
+  useLayoutEffect(() => {
+    if (isModelDrawn) {
+      onModelDrawn(true);
+    }
+  }, [isModelDrawn, onModelDrawn]);
   return (
-    <ViewerWaitStatus wait={wait}>
+    <ViewerWaitStatus
+      wait={wait}
+      build={{
+        step: isProjectFailed ? undefined : buildStep,
+        openStep,
+        isSettled: !isRunning && (hasOutcome || hasModel),
+      }}
+      isOpenAnnounced={isOpenAnnounced}
+    >
       <ChatViewerStatus />
     </ViewerWaitStatus>
   );
@@ -1138,6 +1205,9 @@ const ViewerContent = memo(function ({
     graphicsRef: graphicsActor,
     actions: partMenuActions,
   });
+  const isProjectFailed = useSelector(projectRef, (state) => state.value === 'error');
+  /* The status keeps the middle of the stage until there is a model under it to keep clear of. */
+  const [hasDrawnModel, setHasDrawnModel] = useState(false);
   const modelInteractionUnitId = useMemo(() => deriveModelInteractionUnitId({ sourceFile: entryPath }), [entryPath]);
   const thumbnails = useOptionalPartThumbnailService(modelInteractionUnitId);
   const previewSourceDigests = useRef(new WeakMap<Uint8Array<ArrayBuffer>, Promise<string>>());
@@ -1300,13 +1370,29 @@ const ViewerContent = memo(function ({
         data-testid='chat-viewer-layout'
         partMenu={graphicsActor === undefined ? undefined : partMenu}
         decoratePartMenu={decoratePartMenu}
-        isModelShown={!isGeometryUnitClosed && Boolean(artifact && presentedArtifact)}
+        isModelShown={!isGeometryUnitClosed && Boolean(artifact && presentedArtifact) && hasDrawnModel}
         status={stageStatus(waitFailure, overlayFailureMessage)}
         /* The canvas is still to come once a wait ends before the project is loaded here and the graphics arrive. */
         isWaiting={isRunningViewerWait(wait) || (wait === undefined && graphicsActor === undefined)}
         statusExtra={
           <>
-            <StageWaitStatus wait={wait} />
+            <StageWaitStatus
+              wait={wait}
+              hasGraphics={graphicsActor !== undefined}
+              hasEvaluation={evaluation?.success === true}
+              hasModel={artifact !== undefined}
+              renderingKey={knownArtifact && rendering?.success ? rendering.hash : undefined}
+              isProjectFailed={isProjectFailed}
+              hasNoModel={
+                isProjectFailed ||
+                emptyModel ||
+                rendering?.success === false ||
+                failureMessage !== undefined ||
+                unavailable !== undefined
+              }
+              isOpenAnnounced={profile === 'editor'}
+              onModelDrawn={setHasDrawnModel}
+            />
             {unavailable && profile !== 'editor' ? (
               <div role='alert' className='rounded-md border border-border bg-background/95 p-3 text-sm shadow-sm'>
                 <p>{unavailable}</p>

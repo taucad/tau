@@ -1192,7 +1192,7 @@ export const delayWorkerReads = (key: string): void => {
         return;
       }
       const due = Number(reveal.startTime) + Number(reveal.effect?.getTiming().delay ?? 0);
-      /* From the first frame the reveal has a start time in, always before it is due (its delay is 1,000 ms), until
+      /* From the first frame the reveal has a start time in, always before it is due (its delay is 300 ms), until
          `milliseconds` past the due time: the next frame, the first that can draw it, runs that late on the timeline
          as well as on screen. */
       if (Number(document.timeline.currentTime) < due) {

@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { mobileDrawerOpenSnapPoint, mobileDrawerSnapPoints } from '@taucad/ui-core/constants/editor.constants';
 import { PreviewWorkbenchLayout } from '#components/share/preview-workbench-layout.js';
 
 const device = vi.hoisted(() => ({ isMobile: true }));
+/** The viewer dock's code, still on its way while set. */
+const dockCode = vi.hoisted(() => ({ pending: undefined as Promise<void> | undefined }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({
   useIsMobile: () => device.isMobile,
 }));
@@ -16,7 +18,13 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
-  ViewerDockview: () => <div>Model stage</div>,
+  ViewerDockview() {
+    if (dockCode.pending !== undefined) {
+      use(dockCode.pending);
+    }
+    return <div>Model stage</div>;
+  },
+  ViewerFrame: () => <div>Viewer frame</div>,
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({
@@ -106,4 +114,19 @@ describe('PreviewWorkbenchLayout on a phone (Mobile UI Policy, Rule 14)', () => 
     expect(screen.getByText('Workbench panes')).toBeInTheDocument();
     expect(screen.getByText('Model stage')).toBeInTheDocument();
   });
+
+  it.each([true, false])(
+    'should keep the viewer’s frame, which says the open, while the dock’s code is on its way (phone: %s)',
+    (isMobile) => {
+      device.isMobile = isMobile;
+      dockCode.pending = Promise.withResolvers<void>().promise;
+      try {
+        renderLayout();
+        expect(screen.getByText('Viewer frame')).toBeInTheDocument();
+        expect(document.querySelector('svg[role=status]'), 'no bare spinner').toBeNull();
+      } finally {
+        dockCode.pending = undefined;
+      }
+    },
+  );
 });

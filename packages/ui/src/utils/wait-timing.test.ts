@@ -10,23 +10,25 @@ import {
   skeletonDelayMilliseconds,
   slowWaitMilliseconds,
   waitingTiming,
+  waitPercentAt,
   waitPhaseAt,
+  waitProgressTiming,
 } from '#utils/wait-timing.js';
 
 describe('the wait timing ladder', () => {
   it('should hold the blueprint constants', () => {
     expect([indicatorDelayMilliseconds, indicatorMinimumMilliseconds, slowWaitMilliseconds]).toEqual([
-      1000, 500, 10_000,
+      300, 500, 10_000,
     ]);
   });
 
-  it('should hold the skeleton mark at 300 ms and the detail mark at 3,000 ms', () => {
-    expect([skeletonDelayMilliseconds, detailDelayMilliseconds]).toEqual([300, 3000]);
+  it('should hold the skeleton mark at 300 ms and the detail mark at 1,000 ms', () => {
+    expect([skeletonDelayMilliseconds, detailDelayMilliseconds]).toEqual([300, 1000]);
   });
 
-  it('should hide the indicator at 999 ms and show it at 1,000 ms', () => {
-    expect(waitPhaseAt({ elapsed: 999 })).toBe('hidden');
-    expect(waitPhaseAt({ elapsed: 1000 })).toBe('shown');
+  it('should hide the indicator at 299 ms and show it at 300 ms', () => {
+    expect(waitPhaseAt({ elapsed: 299 })).toBe('hidden');
+    expect(waitPhaseAt({ elapsed: 300 })).toBe('shown');
   });
 
   it('should turn slow at 10,000 ms', () => {
@@ -34,20 +36,20 @@ describe('the wait timing ladder', () => {
     expect(waitPhaseAt({ elapsed: 10_000 })).toBe('slow');
   });
 
-  it('should never show the indicator for content that arrives at 600 ms', () => {
-    for (const elapsed of [0, 600, 999, 1000, 1500, 12_000]) {
-      expect(waitPhaseAt({ elapsed, settledAt: 600 }), `${elapsed} ms`).toBe('hidden');
+  it('should never show the indicator for content that arrives at 200 ms', () => {
+    for (const elapsed of [0, 200, 299, 300, 800, 12_000]) {
+      expect(waitPhaseAt({ elapsed, settledAt: 200 }), `${elapsed} ms`).toBe('hidden');
     }
   });
 
-  it('should keep the indicator to 1,500 ms for content that arrives at 1,100 ms', () => {
-    expect(waitPhaseAt({ elapsed: 1100, settledAt: 1100 })).toBe('shown');
-    expect(waitPhaseAt({ elapsed: 1499, settledAt: 1100 })).toBe('shown');
-    expect(waitPhaseAt({ elapsed: 1500, settledAt: 1100 })).toBe('hidden');
+  it('should keep the indicator to 800 ms for content that arrives at 400 ms', () => {
+    expect(waitPhaseAt({ elapsed: 400, settledAt: 400 })).toBe('shown');
+    expect(waitPhaseAt({ elapsed: 799, settledAt: 400 })).toBe('shown');
+    expect(waitPhaseAt({ elapsed: 800, settledAt: 400 })).toBe('hidden');
   });
 
   it('should drop a shown indicator at once when it has already served its minimum', () => {
-    expect(waitPhaseAt({ elapsed: 1600, settledAt: 1600 })).toBe('hidden');
+    expect(waitPhaseAt({ elapsed: 900, settledAt: 900 })).toBe('hidden');
     expect(waitPhaseAt({ elapsed: 11_000, settledAt: 11_000 })).toBe('hidden');
   });
 });
@@ -57,26 +59,26 @@ describe('the indicator timing', () => {
     expect(waitingTiming({ startedAt: 0, now: 0 })).toEqual({
       state: 'waiting',
       skeletonDelay: '300ms',
-      revealDelay: '1000ms',
-      detailDelay: '3000ms',
+      revealDelay: '300ms',
+      detailDelay: '1000ms',
       slowDelay: '10000ms',
       entrance: '150ms',
     });
-    expect(waitingTiming({ startedAt: 0, now: 900 })).toMatchObject({
-      skeletonDelay: '-600ms',
+    expect(waitingTiming({ startedAt: 0, now: 200 })).toMatchObject({
+      skeletonDelay: '100ms',
       revealDelay: '100ms',
-      detailDelay: '2100ms',
-      slowDelay: '9100ms',
+      detailDelay: '800ms',
+      slowDelay: '9800ms',
     });
-    expect(waitingTiming({ startedAt: 2000, now: 3200 })).toMatchObject({ revealDelay: '-200ms', slowDelay: '8800ms' });
+    expect(waitingTiming({ startedAt: 2000, now: 2500 })).toMatchObject({ revealDelay: '-200ms', slowDelay: '9500ms' });
   });
 
   it('should take the server-rendered delays from navigation start through --wait-offset', () => {
     expect(waitingTiming({ startedAt: 0 })).toEqual({
       state: 'waiting',
       skeletonDelay: 'calc(300ms + var(--wait-offset, 0ms))',
-      revealDelay: 'calc(1000ms + var(--wait-offset, 0ms))',
-      detailDelay: 'calc(3000ms + var(--wait-offset, 0ms))',
+      revealDelay: 'calc(300ms + var(--wait-offset, 0ms))',
+      detailDelay: 'calc(1000ms + var(--wait-offset, 0ms))',
       slowDelay: 'calc(10000ms + var(--wait-offset, 0ms))',
       entrance: '150ms',
     });
@@ -85,8 +87,8 @@ describe('the indicator timing', () => {
   it('should count the slow mark from the last progress, so a wait whose numbers move is never slow', () => {
     // Progress at 9,000 ms moves the slow mark to 19,000 ms; the reveal and the detail keep the wait's start.
     expect(waitingTiming({ startedAt: 0, now: 9500, progressedAt: 9000 })).toMatchObject({
-      revealDelay: '-8500ms',
-      detailDelay: '-6500ms',
+      revealDelay: '-9200ms',
+      detailDelay: '-8500ms',
       slowDelay: '9500ms',
     });
     // Progress recorded before the wait's start counts from the start.
@@ -94,10 +96,10 @@ describe('the indicator timing', () => {
   });
 
   it('should hold a shown indicator for the rest of its minimum, and no longer', () => {
-    expect(settledTiming({ settledAt: 600 })).toEqual({ state: 'idle' });
-    expect(settledTiming({ settledAt: 1000 })).toEqual({ state: 'holding', hideDelay: '500ms', isSlow: false });
-    expect(settledTiming({ settledAt: 1100 })).toEqual({ state: 'holding', hideDelay: '400ms', isSlow: false });
-    expect(settledTiming({ settledAt: 1500 })).toEqual({ state: 'idle' });
+    expect(settledTiming({ settledAt: 200 })).toEqual({ state: 'idle' });
+    expect(settledTiming({ settledAt: 300 })).toEqual({ state: 'holding', hideDelay: '500ms', isSlow: false });
+    expect(settledTiming({ settledAt: 400 })).toEqual({ state: 'holding', hideDelay: '400ms', isSlow: false });
+    expect(settledTiming({ settledAt: 800 })).toEqual({ state: 'idle' });
   });
 
   it('should count the minimum from when a late-mounted indicator became visible', () => {
@@ -146,6 +148,55 @@ describe('the indicator timing', () => {
       revealDelay: '-150ms',
       slowDelay: '10000ms',
     });
+  });
+});
+
+describe('the percentage of a step nobody can measure', () => {
+  const step = { from: 10, to: 50, startedAt: 1000, halfway: 2000 };
+
+  it('should start where the step starts, be half way at its halfway time and never reach its end', () => {
+    expect(waitPercentAt(step, 1000)).toBe(10);
+    expect(waitPercentAt(step, 3000)).toBe(30);
+    expect(waitPercentAt(step, 7000)).toBe(40);
+    expect(waitPercentAt(step, 10_000_000)).toBe(49);
+    /* A clock that reads before the step began shows its start. */
+    expect(waitPercentAt(step, 0)).toBe(10);
+  });
+
+  it('should only ever move forward', () => {
+    const shown = Array.from({ length: 600 }, (_, index) => waitPercentAt(step, 1000 + index * 250));
+    expect(shown).toEqual(shown.toSorted((left, right) => left - right));
+  });
+
+  it('should show no more than 99% while the wait runs', () => {
+    expect(waitPercentAt({ from: 90, to: 100, startedAt: 0, halfway: 100 }, 10_000_000)).toBe(99);
+    expect(waitPercentAt({ from: 100, to: 100, startedAt: 0, halfway: 0 }, 0)).toBe(99);
+  });
+
+  it('should stand still for a measured step', () => {
+    expect(waitPercentAt({ from: 42, to: 42, startedAt: 0, halfway: 0 }, 60_000)).toBe(42);
+    expect(waitProgressTiming({ from: 42, to: 42, startedAt: 0, halfway: 0 }, 500)).toMatchObject({
+      first: 42,
+      last: 42,
+      duration: '0ms',
+    });
+  });
+
+  it('should draw the same percentages in CSS as it says at any moment', () => {
+    const timing = waitProgressTiming(step, 1600);
+    expect(timing).toMatchObject({ first: 10, last: 49, climbDelay: '-600ms', duration: '78000ms' });
+    const marks = [...timing.easing.matchAll(/([\d.]+) ([\d.]+)% ([\d.]+)%/gu)].map((mark) =>
+      mark.slice(1).map(Number),
+    );
+    expect(marks).toHaveLength(40);
+    for (const [output, from, to] of marks) {
+      const middle = 1000 + (((from! + to!) / 2) * 78_000) / 100;
+      expect(waitPercentAt(step, middle)).toBe(10 + Math.round(output! * 39));
+    }
+  });
+
+  it('should count from navigation start before hydration', () => {
+    expect(waitProgressTiming({ ...step, startedAt: 0 }).climbDelay).toBe('calc(0ms + var(--wait-offset, 0ms))');
   });
 });
 

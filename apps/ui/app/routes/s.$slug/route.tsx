@@ -18,7 +18,8 @@ import { parseShareSlug, parseShareUrl } from '@taucad/share/locator';
 import { isShareError, ShareError } from '@taucad/share/provider';
 import type { ShareProtection } from '@taucad/share/provider';
 import type { ShareProjectSnapshot, ShareSnapshotFileRole } from '@taucad/share/snapshot';
-import { Loader } from '@taucad/ui/components/loader';
+import { ShareOpeningScreen, useShareOpen } from '#components/share/share-opening.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
 import type { Handle } from '#types/matches.types.js';
 import PublicationViewRoute, {
   ErrorBoundary as PublicationErrorBoundary,
@@ -305,6 +306,8 @@ export const PortableShareSurface = (): React.JSX.Element => {
     };
   }, [location.hash, slug, submittedPassword]);
 
+  /* A person typing the password is not part of the open. */
+  const open = useShareOpen(opening || !needsPassword);
   const resolved = useMemo(() => (artifact ? resolvePortableArtifact(artifact) : undefined), [artifact]);
 
   if (unpublished) {
@@ -352,14 +355,9 @@ export const PortableShareSurface = (): React.JSX.Element => {
   }
   if (!artifact || !resolved) {
     return (
-      <main
-        role='status'
-        aria-busy='true'
-        className='flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-muted-foreground'
-      >
-        <Loader className='size-8' />
-        <p className='text-sm'>Opening shared project…</p>
-      </main>
+      <openWaitContext.Provider value={open}>
+        <ShareOpeningScreen />
+      </openWaitContext.Provider>
     );
   }
 
@@ -393,33 +391,35 @@ export const PortableShareSurface = (): React.JSX.Element => {
     files: {},
   };
   return (
-    <PublicationInteractiveSurface
-      data={data}
-      publication={publication}
-      archive={artifact.archive}
-      shouldTrackView={false}
-      hydratedFiles={resolved.files}
-      shareUrl={sourceUrl}
-      sourceLabel={resolved.parameterDiagnostic ?? sourceLabel}
-      managementActions={
-        parseShareSlug(slug).providerId === 'github-gist' ? (
-          <GithubGistServicesProvider value={githubGistServices}>
-            <GithubGistManagement
-              locator={parseShareSlug(slug)}
-              protection={protection}
-              collectSnapshot={async () => collectOpenedSnapshot(resolved.files, publication.entryPath)}
-              shareUrl={sourceUrl}
-              onRepublished={(url) => {
-                globalThis.location.assign(url);
-              }}
-              onUnpublished={() => {
-                setUnpublished(true);
-              }}
-            />
-          </GithubGistServicesProvider>
-        ) : undefined
-      }
-    />
+    <openWaitContext.Provider value={open}>
+      <PublicationInteractiveSurface
+        data={data}
+        publication={publication}
+        archive={artifact.archive}
+        shouldTrackView={false}
+        hydratedFiles={resolved.files}
+        shareUrl={sourceUrl}
+        sourceLabel={resolved.parameterDiagnostic ?? sourceLabel}
+        managementActions={
+          parseShareSlug(slug).providerId === 'github-gist' ? (
+            <GithubGistServicesProvider value={githubGistServices}>
+              <GithubGistManagement
+                locator={parseShareSlug(slug)}
+                protection={protection}
+                collectSnapshot={async () => collectOpenedSnapshot(resolved.files, publication.entryPath)}
+                shareUrl={sourceUrl}
+                onRepublished={(url) => {
+                  globalThis.location.assign(url);
+                }}
+                onUnpublished={() => {
+                  setUnpublished(true);
+                }}
+              />
+            </GithubGistServicesProvider>
+          ) : undefined
+        }
+      />
+    </openWaitContext.Provider>
   );
 };
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import { Profiler, useImperativeHandle, useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1085,7 +1085,11 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
   it("times a lane mounted during a later project open from that open's start", () => {
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([navigationEntry('http://localhost/elsewhere')]);
     vi.spyOn(performance, 'now').mockReturnValue(5000);
-    renderOverDeferredTranscript(history, undefined, { startedAt: 4200, isRevealed: false });
+    renderOverDeferredTranscript(history, undefined, {
+      startedAt: 4200,
+      isRevealed: false,
+      record: createOpenWaitRecord(),
+    });
 
     expect(revealDelay()).toBe(-500);
   });

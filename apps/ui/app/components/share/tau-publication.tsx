@@ -8,10 +8,12 @@ import {
 } from '@taucad/publish-ui/components/share/tau-publication';
 import { PublicationViewerServicesProvider } from '@taucad/publish-ui/components/share/publication-viewer-services';
 import type { PublicationViewerServices } from '@taucad/publish-ui/components/share/publication-viewer-services';
+import { ShareOpeningScreen, useShareOpen } from '#components/share/share-opening.js';
 import { ErrorPage } from '#components/error-page.js';
 import { getEnvironment } from '#environment.config.js';
 import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { SharedWorkerGate } from '#hooks/use-file-manager.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
 import { authClient } from '#lib/auth-client.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 
@@ -23,7 +25,8 @@ const SharedProjectWorkbench = lazyCode(async () => {
 /* Every service is read when it is used, so a suite that mocks one of these modules can still load this one. */
 const publicationViewerServices: PublicationViewerServices = {
   sharedProjectWorkbench: SharedProjectWorkbench,
-  workerGate: ({ children }) => <SharedWorkerGate>{children}</SharedWorkerGate>,
+  openingScreen: () => <ShareOpeningScreen />,
+  workerGate: ({ children }) => <SharedWorkerGate placeholder={<ShareOpeningScreen />}>{children}</SharedWorkerGate>,
   errorPage: () => <ErrorPage />,
   useAuthLinks: () => useAuthLinks(),
   useSession: () => useSession(authClient),
@@ -50,10 +53,13 @@ export const PublicationInteractiveSurface = (
 );
 
 export default function PublicationViewRoute(): React.JSX.Element {
+  const open = useShareOpen(true);
   return (
-    <PublicationViewerServicesProvider value={publicationViewerServices}>
-      <PublicationViewRouteView />
-    </PublicationViewerServicesProvider>
+    <openWaitContext.Provider value={open}>
+      <PublicationViewerServicesProvider value={publicationViewerServices}>
+        <PublicationViewRouteView />
+      </PublicationViewerServicesProvider>
+    </openWaitContext.Provider>
   );
 }
 

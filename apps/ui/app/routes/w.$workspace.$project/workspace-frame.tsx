@@ -3,11 +3,11 @@ import { Share2 } from 'lucide-react';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { floatingChromeClass } from '@taucad/ui/components/tab-bar.variants';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
 import { cn } from '@taucad/ui/utils/cn';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
+import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import {
   ProjectComposerHandOff,
@@ -158,7 +158,10 @@ export function WorkspaceFrame({
   readonly pathname?: string;
 }): React.JSX.Element {
   const openStartedAt = useFrameOpenStart(isDrawn, pathname);
-  const open = useMemo<OpenWait>(() => ({ startedAt: openStartedAt, isRevealed: false }), [openStartedAt]);
+  const open = useMemo<OpenWait>(
+    () => ({ startedAt: openStartedAt, isRevealed: false, record: createOpenWaitRecord() }),
+    [openStartedAt],
+  );
   const wide = useSyncExternalStore(subscribeToNothing, () => readDocumentFrameHint(pathname), noHintOnServer);
   const phone = useSyncExternalStore(
     subscribeToNothing,
@@ -520,7 +523,7 @@ function FrameTabStrip({ label }: { readonly label: string }): React.JSX.Element
 
 /**
  * The viewer's status slot in the frame: the open's one status (Progressive Loading Policy rule 17), the viewer pill
- * with the open's label from 1,000 ms after the open began, centred where the live stage places its status before a
+ * with the open's label and percentage from 300 ms after the open began, centred where the live stage places its status before a
  * model is drawn. It is not live: the route's busy state and announcement speak for the open (rule 22).
  *
  * @returns The status slot.
@@ -533,7 +536,7 @@ function FrameViewerStatus(): React.JSX.Element {
         data-slot='frame-viewer-status'
         className='absolute top-1/2 right-2 left-2 mx-auto flex w-fit max-w-full -translate-y-1/2'
       >
-        <WaitIndicator active variant='pill' live={false} label={projectOpenCopy.label} startedAt={open?.startedAt} />
+        <OpeningPill startedAt={open?.startedAt} />
       </div>
     </div>
   );

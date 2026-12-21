@@ -87,7 +87,7 @@ describe('ProjectHoverCard', () => {
         vi.advanceTimersByTime(0);
       });
       expect(openCards()).toHaveLength(1);
-      expect(openCards()[0]).toHaveTextContent('First');
+      expect(screen.getByTestId('First')).toHaveAttribute('data-state', 'open');
 
       fireEvent.pointerLeave(screen.getByTestId('First'), { pointerType: 'mouse' });
       hover(screen.getByTestId('Second'));
@@ -95,7 +95,8 @@ describe('ProjectHoverCard', () => {
         vi.advanceTimersByTime(0);
       });
       expect(openCards()).toHaveLength(1);
-      expect(openCards()[0]).toHaveTextContent('Second');
+      expect(screen.getByTestId('First')).toHaveAttribute('data-state', 'closed');
+      expect(screen.getByTestId('Second')).toHaveAttribute('data-state', 'open');
     } finally {
       vi.useRealTimers();
     }

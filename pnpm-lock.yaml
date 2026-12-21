@@ -8150,8 +8150,8 @@ importers:
         specifier: workspace:*
         version: link:../replicad
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*

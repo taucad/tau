@@ -337,7 +337,6 @@ export function ElectricalEmphasisOverlay({
     if (hoverSource === undefined) {
       return undefined;
     }
-    hoverSource.matrixWorld.copy(group.matrixWorld);
     setModelEmphasisSet(rootScene, { hover: [hoverSource], selected: [] }, electricalEmphasisOwner);
     invalidate();
     return () => {
@@ -345,7 +344,7 @@ export function ElectricalEmphasisOverlay({
       hoverSource.geometry.dispose();
       invalidate();
     };
-  }, [group, hoverSource, invalidate, rootScene]);
+  }, [hoverSource, invalidate, rootScene]);
 
   useEffect(() => {
     group.visible = visible;
@@ -359,7 +358,10 @@ export function ElectricalEmphasisOverlay({
     electricalEmphasisWorldMatrix({ frame, camera, target: group.matrixWorld });
     // The group's own world matrix is set here, so its tints take it on the next world update.
     group.matrixWorldNeedsUpdate = true;
-    hoverSource?.matrixWorld.copy(group.matrixWorld);
+    // The outline's source lies where the tints lie; the parts' mask pass copies its matrix after this.
+    if (hoverSource) {
+      electricalEmphasisWorldMatrix({ frame, camera, target: hoverSource.matrixWorld });
+    }
   });
 
   const tinted = visible && (highlightedNetIds.length > 0 || selectedFeatureId !== undefined);

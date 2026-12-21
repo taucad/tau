@@ -8,7 +8,7 @@
  * showing Ask as if it were the setting; and a new chat's seed is retried, then reported, never dropped in silence.
  */
 
-import { useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,7 +41,11 @@ const permissionQueryOptions = {
 } as const;
 
 /* A seed settles outside React; a mounted chat whose mode it changed reads it again. */
-const chatSeeded = new Topic<Readonly<{ projectId: string; chatId: ChatId }>>({ name: 'PermissionMode.chatSeeded' });
+const chatSeeded = new Topic<void>({ name: 'PermissionMode.chatSeeded' });
+/* How many seeds have landed per chat: a mounted chat keys its read on it, so a seed's landing starts a fresh read. */
+const seedCounts = new Map<string, number>();
+const seedKeyOf = (projectId: string, chatId: string): string => `${projectId}\n${chatId}`;
+const subscribeSeeds = (listener: () => void): (() => void) => chatSeeded.subscribe(listener);
 
 /** The store's identity for a chat: the project's folder on this computer, never its `tau.json` id. */
 const chatOf = async (projectId: string, chatId: ChatId): Promise<PermissionChat> => ({
@@ -75,19 +79,17 @@ export function useChatPermissionMode(projectId: string | undefined, chatId: Cha
   const queryClient = useQueryClient();
   const enabled = bridge !== undefined && projectId !== undefined && chatId !== undefined;
   const key = permissionKeys.chat(projectId ?? '', chatId ?? '');
+  const seeds = useSyncExternalStore(
+    subscribeSeeds,
+    () => seedCounts.get(seedKeyOf(projectId ?? '', chatId ?? '')) ?? 0,
+    () => 0,
+  );
   const { data, isError, refetch } = useQuery({
-    queryKey: key,
+    queryKey: [...key, seeds],
     enabled,
     queryFn: async () => bridge!.chatMode(await chatOf(projectId!, chatId!)),
     ...permissionQueryOptions,
   });
-  useEffect(
-    () =>
-      chatSeeded.subscribe((seeded) => {
-        void queryClient.invalidateQueries({ queryKey: permissionKeys.chat(seeded.projectId, seeded.chatId) });
-      }),
-    [queryClient],
-  );
   /*
    * The chat a save is for travels with it, fixed when the save is asked for: a save that runs after the composer has
    * moved to another chat still writes, and caches, the chat it was asked for.
@@ -109,7 +111,13 @@ export function useChatPermissionMode(projectId: string | undefined, chatId: Cha
     },
     onSuccess: (mode, { target }) => {
       if (target !== undefined) {
-        queryClient.setQueryData(permissionKeys.chat(target.projectId, target.chatId), mode);
+        queryClient.setQueryData(
+          [
+            ...permissionKeys.chat(target.projectId, target.chatId),
+            seedCounts.get(seedKeyOf(target.projectId, target.chatId)) ?? 0,
+          ],
+          mode,
+        );
       }
     },
     /* A failed write reads the host again, so the control shows what is stored, not what was last guessed. */
@@ -197,7 +205,9 @@ export const seedChatPermission = async (projectId: string, chatId: ChatId): Pro
     try {
       // oxlint-disable-next-line no-await-in-loop -- one attempt at a time, each after the last failed.
       const mode = await bridge.seedChat(chat);
-      chatSeeded.emit({ projectId, chatId });
+      const seedKey = seedKeyOf(projectId, chatId);
+      seedCounts.set(seedKey, (seedCounts.get(seedKey) ?? 0) + 1);
+      chatSeeded.emit(undefined);
       return mode;
     } catch {
       if (attempt < permissionAttempts - 1) {

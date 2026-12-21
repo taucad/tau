@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { Ruler } from 'lucide-react';
-import { formatReadoutLength, readoutDecimals } from '#cad/readout-length.js';
+import { formatReadoutLength, measurementDecimals } from '#cad/readout-length.js';
 import { ToolToggle } from '#cad/section-view-control.jsx';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 import type { SvgMeasurement } from '#machines/graphics.machine.js';
@@ -62,7 +62,7 @@ type LengthUnit = Readonly<{ metersPerUnit: number; symbol: string }>;
  * @returns The formatted number.
  */
 const formatLength = (meters: number, unit: LengthUnit): string =>
-  formatReadoutLength(meters, { metersPerUnit: unit.metersPerUnit, decimals: readoutDecimals(unit.metersPerUnit) });
+  formatReadoutLength(meters, { metersPerUnit: unit.metersPerUnit, decimals: measurementDecimals(unit.metersPerUnit) });
 
 /**
  * The parts of a board measurement in the display unit: its distance and its board Δx and Δy (second point minus

@@ -2129,7 +2129,7 @@ describe('one ACP session per chat', () => {
     expect(JSON.stringify(appended)).toContain('transcript: first noask | second noask');
   }, 30_000);
 
-  it('sets the model only when the session is not already on it', async () => {
+  it('sets the model only when the session is not already on it, and asserts the mode every turn (R6)', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'tau-acp-model-'));
     roots.push(cwd);
     const frames: AcpWireFrame[] = [];
@@ -2140,17 +2140,25 @@ describe('one ACP session per chat', () => {
       onFrame: (frame) => frames.push(frame),
     });
 
-    /* The one call on the first turn is the default mode (PR5), not the model. */
+    const sets = (configId: string): number =>
+      frames.filter(
+        ({ direction, frame }) =>
+          direction === 'client->agent' &&
+          frame.includes('"method":"session/set_config_option"') &&
+          frame.includes(`"configId":"${configId}"`),
+      ).length;
+
+    /* The session set its default mode at open (R6); the first turn asserts it again and sets no model. */
     await session.prompt('first noask', stubTurn(), fakeAgentModel);
-    expect(sent(frames, 'session/set_config_option')).toBe(1);
+    expect([sets('model'), sets('mode')]).toEqual([0, 2]);
 
     await session.prompt('second noask', stubTurn(), 'gpt-5.3-codex');
-    expect(sent(frames, 'session/set_config_option')).toBe(2);
+    expect([sets('model'), sets('mode')]).toEqual([1, 3]);
     expect(modelOption(session.configOptions)).toMatchObject({ currentValue: 'gpt-5.3-codex' });
 
-    /* Still two, because the session now holds what the third turn asks for. */
+    /* Still one model set, because the session now holds what the third turn asks for; the mode is asserted again. */
     await session.prompt('third noask', stubTurn(), 'gpt-5.3-codex');
-    expect(sent(frames, 'session/set_config_option')).toBe(2);
+    expect([sets('model'), sets('mode')]).toEqual([1, 4]);
     await session.close();
   }, 30_000);
 
@@ -2171,8 +2179,8 @@ describe('one ACP session per chat', () => {
       // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP configuration retains its wire id.
       web_search: true,
     });
-    /* Thinking, web search and the default mode (PR5). */
-    expect(sent(frames, 'session/set_config_option')).toBe(3);
+    /* The default mode at open (R6), then thinking, web search and the mode again (PR5). */
+    expect(sent(frames, 'session/set_config_option')).toBe(4);
     expect(
       frames.some(
         ({ direction, frame }) =>
@@ -2197,7 +2205,8 @@ describe('one ACP session per chat', () => {
       // eslint-disable-next-line @typescript-eslint/naming-convention -- ACP configuration retains its wire id.
       web_search: true,
     });
-    expect(sent(frames, 'session/set_config_option')).toBe(3);
+    /* Only the mode, asserted every turn (R6). */
+    expect(sent(frames, 'session/set_config_option')).toBe(5);
     await session.close();
   }, 30_000);
 
@@ -2224,16 +2233,18 @@ describe('one ACP session per chat', () => {
 
     await session.prompt('first noask', stubTurn(), fakeAgentModel);
     expect(mode()).toBe('auto');
-    /* The composer echoes `auto`; the fixture clamps it to `default` on a model without auto. */
-    await session.prompt('second noask', stubTurn(), 'gpt-5.3-codex', { mode: 'auto' });
+    /* A turn names a mode only when the person picked one (R4); the fixture clamps `auto` to `default` on a model
+     * without it, and Tau re-applies its default after the model. */
+    await session.prompt('second noask', stubTurn(), 'gpt-5.3-codex');
     expect(mode()).toBe('acceptEdits');
-    await session.prompt('third noask', stubTurn(), fakeAgentModel, { mode: 'acceptEdits' });
+    await session.prompt('third noask', stubTurn(), fakeAgentModel);
     expect(mode()).toBe('auto');
-    /* The person picks Manual: kept through a model switch. */
+    /* The person picks Manual: stored, and kept through a model switch on a turn that names no mode. */
     await session.prompt('fourth noask', stubTurn(), fakeAgentModel, { mode: 'default' });
-    await session.prompt('fifth noask', stubTurn(), 'gpt-5.3-codex', { mode: 'default' });
+    await session.prompt('fifth noask', stubTurn(), 'gpt-5.3-codex');
     expect(mode()).toBe('default');
-    expect(modeSets()).toEqual(['auto', 'acceptEdits', 'auto', 'default']);
+    /* The first `auto` is the open's (R6); every turn asserts its own decision after the model. */
+    expect(modeSets()).toEqual(['auto', 'auto', 'acceptEdits', 'auto', 'default', 'default']);
     await session.close();
   }, 30_000);
 

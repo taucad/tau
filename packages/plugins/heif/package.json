@@ -1,6 +1,6 @@
 {
   "name": "@taucad/heif",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "description": "HEIC/HEIF image transcoder for @taucad/runtime",
   "type": "module",
   "sideEffects": false,

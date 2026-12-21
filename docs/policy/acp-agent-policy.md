@@ -135,6 +135,10 @@ Use the version and model probe budgets from `packages/host`. Never pass a small
 
 Where a host has a user-facing agent list, re-probe refused profiles on the next listing, at most once per 30 s, and re-post the adapters. Do not disturb running sessions.
 
+Re-discover every agent every ten minutes on every host, the desktop and `tau serve` alike, and fold each answer in with `refreshAcpAgentDiscovery`: a model one answer omits stays listed until `acpModelWithdrawalRefreshes` refreshes in a row have omitted it, and an agent whose model probe answered nothing keeps its list.
+
+**Why**: Claude Code listed only its unversioned aliases on a boot under load, so one short list is not a withdrawal; but a list kept forever offers a model the CLI withdrew, and every turn on it fails.
+
 ### 9. Fix Commands Come From the Profile
 
 Resolve one `fixCommand` on the host for the host's own platform and send it on the refused descriptor. Use vendor-documented commands only. Send none for a code the user cannot act on.
@@ -244,7 +248,7 @@ An agent's calls, questions and task lists read the same as Tau's own agent's. M
 ## Known Limitations
 
 - Installs under an npm prefix or a version manager (nvm, Volta, asdf, mise) are found through PATH only; the login-shell import covers them on the desktop.
-- `tau serve` discovers at start; restart it after installing an agent.
+- `tau serve` refreshes the agents it started with every ten minutes, but does not add an agent when none was startable at start; restart it after installing the first one.
 - An update command is the vendor's primary one and may not upgrade a package-manager install.
 - A web UI newer than a paired daemon shows a refused agent without a fix command until the daemon updates.
 

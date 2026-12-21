@@ -6,6 +6,8 @@ import {
   previewWriterKey,
   projectPreviewKey,
   projectPreviewMaximumBytes,
+  projectPreviewMaximumHeight,
+  projectPreviewMaximumWidth,
 } from '@taucad/api-git-core/project-preview-key';
 import type { PreviewWriter } from '@taucad/api-git-core/project-preview-store';
 import type { ProjectId } from '@taucad/project-core/project-id';
@@ -18,7 +20,7 @@ export const inspectProjectPreview = (bytes: Uint8Array<ArrayBuffer>): { width: 
   const invalid = (): never => {
     throw new BadRequestException({
       code: 'PROJECT_PREVIEW_INVALID',
-      message: 'Expected a WebP preview up to 768 × 576 pixels and 256 KiB.',
+      message: `Expected a WebP preview up to ${String(projectPreviewMaximumWidth)} × ${String(projectPreviewMaximumHeight)} pixels and ${String(projectPreviewMaximumBytes / 1024)} KiB.`,
     });
   };
   if (bytes.length < 30 || bytes.length > projectPreviewMaximumBytes) {
@@ -86,7 +88,10 @@ export const inspectProjectPreview = (bytes: Uint8Array<ArrayBuffer>): { width: 
     }
     if (
       dimensions &&
-      (dimensions.width < 1 || dimensions.width > 768 || dimensions.height < 1 || dimensions.height > 576)
+      (dimensions.width < 1 ||
+        dimensions.width > projectPreviewMaximumWidth ||
+        dimensions.height < 1 ||
+        dimensions.height > projectPreviewMaximumHeight)
     ) {
       return invalid();
     }
@@ -96,9 +101,9 @@ export const inspectProjectPreview = (bytes: Uint8Array<ArrayBuffer>): { width: 
     !hasImage ||
     !dimensions ||
     dimensions.width < 1 ||
-    dimensions.width > 768 ||
+    dimensions.width > projectPreviewMaximumWidth ||
     dimensions.height < 1 ||
-    dimensions.height > 576
+    dimensions.height > projectPreviewMaximumHeight
   ) {
     return invalid();
   }

@@ -791,7 +791,6 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
       : undefined;
 
   tier.beginReplay();
-  tier.setTraceResolver((value, site) => cache.resolve!(value, site));
   const previous = library.setOperationCache(cache);
   let value: unknown;
   let thrown: unknown;
@@ -807,7 +806,6 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     thrown = error;
   } finally {
     library.setOperationCache(previous);
-    tier.setTraceResolver(undefined);
   }
   const replay = tier.endReplay();
   const { refusal, ...counts } = replay;

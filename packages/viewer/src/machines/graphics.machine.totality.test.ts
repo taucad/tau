@@ -23,6 +23,7 @@
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
 import { createActor, createAsyncLogic, createCallbackLogic, matchesState, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
 import { getShortestPaths } from 'xstate/graph';
@@ -109,6 +110,7 @@ const samples: Samples = {
     { type: 'cameraViewChanged', verticalSpan: 0 },
   ],
   poseRevisionObserved: [{ type: 'poseRevisionObserved', revision: 1 }],
+  poseRested: [{ type: 'poseRested', revision: 1 }],
   presentationHostAttached: [
     {
       type: 'presentationHostAttached',
@@ -148,6 +150,8 @@ const samples: Samples = {
     { type: 'setSvgLayerView', view: { hidden: [electricalLayerIdSchema.parse('layer:top')], dim: false } },
   ],
   adoptSvgLayerView: [{ type: 'adoptSvgLayerView', view: { hidden: [], dim: false } }],
+  setSvgMarkersShown: [{ type: 'setSvgMarkersShown', isShown: false }],
+  revealSvgMarker: [{ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:0') }],
   kinematicsSceneAttached: [
     { type: 'kinematicsSceneAttached', sceneId: 's', adapter: createCallbackLogic(() => undefined) },
   ],
@@ -211,7 +215,6 @@ const samples: Samples = {
   setMeasurePreviewDistance: [{ type: 'setMeasurePreviewDistance', distance: 1 }],
   setMeasureLockedTarget: [{ type: 'setMeasureLockedTarget', id: 'missing' }],
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
-  measurementPoseChanged: [{ type: 'measurementPoseChanged', revision: 1 }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
   resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],
@@ -595,6 +598,7 @@ describe('graphics machine totality baseline', () => {
       'svgElectricalRead',
       'svgLayersRead',
       'adoptSvgLayerView',
+      'revealSvgMarker',
       'kinematicsSceneDetached',
       'viewportGizmoDetached',
       'adoptSectionView',
@@ -608,7 +612,7 @@ describe('graphics machine totality baseline', () => {
       'fieldPresented',
       'fieldPreviewSampled',
     ];
-    const withSelectSectionCut = [...everywhere.slice(0, 13), 'selectSectionCut', ...everywhere.slice(13)];
+    const withSelectSectionCut = [...everywhere.slice(0, 14), 'selectSectionCut', ...everywhere.slice(14)];
     // While the cuts are being edited, adopting the sampled section is a change (it differs from the edited cuts).
     const whileEditing = everywhere.filter((type) => type !== 'adoptSectionView');
     expect(silent).toEqual([

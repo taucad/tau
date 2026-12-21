@@ -101,6 +101,7 @@ vi.mock('@react-three/fiber', () => {
     get: () => undefined,
   });
   return {
+    addEffect: () => () => undefined,
     useFrame: () => undefined,
     // GltfMesh reads the whole state; the kinematics hooks and the section clip select from it.
     useThree: (selector?: (current: ReturnType<typeof state>) => unknown) => (selector ? selector(state()) : state()),

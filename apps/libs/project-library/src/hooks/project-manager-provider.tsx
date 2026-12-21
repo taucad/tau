@@ -43,8 +43,11 @@ import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
 export type ProjectManagerServices = Readonly<{
   /** Name a new project from its prompt (the app's project-name client). */
   generateProjectName: ProjectNaming['generate'];
-  /** Copy the Settings permission default to a new chat. */
-  seedChatPermission: (routeKey: WorkingCopyId, chatId: ChatId) => Promise<void>;
+  /**
+   * Copy the Settings permission default to a new chat. It retries and reports its own failure (R12); a rejection is
+   * logged by the provider and never fails the chat's creation, which has already been stored.
+   */
+  seedChatPermission: (routeKey: WorkingCopyId, chatId: ChatId) => Promise<unknown>;
   /** Drop a deleted chat's permission mode; it takes the chat's id as its record names it, as deletion does. */
   removeChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
   /**
@@ -219,8 +222,13 @@ export function ProjectManagerProvider<
         chatId: chat.id,
         ...(chatData.activeExecution === undefined ? {} : { execution: chatData.activeExecution }),
       });
-      /* W9: the new chat copies the Settings default; one never seeded reads Ask. */
-      await seedChatPermission(workingCopyId, chat.id);
+      /* W9: the new chat copies the Settings default, awaited so its first read sees the seed. The chat is stored
+       * already, so a seed that rejects is logged rather than failing a creation that succeeded (R12). */
+      try {
+        await seedChatPermission(workingCopyId, chat.id);
+      } catch (error) {
+        console.warn('[ProjectManager] the new chat’s permission mode could not be seeded', error);
+      }
       await touchProject(workingCopyId);
       /* Only the project's activity moved: the listing's rows are read again from the current pass, with no scan. */
       void refreshListingRows();

@@ -25,6 +25,7 @@ export default defineConfig({
       'src/graphics/svg/svg-viewer-layers.browser.test.tsx',
       'src/graphics/svg/svg-inspect-layer.browser.test.tsx',
       'src/graphics/svg/svg-measure-layer.browser.test.tsx',
+      'src/graphics/svg/svg-check-markers.browser.test.tsx',
     ],
     fileParallelism: false,
     browser: {

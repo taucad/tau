@@ -75,3 +75,67 @@ describe('parseAgentHostApproval', () => {
     expect(parseAgentHostApproval({ ...approval, shell: { ...shell, toolCallId: '' } })).toEqual(approval);
   });
 });
+
+describe('projectAgentHostEvent approvals', () => {
+  const requested = (providerPermission: JsonObject): AgentLogEvent => ({
+    version: 1,
+    leaderEpoch: 'leader-1',
+    sequence: 0,
+    recordedAt: '2026-12-21T00:00:00.000Z',
+    runId: 'run-1',
+    type: 'interrupt.recorded',
+    interruptId: 'interrupt-1',
+    phase: 'requested',
+    reason: 'mcp__tau__screenshot',
+    payload: {
+      kind: 'approval',
+      prompt: 'mcp__tau__screenshot',
+      agentId: 'claude',
+      context: {
+        toolCall: { title: 'mcp__tau__screenshot' },
+        options: [
+          { optionId: 'allow', name: 'Allow Once', kind: 'allow_once' },
+          { optionId: 'allow_always', name: 'Always Allow', kind: 'allow_always' },
+        ],
+        providerPermission,
+      },
+    },
+  });
+  const ledgerPermission = {
+    owner: 'provider',
+    persistence: 'host-ledger',
+    options: [
+      { optionId: 'allow', requestedScope: 'once' },
+      { optionId: 'allow_always', requestedScope: 'project' },
+    ],
+  };
+
+  it('should ask the person and keep the project scope the host ledger holds', () => {
+    const chunks = projectAgentHostEvent(requested(ledgerPermission));
+    expect(chunks.map((chunk) => chunk.type)).toEqual(['tool-input-available', 'tool-approval-request']);
+    const input = chunks[0]?.type === 'tool-input-available' ? chunks[0].input : undefined;
+    expect(parseAgentHostApproval(input)?.providerPermission).toEqual(ledgerPermission);
+  });
+
+  it('should request no approval for a request the host answered from its ledger', () => {
+    const chunks = projectAgentHostEvent(requested({ ...ledgerPermission, answeredBy: 'host-ledger' }));
+    expect(chunks.map((chunk) => chunk.type)).toEqual(['tool-input-available']);
+    const input = chunks[0]?.type === 'tool-input-available' ? chunks[0].input : undefined;
+    expect(parseAgentHostApproval(input)?.providerPermission).toMatchObject({ answeredBy: 'host-ledger' });
+  });
+
+  it('should still read a provider permission recorded before the host ledger existed', () => {
+    const before = {
+      owner: 'provider',
+      persistence: 'unverified',
+      options: [
+        { optionId: 'allow', requestedScope: 'once' },
+        { optionId: 'allow_always', requestedScope: 'unspecified' },
+      ],
+    };
+    const chunks = projectAgentHostEvent(requested(before));
+    expect(chunks.map((chunk) => chunk.type)).toEqual(['tool-input-available', 'tool-approval-request']);
+    const input = chunks[0]?.type === 'tool-input-available' ? chunks[0].input : undefined;
+    expect(parseAgentHostApproval(input)?.providerPermission).toEqual(before);
+  });
+});

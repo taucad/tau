@@ -7,7 +7,13 @@ import { commands, page, userEvent } from 'vitest/browser';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ViewerControls } from '#cad/viewer-controls.jsx';
+import { svgBoardPointAt } from '#graphics/svg/svg-inspect-layer.jsx';
 import { SvgViewer } from '#graphics/svg/svg-viewer.jsx';
+import {
+  electricalDocumentText,
+  pcbSvgWithElectrical,
+  twoBoardElectricalDocumentText,
+} from '#graphics/metadata/electrical-manifest.test-utils.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import drawing from '#graphics/svg/fixtures/pcb-electrical.svg?raw';
@@ -65,7 +71,9 @@ afterEach(async () => {
   graphics = undefined;
 });
 
-const mount = async (content: string): Promise<{ graphicsRef: Graphics; root: ShadowRoot }> => {
+const mount = async (
+  content: string,
+): Promise<{ graphicsRef: Graphics; root: ShadowRoot; redraw: (next: string) => Promise<void> }> => {
   // Desktop width, so the bar has Measure and the whole frame is on the page.
   await page.viewport(1280, 800);
   const graphicsRef = createActor(
@@ -74,7 +82,7 @@ const mount = async (content: string): Promise<{ graphicsRef: Graphics; root: Sh
   ).start();
   graphics = graphicsRef;
   graphicsRef.send({ type: 'updateArtifact', artifact: { mimeType: 'image/svg+xml', content }, hash: 'h', sourceFile });
-  render(
+  const view = (shown: string) => (
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={graphicsRef}>
@@ -84,7 +92,7 @@ const mount = async (content: string): Promise<{ graphicsRef: Graphics; root: Sh
             style={{ position: 'absolute', left: 0, top: 0, width: 1000, height: 760 }}
           >
             <div style={{ position: 'absolute', left: 200, top: 0, width: 600, height: 700 }}>
-              <SvgViewer artifact={{ mimeType: 'image/svg+xml', content }} enableGrid={false} enableAxes />
+              <SvgViewer artifact={{ mimeType: 'image/svg+xml', content: shown }} enableGrid={false} enableAxes />
             </div>
             <div
               style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'center' }}
@@ -94,13 +102,31 @@ const mount = async (content: string): Promise<{ graphicsRef: Graphics; root: Sh
           </div>
         </GraphicsProvider>
       </TooltipProvider>
-    </KeyboardProvider>,
+    </KeyboardProvider>
   );
+  const rendered = render(view(content));
   const host = await screen.findByTestId('svg-viewer-host');
   await vi.waitFor(() => {
     expect(host.shadowRoot?.querySelector('[data-slot="geometry"] *')).not.toBeNull();
   });
-  return { graphicsRef, root: host.shadowRoot! };
+  return {
+    graphicsRef,
+    root: host.shadowRoot!,
+    async redraw(next) {
+      act(() => {
+        graphicsRef.send({
+          type: 'updateArtifact',
+          artifact: { mimeType: 'image/svg+xml', content: next },
+          hash: 'h2',
+          sourceFile,
+        });
+      });
+      rendered.rerender(view(next));
+      await vi.waitFor(() => {
+        expect(host.shadowRoot?.querySelector('[data-slot="geometry"]')?.innerHTML).toContain('data-redrawn');
+      });
+    },
+  };
 };
 
 /** The client point of a board point, in millimetres, through the drawing's declared matrix and its screen CTM. */
@@ -247,5 +273,104 @@ describe('SVG measure layer in Chromium (charter W8)', () => {
     expect(graphicsRef.getSnapshot().context.isMeasureActive).toBe(false);
     expect(screen.queryByRole('button', { name: 'Measure' })).toBeNull();
     expect(root.querySelector('[data-slot="measure-surface"]')).toBeNull();
+  });
+});
+
+describe('SVG measure pointer on a fixture board (charter W8 review)', () => {
+  /** U1 pin 1's centre on the fixture board (`electrical-manifest.test-utils`), in millimetres. */
+  const u1Pad = [-1, 0] as const;
+  /** U2 pin 1's centre on the fixture's second board. */
+  const u2Pad = [7, -7] as const;
+
+  const measureOn = async (content: string) => {
+    currentDrawing = content;
+    const mounted = await mount(content);
+    act(() => {
+      mounted.graphicsRef.send({ type: 'setMeasureActive', payload: true });
+    });
+    await vi.waitFor(() => {
+      expect(mounted.root.querySelector<HTMLElement>('[data-slot="measure-surface"]')?.dataset['measuring']).toBe(
+        'true',
+      );
+    });
+    return mounted;
+  };
+
+  /** Whether hovering three CSS pixels beside a board point shows the snap ring. */
+  const snapsNear = async (root: ShadowRoot, point: readonly [number, number]): Promise<boolean> => {
+    const client = clientPointOf(root, point);
+    await commands.svgMouse('move', { x: client.x + 3, y: client.y });
+    await commands.svgMouse('move', { x: client.x + 2, y: client.y });
+    return root.querySelector('[data-slot="measure-snap"]') !== null;
+  };
+
+  it('places no point at the release of a press that travelled past the slop and came back', async () => {
+    const { graphicsRef, root } = await measureOn(pcbSvgWithElectrical(electricalDocumentText()));
+    const start = clientPointOf(root, u1Pad);
+    await commands.svgMouse('move', start);
+    await commands.svgMouse('down');
+    await commands.svgMouse('move', { x: start.x + 20, y: start.y });
+    await commands.svgMouse('move', start);
+    await commands.svgMouse('up');
+    // The handlers run before the release resolves; a click would have placed the first point here.
+    expect(graphicsRef.getSnapshot().context.svgMeasurement).toBeUndefined();
+
+    // A still press is a click.
+    await click(clientPointOf(root, u1Pad));
+    await vi.waitFor(() => {
+      expect(graphicsRef.getSnapshot().context.svgMeasurement?.start.snap).toBe('U1 pin 1');
+    });
+  });
+
+  it('snaps only to the first board when the drawing names none, and to nothing when it names a board it lacks', async () => {
+    const unnamed = pcbSvgWithElectrical(twoBoardElectricalDocumentText()).replace(' data-tau-board="board:0"', '');
+    const first = await measureOn(unnamed);
+    expect(await snapsNear(first.root, u1Pad)).toBe(true);
+    // U2 is on the second board, which this drawing does not show.
+    expect(await snapsNear(first.root, u2Pad)).toBe(false);
+    cleanup();
+    first.graphicsRef.stop();
+
+    const unknown = pcbSvgWithElectrical(electricalDocumentText()).replace(
+      'data-tau-board="board:0"',
+      'data-tau-board="board:9"',
+    );
+    const second = await measureOn(unknown);
+    expect(await snapsNear(second.root, u1Pad)).toBe(false);
+  });
+
+  it('places no point at a release that follows a new drawing replacing the one pressed', async () => {
+    const content = pcbSvgWithElectrical(electricalDocumentText());
+    const { graphicsRef, root, redraw } = await measureOn(content);
+    const at = clientPointOf(root, u1Pad);
+    await commands.svgMouse('move', at);
+    await commands.svgMouse('down');
+    await redraw(content.replace('<path class="pcb-trace"', '<path data-redrawn="" class="pcb-trace"'));
+    expect(graphicsRef.getSnapshot().context.isMeasureActive).toBe(true);
+    await commands.svgMouse('up');
+    expect(graphicsRef.getSnapshot().context.svgMeasurement).toBeUndefined();
+
+    await click(at);
+    await vi.waitFor(() => {
+      expect(graphicsRef.getSnapshot().context.svgMeasurement?.start.snap).toBe('U1 pin 1');
+    });
+  });
+
+  it('maps a board offset to CSS pixels through the whole screen transform, stretched or mirrored', () => {
+    const at = (matrix: readonly number[]) =>
+      svgBoardPointAt(
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The DOM method a geometry group offers.
+        { getScreenCTM: () => new DOMMatrix([...matrix]) },
+        { clientX: 10, clientY: 10, screenToReal: [1, 0, 0, 1, 0, 0] },
+      )?.pixelsPerMillimeter;
+    const near = (actual: readonly number[] | undefined, expected: readonly number[]) => {
+      expect(actual).toHaveLength(expected.length);
+      for (const [index, value] of expected.entries()) {
+        expect(actual![index]).toBeCloseTo(value, 9);
+      }
+    };
+    near(at([1, 0, 0, 2, 0, 0]), [1, 0, 0, 2]);
+    near(at([-3, 0, 0, 3, 5, 7]), [-3, 0, 0, 3]);
+    near(at([0, 2, -2, 0, 0, 0]), [0, 2, -2, 0]);
   });
 });

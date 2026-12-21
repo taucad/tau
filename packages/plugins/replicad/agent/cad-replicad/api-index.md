@@ -1,6 +1,6 @@
 # replicad API index
 
-replicad 1.2.1-taulabs.2 · 869 symbols · extracted by TypeScript 5.9.3.
+replicad 1.2.1-taulabs.3 · 874 symbols · extracted by TypeScript 5.9.3.
 
 Every symbol appears here exactly once. The heading above each block names the file with its signature, and each top-level symbol names the lines of that file which hold its declaration and members: read only that range.
 
@@ -19,125 +19,129 @@ getSingleFace (function) [lines 38-39]
 importSTEP (function) [lines 41-43] — Creates a new shapes from a STEP file (as a…
 importSTL (function) [lines 45-48] — Creates a new shapes from a STL file (as a…
 importSTLAsMesh (function) [lines 50-53] — Imports an STL file (as a Blob or a File)…
-isPoint (function) [lines 55-56]
-isProjectionPlane (function) [lines 58-59]
-isShape3D (function) [lines 61-62]
-isWire (function) [lines 64-65]
-iterTopo (function) [lines 67-69] — Yields each distinct sub shape of `topo` kind once, in…
-loadFont (function) [lines 71-74] — Import a font in the text system
-lookFromPlane (function) [lines 76-77]
-makeDirVector (function) [lines 79-80]
-makePlane (function) [lines 82-86]
-makePln (function) [lines 88-89]
-measureArea (function) [lines 91-93] — Measure the area of a shape
-measureDistanceBetween (function) [lines 95-97] — Measure the distance between two shapes
-measureLength (function) [lines 99-101] — Measure the length of a shape
-measureShapeLinearProperties (function) [lines 103-104]
-measureShapeSurfaceProperties (function) [lines 106-107]
-measureShapeVolumeProperties (function) [lines 109-110]
-measureVolume (function) [lines 112-114] — Measure the volume of a shape
-mirror (function) [lines 116-117]
-ocScope (function) [lines 119-120]
-resolveDirection (function) [lines 122-123]
-rotate (function) [lines 125-126]
-scale (function) [lines 128-129]
-setOperationCache (function) [lines 131-134] — Installs an operation cache, or removes it with `undefined`, and…
-translate (function) [lines 136-137]
-withOcScope (function) [lines 139-141] — Runs `fn` with a fresh {@link ocScope} and disposes it…
-addHolesInFace (function) [lines 143-144]
-assembleWire (function) [lines 146-147]
-atShapeExtremum (function) [lines 149-150]
-axis2d (function) [lines 152-153]
-backMost (function) [lines 155-156]
-basicFaceExtrusion (function) [lines 158-159]
-bottomMost (function) [lines 161-162]
-cast (function) [lines 164-165]
-combineFinderFilters (function) [lines 167-171]
-complexExtrude (function) [lines 173-175]
-compoundShapes (function) [lines 177-178]
-createNamedPlane (function) [lines 180-181]
-cut2D (function) [lines 183-184]
-cutBlueprints (function) [lines 186-187]
-deserializeDrawing (function) [lines 189-191] — Deserializes a drawing from a string
-draw (function) [lines 193-195] — Creates a drawing pen to programatically draw in 2D
-drawCircle (function) [lines 197-200] — Creates the `Drawing` of a circle
-drawEllipse (function) [lines 202-205] — Creates the `Drawing` of an ellipse
-drawFaceOutline (function) [lines 207-209] — Creates the `Drawing` out of a face
-drawParametricFunction (function) [lines 211-219] — Creates the `Drawing` of parametric function
-drawPointsInterpolation (function) [lines 221-226] — Creates the `Drawing` by interpolating points as a curve
-drawPolysides (function) [lines 228-231] — Creates the `Drawing` of an polygon in a defined plane
-drawProjection (function) [lines 233-239] — Creates the `Drawing` of a projection of a shape on…
-drawRectangle (function) [lines 241-245]
-drawRoundedRectangle (function) [lines 247-253] — Creates the `Drawing` of a rectangle with (optional) rounded corners
-drawSingleCircle (function) [lines 255-258] — Creates the `Drawing` of a circle as one single curve
-drawSingleEllipse (function) [lines 260-263] — Creates the `Drawing` of an ellipse as one single curve
-drawText (function) [lines 265-272] — Creates the `Drawing` of a text, in a defined font…
-extrudeFaceUntil (function) [lines 274-276] — Builds only the extrusion from explicit geometry and direction
-frontMost (function) [lines 278-279]
-fuse2D (function) [lines 281-282]
-fuseBlueprints (function) [lines 284-285]
-GCWithObject (function) [lines 287-288]
-GCWithScope (function) [lines 290-292]
-genericSweep (function) [lines 294-296]
-getFont (function) [lines 298-299]
-getManifold (function) [lines 301-302]
-getOC (function) [lines 304-305]
-intersect2D (function) [lines 307-308]
-intersectBlueprints (function) [lines 310-311]
-leftMost (function) [lines 313-314]
-localGC (function) [lines 316-318]
-loft (function) [lines 320-321]
-makeAx1 (function) [lines 323-324]
-makeAx2 (function) [lines 326-327]
-makeAx3 (function) [lines 329-330]
-makeBaseBox (function) [lines 332-338] — Builds a rectangular box of the given lengths
-makeBezierCurve (function) [lines 340-341]
-makeBox (function) [lines 343-345] — Creates a box with the given corner points
-makeBSplineApproximation (function) [lines 347-348]
-makeCircle (function) [lines 350-351]
-makeCompound (function) [lines 353-354]
-makeCylinder (function) [lines 356-358] — Creates a cylinder with the given radius and height
-makeDirection (function) [lines 360-361]
-makeEllipse (function) [lines 363-364]
-makeEllipseArc (function) [lines 366-367]
-makeEllipsoid (function) [lines 369-371] — Creates an ellipsoid with the given lengths of the axes,…
-makeFace (function) [lines 373-374]
-makeHelix (function) [lines 376-377]
-makeLine (function) [lines 379-380]
-makeNewFaceWithinFace (function) [lines 382-383]
-makeNonPlanarFace (function) [lines 385-386]
-makeOffset (function) [lines 388-389]
-makePlaneFromFace (function) [lines 391-392]
-makePolygon (function) [lines 394-395]
-makeProjectedEdges (function) [lines 397-401]
-makeSolid (function) [lines 403-406] — Welds faces and shells into a single shell and then…
-makeSphere (function) [lines 408-410] — Creates a sphere with the given radius, centred on the…
-makeTangentArc (function) [lines 412-413]
-makeThreePointArc (function) [lines 415-416]
-makeVertex (function) [lines 418-419]
-organiseBlueprints (function) [lines 421-422]
-polysideInnerRadius (function) [lines 424-425]
-polysidesBlueprint (function) [lines 427-428]
-revolution (function) [lines 430-431]
-rightMost (function) [lines 433-434]
-roundedRectangleBlueprint (function) [lines 436-440]
-setManifold (function) [lines 442-443]
-setOC (function) [lines 445-446]
-shapeType (function) [lines 448-449]
-sketchCircle (function) [lines 451-453] — Creates the `Sketch` of a circle in a defined plane
-sketchEllipse (function) [lines 455-457] — Creates the `Sketch` of an ellispe in a defined plane
-sketchFaceOffset (function) [lines 459-461] — Creates the `Sketch` of an offset of a certain face
-sketchHelix (function) [lines 463-465] — Creates the `Sketch` of a helix
-sketchParametricFunction (function) [lines 467-474] — Creates the `Sketch` of parametric function in a specified plane
-sketchPolysides (function) [lines 476-479] — Creates the `Sketch` of an polygon in a defined plane
-sketchRectangle (function) [lines 481-483] — Creates the `Sketch` of a rectangle in a defined plane
-sketchRoundedRectangle (function) [lines 485-490] — Creates the `Sketch` of a rounded rectangle in a defined…
-sketchText (function) [lines 492-502] — Creates the `Sketches` of a text, in a defined font…
-supportExtrude (function) [lines 504-505]
-textBlueprints (function) [lines 507-514] — Creates the `Blueprints` of a text, in a defined font…
-topMost (function) [lines 516-517]
-twistExtrude (function) [lines 519-521]
-weldShellsAndFaces (function) [lines 523-527] — Welds faces and shells into a single shell
+isLibraryObject (function) [lines 55-56]
+isPoint (function) [lines 58-59]
+isProjectionPlane (function) [lines 61-62]
+isShape3D (function) [lines 64-65]
+isWire (function) [lines 67-68]
+iterTopo (function) [lines 70-72] — Yields each distinct sub shape of `topo` kind once, in…
+libraryVersion (function) [lines 74-75]
+loadFont (function) [lines 77-80] — Import a font in the text system
+lookFromPlane (function) [lines 82-83]
+makeDirVector (function) [lines 85-86]
+makePlane (function) [lines 88-92]
+makePln (function) [lines 94-95]
+measureArea (function) [lines 97-99] — Measure the area of a shape
+measureDistanceBetween (function) [lines 101-103] — Measure the distance between two shapes
+measureLength (function) [lines 105-107] — Measure the length of a shape
+measureShapeLinearProperties (function) [lines 109-110]
+measureShapeSurfaceProperties (function) [lines 112-113]
+measureShapeVolumeProperties (function) [lines 115-116]
+measureVolume (function) [lines 118-120] — Measure the volume of a shape
+mirror (function) [lines 122-123]
+ocScope (function) [lines 125-126]
+resolveDirection (function) [lines 128-129]
+rotate (function) [lines 131-132]
+scale (function) [lines 134-135]
+setOperationCache (function) [lines 137-140] — Installs an operation cache, or removes it with `undefined`, and…
+translate (function) [lines 142-143]
+withOcScope (function) [lines 145-147] — Runs `fn` with a fresh {@link ocScope} and disposes it…
+addHolesInFace (function) [lines 149-150]
+assembleWire (function) [lines 152-153]
+atShapeExtremum (function) [lines 155-156]
+axis2d (function) [lines 158-159]
+backMost (function) [lines 161-162]
+basicFaceExtrusion (function) [lines 164-165]
+bottomMost (function) [lines 167-168]
+cast (function) [lines 170-171]
+combineFinderFilters (function) [lines 173-177]
+complexExtrude (function) [lines 179-181]
+compoundShapes (function) [lines 183-184]
+createNamedPlane (function) [lines 186-187]
+cut2D (function) [lines 189-190]
+cutBlueprints (function) [lines 192-193]
+deserializeDrawing (function) [lines 195-197] — Deserializes a drawing from a string
+draw (function) [lines 199-201] — Creates a drawing pen to programatically draw in 2D
+drawCircle (function) [lines 203-206] — Creates the `Drawing` of a circle
+drawEllipse (function) [lines 208-211] — Creates the `Drawing` of an ellipse
+drawFaceOutline (function) [lines 213-215] — Creates the `Drawing` out of a face
+drawParametricFunction (function) [lines 217-225] — Creates the `Drawing` of parametric function
+drawPointsInterpolation (function) [lines 227-232] — Creates the `Drawing` by interpolating points as a curve
+drawPolysides (function) [lines 234-237] — Creates the `Drawing` of an polygon in a defined plane
+drawProjection (function) [lines 239-245] — Creates the `Drawing` of a projection of a shape on…
+drawRectangle (function) [lines 247-251]
+drawRoundedRectangle (function) [lines 253-259] — Creates the `Drawing` of a rectangle with (optional) rounded corners
+drawSingleCircle (function) [lines 261-264] — Creates the `Drawing` of a circle as one single curve
+drawSingleEllipse (function) [lines 266-269] — Creates the `Drawing` of an ellipse as one single curve
+drawText (function) [lines 271-278] — Creates the `Drawing` of a text, in a defined font…
+extrudeFaceUntil (function) [lines 280-282] — Builds only the extrusion from explicit geometry and direction
+finderClauseLog (function) [lines 284-285]
+frontMost (function) [lines 287-288]
+fuse2D (function) [lines 290-291]
+fuseBlueprints (function) [lines 293-294]
+GCWithObject (function) [lines 296-297]
+GCWithScope (function) [lines 299-301]
+genericSweep (function) [lines 303-305]
+getFont (function) [lines 307-308]
+getManifold (function) [lines 310-311]
+getOC (function) [lines 313-314]
+intersect2D (function) [lines 316-317]
+intersectBlueprints (function) [lines 319-320]
+leftMost (function) [lines 322-323]
+localGC (function) [lines 325-327]
+loft (function) [lines 329-330]
+makeAx1 (function) [lines 332-333]
+makeAx2 (function) [lines 335-336]
+makeAx3 (function) [lines 338-339]
+makeBaseBox (function) [lines 341-347] — Builds a rectangular box of the given lengths
+makeBezierCurve (function) [lines 349-350]
+makeBox (function) [lines 352-354] — Creates a box with the given corner points
+makeBSplineApproximation (function) [lines 356-357]
+makeCircle (function) [lines 359-360]
+makeCompound (function) [lines 362-363]
+makeCylinder (function) [lines 365-367] — Creates a cylinder with the given radius and height
+makeDirection (function) [lines 369-370]
+makeEllipse (function) [lines 372-373]
+makeEllipseArc (function) [lines 375-376]
+makeEllipsoid (function) [lines 378-380] — Creates an ellipsoid with the given lengths of the axes,…
+makeFace (function) [lines 382-383]
+makeHelix (function) [lines 385-386]
+makeLine (function) [lines 388-389]
+makeNewFaceWithinFace (function) [lines 391-392]
+makeNonPlanarFace (function) [lines 394-395]
+makeOffset (function) [lines 397-398]
+makePlaneFromFace (function) [lines 400-401]
+makePolygon (function) [lines 403-404]
+makeProjectedEdges (function) [lines 406-410]
+makeSolid (function) [lines 412-415] — Welds faces and shells into a single shell and then…
+makeSphere (function) [lines 417-419] — Creates a sphere with the given radius, centred on the…
+makeTangentArc (function) [lines 421-422]
+makeThreePointArc (function) [lines 424-425]
+makeVertex (function) [lines 427-428]
+organiseBlueprints (function) [lines 430-431]
+polysideInnerRadius (function) [lines 433-434]
+polysidesBlueprint (function) [lines 436-437]
+releaseFinderClauseLog (function) [lines 439-440]
+revolution (function) [lines 442-443]
+rightMost (function) [lines 445-446]
+roundedRectangleBlueprint (function) [lines 448-452]
+setManifold (function) [lines 454-455]
+setOC (function) [lines 457-458]
+shapeType (function) [lines 460-461]
+sketchCircle (function) [lines 463-465] — Creates the `Sketch` of a circle in a defined plane
+sketchEllipse (function) [lines 467-469] — Creates the `Sketch` of an ellispe in a defined plane
+sketchFaceOffset (function) [lines 471-473] — Creates the `Sketch` of an offset of a certain face
+sketchHelix (function) [lines 475-477] — Creates the `Sketch` of a helix
+sketchParametricFunction (function) [lines 479-486] — Creates the `Sketch` of parametric function in a specified plane
+sketchPolysides (function) [lines 488-491] — Creates the `Sketch` of an polygon in a defined plane
+sketchRectangle (function) [lines 493-495] — Creates the `Sketch` of a rectangle in a defined plane
+sketchRoundedRectangle (function) [lines 497-502] — Creates the `Sketch` of a rounded rectangle in a defined…
+sketchText (function) [lines 504-514] — Creates the `Sketches` of a text, in a defined font…
+supportExtrude (function) [lines 516-517]
+textBlueprints (function) [lines 519-526] — Creates the `Blueprints` of a text, in a defined font…
+topMost (function) [lines 528-529]
+twistExtrude (function) [lines 531-533]
+weldShellsAndFaces (function) [lines 535-539] — Welds faces and shells into a single shell
 
 ## Classes — `api-classes.md`
 
@@ -661,24 +665,25 @@ FilletRadius (type) [lines 39-39]
 FilterFcn (type) [lines 41-48] [2 members]
   FilterFcn.element (property)
   FilterFcn.normal (property)
-FinderFunction (type) [lines 50-50]
-ManifoldBox (type) [lines 52-56] [2 members]
+FinderClause (type) [lines 50-56] — One clause user code called on a finder
+FinderFunction (type) [lines 58-58]
+ManifoldBox (type) [lines 60-64] [2 members]
   ManifoldBox.min (property)
   ManifoldBox.max (property)
-ManifoldInstance (type) [lines 58-58]
-ManifoldMesh (type) [lines 60-60]
-ManifoldVec3 (type) [lines 62-62]
-OperationEffect (type) [lines 64-66] — How an operation treats its receiver
-PlaneName (type) [lines 68-68]
-PlaneSide (type) [lines 70-70]
-Point (type) [lines 72-75]
-Point2D (type) [lines 77-77]
-ProjectionPlane (type) [lines 79-79]
-RadiusConfig (type) [lines 81-87] — A generic way to define radii for fillet or chamfer…
-ScaleMode (type) [lines 89-89]
-Shape2D (type) [lines 91-91]
-Shape3D (type) [lines 93-93]
-ShapeConfig (type) [lines 95-123] [7 members]
+ManifoldInstance (type) [lines 66-66]
+ManifoldMesh (type) [lines 68-68]
+ManifoldVec3 (type) [lines 70-70]
+OperationEffect (type) [lines 72-74] — How an operation treats its receiver
+PlaneName (type) [lines 76-76]
+PlaneSide (type) [lines 78-78]
+Point (type) [lines 80-83]
+Point2D (type) [lines 85-85]
+ProjectionPlane (type) [lines 87-87]
+RadiusConfig (type) [lines 89-95] — A generic way to define radii for fillet or chamfer…
+ScaleMode (type) [lines 97-97]
+Shape2D (type) [lines 99-99]
+Shape3D (type) [lines 101-101]
+ShapeConfig (type) [lines 103-131] [7 members]
   ShapeConfig.shape (property)
   ShapeConfig.color (property)
   ShapeConfig.alpha (property)
@@ -686,12 +691,12 @@ ShapeConfig (type) [lines 95-123] [7 members]
   ShapeConfig.metalness (property) — PBR metalness factor (0 = dielectric, 1 = metal)
   ShapeConfig.roughness (property) — PBR roughness factor — threaded to GLTF only (not STEP
   ShapeConfig.density (property) — Material density in g/cm3, written as the shape's STEP material
-SimplePoint (type) [lines 125-125]
-SingleFace (type) [lines 127-127]
-SplineConfig (type) [lines 129-134]
-SupportedUnit (type) [lines 136-136]
-SurfaceType (type) [lines 138-138]
-TopoEntity (type) [lines 140-140]
+SimplePoint (type) [lines 133-133]
+SingleFace (type) [lines 135-135]
+SplineConfig (type) [lines 137-142]
+SupportedUnit (type) [lines 144-144]
+SurfaceType (type) [lines 146-146]
+TopoEntity (type) [lines 148-148]
 
 ## Constants — `api-constants.md`
 
@@ -819,8 +824,8 @@ OperationCache (interface) [lines 332-358] [6 members] — A host cache
   OperationCache.resolve (method) — Optional, for a host that traces parameters
   OperationCache.read (method) — Optional, for a host that traces parameters
   OperationCache.modelled (method) — Optional, for a host that traces parameters
-OperationRequest (interface) [lines 360-396] [11 members] — One public operation, described lazily
-  OperationRequest.op (property) — `Class.method`, `set:Class.property` or the exported function name
+OperationRequest (interface) [lines 360-397] [11 members] — One public operation, described lazily
+  OperationRequest.op (property) — `Class.method`, `set:Class.property`, `new Class` for a routed constructor, or the…
   OperationRequest.effect (property)
   OperationRequest.receiver (property) — `this` of a method
   OperationRequest.args (property) — The arguments as passed
@@ -831,27 +836,27 @@ OperationRequest (interface) [lines 360-396] [11 members] — One public operati
   OperationRequest.freshState (property) — For a builder (pen, sketcher) the cache has not seen
   OperationRequest.compute (method) — Runs the operation
   OperationRequest.consume (method) — Deletes what the operation would have deleted
-OperationStep (interface) [lines 398-416] [6 members] — The part of an operation that depends on a callback…
+OperationStep (interface) [lines 399-417] [6 members] — The part of an operation that depends on a callback…
   OperationStep.op (property)
   OperationStep.receiver (property)
   OperationStep.deterministicErrors (property) — See {@link OperationRequest.deterministicErrors}
   OperationStep.values (method) — The inputs known after the callback ran (selected element ordinals…
   OperationStep.compute (method)
   OperationStep.consume (method)
-PlaneConfig (interface) [lines 418-422] [2 members]
+PlaneConfig (interface) [lines 419-423] [2 members]
   PlaneConfig.plane (property)
   PlaneConfig.origin (property)
-PlaneFace (interface) [lines 424-430] [2 members]
+PlaneFace (interface) [lines 425-431] [2 members]
   PlaneFace.pointOnSurface (method)
   PlaneFace.normalAt (method)
-PlaneSplitResult (interface) [lines 432-439] [3 members] — Pieces grouped by their position relative to an oriented plane
+PlaneSplitResult (interface) [lines 433-440] [3 members] — Pieces grouped by their position relative to an oriented plane
   PlaneSplitResult.positive (property)
   PlaneSplitResult.negative (property)
   PlaneSplitResult.on (property)
-ResolveSite (interface) [lines 441-448] [2 members] — Where `OperationCache.resolve` is called
+ResolveSite (interface) [lines 442-449] [2 members] — Where `OperationCache.resolve` is called
   ResolveSite.op (property) — `Class.member`, `set:Class.member`, `new Class`, the exported function name, or `callback:<op>`…
   ResolveSite.index (property) — Argument position
-Shape3DLike (interface) [lines 450-486] [12 members]
+Shape3DLike (interface) [lines 451-487] [12 members]
   Shape3DLike.fuse (method)
   Shape3DLike.cut (method)
   Shape3DLike.intersect (method)
@@ -864,23 +869,23 @@ Shape3DLike (interface) [lines 450-486] [12 members]
   Shape3DLike.mirror (method)
   Shape3DLike.mesh (method)
   Shape3DLike.boundingBox (property)
-ShapeEdgeMesh (interface) [lines 488-496] [2 members]
+ShapeEdgeMesh (interface) [lines 489-497] [2 members]
   ShapeEdgeMesh.lines (property)
   ShapeEdgeMesh.edgeGroups (property)
-ShapeMesh (interface) [lines 498-510] [4 members]
+ShapeMesh (interface) [lines 499-511] [4 members]
   ShapeMesh.triangles (property)
   ShapeMesh.vertices (property)
   ShapeMesh.normals (property)
   ShapeMesh.faceGroups (property)
-SketchInterface (interface) [lines 512-542] [5 members]
+SketchInterface (interface) [lines 513-543] [5 members]
   SketchInterface.face (method) — Transforms the lines into a face
   SketchInterface.revolve (method) — Revolves the drawing on an axis (defined by its direction…
   SketchInterface.extrudeUntil (method) — Extrudes the sketch up to a limiting face, returning only…
   SketchInterface.extrude (method) — Extrudes the sketch to a certain distance.(along the default direction…
   SketchInterface.loftWith (method) — Loft between this sketch and another sketch (or an array…
-STLExportOptions (interface) [lines 544-546] [1 members]
+STLExportOptions (interface) [lines 545-547] [1 members]
   STLExportOptions.binary (property)
-TopologyMap (interface) [lines 548-566] [9 members]
+TopologyMap (interface) [lines 549-567] [9 members]
   TopologyMap.vertex (property)
   TopologyMap.edge (property)
   TopologyMap.wire (property)

@@ -68,6 +68,7 @@ import type { AssetStore } from '#asset-store.js';
 import type { ReadProjectFile } from '#project-files.js';
 
 import type { KernelIssue } from '@taucad/runtime/types';
+import { collectCircuitIssues } from '#engine/circuit-issues.js';
 import type { KernelServices } from '@taucad/runtime/kernel';
 import { cadEdgeOverlayMaterialDefaults, createExportFile } from '@taucad/runtime/types';
 import {
@@ -106,7 +107,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.3+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.8+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -409,37 +410,6 @@ const breadboardIssues = (view: {
         } satisfies KernelIssue,
       ]),
 ];
-
-// Map tscircuit `*_error` / `*_warning` elements to kernel issues. A failed library or URL
-// footprint leaves the part unplaced but the board renders, so it is a warning (charter D4), as is
-// any error core itself flags `is_fatal: false`.
-const collectCircuitIssues = (circuitJson: CircuitElement[]): KernelIssue[] => {
-  const issues: KernelIssue[] = [];
-  for (const element of circuitJson) {
-    const isError = element.type.endsWith('_error') || 'error_type' in element;
-    const isWarning = element.type.endsWith('_warning') || 'warning_type' in element;
-    if (!isError && !isWarning) {
-      continue;
-    }
-    const isNonFatal =
-      element.type === 'external_footprint_load_error' || ('is_fatal' in element && element.is_fatal === false);
-    const message = 'message' in element && typeof element.message === 'string' ? element.message : element.type;
-    issues.push({
-      message,
-      code: 'RUNTIME',
-      type: 'runtime',
-      severity: isError && !isNonFatal ? 'error' : 'warning',
-      details: {
-        producer: 'tscircuit',
-        elementType: element.type,
-        ...('components' in element ? { components: element.components } : {}),
-        ...('ports' in element ? { ports: element.ports } : {}),
-        ...('center' in element ? { center: element.center } : {}),
-      },
-    });
-  }
-  return issues;
-};
 
 // =============================================================================
 // Ignored props
@@ -912,6 +882,9 @@ const boardSlabTest = (circuitJson: CircuitElement[]): ((node: Node) => boolean)
   };
 };
 
+/** The name `circuit-json-to-gltf` gives the node of its own via barrels. */
+const converterViaPlatingName = 'Via Plating';
+
 // Swap the converter's untextured board slab for the layered presentation board, and give the
 // component bodies presentation materials. With edges, the part bodies and the board core (its
 // outline and holes) get feature edges; copper, mask, finish and silkscreen get none, as their
@@ -952,6 +925,30 @@ const presentBoard = async (
   }
   for (const material of slabMaterials) {
     material.dispose();
+  }
+  // The converter also lines some vias' drills with a tube of its own ("Via Plating"), core face to core face at the
+  // drill's radius: hidden behind the presentation board's bore wall, coincident with the core's drilled wall, and
+  // coloured as gold whatever the finish. The presentation board draws every plated bore itself.
+  const viaPlating: Node[] = [];
+  scene?.traverse((node) => {
+    if (node.getName() === converterViaPlatingName) {
+      viaPlating.push(node);
+    }
+  });
+  for (const node of viaPlating) {
+    const mesh = node.getMesh();
+    const materials = new Set(mesh?.listPrimitives().map((primitive) => primitive.getMaterial()));
+    for (const primitive of mesh?.listPrimitives() ?? []) {
+      primitive.dispose();
+    }
+    mesh?.dispose();
+    node.dispose();
+    for (const material of materials) {
+      // A material another primitive still uses stays.
+      if (material && !material.listParents().some((parent) => parent instanceof Primitive)) {
+        material.dispose();
+      }
+    }
   }
   const partNodes: Node[] = [];
   scene?.traverse((node) => {
@@ -1778,6 +1775,18 @@ export const tscircuitKernel = defineKernel({
   // viewer's SVG sanitizer strips (it had left only the labels on screen).
   // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
   // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
+  // 1.24.4: part metals take their measured reflectance (gold, tin, stainless, copper, aluminium), and a user glTF
+  // exported from KiCad is read by KiCad's palette, so its gold pins render as metal.
+  // 1.24.5: the 3D board's mask fillets onto the laminate and covers a trace's knee above the pad finish up to a mask
+  // opening, ENIG pads are measured gold with a rounded edge, tented-via dimples and relief walls shade smoothly, and
+  // presentation arcs are drawn at a 1 µm chord (at least 64 sides).
+  // 1.24.6: copper pour outlines retrace the circular clearances tscircuit writes as 32-gons as true arcs, so the
+  // mask border around a pour's clearance shows no facets.
+  // 1.24.7: a plated bore is one wall from mouth to mouth with a plating knee onto an exposed finish, carrying the
+  // bore's geometric visibility in the glTF occlusion channel; the laminate's faces have their own material, apart from
+  // its routed edge; the converter's duplicate "Via Plating" barrels are dropped.
+  // 1.24.8: every check with a board position, silkscreen checks included, is a marker of the electrical document, and
+  // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -2085,21 +2094,16 @@ export const tscircuitKernel = defineKernel({
     if (circuitJson.some((element) => element.type === 'source_component')) {
       boardlessViews.push('breadboard');
     }
-    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
-    let silkscreen: KernelIssue[] = [];
+    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view. On a
+    // board every check with a position names the marker its views draw for it (`details.marker`).
+    let checks = collectCircuitIssues(circuitJson);
     if (hasBoard) {
-      const { silkscreenIssues } = await import('#engine/silkscreen-checks.js');
-      silkscreen = silkscreenIssues(circuitJson);
+      const { boardChecks } = await import('#engine/board-checks.js');
+      checks = boardChecks(circuitJson).map(({ issue }) => issue);
     }
     return {
       handle,
-      issues: [
-        ...collectCircuitIssues(circuitJson),
-        ...silkscreen,
-        ...orphanPartIssues(circuitJson),
-        ...ignoredPropertyIssues(ignoredProps),
-        ...networkIssues,
-      ],
+      issues: [...checks, ...orphanPartIssues(circuitJson), ...ignoredPropertyIssues(ignoredProps), ...networkIssues],
       views: hasBoard ? undefined : boardlessViews,
       exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
       ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),

@@ -205,15 +205,19 @@ const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} in-com
 
 /**
  * The composer's one bar (D6): [+][model pill] at the start and [microphone][Send] at the end, `justify-between`, so
- * the clusters can never overlap (F4). Every cluster sits 8 px apart at every width and pointer (OP23), and its
- * controls' hit areas reach half the gap along it and 8 px across it, so they tile at 44 px without overlapping. It
- * never shrinks: Send stays whole in a composer with less height than its draft wants.
+ * the clusters can never overlap (F4). Every cluster sits 8 px apart (OP23), but for the start cluster under a fine
+ * pointer, and its controls' hit areas reach half the gap along it and 8 px across it, so they tile at 44 px without
+ * overlapping. It never shrinks: Send stays whole in a composer with less height than its draft wants.
  */
 export const chatComposerBarClassName = `group/bar flex shrink-0 items-center justify-between touch-gap-2 px-2 ${collapsedBarClassName}`;
 
-/** The bar's start cluster: +, then the model pill (OP24). */
+/**
+ * The bar's start cluster: +, then the model pill (OP24). Under a fine pointer both are ghosts at rest, so their own
+ * insets already space the glyphs and any gap between the boxes reads as too much; under a coarse pointer their fills
+ * show and stand 8 px apart.
+ */
 export const chatComposerBarLeftClassName =
-  'pointer-events-auto flex min-w-0 flex-row items-center touch-gap-2 touch-reach-y-2';
+  'pointer-events-auto flex min-w-0 flex-row items-center touch-gap-2 pointer-fine:touch-gap-0 touch-reach-y-2';
 
 /** The bar's end cluster: the context meter, the microphone and Send. */
 export const chatComposerBarRightClassName =

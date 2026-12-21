@@ -165,6 +165,8 @@ describe('generated ignore file', () => {
 /exports/
 /thumbnail.webp
 node_modules/
+**/.claude/settings.local.json
+CLAUDE.local.md
 # END Tau generated
 `,
     );
@@ -230,6 +232,14 @@ node_modules/
           'AGENTS.md': false,
           '.agents/skills/a/SKILL.md': false,
           '.tau/cache/mesh.bin': true,
+          /* R1: a coding agent's per-person local file, at the root and beside a subproject. */
+          '.claude/settings.local.json': true,
+          'sub/.claude/settings.local.json': true,
+          'CLAUDE.local.md': true,
+          'sub/CLAUDE.local.md': true,
+          /* The shared files beside them stay the project's. */
+          '.claude/settings.json': false,
+          'CLAUDE.md': false,
           'src/part.ts': false,
         };
         await Promise.all(

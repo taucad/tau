@@ -45,6 +45,13 @@ export const fieldSearchSamples = 24;
 /** The bisections that place a sign change found by the march or by the search of an unresolved ray. @public */
 export const fieldBisections = fieldMarchProfile.march.bisections;
 
+/**
+ * The share of its safe radius a ray or a tile steps by once its field has broken its distance bound: a safe radius that
+ * grew by more than the distance from the last sample. A true distance never does that; a scaled `ellipsoid()`
+ * does near its centre, where it overstates the distance several times over. @public
+ */
+export const fieldBrokenBoundShare = 0.5;
+
 /** The most samples the cone prepass takes along one tile's centre ray. @public */
 export const fieldConeSamples = 48;
 
@@ -82,6 +89,12 @@ const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) =>
  * when the probe lands inside the solid; otherwise it marches on. A field that bounds its distance steps
  * {@link fieldRelaxation} times the safe radius while the safe spheres overlap, and goes back to the safe step when
  * they do not.
+ *
+ * A field may break the bound it declares, as agent-written ones do. The march checks each safe radius against the last:
+ * one that grew by more than the distance between the two samples is held to that growth, and the ray stops relaxing and
+ * steps {@link fieldBrokenBoundShare} of its radius from there on. A field that keeps its bound never pays for the check.
+ * `tStart` rests on the same bound, so a ray whose first sample there is not outside the solid starts again where it
+ * enters the bounds.
  *
  * Only a ray that leaves its interval by safe steps is a miss. A ray that runs out of steps has proved only that the
  * surface is not behind it, so it is unresolved, and an unresolved ray is never background: it samples the rest of its
@@ -279,6 +292,10 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   var omega = select(${fieldRelaxation.toFixed(2)}, 1.0, flags.x > 0.5);
   var r_prev = 0.0;
   var relaxed = false;
+  // The last safe radius and where it was sampled: a radius that grows faster than the ray travels breaks the bound.
+  var r_held = 3.0e37;
+  var t_held = t0;
+  var share = 1.0;
   // The pixel's cone, footprint cone.x + cone.y * t in module units: a sample nearer the surface than half the
   // footprint whose distance kept falling for ${String(fieldSettleSamples)} samples has settled. A grazing ray creeps towards the
   // surface by ever smaller steps, and would run out of them first; a ray that passes an edge rises again and marches
@@ -349,6 +366,14 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         continue;
       }
       if (i == 0u && d < 0.0 && !cut && t0 <= 0.0) { inside = true; }
+      // The prepass proved the space before its start empty, so a start in the solid disproves it: the field broke its
+      // bound along the tile's centre ray. This ray marches its whole interval instead.
+      if (i == 0u && d < march.x && !cut && t0 > max(span.x, 0.0)) {
+        t = max(span.x, 0.0);
+        t_prev = t;
+        close_t = t;
+        continue;
+      }
       // The relaxed step left a gap between the two safe spheres: back to the safe step from the last sample.
       if (relaxed && !cut && abs(d) * march.y + r_prev < t - t_prev) {
         omega = 1.0;
@@ -428,7 +453,16 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
-      r_prev = max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      var radius = max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      let r_most = r_held + (t - t_held);
+      if (flags.x < 0.5 && radius > r_most * 1.001 + march.x) {
+        radius = r_most;
+        share = ${fieldBrokenBoundShare.toFixed(2)};
+        omega = 1.0;
+      }
+      r_held = radius;
+      t_held = t;
+      r_prev = radius * share;
       relaxed = omega > 1.0 && !inside;
       t += r_prev * select(1.0, omega, relaxed);
       // A step stops where the next removed span starts, so a crossed bracket never holds removed space.
@@ -490,7 +524,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   // kept surface or a cap. The centre ray is clipped to the box grown by the cone's largest radius, so its interval
   // holds every tile ray's interval in the box; a sample outside the box is taken at the nearest box point and loses
   // the distance to it, so the field is never called outside the bounds. A sample inside the solid (the eye inside
-  // it) proves nothing and the start stays where it is.
+  // it) proves nothing and the start stays where it is. A radius that outgrows the distance from the last sample breaks
+  // the bound the proof rests on: the tile holds it to that growth and trusts a share of it from there on, as the march
+  // does, and a start that still lands in the solid is caught by the march's first sample.
   const cone = `fn tau_cone(
   ro: vec3f, rd: vec3f, spread: vec2f, tFrom: f32, boundsMin: vec3f, boundsMax: vec3f, march: vec4f${
     program.time ? ', clock: f32' : ''
@@ -507,11 +543,22 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   // No tile ray meets the bounds, or the parent tile proved all of them misses.
   if (span.x > span.y || tFrom > 1.0e37) { return 3.0e38; }
   var free = max(max(span.x, 0.0), tFrom);
+  var r_held = 3.0e37;
+  var q_held = vec3f(0.0);
+  var share = 1.0;
   for (var i = 0u; i < ${String(fieldConeSamples)}u; i++) {
     if (free > span.y) { return 3.0e38; }
     let p = ro + rd * free;
     let q = clamp(p, boundsMin, boundsMax);
-    let radius = ${field}(q${textureArguments}) * march.y - length(p - q);
+    var safe = ${field}(q${textureArguments}) * march.y;
+    let r_most = r_held + length(q - q_held);
+    if (safe > r_most * 1.001 + march.x) {
+      safe = r_most;
+      share = ${fieldBrokenBoundShare.toFixed(2)};
+    }
+    r_held = safe;
+    q_held = q;
+    let radius = safe * share - length(p - q);
     let lateral = spread.x + free * sin_a;
     if (!(radius > lateral)) { break; }
     let next = free * cos_a + sqrt(radius * radius - lateral * lateral);

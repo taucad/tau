@@ -7,7 +7,8 @@
  * model offers now; a mode that lifts every vendor check ({@link bypassModeIds})
  * is never chosen by Tau, except Grok's {@link grokNoAutoFallback} (PR5 amendment). Plan
  * modes leave the menu.
- * A mode the person picked is kept while the agent still offers it.
+ * A mode the person picked is stored host-side and is the decision whenever the
+ * agent offers it; a default never becomes a pick (R4).
  *
  * Names and descriptions stay the adapter's own: this module only filters
  * values and picks one, it never renames them.
@@ -77,57 +78,67 @@ export type ModeDecision = {
   readonly value: string;
   /** `true` when Tau's default chose it; `false` when it is the person's pick. */
   readonly defaulted: boolean;
+  /**
+   * The person's pick to store, offered now or not: the mode the turn named, else the one stored before. A pick
+   * the agent does not offer now (Claude `auto` on a model without it) is kept, and is the decision again once a
+   * model offers it.
+   */
+  readonly pick: string | undefined;
 };
 
 /**
- * The mode one turn runs in.
+ * The person's pick after one turn (R4): the mode the turn names is the pick, even when it equals Tau's default;
+ * a turn that names none keeps the stored pick. Nothing else becomes a pick: not the session's current value, not
+ * an echo of it, not a mode a fresh child opened in. A plan mode is never a pick (it is off Tau's menu).
  *
- * The composer echoes every confirmed value back with each turn, so a
- * requested mode equal to the one Tau last chose by default (`defaulted`) is
- * not a pick, and the default is chosen again — which is how a model switch
- * that brings `auto` back moves a defaulted chat to it. Any other requested
- * mode is the person's and is kept while it is offered; a plan mode, or a
- * pick the agent no longer offers (Claude `auto` on a model without it),
- * falls back to the default.
+ * @param named - The mode the turn's configuration names, if any.
+ * @param stored - The pick stored for the chat, if any.
+ * @returns The pick, or `undefined` when the person has not picked.
+ */
+export const modePickOf = (named: unknown, stored: string | undefined): string | undefined =>
+  typeof named === 'string' && named !== planModeId ? named : stored;
+
+/**
+ * The mode one turn runs in (R4, `AcpTurnConfig.tla` `DefaultNeverBecomesPick`, `PickSurvives`).
+ *
+ * The person's pick (the mode this turn names, else the stored one) is the decision while the agent offers it;
+ * otherwise Tau's default is. The default is never inferred into a pick, so a pick equal to the current default is
+ * kept when the default later moves, and a fresh child's opening mode never replaces a pick.
  *
  * @param input - What the turn asks and what the agent offers.
  * @param input.option - The session's mode option.
- * @param input.offered - Ids the agent offers now; Grok's unverified `auto` is not offered.
- * @param input.requested - The mode the turn's configuration names, if any.
- * @param input.defaulted - The mode Tau last chose by default for this chat; absent when the person picked.
+ * @param input.offered - Ids the agent offers now; Grok's unverified `auto` and modes refused this turn are not offered.
+ * @param input.named - The mode the turn's configuration names, if any: presence means the person chose it.
+ * @param input.stored - The pick stored host-side for this chat, if any.
  * @param input.preference - The profile's `defaultModePreference`.
  * @returns The decision, or `undefined` when there is nothing to choose.
  */
 export const modeDecisionOf = ({
   option,
   offered,
-  requested,
-  defaulted,
+  named,
+  stored,
   preference,
 }: {
   readonly option: SelectOption;
   readonly offered: readonly string[];
-  readonly requested: unknown;
-  readonly defaulted: string | undefined;
+  readonly named: unknown;
+  readonly stored: string | undefined;
   readonly preference: readonly string[] | undefined;
 }): ModeDecision | undefined => {
   const configId = option.id;
-  if (
-    typeof requested === 'string' &&
-    requested !== defaulted &&
-    requested !== planModeId &&
-    offered.includes(requested)
-  ) {
-    return { configId, value: requested, defaulted: false };
+  const pick = modePickOf(named, stored);
+  if (pick !== undefined && offered.includes(pick)) {
+    return { configId, value: pick, defaulted: false, pick };
   }
   const value = defaultModeOf(offered, preference);
   if (value !== undefined) {
-    return { configId, value, defaulted: true };
+    return { configId, value, defaulted: true, pick };
   }
   /* No reviewed default is offered: keep the agent's own mode unless it is a plan mode. */
   const current = typeof option.currentValue === 'string' ? option.currentValue : undefined;
   const kept = current === planModeId ? offered.find((id) => !excludedFromDefault(id)) : current;
-  return kept === undefined ? undefined : { configId, value: kept, defaulted: true };
+  return kept === undefined ? undefined : { configId, value: kept, defaulted: true, pick };
 };
 
 /**
@@ -192,8 +203,8 @@ export const discoveredModeOptions = (
       : modeDecisionOf({
           option: mode,
           offered: valuesOf(mode),
-          requested: undefined,
-          defaulted: undefined,
+          named: undefined,
+          stored: undefined,
           preference,
         })?.value;
   return withoutPlanModes(

@@ -360,7 +360,7 @@ OperationCache: export declare interface OperationCache
 // One public operation, described lazily
 OperationRequest: export declare interface OperationRequest<T>
 
-  // `Class.method`, `set:Class.property` or the exported function name
+  // `Class.method`, `set:Class.property`, `new Class` for a routed constructor, or the exported function name
   readonly op: string
 
   readonly effect: OperationEffect
@@ -373,6 +373,7 @@ OperationRequest: export declare interface OperationRequest<T>
   readonly args: readonly unknown[]
 
   // The arguments as `compute` runs with them
+  // Remarks: `compute` and `consume` read this array when they run, and it is never the caller's own. Before calling `compute`, a cache may replace an argument with a copy that holds the same values, so that the library runs with exactly what the cache read and keyed, and reads nothing user code supplied again: plain arrays and objects copied, a `Vector` or a `Plane` as a new one with the same coordinates, and library objects (shapes, finders) by reference. It may also replace a finder callback at a {@link finderArgs} position with one that returns the finder the cache already ran that callback on, so that the callback runs once. Nothing else may be changed.
   readonly resolved: readonly unknown[]
 
   // Positions of finder arguments among `args`

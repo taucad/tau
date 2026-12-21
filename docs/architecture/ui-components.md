@@ -39,7 +39,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
   - No doc comment: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
 - `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
-  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`, `ComboBoxSheetList`, `ComboBoxActionGroups`
+  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`, `ComboBoxPinnedRows`, `ComboBoxSheetList`, `ComboBoxActionGroups`
   - Types: `ComboBoxSubView`, `ComboBoxAction`, `ComboBoxActionGroup`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
 - `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
   - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`

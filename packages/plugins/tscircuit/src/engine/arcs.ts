@@ -28,35 +28,58 @@ export const arcTolerance = 0.005;
 /** The fewest sides a full circle is drawn with. */
 export const minCircleSegments = 32;
 
+/** How finely a curve is traced: the most a chord may stand off its arc, millimetres, and a full circle's fewest sides. */
+export type ArcResolution = { readonly tolerance: number; readonly minSegments: number };
+
+/** The shared resolution: {@link arcTolerance} and {@link minCircleSegments}. */
+export const arcResolution: ArcResolution = { tolerance: arcTolerance, minSegments: minCircleSegments };
+
 /**
- * The number of sides a full circle of `radius` needs for {@link arcTolerance}: at least {@link minCircleSegments}, and a
- * multiple of four so a circle and a rounded corner stay symmetric about both axes.
+ * The 3D board's resolution for pads, vias, plated holes, their mask openings and trace ends, which a macro view
+ * looks at closely and the board's lighting picks out: 1 µm off the arc and at least 64 sides (5.6° per side), so no
+ * facet shows in a silhouette or a highlight. It is presentation only; the electrical document and the KiCad reader
+ * keep {@link arcResolution}.
+ */
+export const presentationArcResolution: ArcResolution = { tolerance: 0.001, minSegments: 64 };
+
+/**
+ * The number of sides a full circle of `radius` needs for a resolution ({@link arcResolution} by default): at least its
+ * fewest sides, and a multiple of four so a circle and a rounded corner stay symmetric about both axes.
  *
  * @param radius - The circle's radius, millimetres.
+ * @param resolution - The tolerance and fewest sides.
  * @returns The side count.
  */
-export const circleSegmentsFor = (radius: number): number => {
-  if (!(radius > arcTolerance)) {
-    return minCircleSegments;
+export const circleSegmentsFor = (radius: number, resolution: ArcResolution = arcResolution): number => {
+  const { tolerance, minSegments } = resolution;
+  if (!(radius > tolerance)) {
+    return minSegments;
   }
-  const step = 2 * Math.acos(1 - arcTolerance / radius);
-  return Math.max(minCircleSegments, 4 * Math.ceil((2 * Math.PI) / step / 4));
+  const step = 2 * Math.acos(1 - tolerance / radius);
+  return Math.max(minSegments, 4 * Math.ceil((2 * Math.PI) / step / 4));
 };
 
 /**
  * The points of a circular arc after its start, up to and including its end.
  *
  * @param arc - The arc's centre, radius, start angle and signed sweep (radians, positive counter-clockwise).
+ * @param resolution - How finely to trace it.
  * @returns The points, the last one at the arc's end.
  */
-export const arcPoints = (arc: {
-  readonly center: ArcPoint;
-  readonly radius: number;
-  readonly start: number;
-  readonly sweep: number;
-}): ArcPoint[] => {
+export const arcPoints = (
+  arc: {
+    readonly center: ArcPoint;
+    readonly radius: number;
+    readonly start: number;
+    readonly sweep: number;
+  },
+  resolution: ArcResolution = arcResolution,
+): ArcPoint[] => {
   const { center, radius, start, sweep } = arc;
-  const steps = Math.max(1, Math.ceil((Math.abs(sweep) * circleSegmentsFor(radius)) / (2 * Math.PI) - 1e-9));
+  const steps = Math.max(
+    1,
+    Math.ceil((Math.abs(sweep) * circleSegmentsFor(radius, resolution)) / (2 * Math.PI) - 1e-9),
+  );
   return Array.from({ length: steps }, (_, index) => {
     const angle = start + (sweep * (index + 1)) / steps;
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
@@ -82,15 +105,19 @@ export const circlePoints = (center: ArcPoint, radius: number): ArcPoint[] => {
  *
  * @param rect - The centre, the full width and height, the counter-clockwise turn in degrees and the corner radius,
  * clamped to half the shorter side.
+ * @param resolution - How finely to trace the corners.
  * @returns The polygon's points; four corners when the radius is 0.
  */
-export const roundedRectPoints = (rect: {
-  readonly center: ArcPoint;
-  readonly width: number;
-  readonly height: number;
-  readonly rotation?: number;
-  readonly radius?: number;
-}): ArcPoint[] => {
+export const roundedRectPoints = (
+  rect: {
+    readonly center: ArcPoint;
+    readonly width: number;
+    readonly height: number;
+    readonly rotation?: number;
+    readonly radius?: number;
+  },
+  resolution: ArcResolution = arcResolution,
+): ArcPoint[] => {
   const { center, width, height, rotation = 0 } = rect;
   const radius = Math.max(0, Math.min(rect.radius ?? 0, width / 2, height / 2));
   const [halfX, halfY] = [width / 2 - radius, height / 2 - radius];
@@ -105,7 +132,7 @@ export const roundedRectPoints = (rect: {
     radius > 0
       ? [
           { x: cx + radius * Math.cos(start), y: cy + radius * Math.sin(start) },
-          ...arcPoints({ center: { x: cx, y: cy }, radius, start, sweep: Math.PI / 2 }),
+          ...arcPoints({ center: { x: cx, y: cy }, radius, start, sweep: Math.PI / 2 }, resolution),
         ]
       : [{ x: cx, y: cy }],
   );
@@ -198,3 +225,121 @@ export const signedArea2 = (points: readonly ArcPoint[]): number => {
  */
 export const counterClockwise = <T extends ArcPoint>(points: readonly T[]): T[] =>
   signedArea2(points) < 0 ? points.toReversed() : [...points];
+
+/** The largest turn between two edges, radians, that a polygon tracing an arc makes at a vertex: 25°. */
+const tracedArcMaxTurn = (25 * Math.PI) / 180;
+
+/** The circle through three points, or `undefined` when they are collinear. */
+const circleThrough = (a: ArcPoint, b: ArcPoint, c: ArcPoint): { center: ArcPoint; radius: number } | undefined => {
+  const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (Math.abs(d) < 1e-12) {
+    return undefined;
+  }
+  const [a2, b2, c2] = [a.x ** 2 + a.y ** 2, b.x ** 2 + b.y ** 2, c.x ** 2 + c.y ** 2];
+  const center = {
+    x: (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d,
+    y: (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d,
+  };
+  return { center, radius: Math.hypot(a.x - center.x, a.y - center.y) };
+};
+
+/**
+ * A closed polygon with every run of vertices that traces a circular arc in a few straight sides (a pour's clearance
+ * around a round pad, which tscircuit writes as a 32-gon without bulges) traced again at a finer resolution. A run is at
+ * least three consecutive edges of about one length that turn the same way by about one angle, no more than 25° each,
+ * whose vertices all lie on the circle through its ends and its middle to a micrometre or 1% of its radius. A corner,
+ * a chamfer or any edge off the run's pattern is kept as it is, and every original vertex at a run's ends stays put.
+ *
+ * @param points - The polygon's vertices, in either winding, without a closing repeat.
+ * @param resolution - How finely to trace the arcs found.
+ * @returns The polygon, its traced arcs refined.
+ */
+export const refineTracedArcs = (points: readonly ArcPoint[], resolution: ArcResolution): ArcPoint[] => {
+  const count = points.length;
+  if (count < 6) {
+    return [...points];
+  }
+  const at = (index: number): ArcPoint => points[((index % count) + count) % count]!;
+  const lengthOf = (index: number): number => Math.hypot(at(index + 1).x - at(index).x, at(index + 1).y - at(index).y);
+  // The turn at each vertex: from the edge arriving there to the edge leaving it.
+  const turnAt = (index: number): number => {
+    const [p, q, r] = [at(index - 1), at(index), at(index + 1)];
+    const cross = (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
+    const dot = (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y);
+    return Math.atan2(cross, dot);
+  };
+  const turns = Array.from({ length: count }, (_, index) => turnAt(index));
+  const lengths = Array.from({ length: count }, (_, index) => lengthOf(index));
+  // Whether the vertex `index` sits inside an arc-like run: it turns a little, the same way and by about as much as the
+  // vertex before it, between two edges of about one length.
+  const alike = (index: number): boolean => {
+    const [turn, previous] = [turns[index]!, turns[(index - 1 + count) % count]!];
+    const [before, after] = [lengths[(index - 1 + count) % count]!, lengths[index]!];
+    return (
+      Math.abs(turn) > 1e-6 &&
+      Math.abs(turn) <= tracedArcMaxTurn &&
+      Math.sign(turn) === Math.sign(previous) &&
+      Math.abs(turn - previous) <= Math.max(0.035, 0.15 * Math.abs(turn)) &&
+      Math.abs(before - after) <= 0.15 * Math.max(before, after) + 0.002
+    );
+  };
+  const flags = Array.from({ length: count }, (_, index) => alike(index));
+  if (flags.every(Boolean)) {
+    // The whole ring is one traced circle.
+    const fit = circleThrough(at(0), at(Math.floor(count / 3)), at(Math.floor((2 * count) / 3)));
+    if (!fit || points.some((p) => Math.abs(Math.hypot(p.x - fit.center.x, p.y - fit.center.y) - fit.radius) > 0.002)) {
+      return [...points];
+    }
+    const start = Math.atan2(at(0).y - fit.center.y, at(0).x - fit.center.x);
+    const sweep = Math.sign(turns[0]!) * 2 * Math.PI;
+    const traced = arcPoints({ ...fit, start, sweep }, resolution);
+    traced.pop();
+    return [at(0), ...traced];
+  }
+  // Start the walk at a vertex outside any run, so every run is contiguous in the walk.
+  const first = flags.findIndex((flag) => !flag);
+  const out: ArcPoint[] = [];
+  let index = 0;
+  while (index < count) {
+    const startIndex = first + index;
+    // A run: the vertices after `startIndex` that are alike, up to the vertex where the pattern stops.
+    let end = index + 1;
+    while (end < count && flags[(first + end) % count]) {
+      end++;
+    }
+    out.push(at(startIndex));
+    const inner = end - index - 1;
+    if (inner >= 2) {
+      const [from, to] = [at(startIndex), at(first + end)];
+      const middle = at(first + index + Math.floor((end - index) / 2));
+      const fit = circleThrough(from, middle, to);
+      const run = Array.from({ length: inner }, (_, step) => at(startIndex + step + 1));
+      const tolerance = fit ? Math.max(0.001, 0.01 * fit.radius) : 0;
+      if (
+        fit &&
+        run.every((p) => Math.abs(Math.hypot(p.x - fit.center.x, p.y - fit.center.y) - fit.radius) <= tolerance)
+      ) {
+        const start = Math.atan2(from.y - fit.center.y, from.x - fit.center.x);
+        let sweep = Math.atan2(to.y - fit.center.y, to.x - fit.center.x) - start;
+        const direction = Math.sign(turns[(first + index + 1) % count]!);
+        if (direction > 0 && sweep <= 0) {
+          sweep += 2 * Math.PI;
+        } else if (direction < 0 && sweep >= 0) {
+          sweep -= 2 * Math.PI;
+        }
+        const traced = arcPoints({ ...fit, start, sweep }, resolution);
+        // The arc's last point is the run's end, which the walk pushes next.
+        traced.pop();
+        out.push(...traced);
+      } else {
+        out.push(...run);
+      }
+    } else {
+      for (let step = index + 1; step < end; step++) {
+        out.push(at(first + step));
+      }
+    }
+    index = end;
+  }
+  return out;
+};

@@ -1,15 +1,20 @@
-import type { Material, Mesh, Object3D, WebGLProgramParametersWithUniforms } from 'three';
+import { Vector3, Vector4 } from 'three';
+import type { Camera, Material, Mesh, Object3D, WebGLProgramParametersWithUniforms } from 'three';
 import type { Node, MeshStandardNodeMaterial } from 'three/webgpu';
 import { dFdx, dFdy, Fn, min, positionView, uniform, vec2 } from 'three/tsl';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
-import { logarithmicGeometryDepth } from '#graphics/three/logarithmic-depth.js';
+import {
+  isLogarithmicGeometryDepth,
+  logarithmicGeometryDepth,
+  logarithmicGeometryDepthPlaneSlope,
+} from '#graphics/three/logarithmic-depth.js';
 import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
 
 const webGpuSlopeScale = gltfEdgeLineWidth * 0.5 + 1;
 const constantDepthSteps = 2;
 const webGlDepthStep = constantDepthSteps / (2 ** 24 - 1);
 const webGlDepthClamp = 0.01;
-const shaderCacheKey = 'tau-gltf-surface-depth-bias-v3';
+const shaderCacheKey = 'tau-gltf-surface-depth-bias-v4';
 
 /**
  * The WebGL slope margin, in device pixels of the surface's own depth gradient.
@@ -23,6 +28,13 @@ const shaderCacheKey = 'tau-gltf-surface-depth-bias-v3';
  * ratio. See `docs/research/viewer-edge-end-bleed-blueprint.md`.
  */
 const webGlSlopeScale = { value: gltfEdgeLineWidth * 0.5 + 0.5 };
+/**
+ * What the classic shader needs to take the slope from its triangle's plane, read from the camera and viewport of
+ * the draw: the view-space size of one device pixel (at unit depth for a perspective camera), and the window depth
+ * per view unit of an orthographic camera. See {@link logarithmicGeometryDepthPlaneSlope}.
+ */
+const webGlPixel = { value: new Vector3(1, 1, 1) };
+const currentViewport = new Vector4();
 const nodeSlopeScale = uniform(1).onRenderUpdate(
   ({ renderer }) => gltfEdgeLineWidth * 0.5 * (renderer?.getPixelRatio() ?? 1) + 0.5,
 );
@@ -37,7 +49,13 @@ const createLogSurfaceDepth = (previous?: AuthoredDepth): Node<'float'> =>
     // @types/three r184 omits the scalar overload supported by TSL/GLSL.
     const derivativeX = dFdx as unknown as (value: Node<'float'>) => Node<'float'>;
     const derivativeY = dFdy as unknown as (value: Node<'float'>) => Node<'float'>;
-    const slope = vec2(derivativeX(geometric), derivativeY(geometric)).length();
+    const screenSlope = vec2(derivativeX(geometric), derivativeY(geometric)).length();
+    // A fragment at its geometric depth lies on its triangle's plane: take the slope from that plane, as the
+    // rasterizer's polygon offset does on WebGPU. An authored depth keeps its own screen derivative.
+    const slope =
+      previous === undefined || isLogarithmicGeometryDepth(previous)
+        ? logarithmicGeometryDepthPlaneSlope(positionView, screenSlope)
+        : screenSlope;
     return min(1, geometric.add(min(webGlDepthClamp, slope.mul(nodeSlopeScale).add(webGlDepthStep))));
   })();
 
@@ -80,13 +98,34 @@ const sharedLogSurfaceDepth = (previous?: AuthoredDepth): Node<'float'> => {
  * calls it from its draw callback because Three does not invoke material hooks there.
  * It reads the pixel ratio per draw because one material can serve renderers at different ratios.
  * @param renderer - The renderer about to draw the material, including its depth convention.
+ * @param _scene - The scene of a classic draw, unused.
+ * @param camera - The camera of a classic draw, which sizes the classic shader's device pixel; the node renderer
+ * passes none, as its shader reads the camera and viewport itself.
  */
+// oxlint-disable-next-line max-params -- Three's classic Material.onBeforeRender signature.
 export function syncGltfSurfaceDepthBias(
   this: Material,
-  renderer: Readonly<{ getPixelRatio: () => number; reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean }>,
+  renderer: Readonly<{
+    getPixelRatio: () => number;
+    getCurrentViewport?: (target: Vector4) => Vector4;
+    reversedDepthBuffer?: boolean;
+    logarithmicDepthBuffer?: boolean;
+  }>,
+  _scene?: unknown,
+  camera?: Readonly<Pick<Camera, 'projectionMatrix'>>,
 ): void {
   const margin = gltfEdgeLineWidth * 0.5 * renderer.getPixelRatio() + 0.5;
   webGlSlopeScale.value = margin;
+  if (camera && renderer.getCurrentViewport) {
+    // The classic hook receives the draw's camera; Three's viewport here is already in device pixels.
+    const { z: width, w: height } = renderer.getCurrentViewport(currentViewport);
+    const projection = camera.projectionMatrix.elements;
+    webGlPixel.value.set(
+      2 / (Math.abs(projection[0]) * width),
+      2 / (Math.abs(projection[5]) * height),
+      Math.abs(projection[10]) * 0.5,
+    );
+  }
   const state = states.get(this);
   if (state?.backend === 'webgpu') {
     if (renderer.logarithmicDepthBuffer) {
@@ -160,14 +199,39 @@ export const gltfSurfacePolygonOffset = {
 
 const states = new WeakMap<Material, SurfaceDepthBiasState>();
 const logDepthFragmentChunk = '#include <logdepthbuf_fragment>';
+const projectVertexChunk = '#include <project_vertex>';
 
-const replaceExactlyOnce = (source: string, replacement: string): string => {
-  const first = source.indexOf(logDepthFragmentChunk);
-  if (first === -1 || first !== source.lastIndexOf(logDepthFragmentChunk)) {
-    throw new Error('GLTF surface depth bias requires exactly one <logdepthbuf_fragment> chunk');
+const replaceExactlyOnce = (source: string, chunk: string, replacement: string): string => {
+  const first = source.indexOf(chunk);
+  if (first === -1 || first !== source.lastIndexOf(chunk)) {
+    throw new Error(`GLTF surface depth bias requires exactly one ${chunk.slice('#include '.length)} chunk`);
   }
-  return `${source.slice(0, first)}${replacement}${source.slice(first + logDepthFragmentChunk.length)}`;
+  return `${source.slice(0, first)}${replacement}${source.slice(first + chunk.length)}`;
 };
+
+/**
+ * The classic form of {@link logarithmicGeometryDepthPlaneSlope}, for Three's own log depth
+ * `log2(1 + w) * logDepthBufFC / 2` (perspective) and `gl_FragCoord.z` (orthographic).
+ */
+const webGlSurfaceDepthFragment = `#include <logdepthbuf_fragment>
+        #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+          float tauSurfaceDepthScreenSlope = length(vec2(dFdx(gl_FragDepth), dFdy(gl_FragDepth)));
+          vec3 tauSurfaceAcross = dFdx(tauSurfaceView);
+          vec3 tauSurfaceUp = dFdy(tauSurfaceView);
+          vec3 tauSurfaceNormal = cross(tauSurfaceAcross, tauSurfaceUp);
+          bool tauSurfacePerspective = vIsPerspective != 0.0;
+          vec3 tauSurfaceRay = tauSurfacePerspective ? tauSurfaceView / -tauSurfaceView.z : vec3(0.0, 0.0, -1.0);
+          float tauSurfaceViewSlope = length(tauSurfaceNormal.xy * tauSurfaceDepthPixel.xy)
+            / max(abs(dot(tauSurfaceNormal, tauSurfaceRay)), 1e-30);
+          float tauSurfaceDepthPerView = tauSurfacePerspective
+            ? logDepthBufFC * 0.5 * -tauSurfaceView.z / (${Math.LN2.toPrecision(8)} * vFragDepth)
+            : tauSurfaceDepthPixel.z;
+          float tauSurfaceDepthSlope = length(tauSurfaceNormal) > length(tauSurfaceAcross) * length(tauSurfaceUp) * 1e-6
+            ? tauSurfaceViewSlope * tauSurfaceDepthPerView
+            : tauSurfaceDepthScreenSlope;
+          float tauSurfaceDepthOffset = min(${webGlDepthClamp.toPrecision(8)}, tauSurfaceDepthSlope * tauSurfaceDepthSlopeScale + ${webGlDepthStep.toPrecision(8)});
+          gl_FragDepth = min(1.0, gl_FragDepth + tauSurfaceDepthOffset);
+        #endif`;
 
 const isOpaqueDepthWriter = (material: Material): boolean =>
   material.depthWrite && !material.transparent && material.opacity >= 1;
@@ -187,14 +251,16 @@ const composeSurfaceDepthBias = (material: Material, state: SurfaceDepthBiasStat
     previousHook.call(material, shader, renderer);
     if (state.backend === 'webgl') {
       shader.uniforms['tauSurfaceDepthSlopeScale'] = webGlSlopeScale;
-      shader.fragmentShader = `uniform float tauSurfaceDepthSlopeScale;\n${replaceExactlyOnce(
+      shader.uniforms['tauSurfaceDepthPixel'] = webGlPixel;
+      shader.fragmentShader = `uniform float tauSurfaceDepthSlopeScale;\nuniform vec3 tauSurfaceDepthPixel;\nvarying vec3 tauSurfaceView;\n${replaceExactlyOnce(
         shader.fragmentShader,
-        `#include <logdepthbuf_fragment>
-        #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-          float tauSurfaceDepthSlope = length(vec2(dFdx(gl_FragDepth), dFdy(gl_FragDepth)));
-          float tauSurfaceDepthOffset = min(${webGlDepthClamp.toPrecision(8)}, tauSurfaceDepthSlope * tauSurfaceDepthSlopeScale + ${webGlDepthStep.toPrecision(8)});
-          gl_FragDepth = min(1.0, gl_FragDepth + tauSurfaceDepthOffset);
-        #endif`,
+        logDepthFragmentChunk,
+        webGlSurfaceDepthFragment,
+      )}`;
+      shader.vertexShader = `varying vec3 tauSurfaceView;\n${replaceExactlyOnce(
+        shader.vertexShader,
+        projectVertexChunk,
+        `${projectVertexChunk}\n  tauSurfaceView = mvPosition.xyz;`,
       )}`;
     }
   };

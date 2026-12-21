@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { ElectricalPoint, TauElectricalPayload } from '@taucad/electrical';
-import { formatReadoutLength, readoutDecimals } from '#cad/readout-length.js';
+import { formatReadoutLength, measurementDecimals } from '#cad/readout-length.js';
 import { applyAffine, invertAffine } from '#graphics/svg/svg-board-frame.js';
 import type { PlanePoint } from '#graphics/svg/svg-board-frame.js';
 import { svgBoardPointAt } from '#graphics/svg/svg-inspect-layer.jsx';
@@ -49,7 +49,7 @@ export const formatMeasureLength = (
   meters: number,
   unit: Readonly<{ metersPerUnit: number; symbol: string }>,
 ): string =>
-  `${formatReadoutLength(meters, { metersPerUnit: unit.metersPerUnit, decimals: readoutDecimals(unit.metersPerUnit) })} ${unit.symbol}`;
+  `${formatReadoutLength(meters, { metersPerUnit: unit.metersPerUnit, decimals: measurementDecimals(unit.metersPerUnit) })} ${unit.symbol}`;
 
 type MeasureLineProps = Readonly<{
   from: PlanePoint;
@@ -212,16 +212,29 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
       drawnLayers === undefined || drawnLayers.length === 0 ? undefined : visibleSvgLayers(drawnLayers, layerView),
     [drawnLayers, layerView],
   );
-  const targets = useMemo(
-    () =>
-      document === undefined
-        ? []
-        : createSvgSnapTargets(document, document.boards.find(({ id }) => id === frame.board)?.id),
-    [document, frame.board],
-  );
+  // The board drawn: the one the drawing names, or the first board when it names none. A drawing that names a board
+  // its document lacks snaps to nothing, rather than to another board's copper.
+  const targets = useMemo(() => {
+    if (document === undefined) {
+      return [];
+    }
+    const board = frame.board === undefined ? undefined : document.boards.find(({ id }) => id === frame.board)?.id;
+    return frame.board !== undefined && board === undefined ? [] : createSvgSnapTargets(document, board);
+  }, [document, frame.board]);
   const screenToReal = useMemo(() => invertAffine(frame.realToScreen), [frame.realToScreen]);
   const [hover, setHover] = useState<MeasureHover | undefined>(undefined);
-  const press = useRef<Readonly<{ pointerId: number; clientX: number; clientY: number }> | undefined>(undefined);
+  // The press waiting for its release: the drawing it began on (a press carried over to a replacement drawing places
+  // nothing), and whether it has travelled past the click slop (a pan, even if it comes back).
+  const press = useRef<
+    | {
+        readonly pointerId: number;
+        readonly clientX: number;
+        readonly clientY: number;
+        readonly frame: SvgInspectFrame;
+        travelled: boolean;
+      }
+    | undefined
+  >(undefined);
 
   const locate = useCallback(
     (event: ReactPointerEvent<HTMLElement>): MeasureHover | undefined => {
@@ -234,8 +247,9 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
         return undefined;
       }
       const snap = snapSvgBoardPoint(targets, located.point, {
-        tolerance: located.millimetersPerPixel * snapRadiusPx,
+        tolerance: snapRadiusPx,
         visibleLayers,
+        scale: located.pixelsPerMillimeter,
       });
       return { point: snap?.point ?? located.point, snap };
     },
@@ -245,9 +259,17 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
   const handlers = useMemo(
     () => ({
       onPointerMove(event: ReactPointerEvent<HTMLElement>) {
-        // A move with a button held is a pan.
+        // A move with a button held is a pan; once it has travelled past the click slop, its release places nothing.
         if (event.buttons === 0) {
           setHover(locate(event));
+          return;
+        }
+        const pressed = press.current;
+        if (
+          pressed?.pointerId === event.pointerId &&
+          Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > clickSlopPx
+        ) {
+          pressed.travelled = true;
         }
       },
       onPointerLeave() {
@@ -256,7 +278,7 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
       onPointerDown(event: ReactPointerEvent<HTMLElement>) {
         press.current =
           event.button === 0
-            ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY }
+            ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, frame, travelled: false }
             : undefined;
       },
       onPointerUp(event: ReactPointerEvent<HTMLElement>) {
@@ -264,6 +286,8 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
         press.current = undefined;
         if (
           pressed?.pointerId !== event.pointerId ||
+          pressed.frame !== frame ||
+          pressed.travelled ||
           Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > clickSlopPx
         ) {
           return;
@@ -282,7 +306,7 @@ export function SvgMeasure({ document, frame, isActive, children }: SvgMeasurePr
         });
       },
     }),
-    [graphicsRef, locate],
+    [frame, graphicsRef, locate],
   );
 
   const toUser = useCallback(

@@ -607,6 +607,35 @@ const withExplicitOrigin = (element: ResolverElement): ResolverElement =>
     ? element
     : { ...element, ...footprintFrameOrigin };
 
+/**
+ * A part seated on its pads: its `cad_component` moved outward from its side of the board by the pad surface's height,
+ * from the laminate face where core places it. A part's walls would otherwise share the first micrometres of height
+ * with its pads' finish walls and its mask openings' walls, and z-fight with them wherever they line up (a generic
+ * body is sized from its pads, so its walls are theirs). A part on a folded board keeps the folded placement the
+ * converter refolds from, and a `cad_component` without a footprint is not on the board.
+ * @param element - A converter input element.
+ * @param seat - The part's `pcb_component` and the pad surface's height above the laminate face.
+ * @returns The element, its `cad_component` placement seated on its pads.
+ */
+const seatedOnPads = (
+  element: ResolverElement,
+  { pcbComponent, height }: { pcbComponent: ResolverElement | undefined; height: number },
+): ResolverElement => {
+  const position: unknown = Reflect.get(element, 'position');
+  if (
+    element.type !== 'cad_component' ||
+    pcbComponent === undefined ||
+    isFolded(element) ||
+    !isRecord(position) ||
+    typeof position['z'] !== 'number'
+  ) {
+    return element;
+  }
+  // As the converter reads a part's side.
+  const bottom = (stringField(element, 'layer') ?? stringField(pcbComponent, 'layer')) === 'bottom';
+  return { ...element, position: { ...position, z: position['z'] + (bottom ? -height : height) } };
+};
+
 /** Whether an element's `port_hints` hold a hint. */
 const hasHint = (element: ResolverElement, hint: string): boolean => {
   const hints: unknown = Reflect.get(element, 'port_hints');
@@ -652,8 +681,9 @@ const footprintPads = (
 };
 
 /**
- * Converter input with every model reference local (see the module comment). The handle's circuit JSON is not
- * changed, so exports keep tscircuit's references.
+ * Converter input with every model reference local (see the module comment) and every part seated on its pads
+ * ({@link seatedOnPads}). The handle's circuit JSON is not changed, so exports keep tscircuit's references and
+ * placement.
  */
 export const resolveModels = async (
   circuitJson: ResolverElement[],
@@ -661,6 +691,7 @@ export const resolveModels = async (
 ): Promise<ResolvedModels> => {
   const pack = await loadKicadPack();
   const { genericBodyOf, genericBodyUrl } = await import('#engine/generic-body.js');
+  const { padSurfaceHeight } = await import('#board-geometry.js');
   const sources = new Map(
     circuitJson
       .filter((element) => element.type === 'source_component')
@@ -877,7 +908,12 @@ export const resolveModels = async (
     }
   });
   const settled = await Promise.all(mapped);
-  const input = settled.map((element) => withExplicitOrigin(element));
+  const input = settled.map((element) =>
+    seatedOnPads(withExplicitOrigin(element), {
+      pcbComponent: pcbComponents.get(stringField(element, 'pcb_component_id')),
+      height: padSurfaceHeight,
+    }),
+  );
   return { input, issues: issues.filter((issue) => issue !== undefined), passThrough, reported, alignmentChecked };
 };
 

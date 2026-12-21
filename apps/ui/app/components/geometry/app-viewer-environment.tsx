@@ -13,6 +13,9 @@ import {
 import { parseRenderTierQueryOverride, renderTierOverrideAllowed } from '#components/geometry/render-tier-override.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { setFieldViewBackendPreference } from '#lib/field-view-support.js';
+import type { ViewerFrameRateLimit } from '@taucad/viewer/graphics/graphics-settings';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { useCookie } from '#hooks/use-cookie.js';
 
 const SectionViewTestBridge = lazyCode(
   async () => {
@@ -36,6 +39,9 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
   const { search } = useLocation();
   const backendOverride = parseGraphicsBackendQueryOverride(search);
   const renderTierFeatures = parseRenderTierQueryOverride(search, renderTierOverrideAllowed)?.features;
+  // The Frame rate setting is device-local, like the graphics backend: the refresh rate belongs to this display.
+  const [storedFrameRate] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
+  const frameRateLimit: ViewerFrameRateLimit = storedFrameRate === '60' ? '60' : 'native';
 
   const environment = useMemo(
     (): ViewerEnvironment => ({
@@ -48,6 +54,7 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
         webGpuInspector: flags.webGpuInspector,
         webGpuShaderStacks: flags.webGpuShaderStacks,
       },
+      frameRateLimit,
       debugStageBridge: SectionViewTestBridge,
       renderTierOverride: renderTierFeatures ? { features: renderTierFeatures } : undefined,
     }),
@@ -57,6 +64,7 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
       flags.webGpu,
       flags.webGpuInspector,
       flags.webGpuShaderStacks,
+      frameRateLimit,
       isHighContrast,
       renderTierFeatures,
       serialized.hex,

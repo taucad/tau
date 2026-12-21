@@ -139,6 +139,35 @@ describe.runIf(gitToolchainOnPath)('an adopted repository', () => {
     expect(await readFile(join(root, '.git', 'info', 'exclude'), 'utf8')).toContain('# BEGIN Tau generated');
   });
 
+  /* R1: a person's agent-local file their own Git tracked is not Tau's record: the open adopts the repository, and the
+   * first revision without the file takes it out of the index while it stays on disk, ignored. */
+  it("should adopt a repository that tracks a coding agent's local file and untrack it at the next revision", async () => {
+    const localSettings = '.claude/settings.local.json';
+    const { project } = await personRepository({ [localSettings]: '{"mine":true}\n' });
+    const port = createNativeGitRevisionPort({ repositoryPath: project });
+
+    await port.init({ author });
+    const parent = revisionId(git(project, ['rev-parse', 'HEAD']));
+    const receipt = await port.writeRevision({
+      parents: [parent],
+      tree: new ImmutableRevisionTree([
+        [generatedIgnorePath, 'dist/\n.env\n'],
+        ['part.scad', 'cube(1);\n'],
+        ['photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])],
+      ]),
+      provenance: { source: 'user', ...recordedBy('ada'), createdAt: Date.UTC(2026, 11, 21) },
+      summary: { generated: 'Without local settings' },
+    });
+    const moved = await port.updateRef({ name: 'main', expectedHead: parent, head: revisionId(receipt.commitId) });
+
+    expect(moved.status).toBe('updated');
+
+    expect(await readFile(join(project, '.git', 'info', 'exclude'), 'utf8')).toContain(`**/${localSettings}`);
+    expect(git(project, ['ls-files']).split('\n')).not.toContain(localSettings);
+    expect(await readFile(join(project, localSettings), 'utf8')).toBe('{"mine":true}\n');
+    expect(git(project, ['status', '--porcelain'])).toBe('');
+  });
+
   describe('refusal', () => {
     const cases: ReadonlyArray<
       Readonly<{ name: string; arrange: (project: string) => Promise<void>; reason: RegExp }>

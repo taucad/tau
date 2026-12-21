@@ -497,28 +497,28 @@ export const shaderEvidence = {
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
     ],
     pixels: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
     ],
     'backend-differential': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
     ],
     'depth-clipping': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.test.ts::should release its area targets on dispose',
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should lay one tile per light sample out in a square-ish atlas and release it on dispose',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should hold one tile per light sample without a depth buffer and release them on dispose',
     ],
     'structural-perf': [
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should filter the penumbra on the full tier only',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should hold one tile per light sample without a depth buffer and release them on dispose',
     ],
     'gpu-whole-frame': [
-      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should shade only its own light, away from itself, when made before the headlamp',
     ],
   },
   'scene-overlay': evidence(

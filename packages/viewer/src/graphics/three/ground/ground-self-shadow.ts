@@ -1,48 +1,51 @@
 /**
- * Overhead self-shadow on the part: the floor shadow's own overhead area light, cast onto the model as well, so a tall
- * part shades the surface beside it (a terminal block on a board, a boss on a plate) with the same light, cone and
- * direction the floor shadow shows. Tau Brain `research/viewer-ground-shadow-blueprint.md` (O3: further improvements
- * of the overhead light) and `research/viewer-scene-presentation.md` (Finding 3: the camera-relative headlamp casts no
- * shadow, so this light is world-fixed and never re-bakes while orbiting).
+ * The key light: a world-fixed soft light above the part that casts the part's shadows onto itself. The rest of the
+ * studio turns with the camera, so none of its lights can own a shadow that stays put while orbiting; the key takes
+ * over part of the studio's light (`viewerRenderProfile.lighting.key`) and is the only light its shadow removes.
  *
- * The bake draws the caster once per light sample into one tile of a height atlas: each sample's tile holds, for every
- * point on the floor, the highest caster surface whose ray towards that sample lands there (max blending, no depth
- * buffer). A surface point is lit by a sample when nothing on its ray towards the light stands higher than it, so the
- * lighting node projects the point along each sample onto the floor, reads that tile, and compares heights. The
- * average over samples, weighted by how much each faces the surface, is the area light's visibility; it scales the
- * material's ambient occlusion and, by a smaller share, its direct light, as the ground occlusion does.
+ * It is a `DirectionalLight` whose colour is its intensity times its visibility, so the shadow reaches exactly the
+ * light it belongs to (diffuse, specular and clearcoat alike) whatever order three builds the scene's lights in.
+ *
+ * Visibility comes from a height atlas baked once per geometry, never while orbiting. Each light sample over the key's
+ * cone has a tile; the bake shears the caster along the sample onto the floor plane and keeps the highest surface that
+ * lands on each texel. A point is lit by a sample when nothing on its ray towards the sample stands higher than it.
+ * The average over samples is an area light's visibility, so penumbrae widen with the height of what casts them.
+ * Tau Brain `research/viewer-board-self-shadow-visibility-audit.md`.
  *
  * @module
  */
 
 import {
+  BufferAttribute,
+  BufferGeometry,
   Color,
+  DirectionalLight,
   DoubleSide,
   HalfFloatType,
   LessDepth,
-  NearestFilter,
-  Light,
   Mesh,
+  NearestFilter,
   OrthographicCamera,
+  PlaneGeometry,
   RedFormat,
   RenderTarget,
   Scene,
   Vector2,
   Vector3,
-  BufferAttribute,
-  BufferGeometry,
 } from 'three';
-import type { Texture } from 'three';
-import { LightingNode, NodeMaterial } from 'three/webgpu';
-import type { Node, NodeBuilder, Renderer, WebGPURenderer } from 'three/webgpu';
+import type { Camera, Texture } from 'three';
+import { NodeMaterial } from 'three/webgpu';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
-  abs,
+  If,
+  Loop,
   dot,
   faceDirection,
   float,
+  floor,
+  int,
   max,
-  mix,
   normalWorld,
   positionLocal,
   positionWorld,
@@ -50,132 +53,238 @@ import {
   smoothstep,
   texture,
   uniform,
-  vec2,
-  vec4,
+  uniformArray,
+  uv,
   varying,
+  vec2,
+  vec3,
+  vec4,
 } from 'three/tsl';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import { groundElevationFade, keyLightDirection, keyLightShears } from '#graphics/three/ground/ground-frame.js';
 import type { GroundBasis, GroundFrame } from '#graphics/three/ground/ground-frame.js';
-import { groundSamples } from '#graphics/three/ground/ground-frame.js';
+import type { StudioShare } from '#graphics/three/utils/lights.utils.js';
 import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
-import { groundPoint } from '#graphics/three/ground/ground-shadow-bake.js';
+import { cameraElevationSine, groundPoint } from '#graphics/three/ground/ground-shadow-bake.js';
 
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- TSL fluent builder is typed loosely in @types/three. */
 
-const { selfShadow } = viewerRenderProfile.ground;
+const { key } = viewerRenderProfile.lighting;
+const { samples } = key;
 
-/** The bake's tier: tile size per light sample. */
-export type GroundSelfShadowTier = 'full' | 'coarse';
+/** The self-shadow's tier: atlas tile size and penumbra reads per sample. */
+export type SelfShadowTier = 'full' | 'coarse';
 
-/** Light samples, laid out as a `columns × rows` atlas of tiles. */
-const { samples } = selfShadow;
+/** Tiles in the atlas, one per light sample. */
 const columns = Math.ceil(Math.sqrt(samples));
 const rows = Math.ceil(samples / columns);
 
-type Vector = readonly [number, number, number];
-const toVector3 = (value: Vector): Vector3 => new Vector3(value[0], value[1], value[2]);
+/** The shears of the key's samples: how far across the floor each moves per unit of height, towards the light. */
+const shearVectors = keyLightShears(samples).map(([across, along]) => new Vector2(across, along));
+/** How far apart neighbouring samples' silhouettes fall, per unit of height. */
+const spread = (key.filter * Math.tan((key.coneDegrees * Math.PI) / 180)) / Math.sqrt(samples);
 
-/**
- * Where the last bake put the atlas: the uniforms the lighting node reads. Shared by the baker, which writes them, and
- * every light built over it.
- */
-const vectorUniform = () => uniform(new Vector3());
-const numberUniform = () => uniform(0);
-const shearUniform = () => uniform(new Vector2());
-
-type AtlasUniforms = Readonly<{
-  center: ReturnType<typeof vectorUniform>;
-  across: ReturnType<typeof vectorUniform>;
-  along: ReturnType<typeof vectorUniform>;
-  up: ReturnType<typeof vectorUniform>;
-  side: ReturnType<typeof numberUniform>;
-  below: ReturnType<typeof numberUniform>;
-  range: ReturnType<typeof numberUniform>;
-  texel: ReturnType<typeof numberUniform>;
-  spread: ReturnType<typeof numberUniform>;
-  shears: ReadonlyArray<ReturnType<typeof shearUniform>>;
-}>;
-
-const createAtlasUniforms = (): AtlasUniforms => ({
-  center: uniform(new Vector3()),
+/** Where the last bake put the atlas: written by the bake, read by the visibility. */
+const createAtlasUniforms = () => ({
   across: uniform(new Vector3(1, 0, 0)),
   along: uniform(new Vector3(0, 1, 0)),
   up: uniform(new Vector3(0, 0, 1)),
-  side: uniform(1),
+  /** The floor's level along `up`. */
+  floor: uniform(0),
+  /** The corner and size, in floor coordinates, of the rectangle every tile covers. */
+  corner: uniform(new Vector2()),
+  size: uniform(new Vector2(1, 1)),
+  /** Stored heights are `(height + below) / range`; 0 is a texel nothing lands on. */
   below: uniform(0.01),
   range: uniform(1),
+  /** The longer side of a texel, in world units. */
   texel: uniform(0.01),
-  spread: uniform(0.1),
-  shears: Array.from({ length: samples }, () => uniform(new Vector2())),
 });
+type AtlasUniforms = ReturnType<typeof createAtlasUniforms>;
+
+/** The part of the key's light that reaches the fragment, 0 to 1. */
+const visibilityNode = (atlas: AtlasUniforms, map: Texture, tile: number, taps: number): Node<'float'> => {
+  const shearNodes = uniformArray(shearVectors, 'vec2');
+  // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
+  return Fn(() => {
+    const normal = normalWorld.mul(faceDirection as Node<'float'>);
+    const slope = vec2(dot(normal, atlas.across), dot(normal, atlas.along)).toVar();
+    const rise = dot(normal, atlas.up).toVar();
+    // A curved wall's facets stand a little off the plane its smooth normal describes: lift walls clear of them.
+    const point = positionWorld.add(normal.mul(atlas.texel.mul(key.wallOffset).mul(rise.abs().oneMinus()))).toVar();
+    const height = dot(point, atlas.up).sub(atlas.floor).toVar();
+    const plan = vec2(dot(point, atlas.across), dot(point, atlas.along)).toVar();
+
+    /** How squarely the fragment's surface faces sample `index`; a sample behind the surface lights none of it. */
+    const facingOf = (index: Node<'int'>): Node<'float'> =>
+      slope
+        .dot(shearNodes.element(index) as unknown as Node<'vec2'>)
+        .add(rise)
+        .max(0);
+
+    /** How far the caster stands above the fragment's own surface where sample `index` reaches floor point `at`. */
+    const clearance = (index: Node<'int'>, at: Node<'vec2'>, facing: Node<'float'>): Node<'float'> => {
+      const cell = floor(at.sub(atlas.corner).div(atlas.size).mul(tile)).toVar();
+      const inside = cell.x
+        .greaterThanEqual(0)
+        .and(cell.y.greaterThanEqual(0))
+        .and(cell.x.lessThan(tile))
+        .and(cell.y.lessThan(tile));
+      const place = cell.add(0.5).div(tile).toVar();
+      const slot = vec2(index.mod(columns), index.div(columns));
+      const coordinates = place.add(slot).div(vec2(columns, rows));
+      // The tiles run up the bake's view while a render target's `v` runs down it.
+      const stored = texture(map, vec2(coordinates.x, float(1).sub(coordinates.y)), 0).r;
+      // The texel holds the height at its own centre. The fragment's plane, followed there, is what a surface that
+      // shades nothing would have stored, so slopes need no bias of their own.
+      const drift = atlas.corner.add(place.mul(atlas.size)).sub(at);
+      const own = slope.dot(drift).negate().div(facing.max(0.02)).max(0);
+      const above = stored.mul(atlas.range).sub(atlas.below).sub(height).sub(own);
+      return select(inside.and(stored.greaterThan(0)), above, float(-1).mul(atlas.range));
+    };
+
+    const start = atlas.texel.mul(key.bias).toVar();
+    const end = start.add(atlas.texel.mul(key.soft)).toVar();
+    const reach = (index: Node<'int'>): Node<'vec2'> =>
+      plan.sub((shearNodes.element(index) as unknown as Node<'vec2'>).mul(height));
+
+    // First the samples alone: how much of the key is blocked, and from how far.
+    const total = float(1e-4).toVar();
+    const blocked = float(0).toVar();
+    const distance = float(0).toVar();
+    // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
+    Loop(samples, ({ i }: { i: Node<'int'> }) => {
+      const facing = facingOf(int(i)).toVar();
+      total.addAssign(facing);
+      const above = clearance(int(i), reach(int(i)), facing).toVar();
+      const weight = smoothstep(start, end, above).mul(facing).toVar();
+      blocked.addAssign(weight);
+      distance.addAssign(weight.mul(above));
+    });
+    const lit = float(1).toVar();
+    // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
+    If(blocked.greaterThan(0), () => {
+      // Neighbouring samples' silhouettes sit about `spread × distance` apart. Reads on a ring that wide, turned from
+      // sample to sample, blend them into one ramp; near the contact the ring keeps a texel's width, so the atlas'
+      // grid never shows as steps.
+      const radius = distance.div(blocked).mul(spread).max(atlas.texel.mul(0.75)).toVar();
+      const shade = float(0).toVar();
+      // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
+      Loop(samples, ({ i }: { i: Node<'int'> }) => {
+        const at = reach(int(i)).toVar();
+        const facing = facingOf(int(i)).toVar();
+        for (let tap = 0; tap < taps; tap++) {
+          const turn = float(i)
+            .mul(viewerRenderProfile.ground.samples.goldenAngle)
+            .add((tap * 2 * Math.PI) / taps);
+          const step = vec2(turn.cos(), turn.sin()).mul(radius);
+          shade.addAssign(smoothstep(start, end, clearance(int(i), at.add(step), facing)).mul(facing));
+        }
+      });
+      lit.assign(shade.div(total.mul(taps)).oneMinus().clamp());
+    });
+    return lit;
+  })();
+};
+
+type Bake = Readonly<{ caster: GroundCaster; frame: GroundFrame; basis: GroundBasis }>;
+
+/** Draws one sample's tile: the caster sheared onto the floor, the highest surface winning the depth test. */
+const createHeightMaterial = (atlas: AtlasUniforms, shear: Node<'vec2'>, reversed: Node<'float'>): NodeMaterial => {
+  const height = dot(positionLocal, atlas.up).sub(atlas.floor);
+  const plan = vec2(dot(positionLocal, atlas.across), dot(positionLocal, atlas.along));
+  const place = plan.sub(shear.mul(height)).sub(atlas.corner).div(atlas.size);
+  const stored = height.add(atlas.below).div(atlas.range);
+  const material = new NodeMaterial();
+  material.name = 'TauSelfShadowHeight';
+  // Nearer means higher, in the renderer's depth convention.
+  material.vertexNode = vec4(place.mul(2).sub(1), 0.5, 1);
+  const depth = float(1).sub(varying(stored, 'vKeyShadowDepth').clamp());
+  material.depthNode = reversed.greaterThan(0.5).select(float(1).sub(depth), depth);
+  material.fragmentNode = vec4(varying(stored, 'vKeyShadowHeight').max(0), 0, 0, 1);
+  material.side = DoubleSide;
+  material.depthFunc = LessDepth;
+  return material;
+};
+
+/** Copies the finished tile into its slot of the atlas. */
+const createCopyMaterial = (tile: Texture, slot: Node<'vec2'>): NodeMaterial => {
+  const material = new NodeMaterial();
+  material.name = 'TauSelfShadowTile';
+  material.vertexNode = vec4(uv().add(slot).div(vec2(columns, rows)).mul(2).sub(1), 0.5, 1);
+  // A render target's `v` runs down the view it was drawn from.
+  material.fragmentNode = vec4(texture(tile, vec2(uv().x, float(1).sub(uv().y)), 0).r, 0, 0, 1);
+  material.side = DoubleSide;
+  material.depthTest = false;
+  material.depthWrite = false;
+  return material;
+};
+
+const createTarget = (width: number, height: number, depthBuffer: boolean): RenderTarget =>
+  new RenderTarget(width, height, {
+    type: HalfFloatType,
+    format: RedFormat,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+    generateMipmaps: false,
+    depthBuffer,
+  });
+
+/** One mesh and its scene for the light's life: the node renderer keeps a render object, with its buffers, per mesh. */
+const createPass = (material: NodeMaterial, geometry: BufferGeometry): Readonly<{ mesh: Mesh; scene: Scene }> => {
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  const scene = new Scene();
+  scene.add(mesh);
+  return { mesh, scene };
+};
 
 /**
- * Owns the height atlas and its bake material for one canvas; {@link GroundSelfShadowBaker.bake} redraws it.
+ * The key light of one canvas and the shadow atlas it reads.
  *
  * @public
  */
-export class GroundSelfShadowBaker {
-  /** The uniforms that place the atlas; the light reads them. */
-  public readonly atlas: AtlasUniforms = createAtlasUniforms();
-  /** Atlas reads per light sample in the lighting node: the filtered penumbra on the full tier. */
-  public readonly taps: 1 | 5;
-  readonly #target: RenderTarget;
+export class KeyLight {
+  /** The scene light; add it to the scene. Its colour comes from the node, so `intensity` stays 0. */
+  public readonly light = new DirectionalLight(0xff_ff_ff, 0);
+  readonly #intensity = uniform(0);
+  /** 1 while the bake matches what is drawn; 0 leaves the key unshadowed. */
+  readonly #shadow = uniform(0);
+  readonly #direction = uniform(new Vector3(0, 0, 1));
+  readonly #atlas = createAtlasUniforms();
   readonly #tile: number;
+  readonly #target: RenderTarget;
+  // One tile at a time takes a depth buffer, so the atlas needs none.
+  readonly #scratch: RenderTarget;
   readonly #camera = new OrthographicCamera();
-  readonly #scene = new Scene();
   readonly #shear = uniform(new Vector2());
-  readonly #floor = uniform(0);
+  readonly #slot = uniform(new Vector2());
   readonly #reversed = uniform(0);
-  readonly #material: NodeMaterial;
-  #geometry: BufferGeometry | undefined;
+  readonly #height: ReturnType<typeof createPass>;
+  readonly #copy: ReturnType<typeof createPass>;
+  readonly #center = new Vector3();
 
-  public constructor(tier: GroundSelfShadowTier) {
-    this.#tile = selfShadow.tile[tier];
-    this.taps = tier === 'full' ? 5 : 1;
-    this.#target = new RenderTarget(this.#tile * columns, this.#tile * rows, {
-      type: HalfFloatType,
-      format: RedFormat,
-      depthBuffer: true,
-    });
-    this.#target.texture.generateMipmaps = false;
-    // Interpolating heights across a silhouette invents a surface between the top and the floor that shades its own
-    // edges; nearest texels keep each sample's heights exact, and the sixteen samples soften the result.
-    this.#target.texture.minFilter = NearestFilter;
-    this.#target.texture.magFilter = NearestFilter;
-    this.#target.texture.name = 'TauGroundSelfShadowAtlas';
+  public constructor(tier: SelfShadowTier) {
+    this.#tile = key.tile[tier];
+    this.#target = createTarget(this.#tile * columns, this.#tile * rows, false);
+    this.#target.texture.name = 'TauSelfShadowAtlas';
+    this.#scratch = createTarget(this.#tile, this.#tile, true);
+    this.#height = createPass(createHeightMaterial(this.#atlas, this.#shear, this.#reversed), new BufferGeometry());
+    this.#copy = createPass(createCopyMaterial(this.#scratch.texture, this.#slot), new PlaneGeometry());
 
-    const { across, along, up, center, side, below, range } = this.atlas;
-    const height = dot(positionLocal, up).sub(this.#floor);
-    const sheared = positionLocal.sub(across.mul(this.#shear.x).add(along.mul(this.#shear.y)).mul(height));
-    const relative = sheared.sub(center);
-    const floorCoordinates = varying(
-      vec2(dot(relative, across), dot(relative, along)).div(side),
-      'vGroundSelfShadowFloor',
-    );
-    const heightVarying = varying(height, 'vGroundSelfShadowHeight');
-    const material = new NodeMaterial();
-    material.name = 'TauGroundSelfShadowHeight';
-    material.positionNode = sheared;
+    this.light.name = 'key';
     // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
-    material.fragmentNode = Fn(() => {
-      // A sample's tile holds its own floor quad only: anything sheared past it would land in a neighbour's tile.
-      max(abs(floorCoordinates.x), abs(floorCoordinates.y)).greaterThan(0.5).discard();
-      // 0 is the cleared "nothing here"; every surface above `below` under the floor stores a positive height.
-      return vec4(heightVarying.add(below).div(range), 0, 0, 1);
+    const visibility = Fn(() => {
+      const lit = float(1).toVar();
+      const facing = dot(normalWorld.mul(faceDirection as Node<'float'>), this.#direction);
+      // oxlint-disable-next-line eslint/new-cap -- Three TSL control flow.
+      If(this.#shadow.mul(this.#intensity).greaterThan(0).and(facing.greaterThan(0)), () => {
+        lit.assign(visibilityNode(this.#atlas, this.#target.texture, this.#tile, key.taps[tier]));
+      });
+      return lit;
     })();
-    // The highest surface wins: depth runs from 1 at the floor to 0 at the top, in the renderer's convention.
-    const depth = float(1).sub(heightVarying.add(below).div(range).clamp());
-    material.depthNode = this.#reversed.greaterThan(0.5).select(float(1).sub(depth), depth);
-    material.side = DoubleSide;
-    material.depthTest = true;
-    material.depthWrite = true;
-    material.depthFunc = LessDepth;
-    this.#material = material;
-  }
-
-  /** The atlas texture the lighting node samples. */
-  public get texture(): Texture {
-    return this.#target.texture;
+    // Three reads a light's `colorNode` in place of its colour and intensity.
+    Object.assign(this.light, { colorNode: vec3(this.#intensity.mul(visibility)) });
   }
 
   /** The atlas target, for readback in tests. */
@@ -183,70 +292,86 @@ export class GroundSelfShadowBaker {
     return this.#target;
   }
 
+  /** Whether the shadow shows; turn it off while the bake no longer matches the model that is drawn. */
+  public set isShadowed(value: boolean) {
+    this.#shadow.value = value ? 1 : 0;
+  }
+
   /**
-   * Bake the height atlas for a caster on its floor.
+   * Point the key down on the floor of `basis`.
+   *
+   * @param basis - The floor basis.
+   */
+  public aim({ across, along, up }: GroundBasis): void {
+    const [towardsAcross, towardsAlong] = keyLightDirection;
+    this.#direction.value
+      .set(...up)
+      .addScaledVector(new Vector3(...across), towardsAcross)
+      .addScaledVector(new Vector3(...along), towardsAlong)
+      .normalize();
+    this.#atlas.up.value.set(...up);
+    this.light.position.copy(this.#direction.value);
+    this.light.updateMatrixWorld();
+  }
+
+  /**
+   * Light the scene for a camera. The key hands its light back to the studio as the camera sinks below the floor, from
+   * where only faces the key cannot reach are seen.
+   *
+   * @param camera - The camera that draws the scene.
+   * @param level - The studio's level, 1 at its default intensities.
+   * @returns The share of its light the studio keeps.
+   */
+  public apply(camera: Camera, level: number): StudioShare {
+    const share = groundElevationFade(cameraElevationSine(camera, this.#atlas.up.value, this.#center));
+    this.#intensity.value = key.intensity * share * level;
+    return { headlamp: 1 - share, environment: 1 - share * (1 - key.environment) };
+  }
+
+  /**
+   * Bake the shadow atlas for a caster on its floor.
    *
    * @param renderer - The canvas renderer. Its render target, MRT and clear state are restored.
-   * @param input - The caster in world units (the full-resolution surfaces, not the floor's simplified proxy), the
-   *   part's ground frame and the floor basis.
+   * @param input - The caster in world units, the part's ground frame and the floor basis.
    */
-  public bake(
-    renderer: WebGPURenderer,
-    {
-      caster,
-      frame,
-      basis,
-    }: Readonly<{
-      caster: GroundCaster;
-      frame: GroundFrame;
-      basis: GroundBasis;
-    }>,
-  ): void {
-    this.#setCaster(caster);
-    const { atlas } = this;
-    const up = toVector3(basis.up);
-    atlas.across.value.copy(toVector3(basis.across));
-    atlas.along.value.copy(toVector3(basis.along));
-    atlas.up.value.copy(up);
-    const center = groundPoint(basis, frame.center, frame.floor);
-    atlas.center.value.copy(center);
-    // The sky over the part is wider than the floor shadow's cone: a wider cone shades the foot of a tall part more
-    // and reaches further, as an overcast sky does. The quad holds every sample's projection of the part.
-    const coneDegrees = Math.max(frame.coneDegrees, selfShadow.coneDegrees);
-    const side = 2 * (frame.footprint + frame.height * Math.tan((coneDegrees * Math.PI) / 180)) * 1.05;
-    atlas.side.value = side;
+  public bake(renderer: WebGPURenderer, { caster, frame, basis }: Bake): void {
+    if (caster.triangles > 0) {
+      this.#setCaster(caster);
+    }
+    const atlas = this.#atlas;
+    atlas.across.value.set(...basis.across);
+    atlas.along.value.set(...basis.along);
+    atlas.up.value.set(...basis.up);
+    atlas.floor.value = frame.floor;
     atlas.below.value = 0.01 * frame.diagonal;
     atlas.range.value = frame.height + 0.02 * frame.diagonal;
-    atlas.texel.value = side / this.#tile;
-    atlas.spread.value = (selfShadow.filter * Math.tan((coneDegrees * Math.PI) / 180)) / Math.sqrt(samples);
-    this.#floor.value = frame.floor;
+    this.#center.copy(groundPoint(basis, frame.center, frame.floor));
+    this.#fit(frame);
     this.#reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
-    const shears = groundSamples(samples, coneDegrees);
-    for (const [index, shear] of atlas.shears.entries()) {
-      shear.value.set(shears[index * 3]!, shears[index * 3 + 1]!);
-    }
 
     const previousTarget = renderer.getRenderTarget();
     const previousMrt = renderer.getMRT();
     const previousAutoClear = renderer.autoClear;
     const previousClearColor = renderer.getClearColor(Object.assign(new Color(), { a: 1 }));
     const previousClearAlpha = renderer.getClearAlpha();
-    const mesh = new Mesh(this.#geometry, this.#material);
-    mesh.frustumCulled = false;
-    this.#scene.add(mesh);
     try {
       renderer.setMRT(null);
       renderer.autoClear = false;
-      renderer.setRenderTarget(this.#target);
       renderer.setClearColor(0x00_00_00, 0);
-      renderer.clear(true, true, false);
-      for (let index = 0; index < samples; index++) {
-        this.#shear.value.copy(atlas.shears[index]!.value);
-        this.#placeCamera({ center, basis, diagonal: frame.diagonal, side, index });
-        renderer.render(this.#scene, this.#camera);
+      renderer.setRenderTarget(this.#target);
+      renderer.clear(true, false, false);
+      if (caster.triangles > 0) {
+        for (const [index, shear] of shearVectors.entries()) {
+          this.#shear.value.copy(shear);
+          this.#slot.value.set(index % columns, Math.floor(index / columns));
+          renderer.setRenderTarget(this.#scratch);
+          renderer.clear(true, true, false);
+          renderer.render(this.#height.scene, this.#camera);
+          renderer.setRenderTarget(this.#target);
+          renderer.render(this.#copy.scene, this.#camera);
+        }
       }
     } finally {
-      this.#scene.remove(mesh);
       renderer.setRenderTarget(previousTarget);
       renderer.setMRT(previousMrt);
       renderer.autoClear = previousAutoClear;
@@ -257,190 +382,41 @@ export class GroundSelfShadowBaker {
   /** Release every GPU resource. */
   public dispose(): void {
     this.#target.dispose();
-    this.#material.dispose();
-    this.#geometry?.dispose();
+    this.#scratch.dispose();
+    for (const { mesh } of [this.#height, this.#copy]) {
+      mesh.geometry.dispose();
+      (mesh.material as NodeMaterial).dispose();
+    }
+    this.light.dispose();
+  }
+
+  /** Fit the tiles' rectangle to where the samples project the part: its footprint, slid away from the light. */
+  #fit(frame: GroundFrame): void {
+    const low = [0, 0];
+    const high = [0, 0];
+    for (const shear of shearVectors) {
+      for (const [axis, value] of [shear.x, shear.y].entries()) {
+        low[axis] = Math.min(low[axis]!, -value * frame.height);
+        high[axis] = Math.max(high[axis]!, -value * frame.height);
+      }
+    }
+    // Two texels of margin, so the rings round the outline read inside the tile.
+    const margin = 1 + 4 / this.#tile;
+    const sides = frame.halfExtents.map((half, axis) => (2 * half + high[axis]! - low[axis]!) * margin);
+    const corner = frame.center.map((center, axis) => center + (low[axis]! + high[axis]!) / 2 - sides[axis]! / 2);
+    const atlas = this.#atlas;
+    atlas.size.value.set(sides[0]!, sides[1]!);
+    atlas.corner.value.set(corner[0]!, corner[1]!);
+    atlas.texel.value = Math.max(...sides) / this.#tile;
   }
 
   #setCaster(caster: GroundCaster): void {
-    this.#geometry?.dispose();
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(caster.positions, 3));
-    geometry.setIndex(new BufferAttribute(caster.indices, 1));
-    this.#geometry = geometry;
-  }
-
-  /**
-   * An orthographic camera over the floor quad, `u` along `across` and `v` along `along`, widened so the quad lands in
-   * the sample's tile of the atlas: tile `index` is column `index % columns`, row `⌊index / columns⌋` from the bottom.
-   */
-  #placeCamera({
-    center,
-    basis,
-    diagonal,
-    side,
-    index,
-  }: Readonly<{ center: Vector3; basis: GroundBasis; diagonal: number; side: number; index: number }>): void {
-    const camera = this.#camera;
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    camera.left = -side / 2 - column * side;
-    camera.right = camera.left + columns * side;
-    camera.bottom = -side / 2 - row * side;
-    camera.top = camera.bottom + rows * side;
-    camera.up.copy(toVector3(basis.along));
-    camera.near = 0.01 * diagonal;
-    camera.far = 6 * diagonal;
-    camera.position.copy(center).addScaledVector(toVector3(basis.up), 3 * diagonal);
-    camera.lookAt(center);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    const { mesh } = this.#height;
+    mesh.geometry.dispose();
+    mesh.geometry = new BufferGeometry();
+    mesh.geometry.setAttribute('position', new BufferAttribute(caster.positions, 3));
+    mesh.geometry.setIndex(new BufferAttribute(caster.indices, 1));
   }
 }
-
-/**
- * The scene object that carries the self-shadow. `indirect` and `direct` are the shares of the visibility applied to
- * the material's ambient occlusion and to its direct light; 0 turns either off.
- *
- * @public
- */
-export class GroundSelfShadowLight extends Light {
-  /** The visibility's share of indirect light (ambient occlusion). */
-  public readonly indirect = uniform(0);
-  /** The visibility's share of direct light. */
-  public readonly direct = uniform(0);
-  /** The baker whose atlas this light reads. */
-  public readonly baker: GroundSelfShadowBaker;
-
-  public constructor(baker: GroundSelfShadowBaker) {
-    super(0xff_ff_ff, 0);
-    this.name = 'ground-self-shadow';
-    this.baker = baker;
-  }
-
-  /** Turn the light's effect on at the profile's strengths for a colour scheme, or off. */
-  public setActive(active: boolean, scheme: 'light' | 'dark'): void {
-    const strength = selfShadow.strength[scheme];
-    this.indirect.value = active ? strength.indirect : 0;
-    this.direct.value = active ? strength.direct : 0;
-  }
-}
-
-/**
- * The area light's visibility at the fragment, 1 where every sample reaches it. Each sample reads its tile at the
- * fragment's projection; with `taps` 5 it also reads four neighbours, spread by the distance to what occludes it, so the
- * sixteen shifted silhouettes blend into one penumbra rather than stacking as steps.
- *
- * @param atlas - The atlas uniforms.
- * @param map - The atlas texture.
- * @param taps - Reads per sample: 1, or 5 for the filtered penumbra.
- * @returns The visibility node.
- */
-const visibilityNode = (atlas: AtlasUniforms, map: Texture, taps: 1 | 5): Node<'float'> => {
-  const atlasTexture = texture(map);
-  const normal = normalWorld.mul(faceDirection as Node<'float'>);
-  // Push the receiver off its own surface so it never shadows itself where the atlas' texels straddle a slope; a wall
-  // goes further, since its projection lands beside the texels of the top it stands under.
-  const steep = float(1).sub(abs(dot(normal, atlas.up)));
-  const offset = atlas.texel.mul(steep.mul(selfShadow.wallOffset).add(selfShadow.normalOffset));
-  const point = positionWorld.add(normal.mul(offset));
-  const relative = point.sub(atlas.center);
-  const height = dot(relative, atlas.up);
-  const across = dot(relative, atlas.across);
-  const along = dot(relative, atlas.along);
-  const bias = atlas.texel.mul(selfShadow.bias);
-  const soft = atlas.texel.mul(selfShadow.soft);
-  const inset = float(0.5 / selfShadow.tile.coarse);
-
-  /** Whether the sample's tile holds a surface above the fragment on its ray, 0 to 1, and how far above. */
-  const occlusionAt = (
-    floor: Node<'vec2'>,
-    column: number,
-    row: number,
-  ): Readonly<{ occluded: Node<'float'>; distance: Node<'float'> }> => {
-    const local = floor.div(atlas.side).add(0.5);
-    const inside = max(abs(local.x.sub(0.5)), abs(local.y.sub(0.5))).lessThan(0.5);
-    // The atlas' tiles run up the camera's view while a render target's `v` runs down it.
-    const tile = local.clamp(inset, float(1).sub(inset)).add(vec2(column, row)).div(vec2(columns, rows));
-    const stored = atlasTexture.sample(vec2(tile.x, float(1).sub(tile.y))).r;
-    const distance = stored.mul(atlas.range).sub(atlas.below).sub(height);
-    const occluded = select(inside.and(stored.greaterThan(0)), smoothstep(bias, bias.add(soft), distance), 0);
-    return { occluded, distance };
-  };
-
-  let lit: Node<'float'> = float(0);
-  let weight: Node<'float'> = float(0);
-  for (const [index, shear] of atlas.shears.entries()) {
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    const floor = vec2(across.sub(shear.x.mul(height)), along.sub(shear.y.mul(height)));
-    const center = occlusionAt(floor, column, row);
-    let { occluded } = center;
-    if (taps > 1) {
-      // Neighbouring samples' silhouettes sit about `spread × distance` apart on the floor: four more reads on a cross
-      // that turns from sample to sample spread each silhouette's edge over that gap, so the edges ramp rather than step.
-      const radius = center.distance.max(0).mul(atlas.spread);
-      const angle = index * viewerRenderProfile.ground.samples.goldenAngle;
-      for (let tap = 0; tap < 4; tap++) {
-        const turn = angle + (tap * Math.PI) / 2;
-        const step = vec2(Math.cos(turn), Math.sin(turn)).mul(radius);
-        occluded = occluded.add(occlusionAt(floor.add(step), column, row).occluded);
-      }
-      occluded = occluded.div(5);
-    }
-    const direction = atlas.across.mul(shear.x).add(atlas.along.mul(shear.y)).add(atlas.up).normalize();
-    const facing = dot(normal, direction).max(0);
-    lit = lit.add(facing.mul(float(1).sub(occluded)));
-    weight = weight.add(facing);
-  }
-  return select(weight.greaterThan(1e-4), lit.div(weight.max(1e-4)), float(1));
-};
-
-/** The lighting node of {@link GroundSelfShadowLight}. */
-class GroundSelfShadowNode extends LightingNode {
-  readonly #light: GroundSelfShadowLight;
-
-  public constructor(light: GroundSelfShadowLight) {
-    super();
-    this.#light = light;
-  }
-
-  public override setup(builder: NodeBuilder): undefined {
-    const light = this.#light;
-    const visibility = visibilityNode(light.baker.atlas, light.baker.texture, light.baker.taps);
-    const { context } = builder as unknown as {
-      context: {
-        ambientOcclusion?: { mulAssign: (value: unknown) => void };
-        reflectedLight?: {
-          directDiffuse: { mulAssign: (value: unknown) => void };
-          directSpecular: { mulAssign: (value: unknown) => void };
-        };
-      };
-    };
-    context.ambientOcclusion?.mulAssign(mix(float(1), visibility, light.indirect));
-    const direct = mix(float(1), visibility, light.direct);
-    context.reflectedLight?.directDiffuse.mulAssign(direct);
-    context.reflectedLight?.directSpecular.mulAssign(direct);
-    return undefined;
-  }
-}
-
-const registered = new WeakSet<Renderer>();
-
-/**
- * Teach a renderer's node library the self-shadow light, once.
- *
- * @param renderer - The node renderer.
- * @public
- */
-export const registerGroundSelfShadow = (renderer: Renderer): void => {
-  if (registered.has(renderer)) {
-    return;
-  }
-  registered.add(renderer);
-  renderer.library.addLight(
-    GroundSelfShadowNode as unknown as Parameters<Renderer['library']['addLight']>[0],
-    GroundSelfShadowLight as unknown as Parameters<Renderer['library']['addLight']>[1],
-  );
-};
 
 /* oxlint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */

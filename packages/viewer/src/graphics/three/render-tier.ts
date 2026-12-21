@@ -45,8 +45,9 @@ export type RenderTierFeatures = Readonly<{
    */
   groundShadow: 'full' | 'coarse';
   /**
-   * The overhead self-shadow on the model: `full` (640² tiles) on a hardware GPU with a fine pointer, `coarse` (320²)
-   * on a phone or tablet, `off` on a software rasterizer, where sixteen atlas taps per lit fragment cost every frame.
+   * The world-fixed key light and the shadows it casts on the model: `full` (1024² atlas tiles) on a hardware GPU with a
+   * fine pointer, `coarse` (512² tiles, fewer reads) on a phone or tablet, `off` on a software rasterizer, where the
+   * atlas reads per lit fragment cost every frame.
    */
   selfShadow: 'full' | 'coarse' | 'off';
 }>;

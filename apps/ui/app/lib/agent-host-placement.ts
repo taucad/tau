@@ -104,7 +104,7 @@ const cloudHostIds = new Set<string>();
  * a `useSyncExternalStore` snapshot. `undefined` for an agent no pass has listed.
  */
 let listedAgentModels: AgentModelLists = () => undefined;
-const listedAgentModelsTopic = new Set<() => void>();
+const listedAgentModelsTopic = new Topic<void>({ name: 'AgentHostPlacement.modelsListed' });
 
 /**
  * What each external agent lists now, for healing a model a new chat inherits (R10).
@@ -122,10 +122,7 @@ export const agentModelListsSnapshot = (): AgentModelLists => listedAgentModels;
  * @public
  */
 export const onAgentModelsListed = (listener: () => void): (() => void) => {
-  listedAgentModelsTopic.add(listener);
-  return () => {
-    listedAgentModelsTopic.delete(listener);
-  };
+  return listedAgentModelsTopic.subscribe(listener);
 };
 
 /**
@@ -1049,9 +1046,7 @@ export const listAgentHostPlacements = async (
     ),
   );
   listedAgentModels = (hostId, agentId) => listed.get(`${hostId}\n${agentId}`);
-  for (const listener of listedAgentModelsTopic) {
-    listener();
-  }
+  listedAgentModelsTopic.emit(undefined);
   return targets;
 };
 

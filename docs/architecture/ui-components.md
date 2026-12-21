@@ -248,7 +248,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui-kit/components/spinner`: _No doc comment._
   - Exports: `Spinner`
   - No doc comment: `Spinner`
-- `@taucad/ui/components/wait-indicator`: The one wait indicator for loading regions (UI Policy § 5 and § 6): a spinner and words in a slot the region's frame already has, shown only once a wait passes 1,000 ms, kept at least 500 ms, and saying the wait is long, with "Try again", once it has made no progress for 10,000 ms.
+- `@taucad/ui/components/wait-indicator`: The one wait indicator for loading regions (UI Policy § 5 and § 6): a spinner and words in a slot the region's frame already has, shown only once a wait passes 300 ms, kept at least 500 ms, and saying the wait is long, with "Try again", once it has made no progress for 10,000 ms.
   - Exports: `WaitIndicator`
   - Types: `WaitIndicatorProps`
 - `@taucad/ui/components/modified-indicator`: Signals a value has been modified from its default.

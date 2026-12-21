@@ -412,9 +412,25 @@ export const addBoreWall = (
           ? [(-wall * (n1[0] + n2[0])) / (1 + dot), (-wall * (n1[1] + n2[1])) / (1 + dot)]
           : [-wall * own[0], -wall * own[1]];
       const point = contour[index]!;
-      const rim = ringVertex([point[0] + miter[0], point[1] + miter[1]]) ?? [point[0] + miter[0], point[1] + miter[1]];
+      // At the end of a run of bore edges, the edge that cuts the ring there (the outline): on an open-sided bore the
+      // knee's last column lies in that cut, ending on its far vertex, so it is the cut face's own top profile.
+      const cutEdge = pair ? undefined : edge === after ? before : after;
+      const cutEnd =
+        cutEdge === undefined || !open ? undefined : contour[cutEdge === before ? before : (after + 1) % count]!;
+      const rim = cutEnd ??
+        ringVertex([point[0] + miter[0], point[1] + miter[1]]) ?? [point[0] + miter[0], point[1] + miter[1]];
       const across: Vec2 = [rim[0] - point[0], rim[1] - point[1]];
-      const middle: Vec2 = [point[0] + across[0] / 2, point[1] + across[1] / 2];
+      // Where the mouths are read: midway across the plating, or, at the end of a run of bore edges, just inside the
+      // edge that cuts the ring there (the outline), as its cut face reads them: the midway point can lie exactly on
+      // that edge, or past it.
+      const middle: Vec2 =
+        cutEdge === undefined
+          ? [point[0] + across[0] / 2, point[1] + across[1] / 2]
+          : (() => {
+              const [a, b] = [contour[cutEdge]!, contour[(cutEdge + 1) % count]!];
+              const outward = edgeNormals[cutEdge]!;
+              return [(a[0] + b[0]) / 2 - (outward[0] * wall) / 10, (a[1] + b[1]) / 2 - (outward[1] * wall) / 10];
+            })();
       const straight =
         (facing[before]! && edgeLength(before) > width / 4) || (facing[after]! && edgeLength(after) > width / 4);
       const diameter = straight ? trenchDiameter * width : width;

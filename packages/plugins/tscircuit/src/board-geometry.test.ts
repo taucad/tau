@@ -826,6 +826,31 @@ describe('buildPresentationBoard', () => {
       expect(at(bore + wall, -half - top)).toBe(true);
     });
 
+    it.each([
+      { edge: 'right', x: 10, y: 0 },
+      { edge: 'left', x: -10, y: 0 },
+      { edge: 'top', x: 0, y: 5 },
+      { edge: 'bottom', x: 0, y: -5 },
+      { edge: 'right, 0.1 mm inside', x: 9.9, y: 0 },
+    ])('should carry the knee to both cut ends of a castellation on the $edge edge', async ({ x, y }) => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, { ...circuitJson[3]!, x, y }]);
+      const [half, top, wall] = [0.8, 0.039, 0.025];
+      // Every column of the wall starts a knee: none ends at the core face under an exposed pad.
+      const normals = attributeOf(document, 'barrels', 'normal');
+      const atCoreFace = verticesOf(document, 'barrels').filter(
+        ({ h }, vertex) => Math.abs(Math.abs(h) - half) < 1e-6 && Math.abs(normals[vertex * 3 + 1]!) < 1e-6,
+      );
+      expect(atCoreFace).toHaveLength(0);
+      const feet = verticesOf(document, 'barrels').filter(({ h }) => Math.abs(h - (half + top - wall)) < 1e-6);
+      const tops = verticesOf(document, 'barrels').filter(
+        ({ h }, vertex) => Math.abs(h - (half + top)) < 1e-6 && normals[vertex * 3 + 1]! > 0.999,
+      );
+      expect(tops.length).toBeGreaterThan(0);
+      // One knee top per wall column (the cut faces add one foot each).
+      expect(tops).toHaveLength(feet.length - 2);
+    });
+
     it('should give the wall its depth below each open mouth over the bore’s diameter, and a tented end none', async () => {
       const exposed = new Document();
       await buildPresentationBoard(exposed, [circuitJson[0]!, { ...viaAt(3, 0), tented_on_top: false }]);

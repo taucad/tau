@@ -20,12 +20,14 @@
  * are written in the converter's scene frame (scene X = -x, Y = z, Z = y).
  */
 
-import { TextureInfo } from '@gltf-transform/core';
 import type { Document, Material, Node } from '@gltf-transform/core';
 import type { CrossSection, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
 import { boreDepthOf, boreOcclusionCoordinate, boreOcclusionPng } from '#engine/bore-occlusion.js';
 import { creaseCosine } from '#engine/shading.js';
+
+/** Sampler values of glTF 2.0. The engine imports glTF Transform for its types only, so it does not bundle a second copy. */
+const gltfSampler = { clampToEdge: 33_071, linear: 9729 } as const;
 
 /** One board side's regions that decide how a bore's mouth ends there (the caller keeps ownership). */
 export type BoreSide = {
@@ -210,10 +212,10 @@ const barrelMaterial = (document: Document, finish: Material): Material => {
   material
     .getOcclusionTextureInfo()!
     .setTexCoord(0)
-    .setWrapS(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
-    .setWrapT(TextureInfo.WrapMode['CLAMP_TO_EDGE']!)
-    .setMagFilter(TextureInfo.MagFilter['LINEAR']!)
-    .setMinFilter(TextureInfo.MinFilter['LINEAR']!);
+    .setWrapS(gltfSampler.clampToEdge)
+    .setWrapT(gltfSampler.clampToEdge)
+    .setMagFilter(gltfSampler.linear)
+    .setMinFilter(gltfSampler.linear);
   return material;
 };
 

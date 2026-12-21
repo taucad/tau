@@ -582,6 +582,30 @@ describe('ChatAgentSheet', () => {
     }
   });
 
+  it('opens the same sheet, agents included, from a caller’s own trigger, handing focus back to it', async () => {
+    state.placements = [codex()];
+    render(
+      <TooltipProvider>
+        <ChatAgentSheet
+          agentConfig={noConfig}
+          placements={state.placements}
+          enableShortcut={false}
+          trigger={<button type='button'>Switch model</button>}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /^Agent and model/u })).not.toBeInTheDocument();
+
+    const trigger = screen.getByRole('button', { name: 'Switch model' });
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
+    expect(screen.getByRole('option', { name: /^Codex/u })).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
+    expect(trigger).toHaveFocus();
+  });
+
   it('asks for a fresh listing each time it opens, so a fixed agent can clear', async () => {
     /* Its own copy says "then reopen this menu": reopening is the trigger. */
     state.placements = [codex('EXTERNAL_AGENT_UNAVAILABLE')];

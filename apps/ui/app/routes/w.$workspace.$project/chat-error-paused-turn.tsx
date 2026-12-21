@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { CircleAlert, Play, RefreshCcw, Repeat } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
-import { ChatModelSelector } from '#components/chat/chat-model-selector.js';
+import { ChatAgentSheetButton } from '#components/chat/chat-agent-sheet-button.js';
 import { useChatActions } from '#hooks/use-chat.js';
 import { ChatErrorCard, turnSavedSentence } from '#routes/w.$workspace.$project/chat-error-card.js';
 import { ChatErrorDetails } from '#routes/w.$workspace.$project/chat-error-details.js';
@@ -74,14 +74,10 @@ export const ChatErrorPausedTurn = memo(function ({
           {canSwitchModel ? (
             /* The composer's picker is the owner, opened here as the credits
              * card opens it, without claiming its shortcut. */
-            <ChatModelSelector popoverProperties={{ align: 'end' }}>
-              {() => (
-                <Button variant='outline' size='xs' glyph='sm'>
-                  <Repeat />
-                  Switch model
-                </Button>
-              )}
-            </ChatModelSelector>
+            <ChatAgentSheetButton>
+              <Repeat />
+              Switch model
+            </ChatAgentSheetButton>
           ) : null}
           <Button
             variant={resumable && canTryAgain ? 'default' : 'outline'}

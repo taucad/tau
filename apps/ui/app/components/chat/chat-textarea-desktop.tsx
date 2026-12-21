@@ -31,7 +31,7 @@ import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { ChatAgentSheet } from '#components/chat/chat-agent-sheet.js';
 import { useComposerPermission } from '#components/chat/chat-mode-selector.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
-import { useAgentConfig } from '#components/chat/use-agent-config.js';
+import { useComposerAgent } from '#components/chat/use-composer-agent.js';
 import { ChatAddMenu } from '#components/chat/chat-add-menu.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
 import { ChatKernelFallbackNotice } from '#components/chat/chat-kernel-fallback-notice.js';
@@ -54,7 +54,6 @@ import type { DraftAttachment, PendingDraftImage } from '@taucad/chat-ui/hooks/d
 import { queuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useProjectOpenMark } from '#hooks/use-project-open-mark.js';
-import { useAgentHostPlacements } from '#hooks/use-cad-agent-config.js';
 import { noteBrowserComposerFocused } from '#services/agent-host-client.js';
 import { ChatEditor } from '@taucad/chat-ui/components/tiptap/chat-editor';
 import type { CadReference } from '@taucad/chat/references';
@@ -1352,23 +1351,7 @@ export const ChatTextareaBar = memo(function ({
 }): React.JSX.Element {
   const barRef = useRef<HTMLDivElement>(null);
   useBarCollapse(barRef);
-  const { targets: placements, refresh: refreshPlacements } = useAgentHostPlacements();
-  const { execution } = useChatComposer().execution;
-  const discoveredAgent =
-    execution.kind === 'acp'
-      ? placements
-          .find((placement) => placement.hostId === execution.hostId)
-          ?.externalAgents?.find((agent) => agent.id === execution.agentId)
-      : undefined;
-  const selectedModel = execution.kind === 'acp' ? (execution.model ?? discoveredAgent?.defaultModel) : undefined;
-  const discoveredThoughtLevel =
-    selectedModel === undefined
-      ? discoveredAgent?.thoughtLevel
-      : discoveredAgent?.models.find((model) => model.id === selectedModel)?.thoughtLevel;
-  const agentConfig = useAgentConfig(acpSessionData, status, [
-    ...(discoveredAgent?.configOptions ?? []),
-    ...(discoveredThoughtLevel ? [discoveredThoughtLevel] : []),
-  ]);
+  const { placements, refreshPlacements, agentConfig } = useComposerAgent(acpSessionData, status);
   /* F6: only the composer being typed in owns ⌘/ and ⌘. — the edit box while
    * focus is inside it, the main composer otherwise. */
   const ownsShortcuts = useCallback(

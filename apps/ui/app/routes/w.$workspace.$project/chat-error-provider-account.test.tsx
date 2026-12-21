@@ -30,10 +30,10 @@ vi.mock('#hooks/use-chat.js', () => ({
 
 /* The composer's own picker reads the chat-scoped model catalogue; this suite
  * owns only the trigger the card hands it. */
-vi.mock('#components/chat/chat-model-selector.js', () => ({
-  ChatModelSelector: (props: { readonly children: () => ReactNode }) => {
+vi.mock('#components/chat/chat-agent-sheet-button.js', () => ({
+  ChatAgentSheetButton: ({ children }: { readonly children: ReactNode }) => {
     modelSelectorMock();
-    return <div>{props.children()}</div>;
+    return <button type='button'>{children}</button>;
   },
 }));
 

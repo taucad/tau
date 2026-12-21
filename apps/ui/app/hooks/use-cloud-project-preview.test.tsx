@@ -40,7 +40,9 @@ describe('cloud saved previews', () => {
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include', cache: 'no-store' });
     fetcher.mockResolvedValueOnce(new Response(undefined, { status: 404 }));
     await expect(fetchCloudProjectPreview(projectOne, new AbortController().signal)).rejects.toThrow('404');
-    fetcher.mockResolvedValueOnce(new Response(new Uint8Array(262_145), { headers: { 'content-type': 'image/webp' } }));
+    fetcher.mockResolvedValueOnce(
+      new Response(new Uint8Array(1_048_577), { headers: { 'content-type': 'image/webp' } }),
+    );
     await expect(fetchCloudProjectPreview(projectOne, new AbortController().signal)).rejects.toThrow('too large');
   });
 

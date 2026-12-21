@@ -16,6 +16,14 @@ export type PinnedMeasurement = Omit<MeasurementRecord, 'isPinned'>;
 export type GraphicsBackendPreference = 'webgl' | 'webgpu';
 
 /**
+ * How often self-driven motion (kinematic playback) draws: on every display refresh (`native`), or at the whole
+ * fraction of it closest to 60 frames a second (`60`), which spends half the GPU work on a 120 Hz display.
+ *
+ * @public
+ */
+export type ViewerFrameRateLimit = 'native' | '60';
+
+/**
  * Resolved active backend passed to THREE renderers (matches preference 1:1; `webgpu` falls back to `webgl` when unsupported).
  *
  * @public

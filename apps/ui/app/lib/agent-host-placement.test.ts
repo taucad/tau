@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import {
+  agentModelListsSnapshot,
+  onAgentModelsListed,
   isPlacementOnThisDeviceNow,
   resetOriginAgentHostAnswer,
   AgentHostPlacementError,
@@ -523,6 +525,25 @@ describe('listAgentHostPlacements', () => {
         externalAgents: [claudeAgent, codexAgent],
       },
     ]);
+  });
+
+  it('should publish what each agent lists on each host after a listing (R10)', async () => {
+    const listener = vi.fn();
+    const stop = onAgentModelsListed(listener);
+    const before = agentModelListsSnapshot();
+    await listAgentHostPlacements({
+      desktop: true,
+      bridge: () => ({ externalAgents: async () => [claudeAgent, codexAgent] }) as unknown as DesktopBridge,
+      discoverOrigin: async () => undefined,
+      listHosts: async () => [],
+    });
+    stop();
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(agentModelListsSnapshot()).not.toBe(before);
+    expect(agentModelListsSnapshot()(desktopAgentHostId, 'claude')).toEqual(['sonnet']);
+    expect(agentModelListsSnapshot()(originAgentHostId, 'claude')).toBeUndefined();
+    expect(agentModelListsSnapshot()(desktopAgentHostId, 'grok')).toBeUndefined();
   });
 
   it('still lists the origin host when the pairing API is unreachable', async () => {

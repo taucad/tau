@@ -22,6 +22,7 @@ import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
+import type { AgentModelLists } from '@taucad/chat-ui/utils/new-chat-execution';
 
 /**
  * The transport ladder for a daemon-placed Tau turn (`agent-host-transports-and-offline.md`, F4).
@@ -97,6 +98,35 @@ const discoveredAgents = new Map<string, ExternalAgentDescriptor>();
 
 /** Paired hosts that are cloud hosts, as of the last discovery pass. */
 const cloudHostIds = new Set<string>();
+
+/**
+ * The model ids each agent lists on each host, as of the last discovery pass: a new function per pass, so it serves as
+ * a `useSyncExternalStore` snapshot. `undefined` for an agent no pass has listed.
+ */
+let listedAgentModels: AgentModelLists = () => undefined;
+const listedAgentModelsTopic = new Set<() => void>();
+
+/**
+ * What each external agent lists now, for healing a model a new chat inherits (R10).
+ *
+ * @returns The lookup as of the last discovery pass.
+ * @public
+ */
+export const agentModelListsSnapshot = (): AgentModelLists => listedAgentModels;
+
+/**
+ * Call `listener` after each discovery pass, which replaces {@link agentModelListsSnapshot}.
+ *
+ * @param listener - Called after each pass.
+ * @returns The unsubscribe.
+ * @public
+ */
+export const onAgentModelsListed = (listener: () => void): (() => void) => {
+  listedAgentModelsTopic.add(listener);
+  return () => {
+    listedAgentModelsTopic.delete(listener);
+  };
+};
 
 /**
  * The telemetry placement one execution runs on: this page's worker, the
@@ -1009,6 +1039,18 @@ export const listAgentHostPlacements = async (
     for (const agent of target.externalAgents ?? []) {
       discoveredAgents.set(agent.id, agent);
     }
+  }
+  const listed = new Map(
+    targets.flatMap((target) =>
+      (target.externalAgents ?? []).map((agent) => [
+        `${target.hostId}\n${agent.id}`,
+        agent.models.map((model) => model.id),
+      ]),
+    ),
+  );
+  listedAgentModels = (hostId, agentId) => listed.get(`${hostId}\n${agentId}`);
+  for (const listener of listedAgentModelsTopic) {
+    listener();
   }
   return targets;
 };

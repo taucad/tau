@@ -38,9 +38,9 @@ import type { ComputeBinding, ComputeStoreControl } from '@taucad/runtime/types'
 import { startAgentServer } from '#agent-server.js';
 import type { AgentServerHandle } from '#agent-server.js';
 import type { StaticUiWasmMount } from '#static-ui.js';
-import { discoverAcpAgents, externalAgentDescriptors } from '#acp/index.js';
+import { discoverAcpAgents, externalAgentDescriptors, startAcpDiscoveryRefresh } from '#acp/index.js';
 import { runtimeTranscodePort } from '#acp/media.js';
-import type { AcpAdapterRefusal } from '#acp/index.js';
+import type { AcpAdapterRefusal, AcpAgentDiscovery, AcpDiscoveryRefresher } from '#acp/index.js';
 import { chatToReport, startRunReporter } from '#run-reporter.js';
 import type { RunReporter } from '#run-reporter.js';
 import type {
@@ -177,7 +177,9 @@ export type HostDaemonEvent =
         | 'REVISION_UNAVAILABLE'
         /* Housekeeping, reported because it deletes: turn workspaces a previous
          * host left behind were removed at start (V19, SR4). */
-        | 'TURN_WORKSPACES_SWEPT';
+        | 'TURN_WORKSPACES_SWEPT'
+        /* A periodic external-agent re-discovery rejected; the last answer keeps serving (R11). */
+        | 'EXTERNAL_AGENTS_REFRESH_FAILED';
       readonly message: string;
     };
 
@@ -648,6 +650,8 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
   let agentProject: ProjectHost | undefined;
   let agentServer: AgentServerHandle | undefined;
   let agentExternalAgents: readonly ExternalAgentDescriptor[] = [];
+  /* Re-discovers the external agents while the agent channel serves (R11); stopped with it. */
+  let agentDiscoveryRefresher: AcpDiscoveryRefresher | undefined;
   let agentRunReporter: RunReporter | undefined;
   let agentFileSystem: AgentFileSystemAuthority | undefined;
   let agentMachines: SharedMachineHost | undefined;
@@ -1028,6 +1032,8 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
     const discovery = agent.externalAgents
       ? await discoverAcpAgents({ resolveFrom: agent.externalAgents.resolveFrom })
       : { agents: [], refused: [] };
+    /* The refresher starts once the channel serves, so a start that fails leaves no timer behind. */
+    const currentDiscovery = (): AcpAgentDiscovery => agentDiscoveryRefresher?.current() ?? discovery;
     /* Named here rather than left to the revision port's default, because a
      * job's slice can sit in one of these checkouts: the machine
      * host's artifact reader looks in the same directory the port writes. */
@@ -1189,7 +1195,10 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       ...(discovery.agents.length > 0
         ? {
             externalAgents: {
-              agents: discovery.agents,
+              /* Read per run, so a turn starts the adapter the latest refresh found (R11). */
+              get agents() {
+                return currentDiscovery().agents;
+              },
               mcpUrl: () => (agentServer ? new URL('mcp', agentServer.url()).href : ''),
             },
           }
@@ -1288,7 +1297,14 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       ...(agent.uiWasmMounts ? { uiWasmMounts: agent.uiWasmMounts } : {}),
       ...(agent.allowedOrigins ? { allowedOrigins: agent.allowedOrigins } : {}),
       ...(project.mcp ? { mcp: project.mcp } : {}),
-      ...(externalAgents.length > 0 ? { externalAgents } : {}),
+      /* Read per request, so the descriptor follows the refreshed discovery (R11). */
+      ...(externalAgents.length > 0
+        ? {
+            get externalAgents() {
+              return agentExternalAgents.length > 0 ? agentExternalAgents : externalAgents;
+            },
+          }
+        : {}),
       ...(agent.computeControl ? { computeControl: agent.computeControl } : {}),
     });
     try {
@@ -1316,6 +1332,30 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       });
     }
     agentExternalAgents = externalAgents;
+    /*
+     * R11: the daemon re-discovers on the desktop's interval rather than only at start, so a degraded boot list heals and
+     * a withdrawn model ages out (`refreshAcpAgentDiscovery`). Only a daemon that started with an agent refreshes: its
+     * project host has the external-agent port and MCP endpoint a recovered agent needs, and a client must never see an
+     * agent this machine cannot actually start.
+     */
+    const resolveFrom = agent.externalAgents?.resolveFrom;
+    agentDiscoveryRefresher =
+      resolveFrom === undefined || discovery.agents.length === 0
+        ? undefined
+        : startAcpDiscoveryRefresh({
+            initial: discovery,
+            discover: async () => discoverAcpAgents({ resolveFrom }),
+            onRefresh: (refreshed) => {
+              agentExternalAgents = externalAgentDescriptors(refreshed);
+            },
+            onError: (error) => {
+              emit({
+                type: 'warning',
+                code: 'EXTERNAL_AGENTS_REFRESH_FAILED',
+                message: `Tau Host could not refresh its external agents: ${error instanceof Error ? error.message : String(error)}`,
+              });
+            },
+          });
     /* PH19 ruling 2: the API keeps a run *directory*. The reporter reads the
      * launcher's own durable rows — the rows the log is written from — and
      * puts identity and state on the control socket, never content. It is
@@ -1382,6 +1422,8 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
     );
     agentRunReporter?.close();
     agentRunReporter = undefined;
+    agentDiscoveryRefresher?.stop();
+    agentDiscoveryRefresher = undefined;
     agentExternalAgents = [];
     /* The runs end with the host; nothing streams once it closes. */
     stopKeepingAwake?.();

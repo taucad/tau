@@ -31,6 +31,7 @@ import type { AcpSessionEvent } from '#acp/acp-machine-schemas.js';
 import { protocolVersion } from '#acp/session.js';
 import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls.js';
 import { grokNoAutoFallback } from '#acp/acp-modes.js';
+import { maxModelReopens } from '#acp/acp-model-resolution.js';
 import { acpSessionIdSchema } from '@taucad/agent-host/wire';
 
 const adapter: AcpAdapter = {
@@ -385,9 +386,10 @@ describe('acpSession', () => {
     }
   });
 
-  describe('default permission mode (PR5)', () => {
+  describe('permission mode: picks, defaults and re-assertion (PR5, R4, R6)', () => {
     const claudeLike: AcpAdapter = { ...adapter, id: 'claude', defaultModePreference: ['auto', 'acceptEdits'] };
     const allModes = ['auto', 'default', 'acceptEdits', 'plan', 'dontAsk', 'bypassPermissions'];
+    const withoutAuto = allModes.filter((mode) => mode !== 'auto');
     const modeSelect = (currentValue: string, values: readonly string[] = allModes) => ({
       id: 'mode',
       name: 'Mode',
@@ -407,11 +409,13 @@ describe('acpSession', () => {
         { value: 'haiku', name: 'Haiku' },
       ],
     });
-    const modeCalls = (harness: Harness) =>
+    const setCalls = (harness: Harness) =>
       harness
         .commands('connection')
         .filter((event) => event['method'] === 'session/set_config_option')
-        .map((event) => event['params'] as { configId: string; value: string })
+        .map((event) => event['params'] as { configId: string; value: string });
+    const modeCalls = (harness: Harness) =>
+      setCalls(harness)
         .filter((params) => params.configId === 'mode')
         .map((params) => params.value);
     /* Open with these options and lend the first turn. */
@@ -429,6 +433,11 @@ describe('acpSession', () => {
       harness.actor.send({ type: 'lend', lend: next });
       harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
     };
+    /* The record the last turn wrote. */
+    const lastRecord = (harness: Harness): Record<string, unknown> | undefined =>
+      harness.commands('lentTurn').findLast((event) => event.type === 'record')?.['record'] as
+        | Record<string, unknown>
+        | undefined;
     const presentedValues = (harness: Harness): unknown =>
       (
         harness.actor.getSnapshot().context.presentation.configOptions as ReadonlyArray<{
@@ -439,7 +448,7 @@ describe('acpSession', () => {
         .find((option) => option.id === 'mode')
         ?.options?.map((option) => option.value);
 
-    it('should start a new chat in auto, before the prompt, with plan off the menu', async () => {
+    it('should start a new chat in auto, before the prompt, with plan off the menu and no pick stored', async () => {
       const harness = start({ opening: { ...input().opening, adapter: claudeLike } });
       try {
         await openWith(harness, [modeSelect('default'), models('opus')]);
@@ -450,7 +459,7 @@ describe('acpSession', () => {
         harness.answer({ configOptions: [modeSelect('auto'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
         expect(presentedValues(harness)).toEqual(['auto', 'default', 'acceptEdits', 'dontAsk', 'bypassPermissions']);
-        expect(harness.actor.getSnapshot().context.defaultModeId).toBe('auto');
+        expect(harness.actor.getSnapshot().context.modePick).toBeNull();
       } finally {
         harness.actor.stop();
       }
@@ -459,107 +468,310 @@ describe('acpSession', () => {
     it('should start in acceptEdits on a model without auto, and never in bypass', async () => {
       const harness = start({ opening: { ...input().opening, adapter: claudeLike } });
       try {
-        await openWith(harness, [
-          modeSelect(
-            'bypassPermissions',
-            allModes.filter((mode) => mode !== 'auto'),
-          ),
-          models('haiku'),
-        ]);
+        await openWith(harness, [modeSelect('bypassPermissions', withoutAuto), models('haiku')]);
         expect(modeCalls(harness)).toEqual(['acceptEdits']);
       } finally {
         harness.actor.stop();
       }
     });
 
-    it("should keep the person's pick, and through a model switch", async () => {
+    it('should store a named mode as the pick and assert it every turn, even when the session already reports it (R6)', async () => {
       const harness = start({
         opening: { ...input().opening, adapter: claudeLike },
         lend: { ...lent, configuration: { mode: 'default' } },
       });
       try {
         await openWith(harness, [modeSelect('default'), models('opus')]);
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'default' } });
+        harness.answer({ configOptions: [modeSelect('default'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
-        expect(harness.actor.getSnapshot().context.defaultModeId).toBeNull();
-        nextTurn(harness, { ...lent, requestId: 'run-2:0', model: 'haiku', configuration: { mode: 'default' } });
-        expect(harness.lastCall()).toMatchObject({ params: { configId: 'model', value: 'haiku' } });
-        harness.answer({
-          configOptions: [
-            modeSelect(
-              'default',
-              allModes.filter((mode) => mode !== 'auto'),
-            ),
-            models('haiku'),
-          ],
-        });
-        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
-        expect(modeCalls(harness)).toEqual([]);
-      } finally {
-        harness.actor.stop();
-      }
-    });
-
-    it("should keep the person's pick on a turn that names no mode", async () => {
-      const harness = start({
-        opening: { ...input().opening, adapter: claudeLike },
-        lend: { ...lent, configuration: { mode: 'default' } },
-      });
-      try {
-        await openWith(harness, [modeSelect('default'), models('opus')]);
-        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
+        expect(harness.actor.getSnapshot().context.modePick).toBe('default');
         nextTurn(harness, { ...lent, requestId: 'run-2:0' });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'default' } });
+        harness.answer({ configOptions: [modeSelect('default'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
-        expect(modeCalls(harness)).toEqual([]);
-        expect(harness.actor.getSnapshot().context.defaultModeId).toBeNull();
+        expect(modeCalls(harness)).toEqual(['default', 'default']);
+        expect(lastRecord(harness)).toMatchObject({ modePick: 'default' });
       } finally {
         harness.actor.stop();
       }
     });
 
-    it('should move a defaulted chat to acceptEdits when a model loses auto, and back to auto when it returns', async () => {
+    it('should apply the stored pick on a fresh child, not the mode the child opened in (Finding 5, PickSurvives)', async () => {
+      const harness = start({
+        opening: { ...input().opening, adapter: claudeLike },
+        lend: { ...lent, record: { acpSessionId: 'acp-old', modePick: 'acceptEdits' } },
+      });
+      try {
+        await openWith(harness, [modeSelect('default'), models('opus')]);
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
+        harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
+        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
+        expect(harness.actor.getSnapshot().context.modePick).toBe('acceptEdits');
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should return a chat whose record holds only the pre-R4 marker to the default', async () => {
+      const harness = start({
+        opening: { ...input().opening, adapter: claudeLike },
+        lend: { ...lent, record: { acpSessionId: 'acp-old', defaultModeId: null } },
+      });
+      try {
+        await openWith(harness, [modeSelect('default'), models('opus')]);
+        expect(modeCalls(harness)).toEqual(['auto']);
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should keep a pick equal to the default across a model without it, and return to it (PickEqualToDefaultIsKept)', async () => {
+      const harness = start({
+        opening: { ...input().opening, adapter: claudeLike },
+        lend: { ...lent, configuration: { mode: 'auto' } },
+      });
+      try {
+        await openWith(harness, [modeSelect('default'), models('opus')]);
+        harness.answer({ configOptions: [modeSelect('auto'), models('opus')] });
+        expect(harness.actor.getSnapshot().context.modePick).toBe('auto');
+        /* A model without auto: the adapter clamps the mode on the switch, and Tau re-applies its decision after it. */
+        nextTurn(harness, { ...lent, requestId: 'run-2:0', model: 'haiku' });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'model', value: 'haiku' } });
+        harness.answer({ configOptions: [modeSelect('default', withoutAuto), models('haiku')] });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
+        harness.answer({ configOptions: [modeSelect('acceptEdits', withoutAuto), models('haiku')] });
+        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
+        expect(harness.actor.getSnapshot().context.modePick).toBe('auto');
+        nextTurn(harness, { ...lent, requestId: 'run-3:0', model: 'opus' });
+        harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'auto' } });
+        expect(setCalls(harness).map((params) => `${params.configId}=${params.value}`)).toEqual([
+          'mode=auto',
+          'model=haiku',
+          'mode=acceptEdits',
+          'model=opus',
+          'mode=auto',
+        ]);
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should repair a mode the CLI left on its own between turns (CliDrift, PromptUnderDecision)', async () => {
       const harness = start({ opening: { ...input().opening, adapter: claudeLike } });
       try {
         await openWith(harness, [modeSelect('default'), models('opus')]);
         harness.answer({ configOptions: [modeSelect('auto'), models('opus')] });
-        /* The composer echoes the confirmed `auto` back; the adapter clamps it to `default` on Haiku. */
-        nextTurn(harness, { ...lent, requestId: 'run-2:0', model: 'haiku', configuration: { mode: 'auto' } });
-        harness.answer({
-          configOptions: [
-            modeSelect(
-              'default',
-              allModes.filter((mode) => mode !== 'auto'),
-            ),
-            models('haiku'),
-          ],
+        harness.answer({ stopReason: 'end_turn' });
+        harness.fakes.sendBack('lentTurn', { type: 'flushed', title: undefined, failure: undefined });
+        harness.fakes.sendBack('lentTurn', { type: 'recorded', failure: undefined });
+        harness.fakes.sendBack('connection', {
+          type: 'sessionUpdate',
+          sessionId: 'acp-1',
+          update: { sessionUpdate: 'config_option_update', configOptions: [modeSelect('default'), models('opus')] },
         });
-        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
-        harness.answer({
-          configOptions: [
-            modeSelect(
-              'acceptEdits',
-              allModes.filter((mode) => mode !== 'auto'),
-            ),
-            models('haiku'),
-          ],
-        });
-        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
-        nextTurn(harness, { ...lent, requestId: 'run-3:0', model: 'opus', configuration: { mode: 'acceptEdits' } });
-        harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
+        await flush();
+        harness.actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-2:0' } });
+        harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'auto' } });
-        expect(modeCalls(harness)).toEqual(['auto', 'acceptEdits', 'auto']);
+        expect(modeCalls(harness)).toEqual(['auto', 'auto']);
       } finally {
         harness.actor.stop();
       }
     });
 
-    it('should keep a pre-PR5 chat in its recorded mode', async () => {
-      const harness = start({
-        opening: { ...input().opening, adapter: claudeLike },
-        lend: { ...lent, configuration: { mode: 'default' }, record: { acpSessionId: 'acp-1' } },
-      });
+    it('should fall to the next default when the agent refuses a mode, and prompt in the mode it reports', async () => {
+      const harness = start({ opening: { ...input().opening, adapter: claudeLike } });
       try {
         await openWith(harness, [modeSelect('default'), models('opus')]);
-        expect(modeCalls(harness)).toEqual([]);
+        const call = harness.lastCall();
+        expect(call).toMatchObject({ params: { configId: 'mode', value: 'auto' } });
+        harness.fakes.sendBack('connection', {
+          type: 'callSettled',
+          id: String(call?.['id']),
+          at: 0,
+          answer: {
+            method: 'session/set_config_option',
+            error: { message: 'auto mode unavailable for your plan', stderr: '' },
+          },
+        });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
+        harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
+        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
+        expect(modeCalls(harness)).toEqual(['auto', 'acceptEdits']);
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should keep the mode out of the recorded config, so a turn that names none never echoes it back as a pick', async () => {
+      const harness = start({ opening: { ...input().opening, adapter: claudeLike } });
+      try {
+        await openWith(harness, [modeSelect('default'), models('opus')]);
+        harness.answer({ configOptions: [modeSelect('auto'), models('opus')] });
+        harness.answer({ stopReason: 'end_turn' });
+        harness.fakes.sendBack('lentTurn', { type: 'flushed', title: undefined, failure: undefined });
+        const record = lastRecord(harness);
+        expect(record).toMatchObject({ modePick: null, model: 'opus', knownModels: ['opus', 'haiku'] });
+        expect(record?.['config']).toEqual({});
+        expect(record).not.toHaveProperty('defaultModeId');
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it("should set a prewarm's stored pick at open, before it reports open (R6)", async () => {
+      const harness = start({
+        opening: {
+          ...input().opening,
+          adapter: claudeLike,
+          record: { acpSessionId: 'acp-old', modePick: 'acceptEdits' },
+        },
+        lend: undefined,
+      });
+      try {
+        await flush();
+        harness.answer({ protocolVersion, agentCapabilities: {} });
+        harness.answer({ sessionId: 'acp-1', configOptions: [modeSelect('default'), models('opus')] });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
+        expect(harness.parent.events.map((event) => event.type)).not.toContain('opened');
+        harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
+        expect(harness.parent.events.map((event) => event.type)).toContain('opened');
+        expect(harness.actor.getSnapshot().matches('idle')).toBe(true);
+        expect(harness.actor.getSnapshot().context.presentation.configOptions).toContainEqual(
+          expect.objectContaining({ id: 'mode', currentValue: 'acceptEdits' }),
+        );
+      } finally {
+        harness.actor.stop();
+      }
+    });
+  });
+
+  describe('model resolution (R8, R9)', () => {
+    const lane = (currentValue: string, values: readonly string[]) => ({
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue,
+      options: values.map((value) => ({ value, name: value })),
+    });
+    const full = ['default', 'fable', 'fable[1m]', 'opus'];
+    /* Claude Code's short list on a boot under load: only its unversioned aliases. */
+    const degraded = ['default', 'fable', 'opus'];
+    const reopenable = { loadSession: true, sessionCapabilities: { close: {}, resume: {} } };
+    const fableTurn: AcpLend = { ...lent, model: 'fable[1m]' };
+    const methods = (harness: Harness) =>
+      harness
+        .commands('connection')
+        .filter((event) => event.type === 'call')
+        .map((event) => String(event['method']));
+    const ended = (harness: Harness) => {
+      harness.fakes.sendBack('lentTurn', { type: 'flushed', title: undefined, failure: undefined });
+      harness.fakes.sendBack('lentTurn', { type: 'recorded', failure: undefined });
+      return harness.parent.events.find((event) => event.type === 'turnEnded');
+    };
+    const open = async (
+      harness: Harness,
+      capabilities: Record<string, unknown>,
+      options: readonly unknown[],
+    ): Promise<void> => {
+      await flush();
+      harness.answer({ protocolVersion, agentCapabilities: capabilities });
+      harness.answer({ sessionId: 'acp-1', configOptions: options });
+      harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
+    };
+
+    it('should refuse an id the session does not list and Tau has never seen, without a set (NoLaneSwap)', async () => {
+      const harness = start({ lend: fableTurn });
+      try {
+        await open(harness, reopenable, [lane('default', degraded)]);
+        expect(methods(harness)).not.toContain('session/set_config_option');
+        expect(methods(harness)).not.toContain('session/close');
+        const refused = ended(harness);
+        expect(refused).toMatchObject({
+          outcome: { ok: false, failure: { code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE' } },
+        });
+        expect(JSON.stringify(refused)).toContain('fable[1m]');
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should reopen a session whose short list lacks a known id, then run on that exact id (NoFalseRefusal)', async () => {
+      const harness = start({ lend: { ...fableTurn, record: { acpSessionId: 'acp-old', model: 'fable[1m]' } } });
+      try {
+        await open(harness, reopenable, [lane('default', degraded)]);
+        expect(harness.lastCall()).toMatchObject({ method: 'session/close', params: { sessionId: 'acp-1' } });
+        harness.answer({});
+        expect(harness.lastCall()).toMatchObject({ method: 'session/resume', params: { sessionId: 'acp-1' } });
+        harness.answer({ configOptions: [lane('default', full)] });
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'model', value: 'fable[1m]' } });
+        harness.answer({ configOptions: [lane('fable[1m]', full)] });
+        expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should treat an id discovery listed as known', async () => {
+      const harness = start({ opening: { ...input().opening, knownModels: full }, lend: fableTurn });
+      try {
+        await open(harness, reopenable, [lane('default', degraded)]);
+        expect(harness.lastCall()).toMatchObject({ method: 'session/close' });
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should refuse after a bounded number of reopens when the list stays short (TurnResolves)', async () => {
+      const harness = start({ opening: { ...input().opening, knownModels: full }, lend: fableTurn });
+      try {
+        await open(harness, reopenable, [lane('default', degraded)]);
+        for (let reopen = 0; reopen < maxModelReopens; reopen++) {
+          expect(harness.lastCall()).toMatchObject({ method: 'session/close' });
+          harness.answer({});
+          harness.answer({ configOptions: [lane('default', degraded)] });
+        }
+        expect(methods(harness).filter((method) => method === 'session/close')).toHaveLength(maxModelReopens);
+        expect(methods(harness)).not.toContain('session/prompt');
+        const refused = ended(harness);
+        expect(refused).toMatchObject({
+          outcome: { ok: false, failure: { code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE' } },
+        });
+        expect(JSON.stringify(refused)).toContain(`reopened the session ${String(maxModelReopens)} times`);
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should refuse at once when the agent cannot close and resume a session', async () => {
+      const harness = start({ opening: { ...input().opening, knownModels: full }, lend: fableTurn });
+      try {
+        await open(harness, { loadSession: true }, [lane('default', degraded)]);
+        expect(methods(harness)).not.toContain('session/close');
+        expect(ended(harness)).toMatchObject({
+          outcome: { ok: false, failure: { code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE' } },
+        });
+      } finally {
+        harness.actor.stop();
+      }
+    });
+
+    it('should refuse when the session reports another model after the set (R9 readback)', async () => {
+      const harness = start({ lend: fableTurn });
+      try {
+        await open(harness, reopenable, [lane('default', full)]);
+        expect(harness.lastCall()).toMatchObject({ params: { configId: 'model', value: 'fable[1m]' } });
+        /* The adapter's fuzzy resolution landed on the 200k lane. */
+        harness.answer({ configOptions: [lane('fable', full)] });
+        expect(methods(harness)).not.toContain('session/prompt');
+        const refused = ended(harness);
+        expect(refused).toMatchObject({
+          outcome: { ok: false, failure: { code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE' } },
+        });
+        expect(JSON.stringify(refused)).toMatch(/but reports \W+fable\W/u);
       } finally {
         harness.actor.stop();
       }
@@ -1013,6 +1225,19 @@ const modelOption = {
   ],
 };
 
+/* A permission-mode option, as claude-agent-acp offers it. */
+const modeOption = {
+  id: 'mode',
+  name: 'Mode',
+  category: 'mode',
+  type: 'select',
+  currentValue: 'default',
+  options: [
+    { value: 'auto', name: 'Auto' },
+    { value: 'default', name: 'Manual' },
+  ],
+};
+
 /* Graph sampling: every public event, with answers correlated to the call the snapshot waits on. */
 const sampled = (snapshot: AnyMachineSnapshot): AnyEventObject[] => {
   const id = String(snapshot.context.pending);
@@ -1041,17 +1266,23 @@ const sampled = (snapshot: AnyMachineSnapshot): AnyEventObject[] => {
       agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
     }),
     ok('initialize', { protocolVersion, agentCapabilities: { sessionCapabilities: { close: {} } } }),
+    /* An agent that can close and resume, so a short model list reopens (R8). */
+    ok('initialize', { protocolVersion, agentCapabilities: { sessionCapabilities: { close: {}, resume: {} } } }),
     lost('session/resume'),
     lost('session/load'),
     ok('session/resume', {}),
     ok('session/new', { sessionId: 'acp-1' }),
     ok('session/new', { sessionId: 'acp-1', configOptions: [modelOption] }),
+    /* A mode option, so a prewarm sets its mode at open (R6). */
+    ok('session/new', { sessionId: 'acp-1', configOptions: [modelOption, modeOption] }),
     ok('session/set_config_option', { configOptions: [] }),
     ok('session/prompt', { stopReason: 'end_turn' }),
     ok('session/close', {}),
     ...settled,
     { type: 'lend', lend: { ...lent, requestId: 'run-1:1' } },
     { type: 'lend', lend: { ...lent, requestId: 'run-1:2', model: 'large' } },
+    /* Known (the graph's discovery lists it) but missing from the session's list: a reopen (R8). */
+    { type: 'lend', lend: { ...lent, requestId: 'run-1:3', model: 'huge' } },
     { type: 'probeModel', requestId: 'probe-1', model: 'large' },
     { type: 'cancel' },
     { type: 'close' },
@@ -1073,10 +1304,15 @@ const sampled = (snapshot: AnyMachineSnapshot): AnyEventObject[] => {
   ];
 };
 
-const graph = (withRecord: boolean): PathOptions => ({
+const graph = (withRecord: boolean, prewarm = false): PathOptions => ({
   input: input({
     parentRef: undefined,
-    ...(withRecord ? { opening: { ...input().opening, acpSessionId: acpSessionIdSchema.parse('acp-old') } } : {}),
+    opening: {
+      ...input().opening,
+      knownModels: ['small', 'large', 'huge'],
+      ...(withRecord ? { acpSessionId: acpSessionIdSchema.parse('acp-old') } : {}),
+    },
+    ...(prewarm ? { lend: undefined } : {}),
   }),
   events: sampled,
   limit: 200_000,
@@ -1088,6 +1324,8 @@ const graph = (withRecord: boolean): PathOptions => ({
       snapshot.context.acpSessionId,
       snapshot.context.facts?.agentCapabilities,
       snapshot.context.configOptions !== undefined,
+      /* Whether the session offers a mode, so a prewarm that sets one at open is explored apart (R6). */
+      String(JSON.stringify(snapshot.context.configOptions)).includes('"category":"mode"'),
       snapshot.context.lent?.model,
       snapshot.context.queued !== undefined,
       snapshot.context.stale,
@@ -1098,13 +1336,18 @@ const graph = (withRecord: boolean): PathOptions => ({
 describe('acpSession enumeration', () => {
   it('reaches every state, the restore ladder included (EA-A15)', () => {
     const reachedWithout = new Set(unreachedStates(acpSessionMachine, graph(false)));
-    const unreached = unreachedStates(acpSessionMachine, graph(true)).filter((id) => reachedWithout.has(id));
+    const reachedPrewarm = new Set(unreachedStates(acpSessionMachine, graph(false, true)));
+    const unreached = unreachedStates(acpSessionMachine, graph(true)).filter(
+      (id) => reachedWithout.has(id) && reachedPrewarm.has(id),
+    );
     expect(unreached).toEqual([]);
-  });
+  }, 60_000);
 
   it('answers or declares every sampled event in every reachable state (EA-A16)', () => {
-    expect(unansweredEvents(acpSessionMachine, { ...graph(true), ignore: acpSessionIgnoredEvents.acpSession })).toEqual(
-      [],
-    );
-  });
+    for (const options of [graph(true), graph(false, true)]) {
+      expect(unansweredEvents(acpSessionMachine, { ...options, ignore: acpSessionIgnoredEvents.acpSession })).toEqual(
+        [],
+      );
+    }
+  }, 60_000);
 });

@@ -59,6 +59,7 @@ import type { AcpLentSeams } from '#acp/acp-session-logic.js';
 import type { AcpLimitReset } from '#acp/session.js';
 import type { AcpWireFrame } from '#acp/spawn.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import type { AcpGrantLedger } from '#acp/acp-grants.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
 import type { AcpSessionId, AgentHostId, ChatId, MessageId } from '@taucad/agent-host/wire';
@@ -155,6 +156,12 @@ export type AcpExternalAgentPortOptions = {
    * JPEG): converted to JPEG before it is filed. Absent, media is filed as sent and an unstorable type stays inline.
    */
   readonly mediaTranscoder?: AgentMediaTranscoder | undefined;
+  /**
+   * This project's grant ledger (R2): an "Always Allow" the person gave an agent here, recorded by the host outside
+   * the working tree so a replaced adapter child or a restarted host does not ask again. Absent, every request is
+   * presented as the provider describes it and nothing is answered without a card.
+   */
+  readonly grants?: AcpGrantLedger | undefined;
 };
 
 /**
@@ -903,6 +910,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
       const publication = await publishSystemSkills(options.systemSkillBundles, signal);
       return publication === undefined ? [] : [publication.root];
     },
+    ...(options.grants === undefined ? {} : { grants: options.grants }),
   });
   const sessionsLogic = acpSessionsMachine.provide({ actors: { acpSession: sessionLogic } });
 
@@ -1012,6 +1020,8 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(options.checkouts === undefined ? {} : { mode: 'direct' }),
           notices: true,
           ...(capability === undefined ? {} : { capabilityToken: capability.token }),
+          /* The chat's record, so the prewarmed session opens in the person's stored mode pick (R6). */
+          ...(ownedState === undefined ? {} : { record: ownedState }),
         },
       };
       warmAgents.set(prewarm.key, mark);

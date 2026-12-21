@@ -40,6 +40,13 @@ export const configValues = (
  * stays pending until the session confirms it. Called once per composer, so
  * the settings sheet and the mode control read and write one pending set.
  *
+ * The execution holds only the person's picks (R5 of
+ * `claude-agent-permissions-and-model-resolution`): what the session reports is
+ * displayed and never written back, so a session's opening `default` mode, or
+ * a mode the adapter clamped, cannot become the chat's or the device's choice.
+ * A turn that names an option asks for it; one that does not leaves it to the
+ * host (the stored pick, else Tau's default).
+ *
  * @param sessionData - The latest session presentation for the chat.
  * @param status - The chat's status; a settled turn confirms what it carried.
  * @param discoveredOptions - Verified agent controls and model reasoning from discovery, before a session exists.
@@ -116,35 +123,9 @@ export const useAgentConfig = (
       ),
     );
     setPending({ owner, confirmed, values: retained, submitted: settled || sessionReplaced ? {} : pending.submitted });
-    /* Mid-turn records can predate the mode Tau sets for the turn; the turn's own settle writes what it confirmed. */
-    if (liveSession && !inFlight) {
-      const actual = Object.fromEntries(confirmedOptions.map((option) => [option.id, option.currentValue]));
-      const { config: _config, ...selection } = execution;
-      const selectedReasoning = liveModel
-        ? {}
-        : Object.fromEntries(
-            discoveredOptions.flatMap((option): Array<[string, string | boolean]> => {
-              const value = execution.config?.[option.id];
-              return option.category === 'thought_level' && value !== undefined ? [[option.id, value]] : [];
-            }),
-          );
-      const config = { ...selectedReasoning, ...actual, ...retained };
-      setActiveExecution({ ...selection, ...(Object.keys(config).length === 0 ? {} : { config }) });
-    }
-  }, [
-    confirmed,
-    confirmedOptions,
-    discoveredOptions,
-    inFlight,
-    execution,
-    liveModel,
-    liveSession,
-    owner,
-    pending,
-    sessionData,
-    setActiveExecution,
-    status,
-  ]);
+    /* R5: what the session confirmed is shown, never written back. The execution and the device default hold only what
+     * the person picked through `select`; a session's opening or clamped mode is not a choice. */
+  }, [confirmed, execution.kind, owner, pending, sessionData, status]);
   const pendingValues = pending.owner === owner && pending.confirmed === confirmed ? pending.values : {};
   const options = liveSession
     ? [

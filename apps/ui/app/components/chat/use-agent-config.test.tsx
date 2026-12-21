@@ -316,7 +316,7 @@ describe('useAgentConfig', () => {
     expect(result.current.options).toEqual([]);
   });
 
-  it('clears a rejected request even when the confirmed value is unchanged', () => {
+  it('should show the confirmed value after a rejected request and keep the pick, never the report, on the execution', () => {
     const confirmed = session([thinking('medium')]);
     const view = renderConfig({ sessionData: confirmed, status: 'ready' });
     act(() => {
@@ -326,11 +326,12 @@ describe('useAgentConfig', () => {
     view.rerender({ sessionData: { ...confirmed }, status: 'ready' });
 
     expect(thoughtValue(view.result.current)).toBe('medium');
+    expect(setActiveExecution).toHaveBeenCalledTimes(1);
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
       hostId: originAgentHostId,
       agentId: 'codex',
-      config: Object.fromEntries([['thought_level', 'medium']]),
+      config: Object.fromEntries([['thought_level', 'high']]),
     });
   });
 
@@ -381,11 +382,76 @@ describe('useAgentConfig', () => {
     });
 
     expect(thoughtValue(view.result.current)).toBe('medium');
+    expect(setActiveExecution).toHaveBeenCalledTimes(1);
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
       hostId: originAgentHostId,
       agentId: 'codex',
-      config: Object.fromEntries([['thought_level', 'medium']]),
+      config: Object.fromEntries([['thought_level', 'high']]),
+    });
+  });
+
+  describe('R5: session reports never become picks', () => {
+    const mode = (currentValue: string): AcpSessionData['configOptions'][number] => ({
+      type: 'select',
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      currentValue,
+      options: ['auto', 'acceptEdits', 'default'].map((value) => ({ value, name: value })),
+    });
+
+    it('should never write a session-confirmed mode into the execution or the device default', () => {
+      /* Appendix R3 of the research: the chat picked `auto`, a fresh child reports `default`. */
+      execution.current = {
+        kind: 'acp',
+        hostId: desktopAgentHostId,
+        agentId: 'claude',
+        model: 'fable[1m]',
+        config: { mode: 'auto' },
+      };
+      const opened = session([mode('default')], { agentId: 'claude', hostId: desktopAgentHostId });
+      const view = renderConfig({ sessionData: opened, status: 'ready' });
+      view.rerender({ sessionData: { ...opened }, status: 'ready' });
+      view.rerender({ sessionData: opened, status: 'submitted' });
+      view.rerender({
+        sessionData: session([mode('auto')], { agentId: 'claude', hostId: desktopAgentHostId }),
+        status: 'ready',
+      });
+
+      expect(setActiveExecution).not.toHaveBeenCalled();
+    });
+
+    it('should never turn a default the session reports into a pick on a chat that has none', () => {
+      execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude' };
+      const opened = session([mode('default')], { agentId: 'claude', hostId: desktopAgentHostId });
+      const view = renderConfig({ sessionData: opened, status: 'ready' });
+      view.rerender({
+        sessionData: session([mode('auto')], { agentId: 'claude', hostId: desktopAgentHostId }),
+        status: 'ready',
+      });
+
+      const option = configOptionOf(view.result.current, 'mode');
+      expect(option && view.result.current.valueOf(option)).toBe('auto');
+      expect(setActiveExecution).not.toHaveBeenCalled();
+    });
+
+    it('should store a pick equal to the value the session already runs', () => {
+      execution.current = { kind: 'acp', hostId: desktopAgentHostId, agentId: 'claude' };
+      const view = renderConfig({
+        sessionData: session([mode('auto')], { agentId: 'claude', hostId: desktopAgentHostId }),
+        status: 'ready',
+      });
+      act(() => {
+        view.result.current.select('mode', 'auto');
+      });
+
+      expect(setActiveExecution).toHaveBeenCalledExactlyOnceWith({
+        kind: 'acp',
+        hostId: desktopAgentHostId,
+        agentId: 'claude',
+        config: { mode: 'auto' },
+      });
     });
   });
 });

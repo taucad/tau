@@ -7,6 +7,8 @@ import { MemoryRouter } from 'react-router';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatError as ChatErrorPayload } from '@taucad/types';
+import type { CadAgentExecution } from '@taucad/chat';
+import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type * as AgentHostModule from '@taucad/agent-host';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { useChatSelector } from '#hooks/use-chat.js';
@@ -41,6 +43,12 @@ const resumableFailureOverrides = vi.hoisted(() => new Set<string>());
 /* What the chat's session machine is waiting out, as the store offers it (audit R5): the card only presents it. */
 const machine = vi.hoisted(() => ({ waiting: undefined as AutoResumePlan | undefined }));
 const debug = vi.hoisted(() => ({ enabled: false }));
+const composer = vi.hoisted(
+  (): { execution: CadAgentExecution; setActiveExecution: (next: CadAgentExecution) => void } => ({
+    execution: { kind: 'tau', model: 'openai-gpt-6-astra' },
+    setActiveExecution: vi.fn<(next: CadAgentExecution) => void>(),
+  }),
+);
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => debug.enabled }));
 
 const googleInvalidArgumentBody = [
@@ -107,7 +115,7 @@ vi.mock('@taucad/editor-ui/components/code/code-viewer', () => ({
  * owners; this suite renders the banner alone. */
 const openNewChat = vi.fn(async () => undefined);
 vi.mock('#hooks/active-chat-provider.js', () => ({
-  useChatComposer: () => ({ execution: { execution: { kind: 'tau', model: 'openai-gpt-6-astra' } } }),
+  useChatComposer: () => ({ execution: composer }),
   useChatAutoResume: () => machine.waiting,
 }));
 vi.mock('#routes/w.$workspace.$project/use-open-new-chat.js', () => ({
@@ -861,6 +869,40 @@ describe('ChatError', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(regenerate).toHaveBeenCalledTimes(1);
     expect(continueChat).not.toHaveBeenCalled();
+  });
+
+  /* R10: an external agent that does not offer the chat's model now gets a path that works, its own default model. */
+  it('should offer the agent default model when an external agent does not offer the chat model', async () => {
+    const user = userEvent.setup();
+    composer.execution = {
+      kind: 'acp',
+      hostId: desktopAgentHostId,
+      agentId: 'claude',
+      model: 'fable[1m]',
+      config: { mode: 'auto' },
+    };
+    try {
+      persisted({
+        category: errorCategory.generic,
+        title: 'Something went wrong',
+        message: 'claude does not offer the model "fable[1m]". It offers: default, opus.',
+        code: 'EXTERNAL_AGENT_MODEL_UNAVAILABLE',
+      });
+
+      render(<ChatErrorBanner />);
+
+      const card = screen.getByRole('alert');
+      expect(card).toHaveTextContent('This agent does not offer this model now');
+      await user.click(screen.getByRole('button', { name: 'Use default model' }));
+      expect(composer.setActiveExecution).toHaveBeenCalledExactlyOnceWith({
+        kind: 'acp',
+        hostId: desktopAgentHostId,
+        agentId: 'claude',
+        config: { mode: 'auto' },
+      });
+    } finally {
+      composer.execution = { kind: 'tau', model: 'openai-gpt-6-astra' };
+    }
   });
 
   /* A refused reasoning replay is worded by the page: resuming re-sends the same history to the same refusal, so the

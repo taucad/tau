@@ -62,6 +62,14 @@
  * | `stubborn` | SIGTERM is ignored, so only SIGKILL ends the process |
  * | `grandchild` | a sleeping process is started in this process's group, as a shell tool would be |
  * | `deaf` | `session/cancel` is ignored, so a cancelled prompt never answers |
+ * | `degraded-models` | the first session this process opens (`session/new`, `resume` or `load`) lists only its first model, as Claude Code lists only its unversioned aliases on a boot under load; a session opened again after `session/close` lists them all |
+ * | `degraded-models-always` | every session lists only the first model, however often it is reopened |
+ * | `mode-drift` | after each prompt the session's mode silently falls to `default` with no update, as a CLI that leaves `auto` on its own does (claude-agent-acp 0.70.0 does not mirror it); each prompt first says `mode: <id>`, the mode it runs under |
+ *
+ * Model-switch clamping is always on, as in claude-agent-acp 0.70.0: setting a
+ * model that does not offer the session's mode moves the mode to `default`
+ * (`auto` is offered only on the first model), so a client has to re-apply its
+ * mode after the model.
  *
  * Modes combine, comma-separated. `TAU_FAKE_AGENT_PIDS` names a file each
  * process (grandchild included) appends its pid to.
@@ -115,6 +123,10 @@ const models = ['gpt-5.3-codex-spark', 'gpt-5.3-codex'];
 const pushedModels = ['pushed-model-a', 'pushed-model-b'];
 /** Whether `pushed-models` has sent its push, after which every answer lists the pushed models too. */
 let modelsPushed = false;
+/** Sessions whose model list is short (`degraded-models`): the CLI query they run under listed only aliases. */
+const degradedSessions = new Set<string>();
+/** Sessions this process has opened, so `degraded-models` degrades only the first. */
+let sessionsOpened = 0;
 
 const mode = process.env['TAU_FAKE_AGENT_MODE'] ?? '';
 /** One mode may combine several behaviours, comma-separated (`silent,stubborn`). */
@@ -421,8 +433,9 @@ const modesOf = (model: string): string[] => [
   'bypassPermissions',
 ];
 
-const configOptionsOf = (session: SessionState): readonly unknown[] => {
-  const options = [...models, ...(modelsPushed ? pushedModels : [])].map((value) => ({ value, name: value }));
+const configOptionsOf = (session: SessionState, sessionId = ''): readonly unknown[] => {
+  const listed = degradedSessions.has(sessionId) ? models.slice(0, 1) : models;
+  const options = [...listed, ...(modelsPushed ? pushedModels : [])].map((value) => ({ value, name: value }));
   return [
     {
       id: 'model',
@@ -868,7 +881,10 @@ const runPrompt = async (sessionId: string, blocks: readonly unknown[]): Promise
   if (text.includes('switch')) {
     session.model = models.find((candidate) => candidate !== session.model) ?? session.model;
     saveSessions();
-    await update(sessionId, { sessionUpdate: 'config_option_update', configOptions: configOptionsOf(session) });
+    await update(sessionId, {
+      sessionUpdate: 'config_option_update',
+      configOptions: configOptionsOf(session, sessionId),
+    });
     await textChunk(sessionId, `model: ${session.model}`);
   }
   if (text.includes('slow')) {
@@ -982,6 +998,12 @@ const runPrompt = async (sessionId: string, blocks: readonly unknown[]): Promise
  * @returns The session's state.
  */
 const openSession = (sessionId: string, params: Record<string, unknown>): SessionState => {
+  sessionsOpened += 1;
+  if (inMode('degraded-models-always') || (inMode('degraded-models') && sessionsOpened === 1)) {
+    degradedSessions.add(sessionId);
+  } else {
+    degradedSessions.delete(sessionId);
+  }
   const existing = sessions.get(sessionId);
   if (existing) {
     existing.closed = false;
@@ -1122,7 +1144,16 @@ const initializeResult = (): Record<string, unknown> => ({
  * @returns The `PromptResponse` body.
  */
 const promptResult = async (sessionId: string, blocks: readonly unknown[]): Promise<Record<string, unknown>> => {
+  const drifting = sessions.get(sessionId);
+  if (inMode('mode-drift') && drifting) {
+    await textChunk(sessionId, `mode: ${String(drifting.config['mode'])}`);
+  }
   const stopReason = await runPrompt(sessionId, blocks);
+  if (inMode('mode-drift') && drifting) {
+    /* The CLI left the mode on its own; the adapter reports nothing, so the client's view is now stale. */
+    drifting.config['mode'] = 'default';
+    saveSessions();
+  }
   if (promptText(blocks).includes('late-auth')) {
     /* An agent that asks *after* its turn ended — the window the host's own
      * "only while a turn is in flight" invariant covers.
@@ -1191,7 +1222,7 @@ const handle = async (message: JsonRpcMessage): Promise<void> => {
       }
       const sessionId = nextSessionId();
       const session = openSession(sessionId, params);
-      reply({ sessionId, configOptions: configOptionsOf(session) });
+      reply({ sessionId, configOptions: configOptionsOf(session, sessionId) });
       if (inMode('pushed-models')) {
         /* Grok's push carries no session id and arrives after the answer (69-157 ms on a real CLI). */
         setTimeout(() => {
@@ -1215,7 +1246,8 @@ const handle = async (message: JsonRpcMessage): Promise<void> => {
       }
       /* Resume restores nothing to the client by contract — the caller keeps
        * the transcript it already has. */
-      reply({ configOptions: configOptionsOf(openSession(asString(params['sessionId']), params)) });
+      const resumedId = asString(params['sessionId']);
+      reply({ configOptions: configOptionsOf(openSession(resumedId, params), resumedId) });
       return;
     }
     case 'session/load': {
@@ -1231,7 +1263,7 @@ const handle = async (message: JsonRpcMessage): Promise<void> => {
         // oxlint-disable-next-line no-await-in-loop -- replay is ordered by construction.
         await textChunk(sessionId, `replay: ${prompt}`);
       }
-      reply({ configOptions: configOptionsOf(session) });
+      reply({ configOptions: configOptionsOf(session, sessionId) });
       return;
     }
     case 'session/set_config_option': {
@@ -1255,7 +1287,7 @@ const handle = async (message: JsonRpcMessage): Promise<void> => {
         session.config[configId] = params['value'];
         saveSessions();
       }
-      reply({ configOptions: configOptionsOf(session) });
+      reply({ configOptions: configOptionsOf(session, asString(params['sessionId'])) });
       return;
     }
     case 'session/close': {

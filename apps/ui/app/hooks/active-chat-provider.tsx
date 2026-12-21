@@ -133,6 +133,11 @@ export type ActiveChatModel = {
 /** Durable execution target for the active chat. */
 export type ActiveChatExecution = {
   execution: CadAgentExecution;
+  /**
+   * Record what the person chose: the chat record and the device default that seeds new chats. Only picks travel
+   * here (R5 of `claude-agent-permissions-and-model-resolution`): a value a session reports, such as the mode a fresh
+   * adapter child opens in, is shown and never written, so it cannot become this chat's or the next chat's choice.
+   */
   setActiveExecution: (execution: CadAgentExecution) => void;
   /**
    * This device's placement for the chat that this tab cannot reach, so `execution` runs locally instead (XD2). The

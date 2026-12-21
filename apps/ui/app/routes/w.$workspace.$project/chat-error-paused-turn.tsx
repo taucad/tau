@@ -26,6 +26,8 @@ type ChatErrorPausedTurnProps = {
   readonly guidance?: string;
   /** Offer the composer's model picker ahead of Resume (S6). */
   readonly canSwitchModel?: boolean;
+  /** A one-press recovery shown first, such as the agent's default model (R10). */
+  readonly recoveryAction?: React.ReactNode;
   /** Keep the destructive replay available after the safer Resume action. */
   readonly canTryAgain?: boolean;
   /** The raw failure payload, available only through Tau Debug. */
@@ -50,6 +52,7 @@ export const ChatErrorPausedTurn = memo(function ({
   icon = CircleAlert,
   guidance,
   canSwitchModel = false,
+  recoveryAction,
   canTryAgain = false,
   raw,
 }: ChatErrorPausedTurnProps): React.JSX.Element {
@@ -71,6 +74,7 @@ export const ChatErrorPausedTurn = memo(function ({
       }
       actions={
         <>
+          {recoveryAction}
           {canSwitchModel ? (
             /* The composer's picker is the owner, opened here as the credits
              * card opens it, without claiming its shortcut. */

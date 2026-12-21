@@ -8,15 +8,17 @@ import type { DesktopFieldSamplerAnswer } from '@taucad/types/desktop-field-samp
 /**
  * The window's half of field sampling on Tau Desktop (go-live FLD-5), run in a dedicated worker: a kernel utility,
  * which has no WebGPU, opens each mesher job here and this worker samples it on its own `navigator.gpu` with
- * `createFieldGpuSampler`. Every result buffer is transferred, so the one copy left is the inter-process hop Electron
- * always makes. WebGPU only: a window without an adapter refuses with `GPU_UNAVAILABLE`.
+ * `createFieldGpuSampler`. Results are copied, never transferred: Electron's utility end receives no data at all for a
+ * message that transfers an `ArrayBuffer`, with no error on either side. WebGPU only: a window
+ * without an adapter refuses with `GPU_UNAVAILABLE`.
  *
  * @module
  */
 
 /** The part of a DOM `MessagePort` the server uses (Electron adds its `close` event). */
 export type FieldSamplingPort = {
-  postMessage(message: unknown, transfer: Transferable[]): void;
+  /** No transfer list: a transferred `ArrayBuffer` empties the message on Electron's utility end. */
+  postMessage(message: unknown): void;
   addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
   addEventListener(type: 'close', listener: () => void): void;
   start(): void;
@@ -94,8 +96,8 @@ export const serveFieldSampling = (port: FieldSamplingPort, options: ServeFieldS
   const open = options.open ?? createFieldGpuSampler;
   const jobs = new Map<number, Job>();
 
-  const answer = (message: DesktopFieldSamplerAnswer, transfer: Transferable[] = []): void => {
-    port.postMessage(message, transfer);
+  const answer = (message: DesktopFieldSamplerAnswer): void => {
+    port.postMessage(message);
   };
   const refuse = (id: number, error: unknown, call?: number): void => {
     answer({
@@ -138,7 +140,7 @@ export const serveFieldSampling = (port: FieldSamplingPort, options: ServeFieldS
       }
       state.sampler = sampler;
       const { values, adapter, time } = sampler;
-      answer({ kind: 'opened', id, api: 'webgpu', adapter, time, values }, [values.buffer]);
+      answer({ kind: 'opened', id, api: 'webgpu', adapter, time, values });
     } catch (error) {
       if (jobs.get(id) === state) {
         jobs.delete(id);
@@ -161,7 +163,7 @@ export const serveFieldSampling = (port: FieldSamplingPort, options: ServeFieldS
       }
       const result = await sampler[kind](points);
       if (jobs.get(id)?.sampler === sampler) {
-        answer({ kind: 'points', id, call, result }, [result.buffer]);
+        answer({ kind: 'points', id, call, result });
       }
     } catch (error) {
       // A pass that failed because its job was cancelled meanwhile has nobody waiting for it.

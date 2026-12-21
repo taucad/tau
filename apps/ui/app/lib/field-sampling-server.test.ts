@@ -72,11 +72,10 @@ const serve = (options: Parameters<typeof serveFieldSampling>[1]) => {
   utility.on('message', (message: DesktopFieldSamplerAnswer) => {
     answers.push(message);
   });
-  const transfers: unknown[][] = [];
   const port: FieldSamplingPort = {
-    postMessage: (message, transfer) => {
-      transfers.push(transfer);
-      window.postMessage(message, transfer as unknown as Parameters<NodeMessagePort['postMessage']>[1]);
+    // As Electron's utility end: a message that transfers an `ArrayBuffer` arrives with no data and no error.
+    postMessage: (message: unknown, transfer: readonly unknown[] = []) => {
+      window.postMessage(transfer.length > 0 ? undefined : message);
     },
     addEventListener: (type: 'message' | 'close', listener: (event: MessageEvent) => void) => {
       window.addEventListener(type, listener as unknown as Parameters<NodeMessagePort['addEventListener']>[1]);
@@ -92,27 +91,25 @@ const serve = (options: Parameters<typeof serveFieldSampling>[1]) => {
     });
     return answers;
   };
-  return { utility, window, answers, transfers, answered };
+  return { utility, window, answers, answered };
 };
 
 describe('serveFieldSampling', () => {
-  it('opens a job, transfers its values, answers its point passes and destroys it', async () => {
+  it('opens a job, copies its values across, answers its point passes and destroys it', async () => {
     const fake = fakeOpen();
     const gpu: FieldGpu = { requestAdapter: async () => undefined };
-    const { utility, transfers, answered } = serve({ gpu, open: fake.open });
+    const { utility, answered } = serve({ gpu, open: fake.open });
 
     utility.postMessage({ kind: 'open', id: 1, program, grid, time: 0 });
     const [opened] = await answered(1);
 
     expect(opened).toMatchObject({ kind: 'opened', id: 1, api: 'webgpu', adapter: 'fake GPU', time: 0 });
     expect((opened as { values: Float32Array }).values).toEqual(new Float32Array(125).fill(2));
-    expect(transfers[0]).toHaveLength(1);
     expect(fake.open).toHaveBeenCalledWith(program, expect.objectContaining({ grid, time: 0, gpu }));
 
     utility.postMessage({ kind: 'gradients', id: 1, call: 1, points: new Float32Array([1, 2, 3]) });
     const answers = await answered(2);
     expect(answers[1]).toEqual({ kind: 'points', id: 1, call: 1, result: new Float32Array([1, 1, 1]) });
-    expect(transfers[1]).toHaveLength(1);
 
     utility.postMessage({ kind: 'destroy', id: 1 });
     await vi.waitFor(() => {

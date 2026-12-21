@@ -235,6 +235,13 @@ const imageViewerModulePattern =
  */
 export const githubConnectionIdModulePattern = /[\\/]libs[\\/]types[\\/]src[\\/]github-connection-id\.ts$/u;
 
+/**
+ * The link preview tags (`@taucad/share-card`, `app/lib/site-origin.ts`), pinned to the `cloud-core` chunk that every
+ * page loads (gate G1).
+ */
+export const shareCardModulePattern =
+  /[\\/]apps[\\/](?:libs[\\/]share-card[\\/]src[\\/](?:index|share-card)|ui[\\/]app[\\/]lib[\\/]site-origin)\.ts$/u;
+
 const normalizeProvenancePath = (moduleId: string): string => {
   const normalized = moduleId.replaceAll('\\', '/');
   const workspaceRoot = `${path.resolve(__dirname, '../..').replaceAll('\\', '/')}/`;
@@ -783,8 +790,14 @@ export default defineConfig(({ command, mode }) => {
                    * takes its modules' dependencies too (here xstate and zod, which the shell loads anyway). The
                    * financial session providers, the purge and the facades stay in the chunks automatic splitting
                    * gives them: a group around them took the app runtime with it.
+                   *
+                   * The link preview tags ride in the same chunk. The root route and three others read them, so left to
+                   * automatic chunking they became a chunk of their own, one more request on every page.
                    */
-                  { name: 'cloud-core', test: cloudCoreModulePattern },
+                  {
+                    name: 'cloud-core',
+                    test: (id: string): boolean => cloudCoreModulePattern.test(id) || shareCardModulePattern.test(id),
+                  },
                   /*
                    * Gate G1: the shared Table primitives in one named chunk, with the dependencies the group takes
                    * (`cn`, clsx, tailwind-merge and the JSX runtime, which every route loads anyway). Left to automatic

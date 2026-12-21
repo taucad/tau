@@ -61,6 +61,12 @@ describe('UI hosting headers (audit R17)', () => {
     },
   );
 
+  it('should let another origin show a link preview card', () => {
+    const path = '/share-cards/replicad/turbofan.jpg';
+    expect(valuesFor(path, 'Cross-Origin-Resource-Policy')).toContain('cross-origin');
+    expect(valuesFor(path, 'Cache-Control')).toEqual(['public, max-age=86400']);
+  });
+
   it('should serve the prerendered web app manifest as a manifest', () => {
     expect(valuesFor('/manifest.webmanifest', 'Content-Type')).toEqual(['application/manifest+json']);
   });

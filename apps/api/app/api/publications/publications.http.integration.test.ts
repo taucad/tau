@@ -19,11 +19,12 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { idPrefix, publicationApiCode } from '@taucad/types/constants';
 import { generateHttpRequestId } from '@taucad/api-core/http-request-id';
 import { ProjectShareController, SharesController } from '@taucad/api-projects/publications/project-share.controller';
+import { ShareCardCache } from '@taucad/api-projects/publications/share-card-cache';
 import { PublicationsController } from '@taucad/api-projects/publications/publications.controller';
 import { PublicationsService } from '@taucad/api-projects/publications/publications.service';
 import { ViewerIdentityInterceptor } from '@taucad/api-projects/publications/viewer-identity.interceptor';
 import { ViewerIdentityService } from '@taucad/api-projects/publications/viewer-identity.service';
-import { AuthGuard, isOptionalAuth } from '@taucad/api-auth';
+import { AuthGuard, isOptionalAuth, isPublicAuth } from '@taucad/api-auth';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { ConfigService } from '@nestjs/config';
@@ -56,12 +57,11 @@ class PublicationsHttpTestAuthGuard implements CanActivate {
     request.user =
       authorization === 'Bearer owner-token' ? { id: 'user-owner', name: 'Owner', email: 'owner@test.com' } : null;
 
-    const optionalAuth = this.reflector.getAllAndOverride<boolean>(isOptionalAuth, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-
-    if (optionalAuth) {
+    const targets = [context.getHandler(), context.getClass()];
+    if (
+      this.reflector.getAllAndOverride<boolean>(isPublicAuth, targets) ||
+      this.reflector.getAllAndOverride<boolean>(isOptionalAuth, targets)
+    ) {
       return true;
     }
 
@@ -78,6 +78,7 @@ class PublicationsHttpTestAuthGuard implements CanActivate {
       useValue: {
         publishFromRevision: vi.fn(),
         getShareForViewer: vi.fn(),
+        getShareCard: vi.fn(),
         getProjectShareEnvelope: vi.fn(),
         updateProjectShare: vi.fn(),
         stopProjectShare: vi.fn(),
@@ -90,7 +91,7 @@ class PublicationsHttpTestAuthGuard implements CanActivate {
     },
     {
       provide: MetricsService,
-      useValue: { publicationFileRequestsTotal: { add: vi.fn() } },
+      useValue: { publicationFileRequestsTotal: { add: vi.fn() }, shareCardRequestsTotal: { add: vi.fn() } },
     },
     {
       provide: ConfigService,
@@ -108,6 +109,7 @@ class PublicationsHttpTestAuthGuard implements CanActivate {
         },
       },
     },
+    ShareCardCache,
     ViewerIdentityService,
     ViewerIdentityInterceptor,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
@@ -123,6 +125,7 @@ describe('Publications HTTP integration', () => {
   let publicationService: {
     publishFromRevision: ReturnType<typeof vi.fn>;
     getShareForViewer: ReturnType<typeof vi.fn>;
+    getShareCard: ReturnType<typeof vi.fn>;
     getProjectShareEnvelope: ReturnType<typeof vi.fn>;
     updateProjectShare: ReturnType<typeof vi.fn>;
     stopProjectShare: ReturnType<typeof vi.fn>;
@@ -136,6 +139,7 @@ describe('Publications HTTP integration', () => {
   beforeEach(() => {
     publicationService.publishFromRevision.mockClear();
     publicationService.getShareForViewer.mockClear();
+    publicationService.getShareCard.mockReset();
     publicationService.getProjectShareEnvelope.mockClear();
     publicationService.updateProjectShare.mockClear();
     publicationService.stopProjectShare.mockClear();
@@ -799,5 +803,52 @@ describe('Publications HTTP integration', () => {
     expect(response.status).toBe(429);
     const body = (await response.json()) as { code: string };
     expect(body.code).toBe(publicationApiCode.RATE_LIMITED);
+  });
+
+  describe('GET /v1/shares/:shareId/card/:fileName', () => {
+    const cardUrl = (fileName = 'bench-vise.jpg'): string =>
+      `${baseUrl}/v1/shares/${shareIdOf('card')}/card/${fileName}?v=1`;
+
+    it('answers a JPEG that every use revalidates, named after the project', async () => {
+      const render = vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff]));
+      publicationService.getShareCard.mockResolvedValue({ key: '1-served', fileName: 'bench-vise.jpg', render });
+
+      const response = await fetch(cardUrl(), { headers: { Authorization: 'Bearer owner-token' } });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/jpeg');
+      expect(response.headers.get('content-length')).toBe('3');
+      expect(response.headers.get('cache-control')).toBe('public, no-cache');
+      expect(response.headers.get('content-disposition')).toBe('inline; filename="bench-vise.jpg"');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff]));
+      /* The session never reaches the service, so an owner's cookie opens nothing more. */
+      expect(publicationService.getShareCard).toHaveBeenCalledWith({ shareId: shareIdOf('card') });
+
+      const etag = response.headers.get('etag') ?? '';
+      const revalidated = await fetch(cardUrl(), { headers: { 'If-None-Match': etag } });
+      expect(revalidated.status).toBe(304);
+      expect(render).toHaveBeenCalledOnce();
+    });
+
+    it('authorizes a held card again, so it stops with the link', async () => {
+      const render = async (): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array([0xff]);
+      publicationService.getShareCard.mockResolvedValueOnce({ key: '1-held', fileName: 'a.jpg', render });
+      await fetch(cardUrl());
+      publicationService.getShareCard.mockRejectedValue(
+        new UnauthorizedException({ code: publicationApiCode.UNAUTHORIZED, message: 'Authentication required' }),
+      );
+
+      const response = await fetch(cardUrl(), { headers: { 'If-None-Match': '"1-held"' } });
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get('cache-control') ?? '').not.toContain('public');
+    });
+
+    it('answers 404 for a name that is not a card’s', async () => {
+      const response = await fetch(cardUrl('card.png'));
+
+      expect(response.status).toBe(404);
+      expect(publicationService.getShareCard).not.toHaveBeenCalled();
+    });
   });
 });

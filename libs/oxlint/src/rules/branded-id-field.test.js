@@ -74,6 +74,11 @@ describe('branded-id-field', () => {
           code: 'z.object({ runId: z.union([runIdSchema, legacyRunIdSchema]).optional() })',
           name: 'a union of kinds',
         },
+        { code: 'z.object({ id: chatNameSchema.optional() })', name: "a kind's schema that is not named an id" },
+        {
+          code: "z.object({ runId: z.string().min(1).describe('The run.').pipe(runIdSchema).optional() })",
+          name: "text for a model piped into its kind's schema",
+        },
         {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",
           name: 'a union of closed sets',
@@ -269,6 +274,11 @@ describe('branded-id-field', () => {
           code: 'z.object({ runId: z.union([runIdSchema, z.string()]) })',
           errors: [{ messageId: 'inlineId' }],
           name: 'a union of a kind and open text',
+        },
+        {
+          code: 'z.object({ runId: z.string().pipe(z.string().min(1)) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a pipe that ends in open text',
         },
         {
           code: "import { z } from 'zod'; const envelope = { runId: nonEmptyString }; const nonEmptyString = z.string().min(1);",

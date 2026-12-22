@@ -24,6 +24,17 @@ const EXEMPTIONS = '`libs/oxlint/src/utils/branded-id-exemptions.js`';
  */
 export const kindOf = (name) => (name === undefined ? undefined : kinds.get(name));
 
+/** The schemas the index lists, for the kinds not named `…Id`: `chatNameSchema`, `revisionBranchNameSchema`. */
+const kindSchemas = new Set([...kinds.values()].flatMap(({ schema }) => (schema === undefined ? [] : [schema])));
+
+/**
+ * Whether a schema's name is one the index lists.
+ *
+ * @param {string} name - A schema's name, such as `chatNameSchema`.
+ * @returns {boolean}
+ */
+export const isIndexedSchema = (name) => kindSchemas.has(name);
+
 /**
  * The longest kind name a type name ends in, on a word's edge: `AfterTerminalRunId` → `RunId`.
  *

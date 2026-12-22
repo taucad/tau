@@ -9,8 +9,11 @@ import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
 import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import { brepTrimPlanSteps, brepTrimSlotFinder } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimPlan } from '#graphics/three/materials/brep-table-trims.js';
-import { brepTrimIndexCountShift, brepTrimIndexHeaderWords } from '#graphics/three/materials/brep-table-wgsl.js';
-import { brepTrimReach } from '#graphics/three/materials/brep-table-wgsl.js';
+import {
+  brepTrimIndexCountShift,
+  brepTrimIndexHeaderWords,
+  brepTrimReach,
+} from '#graphics/three/materials/brep-table-wgsl.js';
 import { heldInBox, trimFaceOf, trimWalker, turned } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 import type { TrimWalk } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 

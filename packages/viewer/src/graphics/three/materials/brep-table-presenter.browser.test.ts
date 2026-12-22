@@ -1699,6 +1699,92 @@ describe('BRep table presenter in the scene pass', () => {
     },
   );
 
+  /**
+   * Joints pixel by pixel: where the reference shows a face, on the pixel's ray and on every ray a fiftieth of a pixel
+   * off, and the presenter shows what is behind it. A face that ends sooner past its box than `brepTrimReach` opens more
+   * (2 and 12 in these views with the reach at `brepTrimEdgeRounding`). `known` are open with either reach: lower it when
+   * they close.
+   */
+  it.each([
+    {
+      name: 'hollow-box',
+      azimuth: 90,
+      elevation: 10,
+      near: 1,
+      known: 0,
+      tiles: [
+        [256, 192],
+        [640, 192],
+        [256, 448],
+      ],
+    },
+    {
+      name: 'hollow-box',
+      azimuth: 300,
+      elevation: 20,
+      near: 0.35,
+      known: 9,
+      tiles: [
+        [576, 0],
+        [768, 0],
+        [448, 0],
+      ],
+    },
+  ])('should open no more pixels along joints than are known, on $name from $azimuth°', async (view) => {
+    const pack = await loadPack({ name: view.name, path: `${benchRoot}/${view.name}.table.bin.gz` });
+    const presenter = createBrepTablePresenter(pack);
+    showIds(rig, presenter);
+    const [x0, y0, z0, x1, y1, z1] = pack.table.header.bounds;
+    const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const [azimuth, elevation] = [(view.azimuth * Math.PI) / 180, (view.elevation * Math.PI) / 180];
+    const distance = ((0.5 * Math.hypot(x1 - x0, y1 - y0, z1 - z0)) / Math.sin(Math.PI / 12)) * 1.02 * view.near;
+    const camera = new PerspectiveCamera(30, 1024 / 768, distance * 0.01, distance * 8);
+    camera.up.set(0, 0, 1);
+    camera.position
+      .set(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+      .multiplyScalar(distance)
+      .add(center);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+    const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+    const depthOf = (points: Float64Array, index: number): number =>
+      new Vector3()
+        .fromArray(points, index * 3)
+        .sub(camera.position)
+        .dot(forward);
+    const open: Array<readonly [number, number]> = [];
+    let shown = 0;
+    for (const [left, top] of view.tiles) {
+      camera.setViewOffset(1024, 768, left!, top!, size, size);
+      // oxlint-disable-next-line no-await-in-loop -- One tile after another on one device.
+      const gpu = await gpuPicture(rig, presenter, camera);
+      const reference = cpuPicture(pack.table, camera);
+      for (const [index, id] of reference.ids.entries()) {
+        shown += id >= 0 ? 1 : 0;
+        const isBehind = (depth: number): boolean =>
+          gpu.ids[index]! < 0 ? Number.isFinite(depth) : depthOf(gpu.points, index) > depth + 0.2;
+        const [x, y] = [index % size, Math.floor(index / size)];
+        const isOpen =
+          id >= 0 &&
+          isBehind(depthOf(reference.points, index)) &&
+          neighbours.every(([dx, dy]) => {
+            const { origin, direction } = pixelRay(camera, x + dx / 50, y + dy / 50);
+            const hit = intersectRay(pack.table, origin.toArray(), direction.toArray());
+            return isBehind(hit ? depthOf(Float64Array.from(hit.point), 0) : Number.POSITIVE_INFINITY);
+          });
+        if (isOpen) {
+          open.push([left! + x, top! + y]);
+        }
+      }
+    }
+    evidence[`joints/${view.name}-${view.azimuth}`] = { open, shown };
+    presenter.dispose();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    expect(shown).toBeGreaterThan(5000);
+    expect(open.length, JSON.stringify(open)).toBeLessThanOrEqual(view.known);
+  });
+
   /** A traced artifact on a presenter that draws ids, its preview, and plans of it at a share of the way to some values. */
   const previewRig = async (name: string, root: string) => {
     const load = loadBrepTable(await readTable(`${root}${name}.tpa0.gz`));

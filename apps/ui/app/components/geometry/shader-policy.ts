@@ -216,9 +216,11 @@ export const shaderSites = [
     // One entry for the program set; a program that joins it adds its own evidence here.
     id: 'brep-table-presenter',
     helpers: [
-      // The static text (analytic proxy program) and the host packer that writes the blocks it reads.
+      // The static text (analytic proxy and evaluated-grid programs) and the host packer that writes the blocks they read.
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
+      // How finely each Bézier set is evaluated, chosen on the host from its control net.
+      'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],
@@ -281,11 +283,27 @@ export const shaderEvidence = {
       // A1 and A2: the face and the hit of the CPU reference intersector (64-bit) at every interior pixel, in both
       // projections, on the analytic tables of @taucad/brep-table-core.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
-      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior analytic pixel.
-      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
+      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior pixel, Bézier sets included.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows a face of a kind drawn here, $name',
+      // W41: the evaluated grids of the freeform rungs (L5, L7 to L9) against the CPU reference: A1, and A2 held at the
+      // maximum (a grid's depth is its chord's) off silhouettes, in whole views and close to the faces; every drawn pixel
+      // within 0.01 mm of the surface, silhouettes included; the bound of the same-parameter error the grids are chosen
+      // by, and the packed layout.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel of a Bézier set, at the reference depth, $name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face at the reference depth close to Bézier set $face, tilted $tilt',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw every pixel of a Bézier set within 0.01 mm of its surface, $fixture.name $view.name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw every pixel close to a Bézier set within 0.01 mm of its surface, $fixture.name $face tilted $tilt',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should hold the distance in the scene for a part its instance draws 20 times as large',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should split a flat patch once and a bent one more, within the chord and the cap',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should bound the same-parameter error of random polynomial and rational patches (refined: %s)',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should pack %s with its analytic draws first, then its Bézier sets with their evaluated grids (W41)',
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
       "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
+      // A normal at an edge collapsed to a point is the surface's beside it, not f32 rounding noise.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should shade an edge collapsed to a point by the surface beside it, not by rounding noise',
+      // The pick pass draws through proxies that share only the geometry.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should pick what the scene draws through proxies that share only the geometry, as the picker draws',
       // Validated once on load; refused with BREP_TABLE_INVALID and the first code (PA-1 § 6).
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should refuse %s with BREP_TABLE_INVALID and the first code of the validator',
     ],
@@ -300,6 +318,7 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel of a Bézier set, at the reference depth, $name',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -311,9 +330,16 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',
     ],
     lifecycle: [
-      // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes.
+      // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes, warm and on a device
+      // of its own whose first table lacks the faces of one program.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile every pass on a first table of only %s, and nothing for the tables after it',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
+      // The grids' host build stays under 16 ms a structure, warm and, in slices, from cold (W41); a table over the
+      // triangle budget is refused before its grids are stored.
+      'packages/viewer/src/graphics/three/materials/brep-table-load-slices.test.ts::should hold the thread for less than 16 ms a slice on a first table of 84,000 patches',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should refuse a table whose grids are over the triangle budget, before it allocates them',
+      'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should build the grids of the largest freeform bench tables within 16 ms a structure',
       // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
     ],

@@ -148,7 +148,7 @@ export type Readback = {
   width: number;
   height: number;
   distance: Float32Array;
-  /** The drawn normal; on a grid's pixels of a `check` frame, the drawn point from the eye. Three a pixel. */
+  /** The drawn normal; on a grid's pixels of a `check` frame without a cut, the drawn point from the eye. Three a pixel. */
   drawn: Float32Array;
   id: Uint32Array;
   rgba: Uint8ClampedArray;
@@ -1095,8 +1095,10 @@ export const createBenchHost = async (
       throw new Error('No table loaded');
     }
     if (technique.analytic === 'shipped') {
-      const plain = section.length > 0 ? 'cut' : 'plain';
-      shipped.draw(pass, which === 'draw' ? plain : which);
+      // Behind a cut a `check` frame is the cut's own: the drawn points are for A2, whose views have none.
+      const whole = which === 'check' ? 'check' : 'plain';
+      const nearest = section.length > 0 ? 'cut' : whole;
+      shipped.draw(pass, which === 'count' ? 'count' : nearest);
       return;
     }
     if (which === 'count') {

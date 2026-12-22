@@ -5,6 +5,7 @@
  * `pnpm nx run viewer:bench:brep-gh:recovery`.
  */
 // oxlint-disable no-await-in-loop -- Runs and frames follow one another on one device.
+// oxlint-disable no-bitwise -- Ids are bit fields.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -306,6 +307,35 @@ describe('Bounded frames and the shipped programs', () => {
         const whole = await host.readback(view);
         await host.frame('table', view, { technique, caps: true, bands: 5 });
         expect(await host.readback(view)).toEqual(whole);
+      }
+      expect(host.errors()).toEqual([]);
+    } finally {
+      host.destroy();
+    }
+  });
+
+  it('should cap a cut as the mesh does, in a check frame too', { timeout: 240_000 }, async () => {
+    const host = await createBenchHost({ measureCached: false });
+    try {
+      const { packed } = await host.loadTable(await committedFixtures.table('six-axis-arm'));
+      await host.loadShipped(await committedFixtures.table('six-axis-arm'));
+      await host.loadMesh(meshBaselineOf(await committedFixtures.glb('six-axis-arm')));
+      const { bounds } = packed.info;
+      const view = { azimuth: 35, elevation: 28, width: 640, height: 480, bounds };
+      host.setSection([{ first: [0, 0, 1, (bounds[2]! + bounds[5]!) / 2] }]);
+      const capsOf = async (which: 'table' | 'mesh', check: boolean): Promise<boolean[]> => {
+        const technique: TableTechnique = { analytic: 'shipped', freeform: 'grid' };
+        await host.frame(which, view, { technique, caps: true, check });
+        const { id } = await host.readback(view);
+        return Array.from(id, (value) => (value & 0x80_00_00_00) !== 0);
+      };
+      const mesh = await capsOf('mesh', false);
+      const pixels = mesh.filter(Boolean).length;
+
+      expect(pixels).toBeGreaterThan(1000);
+      for (const check of [false, true]) {
+        const table = await capsOf('table', check);
+        expect(table.filter((isCap, index) => isCap !== mesh[index]).length).toBeLessThan(pixels / 50);
       }
       expect(host.errors()).toEqual([]);
     } finally {

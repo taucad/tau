@@ -10,6 +10,8 @@ import {
   benchFixtures,
   benchProtocolVersion,
   compareViews,
+  drawnPointOffset,
+  gateLines,
   gateTables,
   h7Notes,
   isAtDepthJump,
@@ -24,8 +26,11 @@ import {
 import type { BenchResults, FrameRow, IdFrames } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import { hardwareBounds, p95LowerBound, planFrame, sampleRow } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { FramePlan, RowSamples } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import { cameraOf, pixelRay } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { FrameTiming } from '#bench/brep-gh/brep-gh-host.browser.test.js';
-import { hullArea, workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
+import { decodeTable } from '#bench/brep-gh/brep-gh-tft1.browser.test.js';
+import { committedFixtures } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
+import { curveTestsOf, hullArea, workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
 import { cpuFaceHit } from '#bench/brep-gh/brep-gh-cpu.browser.test.js';
 import { untrimmedFlag } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import type { DecodedFace, DecodedTable, Frame, SurfaceRecord } from '#bench/brep-gh/brep-gh-table.browser.test.js';
@@ -241,6 +246,80 @@ describe('A2 beside a silhouette', () => {
   });
 });
 
+describe("A grid's drawn points", () => {
+  const view = { azimuth: 35, elevation: 28, width: 64, height: 32, bounds: [-10, -10, -10, 10, 10, 10] };
+  const grid = { parts: [{ faces: [{ surface: { kind: 'bezierSet' } }] }] } as unknown as DecodedTable;
+  /** Every pixel a grid's, each point 50 mm along its own ray, but one drawn where a ray `moved` pixels right goes. */
+  const drawnAt = (moved: number): number => {
+    const pixels = view.width * view.height;
+    const drawn = new Float32Array(pixels * 3);
+    for (let index = 0; index < pixels; index += 1) {
+      const isMoved = index === 10 * view.width + 7;
+      const x = (index % view.width) + (isMoved ? moved : 0);
+      const { direction } = pixelRay(view, x, Math.floor(index / view.width));
+      drawn.set(
+        direction.map((value) => value * 50),
+        index * 3,
+      );
+    }
+    const frame = { width: view.width, height: view.height, id: new Uint32Array(pixels).fill(1), drawn };
+    const offset = drawnPointOffset(frame, grid, view);
+
+    expect(offset.pixels).toBe(pixels);
+    return offset.maxOffsetPixels;
+  };
+
+  it('should be measured from the pixel centre, on every pixel', () => {
+    expect(drawnAt(0)).toBeLessThan(1e-4);
+    expect(drawnAt(0.1)).toBeCloseTo(0.1, 4);
+    expect(drawnAt(-0.5)).toBeCloseTo(0.5, 4);
+  });
+
+  it('should be as far off as can be behind the eye, and not looked for on an analytic face', () => {
+    const behind = cameraOf(view).forward.map((value) => -value);
+    const frame = { width: 1, height: 1, id: Uint32Array.of(1), drawn: Float32Array.from(behind) };
+    const plane = { parts: [{ faces: [{ surface: { kind: 'plane' } }] }] } as unknown as DecodedTable;
+
+    expect(drawnPointOffset(frame, grid, view).maxOffsetPixels).toBe(Number.MAX_VALUE);
+    expect(drawnPointOffset(frame, plane, view)).toEqual({ pixels: 0, maxOffsetPixels: 0 });
+  });
+
+  it('should fail H7 above 1/8 pixel', () => {
+    const at = (maxOffsetPixels: number): string[] =>
+      h7Problems(
+        results({
+          h7: { rows: [{ ...goodRow('bottle'), drawnPoint: { pixels: 9, maxOffsetPixels } }], atan2: atan2Probes },
+        }),
+      );
+
+    expect(at(0.125)).toEqual([]);
+    expect(at(0.13)).toEqual([
+      "bottle v1: a grid's drawn point projects 0.13 pixels from its pixel's centre, over 0.125",
+    ]);
+  });
+});
+
+describe('Curve tests a pixel', () => {
+  it("should be the trim index's counts of 2026-12-22 on v8-engine, in both views", { timeout: 60_000 }, async () => {
+    const bytes = await committedFixtures.table('v8-engine');
+    const { bounds } = decodeTable(bytes).table.header;
+    const testsAt = (distance: number): number =>
+      curveTestsOf(bytes, { azimuth: 35, elevation: 28, width: 2560, height: 1440, distance, bounds });
+
+    expect(testsAt(1)).toBeCloseTo(6.65, 1);
+    expect(testsAt(0.5)).toBeCloseTo(26.72, 1);
+  });
+
+  it('should stand in the line of its table, and leave its standing alone', () => {
+    const run = results({ curveTests: [{ fixture: 'v8-engine', framed: 6.65, half: 26.72 }] });
+
+    expect(gateLines(run).find((line) => line.startsWith('v8-engine'))).toContain(
+      'curve tests a screen pixel 6.7 framed, 26.7 at half distance',
+    );
+    expect(gateTables(run).find(({ fixture }) => fixture === 'v8-engine')?.standing).toBe('holds');
+  });
+});
+
 describe('A1 coincident faces', () => {
   const view = { azimuth: 35, elevation: 28, width: size, height: size, bounds: [-10, -10, -1, 10, 10, 1] };
   const tableOf = (second: Frame): DecodedTable =>
@@ -330,6 +409,7 @@ const goodRow = (fixture: string, view = 'v1'): BenchResults['h7']['rows'][numbe
     maxMillimetres: 1e-4,
     silhouette: { checked: 0, maxMillimetres: 0 },
   },
+  drawnPoint: { pixels: 0, maxOffsetPixels: 0 },
 });
 
 const atan2Probes = [
@@ -381,7 +461,7 @@ const slowGate = (framed: Record<number, number>): FrameRow[] =>
 /** A passing HC2 run: H7 clean on every view, GH-2 at 10 ms on every table, nothing else measured. */
 const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   schema: 'tau.brep-gh-bench',
-  version: 5,
+  version: 6,
   createdAt: '2026-12-17T00:00:00.000Z',
   measuredFrom: '2026-12-17T00:00:00.001Z',
   source: { commit: '0123456789abcdef0123456789abcdef01234567' },
@@ -415,6 +495,7 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   starts: {},
   losses: [],
   workload: [],
+  curveTests: [],
   lines: { declaredAt: '2026-12-17T00:00:00.000Z', entries: [] },
   gate: gate(),
   tables: [],
@@ -608,8 +689,12 @@ describe('Verdict (Gate GH, GH-2)', () => {
       .map(({ fixture, cut: axis, label }) => cut(fixture, label, fixture === 'six-axis-arm' && axis === 'z' ? 20 : 9));
     const { reasons } = verdictOf(results({ h4 }));
 
-    expect(reasons).toContain('H4 gridfinity-box: caps every frame (p95 9.0, 9.0 ms)');
-    expect(reasons).toContain('H4 six-axis-arm: caps at rest only (p95 9.0, 20.0 ms)');
+    expect(reasons).toContain(
+      "H4 gridfinity-box: caps every frame (p95 9.0, 9.0 ms; cap pixels unlike the mesh's: 0 of 1, 0 of 1)",
+    );
+    expect(reasons).toContain(
+      "H4 six-axis-arm: caps at rest only (p95 9.0, 20.0 ms; cap pixels unlike the mesh's: 0 of 1, 0 of 1)",
+    );
     expect(reasons).toContain('H4 helical-gear: not settled');
   });
 

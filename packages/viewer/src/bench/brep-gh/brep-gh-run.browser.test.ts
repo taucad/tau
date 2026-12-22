@@ -40,7 +40,7 @@ import {
   sampleRow,
 } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { FramePlan, WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
-import { workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
+import { curveTestsOf, workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
   cpuFaceHit,
@@ -361,6 +361,8 @@ const correctnessSchema = z.object({
     /** Freeform samples beside a depth jump of the mesh frame, a face's own silhouette: not in the line (PA-4 § 3). */
     silhouette: z.object({ checked: z.number().int(), maxMillimetres: z.number() }),
   }),
+  /** Every pixel a grid drew: how far its drawn point, projected, is from the pixel's centre, in pixels (PA-5 § 3). */
+  drawnPoint: z.object({ pixels: z.number().int(), maxOffsetPixels: z.number() }),
 });
 
 const standingSchema = z.enum(['holds', 'misses', 'open']);
@@ -377,21 +379,29 @@ const gateReadingSchema = z.object({
   p95LowerBound: z.number().optional(),
 });
 
+/**
+ * Trim curves the shipped programs test, a view each: the mean over every pixel of the screen, background included
+ * (PA-5 § 4), counted on the CPU over the analytic faces. PA-4's line of 20 is the framed view's; the half-distance view
+ * is judged by its time alone.
+ */
+const curveTestsSchema = z.object({ framed: z.number(), half: z.number() });
+
 /** GH-2 on one table: both views in both runs, beside the static cost D39's budget is fitted on. */
 const gateTableSchema = z.object({
   fixture: z.string(),
   standing: standingSchema,
   staticCost: staticCostSchema.optional(),
+  curveTests: curveTestsSchema.optional(),
   runs: z.array(z.object({ run: z.number().int(), framed: gateReadingSchema, half: gateReadingSchema })),
 });
 
 /** GH-2's reading of one table. */
 export type GateTable = z.infer<typeof gateTableSchema>;
 
-/** The results file's schema, version 5: one file for every run of one commit, adapter, browser and protocol. */
+/** The results file's schema, version 6: one file for every run of one commit, adapter, browser and protocol. */
 export const benchResultsSchema = z.object({
   schema: z.literal('tau.brep-gh-bench'),
-  version: z.literal(5),
+  version: z.literal(6),
   createdAt: z.string(),
   /** Taken after the lines are declared and immediately before the first measurement (H5's pipeline creation). */
   measuredFrom: z.string(),
@@ -476,7 +486,9 @@ export const benchResultsSchema = z.object({
   lines: z.object({ declaredAt: z.string(), entries: z.array(lineSchema) }),
   /** GH-2's rows, H1's with them: the shipped programs on every table, twice, and the mesh frames beside them. */
   gate: z.array(frameRowSchema),
-  /** GH-2 read from `gate`, a table each. */
+  /** What a pixel of each GH-2 view tests, a table each. */
+  curveTests: z.array(curveTestsSchema.extend({ fixture: z.string() })),
+  /** GH-2 read from `gate` and `curveTests`, a table each. */
   tables: z.array(gateTableSchema),
   h2: z.array(frameRowSchema),
   /**
@@ -614,6 +626,13 @@ const classFrameLine = (deviceClass: DeviceClass): number | undefined => {
 const governorLine = 50;
 const depthLine = 0.05;
 
+/**
+ * The most a grid's drawn point may project from its pixel's centre, in pixels (PA-5 § 3). A rasterizer keeps at least 4
+ * sub-pixel bits, so its corners move by at most 1/16 a side; past this the grid itself is misplaced, and A2, which
+ * follows the drawn point, would not see it.
+ */
+const drawnPointLine = 1 / 8;
+
 /** The `atan2` probe's inputs: the quadrant edges where a driver's builtin has gone wrong (X4). */
 const atan2Inputs: Array<[number, number]> = [
   [0, -1],
@@ -651,7 +670,7 @@ const declareLines = (deviceClass: DeviceClass): BenchResults['lines']['entries'
     },
     {
       measurement: 'H7',
-      line: `A1 interior mismatches 0; A2 depth at most ${depthLine} mm on every view (on a grid, along the drawn point's own ray), with at least one sample checked and none missed; A4 interior pick samples that differ 0; the shaders' own atan2 within ${atan2Line} rad of the CPU on all ${atan2Inputs.length} probes`,
+      line: `A1 interior mismatches 0; A2 depth at most ${depthLine} mm on every view (on a grid, along the drawn point's own ray, which projects within ${drawnPointLine} pixel of the pixel's centre), with at least one sample checked and none missed; A4 interior pick samples that differ 0; the shaders' own atan2 within ${atan2Line} rad of the CPU on all ${atan2Inputs.length} probes`,
       value: 0,
       source: 'charter',
       decision: 'Blocks the class on a correctness failure, whatever the speed: FC',
@@ -884,6 +903,42 @@ export const isAtDepthJump = (
   ).some(([dx, dy]) => Math.abs(depthAt(dx, dy) + depthAt(-dx, -dy) - 2 * depth) > 10 * pixel);
 };
 
+/**
+ * How far the grids' drawn points project from the centres of the pixels that drew them.
+ *
+ * @param table - The table's `check` frame.
+ * @param decoded - The table it drew.
+ * @param view - Its view.
+ * @returns The grids' pixels and the largest distance, in pixels.
+ */
+export const drawnPointOffset = (
+  table: Pick<Readback, 'width' | 'height' | 'id' | 'drawn'>,
+  decoded: DecodedTable,
+  view: BenchView,
+): BenchResults['h7']['rows'][number]['drawnPoint'] => {
+  const { forward, right, up, tanX, tanY } = cameraOf(view);
+  let pixels = 0;
+  let maxOffsetPixels = 0;
+  for (const [index, id] of table.id.entries()) {
+    const face = id === 0 ? undefined : decoded.parts[(id - 1) >>> 16]?.faces[(id - 1) & 0xff_ff];
+    if (face?.surface.kind !== 'bezierSet') {
+      continue;
+    }
+    const along = (axis: readonly number[]): number =>
+      table.drawn[index * 3]! * axis[0]! +
+      table.drawn[index * 3 + 1]! * axis[1]! +
+      table.drawn[index * 3 + 2]! * axis[2]!;
+    const depth = along(forward);
+    const x = (along(right) / (depth * tanX) + 1) * 0.5 * table.width;
+    const y = (1 - along(up) / (depth * tanY)) * 0.5 * table.height;
+    const offset = Math.hypot(x - (index % table.width) - 0.5, y - Math.floor(index / table.width) - 0.5);
+    pixels += 1;
+    // A point at or behind the eye, or none at all, projects nowhere: as far off as JSON can say.
+    maxOffsetPixels = Math.max(maxOffsetPixels, depth > 0 && Number.isFinite(offset) ? offset : Number.MAX_VALUE);
+  }
+  return { pixels, maxOffsetPixels };
+};
+
 /** Most A2 samples a view takes, spread evenly over its interior face pixels. */
 const depthSamples = 512;
 
@@ -1013,7 +1068,14 @@ export const compareViews = (
     into.checked += 1;
     into.maxMillimetres = Math.max(into.maxMillimetres, Math.abs(hit.distance - table.distance[index]!));
   }
-  return { ...agreement, coincidentFaceTies: ties.size, interiorAttribution: attribution, mismatchEvidence, depth };
+  return {
+    ...agreement,
+    coincidentFaceTies: ties.size,
+    interiorAttribution: attribution,
+    mismatchEvidence,
+    depth,
+    drawnPoint: drawnPointOffset(table, decoded, view),
+  };
 };
 
 /** The bench's own error that ends a run early with its results kept: a budget, a machine line, too many losses. */
@@ -1129,7 +1191,7 @@ const startResults = (
   const dry = options.profile === 'dry-run';
   return {
     schema: 'tau.brep-gh-bench',
-    version: 5,
+    version: 6,
     ...started,
     source: { commit: options.commit },
     profile: options.profile,
@@ -1161,6 +1223,7 @@ const startResults = (
     losses: [],
     workload: [],
     gate: [],
+    curveTests: [],
     tables: [],
     h2: [],
     tiles: [],
@@ -1632,6 +1695,18 @@ const measureWith = async (
   const tileTechnique: TableTechnique = { analytic: 'tiles', ...comparedGrid };
   const shipped: TableTechnique = { analytic: 'shipped', freeform: 'grid' };
 
+  /** The curves a pixel tests in each of GH-2's views: counted on the CPU, no GPU work. */
+  const curveTestsRow = async (fixture: string): Promise<void> => {
+    const { packed } = await loadTable(fixture);
+    const bytes = await options.source.table(fixture);
+    const testsAt = (distance: number): number => curveTestsOf(bytes, { ...viewOf(packed.info.bounds), distance });
+    const counted = { fixture, framed: testsAt(1), half: testsAt(0.5) };
+    results.curveTests.push(counted);
+    say(
+      `${fixture}: ${counted.framed.toFixed(2)} curve tests a screen pixel framed, ${counted.half.toFixed(2)} at half the distance (analytic faces)`,
+    );
+  };
+
   /**
    * GH-2 on one table in one run: framed, down the governor's rungs until its line holds; then from half the distance,
    * at the rungs that count. A table that lost the device here is not drawn again: both runs cannot pass any more.
@@ -1660,6 +1735,9 @@ const measureWith = async (
           break;
         }
       }
+    }
+    if (gateRun === 1) {
+      await row(`${stage} ${fixture} curve tests`, async () => curveTestsRow(fixture));
     }
     // The same build's mesh frames, for the ratio: once.
     for (const view of gateRun === 1 ? gateViews : []) {
@@ -1907,7 +1985,7 @@ const measureWith = async (
       });
     }
     say(
-      `${fixture} ${compared.view}: interior ${compared.interiorMismatch.tableOnly}/${compared.interiorMismatch.meshOnly}/${compared.interiorMismatch.otherFace} (table ${compared.interiorAttribution.tableFrame}, mesh ${compared.interiorAttribution.meshDeviation}, ties ${compared.coincidentFaceTies}), pick ${compared.pick.interiorDiffer}, depth ${compared.depth.maxMillimetres.toExponential(2)} mm on ${compared.depth.checked} (${compared.depth.missed} missed, ${compared.depth.silhouette.checked} beside a silhouette)`,
+      `${fixture} ${compared.view}: interior ${compared.interiorMismatch.tableOnly}/${compared.interiorMismatch.meshOnly}/${compared.interiorMismatch.otherFace} (table ${compared.interiorAttribution.tableFrame}, mesh ${compared.interiorAttribution.meshDeviation}, ties ${compared.coincidentFaceTies}), pick ${compared.pick.interiorDiffer}, depth ${compared.depth.maxMillimetres.toExponential(2)} mm on ${compared.depth.checked} (${compared.depth.missed} missed, ${compared.depth.silhouette.checked} beside a silhouette)${compared.drawnPoint.pixels > 0 ? `, ${compared.drawnPoint.pixels} drawn points at most ${compared.drawnPoint.maxOffsetPixels.toFixed(4)} pixel from their pixels' centres` : ''}`,
     );
   };
 
@@ -2156,6 +2234,11 @@ const h7Failures = (results: Pick<BenchResults, 'h7'>): string[] => {
     if (!(row.depth.maxMillimetres <= depthLine)) {
       problems.push(`${name}: A2 ${row.depth.maxMillimetres} mm over ${depthLine} mm`);
     }
+    if (!(row.drawnPoint.maxOffsetPixels <= drawnPointLine)) {
+      problems.push(
+        `${name}: a grid's drawn point projects ${row.drawnPoint.maxOffsetPixels} pixels from its pixel's centre, over ${drawnPointLine}`,
+      );
+    }
   }
   return problems;
 };
@@ -2275,10 +2358,13 @@ const readView = (
  * @param results - The measured results.
  * @returns One reading a table, in the order they are measured.
  */
-export const gateTables = (results: Pick<BenchResults, 'gate' | 'protocol' | 'deviceClass'>): GateTable[] => {
+export const gateTables = (
+  results: Pick<BenchResults, 'gate' | 'curveTests' | 'protocol' | 'deviceClass'>,
+): GateTable[] => {
   const line = classFrameLine(results.deviceClass as DeviceClass);
   return benchFixtures.gate.map((fixture) => {
     const rows = results.gate.filter((row) => row.fixture === fixture && isShipped(row));
+    const tests = results.curveTests.find((entry) => entry.fixture === fixture);
     const runs = gateRuns.map((run) => {
       const viewed = (view: GateView): FrameRow[] => rows.filter((row) => row.run === run && row.view === view);
       return {
@@ -2291,6 +2377,7 @@ export const gateTables = (results: Pick<BenchResults, 'gate' | 'protocol' | 'de
       fixture,
       standing: everyOf(runs.flatMap(({ framed, half }) => [framed.standing, half.standing])),
       staticCost: rows.find((row) => row.staticCost !== undefined)?.staticCost,
+      ...(tests ? { curveTests: { framed: tests.framed, half: tests.half } } : {}),
       runs,
     };
   });
@@ -2309,11 +2396,11 @@ const inMilliseconds = ({ p95, p95LowerBound: bound, scale }: GateTable['runs'][
  * @param results - The measured results.
  * @returns One line a table that has a row.
  */
-export const gateLines = (results: Pick<BenchResults, 'gate' | 'protocol' | 'deviceClass'>): string[] =>
-  gateTables(results).flatMap(({ fixture, standing, staticCost, runs }) =>
+export const gateLines = (results: Pick<BenchResults, 'gate' | 'curveTests' | 'protocol' | 'deviceClass'>): string[] =>
+  gateTables(results).flatMap(({ fixture, standing, staticCost, curveTests, runs }) =>
     staticCost
       ? [
-          `${fixture}: ${standing}; framed p95 ${runs.map(({ framed }) => inMilliseconds(framed)).join(' / ')} ms, half distance ${runs.map(({ half }) => inMilliseconds(half)).join(' / ')} ms; ${staticCost.curvesInFullestBand} curves in the fullest band, ${staticCost.faces} faces (${staticCost.draws} drawn), ${staticCost.gridTriangles} grid triangles`,
+          `${fixture}: ${standing}; framed p95 ${runs.map(({ framed }) => inMilliseconds(framed)).join(' / ')} ms, half distance ${runs.map(({ half }) => inMilliseconds(half)).join(' / ')} ms; ${staticCost.curvesInFullestBand} curves in the fullest band, ${staticCost.faces} faces (${staticCost.draws} drawn), ${staticCost.gridTriangles} grid triangles${curveTests ? `; curve tests a screen pixel ${curveTests.framed.toFixed(1)} framed, ${curveTests.half.toFixed(1)} at half distance` : ''}`,
         ]
       : [],
   );
@@ -2416,7 +2503,8 @@ const h4Reasons = (results: BenchResults, line: number | undefined): string[] =>
     const standings = cuts.map(({ label }) => standingAt(rows.find(({ cut }) => cut === label)?.withCaps, line));
     const caps = { holds: 'caps every frame', misses: 'caps at rest only', open: 'not settled' }[everyOf(standings)];
     const times = rows.map(({ withCaps }) => withCaps.milliseconds.p95?.toFixed(1) ?? 'none').join(', ');
-    return `H4 ${fixture}: ${caps}${rows.length > 0 ? ` (p95 ${times} ms)` : ''}`;
+    const differ = rows.map(({ capPixels }) => `${capPixels.differ} of ${capPixels.mesh}`).join(', ');
+    return `H4 ${fixture}: ${caps}${rows.length > 0 ? ` (p95 ${times} ms; cap pixels unlike the mesh's: ${differ})` : ''}`;
   });
 
 const h7Missing = (results: BenchResults): string[] =>

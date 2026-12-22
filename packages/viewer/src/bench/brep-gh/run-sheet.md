@@ -17,9 +17,16 @@ same machines, so that both programs' files describe the same drivers.
   every desktop class, and the display rate sets H6's line.
 - Name the device class before you start. The class sets the frame line, and the verdict is read per class. The command
   refuses to start without `BREP_GH_CLASS` (HC1 to HC4), and the page without a choice.
-- Leave room: the command refuses to start with under 8 GB of disk free, or under 1 GB or 10% of memory available, and
-  warns under 15 GB, under 25%, or with swap over 80% full. It reads them again at every save and stops, with
-  everything saved, when one falls under its line. `BREP_GH_FORCE=1` turns the refusals into warnings.
+- Leave room: the command refuses to start with under 8 GB of disk free, or where the 2 GB of memory it may take would
+  leave under 1 GB or 10% available (so 3.6 GB on a 16 GB machine). It warns under 15 GB of disk, under 25% of memory,
+  or with swap over 80% full. It reads them again at every save and stops, with everything saved, under 8 GB of disk or
+  under 1 GB or 10% of memory. `BREP_GH_FORCE=1` turns the refusals into warnings.
+- Where the lines come from: measured on SwiftShader (2026-12-22, all processes, GPU memory included), the whole command
+  peaks at 1.5 GB of memory and writes under 10 MB. A discrete GPU's or a driver's own memory is not in that figure.
+  The disk line keeps a machine whose swap grows by all of the bench's memory above the 6 GB at which one went down.
+- To stop a run, press Ctrl-C in its terminal, or close the terminal: `pnpm`, Vitest and Chromium all end within
+  seconds and the same command goes on later. Should `pnpm` or `nx` be killed outright instead, the run ends by itself
+  at its next save. A row stopped by hand twice counts as cut off twice (below) and is left out.
 
 | Class | Device                                                     | Frame line                             |
 | ----- | ---------------------------------------------------------- | -------------------------------------- |
@@ -134,13 +141,24 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
   from the ray's origin. On an analytic face the ray is the pixel's own, and no value comes from the GPU. On a grid it
   is the ray through the drawn point, which the fragment writes out: a rasterizer moves a triangle's corners to its own
   sub-pixel positions, and that shift is not the grid's error. The distance along the ray never comes from the GPU.
+  Since a misplaced grid would move that ray with it, `drawnPoint` reports how far the drawn point of every grid pixel
+  projects from its pixel's centre (`maxOffsetPixels`), and H7 fails above 1/8 pixel: WebGPU adapters keep at least 4
+  sub-pixel bits. Analytic faces keep the pixel's own ray and need no such check.
   `missed` counts pixels whose face the CPU does not hit at all. Pixels within one pixel of a depth jump inside one face
   (its own silhouette) are kept apart in `depth.silhouette` and do not fail A2.
+- **The 0.01 mm surface line is not checked here.** That every drawn pixel of a Bézier set is within 0.01 mm of its
+  surface, silhouettes included (PA-4 § 3), is the presenter's own test: "should draw every pixel of a Bézier set within
+  0.01 mm of its surface" in `src/graphics/three/materials/brep-table-presenter.browser.test.ts`, run by
+  `pnpm nx run viewer:verify-browser`. The bench checks 0.05 mm along the ray (A2).
 - **The shipped programs** are the shader text, blocks, trim index and grid geometry of
   `src/graphics/three/materials/brep-table-*`, imported, in the bench's own G-buffer and shading passes. Three's
   lighting is not in the time. Rows are named `shipped+grids`.
 - **`staticCost`** stands beside every gate row: curves in the fullest band of the trim index, faces, drawn faces and
   grid triangles. `tables` gathers each table's cost, times and standing: D39's budget is fitted from it.
+- **`curveTests`** gives, a table each, the trim curves the shipped programs test a screen pixel in the framed view and
+  at half the distance: the mean over the whole screen, background included, with the trim index, counted on the CPU
+  over the analytic faces (not the grids). PA-4's line of 20 is the framed view's; the half-distance count has no line,
+  since that view is judged by its time.
 - **`workload`** says what each fixture asks of the analytic programs, counted on the CPU at full size: faces by kind,
   trim curves by type and in the largest face, proxy-box fragments a pixel (overdraw), the most trim curves one test a
   fragment reads a pixel, and the share of that in the ten costliest faces.

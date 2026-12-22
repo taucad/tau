@@ -13,6 +13,7 @@ import {
   runtimeEvaluationIdSchema,
   runtimeOperationIdSchema,
   runtimeRequestIdSchema,
+  runtimeSessionIdSchema,
   runtimeSubscriptionIdSchema,
 } from '#types/runtime-ids.js';
 import type { LogId } from '#types/runtime-ids.js';
@@ -70,6 +71,32 @@ describe('runtime-owned id kinds', () => {
     expect(renderOperationId({ subscriptionId, evaluationId, requestId })).toBe('render:view:7:request');
     expect(renderOperationId({ subscriptionId, evaluationId: undefined, requestId })).toBe('render:view::request');
     expect(generateRuntimeOperationId('describe')).toMatch(/^describe:[\da-f-]{36}$/u);
+  });
+
+  it('derives an operation from the longest tokens the wire admits, so an admitted id never fails later', () => {
+    const longest = 'x'.repeat(1024);
+    const documentId = runtimeDocumentIdSchema.parse(longest);
+    const subscriptionId = runtimeSubscriptionIdSchema.parse(longest);
+    const requestId = runtimeRequestIdSchema.parse(longest);
+    const evaluationId = runtimeEvaluationIdSchema.parse(longest);
+    expect(evaluateOperationId(documentId, evaluationId)).toBe(`evaluate:${longest}:${longest}`);
+    expect(renderOperationId({ subscriptionId, evaluationId, requestId })).toBe(
+      `render:${longest}:${longest}:${longest}`,
+    );
+  });
+
+  it('admits a token of 1,024 characters and an operation of 4,096, and refuses one more', () => {
+    for (const [schema, limit] of [
+      [runtimeDocumentIdSchema, 1024],
+      [runtimeEvaluationIdSchema, 1024],
+      [runtimeSubscriptionIdSchema, 1024],
+      [runtimeRequestIdSchema, 1024],
+      [runtimeSessionIdSchema, 1024],
+      [runtimeOperationIdSchema, 4096],
+    ] as const) {
+      expect(schema.safeParse('x'.repeat(limit)).success).toBe(true);
+      expect(schema.safeParse('x'.repeat(limit + 1)).success).toBe(false);
+    }
   });
 
   it('keeps the kinds apart from each other and from plain text', () => {

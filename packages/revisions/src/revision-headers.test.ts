@@ -335,6 +335,10 @@ describe('a commit made with git', () => {
       'anon:3fa9c1d2@users.noreply.tau.new',
       'a@b@users.noreply.tau.new',
       'usr_ada@users.noreply.tau.new.example.com',
+      /* Not account ids: Tau never wrote one, so the entry keeps the name its author gave and names no account. */
+      'ada+tau@users.noreply.tau.new',
+      'josé@users.noreply.tau.new',
+      `${'x'.repeat(200)}@users.noreply.tau.new`,
     ]) {
       expect(tauNoreplyAccountOf(email), email).toBeUndefined();
     }

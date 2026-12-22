@@ -18,7 +18,12 @@ import { agentApprovalToolName, parseAgentHostApproval } from '@taucad/chat-ui/s
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatPermissionRequest } from '#components/chat/chat-permission-request.js';
 import { ChatLoginAffordance } from '#components/chat/chat-login-affordance.js';
-import { answerDeny, pendingMachineActionOf, recordMachineAction } from '#components/print/machine-action-approval.js';
+import {
+  answerDeny,
+  hasUnreadableMachineId,
+  pendingMachineActionOf,
+  recordMachineAction,
+} from '#components/print/machine-action-approval.js';
 import { useMachinesFacet } from '#hooks/use-machines.js';
 import { operator } from '#components/print/machine-operator.js';
 import type { MachineClient, MachineId, MachineJobId } from '@taucad/runtime/machine';
@@ -194,6 +199,7 @@ const requesterName = (agentId: string | undefined, execution: CadAgentExecution
 };
 
 const unreachable = 'This computer cannot reach its machines, so Tau cannot record your answer.';
+const unreadable = 'This request names its machine in a way Tau cannot read, so Tau cannot record your answer.';
 
 type AgentJob = Readonly<{ jobId: MachineJobId; machineId: MachineId }>;
 
@@ -229,6 +235,9 @@ const answerInterrupt = async ({
   const machineId = machineIdSchema.safeParse(approval.context?.machineId);
   const job = jobId.success && machineId.success ? { jobId: jobId.data, machineId: machineId.data } : undefined;
   const respond = async (): Promise<void> => answer(approval.approvalId, approved);
+  if (approved && hasUnreadableMachineId(approval)) {
+    throw new Error(unreadable);
+  }
   if (action === undefined && job === undefined) {
     await respond();
     return 'answered';

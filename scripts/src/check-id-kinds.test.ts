@@ -237,6 +237,48 @@ export const again = (): ProjectId => projectIdSchema.parse(generatePrefixedId(i
     ]);
   });
 
+  it("should refuse a mint with another kind's prefix, whether that kind has a format or only a mint", () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      `export type ChatId = Id<'ChatId'>;
+export const generateChatId = (): ChatId => chatIdSchema.parse(generatePrefixedId(idPrefix.project));`,
+    );
+    expect(findProblems(prefixes, [owner, chats])).toEqual([
+      'chat-id.ts:2 mints a `proj_` id itself; call `generateProjectId` (packages/core/project/src/project-id.ts)',
+    ]);
+    const logs = kindsOf(
+      'logs.ts',
+      `export type LogId = Id<'LogId'>;
+export type EntryId = Id<'EntryId'>;
+export const generateLogId = (): LogId => logIdSchema.parse(generatePrefixedId('log'));
+export const generateEntryId = (): EntryId => entryIdSchema.parse(generatePrefixedId('log'));`,
+    );
+    expect(findProblems(prefixes, [logs])).toEqual([
+      'logs.ts:4 mints a `log_` id itself; call `generateLogId` (logs.ts)',
+    ]);
+  });
+
+  it("should not count a token of no kind made inside a mint's own function", () => {
+    const select = kindsOf(
+      'select.ts',
+      `const selectProject = (): ProjectId => {
+  recordTrace(generatePrefixedId('trace'));
+  return generateProjectId();
+};`,
+    );
+    expect(findProblems(prefixes, [owner, select])).toEqual([]);
+  });
+
+  it('should read the prefix of a narrowed format', () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      "export const chatIdSchema: IdSchema<ChatId> = idSchema(prefixedIdFormat({ prefix: 'chat', noun: 'c' }).refine(isShort).describe('A chat'));",
+    );
+    expect(findProblems(prefixes, [chats, kindsOf('b.ts', "generatePrefixedId('chat');")])).toEqual([
+      'b.ts:1 mints a `chat_` id, and `ChatId` has no mint; declare one that returns `ChatId` in its kind module',
+    ]);
+  });
+
   it("should name the kind when its owner's mint has no name", () => {
     const chats = kindsOf(
       'chat-id.ts',
@@ -308,6 +350,7 @@ describe('isScanned', () => {
     ['packages/core/project/src/project-id.test.ts', false],
     ['libs/ids/src/id-schema.test-d.ts', false],
     ['packages/runtime/src/testing/fixtures.ts', false],
+    ['packages/runtime/src/fixtures/run-id.ts', false],
     ['apps/ui-e2e/src/support/ids.ts', false],
     ['packages/runtime/src/generated/x.ts', false],
     ['packages/runtime/src/types/x.d.ts', false],

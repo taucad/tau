@@ -882,14 +882,14 @@ export type GraphicsEvent =
   | { type: 'measurementSourceChanged'; geometryKey: string }
   | { type: 'measurementCutChanged' }
   | { type: 'addMeasurementRecord'; record: MeasurementRecord }
-  | { type: 'resolveMeasurementRecord'; id: string; patch: Partial<MeasurementRecord> }
+  | { type: 'resolveMeasurementRecord'; id: MeasurementId; patch: Partial<MeasurementRecord> }
   | { type: 'cancelCurrentMeasurement' }
-  | { type: 'clearMeasurement'; payload: string } // Measurement id
+  | { type: 'clearMeasurement'; payload: MeasurementId }
   | { type: 'clearAllMeasurements' }
   | { type: 'clearUnpinnedMeasurements' }
   | { type: 'setHoveredMeasurement'; payload: MeasurementId | undefined }
-  | { type: 'setMeasurementName'; id: string; name: string }
-  | { type: 'toggleMeasurementPinned'; id: string }
+  | { type: 'setMeasurementName'; id: MeasurementId; name: string }
+  | { type: 'toggleMeasurementPinned'; id: MeasurementId }
   // Viewer shortcuts
   /**
    * A viewer shortcut the bar's keyboard adapter heard. Graphics decides what it does from its own state, emits

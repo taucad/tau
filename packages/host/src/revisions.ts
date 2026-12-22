@@ -78,6 +78,7 @@ import {
   readGithubRepositoryId,
   revisionBranchNameSchema,
   revisionCommitAuthorSchema,
+  generateRevisionRequestId,
   revisionRequestIdSchema,
   tauRemoteUrl,
   watchRevisionStream,
@@ -1692,7 +1693,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const requestIdOf = (request: Record<string, JsonValue>): RevisionRequestId => {
     const named = optionalText(request, 'requestId');
     if (named === undefined) {
-      return revisionRequestIdSchema.parse(randomUUID());
+      return generateRevisionRequestId();
     }
     const parsed = revisionRequestIdSchema.safeParse(named);
     if (!parsed.success) {
@@ -2770,7 +2771,7 @@ export const openProjectRevisions = async (
      * settled on (W7 review R3).
      */
     /* Every answer names this request, so another verb's toast never settles this one (RM-R1). */
-    const requestId = randomUUID();
+    const requestId = generateRevisionRequestId();
     const outcome = await answered<RevisionSwitchOutcome>((resolve) => {
       const refused = actor.on('switchRefused', (event) => {
         if (event.requestId === requestId) {
@@ -2965,7 +2966,7 @@ export const openProjectRevisions = async (
         reason: 'This project has no publish verbs running.',
       });
     }
-    const requestId = randomUUID();
+    const requestId = generateRevisionRequestId();
     return answered<RevisionPublishOutcome>((resolve) => {
       const published = child.on('published', (event) => {
         if (event.requestId !== requestId) {

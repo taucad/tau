@@ -10,9 +10,9 @@ import type {
 import { projectMachineDirectoryFrame } from '#machines/machine-directory-projection.js';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 
-/** The projection to observe; the host client is injected outside serializable state. */
 /** What the observing driver is told: the machine, or none for the whole directory, and which attempt this is. */
 export type MachineObservationDriverInput = { machineId: MachineId | undefined; generation: number };
+/** The projection to observe; the host client is injected outside serializable state. */
 export type MachineObservationMachineInput = { readonly machineId?: MachineId };
 /** Facts projected from the host, never command or physical-run authority. */
 export type MachineObservationMachineContext = {

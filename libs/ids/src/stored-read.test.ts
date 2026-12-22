@@ -120,6 +120,27 @@ describe('readStoredRows', () => {
     expect(setAside).toEqual([{ index: 1, value: old, issues: [expect.objectContaining({ path: ['projectId'] })] }]);
   });
 
+  it('should keep a row whose refused field is a value JSON cannot write', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cycle: Record<string, unknown> = {};
+    cycle['self'] = cycle;
+    const reportingRow = z.object({
+      projectId: projectIdSchema,
+      runId: absentIfRefused(runIdSchema, warnSetAsideOnce('[test] a run id is not one')),
+    });
+
+    const { rows, setAside } = readStoredRows(reportingRow, [
+      { projectId: project, runId: 1n },
+      { projectId: project, runId: cycle },
+      { projectId: project, runId: run },
+    ]);
+
+    expect(rows).toEqual([{ projectId: project }, { projectId: project }, { projectId: project, runId: run }]);
+    expect(setAside).toEqual([]);
+    expect(warn.mock.calls).toEqual([['[test] a run id is not one'], ['[test] a run id is not one']]);
+    warn.mockRestore();
+  });
+
   it('should read an empty store, and one whose every row is refused', () => {
     expect(readStoredRows(rowSchema, [])).toEqual({ rows: [], setAside: [] });
     expect(readStoredRows(rowSchema, [null, 'x']).setAside.map(({ index }) => index)).toEqual([0, 1]);

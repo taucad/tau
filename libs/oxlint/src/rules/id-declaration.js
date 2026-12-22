@@ -8,6 +8,7 @@ import {
   isClosedSetSchema,
   isKindSchemaReference,
   observeZodImport,
+  singularOf,
   stripTypeWrappers,
   zodFunctionName,
 } from '../utils/branded-ids.utils.js';
@@ -292,13 +293,13 @@ export const idDeclarationRule = {
       castToId:
         "`{{type}}` holds an id kind: a value gets it only by parsing with its schema or from its owner's mint, never by a cast.{{advice}}",
       castToSet:
-        '`{{type}}` is asserted, not checked. `{{name}}` is a closed set, not an id kind: narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, or parse with `z.enum(values)`.',
+        '`{{type}}` is asserted, not checked. `{{name}}` is no id kind the workspace declares. If it is a closed set, narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, or parse with `z.enum(values)`; if it is an id, declare its kind and parse with its schema.',
       genericForge:
         '`{{type}}` casts a parameter to a type parameter: an identity that forges any type, an id kind included. Parse the value with its schema instead.',
       guardToId:
         "A type guard that narrows to `{{type}}` makes an id kind without parsing. Use the kind's schema (`safeParse`).{{advice}}",
       guardToSet:
-        'A type guard that narrows to `{{type}}` is unchecked. `{{name}}` is a closed set, not an id kind: narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, parse with `z.enum(values)`, or drop the predicate where TypeScript infers it.',
+        'A type guard that narrows to `{{type}}` is unchecked. `{{name}}` is no id kind the workspace declares. If it is a closed set, narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, parse with `z.enum(values)`, or drop the predicate where TypeScript infers it; if it is an id, declare its kind and parse with its schema.',
       zodKind:
         "`{{type}}` makes a Zod schema of an id kind outside `idSchema(…)`. Declare the kind's schema with `idSchema` in its owner and import it.",
       helperExport:
@@ -340,6 +341,10 @@ export const idDeclarationRule = {
     ]);
     /** Type aliases declared in this module as `Id<…>`. */
     const declaredKinds = new Set();
+    /** Kinds this module imports under another name, by that name: `import type { ChatId as ProductChatId }`. */
+    const renamedKinds = new Map();
+    /** This module's type aliases named like a kind, by name: `type OpenChatIds = readonly ChatId[]`. */
+    const kindNamedAliases = new Map();
     /** Values that are kind schemas: named like one, or made by `idSchema`. */
     const kindSchemas = new Set();
     /** @type {Array<() => void>} */
@@ -383,7 +388,7 @@ export const idDeclarationRule = {
         const name = typeReferenceName(type);
         if (
           name !== undefined &&
-          (declaredKinds.has(name) || kindOf(name) !== undefined || KIND_TYPE_NAME.test(name))
+          (declaredKinds.has(name) || renamedKinds.has(name) || kindOf(name) !== undefined || KIND_TYPE_NAME.test(name))
         ) {
           return true;
         }
@@ -415,26 +420,70 @@ export const idDeclarationRule = {
     };
 
     /**
-     * The first name under `type` that is an id kind: one declared here, one the kind index lists, or the helper's own.
-     * A name only shaped like a kind's (`LanguageId`) is none: `kindName` lets it stand only for a closed set.
+     * The first id kind under `type`: one declared here, one the kind index lists, under its own name, a name this file
+     * imports it by or its plural (`ChatIds`), or the helper's own. An alias of this file named like a kind stands for what
+     * it holds. Any other name only shaped like a kind's (`LanguageId`) is none: `kindName` lets it stand only for a closed
+     * set.
      *
      * @param {any} type
-     * @returns {string | undefined}
+     * @param {Set<string>} [seen] - The aliases already read, so each is read once.
+     * @returns {string | undefined} The kind's own name.
      */
-    const knownKindIn = (type) => {
-      if (type.type === 'TSTypeReference') {
-        const name = typeReferenceName(type);
-        if (declaredKinds.has(name) || kindOf(name) !== undefined || holdsOwnKind(type)) {
-          return name;
-        }
+    const knownKindIn = (type, seen = new Set()) => {
+      const named = type.type === 'TSTypeReference' ? kindOfReference(type, seen) : undefined;
+      if (named !== undefined) {
+        return named;
       }
       for (const child of childNodes(type)) {
-        const found = knownKindIn(child);
+        const found = knownKindIn(child, seen);
         if (found !== undefined) {
           return found;
         }
       }
       return undefined;
+    };
+
+    /**
+     * The kind a type reference's own name stands for, as {@link knownKindIn} reads it.
+     *
+     * @param {any} type - A `TSTypeReference`.
+     * @param {Set<string>} seen
+     * @returns {string | undefined}
+     */
+    const kindOfReference = (type, seen) => {
+      const name = typeReferenceName(type);
+      if (declaredKinds.has(name) || kindOf(name) !== undefined || holdsOwnKind(type)) {
+        return name;
+      }
+      if (renamedKinds.has(name)) {
+        return renamedKinds.get(name);
+      }
+      const alias = kindNamedAliases.get(name);
+      if (alias === undefined) {
+        const singular = singularOf(name ?? '');
+        return kindOf(singular) === undefined ? undefined : singular;
+      }
+      if (seen.has(name)) {
+        return undefined;
+      }
+      seen.add(name);
+      return knownKindIn(alias, seen);
+    };
+
+    /**
+     * Record a kind, or a list of one, this module imports under another name.
+     *
+     * @param {string} local
+     * @param {string | undefined} imported - `undefined` for a default or namespace import.
+     */
+    const recordRenamedKind = (local, imported) => {
+      const kind =
+        imported === undefined || imported === local
+          ? undefined
+          : [imported, singularOf(imported)].find((name) => kindOf(name) !== undefined);
+      if (kind !== undefined) {
+        renamedKinds.set(local, kind);
+      }
     };
 
     /**
@@ -780,6 +829,7 @@ export const idDeclarationRule = {
           } else if (!fromHelper && (HELPER_EXPORTS.has(local) || HELPER_EXPORTS.has(imported))) {
             context.report({ node: specifier, messageId: 'helperImport' });
           }
+          recordRenamedKind(local, imported);
           if (helperNames.has(local)) {
             helperNames.set(local, fromHelper && imported === local);
           }
@@ -862,6 +912,9 @@ export const idDeclarationRule = {
       TSTypeAliasDeclaration(/** @type {any} */ node) {
         if (node.id.name === 'Id' || node.id.name === 'IdSchema') {
           helperNames.set(node.id.name, false);
+        }
+        if (KIND_TYPE_NAME.test(node.id.name)) {
+          kindNamedAliases.set(node.id.name, node.typeAnnotation);
         }
         deferred.unshift(() => {
           if (isIdReference(node.typeAnnotation)) {

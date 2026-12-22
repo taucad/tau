@@ -47,6 +47,10 @@ describe('branded-id-field', () => {
           name: 'a numeric key',
         },
         {
+          code: 'z.object({ hostId: z.number().int().optional().refine((n) => n > 0) })',
+          name: 'a numeric key with a check after a wrapper',
+        },
+        {
           code: 'z.object({ runId: absentIfRefused(runIdSchema, warn), chatId: absentIfRefused(chatIdSchema, warn).nullable() })',
           name: 'a stored field read as absent when its kind refuses it',
         },
@@ -142,6 +146,17 @@ describe('branded-id-field', () => {
         },
       ]),
       invalid: inSource([
+        ...[
+          'z.number().transform(String)',
+          'z.number().or(z.string())',
+          'z.number().pipe(z.string())',
+          'z.coerce.number().transform((n) => n.toString()).optional()',
+          'z.array(z.number().or(z.string()))',
+        ].map((schema) => ({
+          code: `z.object({ runId: ${schema} })`,
+          errors: [{ messageId: 'inlineId' }],
+          name: `a number that may become text: ${schema}`,
+        })),
         {
           code: 'z.object({ runId: absentIfRefused(z.string(), warn) })',
           errors: [{ messageId: 'inlineId' }],

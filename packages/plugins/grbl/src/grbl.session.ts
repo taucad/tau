@@ -1012,10 +1012,18 @@ export class GrblController {
         this.rejected('MACHINE_ACTION_PRECONDITION_FAILED', 'The machine must be idle to load a job.'),
       );
     }
+    // Refused here, before anything is sent: a throw would be recorded as a start that may have reached the machine.
+    const runId = machineRunIdSchema.safeParse(`run-${input.operationId}`).data;
+    if (runId === undefined) {
+      return this.remember(
+        input.operationId,
+        this.rejected('MACHINE_ACTION_PARAMETERS_INVALID', 'That start id is too long to name a run.'),
+      );
+    }
     const text = await this.readText(input.artifact, input.signal);
     const name = input.artifact.path.split('/').at(-1) ?? input.artifact.path;
     const receipt = await startGrblRun(this, {
-      runId: machineRunIdSchema.parse(`run-${input.operationId}`),
+      runId,
       name,
       text,
       submission: input.submission,

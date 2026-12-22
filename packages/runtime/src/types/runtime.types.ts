@@ -274,12 +274,13 @@ export type BackendProvider = (typeof backendProviders)[number];
 export type KnownKernelProvider = KernelProvider;
 
 /**
- * Kernel provider identifier.
+ * A kernel's name, which its author chooses in `defineKernel`, so it is not an id kind.
  * Provides intellisense for first-party kernels while accepting arbitrary
  * third-party IDs (e.g. `'manifold'`, `'cadquery'`) without type errors.
  * @public
  */
-type KernelProviderName = KnownKernelProvider | (string & {});
+export type KernelProviderName = KnownKernelProvider | (string & {});
+/** @deprecated Use {@link KernelProviderName}. @public */
 export type { KernelProviderName as KernelProviderId };
 
 /**

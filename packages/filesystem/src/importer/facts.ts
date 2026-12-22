@@ -12,6 +12,8 @@
  * @module
  */
 
+import { storedOperationIdSchema } from '@taucad/project-core/operation-id';
+import type { StoredOperationId } from '@taucad/project-core/operation-id';
 import type { ContentFacts, FileMode } from '#types.js';
 import type { ImportSourcePin } from '#importer/sources.js';
 
@@ -50,7 +52,7 @@ export type RecordedImportEntry = StagedImportEntry & Readonly<{ mtimeMs: number
  */
 export type ImportFactsRecord = Readonly<{
   version: 1;
-  operationId: string;
+  operationId: StoredOperationId;
   pin: ImportSourcePin;
   /** When the commit wrote the record (milliseconds since the epoch). */
   at?: number;
@@ -103,15 +105,16 @@ export const isStagedImportEntry = (value: unknown): value is StagedImportEntry 
  * @public
  */
 export const parseImportFacts = (bytes: Uint8Array<ArrayBuffer>): ImportFactsRecord | undefined => {
-  let parsed: Partial<ImportFactsRecord> | undefined;
+  let parsed: (Partial<Omit<ImportFactsRecord, 'operationId'>> & Readonly<{ operationId?: unknown }>) | undefined;
   try {
-    parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<ImportFactsRecord> | undefined;
+    parsed = JSON.parse(new TextDecoder().decode(bytes)) as typeof parsed;
   } catch {
     return undefined;
   }
+  const { data: operationId } = storedOperationIdSchema.safeParse(parsed?.operationId);
   if (
     parsed?.version !== 1 ||
-    typeof parsed.operationId !== 'string' ||
+    operationId === undefined ||
     typeof parsed.at !== 'number' ||
     !Number.isFinite(parsed.at) ||
     !Array.isArray(parsed.entries)
@@ -119,7 +122,10 @@ export const parseImportFacts = (bytes: Uint8Array<ArrayBuffer>): ImportFactsRec
     return undefined;
   }
   return {
-    ...(parsed as ImportFactsRecord),
+    version: 1,
+    operationId,
+    pin: parsed.pin as ImportSourcePin,
+    at: parsed.at,
     entries: parsed.entries.filter(
       (entry: unknown): entry is RecordedImportEntry =>
         isStagedImportEntry(entry) && Number.isFinite((entry as Partial<RecordedImportEntry>).mtimeMs),

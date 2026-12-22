@@ -875,7 +875,9 @@ export const commitPendingProjectOperation = async (
         declaresManifest(operation.manifestBytes, operation.manifest)
           ? operation.manifestBytes
           : serializeProjectManifest(operation.manifest),
-      ...(operation.kind === 'create' && operation.staging !== undefined ? { staging: operation.staging } : {}),
+      ...(operation.kind === 'create' && operation.staging !== undefined
+        ? { staging: { operationId: operationIdSchema.parse(operation.staging.operationId) } }
+        : {}),
     };
     result = await fileManager.client.commitPendingProjectDirectory(Object.assign(input, { [consumableBytes]: true }));
   } catch (error) {

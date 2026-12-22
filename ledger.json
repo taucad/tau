@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-22T00:30:30.043Z",
+  "updatedAt": "2026-12-22T00:33:56.065Z",
   "ingested": [
     {
       "run": 47946552817,
@@ -21686,6 +21686,18 @@
       "rejected": 0
     },
     {
+      "run": 50931902770,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "680b826aec6b4b74be6ca81b0613f370765f9fb6",
+      "at": "2026-12-22T00:33:39Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 50932252562,
       "attempt": 1,
       "event": "merge_group",
@@ -21721,6 +21733,19 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50935094116,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "fc97727c57e1e054795d180066105b9caab18d9f",
+      "at": "2026-12-22T00:33:36Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -22069,14 +22094,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 803,
-      "tests": 803,
+      "executions": 804,
+      "tests": 804,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-22T00:07:42Z",
+      "lastSeen": "2026-12-22T00:33:36Z",
       "targets": {
-        "vitest linux-x64 project=suites": 770
+        "vitest linux-x64 project=suites": 771
       }
     },
     "archive-core:test": {
@@ -194613,33 +194638,6 @@
         "run": 48265670641,
         "attempt": 1,
         "at": "2026-12-09T08:56:23Z"
-      }
-    },
-    "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #349 2026-12-08": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
-      "since": "2026-12-08T22:53:29.723Z",
-      "executions": 519,
-      "failures": 32,
-      "streak": 2,
-      "streakRuns": [
-        {
-          "run": 50932252562,
-          "attempt": 1,
-          "at": "2026-12-22T00:09:52Z",
-          "passes": 1
-        },
-        {
-          "run": 50932740480,
-          "attempt": 1,
-          "at": "2026-12-22T00:12:48Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50926602943,
-        "attempt": 1,
-        "at": "2026-12-21T23:35:37Z"
       }
     },
     "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch\",null,null,null] #352 2026-12-09": {

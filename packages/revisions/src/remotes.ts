@@ -14,6 +14,7 @@
  * kind's UI; the data model already holds it.
  */
 
+import { uint8ArrayToBase64 } from 'uint8array-extras';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
@@ -880,6 +881,9 @@ export const publishFailureMessage = (status: number, code?: string): string => 
   return 'Couldn’t publish this version. Try again.';
 };
 
+/** The largest thumbnail Tau Cloud takes with a publish (`projectPreviewMaximumBytes` on the API). */
+const publishedThumbnailMaximumBytes = 1024 * 1024;
+
 /**
  * Record one publication on Tau Cloud, from either host (S32, A21, W10.5).
  *
@@ -910,6 +914,12 @@ export const publishOverHttp = async (
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     ...(input.defaultVisibility === undefined ? {} : { defaultVisibility: input.defaultVisibility }),
+    /* One over the ceiling would refuse the whole publish, so it is left out. */
+    ...(input.thumbnail === undefined ||
+    input.thumbnail.length === 0 ||
+    input.thumbnail.length > publishedThumbnailMaximumBytes
+      ? {}
+      : { thumbnail: uint8ArrayToBase64(input.thumbnail) }),
   };
   const response = await globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
     method: 'POST',

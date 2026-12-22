@@ -90,7 +90,7 @@ export type GitChildRunner = (
 export type MaterializedPublication = Readonly<{
   /** The revision the named version resolved to when this ran. */
   revisionId: string;
-  /** Where the `path → sha256` keyring lives, keyed by the revision. */
+  /** Where the `path → sha256` keyring lives, keyed by the revision and any thumbnail added to it. */
   manifestKey: string;
   /** The published thumbnail's blob, or the shared default. */
   thumbnailKey: string;
@@ -176,6 +176,12 @@ export type MaterializeInput = Readonly<{
   visibility: 'private' | 'public';
   /** Set when the caller already knows the path the viewer opens. */
   entryPath?: string;
+  /**
+   * The project's generated `thumbnail.webp`, a checked WebP. The file is an
+   * unversioned record, so a tagged tree rarely holds one; a tree that does
+   * keeps its own.
+   */
+  thumbnail?: Uint8Array<ArrayBuffer>;
 }>;
 
 const normalizeRelativePath = (relativePathValue: string): string =>
@@ -372,6 +378,37 @@ export type PublishedTree = Readonly<{
   /** Git blob bytes by object id, kept while they fit one batch, so most publishes read git once. */
   retained: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
 }>;
+
+/** The published path of a version's thumbnail. */
+const thumbnailPath = 'thumbnail.webp';
+
+/**
+ * A described tree with the publisher's generated thumbnail as one more file,
+ * so its references, its tier and its release are every other file's.
+ *
+ * @param tree - The described tree.
+ * @param thumbnail - The generated thumbnail, when the publisher sent one.
+ * @returns The tree, unchanged when it already holds a thumbnail.
+ */
+const withThumbnail = (tree: PublishedTree, thumbnail: Uint8Array<ArrayBuffer> | undefined): PublishedTree => {
+  if (thumbnail === undefined || tree.files.some((file) => file.path === thumbnailPath)) {
+    return tree;
+  }
+  /* Not a git object: the id only names the kept bytes, which the upload always finds. */
+  const objectId = 'generated-thumbnail';
+  return {
+    files: [
+      ...tree.files,
+      {
+        path: thumbnailPath,
+        sha: sha256HexFromBytes(thumbnail),
+        sizeBytes: thumbnail.byteLength,
+        source: { kind: 'git', objectId },
+      },
+    ],
+    retained: new Map([...tree.retained, [objectId, thumbnail]]),
+  };
+};
 
 /**
  * Split entries into `cat-file` batches of at most {@link materializerBatchBytes}
@@ -887,8 +924,8 @@ const uploadPublishedBlobs = async (
  * with `headBlob` before committing.
  *
  * Idempotent by construction: the blobs are content-addressed and the manifest
- * is keyed by the tag's revision, so re-running for the same revision writes
- * the same objects. The previous manifest's counts are released by the caller
+ * is keyed by the tag's revision, with the digest of a thumbnail the publisher
+ * added to it, so re-running for the same input writes the same objects. The previous manifest's counts are released by the caller
  * once the row points at the new one, which is what "re-publishing changes only
  * the pointer and the materialized blobs" means (AC13).
  *
@@ -913,8 +950,15 @@ export const materializePublication = async (
     });
   });
   const revision = new TextDecoder().decode(head).trim();
-  const manifestKey = `publications/${input.publicationId}/${revision}.json`;
-  const tree = await describePublishedTree(dependencies, input);
+  const described = await describePublishedTree(dependencies, input);
+  const tree = withThumbnail(described, input.thumbnail);
+  /* An added thumbnail is not part of the revision, so it is part of the key: the same version published with another
+     picture is another manifest, which takes its own references and releases the last one's. */
+  const manifestName =
+    tree === described || input.thumbnail === undefined
+      ? revision
+      : sha256HexFromBytes(new TextEncoder().encode(`${revision}:${sha256HexFromBytes(input.thumbnail)}`));
+  const manifestKey = `publications/${input.publicationId}/${manifestName}.json`;
   const tier: StorageTier = input.visibility === 'private' ? 'private' : 'public';
   const byPath = new Map(tree.files.map((file) => [file.path, file]));
 
@@ -930,7 +974,7 @@ export const materializePublication = async (
 
   /* The RIFF/WEBP header is all the check reads: twelve bytes, from git or by a
      ranged read of the LFS object. */
-  const thumbnailFile = byPath.get('thumbnail.webp');
+  const thumbnailFile = byPath.get(thumbnailPath);
   if (
     thumbnailFile !== undefined &&
     !isWebp(await readHead(dependencies, { directory: input.directory, tree, file: thumbnailFile, length: 12 }))
@@ -967,12 +1011,12 @@ export const materializePublication = async (
      from the describe pass or a batch re-read: never the tree in memory. */
   await uploadPublishedBlobs(dependencies, { directory: input.directory, tree, tier });
 
-  const thumbnail = uploads.find((upload) => upload.path === 'thumbnail.webp');
+  const thumbnail = uploads.find((upload) => upload.path === thumbnailPath);
   const thumbnailKey = thumbnail ? `blobs/${publicationBlobKey(thumbnail.path, thumbnail.sha)}` : 'defaults/thumb.webp';
   const kernels = detectKernelIdsFromRelativePaths(uploads.map((upload) => upload.path));
   const runtimePin = resolveRuntimePin();
 
-  /* Keyed by the revision, so a re-publish writes a new immutable object
+  /* Keyed by the revision and any added thumbnail, so a re-publish writes a new immutable object
    * rather than overwriting the one a viewer may be reading. */
   const manifest: StoredPublicationManifest = storedPublicationManifestSchema.parse({
     version: 1,

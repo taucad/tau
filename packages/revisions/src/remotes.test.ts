@@ -1055,6 +1055,31 @@ describe('the Tau Cloud publish and register legs', () => {
     }
   });
 
+  it('sends the thumbnail as base64, and leaves out one the API would refuse the publish for', async () => {
+    const answered = capture(201, {
+      id: 'pub-1',
+      share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
+    });
+    try {
+      /* Longer than one encoding part, with every byte value. */
+      const picture = Uint8Array.from({ length: 70_000 }, (_, index) => index % 256);
+      await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: picture });
+      await publishOverHttp(
+        'https://api.test',
+        { kind: 'cookie' },
+        { ...draft, thumbnail: new Uint8Array(1024 * 1024 + 1) },
+      );
+
+      const [sent, oversized] = answered.calls.map(
+        (call) => JSON.parse(call.body as string) as { readonly thumbnail?: string },
+      );
+      expect(sent?.thumbnail).toBe(Buffer.from(picture).toString('base64'));
+      expect(oversized).not.toHaveProperty('thumbnail');
+    } finally {
+      answered.restore();
+    }
+  });
+
   it('refuses an answer without a cloud link', async () => {
     const answered = capture(201, { id: 'pub-1', urls: { share: 'https://tau.new/s/tau~pub-1' } });
     try {

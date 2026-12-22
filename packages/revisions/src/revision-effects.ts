@@ -4091,6 +4091,26 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * every call to the cloud, and the open's own step reaches the remotes.
    */
   const liveFiles = async (): Promise<RevisionFileSystem> => filesystem(liveCheckout(undefined));
+
+  /**
+   * The live tree's generated thumbnail, for a publish of the revision that tree is on. Another revision has no picture
+   * here: the live one could show work the person is not publishing. A picture that cannot be read never fails a publish.
+   *
+   * @param published - The revision being published.
+   * @returns The WebP bytes, or `undefined`.
+   */
+  const generatedThumbnail = async (published: RevisionId): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+    try {
+      const head = await port.readHead();
+      if (head?.head !== published) {
+        return undefined;
+      }
+      const live = await liveFiles();
+      return await live.readFile('thumbnail.webp');
+    } catch {
+      return undefined;
+    }
+  };
   /* The project's cloud address, as the host names it (never the working copy's key, I5). */
   const cloudUrl = (): string | undefined => options.remoteUrl?.(projectId);
 
@@ -7541,7 +7561,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           if (record === undefined) {
             throw new RevisionPortError('INVALID_TRANSPORT', 'This host is not signed in, so it cannot publish.');
           }
-          return record(input);
+          const thumbnail = await generatedThumbnail(input.revisionId);
+          return record(thumbnail === undefined ? input : { ...input, thumbnail });
         },
       ),
     },

@@ -12,7 +12,6 @@ import {
   generatePrefixedId,
   idPrefix,
   idSchema,
-  opaqueIdFormat,
   prefixedIdAlphabet,
   prefixedIdBodyLength,
   prefixedIdFormat,
@@ -74,22 +73,10 @@ export const commandIdFrom = async (seed: string): Promise<CommandId> => {
   return commandIdSchema.parse(`${idPrefix.command}_${body}`);
 };
 
-/**
- * One model invocation attempt: the gateway's attempt key (`x-tau-attempt-id`), recorded by the
- * `model.invocation-*` rows and asked about again until the gateway settles it.
- *
- * @public
- */
-export type ModelAttemptId = Id<'ModelAttemptId'>;
-
-/**
- * A model attempt id: 1 to 128 letters, digits and `. _ : -`, such as `run_…:1:0`, the gateway's attempt key bound.
- *
- * @public
- */
-export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
-  opaqueIdFormat({ noun: 'model attempt id', maxLength: 128 }),
-);
+/* oxlint-disable no-barrel-files/no-barrel-files -- one attempt at a model call: the chat's message schemas name it below this package, so its kind lives below both and keeps its place here. */
+export { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+export type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
+/* oxlint-enable no-barrel-files/no-barrel-files */
 
 /**
  * The turn a run names when its history holds no user message: the run's id, read as a turn id. Here so the host's

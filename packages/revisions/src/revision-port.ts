@@ -30,7 +30,7 @@ import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionVersionId } from '#revision-version-id.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
 import type { LeasedRunName, ProjectId } from '#revision-ids.types.js';
-import type { ChatName } from '#chat-name.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 import type { UserId } from '@taucad/project-core/user-id';
 /** Which of the two remote kinds a project's remote is. @public */

@@ -40,7 +40,6 @@ export const kindModuleStrays: readonly string[] = [
   'libs/chat/src/schemas/chat-turn-request.schema.ts',
   'packages/electrical/src/types.ts',
   'packages/filesystem/src/backend/node/entry-identity.ts',
-  'packages/revisions/src/chat-name.ts',
   'packages/revisions/src/native-git-adapter.ts',
   'packages/revisions/src/revision-authority.ts',
   'packages/viewer/src/graphics/metadata/issue-marker.ts',

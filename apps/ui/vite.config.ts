@@ -232,6 +232,17 @@ const imageViewerModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/]components[\\/]ui[\\/]image-carousel-dialog\.tsx|packages[\\/]ui[\\/]src[\\/]components[\\/]carousel\.tsx|apps[\\/]libs[\\/]ui-kit[\\/]src[\\/]components[\\/]viewer-layer\.tsx|node_modules[\\/](?:.+[\\/])?embla-carousel[^\\/]*[\\/].+)$/u;
 
 /**
+ * The small schemas and path helpers that both the chat tool schemas and lighter surfaces read (a shared project, the
+ * project routes), pinned to one client chunk so that none of those loads the tool schemas (gate G1).
+ */
+export const sharedSchemaModulePattern =
+  /[\\/](?:libs[\\/]types[\\/]src[\\/](?:types[\\/]index|schemas[\\/](?:file-parameter-entry|project-manifest|workspace-marker)\.schema)|packages[\\/]core[\\/]cache[\\/]src[\\/]cache-value|packages[\\/]parameters[\\/]src[\\/]bounded-json|packages[\\/]runtime[\\/]src[\\/]types[\\/]kernel-issue-codes|libs[\\/]utils[\\/]src[\\/]path\.utils)\.ts$/u;
+
+/** The chat tool schemas and a message's annotations, with the record and settings schemas they read (gate G1). */
+export const chatSchemaModulePattern =
+  /[\\/](?:libs[\\/]chat[\\/]src[\\/](?:schemas[\\/]rpc\.schema|annotations[\\/]index|references[\\/]cad-reference\.schema)|packages[\\/]workbench[\\/]src[\\/]unknown-panes|packages[\\/]runtime[\\/]src[\\/]machines[\\/]settings)\.ts$/u;
+
+/**
  * The link preview tags (`@taucad/share-card`, `app/lib/site-origin.ts`), pinned to the `cloud-core` chunk that every
  * page loads (gate G1).
  */
@@ -840,6 +851,17 @@ export default defineConfig(({ command, mode }) => {
                     name: 'image-viewer',
                     test: (id: string): boolean => imageViewerModulePattern.test(id) || isIdKindModule(id),
                   },
+                  /*
+                   * The chat tool schemas, a message's annotations, the workbench record schemas and the runtime's
+                   * settings schema load together on the project route and on Home. Lighter modules read some of them
+                   * alone, so left to automatic chunking they were one chunk or two by which module held an id: moving
+                   * the workbench ids to their own module parted them, one more request on both routes (2026-12-22).
+                   * The schemas a shared project reads too come first, in a small chunk of their own, and so does Vite's
+                   * preload helper, which the sign-in and marketing routes load without any of these.
+                   */
+                  { name: 'preload-helper', test: /vite[\\/]preload-helper\.js$/u },
+                  { name: 'shared-schemas', test: sharedSchemaModulePattern },
+                  { name: 'chat-schemas', test: chatSchemaModulePattern },
                 ],
               },
             },

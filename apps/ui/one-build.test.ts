@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 // oxlint-disable-next-line no-restricted-imports -- this test reads the build's own chunk rule.
-import { cloudCoreModulePattern, isIdKindModule, shareCardModulePattern } from './vite.config.js';
+import {
+  chatSchemaModulePattern,
+  cloudCoreModulePattern,
+  isIdKindModule,
+  shareCardModulePattern,
+  sharedSchemaModulePattern,
+} from './vite.config.js';
 import { zooNeutralCloseMessages } from '#cloud/zoo-close-messages.js';
 
 /*
@@ -95,6 +101,18 @@ describe('isIdKindModule', () => {
     expect(held('apps/ui/app/workers/agent-host.contract.ts')).toBe(false);
     expect(held('libs/types/src/github-connection-id.test.ts')).toBe(false);
     expect(isIdKindModule('/elsewhere/libs/types/src/github-connection-id.ts')).toBe(false);
+  });
+});
+
+describe('chatSchemaModulePattern', () => {
+  it('should hold the tool schemas and the annotations, and leave what a shared project reads in its own chunk', () => {
+    expect(chatSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.ts')).toBe(true);
+    expect(chatSchemaModulePattern.test(String.raw`C:\repo\libs\chat\src\annotations\index.ts`)).toBe(true);
+    expect(chatSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.test.ts')).toBe(false);
+    const manifest = '/repo/libs/types/src/schemas/project-manifest.schema.ts';
+    expect(sharedSchemaModulePattern.test(manifest)).toBe(true);
+    expect(chatSchemaModulePattern.test(manifest)).toBe(false);
+    expect(sharedSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.ts')).toBe(false);
   });
 });
 

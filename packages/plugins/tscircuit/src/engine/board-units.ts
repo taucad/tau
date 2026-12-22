@@ -9,6 +9,9 @@
  * one take the same path and differ only in what they find already built, and pieces that repeat across the board (a
  * grid array's balls, a passive's pads) are built once.
  *
+ * Finding the pieces follows an edit too. Elements whose boxes, widened by their reach, meet directly or through others
+ * are divided into clusters by themselves and held under what they are; ink is divided with the features under it.
+ *
  * Pieces meet exactly. Outlines are whole nanometres from the piece's anchor, itself a whole nanometre of the board, so
  * a vertex two pieces share is the same number in both, and is rounded to the file's single precision only once it is
  * placed.
@@ -28,10 +31,20 @@ import {
   freeMaskSurface,
   kneeRoundOf,
   maskSurfaceOver,
+  narrowestTrace,
 } from '#engine/board-relief.js';
-import { PairMap } from '#engine/planar-index.js';
-
-type Side = 'top' | 'bottom';
+import type { Element, Mark, Side } from '#engine/board-regions.js';
+import {
+  collectRegions,
+  createShapes,
+  drillCenterOf,
+  marksOf,
+  outlineRegion,
+  strokeBoxes,
+  thicknessOf,
+} from '#engine/board-regions.js';
+import type { Box } from '#engine/planar-index.js';
+import { BoxIndex, gathered, PairMap } from '#engine/planar-index.js';
 
 /** An outline in whole nanometres, `[x, y, x, y, ...]`: counter-clockwise around material, clockwise around a hole. */
 type Outline = readonly number[];
@@ -73,8 +86,10 @@ class Sections {
     return this.own(new this.#manifold.CrossSection(contours.length === 0 ? [nothing] : contours, 'Positive'));
   }
 
+  /** The region some sections cover together, on the boolean's own grid even when there is only one of them. */
   public union(sections: readonly CrossSection[]): CrossSection {
-    return sections.length === 0 ? this.of([]) : this.own(this.#manifold.CrossSection.union([...sections]));
+    const nothing = this.of([]);
+    return sections.length === 0 ? nothing : this.own(this.#manifold.CrossSection.union([...sections, nothing]));
   }
 
   /** A region's connected pieces. */
@@ -408,6 +423,8 @@ const nearestPlace = (places: PairMap, [x, y]: Origin, reach: number): number =>
 const rimReach = { copper: 0.052, opening: 0.015, tolerance: 0.005 } as const;
 /** As {@link rimReach} for telling clusters apart: far enough beyond it that the rims of two clusters never meet. */
 const clusterReach = { copper: 0.06, opening: 0.022 } as const;
+/** How near the board's edge a cluster's reach comes to be cut by it, and a little more, millimetres. */
+const edgeReach = 0.003;
 /** Segments per turn of a rim's round corners. */
 const rimSegments = 16;
 /** How far beyond a cluster its share of the board's outline is kept, nanometres. */
@@ -427,6 +444,8 @@ type ClusterInput = Features & {
 
 /** One side's cluster: its features and where they lie. */
 type Cluster = {
+  /** Of all it shapes. */
+  readonly bounds: Bounds;
   readonly anchor: Origin;
   readonly features: Features;
   readonly outline: readonly Outline[] | undefined;
@@ -601,12 +620,18 @@ const buildCluster = async (tools: BoardTools, heights: BoardHeights, input: Clu
     return { ...piece, rim, rimPoints, bare };
   });
 
-/** Numbers the features of one side by the cluster they belong to. */
+/**
+ * The clusters of some features of one side.
+ *
+ * @param sections - What frees the sections made.
+ * @param outline - The board's, when a feature reaches the board's edge.
+ * @param features - The features.
+ */
 const clustersOf = (
   sections: Sections,
-  outline: CrossSection,
+  outline: CrossSection | undefined,
   features: Readonly<Record<keyof Features, CrossSection>>,
-): { clusters: Cluster[]; components: Components } => {
+): Cluster[] => {
   const raised = sections.own(features.copper.add(features.tents));
   const open = sections.own(features.openings.add(features.drills));
   const reach = reachOf(sections, { raised, open }, clusterReach);
@@ -614,25 +639,31 @@ const clustersOf = (
   const shares = featureNames.map((name) => components.share(features[name]));
   // A cluster that reaches the board's edge is cut by it.
   const atEdge = new Set(
-    sections
-      .piecesOf(sections.own(reach.subtract(sections.own(outline.offset(-0.002, 'Miter')))))
-      .map((piece) => components.at(innerPoint(piece))),
+    outline
+      ? sections
+          .piecesOf(sections.own(reach.subtract(sections.own(outline.offset(-0.002, 'Miter')))))
+          .map((piece) => components.at(innerPoint(piece)))
+      : [],
   );
-  const clusters = components.outlines.map((_, index): Cluster => {
+  return components.outlines.map((_, index): Cluster => {
     const own = shares.map((share) => share[index]!);
     const anchor = boundsOf(own.flat()).min;
-    const window = sections.of([boxOf(components.bounds[index]!, outlineMargin)]);
+    const bounds = components.bounds[index]!;
     return {
+      bounds,
       anchor,
       features: Object.fromEntries(
         featureNames.map((name, at) => [name, outlinesFrom(own[at]!, anchor)]),
       ) as unknown as Features,
-      outline: atEdge.has(index)
-        ? outlinesFrom(outlinesOf(sections.own(outline.intersect(window))), anchor)
-        : undefined,
+      outline:
+        outline && atEdge.has(index)
+          ? outlinesFrom(
+              outlinesOf(sections.own(outline.intersect(sections.of([boxOf(bounds, outlineMargin)])))),
+              anchor,
+            )
+          : undefined,
     };
   });
-  return { clusters, components };
 };
 
 // =============================================================================
@@ -715,23 +746,6 @@ const buildBore = async (tools: BoardTools, heights: BoardHeights, input: BoreIn
 // =============================================================================
 // The board
 // =============================================================================
-
-/** One side's regions as the circuit places them, each a list of overlapping sections (the caller's). */
-export type SideSections = {
-  readonly copper: readonly CrossSection[];
-  readonly openings: readonly CrossSection[];
-  readonly silkscreen: readonly CrossSection[];
-  readonly tents: readonly CrossSection[];
-};
-
-/** A board's regions (the caller's). */
-export type BoardSections = {
-  readonly outline: CrossSection;
-  readonly drills: readonly CrossSection[];
-  readonly bores: readonly CrossSection[];
-  readonly barrels: readonly CrossSection[];
-  readonly sides: Readonly<Record<Side, SideSections>>;
-};
 
 /** What a surface of the board is made of; a side's surfaces have that side's material. */
 export type BoardSurfaceName =
@@ -874,58 +888,6 @@ const buildInk = async (tools: BoardTools, heights: BoardHeights, input: InkInpu
     });
   });
 
-/** One side's silkscreen, each run of ink (a label, a part's outline) in a piece of its own. */
-const inkPieces = async (
-  tools: BoardTools,
-  heights: BoardHeights,
-  {
-    sections,
-    silk,
-    outline,
-    features,
-    place,
-  }: {
-    sections: Sections;
-    silk: CrossSection;
-    /** The board's. */
-    outline: CrossSection;
-    features: Readonly<Record<keyof Features, CrossSection>>;
-    place: Pick<ClusterInput, 'side' | 'half' | 'round'>;
-  },
-): Promise<PlacedPiece[]> => {
-  if (silk.isEmpty()) {
-    return [];
-  }
-  const apart = sections.own(silk.offset(inkReach.apart, 'Round', 2, inkSegments));
-  const kept = sections.own(apart.offset(inkReach.kept - inkReach.apart, 'Miter'));
-  const runs = new Components(sections.piecesOf(apart));
-  const [ink, outlines, ...shares] = [
-    silk,
-    sections.own(outline.intersect(kept)),
-    ...featureNames.map((name) => sections.own(features[name].intersect(kept))),
-  ].map((section) => runs.share(section));
-  const pieces: PlacedPiece[] = [];
-  for (const [index, own] of ink!.entries()) {
-    if (own.length === 0) {
-      continue;
-    }
-    tools.signal?.throwIfAborted();
-    const anchor = boundsOf(own).min;
-    const input: InkInput = {
-      ...place,
-      ink: outlinesFrom(own, anchor),
-      outline: outlinesFrom(outlines![index]!, anchor),
-      ...(Object.fromEntries(
-        featureNames.map((name, at) => [name, outlinesFrom(shares[at]![index]!, anchor)]),
-      ) as unknown as Features),
-    };
-    // oxlint-disable-next-line no-await-in-loop -- One engine on one thread; a cancelled request stops between pieces.
-    const { key, value } = await tools.unit('silkscreen', input, async () => buildInk(tools, heights, input));
-    pieces.push({ key, anchor, piece: value });
-  }
-  return pieces;
-};
-
 /** A piece's outlines, as the board sees them. */
 const placed = (outlines: readonly Outline[], [x, y]: Origin): Outline[] => outlinesFrom(outlines, [-x, -y]);
 
@@ -988,159 +950,406 @@ const laminateFaces = async (
   return surfaces;
 };
 
+// =============================================================================
+// Dividing a board
+// =============================================================================
+
+/**
+ * Some elements of one side, close enough to shape one another, and what is read of the board they lie on. Which
+ * elements belong together is told from the boxes that hold them, so what a part divides into depends on its own
+ * elements alone: it is held under them, and an edit divides the parts it touches.
+ */
+type Part = {
+  readonly side: Side;
+  readonly elements: readonly Element[];
+  /** How the board tents its vias and, where the elements reach its edge, its shape. */
+  readonly board: Element;
+  /** Where the elements reach the board's edge, what is cut out of the board. */
+  readonly cutouts?: readonly Element[];
+};
+
+/** How a board tents its vias, and its shape. */
+const boardReads = {
+  tenting: ['type', 'default_via_tented_on_top', 'default_via_tented_on_bottom'],
+  shape: ['center', 'width', 'height', 'outline', 'border_radius'],
+} as const;
+
+const readingOf = (board: Element, names: readonly string[]): Element =>
+  Object.fromEntries(names.filter((name) => name in board).map((name) => [name, board[name]])) as Element;
+
+/** The regions of a part, on its own side. */
+const regionsOf = (
+  sections: Sections,
+  { manifold, wall }: { manifold: ManifoldToplevel; wall: number },
+  { side, elements, board, cutouts }: Part,
+) => {
+  const shapes = createShapes(manifold);
+  const { drills, bores, barrels, sides } = collectRegions(shapes, elements, board, wall);
+  const all = [...drills, ...bores, ...barrels, ...Object.values(sides).flatMap((own) => Object.values(own).flat())];
+  for (const section of new Set(all)) {
+    sections.own(section);
+  }
+  const { copper, openings, tents, silkscreen } = sides[side];
+  return {
+    outline: cutouts && sections.own(outlineRegion(shapes, board, cutouts)),
+    silk: sections.union(silkscreen),
+    features: {
+      copper: sections.union(copper),
+      openings: sections.union(openings),
+      tents: sections.union(tents),
+      drills: sections.union(drills),
+      bores: sections.union(bores),
+      barrels: sections.union(barrels),
+    },
+  };
+};
+
+/** Overlapping drills, as one side sees them. */
+type Hole = {
+  readonly bounds: Bounds;
+  /** Which of the part's elements are drilled there. */
+  readonly of: readonly number[];
+  readonly drills: readonly Outline[];
+  readonly bores: readonly Outline[];
+  readonly barrels: readonly Outline[];
+  readonly isAtEdge: boolean;
+  readonly mouths: BoreSideInput;
+};
+
+const holesOf = (
+  sections: Sections,
+  elements: readonly Element[],
+  { outline, features }: Pick<ReturnType<typeof regionsOf>, 'outline' | 'features'>,
+): Hole[] => {
+  if (features.drills.isEmpty()) {
+    return [];
+  }
+  const groups = new Components(
+    sections.piecesOf(sections.own(features.drills.offset(mouthReach.apart, 'Round', 2, rimSegments))),
+  );
+  const own = groups.share(features.drills);
+  const bores = groups.share(features.bores);
+  const barrels = groups.share(features.barrels);
+  const kept = sections.own(features.drills.offset(mouthReach.kept, 'Round', 2, rimSegments));
+  const mouths = mouthsOf(sections, { groups, kept }, features);
+  const beyond = outline && groups.share(sections.own(kept.subtract(outline)));
+  const places = elements.map((element) => {
+    const center = drillCenterOf(element);
+    return center && groups.at([center.x * 1e6, center.y * 1e6]);
+  });
+  return own.map((outlines, index): Hole => {
+    const bounds = boundsOf(outlines);
+    return {
+      bounds,
+      of: places.flatMap((place, element) => (place === index ? [element] : [])),
+      drills: outlines,
+      bores: bores[index]!,
+      barrels: barrels[index]!,
+      isAtEdge: beyond !== undefined && beyond[index]!.length > 0,
+      mouths: mouths(index, bounds.min),
+    };
+  });
+};
+
+/** A run of ink (a label, a part's outline) and what lies within its reach. */
+type InkRun = {
+  readonly bounds: Bounds;
+  readonly anchor: Origin;
+  readonly input: Omit<InkInput, 'side' | 'half' | 'round'>;
+};
+
+const inkRunsOf = (sections: Sections, { outline, silk, features }: ReturnType<typeof regionsOf>): InkRun[] => {
+  const apart = sections.own(silk.offset(inkReach.apart, 'Round', 2, inkSegments));
+  const kept = sections.own(apart.offset(inkReach.kept - inkReach.apart, 'Miter'));
+  const runs = new Components(sections.piecesOf(apart));
+  const board = outline ?? sections.of(runs.bounds.map((bounds) => boxOf(bounds, outlineMargin)));
+  const [ink, outlines, ...shares] = [
+    silk,
+    sections.own(board.intersect(kept)),
+    ...featureNames.map((name) => sections.own(features[name].intersect(kept))),
+  ].map((section) => runs.share(section));
+  return ink!.flatMap((own, index): InkRun[] => {
+    if (own.length === 0) {
+      return [];
+    }
+    const anchor = boundsOf(own).min;
+    const input = {
+      ink: outlinesFrom(own, anchor),
+      outline: outlinesFrom(outlines![index]!, anchor),
+      ...(Object.fromEntries(
+        featureNames.map((name, at) => [name, outlinesFrom(shares[at]![index]!, anchor)]),
+      ) as unknown as Features),
+    };
+    return [{ bounds: runs.bounds[index]!, anchor, input }];
+  });
+};
+
+const bytesOf = (outlines: ReadonlyArray<readonly Outline[] | undefined>): number => {
+  let count = 0;
+  for (const own of outlines) {
+    for (const { length } of own ?? []) {
+      count += length;
+    }
+  }
+  return 8 * count;
+};
+
+/** Up the board, and from right to left where that is equal. */
+const inOrder = (a: { readonly bounds: Bounds }, b: { readonly bounds: Bounds }): number =>
+  a.bounds.max[1] - b.bounds.max[1] || b.bounds.min[0] - a.bounds.min[0];
+
+type DividedSide = {
+  readonly side: Side;
+  readonly clusters: readonly Cluster[];
+  /** By each element drilled there. */
+  readonly holes: ReadonlyMap<Mark, Hole>;
+  readonly ink: readonly InkRun[];
+};
+
+/** Divides the features and the ink of one side. */
+const divideSide = async (
+  tools: BoardTools,
+  {
+    side,
+    wall,
+    marks,
+    partOf,
+  }: {
+    side: Side;
+    wall: number;
+    marks: readonly Mark[];
+    /** What a part reads of the board, by its marks and how far beyond them it reads. */
+    partOf: (marks: readonly Mark[], beyond: number) => Omit<Part, 'side' | 'elements'>;
+  },
+): Promise<DividedSide> => {
+  const [features, ink] = (['feature', 'ink'] as const).map((layer) =>
+    marks.filter((mark) => mark.layer === layer && mark.sides.includes(side)),
+  ) as [Mark[], Mark[]];
+  const indexOf = (own: readonly Mark[]): BoxIndex => {
+    const index = new BoxIndex();
+    for (const [at, { boxes }] of own.entries()) {
+      index.add(at, boxes);
+    }
+    return index;
+  };
+  const elementsOf = (own: readonly Mark[]): Element[] => own.map(({ element }) => element);
+  const [featuresAt, inkAt] = [indexOf(features), indexOf(ink)];
+
+  const clusters: Cluster[] = [];
+  const holes = new Map<Mark, Hole>();
+  /* oxlint-disable no-await-in-loop -- One engine on one thread; a cancelled request stops between parts. */
+  for (const group of gathered(features.length, (index) => featuresAt.meeting(features[index]!.boxes))) {
+    tools.signal?.throwIfAborted();
+    const own = group.map((index) => features[index]!);
+    const part: Part = { side, elements: elementsOf(own), ...partOf(own, 0) };
+    const { value } = await tools.unit('division', part, async () =>
+      withSections(tools.manifold, (sections) => {
+        const regions = regionsOf(sections, { manifold: tools.manifold, wall }, part);
+        const divided = {
+          clusters: clustersOf(sections, regions.outline, regions.features),
+          holes: holesOf(sections, part.elements, regions),
+        };
+        const byteLength = bytesOf([
+          ...divided.clusters.flatMap((cluster) => [cluster.outline, ...Object.values(cluster.features)]),
+          ...divided.holes.flatMap((hole) => [hole.drills, hole.bores, hole.barrels, ...Object.values(hole.mouths)]),
+        ]);
+        return { ...divided, byteLength };
+      }),
+    );
+    clusters.push(...value.clusters);
+    for (const hole of value.holes) {
+      for (const element of hole.of) {
+        holes.set(own[element]!, hole);
+      }
+    }
+  }
+
+  // The runs over one pour are divided together, so that the pour is read once.
+  const overPours = features
+    .filter(({ element }) => element.type === 'pcb_copper_pour')
+    .map(({ boxes }) => inkAt.meeting(boxes, inkReach.kept));
+  const beside = (index: number): number[] => [
+    ...inkAt.meeting(ink[index]!.boxes, 2 * inkReach.apart),
+    ...overPours.flatMap((over) => (over.has(index) ? [...over].slice(0, 1) : [])),
+  ];
+  const runs: InkRun[] = [];
+  for (const group of gathered(ink.length, beside)) {
+    tools.signal?.throwIfAborted();
+    const own = group.map((index) => ink[index]!);
+    const under = new Set(own.flatMap(({ boxes }) => [...featuresAt.meeting(boxes, inkReach.kept)]));
+    const below = features.filter((_, index) => under.has(index));
+    const part: Part = { side, elements: elementsOf([...below, ...own]), ...partOf(own, inkReach.apart) };
+    const { value } = await tools.unit('ink-division', part, async () =>
+      withSections(tools.manifold, (sections) => {
+        const divided = inkRunsOf(sections, regionsOf(sections, { manifold: tools.manifold, wall }, part));
+        return { runs: divided, byteLength: bytesOf(divided.flatMap(({ input }) => Object.values(input))) };
+      }),
+    );
+    runs.push(...value.runs);
+  }
+  /* oxlint-enable no-await-in-loop */
+  return { side, clusters: clusters.toSorted(inOrder), holes, ink: runs.toSorted(inOrder) };
+};
+
+/** A board's edge in whole nanometres, and its sides, divided. */
+const divideBoard = async (
+  tools: BoardTools,
+  { wall }: BoardHeights,
+  { circuitJson, board }: { circuitJson: ReadonlyArray<{ type: string }>; board: Element },
+): Promise<{ edge: Outline[]; sides: DividedSide[] }> => {
+  const marks = marksOf(circuitJson as readonly Element[], clusterReach);
+  const cutouts = marks.filter(({ layer }) => layer === 'cutout').map(({ element }) => element);
+  const [tenting, whole] = [
+    readingOf(board, boardReads.tenting),
+    readingOf(board, [...boardReads.tenting, ...boardReads.shape]),
+  ];
+  const edge = await withSections(tools.manifold, (sections) => {
+    const outline = sections.own(outlineRegion(createShapes(tools.manifold), whole, cutouts));
+    return outlinesFrom(outlinesOf(outline), noAnchor);
+  });
+  const edges = new BoxIndex();
+  for (const contour of contoursIn(edge)) {
+    const points = [...contour, contour[0]!].map(([x, y]) => ({ x, y }));
+    edges.add(0, strokeBoxes(points, 2 * edgeReach));
+  }
+  // What meets no edge lies in the board or beside it, all of it.
+  const isAtEdge = ({ boxes }: Mark, beyond: number): boolean =>
+    edges.meeting(boxes, beyond).size > 0 ||
+    boxes.some((box: Box) => !holds(edge, [nanometres(box[0]), nanometres(box[1])]));
+  const partOf = (own: readonly Mark[], beyond: number) =>
+    own.some((mark) => isAtEdge(mark, beyond)) ? { board: whole, cutouts } : { board: tenting };
+  const sides: DividedSide[] = [];
+  for (const side of ['top', 'bottom'] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- One engine on one thread.
+    sides.push(await divideSide(tools, { side, wall, marks, partOf }));
+  }
+  return { edge, sides };
+};
+
 /**
  * Builds a board's surfaces, piece by piece.
  *
  * @param tools - What the pieces are built with and held in.
- * @param board - The board's regions (the caller keeps ownership), its half thickness, the width of the narrowest trace
- *   on each side and the heights of its layers.
+ * @param board - The circuit, its `pcb_board` to build and the heights of its layers.
  * @returns The surfaces, in the order they are drawn: the laminate, the plating, then each side's finish, mask and ink.
  */
 export const boardSurfaces = async (
   tools: BoardTools,
   {
-    regions,
-    half,
-    narrowest,
+    circuitJson,
+    board,
     heights,
   }: {
-    regions: BoardSections;
-    half: number;
-    narrowest: Readonly<Record<Side, number>>;
+    circuitJson: ReadonlyArray<{ type: string }>;
+    board: { type: string };
     heights: BoardHeights;
   },
-): Promise<BoardSurface[]> =>
-  withSections(tools.manifold, async (sections) => {
-    /* oxlint-disable no-await-in-loop -- One engine on one thread; a cancelled request stops between pieces. */
-    const { outline } = regions;
-    const edge = outlinesFrom(outlinesOf(outline), noAnchor);
-    const holes = {
-      drills: sections.union(regions.drills),
-      bores: sections.union(regions.bores),
-      barrels: sections.union(regions.barrels),
-    };
-    const drills = outlinesFrom(outlinesOf(holes.drills), noAnchor);
-    const laminate = await tools.unit('laminate', [half, edge, drills], async () =>
-      withSections(tools.manifold, (own) => {
-        const area = own.own(own.of(edge).subtract(own.of(drills)));
-        return drawn(tools, [...edge, ...drills], (document, node, material) => {
-          tools.addLaminate({ document, node }, area, {
-            half,
-            walls: material('core'),
-            top: material('top'),
-            bottom: material('bottom'),
-          });
+): Promise<BoardSurface[]> => {
+  /* oxlint-disable no-await-in-loop -- One engine on one thread; a cancelled request stops between pieces. */
+  const half = thicknessOf(board as Element) / 2;
+  const { edge, sides: divided } = await divideBoard(tools, heights, { circuitJson, board: board as Element });
+  const [top, bottom] = divided.map(({ holes }) => holes) as [DividedSide['holes'], DividedSide['holes']];
+  const holes = [...new Set(top.values())].toSorted(inOrder);
+  const drills = outlinesFrom(
+    holes.flatMap((hole) => hole.drills),
+    noAnchor,
+  );
+  const laminate = await tools.unit('laminate', [half, edge, drills], async () =>
+    withSections(tools.manifold, (own) => {
+      const area = own.own(own.of(edge).subtract(own.of(drills)));
+      return drawn(tools, [...edge, ...drills], (document, node, material) => {
+        tools.addLaminate({ document, node }, area, {
+          half,
+          walls: material('core'),
+          top: material('top'),
+          bottom: material('bottom'),
         });
-      }),
-    );
+      });
+    }),
+  );
 
-    const sides = (['top', 'bottom'] as const).map((side) => {
-      const own = regions.sides[side];
-      const features = {
-        copper: sections.union(own.copper),
-        openings: sections.union(own.openings),
-        tents: sections.union(own.tents),
-        ...holes,
-      };
-      return {
-        side,
-        round: kneeRoundOf(narrowest[side]),
-        silk: sections.union(own.silkscreen),
-        features,
-        ...clustersOf(sections, outline, features),
-      };
-    });
-
-    // Only the plating's face into the bore is drawn, from mouth to mouth: its outer face lies against the core's
-    // drilled wall and its ends under the pad's finish or mask, where neither can be seen. Where the finish is exposed
-    // it rounds over onto the pad through the plating knee; where the mask covers the rim it ends at the core face.
-    const bores: PlacedPiece[] = [];
-    const groups = new Components(
-      sections.piecesOf(sections.own(holes.drills.offset(mouthReach.apart, 'Round', 2, rimSegments))),
-    );
-    const shares = {
-      drills: groups.share(holes.drills),
-      bores: groups.share(holes.bores),
-      barrels: groups.share(holes.barrels),
+  // Only the plating's face into the bore is drawn, from mouth to mouth: its outer face lies against the core's
+  // drilled wall and its ends under the pad's finish or mask, where neither can be seen. Where the finish is exposed
+  // it rounds over onto the pad through the plating knee; where the mask covers the rim it ends at the core face.
+  const bores: PlacedPiece[] = [];
+  const below = new Map([...top].map(([mark, hole]) => [hole, bottom.get(mark)!]));
+  for (const hole of holes) {
+    if (hole.barrels.length === 0) {
+      continue;
+    }
+    tools.signal?.throwIfAborted();
+    const anchor = hole.bounds.min;
+    const input: BoreInput = {
+      half,
+      drills: outlinesFrom(hole.drills, anchor),
+      bores: outlinesFrom(hole.bores, anchor),
+      barrels: outlinesFrom(hole.barrels, anchor),
+      outline: hole.isAtEdge ? outlinesFrom(edge, anchor) : undefined,
+      sides: { top: hole.mouths, bottom: below.get(hole)!.mouths },
     };
-    const kept = sections.own(holes.drills.offset(mouthReach.kept, 'Round', 2, rimSegments));
-    const [top, bottom] = sides.map(({ features }) => mouthsOf(sections, { groups, kept }, features));
-    // The drills the board's edge comes near.
-    const atEdge = new Set(
-      groups
-        .share(sections.own(kept.subtract(outline)))
-        .flatMap((outside, index) => (outside.length > 0 ? [index] : [])),
-    );
-    for (const [index, barrels] of shares.barrels.entries()) {
-      if (barrels.length === 0) {
-        continue;
-      }
+    const { key, value } = await tools.unit('bore', input, async () => buildBore(tools, heights, input));
+    bores.push({ key, anchor, piece: value });
+  }
+
+  const sides = divided.map((own) => ({ ...own, round: kneeRoundOf(narrowestTrace(circuitJson, own.side)) }));
+
+  const clad: Array<{ side: Side; pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> }> = [];
+  for (const { side, round, clusters } of sides) {
+    const place = { side, half, round };
+    const pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> = [];
+    for (const { anchor, features, outline: window } of clusters) {
       tools.signal?.throwIfAborted();
-      const anchor = boundsOf(shares.drills[index]!).min;
-      const own = outlinesFrom(shares.drills[index]!, anchor);
-      const input: BoreInput = {
-        half,
-        drills: own,
-        bores: outlinesFrom(shares.bores[index]!, anchor),
-        barrels: outlinesFrom(barrels, anchor),
-        outline: atEdge.has(index) ? outlinesFrom(edge, anchor) : undefined,
-        sides: { top: top!(index, anchor), bottom: bottom!(index, anchor) },
-      };
-      const { key, value } = await tools.unit('bore', input, async () => buildBore(tools, heights, input));
-      bores.push({ key, anchor, piece: value });
+      const input: ClusterInput = { ...place, ...features, outline: window };
+      const { key, value } = await tools.unit('cluster', input, async () => buildCluster(tools, heights, input));
+      pieces.push({ key, anchor, piece: value });
     }
+    clad.push({ side, pieces });
+  }
 
-    const clad: Array<{ side: Side; pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> }> = [];
-    for (const { side, round, clusters } of sides) {
-      const place = { side, half, round };
-      const pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> = [];
-      for (const { anchor, features, outline: window } of clusters) {
-        tools.signal?.throwIfAborted();
-        const input: ClusterInput = { ...place, ...features, outline: window };
-        const { key, value } = await tools.unit('cluster', input, async () => buildCluster(tools, heights, input));
-        pieces.push({ key, anchor, piece: value });
-      }
-      clad.push({ side, pieces });
-    }
+  const body = { key: laminate.key, anchor: noAnchor, piece: laminate.value };
+  const surfaces: Array<BoardSurface | undefined> = [
+    await surfaceOf(tools, { surface: 'core', side: undefined }, [body]),
+    ...(await laminateFaces(tools, { half, edge, drills, body, clad })),
+    await surfaceOf(tools, { surface: 'barrel', side: undefined }, bores),
+  ];
 
-    const body = { key: laminate.key, anchor: noAnchor, piece: laminate.value };
-    const surfaces: Array<BoardSurface | undefined> = [
-      await surfaceOf(tools, { surface: 'core', side: undefined }, [body]),
-      ...(await laminateFaces(tools, { half, edge, drills, body, clad })),
-      await surfaceOf(tools, { surface: 'barrel', side: undefined }, bores),
-    ];
-
-    for (const [index, { side, round, silk, features: all }] of sides.entries()) {
-      const place = { side, half, round };
-      const { pieces } = clad[index]!;
-      tools.signal?.throwIfAborted();
-      const field = await tools.unit(
-        'field',
-        [side, half, edge, pieces.map(({ key, anchor }) => [key, ...anchor])],
-        async () =>
-          withSections(tools.manifold, (own) => {
-            const rims = pieces.flatMap(({ anchor, piece }) => placed(piece.rim, anchor));
-            const points = pieces.flatMap(({ anchor, piece }) => placed(piece.rimPoints, anchor));
-            const area = own.own(own.of(edge).subtract(own.of(rims)));
-            return drawn(tools, [...points, ...edge], (document, node, material) => {
-              addLevelMask(document, node, area, {
-                side,
-                half,
-                foot: heights.foot,
-                laminate: material('mask'),
-                underside: material('underside'),
-                seams: contoursIn(rims),
-              });
+  for (const [index, { side, round, ink }] of sides.entries()) {
+    const place = { side, half, round };
+    const { pieces } = clad[index]!;
+    tools.signal?.throwIfAborted();
+    const field = await tools.unit(
+      'field',
+      [side, half, edge, pieces.map(({ key, anchor }) => [key, ...anchor])],
+      async () =>
+        withSections(tools.manifold, (own) => {
+          const rims = pieces.flatMap(({ anchor, piece }) => placed(piece.rim, anchor));
+          const points = pieces.flatMap(({ anchor, piece }) => placed(piece.rimPoints, anchor));
+          const area = own.own(own.of(edge).subtract(own.of(rims)));
+          return drawn(tools, [...points, ...edge], (document, node, material) => {
+            addLevelMask(document, node, area, {
+              side,
+              half,
+              foot: heights.foot,
+              laminate: material('mask'),
+              underside: material('underside'),
+              seams: contoursIn(rims),
             });
-          }),
-      );
-      const covering = [{ key: field.key, anchor: noAnchor, piece: field.value }, ...pieces];
-      for (const surface of ['finish', 'maskOverCopper', 'mask', 'maskOverHole', 'underside'] as const) {
-        surfaces.push(await surfaceOf(tools, { surface, side }, covering));
-      }
-      const ink = await inkPieces(tools, heights, { sections, silk, outline, features: all, place });
-      surfaces.push(await surfaceOf(tools, { surface: 'silkscreen', side }, ink));
+          });
+        }),
+    );
+    const covering = [{ key: field.key, anchor: noAnchor, piece: field.value }, ...pieces];
+    for (const surface of ['finish', 'maskOverCopper', 'mask', 'maskOverHole', 'underside'] as const) {
+      surfaces.push(await surfaceOf(tools, { surface, side }, covering));
     }
-    /* oxlint-enable no-await-in-loop */
-    return surfaces.filter((surface) => surface !== undefined);
-  });
+    const printed: PlacedPiece[] = [];
+    for (const { anchor, input: own } of ink) {
+      tools.signal?.throwIfAborted();
+      const input: InkInput = { ...place, ...own };
+      const { key, value } = await tools.unit('silkscreen', input, async () => buildInk(tools, heights, input));
+      printed.push({ key, anchor, piece: value });
+    }
+    surfaces.push(await surfaceOf(tools, { surface: 'silkscreen', side }, printed));
+  }
+  /* oxlint-enable no-await-in-loop */
+  return surfaces.filter((surface) => surface !== undefined);
+};

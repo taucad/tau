@@ -23,6 +23,9 @@ export const maskThicknessOverCopper = 0.01;
  */
 export const maskThicknessOverKnee = 0.006;
 
+/** How far a mask opening reaches past its pad on every side unless the pad says otherwise, millimetres. */
+export const maskExpansion = 0.05;
+
 /**
  * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
  * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator

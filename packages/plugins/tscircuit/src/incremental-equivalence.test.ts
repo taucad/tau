@@ -544,6 +544,8 @@ describe('a kernel that has followed a circuit through edits', () => {
       // The drawings and the finished files show the colour; of the board's units only its materials do.
       const geometry = [
         'board',
+        'division',
+        'ink-division',
         'laminate',
         'laminate-face',
         'cluster',

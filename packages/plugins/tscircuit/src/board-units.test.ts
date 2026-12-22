@@ -1,11 +1,26 @@
 // @vitest-environment node
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON's own field names. */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { boardSurfacesOf } from '#board-geometry.js';
 import type { BoardSurface } from '#engine/board-units.js';
+import type * as PlanarIndex from '#engine/planar-index.js';
 import { UnitCache } from '#unit-cache.js';
+
+// Whether a side is divided part by part, or all at once.
+const dividing = vi.hoisted(() => ({ isWhole: false }));
+vi.mock('#engine/planar-index.js', async (importOriginal) => {
+  const original = await importOriginal<typeof PlanarIndex>();
+  return {
+    ...original,
+    gathered: (...[count, linked]: Parameters<typeof original.gathered>) =>
+      original.gathered(count, dividing.isWhole ? () => [0] : linked),
+  };
+});
+afterEach(() => {
+  dividing.isWhole = false;
+});
 
 type Element = { type: string } & Record<string, unknown>;
 
@@ -116,8 +131,9 @@ describe('building a board piece by piece', () => {
   it('should build equal features once, wherever they lie', async () => {
     const build = builder();
     const { built } = await build([pad(-6, 0), pad(-4, 0), pad(4, 2.5), via(4, -3), via(6, -3)]);
-    // One pad, one via's top and one via's bottom; one barrel; a field for each side.
-    expect(built).toEqual({ laminate: 1, bore: 1, cluster: 3, field: 2 });
+    // One pad, one via's top and one via's bottom; one barrel; a field for each side. The features are found where they
+    // lie: three pads, and two vias on each side.
+    expect(built).toEqual({ laminate: 1, bore: 1, cluster: 3, field: 2, division: 7 });
   });
 
   it('should build only the pieces an edit touches, and nothing for an edit undone', async () => {
@@ -131,13 +147,33 @@ describe('building a board piece by piece', () => {
     expect(await ledger(build(elements))).toEqual({});
 
     const moved = elements.with(2, pad(5, 2));
-    expect(await ledger(build(moved))).toEqual({ field: 1 });
-    expect(await ledger(build(elements.with(2, pad(4, 2, { width: 0.9 }))))).toEqual({ cluster: 1, field: 1 });
+    expect(await ledger(build(moved))).toEqual({ division: 1, field: 1 });
+    expect(await ledger(build(elements.with(2, pad(4, 2, { width: 0.9 }))))).toEqual({
+      division: 1,
+      cluster: 1,
+      field: 1,
+    });
     // The trace's cluster; the bottom has nothing of it.
-    expect(await ledger(build(elements.with(5, trace([-4, 0], [-1, 1], [0, 3]))))).toEqual({ cluster: 1, field: 1 });
+    expect(await ledger(build(elements.with(5, trace([-4, 0], [-1, 1], [0, 3]))))).toEqual({
+      division: 1,
+      cluster: 1,
+      field: 1,
+    });
     // A via is drilled through everything, and shapes nothing but its own surroundings.
-    expect(await ledger(build([...elements, via(6, -2)]))).toEqual({ laminate: 1, bore: 1, cluster: 2, field: 2 });
-    expect(await ledger(build(elements.with(8, line([3, -4], [6, -4]))))).toEqual({ silkscreen: 1 });
+    expect(await ledger(build([...elements, via(6, -2)]))).toEqual({
+      laminate: 1,
+      division: 2,
+      bore: 1,
+      cluster: 2,
+      field: 2,
+    });
+    expect(await ledger(build(elements.with(8, line([3, -4], [6, -4]))))).toEqual({
+      'ink-division': 1,
+      silkscreen: 1,
+    });
+    // What an element is called shapes nothing.
+    const renamed = elements.map((element, index) => ({ ...element, pcb_component_id: `c${String(index)}` }));
+    expect(await ledger(build(renamed))).toEqual({});
 
     const undone = await build(elements);
     expect(undone.built).toEqual({});
@@ -191,7 +227,7 @@ describe('building a board piece by piece', () => {
     ]);
 
     const opened = await build([pad(-6, 0), opening(0.5), { ...opening(4), y: 4 }]);
-    expect(opened.built).toEqual({ cluster: 2, field: 1, 'laminate-face': 1 });
+    expect(opened.built).toEqual({ division: 2, cluster: 2, field: 1, 'laminate-face': 1 });
     expect(faces(opened)).toEqual([
       ['top', 1, 0.4],
       ['top', 2, 1.33],
@@ -210,16 +246,124 @@ describe('building a board piece by piece', () => {
 
   it('should follow the board’s edge and thickness', async () => {
     const build = builder();
-    const elements = [...parts, pad(9.9, -2), via(9.8, 2), ...silk];
-    await build(elements);
+    // The ink and the features by the edge, each cut by it.
+    const elements = [...parts, pad(9.9, -2), via(9.8, 2), ...silk, line([9.98, 4], [9.98, 5])];
+    const { surfaces } = await build(elements);
+    const printed = surfaces.find(({ surface }) => surface === 'silkscreen')!;
+    expect(Math.min(...printed.positions.filter((_, index) => index % 3 === 0))).toBeCloseTo(-10, 6);
+    const coreOf = (own: readonly BoardSurface[]) => own.find(({ surface }) => surface === 'core')!.key;
     for (const other of [
       { ...board, width: 20.3 },
+      { ...board, height: 12.4 },
       { ...board, thickness: 1 },
+      { ...board, border_radius: 3 },
+      { ...board, center: { x: 0.1, y: 0 } },
+      {
+        ...board,
+        outline: [
+          { x: -10, y: -6 },
+          { x: 10, y: -6 },
+          { x: 9.9, y: 6 },
+          { x: -10, y: 6 },
+        ],
+      },
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- One build after another, as edits come.
       const [incremental, whole] = [await build(elements, other), await builder()(elements, other)];
       expect(incremental.surfaces).toEqual(whole.surfaces);
+      expect(coreOf(incremental.surfaces)).not.toBe(coreOf(surfaces));
     }
+  });
+
+  it('should follow a cutout, wherever it cuts', async () => {
+    const build = builder();
+    const cutout = (x: number, y: number, size = 1): Element => ({
+      type: 'pcb_cutout',
+      shape: 'rect',
+      center: { x, y },
+      width: size,
+      height: size,
+    });
+    const elements = [...parts, ...silk];
+    await build(elements);
+    // Beside everything, across a pad, across a drill, across the ink, wider there, and round a pad and all it shapes.
+    for (const added of [
+      cutout(8, 4),
+      cutout(4.5, 2),
+      cutout(0.6, 3),
+      cutout(4, -4),
+      cutout(4, -4, 1.2),
+      cutout(4, 2, 3),
+    ]) {
+      const edited = [...elements, added];
+      // oxlint-disable-next-line no-await-in-loop -- One build after another, as edits come.
+      const [incremental, whole] = [await build(edited), await builder()(edited)];
+      expect(incremental.surfaces).toEqual(whole.surfaces);
+    }
+  });
+
+  it('should follow how the board tents its vias, on each side', async () => {
+    const build = builder();
+    const elements = [...parts, line([-0.2, 3.4], [1, 3.4])];
+    await build(elements);
+    for (const side of ['top', 'bottom']) {
+      const other = { ...board, [`default_via_tented_on_${side}`]: false };
+      // oxlint-disable-next-line no-await-in-loop -- One build after another, as edits come.
+      const [incremental, whole] = [await build(elements, other), await builder()(elements, other)];
+      expect(incremental.surfaces).toEqual(whole.surfaces);
+      expect(incremental.surfaces.filter(({ surface }) => surface === 'maskOverHole').map((own) => own.side)).toEqual([
+        side === 'top' ? 'bottom' : 'top',
+      ]);
+    }
+  });
+
+  it('should divide a side by its parts as it does all at once', async () => {
+    const pour: Element = {
+      type: 'pcb_copper_pour',
+      shape: 'polygon',
+      layer: 'top',
+      points: [
+        { x: -9, y: -5.5 },
+        { x: -3, y: -5.5 },
+        { x: -9, y: -2 },
+      ],
+    };
+    const elements = [
+      ...parts,
+      pour,
+      pad(9.9, -2),
+      via(9.8, 2),
+      // Drills that overlap, one beside the board's edge, a slot, and pads close enough to share their relief.
+      via(6, -2),
+      via(6.25, -2),
+      { type: 'pcb_hole', hole_shape: 'circle', hole_diameter: 1, x: -8, y: 4 },
+      {
+        type: 'pcb_plated_hole',
+        shape: 'pill',
+        layers: ['top', 'bottom'],
+        x: 7,
+        y: 4,
+        outer_width: 1.2,
+        outer_height: 2,
+        hole_width: 0.6,
+        hole_height: 1.4,
+        ccw_rotation: 30,
+      },
+      pad(1, -5),
+      pad(1.71, -5),
+      ...silk,
+      line([-8, -5], [-7, -3], [2, 0]),
+      line([-4, -3], [-3, 0]),
+      line([9.9, 4], [9.9, 5]),
+      { type: 'pcb_silkscreen_text', layer: 'top', text: 'R1', font_size: 1, anchor_position: { x: 4, y: 3.2 } },
+    ];
+    const byParts = await builder()(elements);
+    dividing.isWhole = true;
+    const atOnce = await builder()(elements);
+    // All at once, a side is one division.
+    expect(byParts.built['division']).toBeGreaterThan(10);
+    expect(atOnce.built['division']).toBe(2);
+    expect(byParts.surfaces).toEqual(atOnce.surfaces);
   });
 
   it.each([

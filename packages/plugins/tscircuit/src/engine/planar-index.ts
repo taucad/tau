@@ -238,3 +238,100 @@ export class ContourIndex {
     return Math.sqrt(dx * dx + dy * dy);
   }
 }
+
+/** A box of the plane, `[minX, minY, maxX, maxY]`, millimetres. */
+export type Box = readonly [number, number, number, number];
+
+/** A side of a cell boxes are found by, millimetres. */
+const boxCell = 1;
+
+/** The cells a box lies in. */
+const cellsOf = ([x0, y0, x1, y1]: Box): Array<readonly [number, number]> => {
+  const cells: Array<readonly [number, number]> = [];
+  for (let x = Math.floor(x0 / boxCell); x <= Math.floor(x1 / boxCell); x++) {
+    for (let y = Math.floor(y0 / boxCell); y <= Math.floor(y1 / boxCell); y++) {
+      cells.push([x, y]);
+    }
+  }
+  return cells;
+};
+
+/** Boxes of the plane, each with the number of what it belongs to, found by the boxes they meet. */
+export class BoxIndex {
+  readonly #boxes: Box[] = [];
+  readonly #owners: number[] = [];
+  /** The boxes in each cell, by the place in the list that a cell has here. */
+  readonly #places = new PairMap();
+  readonly #cells: number[][] = [];
+
+  /** Adds an owner's boxes. */
+  public add(owner: number, boxes: readonly Box[]): void {
+    for (const box of boxes) {
+      const index = this.#boxes.push(box) - 1;
+      this.#owners.push(owner);
+      for (const [x, y] of cellsOf(box)) {
+        let place = this.#places.get(x, y);
+        if (place < 0) {
+          place = this.#cells.push([]) - 1;
+          this.#places.set(x, y, place);
+        }
+        this.#cells[place]!.push(index);
+      }
+    }
+  }
+
+  /** The owners of the boxes that some boxes, each widened by a margin, meet. */
+  public meeting(boxes: readonly Box[], margin = 0): Set<number> {
+    const owners = new Set<number>();
+    for (const box of boxes) {
+      const wide: Box = [box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin];
+      for (const [x, y] of cellsOf(wide)) {
+        const place = this.#places.get(x, y);
+        for (const index of place < 0 ? [] : this.#cells[place]!) {
+          const other = this.#boxes[index]!;
+          if (other[0] <= wide[2] && other[2] >= wide[0] && other[1] <= wide[3] && other[3] >= wide[1]) {
+            owners.add(this.#owners[index]!);
+          }
+        }
+      }
+    }
+    return owners;
+  }
+}
+
+/**
+ * Gathers things that are linked, directly or through others.
+ *
+ * @param count - How many things there are.
+ * @param linked - The things each one is linked to.
+ * @returns The groups in the order of their first things, each in order.
+ */
+export const gathered = (count: number, linked: (index: number) => Iterable<number>): number[][] => {
+  // Each thing points towards the first of its group.
+  const first = Array.from({ length: count }, (_, index) => index);
+  const firstOf = (index: number): number => {
+    let at = index;
+    while (first[at] !== at) {
+      first[at] = first[first[at]!]!;
+      at = first[at]!;
+    }
+    return at;
+  };
+  for (let index = 0; index < count; index++) {
+    for (const other of linked(index)) {
+      const [a, b] = [firstOf(index), firstOf(other)];
+      first[Math.max(a, b)] = Math.min(a, b);
+    }
+  }
+  const groups = new Map<number, number[]>();
+  for (let index = 0; index < count; index++) {
+    const own = firstOf(index);
+    const group = groups.get(own);
+    if (group) {
+      group.push(index);
+    } else {
+      groups.set(own, [index]);
+    }
+  }
+  return [...groups.values()];
+};

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ContourIndex, PairMap, distanceToSegment } from '#engine/planar-index.js';
+import type { Box } from '#engine/planar-index.js';
+import { BoxIndex, ContourIndex, PairMap, distanceToSegment, gathered } from '#engine/planar-index.js';
 
 type Point = [number, number];
 
@@ -103,5 +104,45 @@ describe('PairMap', () => {
     const map = new PairMap();
     map.set(-0, 0, 4);
     expect(map.get(0, -0)).toBe(4);
+  });
+});
+
+describe('BoxIndex', () => {
+  it('should find the owners a search of every box finds', () => {
+    const random = randomOf(5);
+    const boxOf = (size: number): Box => {
+      const [x, y] = [random() * 30 - 15, random() * 30 - 15];
+      return [x, y, x + random() * size, y + random() * size];
+    };
+    const owned = Array.from({ length: 200 }, (_, index) => [boxOf(index % 10 === 0 ? 12 : 1.5), boxOf(0.5)]);
+    const index = new BoxIndex();
+    for (const [owner, boxes] of owned.entries()) {
+      index.add(owner, boxes);
+    }
+    for (const margin of [0, 0.4]) {
+      for (let query = 0; query < 200; query++) {
+        const [x0, y0, x1, y1] = boxOf(3);
+        const met = owned.flatMap((boxes, owner) =>
+          boxes.some(
+            (box) => box[0] <= x1 + margin && box[2] >= x0 - margin && box[1] <= y1 + margin && box[3] >= y0 - margin,
+          )
+            ? [owner]
+            : [],
+        );
+        expect([...index.meeting([[x0, y0, x1, y1]], margin)].toSorted((a, b) => a - b)).toEqual(met);
+      }
+    }
+  });
+});
+
+describe('gathered', () => {
+  it('should gather what is linked through others, in order', () => {
+    const links = new Map([
+      [1, [4]],
+      [2, [5]],
+      [3, [4]],
+      [5, [0]],
+    ]);
+    expect(gathered(7, (index) => links.get(index) ?? [])).toEqual([[0, 2, 5], [1, 3, 4], [6]]);
   });
 });

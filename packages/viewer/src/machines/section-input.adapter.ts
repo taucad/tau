@@ -433,8 +433,7 @@ export const createSectionInputAdapter = (host: SectionInputHost): SectionInputA
      * The canvas or a box around it, not DOM laid over it. Under an event source R3F's own box takes no pointer events,
      * so a press lands on whichever element holds it: the event source, or a host's wrapper between the two.
      */
-    const isOnCanvas = (event: Event): boolean =>
-      event.target === surface || (event.target instanceof Node && event.target.contains(canvas));
+    const isOnCanvas = (event: Event): boolean => event.target === surface || (event.target as Node).contains(canvas);
 
     const handlePointerLeave = (): void => {
       hoverPicks.cancel();

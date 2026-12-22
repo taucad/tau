@@ -1,10 +1,15 @@
 /* oxlint-disable new-cap -- TSL's node factories (`Fn`) are capitalised. */
 /**
  * The BRep table presenter (BRep WGSL blueprint, "Presenter programs" and "Relation to the field program"; work
- * package W40): one instanced proxy set drawn as a TSL node material in Tau's scene pass, whose static WGSL bodies
- * (`brep-table-wgsl.ts`) enter through code nodes (policy `webgpu-shader-and-pipeline-policy.md` rule 10). Each drawn
- * face is one instance of a back-faced box; its fragment solves the face in closed form, tests the trims and writes
- * depth, normal and colour from the hit, as the field presenter hands a hit to Tau's lighting.
+ * packages W40 and W41): two instanced sets drawn as TSL node materials in Tau's scene pass, whose static WGSL bodies
+ * (`brep-table-wgsl.ts`) enter through code nodes (policy `webgpu-shader-and-pipeline-policy.md` rule 10).
+ *
+ * - Analytic faces (kinds 0 to 4): each drawn face is one instance of a back-faced box; its fragment solves the face in
+ *   closed form, tests the trims and writes depth, normal and colour from the hit, as the field presenter hands a hit to
+ *   Tau's lighting.
+ * - Bézier sets (kind 7, W41): evaluated grids, S4's technique (b). Each sub-patch is one instance of a fixed parameter
+ *   grid evaluated in the vertex stage; its fragment tests the interpolated face parameter against the trims. Depth is
+ *   the rasterised chord's. Grids draw kind 7 at rest and in motion (PA-4 strikes D22's Newton at rest).
  *
  * The word block and the host block are read-only storage buffers (the binding test, tau #3857: a sub-range write
  * uploads only the changed words). No edit creates a shader module or pipeline (invariant I2): a parameter step is a
@@ -17,7 +22,19 @@
  * Normals use the forward instance transform, which is right for the rigid and similarity transforms the contract
  * allows (face-table-v1.md § 7.1); the validator checks only a positive determinant (V7).
  */
-import { BackSide, BoxGeometry, Color, InstancedBufferGeometry, Mesh, NoBlending } from 'three';
+import {
+  BackSide,
+  Box3,
+  BoxGeometry,
+  BufferAttribute,
+  Color,
+  DoubleSide,
+  InstancedBufferGeometry,
+  Mesh,
+  NoBlending,
+  Sphere,
+  Vector3,
+} from 'three';
 import type { Material, MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import type { Node, Renderer } from 'three/webgpu';
@@ -28,28 +45,37 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cameraWorldMatrix,
+  depth as fragmentDepth,
   instanceIndex,
+  int,
   modelWorldMatrix,
   modelWorldMatrixInverse,
   normalViewGeometry,
   positionGeometry,
+  positionView,
   positionViewDirection,
   positionWorld,
   select,
   storage,
   uniform,
+  varying,
   vec3,
   vec4,
   wgsl,
   wgslFn,
 } from 'three/tsl';
+import type { FaceTable } from '@taucad/brep-table-core';
 import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import {
+  brepGridLevels,
   brepTableColorEntry,
   brepTableCornerEntry,
   brepTableFaceEntry,
+  brepTableGridDrawEntry,
+  brepTableGridInsideEntry,
+  brepTableGridVertexEntry,
   brepTableHitEntry,
   brepTableLibrary,
   brepTableSurfaceEntry,
@@ -80,7 +106,10 @@ export type BrepTableHit = Readonly<{
   view: Node<'vec3'>;
   /** The unit normal in view space, facing the eye. */
   normalView: Node<'vec3'>;
-  /** The hit's depth in the renderer's convention (reversed-Z included). */
+  /**
+   * The hit's depth in the renderer's convention (reversed-Z included). For an evaluated grid it is the rasterised
+   * chord's depth, which the grid's materials leave to the fixed-function depth.
+   */
   depth: Node<'float'>;
   /** The ray parameter of the hit along the world ray from the eye (unit direction): the distance, in world units. */
   distance: Node<'float'>;
@@ -92,11 +121,15 @@ export type BrepTableHit = Readonly<{
  * @public
  */
 export type BrepTablePresenter = Readonly<{
-  /** The instanced proxy set. Its transform maps table millimetres to the scene. */
+  /**
+   * The analytic proxy set, with the evaluated grids ({@link BrepTablePresenter.freeformMeshes}) as children: adding it
+   * to a scene adds both. Its transform maps table millimetres to the scene.
+   */
   mesh: Mesh;
   material: MeshStandardNodeMaterial;
   /** The pick variant: `(pick id, world position)` and the hit's depth. */
   pickMaterial: MeshBasicNodeMaterial;
+  /** The analytic proxies' hit. */
   hit: BrepTableHit;
   /**
    * A material on the same proxies that writes `output` where a face is hit, with the hit's depth. It is a new material,
@@ -106,6 +139,26 @@ export type BrepTablePresenter = Readonly<{
    * @param name - The material's name.
    */
   createHitMaterial: (output: Node<'vec4'>, name: string) => MeshBasicNodeMaterial;
+  /**
+   * The evaluated grids of the Bézier-set faces (W41): one instanced mesh a level of `brepGridLevels`, children of
+   * {@link BrepTablePresenter.mesh}, sharing one material and its variants. The first is always visible, with no
+   * instance when its level is empty: a pass that draws the visible meshes then compiles the grids' pipeline with its
+   * first frame, whatever that table holds, and a later table compiles nothing (I2).
+   */
+  freeformMeshes: readonly Mesh[];
+  freeformMaterial: MeshStandardNodeMaterial;
+  /** The grids' scene material and pick variant. */
+  freeformPickMaterial: MeshBasicNodeMaterial;
+  /** The grids' hit: the same fields as the proxies', from the rasterised grid. */
+  freeformHit: BrepTableHit;
+  /**
+   * A material on the grids that writes `output` where a face is kept by its trims, at the grid's depth. As
+   * {@link BrepTablePresenter.createHitMaterial}: at setup, never per edit.
+   *
+   * @param output - The colour to write, built from {@link BrepTablePresenter.freeformHit}.
+   * @param name - The material's name.
+   */
+  createFreeformHitMaterial: (output: Node<'vec4'>, name: string) => MeshBasicNodeMaterial;
   /** The packed table drawn now. */
   pack: () => BrepTablePack;
   /**
@@ -147,8 +200,47 @@ const owned = (block: Uint32Array, capacity: number): Uint32Array<ArrayBuffer> =
   return out;
 };
 
+/**
+ * The grid one evaluated-grid instance draws: `(u + 1)(v + 1)` vertices at the fractions `(i / u, j / v)` in
+ * `position.xy` (exact in `f32`: `u` and `v` are powers of two) and `2uv` triangles.
+ *
+ * @param cells - Cells along `u` and `v`.
+ * @returns The geometry's position and index attributes.
+ */
+const gridAttributes = ([u, v]: readonly [number, number]): {
+  position: BufferAttribute;
+  index: BufferAttribute;
+} => {
+  const side = u + 1;
+  const position = new Float32Array(side * (v + 1) * 3);
+  for (let j = 0; j <= v; j++) {
+    for (let i = 0; i <= u; i++) {
+      position.set([i / u, j / v, 0], (j * side + i) * 3);
+    }
+  }
+  const index = new Uint16Array(u * v * 6);
+  for (let j = 0; j < v; j++) {
+    for (let i = 0; i < u; i++) {
+      const corner = j * side + i;
+      index.set([corner, corner + 1, corner + side + 1, corner, corner + side + 1, corner + side], (j * u + i) * 6);
+    }
+  }
+  return {
+    position: new BufferAttribute(position, 3),
+    index: new BufferAttribute(index, 1),
+  };
+};
+
+/**
+ * The `userData` key of a grid level geometry's first grid in the host block. It is on the geometry, not the mesh: the
+ * pick and emphasis passes draw a proxy mesh of their own that shares only the geometry.
+ */
+const gridOffsetKey = 'tauBrepGridOffset';
+
 /** What the presenter reaches of a renderer to free a storage buffer: its attribute store (Three r184). */
-type AttributeStore = Readonly<{ delete: (attribute: StorageBufferAttribute) => unknown }>;
+type AttributeStore = Readonly<{
+  delete: (attribute: StorageBufferAttribute) => unknown;
+}>;
 
 /**
  * Creates the presenter of a packed table.
@@ -184,7 +276,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   const geometry = new InstancedBufferGeometry();
   geometry.index = box.index;
   geometry.setAttribute('position', box.getAttribute('position'));
-  geometry.instanceCount = current.counts.draws;
+  geometry.instanceCount = current.counts.analyticDraws;
   const mesh = new Mesh(geometry);
   mesh.name = 'TauBrepTablePresenter';
   // The boxes are proxies, not geometry: nothing ray-casts against them, and their bounds are the table's.
@@ -297,37 +389,216 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   const pickId = uniform(0).onObjectUpdate(({ object }) => (object ? getModelPickId(object) : 0));
   const pickMaterial = createHitMaterial(vec4(pickId, world) as unknown as Node<'vec4'>, 'TauBrepTablePick');
 
-  const overlayVariants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
   let revision = 0;
-  const overlayVariant = (base: MeshBasicMaterial): MeshBasicNodeMaterial => {
-    let variant = overlayVariants.get(base);
-    if (variant === undefined) {
-      variant = new MeshBasicNodeMaterial({
-        name: `TauBrepTable-${base.name}`,
-        side: BackSide,
-        blending: base.blending,
-        transparent: base.transparent,
-        colorWrite: base.colorWrite,
-        depthTest: base.depthTest,
-        depthWrite: base.depthWrite,
-        toneMapped: false,
-        fog: false,
-      });
-      variant.lights = false;
-      variant.positionNode = position;
-      variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
-      variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
-      variant.maskNode = mask;
-      variant.depthNode = depth;
-      overlayVariants.set(base, variant);
-    }
-    return variant;
+  const overlayVariants: MeshBasicNodeMaterial[] = [];
+  /**
+   * The overlay variants of one set: the base's colour, opacity, blending and depth state on the set's surface.
+   *
+   * @param set - The set's name, side, position, mask and (for the proxies) depth.
+   * @returns The variant of a base, made once a base.
+   */
+  const overlayVariantsOf = (
+    set: Readonly<{
+      name: string;
+      side: typeof BackSide | typeof DoubleSide;
+      position: Node;
+      mask: Node<'bool'>;
+    }> &
+      Readonly<{ depth?: Node<'float'> }>,
+  ): ((base: MeshBasicMaterial) => MeshBasicNodeMaterial) => {
+    const variants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
+    return (base) => {
+      let variant = variants.get(base);
+      if (variant === undefined) {
+        variant = new MeshBasicNodeMaterial({
+          name: `${set.name}-${base.name}`,
+          side: set.side,
+          blending: base.blending,
+          transparent: base.transparent,
+          colorWrite: base.colorWrite,
+          depthTest: base.depthTest,
+          depthWrite: base.depthWrite,
+          toneMapped: false,
+          fog: false,
+        });
+        variant.lights = false;
+        variant.positionNode = set.position;
+        variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
+        variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
+        variant.maskNode = set.mask;
+        if (set.depth !== undefined) {
+          variant.depthNode = set.depth;
+        }
+        variants.set(base, variant);
+        overlayVariants.push(variant);
+      }
+      return variant;
+    };
   };
   setModelOwnMaterials(mesh, {
     pick: (): Material => pickMaterial,
-    basic: overlayVariant,
+    basic: overlayVariantsOf({
+      name: 'TauBrepTable',
+      side: BackSide,
+      position,
+      mask,
+      depth,
+    }),
     revision: () => revision,
   });
+
+  // ------------------------------------------------------------------------------------------ evaluated grids (W41)
+  const gridVertex = wgslFn(brepTableGridVertexEntry, [library]);
+  const gridDraw = wgslFn(brepTableGridDrawEntry, [library]);
+  const gridInside = wgslFn(brepTableGridInsideEntry, [library]);
+  // One instanced draw a grid level, over that level's contiguous range of grids; each geometry carries where its range
+  // starts.
+  const freeformGeometries = brepGridLevels.map((cells) => {
+    const grid = gridAttributes(cells);
+    const levelGeometry = new InstancedBufferGeometry();
+    levelGeometry.index = grid.index;
+    levelGeometry.setAttribute('position', grid.position);
+    return levelGeometry;
+  });
+  const freeformMeshes = freeformGeometries.map((levelGeometry, level) => {
+    const levelMesh = new Mesh(levelGeometry);
+    levelMesh.name = `TauBrepTableGrids${brepGridLevels[level]!.join('x')}`;
+    levelMesh.raycast = () => undefined;
+    levelMesh.frustumCulled = false;
+    levelMesh.castShadow = false;
+    levelMesh.receiveShadow = false;
+    mesh.add(levelMesh);
+    return levelMesh;
+  });
+  const setGridRanges = (levels: readonly number[]): void => {
+    let offset = 0;
+    for (const [level, levelMesh] of freeformMeshes.entries()) {
+      const count = levels[level] ?? 0;
+      const levelGeometry = freeformGeometries[level]!;
+      levelGeometry.instanceCount = count;
+      levelGeometry.userData[gridOffsetKey] = offset;
+      // Three prepares the pipeline of a visible mesh and then draws none of its 0 instances.
+      levelMesh.visible = count > 0 || level === 0;
+      offset += count;
+    }
+  };
+  setGridRanges(current.counts.gridLevels);
+  // The geometries hold unit boxes and unit grids the vertex stage places, so Three's own bounds of them would be a
+  // cubic millimetre at the origin: the stage would frame that, and the picker's proxies would be culled by it.
+  const setBounds = ([x0, y0, z0, x1, y1, z1]: FaceTable['header']['bounds']): void => {
+    const bounds = new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
+    const sphere = bounds.getBoundingSphere(new Sphere());
+    for (const proxied of [geometry, ...freeformGeometries]) {
+      proxied.boundingBox = bounds;
+      proxied.boundingSphere = sphere;
+    }
+  };
+  setBounds(current.table.header.bounds);
+  const gridOffset = uniform(0).onObjectUpdate(
+    ({ object }) => ((object as Mesh | undefined)?.geometry.userData[gridOffsetKey] as number | undefined) ?? 0,
+  );
+  const gridInstance = instanceIndex.add(gridOffset.toUint()) as unknown as Node<'uint'>;
+
+  const fraction = positionGeometry.xy as unknown as Node<'vec2'>;
+  // One patch evaluation a vertex, used by the position and both varyings (one temporary in the vertex stage).
+  const gridEvaluation = gridVertex({
+    instance: gridInstance,
+    xy: fraction,
+  }) as unknown as Node<'mat3'>;
+  const gridPosition = gridEvaluation.element(int(0)) as unknown as Node<'vec3'>;
+  // Interpolated to the fragment stage: the face parameter is linear on each grid triangle.
+  const gridParameter = varying(
+    (gridEvaluation.element(int(2)) as unknown as Node<'vec3'>).xy as unknown as Node<'vec2'>,
+  );
+  const gridTableNormal = varying(gridEvaluation.element(int(1)) as unknown as Node<'vec3'>);
+  const freeformDraw = (gridDraw({ instance: gridInstance }) as unknown as Node<'uint'>).toVar('tauBrepGridDraw');
+  const freeformMask = (
+    gridInside({
+      draw: freeformDraw,
+      uv: gridParameter,
+    }) as unknown as Node<'float'>
+  ).greaterThan(0.5) as unknown as Node<'bool'>;
+  const freeformView = positionView as unknown as Node<'vec3'>;
+  const towardNormal = cameraViewMatrix
+    .mul(vec4(modelWorldMatrix.mul(vec4(gridTableNormal, 0)).xyz, 0))
+    .xyz.normalize() as unknown as Node<'vec3'>;
+  // Facing the eye, as the analytic hit's: an open part's back is shaded as its front.
+  const viewRay = select(
+    isOrthographic,
+    vec3(0, 0, -1) as unknown as Node<'vec3'>,
+    freeformView,
+  ) as unknown as Node<'vec3'>;
+  const facesAway = towardNormal.dot(viewRay).greaterThan(0) as unknown as Node<'bool'>;
+  const freeformNormalView = select(facesAway, towardNormal.negate(), towardNormal).toVar(
+    'tauBrepGridNormalView',
+  ) as unknown as Node<'vec3'>;
+  const freeformWorld = positionWorld as unknown as Node<'vec3'>;
+  const freeformHit: BrepTableHit = {
+    mask: freeformMask,
+    face: faceOf({ draw: freeformDraw }) as unknown as Node<'float'>,
+    draw: freeformDraw,
+    world: freeformWorld,
+    view: freeformView,
+    normalView: freeformNormalView,
+    depth: fragmentDepth as unknown as Node<'float'>,
+    distance: select(
+      isOrthographic,
+      freeformWorld.sub(rayOrigin).dot(forward),
+      freeformWorld.sub(cameraPosition).length(),
+    ) as unknown as Node<'float'>,
+  };
+
+  const freeformMaterial = new MeshStandardNodeMaterial({ side: DoubleSide });
+  freeformMaterial.name = 'TauBrepTableGrids';
+  freeformMaterial.positionNode = gridPosition;
+  freeformMaterial.maskNode = freeformMask;
+  const freeformColor = (colorOf({ draw: freeformDraw }) as unknown as Node<'vec4'>).toVar('tauBrepGridColor');
+  const freeformSurface = (surfaceOf({ draw: freeformDraw }) as unknown as Node<'vec2'>).toVar('tauBrepGridSurface');
+  freeformMaterial.colorNode = Fn(() => {
+    normalViewGeometry.assign(freeformNormalView);
+    return freeformColor.xyz;
+  })();
+  freeformMaterial.roughnessNode = Fn(() => freeformSurface.x)();
+  freeformMaterial.metalnessNode = Fn(() => freeformSurface.y)();
+  freeformMaterial.normalNode = Fn(() => freeformNormalView)();
+  for (const levelMesh of freeformMeshes) {
+    levelMesh.material = freeformMaterial;
+  }
+
+  const createFreeformHitMaterial = (output: Node<'vec4'>, name: string): MeshBasicNodeMaterial => {
+    const variant = new MeshBasicNodeMaterial({
+      name,
+      side: DoubleSide,
+      blending: NoBlending,
+      transparent: false,
+      depthTest: true,
+      depthWrite: true,
+      toneMapped: false,
+      fog: false,
+    });
+    variant.lights = false;
+    variant.positionNode = gridPosition;
+    variant.maskNode = freeformMask;
+    variant.outputNode = output;
+    return variant;
+  };
+  const freeformPickMaterial = createFreeformHitMaterial(
+    vec4(pickId, freeformWorld) as unknown as Node<'vec4'>,
+    'TauBrepTableGridsPick',
+  );
+  const freeformOwnMaterials = {
+    pick: (): Material => freeformPickMaterial,
+    basic: overlayVariantsOf({
+      name: 'TauBrepTableGrids',
+      side: DoubleSide,
+      position: gridPosition,
+      mask: freeformMask,
+    }),
+    revision: () => revision,
+  };
+  for (const levelMesh of freeformMeshes) {
+    setModelOwnMaterials(levelMesh, freeformOwnMaterials);
+  }
 
   const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
     (attribute.array as Uint32Array).set(values, start);
@@ -342,7 +613,14 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     pickMaterial,
     hit,
     createHitMaterial,
+    freeformMeshes,
+    freeformMaterial,
+    freeformPickMaterial,
+    freeformHit,
+    createFreeformHitMaterial,
     pack: () => current,
+    // The grids keep the split chosen when the table was packed. An edit that bends a Bézier set further than its
+    // control net was then is drawn over the chord until the next `replace` (W43 re-plans the set it drags).
     writeWords: (start, values) => {
       // The pack is the host copy an edit keeps (so a later `replace` with it shows the edit); the buffer uploads from
       // the presenter's own array.
@@ -371,7 +649,9 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
         hostNode.value = hostAttribute;
         release(dropped);
       }
-      geometry.instanceCount = next.counts.draws;
+      geometry.instanceCount = next.counts.analyticDraws;
+      setGridRanges(next.counts.gridLevels);
+      setBounds(next.table.header.bounds);
       revision += 1;
     },
     dispose: () => {
@@ -379,13 +659,21 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       release(hostAttribute);
       renderers.clear();
       setModelOwnMaterials(mesh, undefined);
-      for (const variant of overlayVariants.values()) {
+      for (const levelMesh of freeformMeshes) {
+        setModelOwnMaterials(levelMesh, undefined);
+      }
+      for (const variant of overlayVariants) {
         variant.dispose();
       }
       material.dispose();
       pickMaterial.dispose();
       geometry.dispose();
       box.dispose();
+      freeformMaterial.dispose();
+      freeformPickMaterial.dispose();
+      for (const levelGeometry of freeformGeometries) {
+        levelGeometry.dispose();
+      }
     },
   };
 }

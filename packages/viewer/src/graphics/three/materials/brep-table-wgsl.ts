@@ -7,17 +7,45 @@
  * Rewritten from the spikes' text (S3 `B2.wgsl`, S6 `s6-render.wgsl`, kept in Tau Brain lane evidence) for the frozen
  * `tau.face-table/1` layout (face-table-v1.md §§ 4 to 7) and the conventions of `@taucad/brep-table-core`'s CPU
  * reference intersector (`intersectRay`): the same parameters per kind, the same periodic wrap, the same even-odd test
- * along `+u`. Kinds 0 to 4 are drawn here; kinds 7 to 9 belong to later programs (W41, W37) and never reach a draw.
+ * along `+u`. Kinds 0 to 4 are drawn by the analytic proxy program; kind 7 (Bézier set) by the evaluated-grid program
+ * (W41, S4's technique (b)); kinds 8 and 9 belong to W37 and never reach a draw.
  *
  * Two storage blocks are bound by name (`brep-table-presenter.node.ts`):
  *
  * - `tau_brep_words`: the table's `surface` block, uploaded unchanged; word 0 is the directory's `TWD1`.
  * - `tau_brep_host`: the host block the packer writes (`brep-table-pack.ts`): a 16-word header, then one 4-word draw a
- *   drawn face (instance, part, face, global face), then 24 floats an instance (the transform and its inverse).
+ *   drawn face (instance, part, face, global face; analytic faces first, then Bézier sets), then 24 floats an instance
+ *   (the transform and its inverse), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
  */
 
-/** Words of the host block's header. Word 0 the draw count, 1 the instance count, 2 the draws' offset, 3 the transforms'. */
+/**
+ * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
+ * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset.
+ * The grids are stored level by level, in the order of `brepGridLevels`.
+ */
 export const brepHostHeaderWords = 16;
+
+/** Words of one grid in the host block: the face's draw, the patch, the cell `(i, j)` and the split `(su, sv)`. */
+export const brepHostGridWords = 4;
+
+/**
+ * The most cells a side of the parameter grid one grid instance evaluates: `(n + 1)²` vertices and `2n²` triangles a
+ * sub-patch. A power of two, so the geometry's fractions `k / n` and the sub-patch ends are exact in `f32` and two
+ * neighbouring sub-patches evaluate their shared edge at the same parameters (no crack inside a face).
+ */
+export const brepGridCells = 16;
+
+/**
+ * The grid levels: cells along `u` and `v` of the grid a level's instances draw, one instanced draw each. A face's
+ * patches all use one level, so their shared edges meet; a patch that needs more than {@link brepGridCells} cells along
+ * a direction is split along it.
+ */
+export const brepGridLevels: ReadonlyArray<readonly [number, number]> = [1, 2, 4, 8, brepGridCells].flatMap((u) =>
+  [1, 2, 4, 8, brepGridCells].map((v) => [u, v] as const),
+);
+
+/** The highest Bézier degree a kind 7 record carries (face-table-v1.md § 6). */
+export const brepBezierMaxDegree = 13;
 
 /** Words of one draw in the host block: instance, part, face ordinal, global face index. */
 export const brepHostDrawWords = 4;
@@ -51,6 +79,7 @@ const TB_MAX_LOOPS: u32 = 4096u;
 const TB_MAX_CURVES: u32 = 65536u;
 const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
 const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
+const TB_MAX_DEGREE: u32 = ${brepBezierMaxDegree}u;
 
 fn tb_w(i: u32) -> u32 { return tau_brep_words.value[i]; }
 fn tb_f(i: u32) -> f32 { return bitcast<f32>(tau_brep_words.value[i]); }
@@ -388,6 +417,135 @@ fn tb_hit_local(f: TbFace, o0: vec3f, d: vec3f, tMin: f32) -> f32 {
   return TB_INF;
 }
 
+// --------------------------------------------------------------------------------- Bézier sets: evaluated grids (W41)
+// S4's technique (b), promoted as rewritten text: one instance is one sub-patch of a Bézier set's patch, its
+// grid evaluated in the vertex stage; the fragment stage tests the interpolated face parameter against the
+// face's trims (the same tb_trim the analytic faces use). The record (face-table-v1.md § 6): degU, degV, flags,
+// patchCount at words 12 to 15 of an identity frame, then per patch u0, u1, v0, v1 and the homogeneous poles
+// (x·w, y·w, z·w, w), u fastest.
+struct TbGrid {
+  draw: u32,
+  f: TbFace,
+  degU: u32,
+  degV: u32,
+  // The patch's box in the face's parameters.
+  box: vec4f,
+  poles: u32,
+  cell: vec2u,
+  split: vec2u,
+}
+
+fn tb_grid(instance: u32) -> TbGrid {
+  let at = tb_h(6u) + instance * ${brepHostGridWords}u;
+  var g: TbGrid;
+  g.draw = tb_h(at);
+  g.f = tb_face(g.draw);
+  g.degU = clamp(tb_w(g.f.surface + 12u), 1u, TB_MAX_DEGREE);
+  g.degV = clamp(tb_w(g.f.surface + 13u), 1u, TB_MAX_DEGREE);
+  let record = g.f.surface + 16u + tb_h(at + 1u) * (4u + 4u * (g.degU + 1u) * (g.degV + 1u));
+  g.box = vec4f(tb_f(record), tb_f(record + 1u), tb_f(record + 2u), tb_f(record + 3u));
+  g.poles = record + 4u;
+  let cell = tb_h(at + 2u);
+  let split = tb_h(at + 3u);
+  g.cell = vec2u(cell & 0xffffu, cell >> 16u);
+  g.split = max(vec2u(split & 0xffffu, split >> 16u), vec2u(1u));
+  return g;
+}
+
+// The patch's local (s, r) in [0, 1]² of a grid fraction in [0, 1]²: integers over integers, so the end of one
+// sub-patch and the start of the next are the same f32.
+fn tb_grid_local(g: TbGrid, xy: vec2f) -> vec2f {
+  return (vec2f(g.cell) + xy) / vec2f(g.split);
+}
+
+// Bernstein polynomials of degree n at t, by the triangle recursion (exactly 0 and 1 at the ends; pow() is not used).
+fn tb_bernstein(n: u32, t: f32) -> array<f32, ${brepBezierMaxDegree + 1}> {
+  var b: array<f32, ${brepBezierMaxDegree + 1}>;
+  b[0] = 1.0;
+  let s = 1.0 - t;
+  for (var k = 1u; k <= n; k++) {
+    for (var i = k; i >= 1u; i--) { b[i] = s * b[i] + t * b[i - 1u]; }
+    b[0] = s * b[0];
+  }
+  return b;
+}
+
+// Derivatives of the Bernstein polynomials of degree n at t: n (B[n-1, i-1] - B[n-1, i]).
+fn tb_bernstein_derivative(n: u32, t: f32) -> array<f32, ${brepBezierMaxDegree + 1}> {
+  let lower = tb_bernstein(n - 1u, t);
+  var d: array<f32, ${brepBezierMaxDegree + 1}>;
+  for (var i = 0u; i <= n; i++) {
+    var a = 0.0;
+    var b = 0.0;
+    if (i >= 1u) { a = lower[i - 1u]; }
+    if (i < n) { b = lower[i]; }
+    d[i] = f32(n) * (a - b);
+  }
+  return d;
+}
+
+// A patch's point and unoriented unit normal in part space at local (s, r), from one evaluation with the rational
+// partial derivatives. The normal is 0 where the cross product is no larger than the f32 rounding of the derivatives
+// can make it: at an edge collapsed to a point away from the origin, the poles cancel to noise, not to 0, and the noise
+// has a direction. A derivative of degree n sums terms of size n |p| w, so its rounding is some units of 6e-8 n |p| w.
+// 'n' is zero where the cross product is no larger than its rounding; 'rough' is its direction all the same.
+struct TbPatchPoint { p: vec3f, n: vec3f, rough: vec3f }
+fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
+  let bu = tb_bernstein(g.degU, sr.x);
+  let bv = tb_bernstein(g.degV, sr.y);
+  let du = tb_bernstein_derivative(g.degU, sr.x);
+  let dv = tb_bernstein_derivative(g.degV, sr.y);
+  var h = vec4f(0.0);
+  var hu = vec4f(0.0);
+  var hv = vec4f(0.0);
+  for (var j = 0u; j <= g.degV; j++) {
+    var row = vec4f(0.0);
+    var rowU = vec4f(0.0);
+    for (var i = 0u; i <= g.degU; i++) {
+      let at = g.poles + (i + j * (g.degU + 1u)) * 4u;
+      let q = vec4f(tb_v3(at), tb_f(at + 3u));
+      row += bu[i] * q;
+      rowU += du[i] * q;
+    }
+    h += bv[j] * row;
+    hu += bv[j] * rowU;
+    hv += dv[j] * row;
+  }
+  let p = h.xyz / h.w;
+  let alongU = hu.xyz - p * hu.w;
+  let alongV = hv.xyz - p * hv.w;
+  let n = cross(alongU, alongV);
+  let size = length(n);
+  let rounding = 2.0e-6 * length(h.xyz);
+  let noise = rounding * (f32(g.degU) * length(alongV) + f32(g.degV) * length(alongU));
+  if (!(size > 1.0e-30)) { return TbPatchPoint(p, vec3f(0.0), vec3f(0.0)); }
+  let unit = n / size;
+  return TbPatchPoint(p, select(vec3f(0.0), unit, size > noise), unit);
+}
+
+// The point and normal, the normal stepped a little toward the patch's centre where the derivatives vanish (an edge
+// collapsed to an apex); the point is always the one at (s, r), so neighbouring grids meet.
+fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
+  var e = tb_patch_frame(g, sr);
+  if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-3)).n; }
+  if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-1)).n; }
+  // A patch so small that every cross product is under the line keeps its own, rounding and all, not a zero normal.
+  if (all(e.n == vec3f(0.0))) { e.n = e.rough; }
+  return e;
+}
+
+// A grid vertex from one patch evaluation: its point in table space (column 0), its unit normal in table space
+// (column 1, unoriented; the presenter turns it toward the eye) and its face parameter (u, v) (column 2, .xy): linear
+// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage.
+fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
+  let g = tb_grid(instance);
+  let sr = tb_grid_local(g, xy);
+  let e = tb_patch_point_normal(g, sr);
+  let xf = tb_transform(g.f.instance);
+  let uv = vec2f(mix(g.box.x, g.box.y, sr.x), mix(g.box.z, g.box.w, sr.y));
+  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, 0.0));
+}
+
 // ---------------------------------------------------------------------------------------------------- entry points
 // The corner of a draw's proxy box, in table space: the face box (outward-rounded by the writer, grown by a hair here
 // for f32 arithmetic) through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
@@ -466,3 +624,19 @@ export const brepTableColorEntry = 'fn tau_brep_color_entry(draw: u32) -> vec4f 
 
 /** The roughness and metallic entry. */
 export const brepTableSurfaceEntry = 'fn tau_brep_surface_entry(draw: u32) -> vec2f { return tau_brep_surface(draw); }';
+
+/**
+ * The grid vertex entry: from one patch evaluation, the point in table space (column 0), the unit normal in table space
+ * (column 1) and the face's `(u, v)` (column 2, `.xy`) at a grid fraction. Evaluated once a vertex in the vertex stage.
+ */
+export const brepTableGridVertexEntry =
+  'fn tau_brep_grid_vertex_entry(instance: u32, xy: vec2f) -> mat3x3f { return tau_brep_grid_vertex(instance, xy); }';
+
+/** The grid draw entry: the draw of the face a grid instance belongs to (its id, colour and trims). */
+export const brepTableGridDrawEntry =
+  'fn tau_brep_grid_draw_entry(instance: u32) -> u32 { return tb_h(tb_h(6u) + instance * ' +
+  `${brepHostGridWords}u); }`;
+
+/** The grid trim entry: 1 where a face parameter is inside the draw's face (its box and trims), else 0. */
+export const brepTableGridInsideEntry =
+  'fn tau_brep_grid_inside_entry(draw: u32, uv: vec2f) -> f32 { return select(0.0, 1.0, tb_trim(tb_face(draw), uv)); }';

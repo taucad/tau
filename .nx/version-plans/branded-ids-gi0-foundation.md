@@ -1,5 +1,5 @@
 ---
-core-project: patch
+project-core: patch
 revisions: patch
 agent-host: patch
 filesystem: patch

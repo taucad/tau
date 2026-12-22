@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
@@ -419,6 +419,68 @@ describe('branded-id disables inventory', () => {
       'c.ts: 0 -> 1',
     ]);
     expect(disableRaisesOf({ 'a.ts': 2 }, { 'a.ts': 1 })).toEqual([]);
+  });
+});
+
+/** The ts blocks of TypeScript policy § 14, each with whether the policy labels it INCORRECT. */
+const policyExamples = (): Array<{ readonly code: string; readonly isIncorrect: boolean }> => {
+  const policy = readFileSync(join(root, 'docs/policy/typescript-policy.md'), 'utf8');
+  const start = policy.indexOf('### 14. Branded Ids');
+  const section = policy.slice(start, policy.indexOf('\n## ', start));
+  return [...section.matchAll(/(INCORRECT:\n\n)?```typescript\n([\s\S]*?)```/gu)].map(([, label, code = '']) => ({
+    code: `import { z } from 'zod';\n${code}`,
+    isIncorrect: label !== undefined,
+  }));
+};
+
+describe('the examples of TypeScript policy § 14', () => {
+  it('should pass the rules, except each line labelled INCORRECT, which fails them', { timeout: 60_000 }, () => {
+    const examples = policyExamples();
+    expect(examples.map(({ isIncorrect }) => isIncorrect)).toEqual([false, true]);
+    const directory = mkdtempSync(join(tmpdir(), 'branded-id-policy-'));
+    try {
+      // The rules read a file by its path from the nearest `nx.json`.
+      const sources = join(directory, 'packages/example/src');
+      mkdirSync(sources, { recursive: true });
+      writeFileSync(join(directory, 'nx.json'), '{}');
+      writeFileSync(
+        join(directory, '.oxlintrc.json'),
+        JSON.stringify({
+          jsPlugins: [join(root, 'libs/oxlint/src/tau-lint.js')],
+          categories: { correctness: 'off' },
+          plugins: [],
+          rules: Object.fromEntries(rules.map((rule) => [ruleKey(rule), 'error'])),
+        }),
+      );
+      for (const [index, { code }] of examples.entries()) {
+        writeFileSync(join(sources, `example-${String(index)}-id.ts`), code);
+      }
+      const result = spawnSync(
+        join(root, 'node_modules/.bin/oxlint'),
+        ['-c', join(directory, '.oxlintrc.json'), '-f', 'json', 'packages'],
+        { cwd: directory, encoding: 'utf8' },
+      );
+      const { diagnostics } = JSON.parse(result.stdout) as {
+        readonly diagnostics: ReadonlyArray<
+          Diagnostic & { readonly labels: ReadonlyArray<{ readonly span: { readonly line: number } }> }
+        >;
+      };
+      for (const [index, { code, isIncorrect }] of examples.entries()) {
+        const reported = diagnostics
+          .filter(({ filename }) => filename.endsWith(`example-${String(index)}-id.ts`))
+          .map(({ labels, message }) => ({ line: labels[0]?.span.line, message }));
+        // Every line but the import and the final newline.
+        const lines = isIncorrect
+          ? code.split('\n').flatMap((_text, at, all) => (at > 0 && at < all.length - 1 ? [at + 1] : []))
+          : [];
+        expect(
+          [...new Set(reported.map(({ line }) => line))].sort((a, b) => (a ?? 0) - (b ?? 0)),
+          JSON.stringify(reported),
+        ).toEqual(lines);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

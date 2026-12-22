@@ -108,6 +108,13 @@ const setup = async (): Promise<{
 };
 
 describe('browser workbench tabs', () => {
+  it('should read a panel whose saved parameters name no readable tab as one with no tab', () => {
+    expect(browserPanelTabId({ params: { browserTabId: '' } })).toBeUndefined();
+    expect(browserPanelTabId({ params: { browserTabId: 7 } })).toBeUndefined();
+    expect(browserPanelTabId({ params: undefined })).toBeUndefined();
+    expect(browserPanelTabId({ params: { browserTabId: 'tab-1' } })).toBe('tab-1');
+  });
+
   it('should use the workbench tab for each page, update its title, and close the native page from that tab', async () => {
     const { api, bridge, snapshot, publish } = await setup();
     api.addPanel({ id: 'browser:first', component: 'browser', title: 'Browser' });

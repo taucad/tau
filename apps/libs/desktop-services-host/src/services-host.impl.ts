@@ -1464,7 +1464,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         : {
             shell: (checkouts, chatOfStoredRun) => {
               /* The shell names a run as text; the host's log names it as a stored run id. */
-              const chatOfRun = (runId: string): ChatId | undefined => chatOfStoredRun(storedRunIdSchema.parse(runId));
+              const chatOfRun = (runId: string): ChatId | undefined => {
+                const storedRunId = readStored(storedRunIdSchema, runId);
+                return storedRunId === undefined ? undefined : chatOfStoredRun(storedRunId);
+              };
               return shell.forProject(
                 workspaceRoot,
                 checkouts,

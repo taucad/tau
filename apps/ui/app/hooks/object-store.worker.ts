@@ -12,6 +12,7 @@ import type {
   ProjectLibraryState,
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { generateOperationId } from '@taucad/project-core/operation-id';
 import type {
   PendingCreateProjectOperation,
@@ -168,7 +169,7 @@ const objectStoreWorker = {
       manifest: project,
       library: {
         workingCopyId: options.workingCopyId,
-        projectId: options.projectId,
+        projectId: projectIdSchema.parse(options.projectId),
         lastActivityAt: timestamp,
       },
       files:
@@ -253,7 +254,7 @@ const objectStoreWorker = {
       manifest: newProject,
       library: {
         workingCopyId: options.targetWorkingCopyId,
-        projectId: options.targetProjectId,
+        projectId: projectIdSchema.parse(options.targetProjectId),
         lastActivityAt: timestamp,
       },
       files: seedInitialWorkbenchFiles(options.files, newProject.assets.main?.entryPath),

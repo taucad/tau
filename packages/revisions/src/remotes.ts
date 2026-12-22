@@ -885,6 +885,25 @@ export const publishFailureMessage = (status: number, code?: string): string => 
 const publishedThumbnailMaximumBytes = 1024 * 1024;
 
 /**
+ * The thumbnail as a publish sends it. The picture is an extra: one that is too large, which would refuse the whole
+ * publish, or that cannot be encoded is left out, and the publish goes on.
+ *
+ * @param thumbnail - The project's generated thumbnail, when there is one.
+ * @returns The request's `thumbnail` field, or nothing.
+ */
+const thumbnailField = (thumbnail: Uint8Array<ArrayBuffer> | undefined): Readonly<{ thumbnail?: string }> => {
+  if (thumbnail === undefined || thumbnail.length === 0 || thumbnail.length > publishedThumbnailMaximumBytes) {
+    return {};
+  }
+  try {
+    return { thumbnail: uint8ArrayToBase64(thumbnail) };
+  } catch (error) {
+    console.warn('[revisions] publishing without a thumbnail: it could not be encoded', error);
+    return {};
+  }
+};
+
+/**
  * Record one publication on Tau Cloud, from either host (S32, A21, W10.5).
  *
  * Nothing is written under the project: the row lives on the API, and the tag
@@ -914,12 +933,7 @@ export const publishOverHttp = async (
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     ...(input.defaultVisibility === undefined ? {} : { defaultVisibility: input.defaultVisibility }),
-    /* One over the ceiling would refuse the whole publish, so it is left out. */
-    ...(input.thumbnail === undefined ||
-    input.thumbnail.length === 0 ||
-    input.thumbnail.length > publishedThumbnailMaximumBytes
-      ? {}
-      : { thumbnail: uint8ArrayToBase64(input.thumbnail) }),
+    ...thumbnailField(input.thumbnail),
   };
   const response = await globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
     method: 'POST',

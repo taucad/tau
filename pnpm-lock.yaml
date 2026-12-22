@@ -1086,6 +1086,7 @@ patchedDependencies:
   react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
   three@0.184.0: af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358
+  uint8array-extras@1.6.0: 5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445
   vaul@1.1.2: c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd
   vite-plugin-mkcert@2.0.0: 03b480d5b58a772a5b8d09aa61601839139c389c323e1d4fe6e70d399a4a2128
   zod@4.4.3: d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315
@@ -1492,7 +1493,7 @@ importers:
         version: 8.71.2(eslint@9.32.0(jiti@2.7.0)(supports-color@11.0.0))(typescript@5.9.3)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -2247,7 +2248,7 @@ importers:
         version: 13.2.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -3772,7 +3773,7 @@ importers:
         version: 11.0.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4164,7 +4165,7 @@ importers:
         version: 2.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4405,7 +4406,7 @@ importers:
         version: 1.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vscode-languageserver-protocol:
         specifier: ^3.18.0
         version: 3.18.4
@@ -4519,7 +4520,7 @@ importers:
         version: 4.41.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4638,7 +4639,7 @@ importers:
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -5619,7 +5620,7 @@ importers:
         version: 2.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -6170,7 +6171,7 @@ importers:
     dependencies:
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   libs/fs-bridge:
     dependencies:
@@ -6511,7 +6512,7 @@ importers:
         version: 5.1.16
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -6614,7 +6615,7 @@ importers:
         version: 0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -7851,7 +7852,7 @@ importers:
         version: 3.10.2
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -7881,7 +7882,7 @@ importers:
         version: link:../../parameters
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/assimp':
         specifier: workspace:*
@@ -8010,7 +8011,7 @@ importers:
         version: link:../../core/bundler
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*
@@ -8457,7 +8458,7 @@ importers:
         version: 5.1.16
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -40479,7 +40480,7 @@ snapshots:
       env-paths: 3.0.0
       json-schema-typed: 8.0.2
       semver: 7.8.5
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   confbox@0.3.1: {}
 
@@ -42464,7 +42465,7 @@ snapshots:
       '@tokenizer/inflate': 0.4.1(supports-color@11.0.0)
       strtok3: 10.4.1
       token-types: 6.1.2
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     transitivePeerDependencies:
       - supports-color
 
@@ -50682,7 +50683,7 @@ snapshots:
     dependencies:
       '@lukeed/csprng': 1.1.0
 
-  uint8array-extras@1.6.0: {}
+  uint8array-extras@1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445): {}
 
   ulid@3.0.2: {}
 

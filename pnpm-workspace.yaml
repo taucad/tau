@@ -577,6 +577,7 @@ patchedDependencies:
   # (a fan-out via): the patch adds those as contacts where the trace's point is the via's centre. On a bump, drop it
   # if upstream does, and re-run the same teardrop case.
   '@tscircuit/core@0.0.2509': tools/pnpm/patches/@tscircuit__core@0.0.2509.patch
+  uint8array-extras@1.6.0: tools/pnpm/patches/uint8array-extras@1.6.0.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

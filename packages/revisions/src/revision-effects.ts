@@ -38,6 +38,7 @@ import {
   revisionId,
   revisionIdSchema,
 } from '#algorithms/index.js';
+import { isProgrammingFault } from '#programming-fault.js';
 import type { CaptureMemo, RevisionId, RevisionTreeInput } from '#algorithms/index.js';
 import {
   createApplyTreeEffects,
@@ -1816,7 +1817,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       run: async (arguments_, enqueue) => {
         const operation = (async (): Promise<Output> => {
           arguments_.signal.throwIfAborted();
-          return effect(arguments_, enqueue);
+          try {
+            return await effect(arguments_, enqueue);
+          } catch (error) {
+            /* A machine keeps an error's words and drops the rest, so a fault leaves its stack here or nowhere. */
+            if (isProgrammingFault(error)) {
+              console.error('[revisions] an operation failed unexpectedly', error);
+            }
+            throw error;
+          }
         })();
         return tracked(operation);
       },

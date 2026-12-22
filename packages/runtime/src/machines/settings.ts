@@ -85,11 +85,10 @@ const safeKey = z
   .refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value));
 /** Path-safe namespaced identity schema shared with machine manifests. @public */
 // SAFETY: the regex admits exactly namespaced strings, preserving a JSON-Schema-convertible string validator.
-const machineTypeSchema = z
+export const machineTypeSchema = z
   .string()
   .max(64)
-  .regex(/^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+$/u) as z.ZodType<MachineTypeId>;
-export { machineTypeSchema as machineTypeIdSchema };
+  .regex(/^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+$/u) as z.ZodType<`${string}.${string}`>;
 const profileKeySchema = safeKey.pipe(
   z
     .string()

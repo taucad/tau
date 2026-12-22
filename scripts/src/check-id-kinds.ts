@@ -47,7 +47,6 @@ export const kindModuleStrays: readonly string[] = [
   'packages/revisions/src/chat-name.ts',
   'packages/revisions/src/native-git-adapter.ts',
   'packages/revisions/src/revision-authority.ts',
-  'packages/runtime/src/types/runtime-wire-common.schemas.ts',
   'packages/viewer/src/graphics/metadata/issue-marker.ts',
 ];
 

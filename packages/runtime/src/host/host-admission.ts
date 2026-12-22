@@ -1,4 +1,4 @@
-import type { Id, IdSchema } from '@taucad/ids';
+import type { z } from 'zod';
 import {
   hostActorIdSchema,
   hostAuthorityIdSchema,
@@ -204,7 +204,7 @@ const fixedGrantArray = (value: unknown): readonly unknown[] => {
   return result;
 };
 
-const identity = <Value extends Id<string>>(value: unknown, schema: IdSchema<Value>, context: string): Value => {
+const identity = <Value extends string>(value: unknown, schema: z.ZodType<Value>, context: string): Value => {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     throw new TypeError(`INVALID_${context}`);

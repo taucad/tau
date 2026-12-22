@@ -133,21 +133,20 @@ const isPromiseLike = (value: unknown): boolean =>
   value !== null &&
   typeof Reflect.get(value, 'then') === 'function';
 
-const isNativeRequestId = (value: unknown): value is NativeRequestId => nativeRequestIdSchema.safeParse(value).success;
-
 const parseEventFrame = (value: Record<string, unknown>, protocolVersion: number): NativeProtocolEventFrame => {
-  const { protocolVersion: receivedProtocolVersion, type, requestId, sequence, event } = value;
+  const { protocolVersion: receivedProtocolVersion, type, sequence, event } = value;
+  const requestId = nativeRequestIdSchema.safeParse(value['requestId']);
   if (
     receivedProtocolVersion !== protocolVersion ||
     type !== 'event' ||
-    !isNativeRequestId(requestId) ||
+    !requestId.success ||
     !Number.isSafeInteger(sequence) ||
     (sequence as number) <= 0 ||
     !Object.hasOwn(value, 'event')
   ) {
     throw new Error('event frame does not match the native event envelope');
   }
-  return { requestId, sequence: sequence as number, event };
+  return { requestId: requestId.data, sequence: sequence as number, event };
 };
 
 /** A structured failure emitted by a native language worker. @public */

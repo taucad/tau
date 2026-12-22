@@ -16,6 +16,8 @@ carvera: patch
 
 **Electron and preparation**: `ElectronRuntimeHostId` and `ElectronRuntimeRequestId` (`@taucad/runtime/electron/renderer`), and `PreparationAttemptId` (`@taucad/runtime/preparation/node`).
 
+**Renamed**: `machineTypeIdSchema` (`@taucad/runtime/machine/settings`) is `machineTypeSchema`. A machine type is a name a package's author chooses, not an id kind; what it accepts is unchanged.
+
 Code that writes one of these ids as a plain string parses it first:
 
 ```ts

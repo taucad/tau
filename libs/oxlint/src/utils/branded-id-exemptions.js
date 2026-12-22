@@ -86,11 +86,246 @@ export const idExemptions = [
   },
   {
     class: 'module-local',
+    names: ['requestId'],
+    paths: ['packages/camera/src/camera.machine.ts'],
+    reason:
+      'The camera machine counts its own requests to match the answer of the scene in the same realm. Nothing ' +
+      'stores or sends it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['parentId', 'childId', 'interfaceId'],
+    paths: ['packages/core/geometry/src/extensions/'],
+    reason:
+      'The kernel that builds a model names its parts and interfaces in the exported file. Each name means ' +
+      'something only inside that file, next to the part it names.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['commandId'],
+    paths: ['packages/core/native-process/src/native-process-session.ts'],
+    reason:
+      'A label for one worker launch, chosen by the kernel that starts it, so a sandbox violation names the ' +
+      'launch. It is not the `CommandId` of a host command.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['handleId'],
+    paths: ['packages/core/python-kernel/src/python-session.ts'],
+    reason:
+      'The Python worker mints it for one model it holds in memory. The session hands it back to that worker and ' +
+      'it ends with the process.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['jointId', 'linkId'],
+    paths: ['packages/kinematics/src/mechanism.ts', 'packages/kinematics/src/types.ts'],
+    reason:
+      "A mechanism's author names each joint and link in the model source. The names are the mechanism's own keys.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['profileId', 'nozzleId', 'providerId'],
+    paths: ['packages/plugins/bambu/src/bambu.commands.ts', 'packages/plugins/bambu/src/bambu.protocol.ts'],
+    reason:
+      "Names from Bambu's catalog (a filament profile, a nozzle code) and the provider's own name in its manifest. " +
+      'No authority mints one per machine.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['handleId'],
+    paths: ['packages/plugins/build123d/src/build123d.kernel.ts', 'packages/plugins/smlibpy/src/smlibpy.kernel.ts'],
+    reason:
+      'The Python worker mints it for one model it holds in memory. The kernel hands it back to that worker and it ' +
+      'ends with the process.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['handleId', 'id'],
+    paths: ['packages/plugins/build123d/src/build123d.protocol.ts', 'packages/plugins/smlibpy/src/smlibpy.protocol.ts'],
+    fields: true,
+    reason:
+      'The Python worker names a shape or an artifact it holds for one session. The kernel hands it back to the ' +
+      'same worker and it ends with the process.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/plugins/image/src/image-export-options.ts'],
+    fields: true,
+    reason: 'The name of a view the model source declares, chosen in the export options.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/plugins/middleware/src/geometry-cache.middleware.ts'],
+    fields: true,
+    reason: "A kernel's or codec's name in its definition, recorded with its version to key a cache entry.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/plugins/picogk/src/picogk-compute-contract.ts'],
+    fields: true,
+    reason: "The name of the compute contract in the plugin's own source.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['id', 'prototypeId'],
+    paths: ['packages/plugins/picogk/src/picogk.protocol.ts'],
+    fields: true,
+    reason:
+      'The C# worker numbers the components and prototypes of one evaluation. The kernel joins them inside that ' +
+      'one response.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['profileId'],
+    paths: ['packages/plugins/slicer/src/bambu-studio/types.ts', 'packages/plugins/slicer/src/slicer-options.ts'],
+    fields: true,
+    reason: "A filament's name in the Bambu Studio catalog. A person or a printer report picks one from the catalog.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['requestId', 'sliceId'],
+    paths: ['packages/plugins/slicer/src/service-engine.ts'],
+    reason:
+      "The slicing service's wire: the engine names a request by the digest of its own input, the service names " +
+      'the slice, and one function call sends both back to that service.',
+  },
+  {
+    class: 'opaque-handle',
+    names: [
+      'solidId',
+      'edgeId',
+      'faceId',
+      'entityId',
+      'objectId',
+      'subShapeId',
+      'sourceId',
+      'commandId',
+      'curveId',
+      'startCapId',
+      'endCapId',
+      'firstCurveId',
+      'firstSegmentId',
+      'intersectionId',
+      'newId',
+    ],
+    paths: ['packages/plugins/zoo/src/kcl-utils.ts', 'packages/plugins/zoo/src/offline/'],
+    reason:
+      "The modeling engine's handle for a shape, a curve or a command, minted for one execution of a KCL program. " +
+      'It means nothing after that execution; `commandId` is not the `CommandId` of a host command.',
+  },
+  {
+    class: 'module-local',
     names: ['captureId', 'cutId', 'planId', 'pushId'],
     paths: ['packages/revisions/src/*.machine.ts'],
     reason:
       'A machine mints it to match the answer of the driver it invoked in the same realm (`revision-request-id.ts`). ' +
       'Nothing stores or sends it.',
+  },
+  {
+    class: 'module-local',
+    names: ['operationId', 'computeOperationId'],
+    paths: ['packages/runtime/src/cache/kernel-compute-runtime.ts', 'packages/runtime/src/framework/kernel-worker.ts'],
+    reason:
+      'The kernel worker names its compute work to attribute it to one evaluation in the same realm. It is not the ' +
+      '`RuntimeOperationId` of the wire: a prewarm has one that no client sees.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['sessionId'],
+    paths: ['packages/runtime/src/cache/project-compute-store.ts'],
+    reason:
+      "The caller's name for one reader's lease. The store files the lease under its digest and never reads the " +
+      'name back. It is not a `RuntimeSessionId`.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/runtime/src/cache/project-compute-store.ts'],
+    fields: true,
+    reason: "A codec's name in its definition, stored with its version.",
+  },
+  {
+    class: 'module-local',
+    names: ['rootSpanId'],
+    paths: ['packages/runtime/src/framework/operation-facts.ts'],
+    reason: 'The worker numbers the spans of one operation, and the facts join reads them in the same realm.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['selectedKernelId'],
+    paths: ['packages/runtime/src/framework/render-artifact.ts'],
+    reason: "The kernel's author names it in `defineKernel`, and the runtime runs any kernel, as for `kernelId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId', 'profileId', 'nozzleId', 'toolheadId', 'resultId', 'parentId', 'typeId'],
+    paths: ['packages/runtime/src/host/', 'packages/runtime/src/machines/'],
+    fields: true,
+    reason:
+      "A machine package's author names its provider, machine type, components, profiles and results in the " +
+      'manifest, and a report repeats those names. No authority mints one per machine.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: [
+      'packages/runtime/src/host/node-machine-operations.ts',
+      'packages/runtime/src/machines/machine-channel.ts',
+      'packages/runtime/src/machines/machine-jobs.ts',
+      'packages/runtime/src/machines/machine-manifest.ts',
+      'packages/runtime/src/machines/machine-observation.ts',
+      'packages/runtime/src/machines/machine.ts',
+    ],
+    fields: true,
+    reason:
+      "The name a machine package's author gives a provider, component, action, check, contract or parser in the " +
+      'manifest, and that a report or a job repeats. An id of the machine family has its own kind ' +
+      '(`machine-ids.ts`).',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['vendorId', 'productId'],
+    paths: ['packages/runtime/src/host/node-machine-serial.ts', 'packages/runtime/src/machines/machine.ts'],
+    reason: 'The four-digit USB codes a serial port reports. USB assigns them to a product line, not to one device.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['transportId'],
+    paths: ['packages/runtime/src/transport/'],
+    reason:
+      "A transport's author names it in its definition, such as `web-worker`. Both sides compare it as text to " +
+      'name a mismatch.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['batchId'],
+    paths: ['packages/runtime/src/types/runtime-compute.types.ts'],
+    reason:
+      'A kernel tags the actions it dispatched together. The runtime carries the tag to the observer of the same ' +
+      'operation and never keys on it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/runtime/src/types/runtime-document-protocol.schemas.ts'],
+    fields: true,
+    reason:
+      "The name a kernel's author or the model source gives a view, an export or one of its choices. A document's " +
+      'own ids have kinds (`runtime-ids.ts`).',
+  },
+  {
+    class: 'author-chosen',
+    names: ['slowestId'],
+    paths: [
+      'packages/runtime/src/types/runtime-observation.types.ts',
+      'packages/runtime/src/types/runtime-wire-common.schemas.ts',
+    ],
+    fields: true,
+    reason: "A middleware's name in its definition: the slowest of one operation.",
   },
   {
     class: 'module-local',

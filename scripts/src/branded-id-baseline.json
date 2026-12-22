@@ -49,31 +49,15 @@
     "libs/xstate-testing": "GI4",
     "packages/agent-host": "GI3",
     "packages/agent-plugin": "GI3",
-    "packages/camera": "GI1",
     "packages/cli": "GI3",
-    "packages/core/dotnet-kernel": "GI1",
-    "packages/core/geometry": "GI1",
-    "packages/core/native-process": "GI1",
     "packages/core/project": "GI2",
-    "packages/core/python-kernel": "GI1",
     "packages/filesystem": "GI2",
     "packages/host": "GI3",
     "packages/jobs": "GI3",
-    "packages/kinematics": "GI1",
     "packages/mcp": "GI3",
     "packages/parameters": "GI2",
-    "packages/plugins/bambu": "GI1",
-    "packages/plugins/build123d": "GI1",
-    "packages/plugins/grbl": "GI1",
-    "packages/plugins/image": "GI1",
-    "packages/plugins/middleware": "GI1",
-    "packages/plugins/picogk": "GI1",
-    "packages/plugins/slicer": "GI1",
-    "packages/plugins/smlibpy": "GI1",
-    "packages/plugins/zoo": "GI1",
     "packages/revisions": "GI2",
     "packages/rpc": "GI2",
-    "packages/runtime": "GI1",
     "packages/ui": "GI2",
     "packages/viewer": "GI2",
     "packages/workbench": "GI2",
@@ -112,7 +96,6 @@
       "branded-id-field:profileId": 1,
       "branded-id-signature:attachmentId": 2,
       "branded-id-signature:attemptId": 6,
-      "branded-id-signature:ceremonyId": 1,
       "branded-id-signature:launchId": 3,
       "branded-id-signature:projectId": 2,
       "branded-id-signature:runtimeKernelIds": 1,
@@ -423,12 +406,9 @@
       "id-declaration:jsonRpcIdSchema": 1
     },
     "apps/libs/files-ui": {
-      "branded-id-field:ceremonyId": 1,
-      "branded-id-field:machineId": 1,
       "branded-id-signature:activeKernelId": 3,
       "branded-id-signature:attachmentId": 4,
       "branded-id-signature:attemptId": 4,
-      "branded-id-signature:ceremonyId": 1,
       "branded-id-signature:initialSelectedId": 1,
       "branded-id-signature:itemId": 2,
       "branded-id-signature:nextWorkspaceId": 1,
@@ -437,7 +417,6 @@
       "branded-id-signature:projectId": 17,
       "branded-id-signature:requestId": 1,
       "branded-id-signature:rootId": 3,
-      "branded-id-signature:runId": 1,
       "branded-id-signature:runtimeKernelIds": 2,
       "branded-id-signature:workspaceId": 8
     },
@@ -568,7 +547,7 @@
       "branded-id-signature:nextId": 1,
       "branded-id-signature:omittedSectionCutIds": 1,
       "branded-id-signature:openId": 3,
-      "branded-id-signature:operationId": 5,
+      "branded-id-signature:operationId": 4,
       "branded-id-signature:operationIds": 9,
       "branded-id-signature:paletteId": 1,
       "branded-id-signature:paneId": 14,
@@ -640,9 +619,6 @@
       "branded-id-signature:runId": 3
     },
     "libs/agent-tools": {
-      "branded-id-field:expectedRunId": 1,
-      "branded-id-field:machineId": 2,
-      "branded-id-field:operationId": 1,
       "branded-id-signature:profileId": 3,
       "branded-id-signature:runId": 1
     },
@@ -691,7 +667,6 @@
       "branded-id-signature:projectId": 3
     },
     "libs/fs-bridge": {
-      "branded-id-field:operationId": 1,
       "branded-id-field:workspaceId": 1,
       "id-declaration:machineSettingsTypeIdSchema": 1
     },
@@ -727,7 +702,6 @@
       "branded-id-signature:hostId": 1,
       "branded-id-signature:id": 1,
       "branded-id-signature:machineId": 1,
-      "branded-id-signature:operationId": 2,
       "branded-id-signature:ownerId": 1,
       "branded-id-signature:parentId": 1,
       "branded-id-signature:requestId": 6,
@@ -800,9 +774,6 @@
       "branded-id-signature:toolCallId": 1,
       "id-declaration:WorkbenchPaneId": 1
     },
-    "packages/camera": {
-      "branded-id-signature:requestId": 3
-    },
     "packages/cli": {
       "branded-id-field:id": 1,
       "branded-id-signature:chatId": 1,
@@ -810,24 +781,8 @@
       "branded-id-signature:parentId": 1,
       "branded-id-signature:runId": 1
     },
-    "packages/core/dotnet-kernel": {
-      "branded-id-signature:requestId": 1
-    },
-    "packages/core/geometry": {
-      "branded-id-signature:childIds": 1,
-      "branded-id-signature:interfaceId": 1,
-      "branded-id-signature:parentId": 1
-    },
-    "packages/core/native-process": {
-      "branded-id-signature:commandId": 1,
-      "branded-id-signature:requestId": 2
-    },
     "packages/core/project": {
       "branded-id-signature:providerId": 1
-    },
-    "packages/core/python-kernel": {
-      "branded-id-field:requestId": 1,
-      "branded-id-signature:handleId": 1
     },
     "packages/filesystem": {
       "branded-id-field:operationId": 1,
@@ -838,14 +793,12 @@
     },
     "packages/host": {
       "branded-id-field:accountId": 2,
-      "branded-id-field:authorityId": 1,
       "branded-id-field:commandId": 1,
       "branded-id-field:connectionId": 2,
       "branded-id-field:currentModelId": 1,
       "branded-id-field:deviceId": 2,
       "branded-id-field:elicitationId": 1,
       "branded-id-field:eventId": 1,
-      "branded-id-field:hostId": 1,
       "branded-id-field:id": 12,
       "branded-id-field:modelId": 4,
       "branded-id-field:probeRequestId": 1,
@@ -854,19 +807,15 @@
       "branded-id-field:runId": 1,
       "branded-id-field:sessionId": 7,
       "branded-id-field:toolCallId": 2,
-      "branded-id-signature:actorId": 1,
       "branded-id-signature:askId": 2,
       "branded-id-signature:attemptId": 2,
-      "branded-id-signature:authorityId": 1,
       "branded-id-signature:baseRevisionId": 1,
-      "branded-id-signature:ceremonyId": 1,
       "branded-id-signature:commandId": 1,
       "branded-id-signature:configId": 3,
       "branded-id-signature:connectionId": 4,
       "branded-id-signature:deviceId": 1,
       "branded-id-signature:elicitationId": 1,
       "branded-id-signature:eventIds": 1,
-      "branded-id-signature:hostId": 1,
       "branded-id-signature:jobId": 1,
       "branded-id-signature:modeId": 2,
       "branded-id-signature:modelId": 4,
@@ -885,10 +834,6 @@
       "branded-id-signature:id": 1,
       "branded-id-signature:providerId": 1
     },
-    "packages/kinematics": {
-      "branded-id-signature:jointId": 2,
-      "branded-id-signature:linkIds": 1
-    },
     "packages/mcp": {
       "branded-id-field:id": 1,
       "branded-id-field:modelId": 6,
@@ -903,65 +848,6 @@
       "branded-id-signature:parameterId": 3,
       "branded-id-signature:requestId": 9,
       "branded-id-signature:schemaId": 1
-    },
-    "packages/plugins/bambu": {
-      "branded-id-signature:nozzleId": 1,
-      "branded-id-signature:operationId": 2,
-      "branded-id-signature:profileId": 2,
-      "branded-id-signature:providerId": 1,
-      "branded-id-signature:providerRunId": 1,
-      "id-declaration:PlateId": 1
-    },
-    "packages/plugins/build123d": {
-      "branded-id-field:handleId": 1,
-      "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1
-    },
-    "packages/plugins/grbl": {
-      "branded-id-signature:activityId": 1,
-      "branded-id-signature:operationId": 5,
-      "branded-id-signature:runId": 5
-    },
-    "packages/plugins/image": {
-      "branded-id-field:id": 1
-    },
-    "packages/plugins/middleware": {
-      "branded-id-field:id": 1
-    },
-    "packages/plugins/picogk": {
-      "branded-id-field:id": 3,
-      "branded-id-field:prototypeId": 1,
-      "branded-id-field:requestId": 1,
-      "branded-id-signature:requestId": 2
-    },
-    "packages/plugins/slicer": {
-      "branded-id-field:profileId": 1,
-      "branded-id-signature:profileId": 1,
-      "branded-id-signature:requestId": 1,
-      "branded-id-signature:sliceId": 1
-    },
-    "packages/plugins/smlibpy": {
-      "branded-id-field:handleId": 1,
-      "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1
-    },
-    "packages/plugins/zoo": {
-      "branded-id-signature:commandId": 1,
-      "branded-id-signature:curveIds": 1,
-      "branded-id-signature:edgeId": 3,
-      "branded-id-signature:endCapId": 1,
-      "branded-id-signature:entityId": 1,
-      "branded-id-signature:faceId": 8,
-      "branded-id-signature:firstCurveId": 2,
-      "branded-id-signature:firstSegmentId": 1,
-      "branded-id-signature:intersectionId": 1,
-      "branded-id-signature:newId": 1,
-      "branded-id-signature:objectId": 1,
-      "branded-id-signature:solidId": 5,
-      "branded-id-signature:solidIds": 1,
-      "branded-id-signature:sourceId": 2,
-      "branded-id-signature:startCapId": 1,
-      "branded-id-signature:subShapeId": 2
     },
     "packages/revisions": {
       "branded-id-field:id": 7,
@@ -979,85 +865,6 @@
     },
     "packages/rpc": {
       "branded-id-signature:watchId": 2
-    },
-    "packages/runtime": {
-      "branded-id-field:activityId": 5,
-      "branded-id-field:authorityId": 1,
-      "branded-id-field:candidateId": 2,
-      "branded-id-field:ceremonyId": 1,
-      "branded-id-field:documentId": 1,
-      "branded-id-field:evaluationId": 5,
-      "branded-id-field:expectedRunId": 2,
-      "branded-id-field:holdId": 3,
-      "branded-id-field:hostId": 1,
-      "branded-id-field:id": 41,
-      "branded-id-field:jobId": 5,
-      "branded-id-field:machineId": 25,
-      "branded-id-field:nozzleId": 3,
-      "branded-id-field:operationId": 24,
-      "branded-id-field:parentId": 1,
-      "branded-id-field:physicalId": 2,
-      "branded-id-field:physicalMachineId": 2,
-      "branded-id-field:preparedId": 1,
-      "branded-id-field:profileId": 7,
-      "branded-id-field:providerId": 7,
-      "branded-id-field:requestId": 6,
-      "branded-id-field:resultId": 1,
-      "branded-id-field:runId": 4,
-      "branded-id-field:sessionId": 2,
-      "branded-id-field:slowestId": 1,
-      "branded-id-field:startOperationId": 2,
-      "branded-id-field:subscriptionId": 2,
-      "branded-id-field:toolheadId": 2,
-      "branded-id-field:toolheadIds": 1,
-      "branded-id-field:transferId": 2,
-      "branded-id-field:transferOperationId": 2,
-      "branded-id-field:workspaceId": 4,
-      "branded-id-signature:activityId": 4,
-      "branded-id-signature:attemptId": 9,
-      "branded-id-signature:authorityId": 10,
-      "branded-id-signature:batchId": 1,
-      "branded-id-signature:candidateId": 1,
-      "branded-id-signature:ceremonyId": 4,
-      "branded-id-signature:commandId": 1,
-      "branded-id-signature:computeOperationId": 1,
-      "branded-id-signature:documentId": 1,
-      "branded-id-signature:evaluationId": 6,
-      "branded-id-signature:expectedMachineId": 2,
-      "branded-id-signature:expectedRunId": 5,
-      "branded-id-signature:holdId": 4,
-      "branded-id-signature:hostId": 15,
-      "branded-id-signature:jobId": 6,
-      "branded-id-signature:machineId": 35,
-      "branded-id-signature:nozzleId": 1,
-      "branded-id-signature:operationId": 44,
-      "branded-id-signature:physicalId": 2,
-      "branded-id-signature:physicalMachineId": 1,
-      "branded-id-signature:preparedId": 1,
-      "branded-id-signature:productId": 2,
-      "branded-id-signature:profileId": 4,
-      "branded-id-signature:providerId": 9,
-      "branded-id-signature:requestId": 5,
-      "branded-id-signature:rootSpanId": 1,
-      "branded-id-signature:runId": 6,
-      "branded-id-signature:selectedKernelId": 1,
-      "branded-id-signature:sessionId": 4,
-      "branded-id-signature:slowestId": 1,
-      "branded-id-signature:startOperationId": 2,
-      "branded-id-signature:subscriptionId": 2,
-      "branded-id-signature:toolheadId": 1,
-      "branded-id-signature:transferId": 5,
-      "branded-id-signature:transferOperationId": 2,
-      "branded-id-signature:transportId": 2,
-      "branded-id-signature:vendorId": 2,
-      "branded-id-signature:workspaceId": 6,
-      "id-declaration:as any": 2,
-      "id-declaration:KernelProviderId": 1,
-      "id-declaration:machineTypeIdSchema": 1,
-      "id-declaration:profileIdSchema": 1,
-      "id-declaration:ResolvedExportId": 1,
-      "id-declaration:TransportId": 1,
-      "id-declaration:z.ZodType<MachineTypeId>": 1
     },
     "packages/ui": {
       "branded-id-signature:descriptionId": 1,

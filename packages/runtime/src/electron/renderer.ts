@@ -282,7 +282,7 @@ export const requestElectronRuntimePort = async (
     const data = event.data as
       | {
           taucadRelay?: string;
-          hostId?: ElectronRuntimeHostId;
+          hostId?: unknown;
           exitCode?: number;
           released?: boolean;
           stderrTail?: string;

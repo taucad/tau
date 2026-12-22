@@ -12,6 +12,7 @@ import {
 } from '#main/services-broker.js';
 import type { ServicesBrokerOptions } from '#main/services-broker.js';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
+import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
 
 type Spawned = {
   postMessage: ReturnType<typeof vi.fn>;
@@ -359,7 +360,7 @@ describe('createServicesBroker', () => {
       );
 
     const bound = broker.completeMachineBinding(
-      { ceremonyId: 'ceremony-1', address: '10.0.0.5', accessCode: '1234' },
+      { ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'), address: '10.0.0.5', accessCode: '1234' },
       1000,
     );
     /* The secret rides the utility frame and nothing else: no renderer relay,
@@ -372,7 +373,7 @@ describe('createServicesBroker', () => {
     });
     await expect(bound).resolves.toEqual({ status: 'bound', machineId: 'bambu:sim' });
 
-    const failed = broker.completeMachineBinding({ ceremonyId: 'ceremony-2' }, 1000);
+    const failed = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }, 1000);
     spawns[0]?.message({
       type: 'machine-binding-complete-failed',
       requestId: bindingFrames()[1]?.['requestId'],
@@ -381,7 +382,7 @@ describe('createServicesBroker', () => {
     await expect(failed).rejects.toThrow('MACHINE_BINDING_UNKNOWN');
 
     /* The host's typed code survives the relay beside its message. */
-    const refused = broker.completeMachineBinding({ ceremonyId: 'ceremony-3' }, 1000);
+    const refused = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-3') }, 1000);
     spawns[0]?.message({
       type: 'machine-binding-complete-failed',
       requestId: bindingFrames()[2]?.['requestId'],
@@ -563,7 +564,10 @@ describe('createServicesBroker', () => {
       );
     broker.post({ type: 'allowRoots', roots: ['/home'] });
 
-    const typed = broker.completeMachineBinding({ ceremonyId: 'ceremony-1', accessCode: '12345678' }, 1000);
+    const typed = broker.completeMachineBinding(
+      { ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'), accessCode: '12345678' },
+      1000,
+    );
     spawns[0]?.message({
       type: 'machine-binding-completed',
       requestId: bindingFrames(spawns[0])[0]?.['requestId'],
@@ -578,7 +582,7 @@ describe('createServicesBroker', () => {
     expect(JSON.stringify(spawns[1]?.posted)).not.toContain('12345678');
 
     /* A saved code is the utility's to reuse: main sends no code at all. */
-    const reused = broker.completeMachineBinding({ ceremonyId: 'ceremony-2' }, 1000);
+    const reused = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }, 1000);
     const [reuseFrame] = bindingFrames(spawns[1]);
     expect(reuseFrame).toMatchObject({ ceremonyId: 'ceremony-2' });
     expect(reuseFrame).not.toHaveProperty('accessCode');

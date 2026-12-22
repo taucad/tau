@@ -10,8 +10,8 @@ import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
 import { testChatId, testPlacementRequestId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 import { storedCheckoutIdSchema, storedChatIdSchema } from '#wire/stored-ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { chatScopeIdSchema } from '#wire/ids.js';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 
 const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
@@ -73,13 +73,13 @@ const connect = (served: TurnPlacementSession) => {
   const { port1, port2 } = new MessageChannel();
   const handle = serveTurnPlacementChannel({
     port: port1,
-    projectId: exampleId(projectIdSchema, 'project-1'),
+    scopeId: chatScopeIdSchema.parse('project-1'),
     session: served,
   });
   const toolsFor = vi.fn((_tools: { readonly port: MessagePort }) => registry);
   const client = connectTurnPlacementChannel({
     port: port2,
-    projectId: exampleId(projectIdSchema, 'project-1'),
+    scopeId: chatScopeIdSchema.parse('project-1'),
     toolsFor,
   });
   closers.push(() => {
@@ -163,12 +163,12 @@ describe('the placement session channel', () => {
           })(),
       },
       label: 'turn-placement',
-      hello: { projectId: exampleId(projectIdSchema, 'project-1') },
+      hello: { projectId: chatScopeIdSchema.parse('project-1') },
       keepaliveInterval: 1000,
     });
     const client = connectTurnPlacementChannel({
       port: port2,
-      projectId: exampleId(projectIdSchema, 'project-1'),
+      scopeId: chatScopeIdSchema.parse('project-1'),
       toolsFor: () => registry,
     });
     closers.push(() => {
@@ -182,6 +182,21 @@ describe('the placement session channel', () => {
       requestId: testPlacementRequestId('publish-1'),
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
+    });
+  });
+
+  /* The Tau page keys the directory by its working copy, whose key is no project id. */
+  it('should serve a scope that is a working copy’s key', async () => {
+    const { port1, port2 } = new MessageChannel();
+    const scopeId = chatScopeIdSchema.parse(generateWorkingCopyId());
+    serveTurnPlacementChannel({ port: port1, scopeId, session: session() });
+    const client = connectTurnPlacementChannel({ port: port2, scopeId, toolsFor: () => registry });
+    closers.push(() => {
+      client.close();
+    });
+
+    await expect(client.reconcile({ requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
+      status: 'applied',
     });
   });
 
@@ -227,7 +242,7 @@ describe('the placement session channel', () => {
         })),
       };
       const { port1, port2 } = new MessageChannel();
-      serveTurnPlacementChannel({ port: port1, projectId: exampleId(projectIdSchema, 'project-1'), session: served });
+      serveTurnPlacementChannel({ port: port1, scopeId: chatScopeIdSchema.parse('project-1'), session: served });
       type OlderCall = { args: unknown; wireArgs: unknown; result: unknown; wireResult: unknown };
       type OlderClient = {
         readonly hello: Readonly<{ projectId: string }>;

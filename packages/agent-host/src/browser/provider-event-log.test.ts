@@ -8,10 +8,8 @@ import { createBrowserChatStore, createProviderEventLog } from '#browser.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
-import { agentWorkerIdSchema } from '#wire/ids.js';
+import { agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 import { storedRunIdSchema } from '#wire/stored-ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const event = (sequence: number): AgentLogEvent => ({
   version: 1,
@@ -431,7 +429,7 @@ describe('createBrowserChatStore (provider) and a permanent delete', () => {
   const bindingOver = (fileSystem: ReturnType<typeof createFileSystem>['fileSystem']) =>
     chatStoreBinding(
       createBrowserChatStore({
-        projectId: exampleId(projectIdSchema, 'project'),
+        scopeId: chatScopeIdSchema.parse('project'),
         tabId: agentWorkerIdSchema.parse('tab'),
         build: 'build',
         log: { kind: 'provider', fileSystem },

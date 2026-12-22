@@ -52,7 +52,6 @@
     "apps/api": {
       "branded-id-field:attemptId": 1,
       "branded-id-field:id": 11,
-      "branded-id-field:providerId": 1,
       "branded-id-field:uploadId": 1,
       "branded-id-field:userId": 1,
       "branded-id-field:workflowRunId": 1,
@@ -361,7 +360,6 @@
       "branded-id-signature:beforeId": 2,
       "branded-id-signature:categoryId": 1,
       "branded-id-signature:chatId": 6,
-      "branded-id-signature:checkoutId": 1,
       "branded-id-signature:commandId": 1,
       "branded-id-signature:editIds": 1,
       "branded-id-signature:expectedRunId": 1,

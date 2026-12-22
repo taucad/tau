@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { StepClock } from '@taucad/xstate-testing/clock';
 
-import { delays, heldLocks, memoryFileSystem, projectId, seedRunningChat, until } from '#browser/leadership.fixture.js';
+import { delays, heldLocks, memoryFileSystem, scopeId, seedRunningChat, until } from '#browser/leadership.fixture.js';
 import {
   closeRelayFixture,
   hasWaiting,
@@ -31,8 +31,6 @@ import { agentWireVersion } from '#wire/frames.schema.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { storedRunIdSchema } from '#wire/stored-ids.js';
 import { agentWorkerIdSchema } from '#wire/ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 
 afterEach(closeRelayFixture);
 
@@ -668,10 +666,7 @@ describe('what the relay keeps and claims', () => {
     const after = subscribe(relaying.launcher, testChatId('relay-keeps-nothing'));
 
     expect(
-      locks.filter(
-        (name) =>
-          name === chatLeadershipNames(exampleId(projectIdSchema, projectId), testChatId('relay-keeps-nothing')).lock,
-      ),
+      locks.filter((name) => name === chatLeadershipNames(scopeId, testChatId('relay-keeps-nothing')).lock),
     ).toHaveLength(1);
     expect(relaying.launcher.stoppability(testChatId('relay-keeps-nothing'))).toBe('background-window');
     expect(await hasWaiting(after)).toBe(false);

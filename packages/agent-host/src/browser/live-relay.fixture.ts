@@ -7,7 +7,7 @@
 
 import { createBrowserChatStore } from '#browser.js';
 import type { BrowserChatStoreOptions } from '#browser.js';
-import { delays, model, projectId } from '#browser/leadership.fixture.js';
+import { delays, model, scopeId } from '#browser/leadership.fixture.js';
 import type { MemoryFileSystem } from '#browser/leadership.fixture.js';
 import type { ExternalAgentPort, ExternalAgentTurn } from '#host/external-agent.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
@@ -18,8 +18,6 @@ import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegist
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -99,7 +97,7 @@ export const relayTab = (
   };
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId: exampleId(projectIdSchema, projectId),
+      scopeId,
       tabId,
       build: options.build ?? 'build-1',
       log: { kind: 'provider', fileSystem },
@@ -274,7 +272,7 @@ export const playHolder = (
     generation?: string;
   }>,
 ): PlayedHolder => {
-  const channel = new BroadcastChannel(chatLeadershipNames(exampleId(projectIdSchema, projectId), chatId).channel);
+  const channel = new BroadcastChannel(chatLeadershipNames(scopeId, chatId).channel);
   channels.push(channel);
   const asks: HeardAsk[] = [];
   channel.addEventListener(

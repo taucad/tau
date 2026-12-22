@@ -176,3 +176,22 @@ export const segmentDeviceIdSchema: z.ZodType<SegmentDeviceId, string> = z.union
   recordDeviceIdSchema,
   hostDeviceIdSchema,
 ]);
+
+/**
+ * What one page's chats coordinate under: the lock and channel of each chat, its append lock and its turn placements
+ * are named by it, so two scopes never wait for each other. It names one project directory as the composition knows it.
+ * The Tau page gives the directory's working-copy key, not the project's id, since two copies of one project on a device
+ * lead apart; a composition that keeps one copy of each project can give the project's id.
+ *
+ * @public
+ */
+export type ChatScopeId = Id<'ChatScopeId'>;
+
+/**
+ * A chat scope id: any text that is not empty. Every page of one origin must give a directory the same one.
+ *
+ * @public
+ */
+export const chatScopeIdSchema: IdSchema<ChatScopeId> = idSchema(
+  opaqueIdFormat({ noun: 'chat scope id', maxLength: unbounded, alphabet: 'any' }),
+);

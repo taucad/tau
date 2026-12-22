@@ -20,9 +20,7 @@ import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RunId } from '@taucad/project-core/chat-history-id';
-import { agentWorkerIdSchema } from '#wire/ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 export const model = {
   id: 'fixture-model',
@@ -31,7 +29,7 @@ export const model = {
   maxTokens: 4096,
 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
-export const projectId = exampleId(projectIdSchema, 'project-1');
+export const scopeId = chatScopeIdSchema.parse('project-1');
 export const delays = { heartbeatInterval: 100, heartbeatTimeout: 400, recoveryDelay: 400 } as const;
 const encoder = new TextEncoder();
 
@@ -95,7 +93,7 @@ export const launch = (
   const fetch = options.fetch ?? stalledGateway();
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId,
+      scopeId,
       tabId: agentWorkerIdSchema.parse(tabId),
       build: options.build ?? 'build-1',
       log: { kind: 'provider', fileSystem },

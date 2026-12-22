@@ -26,7 +26,7 @@ import {
   launch,
   logPath,
   memoryFileSystem,
-  projectId,
+  scopeId,
   rowsOf,
   seedRunningChat,
   start,
@@ -44,8 +44,7 @@ import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadRequest } from '#wire/frames.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
-import { commandIdSchema, agentWorkerIdSchema } from '#wire/ids.js';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { agentWorkerIdSchema, commandIdSchema } from '#wire/ids.js';
 
 const chatId = testChatId('chat-1');
 const input: LeadershipInput = {
@@ -485,7 +484,7 @@ describe('leadership (M2)', () => {
     /* RH-A10 (EQ4): once the reconciled chat is quiescent, its lock is let go. */
     await until(async () => {
       const held = await heldLocks();
-      return !held.includes(chatLeadershipNames(exampleId(projectIdSchema, projectId), testChatId('chat-2')).lock);
+      return !held.includes(chatLeadershipNames(scopeId, testChatId('chat-2')).lock);
     });
 
     const leader = harness();

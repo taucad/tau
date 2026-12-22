@@ -29,10 +29,10 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { ProjectId } from '@taucad/project-core/project-id';
 import { storedChatIdSchema, storedCheckoutIdSchema, storedTurnIdSchema } from '#wire/stored-ids.js';
+import { chatScopeIdSchema } from '#wire/ids.js';
+import type { ChatScopeId } from '#wire/ids.js';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -61,7 +61,7 @@ type WireGrant = Omit<TurnPlacementGrant, 'tools'> & Readonly<{ tools: TurnPlace
 
 /** The placement session's wire. @internal */
 type TurnPlacementProtocol = {
-  readonly hello: Readonly<{ projectId: string }>;
+  readonly hello: Readonly<{ projectId: ChatScopeId }>;
   readonly calls: {
     readonly admit: {
       args: TurnAdmitInput;
@@ -159,14 +159,15 @@ const factSchema = z.discriminatedUnion('kind', [
 const call = { args: z.unknown(), result: answerSchema };
 
 const turnPlacementProtocolSchemas = {
-  hello: z.strictObject({ projectId: projectIdSchema }),
+  /* The field keeps the name every build has sent; it carries the scope. */
+  hello: z.strictObject({ projectId: chatScopeIdSchema }),
   calls: { admit: call, complete: call, abandon: call, reconcile: call, acknowledge: call, publish: call, pull: call },
   notifies: {},
   listens: { settlements: { args: z.unknown(), event: factSchema } },
 };
 
 /** The session key both halves name, and the keepalive the server sends (T9 E3). */
-const sessionKeyOf = (projectId: string): string => `turn-placement:${projectId}`;
+const sessionKeyOf = (scopeId: ChatScopeId): string => `turn-placement:${scopeId}`;
 const keepaliveInterval = 1000;
 /** The client's liveness bound: silence this long from a keepalive-sending session is death (T9 E4). Milliseconds. */
 const livenessTimeout = 3500;
@@ -187,7 +188,8 @@ const isMissingVerb = (error: unknown): boolean =>
 export type ServeTurnPlacementChannelOptions = Readonly<{
   /** The port the page brokered from the resident agent host. */
   port: MessagePort;
-  projectId: ProjectId;
+  /** What the page keys the project directory by; both ends must give the same one. */
+  scopeId: ChatScopeId;
   session: TurnPlacementSession;
 }>;
 
@@ -212,7 +214,7 @@ export type TurnPlacementChannelHandle = Readonly<{
  *
  * declare const port: MessagePort;
  * declare const session: TurnPlacementSession;
- * const served = serveTurnPlacementChannel({ port, projectId: 'project-1', session });
+ * const served = serveTurnPlacementChannel({ port, scopeId: chatScopeIdSchema.parse('my-project'), session });
  * served.onClose(() => {
  *   console.info('the agent host let go of the placement session');
  * });
@@ -281,11 +283,11 @@ export const serveTurnPlacementChannel = (options: ServeTurnPlacementChannelOpti
     listen: (_context, _name, _args, signal) => session.settlements({ signal }),
   };
   const handle = serveAgentWorkerChannel(options.port, {
-    sessionKey: sessionKeyOf(options.projectId),
+    sessionKey: sessionKeyOf(options.scopeId),
     protocolSchemas: turnPlacementProtocolSchemas,
     impl,
     label: 'turn-placement',
-    hello: { projectId: options.projectId },
+    hello: { projectId: options.scopeId },
     keepaliveInterval,
   });
   return {
@@ -301,7 +303,8 @@ export const serveTurnPlacementChannel = (options: ServeTurnPlacementChannelOpti
 export type ConnectTurnPlacementChannelOptions = Readonly<{
   /** This end of the port the page brokered into the project's file-manager worker. */
   port: MessagePort;
-  projectId: ProjectId;
+  /** What the page keys the project directory by; both ends must give the same one. */
+  scopeId: ChatScopeId;
   /** Turn an admitted attempt's tool port into the registry its turn runs on. */
   toolsFor: (tools: TurnPlacementToolPort) => ToolRegistry;
 }>;
@@ -333,7 +336,7 @@ export type TurnPlacementChannel = TurnPlacementPort &
  * declare const registryOver: (port: MessagePort) => ToolRegistry;
  * const turnPlacement = connectTurnPlacementChannel({
  *   port,
- *   projectId: 'project-1',
+ *   scopeId: chatScopeIdSchema.parse('my-project'),
  *   toolsFor: (tools) => registryOver(tools.port),
  * });
  * const answer = await turnPlacement.reconcile({ requestId: generatePlacementRequestId() });
@@ -341,7 +344,7 @@ export type TurnPlacementChannel = TurnPlacementPort &
  */
 export const connectTurnPlacementChannel = (options: ConnectTurnPlacementChannelOptions): TurnPlacementChannel => {
   const channel = connectAgentWorkerChannel<TurnPlacementProtocol>(options.port, {
-    sessionKey: sessionKeyOf(options.projectId),
+    sessionKey: sessionKeyOf(options.scopeId),
     protocolSchemas: turnPlacementProtocolSchemas,
     label: 'turn-placement-client',
     livenessTimeout,

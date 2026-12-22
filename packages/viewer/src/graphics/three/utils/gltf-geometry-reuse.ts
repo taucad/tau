@@ -3,7 +3,6 @@ import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { GltfJson, GltfPrimitive, ParsedGltf } from '#graphics/metadata/gltf-component-manifest.js';
 import { getFatLinePrototypeSource } from '#graphics/three/materials/gltf-edges.js';
-import { usesMeshoptCompression } from '#graphics/three/utils/gltf-meshopt.js';
 import { holdGeometry } from '#graphics/three/utils/shared-geometry.js';
 
 const linesMode = 1;
@@ -62,7 +61,6 @@ function hasPlainStorage(json: GltfJson): boolean {
     buffers?.length === 1 &&
     buffers[0]?.uri === undefined &&
     !skins?.length &&
-    !usesMeshoptCompression(json as Parameters<typeof usesMeshoptCompression>[0]) &&
     (json.bufferViews ?? []).every((view) => !('extensions' in view) && (!('buffer' in view) || view.buffer === 0))
   );
 }

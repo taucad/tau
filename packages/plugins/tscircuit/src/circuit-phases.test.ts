@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import { describe, expect, it } from 'vitest';
 
 import { joinHalves, schematicInputOf, settleTogether } from '#circuit-phases.js';

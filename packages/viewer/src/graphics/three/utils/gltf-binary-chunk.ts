@@ -1,5 +1,3 @@
-import { usesMeshoptCompression } from '#graphics/three/utils/gltf-meshopt.js';
-
 /** `BIN\0`, little-endian. */
 const binaryChunkType = 0x00_4e_49_42;
 /** 12-byte GLB header plus the JSON chunk's own 8-byte header. */
@@ -9,7 +7,6 @@ const chunkHeaderLength = 8;
 
 /** The slice of three's `GLTFParser` that owns the GLB's BIN chunk after a parse. */
 type GltfParserBinaryChunk = {
-  readonly json?: { readonly extensionsUsed?: readonly string[] };
   readonly extensions?: Readonly<Record<string, unknown>>;
 };
 
@@ -49,9 +46,6 @@ const findBinaryChunk = (bytes: Uint8Array<ArrayBuffer>): { offset: number; leng
  * the source bytes the presentation already holds. Later buffer-view loads now slice the source
  * bytes directly, exactly as they sliced the copy.
  *
- * A meshopt-compressed file keeps its copy, which is the compressed bytes: the loader decodes those views through a
- * typed array over the buffer itself, which nothing can stand in for.
- *
  * @param parser - The parser of a finished `GLTFLoader` parse of `source`.
  * @param source - The GLB bytes the parser read; the caller keeps them alive with the parser.
  * @returns Whether the copy was released.
@@ -61,9 +55,6 @@ export function releaseGltfBinaryChunk(parser: GltfParserBinaryChunk, source: Ui
   const extension = parser.extensions?.['KHR_binary_glTF'] as { body: ArrayBuffer | null } | undefined;
   const chunk = findBinaryChunk(source);
   const cache = getParserCache(parser);
-  if (usesMeshoptCompression(parser.json ?? {})) {
-    return false;
-  }
   if (!cache || !extension?.body || chunk?.length !== extension.body.byteLength) {
     return false;
   }

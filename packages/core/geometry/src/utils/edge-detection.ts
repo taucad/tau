@@ -53,14 +53,14 @@ const weldCorners = (
 
 /** The directed edges met so far, each named by the corner it starts at and found by the two welded corners it joins. */
 class EdgeMap {
+  /** The corner each edge starts at, in the order the edges were added. */
+  public readonly corners: Int32Array;
+  public size = 0;
   /** An edge's place in `corners`, plus one. */
   readonly #slots: Int32Array;
   readonly #mask: number;
   readonly #startOf: (corner: number) => number;
   readonly #endOf: (corner: number) => number;
-  /** The corner each edge starts at, in the order the edges were added. */
-  readonly corners: Int32Array;
-  size = 0;
 
   public constructor(count: number, ends: { start: (corner: number) => number; end: (corner: number) => number }) {
     this.#mask = capacityFor(count) - 1;

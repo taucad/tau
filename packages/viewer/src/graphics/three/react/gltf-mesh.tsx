@@ -121,7 +121,6 @@ import type {
   SectionTopologyGltfParser,
 } from '#graphics/three/utils/section-surface-topology.js';
 import { releaseGltfBinaryChunk } from '#graphics/three/utils/gltf-binary-chunk.js';
-import { registerMeshoptDecoder } from '#graphics/three/utils/gltf-meshopt.js';
 import { createSectionTopologyScheduler } from '#graphics/three/utils/section-topology-scheduler.js';
 import { releaseSectionTopologyWorker } from '#graphics/three/utils/section-surface-topology-worker-client.js';
 import { useKinematicsViewer } from '#graphics/three/react/kinematics-viewer.js';
@@ -137,7 +136,7 @@ import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
 
 // Module-scoped GLTFLoader instance. GLTFLoader is stateless and fully reusable,
 // so creating a fresh instance per parse wastes initialization overhead and GC pressure.
-const gltfLoader = registerMeshoptDecoder(new GLTFLoader());
+const gltfLoader = new GLTFLoader();
 const modelHitBlockingSceneTags = new Set<SceneTagKey>([sceneTag.sectionViewHelper, sceneTag.measurementUi]);
 
 function isFatLineSegmentsMesh(child: Object3D): boolean {

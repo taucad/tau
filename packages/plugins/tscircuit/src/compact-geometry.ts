@@ -135,8 +135,8 @@ const weld = (document: Document, { primitives, attributes }: SharedGeometry): v
     return;
   }
   for (const { semantic, accessor, array, size } of read) {
-    const Values = array!.constructor as new (length: number) => TypedArray;
-    const values = new Values(sources.length * size);
+    const { constructor } = array!;
+    const values = new (constructor as new (length: number) => TypedArray)(sources.length * size);
     for (const [vertex, kept] of sources.entries()) {
       const source = kept * size;
       for (let component = 0; component < size; component++) {

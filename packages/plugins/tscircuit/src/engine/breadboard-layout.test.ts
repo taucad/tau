@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 

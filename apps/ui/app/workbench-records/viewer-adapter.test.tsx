@@ -194,7 +194,6 @@ function baseFacts(overrides: Partial<ViewerAdapterFacts> = {}): ViewerAdapterFa
     admitsGeometry: false,
     mainEntryPath: 'main.ts',
     viewRecords: new Map<string, WorkbenchView>(),
-    entriesRecord: undefined,
     geometryUnits: new Map(),
     viewCommands: { edit: vi.fn(async () => true), remove: vi.fn(async () => true) },
     setViewEntryPath: vi.fn(),

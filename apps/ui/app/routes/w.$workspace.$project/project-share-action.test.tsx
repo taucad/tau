@@ -65,10 +65,6 @@ vi.mock('#hooks/use-project.js', () => ({
     cloudProjectId: project.id,
     projectRef,
     editorRef,
-    entriesRecord: {
-      version: 1,
-      entries: { 'main.ts': { renderTimeout: 30_000 } },
-    },
   }),
 }));
 
@@ -200,13 +196,11 @@ describe('ProjectShareWorkbenchPanel', () => {
         type: string;
         claimId: string;
         entryPath: string;
-        operationTimeout?: number;
       };
       expect(claim).toEqual({
         type: 'claimGeometryUnit',
         claimId: claim.claimId,
         entryPath: 'main.ts',
-        operationTimeout: 30_000,
       });
       expect(typeof claim.claimId).toBe('string');
       expect(projectSend).toHaveBeenCalledWith({

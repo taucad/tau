@@ -857,7 +857,7 @@ describe('ChatConverter', () => {
       fireEvent.click(await screen.findByText('helper.ts'));
 
       expect(mockProjectSend).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'claimGeometryUnit', entryPath: 'helper.ts', operationTimeout: undefined }),
+        expect.objectContaining({ type: 'claimGeometryUnit', entryPath: 'helper.ts' }),
       );
     } finally {
       Element.prototype.scrollIntoView = scrollIntoView;

@@ -389,7 +389,7 @@ describe('Print pane orientation', () => {
     );
     await waitFor(() => {
       expect(mockProjectSend).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'claimGeometryUnit', entryPath: 'main.ts', operationTimeout: undefined }),
+        expect.objectContaining({ type: 'claimGeometryUnit', entryPath: 'main.ts' }),
       );
     });
     const claim = mockProjectSend.mock.calls.find(([event]) => event.type === 'claimGeometryUnit')?.[0] as unknown as {

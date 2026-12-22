@@ -69,20 +69,20 @@ Every field, select and button in a settings page is one size, 32 px: `Input`, `
 
 Put each setting in the section a user would open to answer their question. Each topic lives in exactly one section; link to it from elsewhere rather than repeating it.
 
-| Section       | Answers                               | Holds                                                                                |
-| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
-| General       | How does Tau look and feel here?      | Theme, accent color, cursors, editor display                                         |
-| Account       | Who am I?                             | Name, avatar, email                                                                  |
-| Security      | How do I sign in, and who has access? | Password, sign-in methods (incl. GitHub sign-in and its Gist grant), active sessions |
-| Repositories  | Which code can Tau read and write?    | GitHub repository connection, repository access, per-repository write permission     |
-| Billing       | What do I pay and what do I get?      | Plan, plan limits, credits, automatic reload, cancel plan                            |
-| Data controls | What does Tau collect, keep and use?  | Usage and diagnostics, improving the service, cookie preferences, close account      |
-| Viewer        | How do 3D views look and respond?     | Mouse controls, zoom and orbit, gizmo style, personal view defaults                  |
-| Compute       | Where does work run?                  | Compute reuse, remote hosts                                                          |
-| Models        | Which models can I use?               | Model availability                                                                   |
-| Agents        | How does the agent behave?            | Context the agent receives, tools, permissions, chat display                         |
-| Filesystem    | Where are my projects stored?         | Workspaces, cloud project location, browser storage                                  |
-| Experimental  | What can I try early?                 | Feature flags only                                                                   |
+| Section       | Answers                               | Holds                                                                                           |
+| ------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| General       | How does Tau look and feel here?      | Theme, accent color, cursors, editor display                                                    |
+| Account       | Who am I?                             | Name, avatar, email                                                                             |
+| Security      | How do I sign in, and who has access? | Password, sign-in methods (incl. GitHub sign-in and its Gist grant), active sessions            |
+| Repositories  | Which code can Tau read and write?    | GitHub repository connection, repository access, per-repository write permission                |
+| Billing       | What do I pay and what do I get?      | Plan, plan limits, credits, automatic reload, cancel plan                                       |
+| Data controls | What does Tau collect, keep and use?  | Usage and diagnostics, improving the service, cookie preferences, close account                 |
+| Viewer        | How do 3D views look and respond?     | Mouse controls, zoom and orbit, gizmo style, personal view defaults, frame rate, render timeout |
+| Compute       | Where does work run?                  | Compute reuse, remote hosts                                                                     |
+| Models        | Which models can I use?               | Model availability                                                                              |
+| Agents        | How does the agent behave?            | Context the agent receives, tools, permissions, chat display                                    |
+| Filesystem    | Where are my projects stored?         | Workspaces, cloud project location, browser storage                                             |
+| Experimental  | What can I try early?                 | Feature flags only                                                                              |
 
 **Why**: Users look for "my data" in one place. Splitting telemetry into General, training into a privacy card and account closure into Billing made each one hard to find.
 

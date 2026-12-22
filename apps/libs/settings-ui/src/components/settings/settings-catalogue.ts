@@ -340,6 +340,19 @@ const baseSections = [
         keywords: ['millimetre', 'inch', 'units', 'metric', 'imperial', 'view defaults'],
         options: ['Millimeter', 'Centimeter', 'Meter', 'Inch', 'Foot', 'Yard'],
       },
+      /* Rendering: one value for every project on this device. */
+      {
+        id: 'viewer-frame-rate',
+        label: 'Frame rate',
+        description: 'How often motion playback draws',
+        keywords: ['fps', 'refresh rate', 'hz', 'hertz', 'native', 'animation', 'performance', 'gpu', 'rendering'],
+      },
+      {
+        id: 'viewer-render-timeout',
+        label: 'Render timeout',
+        description: 'Stop a model that takes longer than this to render',
+        keywords: ['time limit', 'slow', 'long', 'cancel', 'disabled', 'minutes', 'seconds', 'rendering'],
+      },
     ],
   },
   {

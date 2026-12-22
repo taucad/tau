@@ -67,6 +67,7 @@ const baseConfig: UserConfig = {
     'src/graphics/three/controls/camera-wheel-router.ts',
     'src/graphics/three/controls/section-handles.ts',
     'src/graphics/three/controls/viewport-gizmo-styles.ts',
+    'src/graphics/three/display-refresh.ts',
     'src/graphics/three/field-bench.ts',
     'src/graphics/three/field-bench-fixtures.ts',
     'src/graphics/three/gltf-world.ts',

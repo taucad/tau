@@ -31,6 +31,7 @@ import { projectIgnoredEvents, projectMachine } from '#machines/project.machine.
 import type { ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
 import {
   createLibraryEventsLogic,
+  createRenderTimeoutLogic,
   createParameterObserversLogic,
   createProjectRuntime,
   projectRuntimeEventTypes,
@@ -57,6 +58,10 @@ import { createViewRecordPorts } from '#workbench-records/view-record-session.js
 import { workbenchRecords } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { WorkbenchLayout } from '@taucad/workbench';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
+import { metaConfig } from '#constants/meta.constants.js';
+import { store as preferenceStore } from '#hooks/use-cookie.js';
 import { selectArrangement, selectIntentOutcome } from '#workbench-records/workbench-layout.machine.js';
 import { sendPaneIntent } from '#runtime/project-runtime.layout.js';
 import type { EditorState, PanelState } from '@taucad/ui-core/types/editor.types';
@@ -1290,6 +1295,44 @@ describe('the parameter observers', () => {
     expect(actorListeners).toBe(0);
     expect(services.size()).toBe(0);
     expect(clock.nextDue()).toBeUndefined();
+  });
+});
+
+describe('the render timeout', () => {
+  const name = `${metaConfig.cookiePrefix}${cookieName.renderTimeout}`;
+  afterEach(() => {
+    preferenceStore.remove(name);
+  });
+
+  it('sends the project the stored timeout at start and each change until it stops', () => {
+    preferenceStore.update(name, 30_000);
+    const send = vi.fn();
+    const child = createActor(createRenderTimeoutLogic(), {
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only takes events.
+      input: { project: { send } as unknown as ActorRefFrom<typeof projectMachine> },
+    });
+    child.start();
+    expect(send.mock.calls).toEqual([[{ type: 'setOperationTimeout', operationTimeout: 30_000 }]]);
+    preferenceStore.update(name, 0);
+    expect(send).toHaveBeenLastCalledWith({ type: 'setOperationTimeout', operationTimeout: 0 });
+    child.stop();
+    preferenceStore.update(name, 60_000);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the default when nothing is stored, or what is stored is not offered', () => {
+    const send = vi.fn();
+    const child = createActor(createRenderTimeoutLogic(), {
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only takes events.
+      input: { project: { send } as unknown as ActorRefFrom<typeof projectMachine> },
+    });
+    child.start();
+    preferenceStore.update(name, 'soon');
+    expect(send.mock.calls).toEqual([
+      [{ type: 'setOperationTimeout', operationTimeout: defaultOperationTimeout }],
+      [{ type: 'setOperationTimeout', operationTimeout: defaultOperationTimeout }],
+    ]);
+    child.stop();
   });
 });
 

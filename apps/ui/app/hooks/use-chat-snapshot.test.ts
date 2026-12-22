@@ -92,7 +92,7 @@ describe('projectWorkbenchSnapshot', () => {
         { kind: 'pane', pane: 'kernel' },
       ],
       views: [{ id: 'front', name: 'Front review', entryPath: 'model/main.ts', camera: 'front' }],
-      entries: [{ path: 'model/main.ts', renderTimeout: 15_000, hidden: 2 }],
+      entries: [{ path: 'model/main.ts', hidden: 2 }],
       unavailable: ['kernel', 'console'],
       refused,
     });

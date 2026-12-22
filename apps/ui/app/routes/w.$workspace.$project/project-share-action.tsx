@@ -94,7 +94,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const [navigationIntent] = useState(() => parseProjectShareNavigationIntent(location.search));
-  const { parameterService, routeKey, cloudProjectId, projectRef, entriesRecord } = useProject();
+  const { parameterService, routeKey, cloudProjectId, projectRef } = useProject();
   const { recordFiles: fileClient } = useFileManager();
   const project = useSelector(projectRef, (state) => state.context.project);
 
@@ -121,7 +121,6 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
         type: 'claimGeometryUnit',
         claimId,
         entryPath,
-        operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
       });
       try {
         let geometryUnit = projectRef.getSnapshot().context.geometryUnits.get(entryPath);
@@ -199,7 +198,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
     },
-    [entriesRecord, fileClient, parameterService, project, routeKey, projectRef],
+    [fileClient, parameterService, project, routeKey, projectRef],
   );
 
   const entryPath = project?.assets.main?.entryPath ?? '';

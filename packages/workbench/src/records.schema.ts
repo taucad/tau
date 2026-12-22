@@ -423,7 +423,10 @@ export const componentDisplaySchema = z.strictObject({
 
 /** @public */
 export const entrySettingsSchema = z.strictObject({
-  /** Rendering timeout in milliseconds; `0` disables it. */
+  /**
+   * Rendering timeout in milliseconds; `0` disables it. Read and kept, but not applied by the Tau app, whose render
+   * timeout is one setting for every project.
+   */
   renderTimeout: z.number().int().min(0).max(600_000).optional(),
   components: componentDisplaySchema.optional(),
 });

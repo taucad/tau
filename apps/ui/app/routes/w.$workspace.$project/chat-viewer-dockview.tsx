@@ -727,7 +727,7 @@ function ViewerEmptyState({
   readonly onClose?: () => void;
   readonly closeLabel?: string;
 }): React.JSX.Element {
-  const { projectRef, entriesRecord } = useProject();
+  const { projectRef } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   const files = useViewerSelectableFiles();
 
@@ -738,7 +738,6 @@ function ViewerEmptyState({
         projectRef.send({
           type: 'createGeometryUnit',
           entryPath,
-          operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
         });
       };
 
@@ -757,7 +756,7 @@ function ViewerEmptyState({
       });
       onViewCreated(viewId, path);
     },
-    [containerApi, entriesRecord, group, placeholderId, projectRef, viewCommands],
+    [containerApi, group, placeholderId, projectRef, viewCommands],
   );
 
   return (
@@ -1092,16 +1091,7 @@ export const ViewerDockview = memo(function ({
   /** Registers the same fresh-view action used by the desktop file picker; clears it on teardown. */
   readonly onFileActionsChange?: (actions: ViewerFileActions | undefined) => void;
 } = {}): React.JSX.Element {
-  const {
-    routeKey,
-    projectRef,
-    editorRef,
-    mainEntryPath,
-    viewRecords,
-    entriesRecord,
-    geometryUnits,
-    setViewEntryPath,
-  } = useProject();
+  const { routeKey, projectRef, editorRef, mainEntryPath, viewRecords, geometryUnits, setViewEntryPath } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- The optional workspace is absent in shared-profile embeds.
   const workspace = useProjectWorkspace({ enableNoContext: true });
@@ -1169,7 +1159,6 @@ export const ViewerDockview = memo(function ({
       admitsGeometry: projectIsReady && availability === 'ready',
       mainEntryPath,
       viewRecords,
-      entriesRecord,
       geometryUnits,
       viewCommands,
       setViewEntryPath,
@@ -1180,7 +1169,6 @@ export const ViewerDockview = memo(function ({
       availability,
       mainEntryPath,
       viewRecords,
-      entriesRecord,
       geometryUnits,
       viewCommands,
       setViewEntryPath,
@@ -1290,12 +1278,11 @@ export const ViewerDockview = memo(function ({
           projectRef.send({
             type: 'createGeometryUnit',
             entryPath,
-            operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
           });
         },
       });
     },
-    [createViewRecord, entriesRecord, getViewSource, projectRef],
+    [createViewRecord, getViewSource, projectRef],
   );
 
   // Open-file action: add a new viewer panel in the same group
@@ -1317,10 +1304,9 @@ export const ViewerDockview = memo(function ({
       projectRef.send({
         type: 'createGeometryUnit',
         entryPath: path,
-        operationTimeout: entriesRecord?.entries[path]?.renderTimeout,
       });
     },
-    [createViewRecord, entriesRecord, getViewSource, projectRef],
+    [createViewRecord, getViewSource, projectRef],
   );
 
   useEffect(() => {

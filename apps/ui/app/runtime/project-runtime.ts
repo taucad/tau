@@ -47,11 +47,15 @@ import type { FileContentService } from '@taucad/fs-client/file-content-service'
 import { fileContentBytes } from '@taucad/fs-client/file-content-service';
 import { isMemoryConstrainedDevice, runtimeRecycleHeapBytes } from '@taucad/ui-core/lib/device-memory-class';
 import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { resolveRenderTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { createParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
+import { metaConfig } from '#constants/meta.constants.js';
+import { store as preferenceStore } from '#hooks/use-cookie.js';
 import { recordInteraction } from '#lib/kill-work-context.js';
 import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
 import { canOpenCloudProject, isCloudProjectPending, tauCloudIntent } from '#lib/tau-cloud-intent.js';
@@ -279,6 +283,7 @@ const parameterServiceOwner: CallbackActorLogic<{ type: 'never' }> = createCallb
   () => undefined,
 );
 const entriesRecord: ProjectChildLogic = createCallbackLogic<{ type: 'never' }, ProjectChildInput>(() => undefined);
+const renderTimeout: ProjectChildLogic = createCallbackLogic<{ type: 'never' }, ProjectChildInput>(() => undefined);
 const layoutBridge: CallbackActorLogic<{ type: 'never' }, LayoutBridgeInput> = createCallbackLogic<
   { type: 'never' },
   LayoutBridgeInput
@@ -341,6 +346,7 @@ export const projectRuntimeActors = {
   libraryEvents,
   resources,
   parameterServiceOwner,
+  renderTimeout,
   entriesRecord,
   workbenchLayout: workbenchLayoutMachine,
   layoutBridge,
@@ -446,6 +452,12 @@ export const projectRuntimeMachine = setup({
       // so a file-manager change during the root's stop cannot rebuild after the shared close.
       invoke: [
         { id: 'parameterServiceOwner', src: 'parameterServiceOwner', onError: recordFault },
+        {
+          id: 'renderTimeout',
+          src: 'renderTimeout',
+          input: ({ context }) => ({ project: context.projectRef }),
+          onError: recordFault,
+        },
         {
           id: 'layoutBridge',
           src: 'layoutBridge',
@@ -929,6 +941,25 @@ export const createLibraryEventsLogic = (
   });
 };
 
+/** The render timeout's storage name, the one Settings → Viewer writes through `useCookie`. */
+const renderTimeoutStorageName = `${metaConfig.cookiePrefix}${cookieName.renderTimeout}`;
+
+/**
+ * The device's render timeout (Settings → Viewer) as a runtime child: the project gets it at start, before its load
+ * opens a geometry unit, and again on each change, so one choice reaches every open project.
+ *
+ * @returns The child's callback logic.
+ */
+export const createRenderTimeoutLogic = (): ProjectChildLogic =>
+  createCallbackLogic<{ type: 'never' }, ProjectChildInput>(({ input: { project } }) => {
+    const send = (): void => {
+      const operationTimeout = resolveRenderTimeout(preferenceStore.get(renderTimeoutStorageName));
+      project.send({ type: 'setOperationTimeout', operationTimeout });
+    };
+    send();
+    return preferenceStore.subscribe(renderTimeoutStorageName, send);
+  });
+
 /**
  * The entries record session as a runtime child (plan § 4 A9, rows S24 and S25): it starts with the runtime, follows
  * the project's geometry units, and registers its flush in the runtime's producer set at its start (D12), so the leave,
@@ -1220,6 +1251,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         previewParameterService === undefined
           ? createParameterServiceOwnerLogic({ fileManager, holder: parameterService, source: parameterSource })
           : parameterServiceOwner,
+      renderTimeout: createRenderTimeoutLogic(),
       entriesRecord:
         options.entriesRecord === undefined
           ? entriesRecord

@@ -82,6 +82,8 @@ export type ProjectContext = {
   viewerGeometryDemand: Map<string, string>;
   operationGeometryDemand: Map<string, string>;
   runtimeParked: boolean;
+  /** The device's render timeout, given to every geometry unit; absent until the runtime sends it. Milliseconds. */
+  operationTimeout: number | undefined;
   /**
    * Why this project has no kernel, and which unit said so (R4).
    *
@@ -213,9 +215,11 @@ type ProjectEventInternal =
   | { type: 'updateTags'; tags: string[] }
   | { type: 'loadModel' }
   | { type: 'setMainFile'; path: string }
-  | { type: 'createGeometryUnit'; entryPath: string; operationTimeout?: number }
+  | { type: 'createGeometryUnit'; entryPath: string }
+  /* The device's render timeout, or a change of it: every unit takes it, those open now and those opened later. */
+  | { type: 'setOperationTimeout'; operationTimeout: number }
   | { type: 'setViewerGeometryDemand'; viewId: string; entryPath?: string }
-  | { type: 'claimGeometryUnit'; claimId: string; entryPath: string; operationTimeout?: number }
+  | { type: 'claimGeometryUnit'; claimId: string; entryPath: string }
   | { type: 'releaseGeometryUnit'; claimId: string }
   /* R4: a unit reporting whether its kernel was refused, and why. */
   | { type: 'geometryUnit.kernelRefused'; actorId: string; reason: string | undefined }
@@ -281,6 +285,7 @@ export const projectEventTypes = [
   'parkRuntime',
   'resumeRuntime',
   'destroyGeometryUnit',
+  'setOperationTimeout',
   'createViewGraphics',
   'destroyViewGraphics',
   'viewPresentationChanged',
@@ -411,7 +416,7 @@ const spawnGeometryUnit = (
   unit: Readonly<{
     self: AnyActorRef;
     entryPath: string;
-    options: Readonly<{ shouldInitializeKernelOnStart: boolean; operationTimeout?: number }>;
+    options: Readonly<{ shouldInitializeKernelOnStart: boolean }>;
   }>,
 ): CadUnitRef => {
   const { self, entryPath, options } = unit;
@@ -423,7 +428,7 @@ const spawnGeometryUnit = (
       fileManagerRef: context.fileManagerRef,
       kernelOptionsFactory: context.kernelOptionsFactory,
       fileSystemRoot: context.fileSystemRoot,
-      ...(options.operationTimeout === undefined ? {} : { operationTimeout: options.operationTimeout }),
+      ...(context.operationTimeout === undefined ? {} : { operationTimeout: context.operationTimeout }),
       ...(context.recycleHeapBytes === undefined ? {} : { recycleHeapBytes: context.recycleHeapBytes }),
     },
   });
@@ -739,6 +744,7 @@ export const projectMachine = setup({
       viewerGeometryDemand: new Map(),
       operationGeometryDemand: new Map(),
       runtimeParked: false,
+      operationTimeout: undefined,
       kernelRefusal: undefined,
       mainEntryPath: '',
       logRef,
@@ -791,6 +797,12 @@ export const projectMachine = setup({
               : context.kernelRefusal
             : { actorId: event.actorId, reason: event.reason },
       }),
+    },
+    setOperationTimeout: ({ context, event }, enq) => {
+      for (const unit of context.geometryUnits.values()) {
+        enq.sendTo(unit, { type: 'setOperationTimeout', operationTimeout: event.operationTimeout });
+      }
+      return { context: { operationTimeout: event.operationTimeout } };
     },
     /* R3: the session knows hidden-and-idle, this owns the units. One loop. */
     parkRuntime: ({ context }, enq) => {
@@ -949,10 +961,7 @@ export const projectMachine = setup({
               const unit = spawnGeometryUnit(context, enq, {
                 self,
                 entryPath: event.entryPath,
-                options: {
-                  shouldInitializeKernelOnStart: true,
-                  ...(event.operationTimeout === undefined ? {} : { operationTimeout: event.operationTimeout }),
-                },
+                options: { shouldInitializeKernelOnStart: true },
               });
               geometryUnits.set(event.entryPath, unit);
               return {
@@ -996,11 +1005,7 @@ export const projectMachine = setup({
               if (context.geometryUnits.has(event.entryPath)) {
                 reconcileUnitRuntime({ previous: context, next, entryPath: event.entryPath }, enq);
               } else {
-                enq.raise({
-                  type: 'createGeometryUnit',
-                  entryPath: event.entryPath,
-                  operationTimeout: event.operationTimeout,
-                });
+                enq.raise({ type: 'createGeometryUnit', entryPath: event.entryPath });
               }
               return { context: { operationGeometryDemand } };
             },

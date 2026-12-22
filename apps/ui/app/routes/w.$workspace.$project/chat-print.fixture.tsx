@@ -173,7 +173,6 @@ type ProjectSeam = Readonly<{
   geometryUnits: Map<string, typeof cadActor>;
   viewRecords: ReadonlyMap<string, { entryPath: string }>;
   mainEntryPath: string;
-  entriesRecord: { entries: Record<string, { renderTimeout?: number }> };
   editorRef: {
     send: typeof mockEditorSend;
     getSnapshot: () => {
@@ -221,7 +220,6 @@ export const projectMock = {
     geometryUnits,
     viewRecords: new Map(Object.entries(viewSettings)),
     mainEntryPath: 'main.ts',
-    entriesRecord: { entries: {} },
     editorRef,
     projectRef,
   }),

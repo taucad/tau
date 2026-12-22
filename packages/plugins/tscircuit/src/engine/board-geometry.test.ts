@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 
 import { solderMaskPresets } from '#board-colors.js';
-import { boardFinishStyle, buildPresentationBoard } from '#board-geometry.js';
+import { boardFinishStyle, buildPresentationBoard } from '#engine/board-geometry.js';
 import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
 import {
@@ -66,7 +66,7 @@ const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
 
 /** The synthetic arc board: bulged pours, a rounded outline, round cutouts and silkscreen curves. */
 const arcBoard = (
-  JSON.parse(await readFile(new URL('fixtures/arcs/arc-board.json', import.meta.url), 'utf8')) as {
+  JSON.parse(await readFile(new URL('../fixtures/arcs/arc-board.json', import.meta.url), 'utf8')) as {
     circuitJson: Array<{ type: string } & Record<string, unknown>>;
   }
 ).circuitJson;

@@ -23,7 +23,7 @@ import {
 } from '@taucad/runtime-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { padSurfaceHeight } from '#board-geometry.js';
+import { padSurfaceHeight } from '#engine/board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import { tscircuitDetectPattern, tscircuitKernel } from '#tscircuit.kernel.js';
 

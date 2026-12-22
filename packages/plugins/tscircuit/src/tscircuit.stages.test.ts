@@ -9,7 +9,7 @@ import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type * as BoardGeometry from '#board-geometry.js';
+import type * as BoardGeometry from '#engine/board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import type * as PcbView from '#engine/pcb-view.js';
 import { React } from '#engine/react.js';
@@ -28,7 +28,7 @@ vi.mock('#engine/gltf.js', async (importOriginal) => {
     },
   };
 });
-vi.mock('#board-geometry.js', async (importOriginal) => {
+vi.mock('#engine/board-geometry.js', async (importOriginal) => {
   const original = await importOriginal<typeof BoardGeometry>();
   return {
     ...original,

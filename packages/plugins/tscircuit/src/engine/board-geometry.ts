@@ -31,7 +31,7 @@ import { sha256String } from '@taucad/runtime/kernel';
 
 import type { BoardColors, Rgb } from '#board-colors.js';
 import { boardColorsOf } from '#board-colors.js';
-import { compactGeometry } from '#compact-geometry.js';
+import { compactGeometry } from '#engine/compact-geometry.js';
 import type { BoardHeights, BoardSurface, BoardTools } from '#engine/board-units.js';
 import { UnitCache } from '#unit-cache.js';
 

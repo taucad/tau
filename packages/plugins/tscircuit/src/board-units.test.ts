@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { boardSurfacesOf } from '#board-geometry.js';
+import { boardSurfacesOf } from '#engine/board-geometry.js';
 import type { BoardSurface } from '#engine/board-units.js';
 import type * as PlanarIndex from '#engine/planar-index.js';
 import { UnitCache } from '#unit-cache.js';

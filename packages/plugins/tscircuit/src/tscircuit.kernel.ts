@@ -26,8 +26,8 @@ import type { ComponentType } from 'react';
 import { z } from 'zod';
 
 import { joinHalves, limitPhases, schematicInputOf, schematicOf, settleTogether } from '#circuit-phases.js';
-import type { PartAppearance } from '#presentation-materials.js';
-import type { PartsServices, PlacedBody, PlacedParts } from '#part-shapes.js';
+import type { PartAppearance } from '#engine/presentation-materials.js';
+import type { PartsServices, PlacedBody, PlacedParts } from '#engine/part-shapes.js';
 import { StageCache } from '#stage-cache.js';
 import { UnitCache } from '#unit-cache.js';
 import { schematicThemeOptions } from '#svg-themes.js';
@@ -830,8 +830,8 @@ const withViewBox = (svg: string): string => {
 // and everything else (footprinter bodies, OBJ, STL) carries authored sRGB. LEDs add their lens colour.
 const partAppearances = async (input: readonly CircuitElement[]): Promise<Map<string, PartAppearance>> => {
   const pack = await loadKicadPack();
-  const { kicadPalette, ledTint } = await import('#presentation-materials.js');
-  const { resistorBandColors } = await import('#resistor-bands.js');
+  const { kicadPalette, ledTint } = await import('#engine/presentation-materials.js');
+  const { resistorBandColors } = await import('#engine/resistor-bands.js');
   const sources = new Map(
     input
       .filter((element) => element.type === 'source_component')
@@ -1052,7 +1052,7 @@ const partsOf = async (
   const readProjectFile = projectFileReader(runtime.filesystem);
   const placed = (async () => {
     try {
-      const { placedPartsOf } = await import('#part-shapes.js');
+      const { placedPartsOf } = await import('#engine/part-shapes.js');
       return await placedPartsOf(elements, {
         units: stages.units,
         signal: runtime.signal,
@@ -1109,7 +1109,7 @@ const circuitJsonToGlb = async (
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const { bodies, markings, issues } = await partsOf(circuitJson, { context, runtime });
   runtime.signal.throwIfAborted();
-  const { boardPieces, pieceEdges } = await import('#part-shapes.js');
+  const { boardPieces, pieceEdges } = await import('#engine/part-shapes.js');
   const stages = stagesOf(context);
   const { units } = stages;
   const { elements } = await stageInputOf(stages, 'board', circuitJson);
@@ -1118,7 +1118,7 @@ const circuitJsonToGlb = async (
   const { assembleGlb } = await import('#engine/assemble-board.js');
   const { boardMetadataOf, componentIdsOf, boardComponentId, glbMetadataIssues } =
     await import('#engine/electrical-model.js');
-  const { boardFinishStyle } = await import('#board-geometry.js');
+  const { boardFinishStyle } = await import('#engine/board-geometry.js');
 
   const componentIds = componentIdsOf(circuitJson);
   const used = new Map<string, number>();

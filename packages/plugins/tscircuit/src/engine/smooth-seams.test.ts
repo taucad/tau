@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 import { loadKicadPack } from '#kicad-pack.js';
-import { smoothSeamAngle, weldSmoothSeams } from '#smooth-seams.js';
+import { smoothSeamAngle, weldSmoothSeams } from '#engine/smooth-seams.js';
 
 const angle = (a: readonly number[], b: readonly number[]) =>
   (Math.acos(Math.min(1, Math.max(-1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!))) * 180) / Math.PI;

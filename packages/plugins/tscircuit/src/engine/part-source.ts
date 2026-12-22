@@ -7,7 +7,7 @@ import { isRecordObject } from '@taucad/runtime/kernel';
 
 import type { Region } from '#engine/alignment.js';
 import type { ResolverElement } from '#model-resolver.js';
-import type { PartAppearance } from '#presentation-materials.js';
+import type { PartAppearance } from '#engine/presentation-materials.js';
 
 /** Board millimetres. */
 export type Point = { readonly x: number; readonly y: number };

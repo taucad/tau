@@ -2,7 +2,7 @@ import { Document, Primitive } from '@gltf-transform/core';
 import type { Accessor } from '@gltf-transform/core';
 import { describe, expect, it } from 'vitest';
 
-import { compactGeometry } from '#compact-geometry.js';
+import { compactGeometry } from '#engine/compact-geometry.js';
 
 /** Two triangles sharing an edge, each with three vertices of its own, as the converter writes them. */
 const soup = {

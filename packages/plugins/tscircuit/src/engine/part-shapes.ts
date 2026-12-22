@@ -17,7 +17,7 @@ import type { KernelIssue } from '@taucad/runtime/types';
 import { cadEdgeOverlayMaterialDefaults } from '@taucad/runtime/types';
 import { isRecordObject } from '@taucad/runtime/kernel';
 
-import { compactGeometry } from '#compact-geometry.js';
+import { compactGeometry } from '#engine/compact-geometry.js';
 import type { PartAlignment } from '#engine/alignment.js';
 import type { BoardSurface } from '#engine/board-units.js';
 import type { KeyedPiece, Piece, PiecePrimitive, PlacedPiece, VertexData } from '#engine/assemble-board.js';
@@ -25,7 +25,7 @@ import type { PartMarking } from '#engine/markings.js';
 import type { Point, ShapeSource } from '#engine/part-source.js';
 import { modelReferenceOf, normalizeModelUrl } from '#model-resolver.js';
 import type { ResolvedModels, ResolverElement } from '#model-resolver.js';
-import type { PartAppearance } from '#presentation-materials.js';
+import type { PartAppearance } from '#engine/presentation-materials.js';
 import type { Keyed, UnitCache } from '#unit-cache.js';
 
 type Translation = readonly [number, number, number];
@@ -189,7 +189,7 @@ const boardStyleOf = async (
     String(opening?.width),
   ]);
   const { value } = await units.unit('board-style', [colors, inputs], async (): Promise<BoardStyle> => {
-    const { boardStyles, drawnSurfaces } = await import('#board-geometry.js');
+    const { boardStyles, drawnSurfaces } = await import('#engine/board-geometry.js');
     const document = new Document();
     const styleOf = await boardStyles(document, board);
     const drawn = drawnSurfaces(identities, board);
@@ -263,7 +263,7 @@ export const boardPieces = async (
   /* oxlint-disable no-await-in-loop -- The boards share one engine on one thread. */
   for (const [index, board] of boards.entries()) {
     const { value: body } = await units.unit('board', [index, plain], async (): Promise<BoardBody> => {
-      const { boardSurfacesOf } = await import('#board-geometry.js');
+      const { boardSurfacesOf } = await import('#engine/board-geometry.js');
       const built = await boardSurfacesOf(circuitJson, board, { units, signal });
       const surfaces = built.map(({ key, surface, side, opening, positions, normals, coordinates, indices }) => ({
         key,
@@ -418,7 +418,7 @@ const finishBodies = async (
   nodes: readonly Node[],
   appearance: PartAppearance | undefined,
 ): Promise<void> => {
-  const { applyPartAppearances } = await import('#presentation-materials.js');
+  const { applyPartAppearances } = await import('#engine/presentation-materials.js');
   markClosedMeshesSingleSided(document);
   applyPartAppearances(document, nodes, () => appearance);
   compactGeometry(document);

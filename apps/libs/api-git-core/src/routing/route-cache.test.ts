@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { exampleId } from '@taucad/ids/testing';
 import { RouteCache } from '#routing/route-cache.js';
 import { defaultRoute, frozenRouteRecheckMilliseconds, routeCacheTtlMilliseconds } from '#routing/route.js';
 import type { RepositoryRoute } from '#routing/route.js';
 import { testProjectId } from '#testing/project-id.fixture.js';
+import { storageMigrationIdSchema } from '#git-ids.js';
 
 /** A route table in a `Map`, counting its reads, with a clock the test moves. */
 const harness = (
@@ -71,7 +73,7 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
-      migrationId: 'mig_a',
+      migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
     });
     advance(routeCacheTtlMilliseconds - 1);
     expect(await cache.lookup(testProjectId('proj_a'))).toStrictEqual(defaultRoute);
@@ -90,7 +92,7 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
-      migrationId: 'mig_a',
+      migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
     });
     await cache.lookup(testProjectId('proj_a'));
     routes.delete(testProjectId('proj_a'));
@@ -117,7 +119,7 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
-      migrationId: 'm',
+      migrationId: exampleId(storageMigrationIdSchema, 'm'),
     });
 
     expect(await cache.lookupAuthoritative(testProjectId('proj_a'))).toMatchObject({

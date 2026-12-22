@@ -9,6 +9,8 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import type { ObjectSource } from '@taucad/api-git-core/store/port';
+import type { ObjectVersionId } from '@taucad/api-object-storage/storage-ids';
+import { objectVersionIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * Where the second copy is written (W13 B1, B2): an S3-compatible bucket under
@@ -35,7 +37,7 @@ import type { ObjectSource } from '@taucad/api-git-core/store/port';
 /** One version in a version listing, or a hide marker (an S3 delete marker). */
 export type DestinationVersion = {
   readonly key: string;
-  readonly versionId: string;
+  readonly versionId: ObjectVersionId;
   readonly bytes: number;
   readonly isHideMarker: boolean;
   readonly modifiedAt: Date | undefined;
@@ -43,7 +45,7 @@ export type DestinationVersion = {
 
 /** What a `HEAD` of one version says. `sha256` is base64, present when the store kept the checksum. */
 export type DestinationHead = {
-  readonly versionId: string;
+  readonly versionId: ObjectVersionId;
   readonly bytes: number;
   readonly retainUntil: Date | undefined;
   readonly sha256: string | undefined;
@@ -78,18 +80,18 @@ export type MirrorDestination = {
   probe(signal?: AbortSignal): Promise<DestinationProbe>;
   /** Every version and hide marker under `prefix`, paginating internally. */
   listVersions(prefix: string, signal?: AbortSignal): AsyncIterable<DestinationVersion>;
-  head(key: string, versionId: string, signal?: AbortSignal): Promise<DestinationHead | undefined>;
+  head(key: string, versionId: ObjectVersionId, signal?: AbortSignal): Promise<DestinationHead | undefined>;
   /** Reads one version. */
-  get(key: string, versionId: string, signal?: AbortSignal): Promise<Readable>;
+  get(key: string, versionId: ObjectVersionId, signal?: AbortSignal): Promise<Readable>;
   /** Writes a new version under compliance lock and returns its version id. */
   put(
     key: string,
     body: Uint8Array<ArrayBuffer> | ObjectSource,
     options: DestinationPutOptions,
     signal?: AbortSignal,
-  ): Promise<{ versionId: string }>;
+  ): Promise<{ versionId: ObjectVersionId }>;
   /** Extends one version's compliance lock. Compliance mode refuses a shortening (W13 B6). */
-  extendRetention(key: string, versionId: string, retainUntil: Date, signal?: AbortSignal): Promise<void>;
+  extendRetention(key: string, versionId: ObjectVersionId, retainUntil: Date, signal?: AbortSignal): Promise<void>;
 };
 
 /** The only S3 commands the copier may send. No delete, no hide, no bucket or lock configuration. */
@@ -137,6 +139,9 @@ export type DestinationAccount = {
 
 /** The canary the probe heads; under `tenants/` because the copy key reaches nothing else. */
 const canaryKey = 'tenants/.tau-mirror-canary';
+
+/** What S3 names the one version of a key written without versioning. A hide marker listed with no version gets it. */
+const unversionedId = objectVersionIdSchema.parse('null');
 
 const isNotFound = (error: unknown): boolean => {
   const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } } | undefined;
@@ -273,10 +278,10 @@ export class S3MirrorDestination implements MirrorDestination {
         { abortSignal: signal },
       );
       for (const version of page.Versions ?? []) {
-        if (version.Key !== undefined && version.VersionId !== undefined) {
+        if (version.Key !== undefined && version.VersionId) {
           yield {
             key: version.Key,
-            versionId: version.VersionId,
+            versionId: objectVersionIdSchema.parse(version.VersionId),
             bytes: Number(version.Size ?? 0),
             isHideMarker: false,
             modifiedAt: version.LastModified,
@@ -287,7 +292,7 @@ export class S3MirrorDestination implements MirrorDestination {
         if (marker.Key !== undefined) {
           yield {
             key: marker.Key,
-            versionId: marker.VersionId ?? '',
+            versionId: marker.VersionId ? objectVersionIdSchema.parse(marker.VersionId) : unversionedId,
             bytes: 0,
             isHideMarker: true,
             modifiedAt: marker.LastModified,
@@ -305,7 +310,11 @@ export class S3MirrorDestination implements MirrorDestination {
    * is not there (DT0 2c), so a 403 is "absent" only when a version listing of
    * the key agrees; otherwise it is a real refusal and is raised.
    */
-  public async head(key: string, versionId: string, signal?: AbortSignal): Promise<DestinationHead | undefined> {
+  public async head(
+    key: string,
+    versionId: ObjectVersionId,
+    signal?: AbortSignal,
+  ): Promise<DestinationHead | undefined> {
     try {
       const response = await this.client.send(
         new HeadObjectCommand({
@@ -317,7 +326,7 @@ export class S3MirrorDestination implements MirrorDestination {
         { abortSignal: signal },
       );
       return {
-        versionId: response.VersionId ?? versionId,
+        versionId: response.VersionId ? objectVersionIdSchema.parse(response.VersionId) : versionId,
         bytes: Number(response.ContentLength ?? 0),
         retainUntil: response.ObjectLockRetainUntilDate,
         sha256: response.ChecksumSHA256,
@@ -333,7 +342,7 @@ export class S3MirrorDestination implements MirrorDestination {
     }
   }
 
-  public async get(key: string, versionId: string, signal?: AbortSignal): Promise<Readable> {
+  public async get(key: string, versionId: ObjectVersionId, signal?: AbortSignal): Promise<Readable> {
     const response = await this.client.send(
       new GetObjectCommand({
         Bucket: this.bucket,
@@ -356,7 +365,7 @@ export class S3MirrorDestination implements MirrorDestination {
     body: Uint8Array<ArrayBuffer> | ObjectSource,
     options: DestinationPutOptions,
     signal?: AbortSignal,
-  ): Promise<{ versionId: string }> {
+  ): Promise<{ versionId: ObjectVersionId }> {
     const payload = typeof body === 'function' ? await body() : body;
     try {
       const response = await this.client.send(
@@ -372,10 +381,10 @@ export class S3MirrorDestination implements MirrorDestination {
         }),
         { abortSignal: signal },
       );
-      if (response.VersionId === undefined) {
+      if (!response.VersionId) {
         throw new Error(`the second copy returned no version id for '${key}': is versioning (Object Lock) on?`);
       }
-      return { versionId: response.VersionId };
+      return { versionId: objectVersionIdSchema.parse(response.VersionId) };
     } finally {
       if (typeof body === 'function') {
         (payload as Readable).destroy();
@@ -384,7 +393,12 @@ export class S3MirrorDestination implements MirrorDestination {
   }
 
   // oxlint-disable-next-line max-params -- one version, its new lock, and optional cancellation
-  public async extendRetention(key: string, versionId: string, retainUntil: Date, signal?: AbortSignal): Promise<void> {
+  public async extendRetention(
+    key: string,
+    versionId: ObjectVersionId,
+    retainUntil: Date,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.client.send(
       new PutObjectRetentionCommand({
         Bucket: this.bucket,
@@ -400,7 +414,7 @@ export class S3MirrorDestination implements MirrorDestination {
     this.client.destroy();
   }
 
-  private async listsVersion(key: string, versionId: string, signal?: AbortSignal): Promise<boolean> {
+  private async listsVersion(key: string, versionId: ObjectVersionId, signal?: AbortSignal): Promise<boolean> {
     for await (const version of this.listVersions(key, signal)) {
       if (version.key === key && version.versionId === versionId && !version.isHideMarker) {
         return true;

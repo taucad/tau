@@ -25,6 +25,8 @@ import type { StorageNamespace, StorageSeedKey } from '#storage.constants.js';
 import { instrumentStorageClient } from '#storage-metrics.js';
 import type { StorageMetricTier } from '#storage-metrics.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
+import { multipartUploadIdSchema, storageAccountIdSchema } from '#storage-ids.js';
+import type { MultipartUploadId, StorageAccountId } from '#storage-ids.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- AWS SDK command inputs use PascalCase fields */
 
@@ -44,7 +46,7 @@ export type StorageTier = 'public' | 'private';
  */
 export type StorageAccount = {
   /** Stable identity used to decide whether a scoped driver is needed. */
-  id: string;
+  id: StorageAccountId;
   endpoint: string;
   region: string;
   /** The account's single bucket. For the Tau default this is the public content bucket. */
@@ -54,7 +56,7 @@ export type StorageAccount = {
 };
 
 /** Identity of the account the environment configures. */
-export const TAU_DEFAULT_STORAGE_ACCOUNT_ID = 'tau-default';
+export const TAU_DEFAULT_STORAGE_ACCOUNT_ID = storageAccountIdSchema.parse('tau-default');
 
 export type PutBlobArgs = {
   namespace: StorageNamespace;
@@ -208,11 +210,11 @@ export type ObjectStorageServiceContract = {
     contentType: string;
     tier?: StorageTier;
     signal?: AbortSignal;
-  }): Promise<string>;
+  }): Promise<MultipartUploadId>;
   uploadPart?(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     partNumber: number;
     body: Uint8Array<ArrayBuffer>;
     checksumSha256: string;
@@ -222,7 +224,7 @@ export type ObjectStorageServiceContract = {
   presignUploadPart(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     partNumber: number;
     checksumSha256: string;
     expiresInSeconds: number;
@@ -231,7 +233,7 @@ export type ObjectStorageServiceContract = {
   completeMultipartUpload(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     parts: ReadonlyArray<{ partNumber: number; etag: string; checksumSha256: string }>;
     tier?: StorageTier;
     signal?: AbortSignal;
@@ -239,7 +241,7 @@ export type ObjectStorageServiceContract = {
   abortMultipartUpload(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     tier?: StorageTier;
     signal?: AbortSignal;
   }): Promise<void>;
@@ -679,7 +681,7 @@ export class ObjectStorageService implements ObjectStorageServiceContract {
     contentType: string;
     tier?: StorageTier;
     signal?: AbortSignal;
-  }): Promise<string> {
+  }): Promise<MultipartUploadId> {
     const { resolvedKey } = this.resolveKey(args.namespace, args.key);
     const response = await this.client.send(
       new CreateMultipartUploadCommand({
@@ -693,13 +695,13 @@ export class ObjectStorageService implements ObjectStorageServiceContract {
     if (!response.UploadId) {
       throw new Error('S3 CreateMultipartUpload returned no upload ID');
     }
-    return response.UploadId;
+    return multipartUploadIdSchema.parse(response.UploadId);
   }
 
   public async presignUploadPart(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     partNumber: number;
     checksumSha256: string;
     expiresInSeconds: number;
@@ -729,7 +731,7 @@ export class ObjectStorageService implements ObjectStorageServiceContract {
   public async uploadPart(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     partNumber: number;
     body: Uint8Array<ArrayBuffer>;
     checksumSha256: string;
@@ -757,7 +759,7 @@ export class ObjectStorageService implements ObjectStorageServiceContract {
   public async completeMultipartUpload(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     parts: ReadonlyArray<{ partNumber: number; etag: string; checksumSha256: string }>;
     tier?: StorageTier;
     signal?: AbortSignal;
@@ -785,7 +787,7 @@ export class ObjectStorageService implements ObjectStorageServiceContract {
   public async abortMultipartUpload(args: {
     namespace: StorageNamespace;
     key: string;
-    uploadId: string;
+    uploadId: MultipartUploadId;
     tier?: StorageTier;
     signal?: AbortSignal;
   }): Promise<void> {

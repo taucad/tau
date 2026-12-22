@@ -85,12 +85,78 @@ export const idExemptions = [
       'by it. No authority mints one per machine.',
   },
   {
+    class: 'author-chosen',
+    names: ['safeguardId'],
+    paths: [
+      'packages/agent-host/src/harness/safeguard-pattern.ts',
+      'packages/agent-host/src/log/event-schema.ts',
+      'packages/agent-host/src/log/event-types.ts',
+    ],
+    fields: true,
+    reason:
+      'The harness spells it from what it detected (the tool and a hash of its input), and reads the kind of loop back ' +
+      'from the text. No authority mints it, and nothing is looked up by it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['toolCallId'],
+    paths: ['packages/agent-host/src/harness/tools.ts'],
+    reason:
+      "The first argument of the agent library's own tool contract. The adapter parses it as a `ToolCallId` in its " +
+      'first line.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['responseId'],
+    paths: ['packages/agent-host/src/log/event-schema.ts', 'packages/agent-host/src/log/event-types.ts'],
+    fields: true,
+    reason:
+      "The model supplier's id for its answer, kept as it was sent so a request can point back at it. Tau never reads " +
+      'it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/agent-host/src/wire/admission.schema.ts'],
+    fields: true,
+    reason:
+      "An external agent's name in the host's own list of agents (`claude`, `codex`), which the list's author chooses.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id', 'elicitationId'],
+    paths: ['packages/agent-host/src/wire/external-agent.schema.ts'],
+    fields: true,
+    reason:
+      "An external agent's own names: the agent, its models, its configuration options and its sign-in methods, as its " +
+      'adapter lists them, and the id it gave a request to sign in. The host hands each back to that agent as it came.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['toolCallId'],
+    paths: [
+      'packages/agent-plugin/app/host-bridge.ts',
+      'packages/mcp/src/tau-mcp-viewer.ts',
+      'packages/mcp/src/viewer-protocol.ts',
+    ],
+    fields: true,
+    reason:
+      "The MCP client's own id for the call that opened the page (a JSON-RPC request id, or the MCP App host's " +
+      "`toolInfo.id`). The viewer only compares the two. A `ToolCallId` names a call Tau's own registry runs.",
+  },
+  {
     class: 'module-local',
     names: ['requestId'],
     paths: ['packages/camera/src/camera.machine.ts'],
     reason:
       'The camera machine counts its own requests to match the answer of the scene in the same realm. Nothing ' +
       'stores or sends it.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['parentId'],
+    paths: ['packages/cli/src/commands/export-profile.ts'],
+    reason: "A telemetry span's id, minted by the tracer. The exporter reads it only to put a span under its parent.",
   },
   {
     class: 'author-chosen',
@@ -131,6 +197,103 @@ export const idExemptions = [
     reason:
       'The bridge mints it for one port, so a tab does not hear its own write back. The registry holds it in a weak map in ' +
       'the same realm, and nothing stores or sends it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: [
+      'sessionId',
+      'toolCallId',
+      'requestId',
+      'currentModelId',
+      'modelId',
+      'eventId',
+      'elicitationId',
+      'attemptId',
+    ],
+    paths: [
+      'packages/host/src/acp/acp-machine-schemas.ts',
+      'packages/host/src/acp/elicitation-request.ts',
+      'packages/host/src/acp/grok-models.ts',
+      'packages/host/src/acp/grok-notifications.ts',
+      'packages/host/src/acp/grok-plan.ts',
+      'packages/host/src/acp/grok-questions.ts',
+      'packages/host/src/acp/grok-presentation.ts',
+    ],
+    fields: true,
+    reason:
+      "Fields of the agent's own protocol messages, in the agent's shape. Tau parses the ones it keeps (`AcpSessionId`, " +
+      '`ToolCallId`, `InterruptId`) where it takes them.',
+  },
+  {
+    class: 'module-local',
+    names: ['id'],
+    paths: ['packages/host/src/acp/acp-machine-schemas.ts'],
+    fields: true,
+    reason:
+      "The session machine counts its calls to the agent and the agent's requests, to match each answer in the same " +
+      'realm. Nothing stores or sends them.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['configId', 'modeId'],
+    paths: [
+      'packages/host/src/acp/acp-model-resolution.ts',
+      'packages/host/src/acp/acp-modes.ts',
+      'packages/host/src/acp/session.ts',
+    ],
+    reason:
+      "The agent's own names for one of its session options or modes, from the list it sent. The host sends one back to " +
+      'that agent and nothing else reads it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['sessionId', 'elicitationId'],
+    paths: ['packages/host/src/acp/acp-session.machine.ts', 'packages/host/src/acp/grok-controls.ts'],
+    reason: "Parameters of the agent's own protocol calls and notifications, in the agent's shape.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['packages/host/src/machine-binding-ceremony.ts'],
+    reason: "A machine provider's author names it (`bambu`) in its manifest. No authority mints one.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/host/src/mcp-viewer-thumbnails.ts'],
+    fields: true,
+    reason: "A part's name in the shown model's own component tree, which the kernel that built the model chose.",
+  },
+  {
+    class: 'module-local',
+    names: ['connectionId'],
+    paths: [
+      'packages/host/src/project-host.machine.ts',
+      'packages/host/src/project-host.schemas.ts',
+      'packages/host/src/project-host.ts',
+    ],
+    fields: true,
+    reason:
+      'The composition numbers each connection it holds a port for, and the machine hands the number back in the same ' +
+      'realm to serve or refuse it. Nothing stores or sends it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/host/src/revision-actor.ts'],
+    fields: true,
+    reason:
+      'Whoever made a revision, as its trailer records it: an account id, or the pseudonym of a device nobody signed in ' +
+      'on. It is kept as provenance and never looked up.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['commandId'],
+    paths: ['packages/host/src/runtime-child-supervisor.ts'],
+    fields: true,
+    reason:
+      'A label for one worker launch, chosen by the kernel that starts it, so a sandbox violation names the launch. It ' +
+      'is not the `CommandId` of a host command.',
   },
   {
     class: 'author-chosen',

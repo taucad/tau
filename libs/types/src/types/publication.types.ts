@@ -1,5 +1,7 @@
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { UserId } from '@taucad/project-core/user-id';
 import type { InviteEmailOutcome } from '#constants/invite-email.constants.js';
 
 /**
@@ -8,7 +10,7 @@ import type { InviteEmailOutcome } from '#constants/invite-email.constants.js';
  * @public
  */
 export type PublicationOwnerSnapshot = {
-  id: string;
+  id: UserId;
   name: string;
   /** Avatar URL — omitted when absent. */
   image?: string;
@@ -23,25 +25,19 @@ export type VisibilityTier = 'private' | 'public';
 /** @public */
 export type PublicationVisibility = VisibilityTier;
 
-/**
- * Kernel identifiers inferred during publish for persistence (`TEXT[]`).
- * Mirrors `@taucad/runtime` kernel IDs (`KernelPlugin.id`).
- */
-/** @public */
-export type PublicationKernelId = string;
-
 /** @public */
 export type PublicationRecord = {
   id: PublicationId;
   projectId: ProjectId;
-  ownerId: string;
+  ownerId: UserId;
   parentPublicationId?: PublicationId;
   visibility: PublicationVisibility;
   manifestKey: string;
   ogImageKey?: string;
   thumbnailKey?: string;
   runtimePin: string;
-  kernels: PublicationKernelId[];
+  /** The runtime kernels the publish found, by the id each kernel's author gave it (`KernelPlugin.id`). */
+  kernels: string[];
   entryPath: string;
   title: string;
   description?: string;
@@ -89,7 +85,7 @@ export type ProjectShare = {
   /** When the link last changed what it shows. */
   publishedAt: string | null;
   /** The version the link shows. Compare `revisionId` with the head to tell whether there are unpublished changes. */
-  currentVersion: { publicationId: PublicationId; tag: string; revisionId: string } | null;
+  currentVersion: { publicationId: PublicationId; tag: string; revisionId: RevisionId } | null;
   access: { grants: ProjectShareAccessGrant[] };
 };
 

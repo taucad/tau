@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { browserDownloadIdSchema, browserPaneTabIdSchema } from '@taucad/types/browser-pane-ids';
+import type { BrowserPaneLeaseId, BrowserPaneTabId } from '@taucad/types/browser-pane-ids';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { BrowserWindow, WebContentsView, dialog, ipcMain, session, shell, webContents } from 'electron';
@@ -22,11 +24,11 @@ const profileSchema = z.object({
     .max(500),
 });
 type BrowserRequest = z.output<typeof browserCommandSchema>;
-type TabRequest = Extract<BrowserRequest, { tabId: string }>;
+type TabRequest = Extract<BrowserRequest, { tabId: BrowserPaneTabId }>;
 type PageAction = Extract<BrowserRequest, { kind: 'action' }>;
 type ViewportRequest = Extract<BrowserRequest, { kind: 'viewport' }>;
-type Page = { view: WebContentsView; state: BrowserTab; viewportLease?: string; navigationId: number };
-type WindowBrowser = { window: BrowserWindow; pages: Map<string, Page>; activeTabId?: string };
+type Page = { view: WebContentsView; state: BrowserTab; viewportLease?: BrowserPaneLeaseId; navigationId: number };
+type WindowBrowser = { window: BrowserWindow; pages: Map<BrowserPaneTabId, Page>; activeTabId?: BrowserPaneTabId };
 
 /** Main-process authority for guest pages. The session never receives app protocols or auth headers. */
 export const installBrowserHost = ({
@@ -154,7 +156,7 @@ export const installBrowserHost = ({
     }
     const view = new WebContentsView({ webPreferences: { ...browserPreferences, session: browserSession } });
     const state: BrowserTab = {
-      id: randomUUID(),
+      id: browserPaneTabIdSchema.parse(randomUUID()),
       title: 'New tab',
       url: '',
       isLoading: false,
@@ -303,7 +305,7 @@ export const installBrowserHost = ({
       event.preventDefault();
       return;
     }
-    const id = randomUUID();
+    const id = browserDownloadIdSchema.parse(randomUUID());
     // Let Chromium show its save dialog. Never construct a path from a remote filename.
     item.setSaveDialogOptions({
       title: 'Save browser download',

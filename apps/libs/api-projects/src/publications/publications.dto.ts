@@ -8,6 +8,8 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 export const normalizedPublicationAccessEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -72,7 +74,7 @@ export type StoredPublicationManifest = z.infer<typeof storedPublicationManifest
 
 export const publicationOwnerSnapshotSchema = z
   .object({
-    id: z.string(),
+    id: userIdSchema,
     name: z.string(),
     image: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
   })
@@ -194,7 +196,7 @@ export const projectShareSchema = z
       .object({
         publicationId: publicationIdSchema,
         tag: z.string(),
-        revisionId: z.string(),
+        revisionId: revisionIdSchema,
       })
       .nullable(),
     access: z.object({

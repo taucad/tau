@@ -1,5 +1,6 @@
 import { machinesDisabledMessage } from '@taucad/types/constants';
-import type { MachineQuitDecision, PermissionAnswerFrame, StreamingMachine } from '@taucad/types/desktop';
+import type { MachineQuitDecision, PermissionAnswerFrame } from '@taucad/types/desktop';
+import type { StreamingMachine } from '#streaming-machines.js';
 /**
  * Services-utility behaviour (work item E7), separated from its entry so it is
  * testable in a plain Node vitest run.
@@ -47,6 +48,10 @@ import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { EmitterPort, ImportSourceGrant } from '@taucad/filesystem/backend/node';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
+import { readStored } from '@taucad/ids';
+import { permissionRequestIdSchema, quitAttemptIdSchema } from '@taucad/types/desktop-ids';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import type { UserId } from '@taucad/project-core/user-id';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { DesktopShell } from '#services-host-shell.js';
@@ -690,7 +695,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
   const deployment = createDeploymentModeResolver();
   let authToken: string | undefined;
   /** The signed-in account's user id, which main reads from `get-session` and sends with the bearer. */
-  let sessionPrincipal: string | undefined;
+  let sessionPrincipal: UserId | undefined;
   /** The signed-in account's display name, sent with its id; the Terminal's git commits under both. */
   let sessionPrincipalName: string | undefined;
   /**
@@ -1733,9 +1738,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'permissions-request': {
-        const { requestId } = frame;
         if (permissionHost === undefined) {
-          if (typeof requestId === 'string') {
+          const requestId = readStored(permissionRequestIdSchema, frame['requestId']);
+          if (requestId !== undefined) {
             options.permissionsAnswered?.({
               type: 'permissions-failed',
               requestId,
@@ -1752,8 +1757,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* Held, not captured: main refreshes it on better-auth's 24 h
          * `updateAge`, and launcher 2's model transport reads it per request. */
         authToken = frame['token'] as string | undefined;
-        sessionPrincipal =
-          authToken !== undefined && typeof frame['principal'] === 'string' ? frame['principal'] : undefined;
+        sessionPrincipal = authToken === undefined ? undefined : readStored(userIdSchema, frame['principal']);
         sessionPrincipalName =
           sessionPrincipal !== undefined && typeof frame['principalName'] === 'string'
             ? frame['principalName']
@@ -1775,10 +1779,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         // async-iife: bootstrap -- a control frame has no caller to return to.
         void (async (): Promise<void> => {
           try {
+            const attemptId = readStored(quitAttemptIdSchema, frame['attemptId']);
             await quiesce(
-              typeof frame['attemptId'] === 'string'
-                ? { attemptId: frame['attemptId'], forceMachines: frame['forceMachines'] === true }
-                : undefined,
+              attemptId === undefined ? undefined : { attemptId, forceMachines: frame['forceMachines'] === true },
             );
             quiesced?.({ type: 'quiesced' });
           } catch (error) {

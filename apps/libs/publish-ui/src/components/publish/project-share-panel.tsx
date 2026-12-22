@@ -69,6 +69,7 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /**
  * What wraps the shared Share pane with the host it reads: the project's workbench host in the workbench, or a
@@ -264,11 +265,12 @@ const parseProjectShare = (value: unknown): ProjectShare | undefined => {
       return undefined;
     }
     const publicationId = publicationIdSchema.safeParse(currentVersion['publicationId']);
-    const { tag, revisionId } = currentVersion;
-    if (!publicationId.success || typeof tag !== 'string' || typeof revisionId !== 'string') {
+    const revisionId = revisionIdSchema.safeParse(currentVersion['revisionId']);
+    const { tag } = currentVersion;
+    if (!publicationId.success || typeof tag !== 'string' || !revisionId.success) {
       return undefined;
     }
-    version = { publicationId: publicationId.data, tag, revisionId };
+    version = { publicationId: publicationId.data, tag, revisionId: revisionId.data };
   }
   return {
     id: id.data,

@@ -1,5 +1,7 @@
-import { isStreamingMachines } from '@taucad/types/desktop';
-import type { StreamingMachine, MachineQuitDecision } from '@taucad/types/desktop';
+import { isStreamingMachines } from '@taucad/desktop-services-host/streaming-machines';
+import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
+import type { MachineQuitDecision } from '@taucad/types/desktop';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 /**
  * The singleton services-utility broker (work item E2, second half).
  *
@@ -155,7 +157,7 @@ export type ServicesBroker = {
    * @param boundMilliseconds - How long to wait for the utility's answer before rejecting.
    * @returns The machines' names.
    */
-  streamingMachines(boundMilliseconds: number, attemptId: string): Promise<readonly StreamingMachine[]>;
+  streamingMachines(boundMilliseconds: number, attemptId: QuitAttemptId): Promise<readonly StreamingMachine[]>;
   /**
    * How many human Terminal sessions the utility holds now (T15), so quit can ask before it stops them. No utility, no
    * session. Asked for a quit attempt, the utility also holds new shell starts until
@@ -166,11 +168,11 @@ export type ServicesBroker = {
    * @param attemptId - The quit attempt asking, which holds starts; absent, the question only reads.
    * @returns The utility's own session count.
    */
-  terminalSessions(boundMilliseconds: number, attemptId?: string): Promise<number>;
+  terminalSessions(boundMilliseconds: number, attemptId?: QuitAttemptId): Promise<number>;
   /** Quit was called off after {@link ServicesBroker.streamingMachines}: the utility starts machine jobs again. */
-  resumeMachineStarts(attemptId: string): void;
+  resumeMachineStarts(attemptId: QuitAttemptId): void;
   /** Recover only after utility teardown has actually settled; never kill a pending save. */
-  recover(attemptId: string, boundMilliseconds: number): Promise<void>;
+  recover(attemptId: QuitAttemptId, boundMilliseconds: number): Promise<void>;
   /**
    * The same answer as {@link ServicesBroker.streamingMachines}, holding nothing: what keeps the computer awake
    * while a program streams. No utility, no stream; it never forks one.
@@ -284,7 +286,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   let utilityTeardown = false;
   let utilityInFlight = false;
   let utilitySettled: ReturnType<typeof Promise.withResolvers<void>> | undefined;
-  let quitOwner: { attemptId: string; utility: UtilityProcess | undefined } | undefined;
+  let quitOwner: { attemptId: QuitAttemptId; utility: UtilityProcess | undefined } | undefined;
   let settleQuiescence: ((outcome: ServicesQuiesceOutcome) => void) | undefined;
   let disposal: Promise<void> | undefined;
 
@@ -295,7 +297,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   const askStreaming = async (
     type: 'machines-streaming' | 'machines-streaming-peek',
     boundMilliseconds: number,
-    attemptId?: string,
+    attemptId?: QuitAttemptId,
   ): Promise<readonly StreamingMachine[]> => {
     const spawned = utility;
     if (type === 'machines-streaming' && attemptId !== undefined) {
@@ -322,7 +324,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   };
 
   /** Ask the utility how many Terminal sessions it holds; it answers from the sessions it serves, nothing else. */
-  const askTerminalSessions = async (boundMilliseconds: number, attemptId?: string): Promise<number> => {
+  const askTerminalSessions = async (boundMilliseconds: number, attemptId?: QuitAttemptId): Promise<number> => {
     const spawned = utility;
     if (spawned === undefined) {
       return 0;

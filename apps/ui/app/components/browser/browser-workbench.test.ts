@@ -4,6 +4,7 @@ import { DockviewComponent, DockviewApi } from 'dockview-react';
 import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
 import { connectBrowserWorkbench, browserPanelTabId } from '#components/browser/browser-workbench.js';
 import { fromDockview } from '#workbench-records/converters.js';
+import { browserPaneTabIdSchema } from '@taucad/types/browser-pane-ids';
 
 const disposals: Array<() => void> = [];
 afterEach(() => {
@@ -47,7 +48,7 @@ const setup = async (): Promise<{
     command: vi.fn<BrowserBridge['command']>(async (command) => {
       switch (command.kind) {
         case 'new-tab': {
-          const id = String(++nextId);
+          const id = browserPaneTabIdSchema.parse(String(++nextId));
           state = {
             ...state,
             activeTabId: id,

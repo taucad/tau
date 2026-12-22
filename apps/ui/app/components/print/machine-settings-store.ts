@@ -10,10 +10,12 @@ import type {
   MachineSettingsSnapshot,
   MachineSettingsSave,
   MachineSettingsRecord,
-  MachineTypeId,
+  MachineType,
   MachineSettingsEdit,
 } from '@taucad/types';
 import { serializeMachineSettings } from '@taucad/runtime/machine/settings';
+import { defaultMachineProfileId } from '@taucad/types/machine-profile-id';
+import type { MachineProfileId } from '@taucad/types/machine-profile-id';
 import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
 import type { MachineSettingsEditId } from '@taucad/types/machine-settings-edit-id';
 import { randomUuid } from '@taucad/utils/id';
@@ -25,7 +27,7 @@ export type SettingsProjection = Readonly<{
   pending: number;
   observation?: Pick<ObservationSnapshot<never>, 'status' | 'error'>;
   failure?: Readonly<{
-    profileId: string;
+    profileId: MachineProfileId;
     operationId: MachineSettingsEditId;
     revision: number;
     result: Exclude<MachineSettingsSave, { status: 'saved' }>;
@@ -34,7 +36,7 @@ export type SettingsProjection = Readonly<{
 type Transition = {
   input: MachineSettingsEdit;
   revision: number;
-  profileId: string;
+  profileId: MachineProfileId;
 };
 type Entry = {
   deferred: Transition[];
@@ -55,34 +57,34 @@ const freeze = <Value>(value: Value): Value => {
   }
   return value;
 };
-const emptyRecord = (typeId: MachineTypeId): MachineSettingsRecord => ({
+const emptyRecord = (typeId: MachineType): MachineSettingsRecord => ({
   version: 1,
   typeId,
-  activeProfile: 'default',
-  profiles: { default: { name: 'Default', configurations: {} } },
+  activeProfile: defaultMachineProfileId,
+  profiles: { [defaultMachineProfileId]: { name: 'Default', configurations: {} } },
 });
 
 /** Root-owned projections only: acquisition, parsing and mutation arbitration stay on the worker. */
 export class MachineSettingsStore {
   readonly #service: Promise<MachineSettingsService> | (() => Promise<MachineSettingsService>);
   #opened?: Promise<MachineSettingsService>;
-  readonly #observe: (typeId: MachineTypeId, onEvent: (event: WatchEvent) => void) => ObservationWatch;
+  readonly #observe: (typeId: MachineType, onEvent: (event: WatchEvent) => void) => ObservationWatch;
   readonly #disposeService: () => void;
-  readonly #entries = new Map<MachineTypeId, Entry>();
+  readonly #entries = new Map<MachineType, Entry>();
   #disposed = false;
   public constructor(
     service: Promise<MachineSettingsService> | (() => Promise<MachineSettingsService>),
-    observe: (typeId: MachineTypeId, onEvent: (event: WatchEvent) => void) => ObservationWatch,
+    observe: (typeId: MachineType, onEvent: (event: WatchEvent) => void) => ObservationWatch,
     dispose: () => void,
   ) {
     this.#service = service;
     this.#observe = observe;
     this.#disposeService = dispose;
   }
-  public get(typeId: MachineTypeId): SettingsProjection {
+  public get(typeId: MachineType): SettingsProjection {
     return this.#entry(typeId).state;
   }
-  public subscribe(typeId: MachineTypeId, handler: () => void): () => void {
+  public subscribe(typeId: MachineType, handler: () => void): () => void {
     const entry = this.#entry(typeId);
     const off = entry.topic.subscribe(handler);
     const lease = entry.observation.acquire();
@@ -91,7 +93,7 @@ export class MachineSettingsStore {
       lease.release();
     };
   }
-  public record(typeId: MachineTypeId): MachineSettingsRecord | undefined {
+  public record(typeId: MachineType): MachineSettingsRecord | undefined {
     const { file, draft, starting } = this.get(typeId);
     return (
       draft ??
@@ -103,7 +105,7 @@ export class MachineSettingsStore {
     );
   }
   /** Publish virtual qualified starting profiles. Browsing never persists them. */
-  public startingProfiles(typeId: MachineTypeId, profiles: MachineSettingsRecord['profiles']): void {
+  public startingProfiles(typeId: MachineType, profiles: MachineSettingsRecord['profiles']): void {
     const entry = this.#entry(typeId);
     if (entry.state.file.status !== 'absent' || entry.state.pending > 0 || entry.state.failure) {
       return;
@@ -111,13 +113,13 @@ export class MachineSettingsStore {
     const starting: MachineSettingsRecord = {
       version: 1,
       typeId,
-      activeProfile: 'default',
+      activeProfile: defaultMachineProfileId,
       profiles,
     };
     serializeMachineSettings({ record: starting });
     this.#publish(entry, { ...entry.state, starting });
   }
-  public async refresh(typeId: MachineTypeId): Promise<void> {
+  public async refresh(typeId: MachineType): Promise<void> {
     const entry = this.#entry(typeId);
     const lease = entry.observation.activeLeaseCount === 0 ? entry.observation.acquire() : undefined;
     try {
@@ -127,7 +129,7 @@ export class MachineSettingsStore {
       lease?.release();
     }
   }
-  public update(typeId: MachineTypeId, edit: (record: MachineSettingsRecord) => MachineSettingsRecord): void {
+  public update(typeId: MachineType, edit: (record: MachineSettingsRecord) => MachineSettingsRecord): void {
     const started = performance.now();
     try {
       const entry = this.#entry(typeId);
@@ -170,7 +172,7 @@ export class MachineSettingsStore {
     }
   }
   /** Check the original operation; this never writes or clears uncertainty based on file contents. */
-  public async checkSave(typeId: MachineTypeId): Promise<void> {
+  public async checkSave(typeId: MachineType): Promise<void> {
     const entry = this.#entry(typeId);
     const { failure } = entry.state;
     if (failure?.result.status !== 'uncertain') {
@@ -206,7 +208,7 @@ export class MachineSettingsStore {
     await run;
   }
   /** Explicitly discard a conflicting draft in favor of the current saved record. */
-  public async useLatest(typeId: MachineTypeId): Promise<void> {
+  public async useLatest(typeId: MachineType): Promise<void> {
     const entry = this.#entry(typeId);
     if (entry.state.failure?.result.status === 'uncertain') {
       return;
@@ -221,7 +223,7 @@ export class MachineSettingsStore {
     await this.refresh(typeId);
   }
   /** Job preparation waits for captured writes and refuses unresolved saves. */
-  public async flush(typeId: MachineTypeId): Promise<void> {
+  public async flush(typeId: MachineType): Promise<void> {
     const entry = this.#entry(typeId);
     await this.#drain(entry);
     if (entry.state.failure) {
@@ -269,7 +271,7 @@ export class MachineSettingsStore {
       check();
     });
   }
-  async #read(typeId: MachineTypeId, entry: Entry, fence: ObservationRead): Promise<MachineSettingsSnapshot> {
+  async #read(typeId: MachineType, entry: Entry, fence: ObservationRead): Promise<MachineSettingsSnapshot> {
     const current = (): void => {
       if (this.#disposed || !fence.isCurrent()) {
         throw new Error('Settings acquisition superseded.');
@@ -297,7 +299,7 @@ export class MachineSettingsStore {
     this.#opened ??= typeof this.#service === 'function' ? this.#service() : this.#service;
     return this.#opened;
   }
-  #entry(typeId: MachineTypeId): Entry {
+  #entry(typeId: MachineType): Entry {
     const existing = this.#entries.get(typeId);
     if (existing) {
       return existing;

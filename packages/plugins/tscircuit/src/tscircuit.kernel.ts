@@ -1134,17 +1134,23 @@ const circuitJsonToGlb = async (
     ...(await Promise.all(
       bodies.map(async (body) => ({
         ...body,
-        id: idOf(body),
+        identity: idOf(body),
         pieces: includeEdges ? [body.body, await pieceEdges(units, body.body)] : [body.body],
       })),
     )),
     ...(showsMarkings
-      ? markings.map((marking) => ({ ...marking, id: idOf(marking, '/marking'), pieces: [marking.body] }))
+      ? markings.map((marking) => ({ ...marking, identity: idOf(marking, '/marking'), pieces: [marking.body] }))
       : []),
   ];
   const nodes = [
-    ...shown.map(({ id, name, translation, pieces, extras }) => ({ id, name, translation, pieces, extras })),
-    ...(board.length > 0 ? [{ id: boardComponentId, name: 'pcb', pieces: board }] : []),
+    ...shown.map(({ identity, name, translation, pieces, extras }) => ({
+      identity,
+      name,
+      translation,
+      pieces,
+      extras,
+    })),
+    ...(board.length > 0 ? [{ identity: boardComponentId, name: 'pcb', pieces: board }] : []),
   ];
 
   let payload: Parameters<typeof glbMetadataIssues>[1];

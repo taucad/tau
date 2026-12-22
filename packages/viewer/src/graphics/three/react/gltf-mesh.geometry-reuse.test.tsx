@@ -341,10 +341,10 @@ const resetRow = (): void => {
 const board: ReuseModel = {
   finish: [0, 0.4, 0.1],
   parts: [
-    { id: 'a', shape: 0, at: [0, 0, 0], value: '1k' },
-    { id: 'b', shape: 1, at: [5, 0, 0], value: '10n' },
-    { id: 'c', shape: 1, at: [10, 0, 0], value: '10n' },
-    { id: 'd', shape: 2, at: [0, 8, 0], value: 'led' },
+    { name: 'a', shape: 0, at: [0, 0, 0], value: '1k' },
+    { name: 'b', shape: 1, at: [5, 0, 0], value: '10n' },
+    { name: 'c', shape: 1, at: [10, 0, 0], value: '10n' },
+    { name: 'd', shape: 2, at: [0, 8, 0], value: 'led' },
   ],
 };
 
@@ -451,7 +451,7 @@ describe('GltfMesh geometry reuse', () => {
     const viewer = openViewer();
     const before = await presentGeometries(viewer, buildReuseGlb(board));
     const second = await viewer.present(
-      buildReuseGlb({ ...board, parts: board.parts.map((part) => (part.id === 'd' ? { ...part, shape: 5 } : part)) }),
+      buildReuseGlb({ ...board, parts: board.parts.map((part) => (part.name === 'd' ? { ...part, shape: 5 } : part)) }),
     );
     const after = [...loaderGeometries(second)];
     // Three primitives for each of three shapes, of which one is new.

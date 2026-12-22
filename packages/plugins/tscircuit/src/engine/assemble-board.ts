@@ -212,7 +212,7 @@ export type KeyedPiece = { readonly key: string; readonly piece: Piece };
 /** One thing in the scene: a part's body, a marking, the board. */
 export type SceneNode = {
   /** What it is, the same after any edit that leaves it on the board. */
-  readonly id: string;
+  readonly identity: string;
   readonly name?: string | undefined;
   /** Where it lies, in the scene's Y-up millimetres. */
   readonly translation?: readonly [number, number, number];
@@ -393,10 +393,10 @@ export const assembleGlb = ({ nodes, root, styleOf, metadata }: BoardScene): Uin
   const gltfNodes = nodes.map((node, index): JsonObject => {
     const mesh = meshOf(node);
     written.push({ node: index, mesh, primitives: (meshes[mesh]!['primitives'] as readonly Json[]).length });
-    const { id, name, translation, extras } = node;
+    const { identity, name, translation, extras } = node;
     return {
       ...(name === undefined ? {} : { name }),
-      extras: { ...(extras as JsonObject | undefined), tau: { id } },
+      extras: { ...(extras as JsonObject | undefined), tau: { id: identity } },
       ...(translation?.some((value) => value !== 0) ? { translation } : {}),
       mesh,
     };

@@ -40,9 +40,9 @@ describe('assembleGlb', () => {
     const glb = assembleGlb({
       root,
       nodes: [
-        { id: 'a', name: 'A', translation: [1, 2, 3], pieces: [{ key: 'shape/1', piece }] },
-        { id: 'b', name: 'B', translation: [4, 5, 6], pieces: [{ key: 'shape/1', piece }] },
-        { id: 'c', name: 'C', pieces: [{ key: 'shape/2', piece: other }] },
+        { identity: 'a', name: 'A', translation: [1, 2, 3], pieces: [{ key: 'shape/1', piece }] },
+        { identity: 'b', name: 'B', translation: [4, 5, 6], pieces: [{ key: 'shape/1', piece }] },
+        { identity: 'c', name: 'C', pieces: [{ key: 'shape/2', piece: other }] },
       ],
     });
     const document = await new NodeIO().readBinary(glb);
@@ -68,8 +68,8 @@ describe('assembleGlb', () => {
     const glb = assembleGlb({
       root,
       nodes: [
-        { id: 'a', name: 'A', pieces: [{ key: 'shape/1', piece: plain }] },
-        { id: 'b', name: 'B', pieces: [{ key: 'shape/2', piece: textured }] },
+        { identity: 'a', name: 'A', pieces: [{ key: 'shape/1', piece: plain }] },
+        { identity: 'b', name: 'B', pieces: [{ key: 'shape/2', piece: textured }] },
       ],
     });
     const document = await new NodeIO().readBinary(glb);
@@ -82,7 +82,7 @@ describe('assembleGlb', () => {
     const piece = await trianglePiece(1);
     const scene = {
       root,
-      nodes: [{ id: 'a', name: 'A', extras: { note: 'kept' }, pieces: [{ key: 'shape/1', piece }] }],
+      nodes: [{ identity: 'a', name: 'A', extras: { note: 'kept' }, pieces: [{ key: 'shape/1', piece }] }],
     };
     const glb = assembleGlb(scene);
     const document = await new NodeIO().readBinary(glb);

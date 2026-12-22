@@ -30,6 +30,7 @@ import type {
   ElectricalLayerId,
   ElectricalMarker,
   ElectricalNet,
+  ElectricalComponentId,
   ElectricalNetId,
   ElectricalObjectId,
   ElectricalPad,
@@ -410,7 +411,7 @@ const naturalOrder = (left: string, right: string): number =>
  */
 export const componentIdsOf = (
   elements: readonly Element[],
-): Map<string, { readonly id: string; readonly refdes: string }> => {
+): Map<string, { readonly id: ElectricalComponentId; readonly refdes: string }> => {
   const sources = new Map(
     elements
       .filter((element) => element.type === 'source_component')
@@ -428,7 +429,12 @@ export const componentIdsOf = (
   return new Map(
     parts.map(({ key, refdes }) => [
       key,
-      { id: uniqueComponentId(formatNamedComponentId(refdes, 0) ?? 'component:part', used), refdes },
+      {
+        id: electricalComponentIdSchema.parse(
+          uniqueComponentId(formatNamedComponentId(refdes, 0) ?? 'component:part', used),
+        ),
+        refdes,
+      },
     ]),
   );
 };
@@ -518,7 +524,7 @@ export const electricalModelOf = (
     const footprint = stringOf(cads.get(key), 'footprinter_string');
     return [
       {
-        id: electricalComponentIdSchema.parse(identity.id),
+        id: identity.id,
         refdes: identity.refdes,
         ...(kind ? { kind } : {}),
         ...(value ? { value } : {}),
@@ -620,7 +626,7 @@ export const electricalModelOf = (
         : [copperLayer(element['layer'])].flatMap((id) => (id === undefined ? [] : [id]));
     return {
       id,
-      component: electricalComponentIdSchema.parse(identity.id),
+      component: identity.id,
       pin,
       ...(name === undefined || name === pin ? {} : { name }),
       ...(net === undefined ? {} : { net }),

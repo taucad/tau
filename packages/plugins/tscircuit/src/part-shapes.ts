@@ -73,7 +73,10 @@ const piecesOfDocument = async (document: Document): Promise<PlacedPiece[]> => {
 /** A document with one node, which shows a piece at the origin. */
 const documentOfPiece = async (body: KeyedPiece): Promise<{ document: Document; node: Node }> => {
   const { assembleGlb } = await import('#engine/assemble-board.js');
-  const glb = assembleGlb({ nodes: [{ id: 'part', name: 'part', pieces: [body] }], root: { name: 'root', scale: 1 } });
+  const glb = assembleGlb({
+    nodes: [{ identity: 'part', name: 'part', pieces: [body] }],
+    root: { name: 'root', scale: 1 },
+  });
   const document = await boardIo().readBinary(glb);
   return { document, node: document.getRoot().listNodes()[0]! };
 };

@@ -2,7 +2,7 @@
 
 /** @public */
 export type ReusePart = Readonly<{
-  id: string;
+  name: string;
   /** Names the part's shape; equal shapes are one glTF mesh, placed once per part. */
   shape: number;
   at: readonly [number, number, number];
@@ -119,10 +119,10 @@ export function buildReuseGlb(model: ReuseModel): Uint8Array<ArrayBuffer> {
     scene: 0,
     scenes: [{ nodes: model.parts.map((_, index) => index) }],
     nodes: model.parts.map((part) => ({
-      name: part.id,
+      name: part.name,
       mesh: shapes.indexOf(part.shape),
       translation: part.at,
-      extras: { tau: { id: part.id }, value: part.value },
+      extras: { tau: { id: part.name }, value: part.value },
     })),
     meshes,
     materials: [
@@ -177,7 +177,7 @@ export function editReuseModel(model: ReuseModel, random: () => number): ReuseMo
     }
     case 4: {
       const shape = Math.floor(random() * 6);
-      return { ...model, parts: [...model.parts, { id: `part-${random()}`, shape, at: place(), value: 'new' }] };
+      return { ...model, parts: [...model.parts, { name: `part-${random()}`, shape, at: place(), value: 'new' }] };
     }
     default: {
       return model.parts.length > 2

@@ -10,6 +10,8 @@
  *   silhouette, where the id does not change) is left out, because no fixed grid bounds the depth of a ray along the
  *   surface: the grids' chord guarantees the line for rays more than 5.7° off it. The second line covers every drawn pixel
  *   of a Bézier set, silhouettes included: the drawn point is within 0.01 mm of the surface (PA-4 § 3).
+ * - W45a: the trim index against the full walk it replaces, on every committed table and every view these rows draw: the
+ *   same face and the same hit, bit for bit, at every pixel.
  * - A3 and invariant I2 (no compile on an edit): shader modules and pipelines created after warm-up, across a drag of
  *   sub-range writes, a pose, a table swap and topology changes. Line 0. Counts come from the device, wrapped before
  *   Three sees it; no row reads a clock.
@@ -52,6 +54,7 @@ import {
   positionWorld,
   screenCoordinate,
   storage,
+  uint,
   vec3,
   vec4,
   wgsl,
@@ -215,6 +218,23 @@ const maximumCracks = 16;
 const openJoints: Readonly<Record<string, ReadonlyArray<readonly [x: number, y: number]>>> = {
   'bottle/iso': [[61, 25]],
 };
+
+/** Every committed table the presenter draws. */
+const everyTable: readonly Fixture[] = [
+  ...benchTables,
+  ...['booleans-control', 'booleans-two-trees', 'cube', 'ids-incomplete', 'posed-instance', 'untrimmed-sphere'].map(
+    (name) => ({ name, path: `${fixtureRoot}/corpus/positive/${name}.tft1.gz` }),
+  ),
+  ...[
+    ...benchRungs,
+    't-slot-rail',
+    'six-axis-arm',
+    'heat-exchanger',
+    'spur-gearbox',
+    'v8-engine',
+    'step-planetary-gearbox',
+  ].map((name) => ({ name: `bench ${name}`, path: `${benchRoot}/${name}.table.bin.gz` })),
+];
 
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -1528,6 +1548,199 @@ describe('BRep table presenter in the scene pass', () => {
         expect(agreement.nearBoundary).toEqual([]);
       },
     );
+  });
+
+  /** One view drawn with the trim indices and by the full walk: the same presenter, the trim directory hidden from it. */
+  const bothWalks = async (
+    presenter: BrepTablePresenter,
+    camera: Camera,
+  ): Promise<Readonly<{ indexed: Picture; whole: Picture }>> => {
+    const directory = presenter.pack().host.slice(7, 8);
+    const indexed = await gpuPicture(rig, presenter, camera);
+    presenter.writeHost(7, new Uint32Array(1));
+    const whole = await gpuPicture(rig, presenter, camera);
+    presenter.writeHost(7, directory);
+    return { indexed, whole };
+  };
+  /** Pixels where two pictures differ in the face or in any bit of the hit, and pixels that show a face. */
+  const differences = (a: Picture, b: Picture): Readonly<{ different: number; drawn: number }> => {
+    let [different, drawn] = [0, 0];
+    for (let index = 0; index < size * size; index++) {
+      drawn += b.ids[index]! >= 0 ? 1 : 0;
+      const isSame = [0, 1, 2].every((axis) => Object.is(a.points[index * 3 + axis], b.points[index * 3 + axis]));
+      different += a.ids[index] === b.ids[index] && isSame ? 0 : 1;
+    }
+    return { different, drawn };
+  };
+
+  it.each(everyTable)(
+    'should draw $name with its trim index as with the full walk, in every pixel',
+    // The densest grids are drawn fourteen times on a software adapter.
+    { timeout: 180_000 },
+    async (fixture) => {
+      const pack = await loadPack(fixture);
+      const presenter = createBrepTablePresenter(pack);
+      showIds(rig, presenter);
+      const close = closeViews
+        .filter(({ path }) => path === fixture.path)
+        .flatMap(({ faces }) => faces.flatMap((face) => [0, 1.1].map((tilt) => closeCamera(pack.table, face, tilt))));
+      const rows: Array<Readonly<{ different: number; drawn: number }>> = [];
+      for (const camera of [...views.map((view) => cameraFor(pack.table, view)), ...close]) {
+        // oxlint-disable-next-line no-await-in-loop -- One view after another on one device.
+        const { indexed, whole } = await bothWalks(presenter, camera);
+        rows.push(differences(indexed, whole));
+      }
+      const { trimIndexFaces, trimIndexBytes, trimFullest } = pack.counts;
+      evidence[`trim-index/${fixture.name}`] = { rows, trimIndexFaces, trimIndexBytes, trimFullest };
+      presenter.dispose();
+
+      expect(rig.instrumented.errors).toEqual([]);
+      expect(rows.map(({ different }) => different)).toEqual(rows.map(() => 0));
+      expect(Math.min(...rows.map(({ drawn }) => drawn))).toBeGreaterThan(0);
+    },
+  );
+
+  /**
+   * The trim test itself on the device, a pixel a point. x: on an edge of the face's parameter box and four steps past
+   * it (bits 0 and 1), against 64 steps inside (bit 2), for the pixel's draw, side and place along the side. y: the
+   * crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
+   * for a face with an arc: the line after it starts where the device's cosine puts the arc's end, up to r × 2⁻¹¹ off the
+   * box's edge.
+   */
+  const trimProbe = /* wgsl */ `fn tau_probe_trims(pixel: vec2f, page: u32) -> vec4f {
+    let index = u32(pixel.y) * ${size}u + u32(pixel.x);
+    let draw = page * ${(size * size) / 32}u + index / 32u;
+    if (draw >= tb_h(0u)) { return vec4f(0.0); }
+    let f = tb_face(draw);
+    let nth = index % 32u;
+    let isUpper = (nth & 1u) != 0u;
+    let isAlongU = (nth & 2u) != 0u;
+    let along = (f32(nth >> 2u) + 0.5) / 8.0;
+    let unit = max(abs(f.box.xz), abs(f.box.yw)) * ${2 ** -24};
+    let edge = select(f.box.xz, f.box.yw, isUpper);
+    let out = select(-unit, unit, isUpper);
+    let middle = mix(f.box.xz, f.box.yw, along);
+    let axis = vec2<bool>(!isAlongU, isAlongU);
+    var bits = 0u;
+    if (tb_trim(f, select(middle, edge, axis))) { bits |= 1u; }
+    if (tb_trim(f, select(middle, edge + 4.0 * out, axis))) { bits |= 2u; }
+    if (tb_trim(f, select(middle, edge - 64.0 * out, axis))) { bits |= 4u; }
+    if (f.loopCount == 0u) { return vec4f(f32(bits), 0.0, 1.0, 0.0); }
+    let lr = f.loops + f.firstLoop * 4u;
+    let first = f.curves + tb_w(lr) * 8u;
+    let count = tb_w(lr + 1u);
+    let left = tb_f(f.loopBoxes + f.firstLoop * 4u) - 1.0;
+    let height = tb_curve_end(first + (nth % count) * 8u, f.poles).y;
+    var crossings = 0u;
+    var judged = 1.0;
+    for (var l = 0u; l < f.loopCount; l++) {
+      let other = f.loops + (f.firstLoop + l) * 4u;
+      for (var c = 0u; c < tb_w(other + 1u); c++) {
+        if ((tb_w(f.curves + (tb_w(other) + c) * 8u) & 255u) == 1u) { judged = 2.0; }
+      }
+    }
+    var start = tb_curve_end(first + (count - 1u) * 8u, f.poles);
+    for (var c = 0u; c < count; c++) {
+      let at = first + c * 8u;
+      let end = tb_curve_end(at, f.poles);
+      crossings += tb_cross_curve(at, f.poles, vec2f(left, height), start, end);
+      start = end;
+    }
+    return vec4f(f32(bits), f32(crossings), judged, 0.0);
+  }`;
+
+  it.each(
+    ['heat-exchanger', 'helical-gear', 'spur-gearbox'].map((name) => ({
+      name,
+      path: `${benchRoot}/${name}.table.bin.gz`,
+    })),
+  )(
+    'should leave no hole on the edges of a parameter box, and cross every loop an even number of times at its joints, on $name',
+    async (fixture) => {
+      const pack = await loadPack(fixture);
+      const counts = { judged: 0, withoutArc: 0, edge: 0, past: 0, odd: 0 };
+      for (let page = 0; page * ((size * size) / 32) < pack.counts.draws; page++) {
+        // oxlint-disable-next-line no-await-in-loop -- One pass after another on one device.
+        const pixels = await probePass(
+          rig,
+          pack,
+          (library, pixel) => wgslFn(trimProbe, [library])({ pixel, page: uint(page) }) as unknown as Node<'vec4'>,
+        );
+        for (let at = 0; at < pixels.length; at += 4) {
+          const [bits, crossings, isJudged] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!];
+          const isInside = bits >= 4;
+          counts.judged += isJudged > 0 ? 1 : 0;
+          counts.withoutArc += isJudged === 1 ? 1 : 0;
+          counts.edge += isJudged === 1 && (bits % 2 === 1) !== isInside ? 1 : 0;
+          counts.past += isJudged === 1 && (Math.floor(bits / 2) % 2 === 1) !== isInside ? 1 : 0;
+          counts.odd += crossings % 2;
+        }
+      }
+      evidence[`trim-probe/${fixture.name}`] = counts;
+
+      expect(rig.instrumented.errors).toEqual([]);
+      expect(counts.withoutArc).toBeGreaterThan(2000);
+      expect(counts).toMatchObject({ judged: pack.counts.draws * 32, edge: 0, past: 0, odd: 0 });
+    },
+  );
+
+  it('should follow a drag of a trim with its index rebuilt, and compile, allocate and bind nothing (A3, W45a)', async () => {
+    const pack = await loadPack(benchTables[0]!);
+    const presenter = createBrepTablePresenter(pack);
+    showIds(rig, presenter);
+    const camera = cameraFor(pack.table, views[0]!);
+    let before = await gpuPicture(rig, presenter, camera);
+    const [slot] = pack.trims;
+    const [curves, curvesEnd] = slot!.sources.curves;
+    const [boxes, boxesEnd] = slot!.sources.loopBoxes;
+    const directory = pack.host[7]!;
+    const warm = { ...rig.instrumented.counts };
+    const steps: Array<Record<string, unknown>> = [];
+    for (let nth = 0; nth < 4; nth++) {
+      // The rim's loops shrink toward the middle by 4 % a step: lines, arcs and their boxes.
+      const shrink = (start: number, end: number, isMoved: (word: number) => boolean): Uint32Array => {
+        const words = pack.words.slice(start, end);
+        const floats = new Float32Array(words.buffer);
+        for (let word = 0; word < words.length; word++) {
+          floats[word]! *= isMoved(word) ? 0.96 : 1;
+        }
+        return words;
+      };
+      const kindOf = (word: number): number => pack.words[curves + word - (word % 8)]!;
+      const moved = shrink(curves, curvesEnd, (word) => word % 8 > 0 && word % 8 <= (kindOf(word) === 1 ? 3 : 4));
+      presenter.writeWords(
+        boxes,
+        shrink(boxes, boxesEnd, () => true),
+      );
+      presenter.writeWords(curves, moved);
+      expect(pack.host[directory + slot!.globalFace]).toBe(0);
+      presenter.indexTrims();
+      expect(pack.host[directory + slot!.globalFace]).toBe(slot!.offset);
+
+      // oxlint-disable-next-line no-await-in-loop -- One frame a step.
+      const { indexed, whole } = await bothWalks(presenter, camera);
+      steps.push({ ...differences(indexed, whole), changed: differences(indexed, before).different });
+      before = indexed;
+    }
+    // Negative control: an index that puts every point in its first band is seen.
+    presenter.writeHost(directory + slot!.offset + 2, new Uint32Array(1));
+    const { indexed, whole } = await bothWalks(presenter, camera);
+    const control = differences(indexed, whole).different;
+    const counts = countsSince(warm, rig.instrumented.counts);
+    evidence['trim-index/drag'] = { steps, control, counts };
+    presenter.dispose();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    expect(steps.map(({ different }) => different)).toEqual([0, 0, 0, 0]);
+    expect(Math.min(...steps.map(({ changed }) => changed as number))).toBeGreaterThan(0);
+    expect(control).toBeGreaterThan(0);
+    expect(counts).toMatchObject({
+      shaderModules: 0,
+      renderPipelines: 0,
+      computePipelines: 0,
+      buffers: 0,
+      bindGroups: 0,
+    });
   });
 
   describe('A2 on every pixel of the evaluated grids', () => {

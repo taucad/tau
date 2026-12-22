@@ -6,7 +6,8 @@
  *
  * - the table's `surface` block, copied unchanged into a word array with room to grow;
  * - the host block: a header, one draw for each face a program draws (analytic faces first, then Bézier sets), each
- *   instance's transform and inverse, and the evaluated grids of the Bézier sets' patches (W41: chosen from the control
+ *   instance's transform and inverse, the trim index of each face of many trim curves (W45a: derived in
+ *   `brep-table-trims.ts`), and the evaluated grids of the Bézier sets' patches (W41: chosen from the control
  *   nets in `brep-table-grids.ts` and counted before they are stored; the points are evaluated on the GPU).
  *
  * A table that fails validation is refused with `BREP_TABLE_INVALID` and the first issue's code (PA-1 § 6). A valid
@@ -26,6 +27,8 @@ import {
   planBrepGrids,
 } from '#graphics/three/materials/brep-table-grids.js';
 import type { BrepDrawnInstance, BrepGridPlan } from '#graphics/three/materials/brep-table-grids.js';
+import { brepTrimPlanSteps, withoutBrepTrimIndices } from '#graphics/three/materials/brep-table-trims.js';
+import type { BrepTrimPlan, BrepTrimSlot } from '#graphics/three/materials/brep-table-trims.js';
 import {
   brepHostDrawWords,
   brepHostGridWords,
@@ -119,6 +122,12 @@ export type BrepTablePackCounts = Readonly<{
    * the scene (an instance's scale included).
    */
   gridError: number;
+  /** Faces with a trim index (W45a); the others are walked whole. */
+  trimIndexFaces: number;
+  /** Bytes the trim indices take in the host block, their directory and room to grow included. */
+  trimIndexBytes: number;
+  /** The most trim curves any one point of a face is tested against, as the table was packed. */
+  trimFullest: number;
   /**
    * Faces of kinds this program set does not draw yet (8 and 9: W37), on drawn instances. `loadBrepTable` refuses
    * a table where this is not 0 (I7); only {@link packBrepTable}, which tests call directly, returns such a pack.
@@ -146,6 +155,8 @@ export type BrepTablePack = Readonly<{
   /** The host block (the presenter binds it padded to {@link brepHostCapacity}). */
   host: Uint32Array<ArrayBuffer>;
   counts: BrepTablePackCounts;
+  /** The faces with a trim index, and where each index is after the host block's trim directory. */
+  trims: readonly BrepTrimSlot[];
 }>;
 
 /**
@@ -356,7 +367,7 @@ export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
   });
 };
 
-/** Words of the host block, from counts alone. */
+/** Words of the host block without its trim indices, from counts alone. */
 const hostWordsOf = (table: FaceTable, drawn: readonly BrepDrawnInstance[], plan: BrepGridPlan): number =>
   brepHostHeaderWords +
   drawn.reduce((sum, { part }) => sum + table.header.parts[part]!.counts.faces, 0) * brepHostDrawWords +
@@ -392,17 +403,19 @@ const storeGrids = (
 };
 
 /**
- * Packs the host block of a validated table: its draws, its instances' transforms and its Bézier sets' grids, the
- * grids in steps of some thousands.
+ * Packs the host block of a validated table: its draws, its instances' transforms, its trim indices and its Bézier
+ * sets' grids, the grids in steps of some thousands.
  *
  * @param table - A table `readFaceTable` accepted.
  * @param plan - The grids of its Bézier sets.
+ * @param trims - Its trim indices.
  * @returns The host block and the counts, after its steps.
  */
 export function* brepHostSteps(
   table: FaceTable,
   plan: BrepGridPlan,
-): Generator<void, Readonly<{ host: Uint32Array<ArrayBuffer>; counts: BrepTablePackCounts }>, void> {
+  trims: BrepTrimPlan,
+): Generator<void, Pick<BrepTablePack, 'host' | 'counts' | 'trims'>, void> {
   const instanceWords = table.words(-1, 'instances');
   const instanceFloats = table.floats(-1, 'instances');
   const instanceCount = table.header.instances.length;
@@ -439,7 +452,8 @@ export function* brepHostSteps(
   const analyticDraws = analytic.length / brepHostDrawWords;
   const drawCount = analyticDraws + freeform.length / brepHostDrawWords;
   const transformsOffset = brepHostHeaderWords + drawCount * brepHostDrawWords;
-  const gridsOffset = transformsOffset + instanceCount * brepHostTransformWords;
+  const trimsOffset = transformsOffset + instanceCount * brepHostTransformWords;
+  const gridsOffset = trimsOffset + trims.words.length;
   const host = new Uint32Array(gridsOffset + plan.grids * brepHostGridWords);
   const hostFloats = new Float32Array(host.buffer);
   host[0] = drawCount;
@@ -449,6 +463,8 @@ export function* brepHostSteps(
   host[4] = analyticDraws;
   host[5] = plan.grids;
   host[6] = gridsOffset;
+  host[7] = trims.slots.length > 0 ? trimsOffset : 0;
+  host.set(trims.words, trimsOffset);
   host.set(analytic, brepHostHeaderWords);
   host.set(freeform, brepHostHeaderWords + analytic.length);
   for (let instance = 0; instance < instanceCount; instance++) {
@@ -489,10 +505,14 @@ export function* brepHostSteps(
       gridTriangles: plan.triangles,
       gridCappedFaces: plan.cappedFaces,
       gridError: plan.error,
+      trimIndexFaces: trims.slots.length,
+      trimIndexBytes: trims.words.byteLength,
+      trimFullest: trims.fullest,
       deferredFaces,
       instances: instanceCount,
       drawnInstances,
     },
+    trims: trims.slots,
   };
 }
 
@@ -528,7 +548,18 @@ export function packBrepTable(
   return {
     table,
     ...finishSteps(wordsSteps(table)),
-    ...finishSteps(brepHostSteps(table, plan)),
+    ...finishSteps(
+      brepHostSteps(
+        table,
+        plan,
+        finishSteps(
+          brepTrimPlanSteps(
+            table.surfaceBlock,
+            drawnInstancesOf(table).map(({ part }) => part),
+          ),
+        ),
+      ),
+    ),
   };
 }
 
@@ -606,13 +637,20 @@ function* loadSteps(
       ]),
     });
   }
-  const hostBytes = brepHostCapacity(hostWordsOf(table, drawn, plan)) * 4;
+  const hostWords = hostWordsOf(table, drawn, plan);
+  const hostBytes = brepHostCapacity(hostWords) * 4;
   if (hostBytes > budget) {
     return done({
       refusal: refuse([overBudget(`the host block binds ${hostBytes} bytes; the host binds at most ${budget}`)]),
     });
   }
-  const hostBlock = yield* brepHostSteps(table, plan);
+  const trims = yield* brepTrimPlanSteps(
+    table.surfaceBlock,
+    drawn.map(({ part }) => part),
+  );
+  // An index saves time, not correctness: a table whose indices alone are over the budget is drawn without them.
+  const isIndexed = brepHostCapacity(hostWords + trims.words.length) * 4 <= budget;
+  const hostBlock = yield* brepHostSteps(table, plan, isIndexed ? trims : withoutBrepTrimIndices(trims));
   const wordBlock = yield* wordsSteps(table);
   return done({ pack: { table, ...wordBlock, ...hostBlock } });
 }

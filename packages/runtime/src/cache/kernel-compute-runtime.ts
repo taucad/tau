@@ -891,7 +891,6 @@ export const createComputeCapabilityHost = (input: {
     const source = publications.get(digest);
     if (source && --source.callers === 0) {
       publications.delete(digest);
-      residents.withdraw(digest);
     }
   };
 
@@ -901,11 +900,10 @@ export const createComputeCapabilityHost = (input: {
   const holds = new WeakMap<AbortSignal, string>();
   /** Which edit and result kind each capability signal publishes, if its facet named them (D9). */
   const edits = new WeakMap<AbortSignal, DeferredPublicationFacet>();
-  /** Estimated held bytes of each computed value, from its compute until it is queued. */
-  const estimates = new Map<ActionDigest, number>();
   let sequence = 0;
   type DeferredPublication = {
     readonly task: ComputePublicationTask;
+    readonly generation: ComputeGeneration;
     readonly operationId: string;
     readonly edit: string | undefined;
     readonly kind: DeferredPublicationKind | undefined;
@@ -1083,15 +1081,14 @@ export const createComputeCapabilityHost = (input: {
     }
     source.callers += 1;
     const publication = task.signal && edits.get(task.signal);
-    const heldBytes = estimates.get(task.actionDigest) ?? 0;
-    estimates.delete(task.actionDigest);
     sequence += 1;
     const entry: DeferredPublication = {
       task,
+      generation: source.generation,
       operationId: (task.signal && operations.get(task.signal)) ?? 'unobserved',
       edit: publication ? publication.edit : undefined,
       kind: publication ? publication.kind : undefined,
-      heldBytes,
+      heldBytes: estimateHeldBytes(task.value) + (publication?.charge?.() ?? 0),
       sequence,
       permitted: false,
       hold: task.signal && holds.get(task.signal),
@@ -1116,7 +1113,12 @@ export const createComputeCapabilityHost = (input: {
     try {
       const outcome = await entry.task.run({ signal: controller.signal });
       if (outcome.status === 'stored') {
-        residents.admit(entry.task.actionDigest, outcome.contentDigest);
+        // This task's own value: another evaluation of the action may have computed one that differs.
+        residents.admit(entry.task.actionDigest, {
+          value: entry.task.value,
+          contentDigest: outcome.contentDigest,
+          generation: entry.generation,
+        });
       }
       settleDeferred(entry, outcome.status, outcome.status === 'skipped' ? outcome.reason : undefined);
       if (outcome.status === 'stored') {
@@ -1639,19 +1641,20 @@ export const createComputeCapabilityHost = (input: {
           }
           try {
             // A required evaluation still needs the store's own pin and barrier.
-            const isShareable = evaluation.policy === 'best-effort';
-            let resident = isShareable ? residents.get(digest, generation) : undefined;
+            const residentOf = () =>
+              evaluation.policy === 'best-effort' ? residents.get(digest, generation) : undefined;
+            let resident = residentOf();
             if (!resident) {
               await publishBeforeLookup(digest);
               // Publishing first may be what admitted it.
-              resident = isShareable ? residents.get(digest, generation) : undefined;
+              resident = residentOf();
             }
             const evaluationSignal = evaluation.signal ?? signal;
             if (resident) {
               evaluationSignal.throwIfAborted();
               // The action names its codec, so the held value is of this evaluation's own type.
               const value = resident.value as Awaited<ReturnType<typeof evaluation.compute>>;
-              return { source: 'cache', value, actionDigest: digest, contentDigest: resident.contentDigest };
+              return { source: 'cache', ...resident, value, actionDigest: digest };
             }
             operations.set(evaluationSignal, operationId);
             if (hold === undefined) {
@@ -1681,8 +1684,6 @@ export const createComputeCapabilityHost = (input: {
                 } else {
                   edits.set(evaluationSignal, publication);
                 }
-                estimates.set(digest, estimateHeldBytes(value) + (publication?.charge?.() ?? 0));
-                residents.propose(digest, { value, generation });
                 return value;
               },
               codec: {
@@ -1701,12 +1702,10 @@ export const createComputeCapabilityHost = (input: {
               signal: evaluationSignal,
             });
             if (result.source === 'cache') {
-              residents.propose(digest, { value: result.value, generation });
-              residents.admit(digest, result.contentDigest);
+              residents.admit(digest, { ...result, generation });
             }
             return result;
           } finally {
-            estimates.delete(digest);
             releasePublication(digest);
           }
         },

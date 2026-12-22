@@ -61,21 +61,20 @@ type ResidentEntry = {
   readonly generation: ComputeGeneration;
 };
 
+/** Bytes an entry keeps alive: all of the buffer its content is a view of. */
+const heldBytes = ({ data }: DigestedRender): number => data.content.buffer.byteLength;
+
 /** One worker's resident artifacts. */
 export type ResidentArtifacts = {
   readonly get: (
     digest: ActionDigest,
     generation: ComputeGeneration,
   ) => { readonly value: unknown; readonly contentDigest: ContentDigest } | undefined;
-  /** Offer an action's value, to be admitted once the store holds it. One without a digest is ignored. */
-  readonly propose: (
+  /** Keep an action's value, which the store holds, verified, under this content digest. One without a digest is ignored. */
+  readonly admit: (
     digest: ActionDigest,
-    offer: { readonly value: unknown; readonly generation: ComputeGeneration },
+    stored: { readonly value: unknown; readonly contentDigest: ContentDigest; readonly generation: ComputeGeneration },
   ) => void;
-  /** The store holds the proposed value, verified, under this content digest. */
-  readonly admit: (digest: ActionDigest, contentDigest: ContentDigest) => void;
-  /** Forget a proposal: nothing can publish the action any more. An admitted artifact stays. */
-  readonly withdraw: (digest: ActionDigest) => void;
   readonly clear: () => void;
 };
 
@@ -87,13 +86,12 @@ export type ResidentArtifacts = {
 export const createResidentArtifacts = (maxBytes: number): ResidentArtifacts => {
   /** In order of use, the oldest first. */
   const entries = new Map<ActionDigest, ResidentEntry>();
-  const proposals = new Map<ActionDigest, Omit<ResidentEntry, 'contentDigest'>>();
   let held = 0;
   const remove = (digest: ActionDigest): void => {
     const entry = entries.get(digest);
     if (entry) {
       entries.delete(digest);
-      held -= entry.value.data.content.byteLength;
+      held -= heldBytes(entry.value);
     }
   };
   return {
@@ -114,20 +112,13 @@ export const createResidentArtifacts = (maxBytes: number): ResidentArtifacts => 
         contentDigest: entry.contentDigest,
       };
     },
-    propose(digest, { value, generation }) {
-      if (isResidentArtifact(value) && value.data.content.byteLength <= maxBytes) {
-        proposals.set(digest, { value: detachRender(value), generation });
-      }
-    },
-    admit(digest, contentDigest) {
-      const proposal = proposals.get(digest);
-      if (!proposal) {
+    admit(digest, { value, ...stored }) {
+      if (!isResidentArtifact(value) || heldBytes(value) > maxBytes) {
         return;
       }
-      proposals.delete(digest);
       remove(digest);
-      entries.set(digest, { ...proposal, contentDigest });
-      held += proposal.value.data.content.byteLength;
+      entries.set(digest, { ...stored, value: detachRender(value) });
+      held += heldBytes(value);
       for (const [oldest] of entries) {
         if (held <= maxBytes) {
           break;
@@ -135,11 +126,7 @@ export const createResidentArtifacts = (maxBytes: number): ResidentArtifacts => 
         remove(oldest);
       }
     },
-    withdraw(digest) {
-      proposals.delete(digest);
-    },
     clear() {
-      proposals.clear();
       entries.clear();
       held = 0;
     },

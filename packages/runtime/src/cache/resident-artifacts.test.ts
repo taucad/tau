@@ -3,7 +3,7 @@
  * the store's own SHA-256 verification and the generation fence.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { actionDigest, contentDigest } from '@taucad/cache-core';
+import { actionDigest, contentDigest, digestContent } from '@taucad/cache-core';
 import type { CacheCodec, ComputeAction } from '@taucad/cache-core';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
 import {
@@ -166,6 +166,29 @@ describe('resident artifacts', () => {
     expect(second.value).toEqual(render(2, 'same'));
   });
 
+  it('should hold the value whose publication the store acknowledged when an action was computed twice', async () => {
+    const { host, evaluate, absent } = createHost({ mode: 'memory' });
+    const [first, second] = [render(1, 'first'), render(2, 'second')];
+    await evaluate(1, async () => first);
+    // Nothing is delivered yet, so the store does not answer it.
+    await evaluate(1, async () => second);
+    host.permitPublication();
+    const hit = await vi.waitFor(async () => evaluate(1, absent));
+    expect(hit.source).toBe('cache');
+    const bytes = createCodec().codec.encode({ value: first, signal }) as Uint8Array<ArrayBuffer>;
+    expect(hit).toMatchObject({ contentDigest: await digestContent({ bytes }) });
+    expect(hit.value).toEqual(first);
+  });
+
+  it('should not hold an artifact the store did not take', async () => {
+    const { host, evaluate } = createHost({ mode: 'memory' });
+    await evaluate(1, async () => render(1, 'board-1'));
+    await host.control!.clear({});
+    host.permitPublication();
+    const again = await evaluate(1, async () => render(2, 'board-2'));
+    expect(again).toMatchObject({ source: 'computed', value: render(2, 'board-2') });
+  });
+
   it('should not let a caller change what the next hit sees outside the shared bytes', async () => {
     const { evaluate, publish, absent } = createHost({ mode: 'memory' });
     await publish(1, render(1, 'board-1'));
@@ -259,15 +282,15 @@ describe('resident artifacts', () => {
       const residents = createResidentArtifacts(maxBytes);
       const hold = (value: number, size = 64): void => {
         const artifact = render(value, `d${value}`);
-        artifact.data.content = new Uint8Array(size);
-        residents.propose(actionName(value), { value: artifact, generation });
-        residents.admit(actionName(value), contentName);
+        // A view of a buffer keeps all of it.
+        artifact.data.content = new Uint8Array(new ArrayBuffer(size), 0, 16);
+        residents.admit(actionName(value), { value: artifact, contentDigest: contentName, generation });
       };
       const isHeld = (value: number): boolean => residents.get(actionName(value), generation) !== undefined;
-      return { residents, hold, isHeld };
+      return { hold, isHeld };
     };
 
-    it('should drop the least recently used artifact beyond its bytes', () => {
+    it('should drop the least recently used artifact beyond the bytes their buffers take', () => {
       const { hold, isHeld } = createHolder(128);
       hold(1);
       hold(2);
@@ -281,15 +304,6 @@ describe('resident artifacts', () => {
       hold(1);
       hold(2, 101);
       expect([1, 2].map((value) => isHeld(value))).toEqual([true, false]);
-    });
-
-    it('should not hold a proposal the store never took', () => {
-      const { residents, isHeld } = createHolder(128);
-      residents.propose(actionName(1), { value: render(1, 'd1'), generation });
-      expect(isHeld(1)).toBe(false);
-      residents.withdraw(actionName(1));
-      residents.admit(actionName(1), contentName);
-      expect(isHeld(1)).toBe(false);
     });
   });
 });

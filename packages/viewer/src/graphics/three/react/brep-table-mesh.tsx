@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync, useFrame, useThree } from '@react-three/fiber';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
@@ -7,6 +7,14 @@ import type {
   BrepTableLoad,
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
+import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import type {
+  BrepTablePresented,
+  BrepTablePreviewOutcome,
+  BrepTablePreviewSource,
+  BrepTablePreviewStep,
+} from '#graphics/three/materials/brep-table-preview-source.js';
 import { useGraphics } from '#hooks/use-graphics.jsx';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
@@ -54,6 +62,13 @@ export type BrepTableMeshProperties = Readonly<{
    * (`BREP_TABLE_INVALID` or a host code), `undefined` when it is.
    */
   onRefusal?: (refusal: BrepTableRefusal | undefined) => void;
+  /**
+   * The steps of a parameter drag (W43), drawn without a React render while the artifact they were planned from is on
+   * screen. A later artifact replaces whatever is previewed. Keep one source for the life of the viewer.
+   */
+  preview?: BrepTablePreviewSource;
+  /** Called once for each artifact's content whose table is on screen, with what was read from it. */
+  onPresented?: (presented: BrepTablePresented) => void;
 }>;
 
 /**
@@ -65,8 +80,11 @@ export type BrepTableMeshProperties = Readonly<{
  *
  * Bézier-set (kind 7) faces are drawn as evaluated grids, a child of the presenter's mesh (W41).
  *
- * Not here yet: component pick and selection, edge lines and section (W42), the governor's rungs (no host drives them)
- * and the parameter lanes (W43).
+ * A parametric artifact is drawn as its table; a second answer that holds the table on screen adds its program and
+ * draws nothing. The steps of `preview` then write the program's values into the words on screen (W43): no React render,
+ * no compile, one frame a step.
+ *
+ * Not here yet: component pick and selection, edge lines and section (W42), and the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -77,6 +95,8 @@ export function BrepTableMesh({
   artifactKey,
   onBackendUnsupported,
   onRefusal,
+  preview,
+  onPresented,
 }: BrepTableMeshProperties): React.JSX.Element {
   const gl = useThree((state) => state.gl) as unknown as WebGpuRendererLike;
   const invalidate = useThree((state) => state.invalidate);
@@ -85,6 +105,8 @@ export function BrepTableMesh({
   const isWebGpu = device !== undefined;
   const refusalRef = useRef(onRefusal);
   refusalRef.current = onRefusal;
+  const presentedRef = useRef(onPresented);
+  presentedRef.current = onPresented;
   const keyRef = useRef(artifactKey);
   keyRef.current = artifactKey;
   /** The key of a load that settled, until the next frame tells the machine. */
@@ -96,6 +118,16 @@ export function BrepTableMesh({
       onBackendUnsupported?.();
     }
   }, [isWebGpu, onBackendUnsupported]);
+
+  const presenterRef = useRef<BrepTablePresenter | undefined>(undefined);
+  /** Whether the presenter's table is drawn: not before the first load, nor after a refusal. */
+  const isShownRef = useRef(false);
+  /** The program of the artifact on screen, and the bytes it came with. */
+  const programRef = useRef<Readonly<{ content: Uint8Array<ArrayBuffer>; preview: BrepTablePreview }> | undefined>(
+    undefined,
+  );
+  /** The last step, kept for the artifact it belongs to. */
+  const stepRef = useRef<BrepTablePreviewStep | undefined>(undefined);
 
   // Validated once for each content (PA-1 § 6): the viewer narrows a new artifact object on every render, the bytes
   // stay the same array.
@@ -111,25 +143,57 @@ export function BrepTableMesh({
       return undefined;
     }
     const key = keyRef.current;
-    return loadBrepTableInSlices(content, { limits: device.limits ?? {} }, (next) => {
-      loadedRef.current = { content, device, key };
-      setLoad(next);
-    });
+    return loadBrepTableInSlices(
+      content,
+      { limits: device.limits ?? {}, shown: presenterRef.current?.pack() },
+      (next) => {
+        loadedRef.current = { content, device, key };
+        setLoad(next);
+      },
+    );
   }, [content, device]);
 
   useEffect(() => {
     if (load !== undefined) {
       refusalRef.current?.(load.ok ? undefined : load.refusal);
+      if (load.ok && loadedRef.current !== undefined) {
+        const { artifact: read } = load;
+        presentedRef.current?.({
+          content: loadedRef.current.content,
+          table: read?.table ?? load.pack.table,
+          ...(read === undefined ? {} : { artifact: read }),
+        });
+      }
     }
   }, [load]);
 
-  const presenterRef = useRef<BrepTablePresenter | undefined>(undefined);
+  const drawStep = useCallback((): BrepTablePreviewOutcome => {
+    const [step, program] = [stepRef.current, programRef.current];
+    if (step === undefined || program === undefined || step.content !== program.content) {
+      return 'waiting';
+    }
+    const outcome = program.preview.draw(step.plan);
+    if (outcome === 'drawn') {
+      invalidate();
+    }
+    return outcome;
+  }, [invalidate]);
+  const endPreview = useCallback((): void => {
+    if (programRef.current?.preview.clear() === true) {
+      invalidate();
+    }
+  }, [invalidate]);
+
   const [presenter, setPresenter] = useState<BrepTablePresenter | undefined>(undefined);
   // Declared before the load effect: a remount disposes the presenter, then the load effect creates the next one.
   useLayoutEffect(
     () => () => {
+      // The pack outlives the presenter on a remount: it goes back with its committed words.
+      programRef.current?.preview.clear();
+      programRef.current = undefined;
       presenterRef.current?.dispose();
       presenterRef.current = undefined;
+      isShownRef.current = false;
     },
     [],
   );
@@ -137,17 +201,64 @@ export function BrepTableMesh({
     if (load === undefined) {
       return;
     }
+    const kept = presenterRef.current;
+    const isAttached = load.ok && isShownRef.current && kept?.pack() === load.pack;
+    if (kept !== undefined && (!load.ok || kept.pack() === load.pack)) {
+      // The pack stays: a preview of the artifact before this one ends. A new pack replaces its words instead.
+      endPreview();
+    }
+    programRef.current = undefined;
     if (load.ok) {
-      const kept = presenterRef.current;
-      kept?.replace(load.pack);
       const current = kept ?? createBrepTablePresenter(load.pack);
+      if (kept !== undefined && kept.pack() !== load.pack) {
+        kept.replace(load.pack);
+      }
       presenterRef.current = current;
       setPresenter(current);
+      if (loadedRef.current !== undefined && load.artifact?.capability === 'traced') {
+        programRef.current = {
+          content: loadedRef.current.content,
+          preview: createBrepTablePreview(current, load.artifact.outputs),
+        };
+      }
     }
+    isShownRef.current = load.ok;
     // Not the current key: the next artifact can arrive between this load settling and its commit.
-    unreportedRef.current = loadedRef.current?.key;
-    invalidate();
-  }, [load, invalidate]);
+    const key = loadedRef.current?.key;
+    if (isAttached && unreportedRef.current === undefined) {
+      // The picture is the one on screen: no frame is asked for, so none will tell the machine.
+      if (key !== undefined) {
+        graphics.send({ type: 'brepTablePresented', key });
+      }
+    } else {
+      // An attached table whose first frame is still to come is told of by that frame.
+      unreportedRef.current = key;
+      if (!isAttached) {
+        invalidate();
+      }
+    }
+    drawStep();
+  }, [load, invalidate, graphics, drawStep, endPreview]);
+
+  // After the load's effect: a source that already holds a step finds the program it belongs to.
+  useLayoutEffect(() => {
+    if (preview === undefined) {
+      return undefined;
+    }
+    const disconnect = preview.connect((step) => {
+      stepRef.current = step;
+      if (step === undefined) {
+        endPreview();
+        return 'waiting';
+      }
+      return drawStep();
+    });
+    return () => {
+      disconnect();
+      stepRef.current = undefined;
+      endPreview();
+    };
+  }, [preview, drawStep, endPreview]);
 
   // Flushed, so the stage measures the table, and the camera frames it, in the frame that first shows it.
   useFrame(() => {

@@ -1,0 +1,241 @@
+/*
+ * A parameter drag through the table view (W43): the real component, loader, presenter and preview in a real React Three
+ * Fiber root that draws only when asked. The renderer is a stub, and the count of frames asked for is the root's own.
+ */
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { act } from '@testing-library/react';
+import { createRoot, extend } from '@react-three/fiber';
+import { Profiler, StrictMode } from 'react';
+import * as THREE from 'three';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { planPreview } from '@taucad/scalar-core';
+import { readParametricArtifact } from '@taucad/brep-table-core';
+import type { TracedArtifact } from '@taucad/brep-table-core';
+import type { BrepTableArtifact } from '@taucad/runtime';
+import type * as presenterModule from '#graphics/three/materials/brep-table-presenter.node.js';
+import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
+import type { BrepTablePresented, BrepTablePreviewPlan } from '#graphics/three/materials/brep-table-preview-source.js';
+import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
+
+const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
+vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
+
+const presenters = vi.hoisted((): { last: presenterModule.BrepTablePresenter | undefined; replaced: number } => ({
+  last: undefined,
+  replaced: 0,
+}));
+vi.mock('#graphics/three/materials/brep-table-presenter.node.js', async (importActual) => {
+  const actual = await importActual<typeof presenterModule>();
+  const createBrepTablePresenter: typeof actual.createBrepTablePresenter = (pack) => {
+    const presenter = actual.createBrepTablePresenter(pack);
+    presenters.last = {
+      ...presenter,
+      replace(next) {
+        presenters.replaced += 1;
+        presenter.replace(next);
+      },
+    };
+    return presenters.last;
+  };
+  return { ...actual, createBrepTablePresenter };
+});
+
+const core = '../core/brep-table/src/fixtures/';
+const artifactOf = (path: string): BrepTableArtifact => ({
+  mimeType: 'model/vnd.tau.brep-table',
+  content: new Uint8Array(gunzipSync(readFileSync(`${core}${path}`))),
+});
+/** One cube as the kernel's plain table, then as the traced artifact of the same build; its width moves one face. */
+const plainCube = (): BrepTableArtifact => artifactOf('corpus/positive/cube.tft1.gz');
+const tracedCube = (): BrepTableArtifact => artifactOf('artifact/positive/traced-cube.tpa0.gz');
+const hollowBox = (): BrepTableArtifact => artifactOf('tables/hollow-box.tft1.gz');
+
+const createStage = async ({ isStrict = false } = {}) => {
+  const canvas = document.createElement('canvas');
+  const root = createRoot(canvas);
+  await act(async () => {
+    await root.configure({
+      frameloop: 'demand',
+      size: { width: 80, height: 60, top: 0, left: 0 },
+      gl: {
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
+        backend: { isWebGPUBackend: true, device: { limits: {} } },
+        domElement: canvas,
+        render: vi.fn(),
+        setPixelRatio: vi.fn(),
+        setSize: vi.fn(),
+        dispose: vi.fn(),
+      } as unknown as THREE.WebGLRenderer,
+    });
+  });
+  const preview = createBrepTablePreviewSource();
+  const presented: BrepTablePresented[] = [];
+  const counts = { renders: 0, frames: 0 };
+  let store: ReturnType<typeof root.render>;
+  await act(async () => {
+    store = root.render(undefined);
+  });
+  // Before the table mounts, so it asks this one for its frames.
+  const { invalidate } = store!.getState();
+  store!.setState({
+    invalidate(...parameters) {
+      counts.frames += 1;
+      invalidate(...parameters);
+    },
+  });
+  return {
+    preview,
+    presented,
+    counts,
+    async show(artifact: BrepTableArtifact, key: string, { isFramed = true } = {}): Promise<void> {
+      const mesh = (
+        <Profiler
+          id='table'
+          onRender={() => {
+            counts.renders += 1;
+          }}
+        >
+          <BrepTableMesh
+            artifact={artifact}
+            artifactKey={key}
+            preview={preview}
+            onPresented={(next) => {
+              presented.push(next);
+            }}
+          />
+        </Profiler>
+      );
+      await act(async () => {
+        store = root.render(isStrict ? <StrictMode>{mesh}</StrictMode> : mesh);
+      });
+      if (isFramed) {
+        await act(async () => {
+          store.getState().advance(performance.now());
+        });
+      }
+    },
+    async close(): Promise<void> {
+      await act(async () => {
+        root.unmount();
+      });
+    },
+  };
+};
+
+const planAt = (presented: BrepTablePresented | undefined, width: number): BrepTablePreviewPlan => {
+  const plan = planPreview(presented!.artifact as TracedArtifact, { '/width': width });
+  if (plan.lane !== 'program') {
+    throw new Error('the kernel lane');
+  }
+  return plan;
+};
+
+const drawnWords = (): Uint32Array => new Uint32Array(presenters.last!.pack().words);
+const keysTold = (): unknown[] => graphics.send.mock.calls.map(([event]) => (event as { key: string }).key);
+
+describe('BrepTableMesh with a parameter preview', () => {
+  beforeAll(() => {
+    // oxlint-disable-next-line @typescript-eslint/naming-convention -- React Three Fiber's element names.
+    extend({ Group: THREE.Group });
+  });
+  beforeEach(() => {
+    presenters.replaced = 0;
+    graphics.send.mockClear();
+  });
+
+  it('should add the program of a second answer with the same table, with no upload and no frame', async () => {
+    const stage = await createStage();
+    await stage.show(plainCube(), 'plain');
+    const pack = presenters.last!.pack();
+    const writeWords = vi.spyOn(presenters.last!, 'writeWords');
+    const { frames } = stage.counts;
+    const traced = tracedCube();
+    await stage.show(traced, 'traced');
+
+    expect(presenters.last!.pack()).toBe(pack);
+    expect(presenters.replaced).toBe(0);
+    expect(writeWords).not.toHaveBeenCalled();
+    expect(stage.counts.frames).toBe(frames);
+    expect(keysTold()).toEqual(['plain', 'traced']);
+    expect(stage.presented.map(({ artifact }) => artifact?.capability)).toEqual([undefined, 'traced']);
+    expect(stage.presented[1]!.content).toBe(traced.content);
+    await stage.close();
+  });
+
+  it('should tell the machine of the second answer alone when it comes before the first was drawn', async () => {
+    const stage = await createStage();
+    await stage.show(plainCube(), 'plain', { isFramed: false });
+    await stage.show(tracedCube(), 'traced');
+
+    expect(keysTold()).toEqual(['traced']);
+    await stage.close();
+  });
+
+  it('should draw a step with one frame and no React render, and bring the committed words back on a clear', async () => {
+    const stage = await createStage();
+    const traced = tracedCube();
+    await stage.show(plainCube(), 'plain');
+    await stage.show(traced, 'traced');
+    const committed = drawnWords();
+    const { renders, frames } = stage.counts;
+    const { content } = traced;
+
+    expect(stage.preview.show({ content, plan: planAt(stage.presented[1], 12) })).toBe('drawn');
+    expect(drawnWords()).not.toEqual(committed);
+    expect(stage.counts).toEqual({ renders, frames: frames + 1 });
+    expect(stage.preview.show({ content: new Uint8Array(content), plan: planAt(stage.presented[1], 14) })).toBe(
+      'waiting',
+    );
+    expect(stage.counts.frames).toBe(frames + 1);
+
+    stage.preview.clear();
+    expect(drawnWords()).toEqual(committed);
+    expect(stage.counts).toEqual({ renders, frames: frames + 2 });
+    stage.preview.clear();
+    expect(stage.counts.frames).toBe(frames + 2);
+    await stage.close();
+  });
+
+  it('should give way to an artifact that arrives during a preview, of another table or of the committed one', async () => {
+    const stage = await createStage();
+    const traced = tracedCube();
+    await stage.show(traced, 'traced');
+    const committed = drawnWords();
+    const [presented] = stage.presented;
+    stage.preview.show({ content: traced.content, plan: planAt(presented, 12) });
+
+    // The same values committed again: the words are the committed ones, and the older program draws no more.
+    const again = tracedCube();
+    await stage.show(again, 'again');
+    expect(presenters.replaced).toBe(0);
+    expect(drawnWords()).toEqual(committed);
+    expect(stage.preview.show({ content: traced.content, plan: planAt(presented, 12) })).toBe('waiting');
+    expect(drawnWords()).toEqual(committed);
+
+    expect(stage.preview.show({ content: again.content, plan: planAt(stage.presented[1], 12) })).toBe('drawn');
+    const box = hollowBox();
+    await stage.show(box, 'box');
+    expect(presenters.replaced).toBe(1);
+    const { table, words, wordCount } = presenters.last!.pack();
+    expect(words.subarray(0, wordCount)).toEqual(table.surfaceBlock);
+    stage.preview.clear();
+    expect(words.subarray(0, wordCount)).toEqual(table.surfaceBlock);
+    await stage.close();
+  });
+
+  it('should draw a step that came before its artifact, once that is on screen', async () => {
+    const stage = await createStage({ isStrict: true });
+    const traced = tracedCube();
+    await stage.show(plainCube(), 'plain');
+    const committed = drawnWords();
+    const read = readParametricArtifact(traced.content);
+    const artifact = read.ok ? read.value : undefined;
+    const plan = planAt({ content: traced.content, table: artifact!.table, artifact: artifact! }, 12);
+    expect(stage.preview.show({ content: traced.content, plan })).toBe('waiting');
+    expect(drawnWords()).toEqual(committed);
+    await stage.show(traced, 'traced');
+    expect(drawnWords()).not.toEqual(committed);
+    await stage.close();
+  });
+});

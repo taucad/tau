@@ -223,6 +223,8 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
       // Which trim curves a point is tested against, built on the host from the written words (W45a).
       'packages/viewer/src/graphics/three/materials/brep-table-trims.ts',
+      // The steps of a parameter drag, written into the blocks on screen (W43).
+      'packages/viewer/src/graphics/three/materials/brep-table-preview.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],
@@ -306,6 +308,9 @@ export const shaderEvidence = {
       // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',
       'packages/viewer/src/graphics/three/materials/brep-table-trims.test.ts::should answer as the full walk on random adversarial loops, arithmetic %s',
+      // W43: a step of a parameter's program is a fresh table's picture in every pixel, and the kernel's own table's face
+      // and depth.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw a step of a parameter as a fresh table at the same values, in every pixel, $name (W43)',
       // A normal at an edge collapsed to a point is the surface's beside it, not f32 rounding noise.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should shade an edge collapsed to a point by the surface beside it, not by rounding noise',
       // The pick pass draws through proxies that share only the geometry.
@@ -343,6 +348,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
       // A trim edit rebuilds its face's index from the written words: no module, pipeline, buffer or bind group.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should follow a drag of a trim with its index rebuilt, and compile, allocate and bind nothing (A3, W45a)',
+      // A parameter drag writes ranges of the two blocks and nothing else.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile, allocate and bind nothing in a drag of every parameter, %s (A3, W43)',
       // The grids' host build stays under 16 ms a structure, warm and, in slices, from cold (W41); a table over the
       // triangle budget is refused before its grids are stored.
       'packages/viewer/src/graphics/three/materials/brep-table-load-slices.test.ts::should hold the thread for less than 16 ms a slice on a first table of 84,000 patches',

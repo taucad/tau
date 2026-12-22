@@ -33,6 +33,16 @@
       "created": "2026-12-09",
       "expires": "2026-12-23",
       "evidence": "2 flake events (retry 2) in its last 64 executions; runs 47951331552, 48226433188"
+    },
+    {
+      "test": "src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
+      "owner": "rifont",
+      "issue": 349,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-22",
+      "expires": "2027-01-05",
+      "evidence": "18 flake events (retry 18) in its last 230 executions; runs 49925457817, 49965683494, 50119973257, 50152542132, 50214600680, 50222667926, 50232302064, 50393565760, 50399169650, 50423136526, …"
     }
   ]
 }

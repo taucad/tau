@@ -52,6 +52,7 @@ import type { PendingProjectOperation, PendingProjectStorage } from '#types/pend
 import {
   generateProjectId,
   generateWorkingCopyId,
+  migratedWorkingCopyId,
   projectIdSchema as projectKeySchema,
 } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
@@ -1003,11 +1004,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     // The next discovery pass reconciles the rows from the manifest now on disk: the row naming this directory is
     // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
-    /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
-     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
+    /* A listed project's id is its row's key. A fresh id has no row until that pass, so the key a migrated row would
+     * have, its project id's own text, stands in. No caller reads it today: open by id resolves a project by its
+     * project id, never this key. */
     return {
       ...manifest.manifest,
-      id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,
+      id:
+        rememberedRow?.projectId === manifest.projectId
+          ? rememberedRow.workingCopyId
+          : migratedWorkingCopyId(manifest.projectId),
     };
   };
 

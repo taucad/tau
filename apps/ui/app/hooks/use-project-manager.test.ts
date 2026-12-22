@@ -64,6 +64,8 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const keyWcRowgonefromstore00000 = routeKeyFixture('wc_rowgonefromstore00000');
 
@@ -73,7 +75,7 @@ const unrelatedProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 /* The fake project's one working copy: a migrated row's key, its project id (project identity OQ3). */
 const fakeCopy = routeKeysOf(fakeProjectId).routeId;
 const fakeProject: Project = createProjectFixture({
-  id: fakeProjectId,
+  id: migratedWorkingCopyId(fakeProjectId),
   name: 'Test Project',
   description: '',
   tags: [],
@@ -85,7 +87,7 @@ const fakeLocator: ProjectLocator = {
   relativeDirectory: 'test-project',
 };
 const unrelatedProject: Project = createProjectFixture({
-  id: unrelatedProjectId,
+  id: migratedWorkingCopyId(unrelatedProjectId),
   name: 'Unrelated Project',
   description: '',
   tags: [],
@@ -687,8 +689,8 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   library: migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
   files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
   chat: {
-    id: 'cht_create',
-    resourceId: fakeProject.id,
+    id: chatNameSchema.parse('cht_create'),
+    resourceId: storedProjectIdSchema.parse(fakeProject.id),
     name: 'Initial chat',
     messages: [],
     createdAt: 10,
@@ -778,7 +780,7 @@ const mockRestoreProject = vi.fn<(projectId: string) => Promise<ProjectLibrarySt
 );
 const activityChat: CreatedChat = {
   id: testChatId('chat_activity'),
-  resourceId: fakeProject.id,
+  resourceId: storedProjectIdSchema.parse(fakeProject.id),
   name: 'Activity',
   messages: [],
   createdAt: 1,
@@ -2351,7 +2353,7 @@ describe('useProjectManager.createProject', () => {
       values.push(snapshot.data);
     });
     const record = (name: string): ChatRecord => ({
-      id: 'c',
+      id: chatNameSchema.parse('c'),
       resourceId: fakeProjectId,
       name,
       createdAt: 1,
@@ -2835,8 +2837,8 @@ describe('useProjectManager.createProject', () => {
       };
     });
     const record: ChatRecord = {
-      id: 'c',
-      resourceId: fakeProject.id,
+      id: chatNameSchema.parse('c'),
+      resourceId: storedProjectIdSchema.parse(fakeProject.id),
       name: 'Retained metadata',
       createdAt: 1,
       updatedAt: 2,

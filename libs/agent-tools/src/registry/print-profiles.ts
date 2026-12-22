@@ -1,6 +1,8 @@
 import type { JsonObject } from '@taucad/agent-host';
 import type { RequestJobInput } from '@taucad/chat';
 import type { MachineSettingsService, MachineSettingsRecord } from '@taucad/types';
+import { defaultMachineProfileId } from '@taucad/types/machine-profile-id';
+import type { MachineProfileId } from '@taucad/types/machine-profile-id';
 import { readMachineConfiguration, machineSettingsPath } from '@taucad/runtime/machine/settings';
 import type { SavedSettingsValues } from '@taucad/runtime/machine/settings';
 import { slicingPreferences } from '@taucad/slicer/preferences';
@@ -12,6 +14,7 @@ import type {
   MachineManifest,
   MachineProvider,
   MaterialSlotAddress,
+  SlotMaterial,
 } from '@taucad/runtime/machine';
 import {
   bambuPlates,
@@ -77,7 +80,7 @@ export type ObservedSlot = Readonly<{
   /** The material type the slot reports, such as `PLA`. */
   materialId?: string;
   /** The vendor filament profile, such as `GFA00`. */
-  profileId?: string;
+  profileId?: SlotMaterial['preset']['profileId'];
   /** `#RRGGBBAA`. */
   color?: string;
 }>;
@@ -245,7 +248,7 @@ export type ResolvedMachinePreferences = Readonly<{
     Pick<ReturnType<typeof bambuSettingsConfiguration.schema.parse>, 'plate'>;
   machine: ReturnType<typeof bambuSettingsConfiguration.schema.parse>;
   record: MachineSettingsRecord;
-  profileId: string;
+  profileId: MachineProfileId;
 }>;
 type PrintPreferences = ResolvedMachinePreferences['preferences'];
 
@@ -268,14 +271,14 @@ export type PrintChoices = Readonly<
 export const readProjectMachinePreferences = async (
   service: Pick<MachineSettingsService, 'readMachineSettings'>,
   provider: MachineProvider,
-  { signal, profileId }: Readonly<{ signal: AbortSignal; profileId?: string }>,
+  { signal, profileId }: Readonly<{ signal: AbortSignal; profileId?: MachineProfileId }>,
 ): Promise<ResolvedMachinePreferences | undefined> => {
   signal.throwIfAborted();
   const { typeId } = provider.manifest.identity;
   const file = await service.readMachineSettings(typeId);
   signal.throwIfAborted();
   if (file.status === 'absent') {
-    if (profileId !== undefined && profileId !== 'default') {
+    if (profileId !== undefined && profileId !== defaultMachineProfileId) {
       throw new Error(`Saved profile ${profileId} does not exist for ${typeId}.`);
     }
     return undefined;
@@ -572,8 +575,8 @@ export const describePrintProfiles = async (
   };
   const savedProfiles = {
     typeId: provider.manifest.identity.typeId,
-    activeProfile: preferences?.record.activeProfile ?? 'default',
-    selectedProfile: preferences?.profileId ?? 'default',
+    activeProfile: preferences?.record.activeProfile ?? defaultMachineProfileId,
+    selectedProfile: preferences?.profileId ?? defaultMachineProfileId,
     profiles: Object.entries(availableProfiles).flatMap(([id, profile]) =>
       profile ? [{ id, name: profile.name }] : [],
     ),

@@ -1,5 +1,6 @@
 import { annotationLimits, emptyAnnotations } from '@taucad/chat/annotations';
 import type {
+  AnnotationImageId,
   AnnotatedImage,
   AnnotationComment,
   AnnotationMark,
@@ -275,7 +276,7 @@ export function withImage(annotations: MessageAnnotations | undefined, image: An
  */
 export function addPictureComment(
   annotations: MessageAnnotations,
-  imageId: string,
+  imageId: AnnotationImageId,
   at: AnnotationVec2,
 ): { annotations: MessageAnnotations; number: number } {
   const number = nextCommentNumber(annotations);

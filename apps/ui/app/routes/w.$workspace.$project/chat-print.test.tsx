@@ -98,6 +98,7 @@ import { startBlocker } from '#components/machines/machine-send.js';
 import { PrintPanel, nextAction } from '#routes/w.$workspace.$project/chat-print.js';
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
 import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 vi.mock('#machines/await-fresh-render.js', () => ({ awaitFreshRender: vi.fn() }));
 /** Whether the pane renders as if inside a phone drawer, as the workbench's docked drawers host it. */
@@ -292,7 +293,7 @@ const preferencesRecord = (
   return {
     version: 1,
     typeId,
-    activeProfile: 'default',
+    activeProfile: machineProfileIdSchema.parse('default'),
     profiles: {
       default: {
         name: 'Default',

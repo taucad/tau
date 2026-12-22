@@ -8,7 +8,7 @@ import type {
   MachineSettingsRecord,
   MachineSettingsValue,
   SavedMachineConfiguration,
-  MachineTypeId,
+  MachineType,
   MachineSettingsProfile,
 } from '@taucad/types';
 import { useFileManager } from '#hooks/use-file-manager.js';
@@ -28,7 +28,7 @@ const noMachinePreferences: MachinePreferences = {};
 
 export type MachineSettingsHandle = SettingsProjection & {
   readonly record: MachineSettingsRecord | undefined;
-  readonly typeId: MachineTypeId | undefined;
+  readonly typeId: MachineType | undefined;
   readonly intent: PrintPreferences | undefined;
   /** The provider's own saved preferences; nothing for a provider that declares no settings. */
   readonly machine: MachinePreferences | undefined;

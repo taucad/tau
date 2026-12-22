@@ -1,3 +1,4 @@
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { useSyncExternalStore } from 'react';
 import { idPrefix } from '@taucad/ids';
@@ -153,7 +154,7 @@ const projectManagerDouble = await (async () => {
   const chatSource = mock<ChatStorage>({
     getChatsForResource: async () => {
       const stored = await projectManager.getChatsForResource();
-      return stored.map(({ id }) => mock<Chat>({ id, name: id }));
+      return stored.map(({ id }) => mock<Chat>({ id: chatNameSchema.parse(id), name: id }));
     },
     readChatLog: async (_workingCopyId, chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
   });

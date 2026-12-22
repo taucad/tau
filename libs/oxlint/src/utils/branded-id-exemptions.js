@@ -50,6 +50,14 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
+    names: ['id'],
+    paths: ['libs/agent-observability/src/contract.ts'],
+    fields: true,
+    reason:
+      "The evidence contract's bounded text for a name: a kernel's from its author, a task's from its client, and a fact's, which its reporter composes from the row the fact came from. The API hashes a fact's name to count the fact once and looks nothing up by it.",
+  },
+  {
+    class: 'author-chosen',
     names: ['kernelId'],
     paths: [
       'libs/agent-tools/src/geospec/',
@@ -68,6 +76,133 @@ export const idExemptions = [
       "apps' catalog of kernels is a closed set: type it `KernelId` there.",
   },
   {
+    class: 'third-party-payload',
+    names: ['documentationId'],
+    paths: ['libs/api-extractor/src/model/api-corpus.types.ts'],
+    reason:
+      "The C# compiler's documentation id of a member (`M:Namespace.Type.Method`), copied from the assembly's XML file.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id', 'planId', 'modeId', 'attemptId'],
+    paths: ['libs/chat/src/schemas/message-data.schema.ts'],
+    fields: true,
+    reason:
+      "The AI SDK's id of a stream part, which the SDK alone matches, and the ids an external agent gives its own plan, mode, option and subagent over the agent client protocol. They are shown or replaced whole, and `attemptId` here is the agent's, not a `ModelAttemptId`.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['compactionId', 'debugId', 'lastCompactionId'],
+    paths: ['libs/chat/src/schemas/message-data.schema.ts'],
+    fields: true,
+    reason:
+      "Labels an earlier build's compaction put in a stored message for a person to quote to support. Nothing mints them now and nothing looks anything up by them.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: [
+      'libs/chat/src/schemas/questions.schema.ts',
+      'libs/chat/src/schemas/todo-list.schema.ts',
+      'libs/chat/src/schemas/tools/ask-questions.tool.schema.ts',
+    ],
+    fields: true,
+    reason:
+      'The agent names its own question or to-do item, and the name means something only inside that one call or list. An ask itself has an `AskId`.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: [
+      'libs/chat/src/schemas/tools/arrange-workbench.parts.ts',
+      'libs/chat/src/schemas/tools/evaluate-model.tool.schema.ts',
+      'libs/chat/src/schemas/tools/pose-model.tool.schema.ts',
+    ],
+    fields: true,
+    reason:
+      'The name the model source gives a component, an instance or an animation, as the tool lists it back. A pinned measurement has a `MeasurementId`.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['typeId'],
+    paths: [
+      'libs/chat/src/schemas/tools/machine.tool.schema.ts',
+      'libs/fs-bridge/src/filesystem-bridge-protocol.ts',
+      'libs/types/src/types/machine-settings.types.ts',
+    ],
+    fields: true,
+    reason:
+      "A machine package's author names its machine type (`bambu.x1c`) in the manifest, and the preferences file is named " +
+      'by it. No authority mints one per machine.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['libs/chat/src/schemas/tools/machine.tool.schema.ts'],
+    fields: true,
+    reason:
+      "The name a machine package's author gives a start check in the manifest. A machine, a job and an operation have their own kinds.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['requestId'],
+    paths: ['libs/chat/src/schemas/tools/parameter.tool.schema.ts'],
+    fields: true,
+    reason:
+      "The tool's one flat input object, which the model reads. It checks the text with the kind's own schema and passes it on as text, because Zod types a pipe's target by its output; the action schema it pipes into makes it a `ParameterRequestId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['parameterId'],
+    paths: ['libs/chat/src/schemas/tools/parameter.tool.schema.ts'],
+    fields: true,
+    reason:
+      "A model's author names the parameter in the source; the diagnostic quotes it back, as `@taucad/parameters` reports it.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['libs/chat/src/schemas/tools/revisions.tool.schema.ts'],
+    fields: true,
+    reason:
+      "Who a commit says made it, as the writer named itself: an account id, an `anon:` pseudonym, a login an older build wrote or an agent's name. So it is not a `UserId`, and no reader looks anything up by it.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id', 'failedId'],
+    paths: [
+      'libs/chat/src/schemas/tools/test-model-summary.ts',
+      'libs/chat/src/schemas/tools/test-model.tool.schema.ts',
+    ],
+    fields: true,
+    reason: "The name a test's author gives a requirement in the test file, or the view an observation was taken from.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['loadId', 'claimId'],
+    paths: ['libs/chat/src/schemas/tools/test-model.tool.schema.ts'],
+    fields: true,
+    reason:
+      'GeoSpec numbers the models one run loads and the claims it compiles, and its report joins them. It is not a credit `ClaimId`, and it means nothing outside that report.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['ownerId', 'projectId'],
+    paths: ['libs/file-links/src/path.ts'],
+    reason:
+      'Segments of an object key this library splits and joins for the edge worker, which signs and serves the bytes and ' +
+      'carries no schema library. The project segment is not a `ProjectId`: it names the project repository, which the ' +
+      'Git storage plane above this library parses, with the owner, into its own kinds.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['workspaceId'],
+    paths: ['libs/fs-bridge/src/filesystem-bridge-protocol.ts'],
+    fields: true,
+    reason:
+      'As a configuration entry was sent: the authority skips one bad entry and names it, so it crosses unparsed. The bridge parses a good one to a `WorkspaceId` in `routeEntry`.',
+  },
+  {
     class: 'opaque-handle',
     names: ['executionId'],
     paths: ['libs/sandbox/src/native-sandbox-windows.ts', 'libs/sandbox/src/shell/', 'libs/shell-service/src/shell/'],
@@ -77,12 +212,72 @@ export const idExemptions = [
       'as a `ShellExecutionId` where the shell service hands it over; the shell split graph keeps kinds out of here.',
   },
   {
-    class: 'author-chosen',
-    names: ['typeId'],
-    paths: ['libs/types/src/types/machine-settings.types.ts'],
+    class: 'opaque-handle',
+    names: ['commandId'],
+    paths: [
+      'libs/sandbox/src/native-sandbox.ts',
+      'libs/sandbox/src/shell/',
+      'packages/core/native-process/src/native-process-session.ts',
+    ],
     reason:
-      "A machine package's author names its machine type (`bambu.x1c`) in the manifest, and the preferences file is named " +
-      'by it. No authority mints one per machine.',
+      'A label for one worker launch, chosen by the kernel or the shell that starts it, so a sandbox violation names the ' +
+      'launch. It is not the `CommandId` of a host command.',
+  },
+  {
+    class: 'module-local',
+    names: ['jobId'],
+    paths: ['libs/telemetry/src/client.ts'],
+    reason:
+      "The job owner's `JobId`, held in a bounded set in the same realm to count one job's attention once. It is never recorded or sent, and this library sits below the jobs contract.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId', 'slowestId'],
+    paths: ['libs/telemetry/src/client.ts', 'libs/telemetry/src/registry.ts', 'libs/telemetry/src/runtime-entry.ts'],
+    fields: true,
+    reason:
+      "A job provider's, a supplier's or a middleware's name in its definition or the catalog, recorded as a label.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['libs/telemetry/src/runtime-entry.ts'],
+    fields: true,
+    reason: "The name of a runtime limit in the runtime's own list. One this build does not know is recorded as other.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['requiresRuntimeKernelId', 'runtimeKernelId'],
+    paths: ['libs/types/src/constants/kernel.constants.ts'],
+    reason:
+      "The kernel's author names it in `defineKernel`, and the runtime runs any kernel, so it is open text. The catalog's own kernels are the closed set `KernelId`.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['requestId'],
+    paths: ['libs/types/src/types/api.types.ts'],
+    reason:
+      "The reference an error answer carries for a person to quote to support: the API's own `HttpRequestId`, or the model provider's id for its request. It is shown and copied, and nothing here looks anything up by it.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['parentId', 'childId', 'rootId'],
+    paths: ['libs/types/src/types/geometry-component.types.ts'],
+    reason:
+      'The kernel that builds a model names its components in the exported file. Each name means something only inside that manifest, which is keyed by them.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['facadeModuleId'],
+    paths: ['libs/vite/src/module-id-manifest.vite-plugin.ts'],
+    reason: "The bundler's own field: the module path a chunk stands for.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['machineId', 'timerId', 'targetId', 'actorId'],
+    paths: ['libs/xstate-testing/src/inspect.ts'],
+    reason:
+      "XState's names, as its inspection events report them: a state machine's from its definition, an actor's and a timer's from the running system. This `machineId` is not a `MachineId`.",
   },
   {
     class: 'author-chosen',
@@ -165,14 +360,6 @@ export const idExemptions = [
     reason:
       'The kernel that builds a model names its parts and interfaces in the exported file. Each name means ' +
       'something only inside that file, next to the part it names.',
-  },
-  {
-    class: 'opaque-handle',
-    names: ['commandId'],
-    paths: ['packages/core/native-process/src/native-process-session.ts'],
-    reason:
-      'A label for one worker launch, chosen by the kernel that starts it, so a sandbox violation names the ' +
-      'launch. It is not the `CommandId` of a host command.',
   },
   {
     class: 'author-chosen',

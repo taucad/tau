@@ -5,6 +5,7 @@ import type { RequestJobOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRequestJob, jobReason } from '#routes/w.$workspace.$project/chat-message-tool-request-job.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import { machineJobIdSchema, machineIdSchema } from '@taucad/runtime/machine/ids';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action?: string }) => (
@@ -19,11 +20,11 @@ type RequestJobInvocation = ToolInvocation<typeof toolName.requestJob>;
 const settled = (job: Partial<RequestJobOutput['job']>, output: Partial<RequestJobOutput>): RequestJobInvocation => ({
   toolCallId: 'job-1',
   state: 'output-available',
-  input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+  input: { machineId: machineIdSchema.parse('workshop-x1c'), targetFile: 'main.scad' },
   output: {
     job: {
-      jobId: 'job-1',
-      machineId: 'workshop-x1c',
+      jobId: machineJobIdSchema.parse('job-1'),
+      machineId: machineIdSchema.parse('workshop-x1c'),
       state: 'started',
       program: { name: 'pyramid.gcode.3mf', facts: { process: 'fff', layers: 150 } },
       ...job,
@@ -188,7 +189,7 @@ describe('ChatMessageToolRequestJob', () => {
         part={admittedForTest({
           toolCallId: 'job-1',
           state: 'input-available',
-          input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c'), targetFile: 'main.scad' },
         })}
       />,
     );
@@ -216,7 +217,7 @@ describe('ChatMessageToolRequestJob', () => {
         part={admittedForTest({
           toolCallId: 'job-1',
           state: 'output-error',
-          input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c'), targetFile: 'main.scad' },
           errorText: 'No machine is bound to this workspace.',
         })}
       />,

@@ -2,19 +2,9 @@
 import z from 'zod';
 import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
-
-/**
- * Durable identifier minted by the funded-invocation boundary.
- *
- * Bounded exactly as the gateway transport bounds it before it reaches a
- * receipt lookup, so a persisted transcript cannot widen the identity a later
- * authenticated request is built from.
- */
-const billingIdentifierSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[\u0021-\u007E]+$/u);
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /** Status the funded boundary had bound when the turn was recorded. @public */
 export const billingInvocationStatusSchema = z.enum(['pending', 'terminal', 'unavailable']);
@@ -62,9 +52,9 @@ export const usageDataSchema = z.object({
     })
     .optional(),
   /** Funded Tau operation whose receipt is the only source of this turn's credits. */
-  operationId: billingIdentifierSchema.optional(),
+  operationId: creditOperationIdSchema.optional(),
   /** The invocation attempt the operation was bound to; a support reference. */
-  attemptId: billingIdentifierSchema.optional(),
+  attemptId: modelAttemptIdSchema.optional(),
   /** Dispatch status recorded at bind time; the receipt supersedes it. */
   billingStatus: billingInvocationStatusSchema.optional(),
 });
@@ -167,7 +157,7 @@ export const contextUsageDataSchema = z.object({
   totalInputTokens: z.number(),
   contextWindow: z.number(),
   percentUsed: z.number(),
-  modelId: z.string(),
+  modelId: modelRouteIdSchema,
   budgetKind: contextBudgetKindSchema.optional(),
   triggerReason: contextCompactionTriggerReasonSchema.optional(),
   triggerThreshold: z.number().optional(),

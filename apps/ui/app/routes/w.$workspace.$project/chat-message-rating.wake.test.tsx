@@ -21,6 +21,7 @@ import { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatSessionStoreProvider } from '#hooks/chat-session-store-provider.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 import recordedLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -93,7 +94,7 @@ const emptyDisk = () => {
 
 const chatRecord: ChatEntity = {
   id: chatId,
-  resourceId: projectId,
+  resourceId: storedProjectIdSchema.parse(projectId),
   name: '',
   messages: [],
   createdAt: 0,

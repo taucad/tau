@@ -19,7 +19,7 @@ import {
   questionFieldSchema,
   askSchema,
 } from '@taucad/chat/schemas/questions';
-import type { Ask, AskAnswers, AskedQuestion } from '@taucad/chat';
+import type { Ask, AskAnswers, AskedQuestion, AskId } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { toolCallIdSchema } from '@taucad/agent-host/wire';
 
@@ -152,7 +152,7 @@ const enumOptionsOf = (property: Record<string, unknown>): Option[] | undefined 
  */
 export const askOfElicitation = (
   request: CreateElicitationRequest,
-  context: { readonly agentId: string; readonly askId: Ask['id']; readonly now: number },
+  context: { readonly agentId: string; readonly askId: AskId; readonly now: number },
 ): ElicitationAsk | undefined => {
   if (request.mode !== 'form' || !('requestedSchema' in request) || !isRecord(request.requestedSchema)) {
     return undefined;

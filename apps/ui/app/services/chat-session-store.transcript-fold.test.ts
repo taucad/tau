@@ -24,6 +24,7 @@ import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-bind
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { testChatId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -59,7 +60,14 @@ const createStore = (
   const under = (directory: string): string[] =>
     [...files.keys()].flatMap((path) => (path.startsWith(`${directory}/`) ? [path.slice(directory.length + 1)] : []));
   store.setDependencies({
-    getChat: async () => ({ id: chatId, resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({
+      id: chatId,
+      resourceId: storedProjectIdSchema.parse('project'),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }),
     chatRecordsOf: () => ({
       patchChat: async () => undefined,
       touchChatRecency: async () => undefined,

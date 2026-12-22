@@ -116,6 +116,10 @@ which parses what it generates.
 
 `@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
 
+`@taucad/project-core/stored-chat-id`, `@taucad/project-core/stored-project-id` and `storedCheckoutIdSchema` of `@taucad/project-core/checkout-id` read the ids a stored record names. A record is written back whole, so an id its kind refuses is kept as its legacy kind (`LegacyChatName`, `LegacyProjectId`, `LegacyCheckoutId`), never dropped or rewritten.
+
+`@taucad/project-core/model-attempt-id` declares `ModelAttemptId` and `modelAttemptIdSchema`: one attempt at a model call, as the gateway keys it, 1 to 128 letters, digits and `. _ : -`.
+
 `@taucad/project-core/host-device-id` declares `HostDeviceId` and `hostDeviceIdSchema`: the device an agent host says it runs on, a UUID per browser profile or `<hostname>:<user name>` for a desktop or command-line host. It is opaque: any characters, 1 to 512 of them. Chat segments written before record devices existed are named by it.
 
 `@taucad/project-core/paired-device-id` declares `PairedDeviceId` and `pairedDeviceIdSchema`: one machine a person paired with their account, which the API mints and the host keeps with its credential. It is opaque: any characters, 1 to 256 of them.

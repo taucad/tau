@@ -39,12 +39,15 @@
     "./revision-id": "./src/revision-id.ts",
     "./checkout-id": "./src/checkout-id.ts",
     "./chat-id": "./src/chat-id.ts",
+    "./stored-chat-id": "./src/stored-chat-id.ts",
+    "./stored-project-id": "./src/stored-project-id.ts",
     "./chat-history-id": "./src/chat-history-id.ts",
     "./agent-host-id": "./src/agent-host-id.ts",
     "./acp-session-id": "./src/acp-session-id.ts",
     "./workspace-id": "./src/workspace-id.ts",
     "./shell-execution-id": "./src/shell-execution-id.ts",
     "./model-route-id": "./src/model-route-id.ts",
+    "./model-attempt-id": "./src/model-attempt-id.ts",
     "./parameter-request-id": "./src/parameter-request-id.ts",
     "./record-device-id": "./src/record-device-id.ts",
     "./host-device-id": "./src/host-device-id.ts",
@@ -97,6 +100,16 @@
         "import": "./dist/chat-id.mjs",
         "default": "./dist/chat-id.mjs"
       },
+      "./stored-chat-id": {
+        "types": "./dist/stored-chat-id.d.mts",
+        "import": "./dist/stored-chat-id.mjs",
+        "default": "./dist/stored-chat-id.mjs"
+      },
+      "./stored-project-id": {
+        "types": "./dist/stored-project-id.d.mts",
+        "import": "./dist/stored-project-id.mjs",
+        "default": "./dist/stored-project-id.mjs"
+      },
       "./chat-history-id": {
         "types": "./dist/chat-history-id.d.mts",
         "import": "./dist/chat-history-id.mjs",
@@ -121,6 +134,11 @@
         "types": "./dist/shell-execution-id.d.mts",
         "import": "./dist/shell-execution-id.mjs",
         "default": "./dist/shell-execution-id.mjs"
+      },
+      "./model-attempt-id": {
+        "types": "./dist/model-attempt-id.d.mts",
+        "import": "./dist/model-attempt-id.mjs",
+        "default": "./dist/model-attempt-id.mjs"
       },
       "./model-route-id": {
         "types": "./dist/model-route-id.d.mts",

@@ -2,11 +2,11 @@
  * The id kinds the agent host's wire names (TypeScript policy § 14; branded-ids blueprint ID2). A client mints a run
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
- * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix. A log row's ids are read as stored ones (`#wire/stored-ids.js`), so no row an earlier build wrote is
- * refused for the shape of an id. The chat id kind is declared in `@taucad/project-core/chat-id`, the message, turn,
- * tool-call and run id kinds in `@taucad/project-core/chat-history-id`, and the placement request id kind, which the
- * revisions engine names too, in `@taucad/project-core/placement-request-id`.
+ * (operator ruling OQ-B5, R6). A log row's ids are read as stored ones (`#wire/stored-ids.js`), so no row an earlier build
+ * wrote is refused for the shape of an id. The chat id kind is declared in `@taucad/project-core/chat-id`, the message,
+ * turn, tool-call and run id kinds in `@taucad/project-core/chat-history-id`, the model attempt id kind in
+ * `@taucad/project-core/model-attempt-id`, and the placement request id kind, which the revisions engine names too, in
+ * `@taucad/project-core/placement-request-id`.
  */
 
 import {
@@ -86,22 +86,10 @@ export const commandIdFrom = async (seed: string): Promise<CommandId> => {
   return commandIdSchema.parse(`${idPrefix.command}_${body}`);
 };
 
-/**
- * One model invocation attempt: the gateway's attempt key (`x-tau-attempt-id`), recorded by the
- * `model.invocation-*` rows and asked about again until the gateway settles it.
- *
- * @public
- */
-export type ModelAttemptId = Id<'ModelAttemptId'>;
-
-/**
- * A model attempt id: 1 to 128 letters, digits and `. _ : -`, such as `run_…:1:0`, the gateway's attempt key bound.
- *
- * @public
- */
-export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
-  opaqueIdFormat({ noun: 'model attempt id', maxLength: 128 }),
-);
+/* oxlint-disable no-barrel-files/no-barrel-files -- one attempt at a model call: the chat's message schemas name it below this package, so its kind lives below both and keeps its place here. */
+export { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+export type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
+/* oxlint-enable no-barrel-files/no-barrel-files */
 
 /**
  * The turn a run names when its history holds no user message: the run's id, read as a turn id. Here so the host's

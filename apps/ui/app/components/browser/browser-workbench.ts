@@ -1,10 +1,11 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+import type { BrowserPaneTabId } from '@taucad/types/browser-pane-ids';
 import type { BrowserBridge, BrowserCommand, BrowserSnapshot } from '@taucad/types/browser';
 
 /** Native page identity is local session state, never a project URL or file. */
-export type BrowserPanelParameters = { browserTabId?: string };
+export type BrowserPanelParameters = { browserTabId?: BrowserPaneTabId };
 
-export const browserPanelTabId = (panel: Pick<IDockviewPanel, 'params'>): string | undefined => {
+export const browserPanelTabId = (panel: Pick<IDockviewPanel, 'params'>): BrowserPaneTabId | undefined => {
   const parameters = panel.params as BrowserPanelParameters | undefined;
   return parameters?.browserTabId;
 };

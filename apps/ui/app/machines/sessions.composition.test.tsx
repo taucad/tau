@@ -610,7 +610,7 @@ await import('#routes/w.$workspace.$project/project-live-sessions.js');
 const ready = (projectId: string): ProjectRouteAccess => ({
   status: 'ready',
   project: createProjectFixture({
-    id: projectId,
+    id: key(projectId),
     name: projectId,
     description: '',
     tags: [],

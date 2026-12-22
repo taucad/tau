@@ -35,6 +35,9 @@ import type {
   RuntimeObservationInput,
   TauIdentity,
 } from '#client.js';
+import { readStored } from '@taucad/ids';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import type { UserId } from '@taucad/project-core/user-id';
 import { nodeTelemetryPreference } from '#node.js';
 import type { ResolvedTelemetryPreference, TelemetryPreference } from '#node.js';
 
@@ -132,7 +135,7 @@ export const createTauIdentityReader = (
 ): (() => Promise<TauIdentity>) => {
   const send = input.fetch ?? globalThis.fetch.bind(globalThis);
   const { origin } = new URL(input.apiOrigin);
-  let cached: Readonly<{ token: string; principal: string | undefined }> | undefined;
+  let cached: Readonly<{ token: string; principal: UserId | undefined }> | undefined;
   return async () => {
     let read: Awaited<ReturnType<TauTokenRead>>;
     try {
@@ -183,10 +186,8 @@ export const createTauIdentityReader = (
       'user' in body &&
       typeof body.user === 'object' &&
       body.user !== null &&
-      'id' in body.user &&
-      typeof body.user.id === 'string' &&
-      body.user.id !== ''
-        ? body.user.id
+      'id' in body.user
+        ? readStored(userIdSchema, body.user.id)
         : undefined;
     if (principal === undefined) {
       return { kind: 'unresolved', reason: 'session-failed' };

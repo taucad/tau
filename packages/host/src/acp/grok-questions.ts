@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { toolCallIdSchema } from '@taucad/agent-host/wire';
 import { askedOptionSchema, resolveAnswers } from '@taucad/chat/schemas/questions';
-import type { Ask, AskAnswers } from '@taucad/chat';
+import type { Ask, AskAnswers, AskId } from '@taucad/chat';
 
 /** Validate xAI's extension at the connection boundary. @internal */
 export const grokQuestionSchema = z.object({
@@ -35,7 +35,7 @@ export type GrokQuestionResponse =
  * @param context - Record identity and clock.
  * @returns The shared question record.
  */
-export const askOfGrok = (request: GrokQuestionRequest, context: { askId: Ask['id']; now: number }): Ask => ({
+export const askOfGrok = (request: GrokQuestionRequest, context: { askId: AskId; now: number }): Ask => ({
   id: context.askId,
   callId: request.toolCallId,
   askedAt: new Date(context.now).toISOString(),

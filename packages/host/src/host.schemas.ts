@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
+import { legacyStoredIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, ExternalAgentDescriptor, StoredRunId } from '@taucad/agent-host/wire';
 import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 import { userIdSchema } from '@taucad/project-core/user-id';
-import { absentIfRefused, warnSetAsideOnce } from '@taucad/ids';
 import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
 import type { HostSessionId } from '@taucad/project-core/host-session-id';
 
@@ -20,11 +20,8 @@ export const pairingTokenResponseSchema = z.object({
   deviceId: pairedDeviceIdSchema,
   credential: z.string().min(32),
   /* The account the device was paired to, which the funded gateway names as its principal (RH-S6). Optional: an API
-   * that does not send it yet still pairs. */
-  accountId: absentIfRefused(
-    userIdSchema,
-    warnSetAsideOnce('[host] the pairing answer names an account id this build does not read, so it is set aside'),
-  ),
+   * that does not send it yet still pairs. The text is kept as sent, since the credential file is written from it. */
+  accountId: z.union([userIdSchema, legacyStoredIdSchema]).optional(),
 });
 
 const offerSchema = z.object({

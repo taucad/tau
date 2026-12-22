@@ -31,6 +31,8 @@ import { nodeGrepMatcherWorker } from '@taucad/runtime/filesystem/node';
 import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
 import { webSocketTransport } from '@taucad/runtime/transport/websocket';
 import type { RevisionUserActor } from '@taucad/revisions';
+import { readStored, warnSetAsideOnce } from '@taucad/ids';
+import { userIdSchema } from '@taucad/project-core/user-id';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
 import type { RuntimeClient } from '@taucad/runtime/client';
 import type { ComputeBinding, ComputeStoreControl } from '@taucad/runtime/types';
@@ -83,6 +85,10 @@ import type { HostSessionId } from '@taucad/project-core/host-session-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Milliseconds. */
+const warnAccountSetAside = warnSetAsideOnce(
+  '[host] the stored pairing names an account id this build does not read, so its runs name no account',
+);
+
 const socketOpenTimeout = 15_000;
 /** Milliseconds. */
 const reconnectDelayMaximum = 30_000;
@@ -643,10 +649,12 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
    */
   let credentialState: CredentialState = { mode: 'unpaired' };
   const pairedWith = (stored: HostCredential): void => {
+    /* An account name this build does not read is kept in the file and names no principal. */
+    const principal = readStored(userIdSchema, stored.accountId, warnAccountSetAside);
     credentialState = {
       mode: 'paired',
       bearer: stored.credential,
-      ...(stored.accountId === undefined ? {} : { principal: stored.accountId }),
+      ...(principal === undefined ? {} : { principal }),
     };
   };
   const bearer = (): string | undefined => (credentialState.mode === 'paired' ? credentialState.bearer : undefined);

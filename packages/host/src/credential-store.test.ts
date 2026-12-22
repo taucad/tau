@@ -47,13 +47,22 @@ describe('host credential store', () => {
     expect(await readHostCredential()).toBeUndefined();
   });
 
-  it('should keep an earlier pairing whose account id this build does not read, without that account', async () => {
+  it('should keep an earlier pairing whose account id this build does not read, and write it back unchanged', async () => {
     temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-credential-'));
     process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
-    const stored = { v: 1, deviceId: 'the workshop computer', credential: 'x'.repeat(32) };
-    await writeFile(hostCredentialPath(), JSON.stringify({ ...stored, accountId: 'an account / of another shape' }));
+    const stored = {
+      v: 1,
+      deviceId: 'the workshop computer',
+      credential: 'x'.repeat(32),
+      accountId: 'an account / of another shape',
+    };
+    await writeFile(hostCredentialPath(), JSON.stringify(stored));
 
-    expect(await readHostCredential()).toEqual(stored);
+    const credential = await readHostCredential();
+    expect(credential).toEqual(stored);
+
+    await writeHostCredential(credential!);
+    expect(JSON.parse(await readFile(hostCredentialPath(), 'utf8'))).toEqual(stored);
   });
 });
 

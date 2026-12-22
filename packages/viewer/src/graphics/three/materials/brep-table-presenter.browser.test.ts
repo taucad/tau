@@ -1614,8 +1614,8 @@ describe('BRep table presenter in the scene pass', () => {
 
   /**
    * The trim test itself on the device, a pixel a point. x: on an edge of the face's parameter box and four steps past
-   * it (bits 0 and 1), against 64 steps inside (bit 2), and 24 steps past it, where a trimmed face has ended (bit 3), for the pixel's draw, side and place along the side. y: the
-   * crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
+   * it (bits 0 and 1), against 64 steps inside (bit 2), and just beyond the reach, where the face has ended (bit 3), for
+   * the pixel's draw, side and place along the side. y: the crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
    * for a face with an arc: the line after it starts where the device's cosine puts the arc's end, up to r × 2⁻¹¹ off the
    * box's edge.
    */
@@ -1633,11 +1633,12 @@ describe('BRep table presenter in the scene pass', () => {
     let out = select(-unit, unit, isUpper);
     let middle = mix(f.box.xz, f.box.yw, along);
     let axis = vec2<bool>(!isAlongU, isAlongU);
+    let reach = max(TB_TRIM_REACH * max(vec2f(1.0), f.box.yw - f.box.xz) * 1.01, 16.0 * unit) + 4.0 * unit;
     var bits = 0u;
     if (tb_trim(f, select(middle, edge, axis))) { bits |= 1u; }
     if (tb_trim(f, select(middle, edge + 4.0 * out, axis))) { bits |= 2u; }
     if (tb_trim(f, select(middle, edge - 64.0 * out, axis))) { bits |= 4u; }
-    if ((f.flags & 8u) == 0u && tb_trim(f, select(middle, edge + 24.0 * out, axis))) { bits |= 8u; }
+    if (tb_trim(f, select(middle, edge + select(-reach, reach, isUpper), axis))) { bits |= 8u; }
     if (f.loopCount == 0u) { return vec4f(f32(bits), 0.0, 1.0, 0.0); }
     let lr = f.loops + f.firstLoop * 4u;
     let first = f.curves + tb_w(lr) * 8u;

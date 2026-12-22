@@ -45,9 +45,11 @@ const intent = (body: unknown): Omit<BillableInvocationIntent, 'authUserId' | 's
 
 describe('CodeOwnedBillableModelQualificationResolver', () => {
   it('should preserve every intended static funded route identity', () => {
-    expect(billableModelRouteIds).toHaveLength(27);
-    expect(new Set(billableModelRouteIds).size).toBe(27);
+    expect(billableModelRouteIds).toHaveLength(29);
+    expect(new Set(billableModelRouteIds).size).toBe(29);
     expect(billableModelRouteIds).toContain('anthropic-claude-fable-5.2');
+    expect(billableModelRouteIds).toContain('anthropic-claude-opus-5.6');
+    expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.6');
     expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.5');
     expect(billableModelRouteIds).toContain('openai-gpt-6.3-astra');
     expect(billableModelRouteIds).toContain('google-gemini-4-hydrogen');

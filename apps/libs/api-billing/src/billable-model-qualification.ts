@@ -173,6 +173,15 @@ const routes = [
     { pricingRevision: anthropicOneHourRevision },
   ),
   route(
+    'anthropic-claude-opus-5.6',
+    'Opus 5.6',
+    'anthropic',
+    1_000_000,
+    128_000,
+    anthropicRates('4', '.2', '5', '20'),
+    { pricingRevision: '2026-12-22' },
+  ),
+  route(
     'anthropic-claude-opus-5.5',
     'Opus 5.5',
     'anthropic',
@@ -192,6 +201,15 @@ const routes = [
     128_000,
     anthropicRates('5', '.5', '6.25', '25'),
     { pricingRevision: anthropicOneHourRevision },
+  ),
+  route(
+    'anthropic-claude-sonnet-5.6',
+    'Sonnet 5.6',
+    'anthropic',
+    1_000_000,
+    128_000,
+    anthropicRates('2', '.1', '2.5', '10'),
+    { pricingRevision: '2026-12-22' },
   ),
   route(
     'anthropic-claude-sonnet-5.5',

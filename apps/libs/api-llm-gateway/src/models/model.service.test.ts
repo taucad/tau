@@ -14,9 +14,11 @@ const cappedModelIds = [
   'anthropic-claude-fable-5.2',
   'anthropic-claude-fable-5.1',
   'anthropic-claude-fable-5',
+  'anthropic-claude-opus-5.6',
   'anthropic-claude-opus-5.5',
   'anthropic-claude-opus-5',
   'anthropic-claude-opus-4.8',
+  'anthropic-claude-sonnet-5.6',
   'anthropic-claude-sonnet-5.5',
   'anthropic-claude-sonnet-5',
   'openai-gpt-6.1-terra',
@@ -44,9 +46,11 @@ const pdfInputModelIds = [
   'anthropic-claude-fable-5.2',
   'anthropic-claude-fable-5.1',
   'anthropic-claude-fable-5',
+  'anthropic-claude-opus-5.6',
   'anthropic-claude-opus-5.5',
   'anthropic-claude-opus-5',
   'anthropic-claude-opus-4.8',
+  'anthropic-claude-sonnet-5.6',
   'anthropic-claude-sonnet-5.5',
   'anthropic-claude-sonnet-5',
   'anthropic-claude-sonnet-4.6',
@@ -86,9 +90,9 @@ const createModelService = () => {
 };
 
 describe('modelList', () => {
-  it('should name Opus 5.5 as the single enabled default model', () => {
+  it('should name Opus 5.6 as the single enabled default model', () => {
     const defaults = getCloudCatalogEntries().filter((model) => model.default === true);
-    expect(defaults.map((model) => model.id)).toEqual(['anthropic-claude-opus-5.5']);
+    expect(defaults.map((model) => model.id)).toEqual(['anthropic-claude-opus-5.6']);
     expect(isModelListEntryEnabled(defaults[0]!)).toBe(true);
   });
 
@@ -158,8 +162,10 @@ describe('modelList', () => {
       ).toEqual([
         'anthropic-claude-fable-5.2',
         'anthropic-claude-fable-5.1',
+        'anthropic-claude-opus-5.6',
         'anthropic-claude-opus-5.5',
         'anthropic-claude-opus-5',
+        'anthropic-claude-sonnet-5.6',
         'anthropic-claude-sonnet-5.5',
         'anthropic-claude-haiku-5.5',
         'openai-gpt-6.1-terra',
@@ -186,9 +192,11 @@ describe('modelList', () => {
         'anthropic-claude-fable-5.2',
         'anthropic-claude-fable-5.1',
         'anthropic-claude-fable-5',
+        'anthropic-claude-opus-5.6',
         'anthropic-claude-opus-5.5',
         'anthropic-claude-opus-5',
         'anthropic-claude-opus-4.8',
+        'anthropic-claude-sonnet-5.6',
         'anthropic-claude-sonnet-5.5',
         'openai-gpt-6.1-terra',
         'openai-gpt-6.3-astra',
@@ -202,6 +210,7 @@ describe('modelList', () => {
           .filter((model) => model.support?.reasoning?.levels.includes('max'))
           .map((model) => model.id),
       ).toEqual([
+        'anthropic-claude-sonnet-5.6',
         'anthropic-claude-sonnet-5.5',
         'openai-gpt-6.1-terra',
         'openai-gpt-6.3-astra',
@@ -281,15 +290,15 @@ describe('ModelService', () => {
   it('sends the default model with the listed models', async () => {
     const listedModels = await createModelService().getModels();
     expect(listedModels.filter((model) => model.default === true).map((model) => model.id)).toEqual([
-      'anthropic-claude-opus-5.5',
+      'anthropic-claude-opus-5.6',
     ]);
   });
 
-  it('recommends Sonnet 5.5 while retaining Sonnet 5', async () => {
+  it('recommends Sonnet 5.6 while retaining Sonnet 5.5 and Sonnet 5', async () => {
     const listedModels = await createModelService().getModels();
-    expect(listedModels.find((model) => model.id === 'anthropic-claude-sonnet-5.5')).toMatchObject({
+    expect(listedModels.find((model) => model.id === 'anthropic-claude-sonnet-5.6')).toMatchObject({
       recommended: true,
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       provider: { id: 'anthropic', name: 'Anthropic' },
       support: {
         reasoning: { levels: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -299,21 +308,22 @@ describe('ModelService', () => {
       details: {
         contextWindow: maxEffectiveContextWindow,
         maxTokens: 128_000,
-        cost: { inputTokens: 2, outputTokens: 10, cacheReadTokens: 0.2, cacheWriteTokens: 2.5 },
+        cost: { inputTokens: 2, outputTokens: 10, cacheReadTokens: 0.1, cacheWriteTokens: 2.5 },
       },
       configuration: { thinking: { type: 'adaptive', display: 'summarized' }, outputConfig: { effort: 'medium' } },
     });
+    expect(modelList.anthropic['claude-sonnet-5.5']?.recommended).toBe(false);
     expect(modelList.anthropic['claude-sonnet-5']?.recommended).toBe(false);
   });
 
-  it('recommends Opus 5.5 instead of Opus 5', async () => {
+  it('recommends Opus 5.6 instead of Opus 5.5 and Opus 5', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
-    const opus5 = listedModels.find((model) => model.id === 'anthropic-claude-opus-5.5');
+    const opus56 = listedModels.find((model) => model.id === 'anthropic-claude-opus-5.6');
 
-    expect(opus5).toMatchObject({
+    expect(opus56).toMatchObject({
       recommended: true,
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       provider: { id: 'anthropic', name: 'Anthropic' },
       support: {
         toolChoice: false,
@@ -323,7 +333,7 @@ describe('ModelService', () => {
         family: 'claude',
         contextWindow: maxEffectiveContextWindow,
         maxTokens: 128_000,
-        knowledgeCutoff: '2026-06',
+        knowledgeCutoff: '2026-10',
         cost: { inputTokens: 4, outputTokens: 20, cacheReadTokens: 0.2, cacheWriteTokens: 5 },
       },
       configuration: {
@@ -333,7 +343,8 @@ describe('ModelService', () => {
         outputConfig: { effort: 'medium' },
       },
     });
-    expect(opus5?.configuration).toHaveProperty('max_tokens', 120_000);
+    expect(opus56?.configuration).toHaveProperty('max_tokens', 120_000);
+    expect(modelList.anthropic['claude-opus-5.5']?.recommended).toBe(false);
     expect(modelList.anthropic['claude-opus-5']?.recommended).toBe(false);
   });
 

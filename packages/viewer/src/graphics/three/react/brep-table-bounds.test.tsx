@@ -185,6 +185,9 @@ describe('the bounds the stage measures for a BRep table', () => {
   it('should be the bounds of the new table, once, when it replaces one that stays on screen while it loads', async () => {
     const [small, large] = [await radiusOf(10), await radiusOf(50)];
     const stage = await createStage();
+    // The stage is mounted before the table view, as when a person switches to it.
+    await stage.draw(undefined);
+    await stage.frame();
     await stage.show('a', tableOf(10));
     await stage.frame();
     const framed = stage.view();
@@ -193,12 +196,15 @@ describe('the bounds the stage measures for a BRep table', () => {
     await stage.show('b', tableOf(50));
     expect(selectPresentedGeometryKey(stage.graphics.getSnapshot())).toBe('a');
     expect(await stage.finish()).toBeGreaterThan(1);
-    await stage.frame();
 
-    expect(stage.measured).toEqual([
+    // Measured in the first frame that shows it, and not again.
+    const measured = [
       { key: 'a', radius: small },
       { key: 'b', radius: large },
-    ]);
+    ];
+    expect(stage.measured).toEqual(measured);
+    await stage.frame();
+    expect(stage.measured).toEqual(measured);
     expect(large).toBeCloseTo(5 * small, 6);
     expect(stage.view().verticalSpan).toBeGreaterThan(3 * framed.verticalSpan);
     const { requestedRevision, presentedRevision } = stage.graphics.getSnapshot().context.gltfPresentation;

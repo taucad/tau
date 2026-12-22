@@ -11,6 +11,8 @@ const slices = vi.hoisted(() => ({
   waiting: new Map<Uint8Array<ArrayBuffer>, (load: BrepTableLoad) => void>(),
 }));
 
+const frame = vi.hoisted(() => ({ run: (): void => undefined }));
+
 vi.mock('@react-three/fiber', () => {
   const state = {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
@@ -19,6 +21,12 @@ vi.mock('@react-three/fiber', () => {
   };
   return {
     useThree: (select: (value: typeof state) => unknown) => select(state),
+    useFrame(callback: () => void) {
+      frame.run = callback;
+    },
+    flushSync(run: () => void) {
+      run();
+    },
   };
 });
 
@@ -67,6 +75,7 @@ describe('BrepTableMesh', () => {
       act(() => {
         slices.waiting.get(bytes)!({ ...load });
       });
+      frame.run();
     };
     const view = render(<BrepTableMesh artifact={artifactOf(first)} artifactKey='first' onRefusal={onRefusal} />);
     const isDrawn = (): boolean => view.container.querySelector('primitive') !== null;

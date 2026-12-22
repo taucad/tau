@@ -23,6 +23,8 @@ import {
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { AgentWorkerId } from '#wire/ids.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 type SyncAccessHandle = {
   getSize(): number;
@@ -493,9 +495,9 @@ export const createProviderAttachmentReader = (
 
 /** Options for {@link createBrowserChatStore}. @public */
 export type BrowserChatStoreOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** This worker's id among the origin's tabs (RH-R5). */
-  tabId: string;
+  tabId: AgentWorkerId;
   /** The composition root's build identity: a tab on another build never runs this build's command (RH-R7). */
   build: string;
   /**
@@ -619,11 +621,14 @@ export const createRootedLogObserver =
  * ```typescript
  * import { createBrowserChatStore } from '@taucad/agent-host/browser';
  * import type { ProviderEventLogOptions } from '@taucad/agent-host/browser';
+ * import { agentWorkerIdSchema } from '@taucad/agent-host/wire';
+ * import type { ProjectId } from '@taucad/project-core/project-id';
  *
  * declare const fileSystem: ProviderEventLogOptions['fileSystem'];
+ * declare const projectId: ProjectId;
  * const chats = createBrowserChatStore({
- *   projectId: 'project-1',
- *   tabId: 'tab-1',
+ *   projectId,
+ *   tabId: agentWorkerIdSchema.parse(crypto.randomUUID()),
  *   build: '1.0.0',
  *   log: { kind: 'provider', fileSystem },
  * });
@@ -974,7 +979,7 @@ export const leaseChatLogs = async ({
   chatIds,
   waitMilliseconds = chatLogLeaseWaitMilliseconds,
 }: Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   chatIds: readonly ChatId[];
   waitMilliseconds?: number;
 }>): Promise<ChatLogLease | ChatLogLeaseRefusal> => {

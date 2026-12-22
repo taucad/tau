@@ -6,6 +6,7 @@ import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { foldRecentSkills, maxRecentSkills } from '#harness/recent-skills.js';
 import { createAgentSession } from '#harness/session.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /* Regression review R2: skills loaded with use_skill must survive compaction, folded from the chat's own event log. */
 
@@ -14,7 +15,7 @@ const appended = (message: ProviderMessage, sequence: number): AgentLogEvent => 
   leaderEpoch: 'epoch',
   sequence,
   recordedAt: '2026-11-08T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   type: 'message.appended',
   message,
 });
@@ -155,7 +156,7 @@ describe('recent skills in a session with no host-supplied store', () => {
     const transport = new RecordingTransport();
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },

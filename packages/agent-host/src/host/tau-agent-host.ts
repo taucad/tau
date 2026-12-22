@@ -108,11 +108,14 @@ import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { turnSettlementSchema } from '#wire/settlement.schema.js';
 import { generatePlacementRequestId } from '@taucad/project-core/placement-request-id';
-import { commandIdFrom, generateCommandId, startCommandIdOf } from '#wire/ids.js';
-import type { CommandId } from '#wire/ids.js';
+import { commandIdFrom, generateCommandId, interruptIdSchema, startCommandIdOf } from '#wire/ids.js';
+import type { CommandId, InterruptId, SegmentDeviceId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, runIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
+import { readStored } from '@taucad/ids';
+import { storedCommandIdSchema } from '#wire/stored-ids.js';
 
 /** One client-generated turn admitted to the portable host. @public */
 type TauAgentTurnRequestBase = {
@@ -198,7 +201,7 @@ export type CreateTauAgentHostOptions = {
    * desktop places its own agents as `desktop`), and only this device's records restore a session here. It travels
    * in synced rows, so it is never a machine name or an account (EQ10(a)); `undefined` stamps no device.
    */
-  readonly deviceId?: (() => Promise<string | undefined>) | undefined;
+  readonly deviceId?: (() => Promise<SegmentDeviceId | undefined>) | undefined;
   /**
    * W8's placement port: every attempt is placed, settled and acknowledged (RA-R12). A host without one only reads: it
    * refuses every `start` and `resume` `REVISIONS_UNAVAILABLE` before any row, so no run edits unplaced (D13).
@@ -266,7 +269,7 @@ export type TauAgentHost = {
    * @param chatId - The chat being asked about.
    * @param runId - The run whose admission to wait for, when the caller has one.
    */
-  waitForAdmission(chatId: ChatId, runId?: string): Promise<HostRunSnapshot | undefined>;
+  waitForAdmission(chatId: ChatId, runId?: StoredRunId): Promise<HostRunSnapshot | undefined>;
   /**
    * Record a non-terminal run whose executing host is gone as abandoned (I4).
    *
@@ -292,7 +295,7 @@ export type TauAgentHost = {
   /** Resolve a W5 request from an external presenter; settles once the resolution row is durable (SC-R9). A legacy verb over {@link TauAgentHost.command}, kept for W7's host tests; it goes with them. */
   resolveInterrupt(resolution: InterruptResolution & { readonly runId: RunId } & CommandKey): Promise<void>;
   /** Return unresolved W5 requests for one run. */
-  pendingInterrupts(runId: string): Promise<readonly InterruptRequest[]>;
+  pendingInterrupts(runId: StoredRunId): Promise<readonly InterruptRequest[]>;
   /** Queue steering on an active run. A legacy verb over {@link TauAgentHost.command}; nothing calls it any more. */
   steer(input: { readonly runId: RunId; readonly message: string }): Promise<void>;
   /** Cancel an active run without creating an approval request, then wait out its settlement. A legacy verb over {@link TauAgentHost.command}, kept for W7's host tests; it goes with them. */
@@ -486,7 +489,7 @@ export const rowsTermOf = (admitted: TermAdmission, held: string, open: () => st
   admitted === 'new-term' ? open() : held;
 
 /** Another device's unsettled run as an admission reads it (`Passed` in ChatLedger.lean, T13). @internal */
-export type PassedRun = Readonly<{ runId: string; abandoned: boolean; said: boolean; words: boolean }>;
+export type PassedRun = Readonly<{ runId: StoredRunId; abandoned: boolean; said: boolean; words: boolean }>;
 
 /** What {@link commandAdmission} answers. @internal */
 export type CommandAdmission =
@@ -525,7 +528,7 @@ export type TermOpening = Readonly<{ replaces: string; leaderEpoch: string }>;
  * A term an admitted command proposed for its run's rows (round 19), keyed by the admission that proposed it (round 22):
  * never by the command's id, which a re-sent copy of the command shares. @internal
  */
-export type TermProposal = TermOpening & Readonly<{ admission: number; runId: string }>;
+export type TermProposal = TermOpening & Readonly<{ admission: number; runId: StoredRunId }>;
 
 /**
  * A chat's terms on this host while its incarnation stays open (round 19; `Terms` in ChatLedger.lean, T12). `opened`:
@@ -607,7 +610,7 @@ export const termsAfterWrite = (terms: ChatTerms, { held, taken }: TermWrite): C
  * The rows an admitted command's run's first batch carries (round 20; `Carried` in ChatLedger.lean, T13), keyed by the
  * admission that derived them (round 22), never by the command's id. @internal
  */
-export type CarriedTurns = Readonly<{ admission: number; runId: string; says: readonly ChatRunRow[] }>;
+export type CarriedTurns = Readonly<{ admission: number; runId: StoredRunId; says: readonly ChatRunRow[] }>;
 
 /**
  * Whether a run has its person's turn still to say (round 23, `placeAhead` in ChatLedger.lean, T16): the ledger holds no
@@ -619,7 +622,7 @@ export type CarriedTurns = Readonly<{ admission: number; runId: string; says: re
  * @param history - The history the batch lands after.
  * @returns Whether the run's turn is still ahead.
  */
-export const turnAheadOf = (ledger: ChatLedger, runId: string, history: readonly ProviderMessage[]): boolean => {
+export const turnAheadOf = (ledger: ChatLedger, runId: StoredRunId, history: readonly ProviderMessage[]): boolean => {
   const entry = ledger.runs[runId];
   /* A turn is named by its user message's id: compared as text, so no message is parsed again. */
   const turnId: string | undefined = entry?.turnId;
@@ -692,7 +695,7 @@ const liveRunStates: ReadonlySet<string> = new Set(['admitted', 'running', 'paus
 export const carriedAfterRow = (
   carried: readonly CarriedTurns[],
   spent: CarriedTurns | undefined,
-  row: Readonly<{ runId: string; type: string; state?: string }>,
+  row: Readonly<{ runId: StoredRunId; type: string; state?: string }>,
 ): readonly CarriedTurns[] => {
   const settles = row.type === 'run.lifecycle' && row.state !== undefined && !liveRunStates.has(row.state);
   return spent === undefined && !settles
@@ -950,7 +953,7 @@ export const appendChatRows = async (
   const stamped = rows.map((row) => {
     const steer =
       row.body.type === 'message.appended' && row.body.message.id.startsWith('steer:')
-        ? row.body.message.id.slice('steer:'.length)
+        ? readStored(storedCommandIdSchema, row.body.message.id.slice('steer:'.length))
         : undefined;
     const commandId = row.commandId ?? steer;
     const [event] = stampRows({
@@ -1126,6 +1129,7 @@ const approvalAnswers = async (
  */
 export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgentHost => {
   const createId = options.createId ?? createPortableId;
+  const createInterruptId = (): InterruptId => interruptIdSchema.parse(createId());
   const now = options.now ?? (() => new Date());
   /** Liveness is timed here, never on {@link now}: {@link CreateTauAgentHostOptions.monotonicNow}. */
   const elapsed = options.monotonicNow ?? (() => performance.now());
@@ -1519,8 +1523,8 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     key: TurnAttemptKey,
     invocation: Readonly<{ toolCallId: ToolCallId; toolName: string; signal: AbortSignal }>,
     append: (bodies: readonly LogRowBody[]) => Promise<void>,
-  ): Readonly<{ approve: HostToolApproval; spent: () => string | undefined; release: () => Promise<void> }> => {
-    let spent: Readonly<{ interruptId: string; approvalKey: string }> | undefined;
+  ): Readonly<{ approve: HostToolApproval; spent: () => InterruptId | undefined; release: () => Promise<void> }> => {
+    let spent: Readonly<{ interruptId: InterruptId; approvalKey: string }> | undefined;
     const spendRow = (phase: 'spent' | 'released', claim: NonNullable<typeof spent>): LogRowBody => ({
       type: 'approval.spent',
       phase,
@@ -1582,7 +1586,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
           payload: {
             chatId: key.chatId,
             runId: storedRunId(key.runId),
-            interruptId: createId(),
+            interruptId: createInterruptId(),
             kind: 'approval',
             prompt: request.prompt,
             payload: {
@@ -1716,7 +1720,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     store: ChatStore,
     chatId: ChatId,
     deliver: ChatStore['deliver'],
-  ): Readonly<{ runId: string; leaderEpoch: string }> | undefined => {
+  ): Readonly<{ runId: StoredRunId; leaderEpoch: string }> | undefined => {
     const { ledger, wrote } = store;
     const runId = ledger?.currentRunId;
     const leaderEpoch = termOf(chatId);
@@ -1898,19 +1902,19 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    *
    * @returns The device, `undefined` where no provider is configured, or `unreadable`.
    */
-  const deviceOf = async (): Promise<Readonly<{ deviceId: string | undefined }> | 'unreadable'> => {
+  const deviceOf = async (): Promise<Readonly<{ deviceId: SegmentDeviceId | undefined }> | 'unreadable'> => {
     if (options.deviceId === undefined) {
       return { deviceId: undefined };
     }
     try {
       const deviceId = await options.deviceId();
-      return deviceId === undefined || deviceId === '' ? 'unreadable' : { deviceId };
+      return deviceId === undefined ? 'unreadable' : { deviceId };
     } catch {
       return 'unreadable';
     }
   };
   /** An external start's device: one that cannot be read refuses it `REVISIONS_UNAVAILABLE` (`wait`), before any row. */
-  const deviceForExternalTurn = async (): Promise<Readonly<{ deviceId: string | undefined }>> => {
+  const deviceForExternalTurn = async (): Promise<Readonly<{ deviceId: SegmentDeviceId | undefined }>> => {
     const device = await deviceOf();
     if (device === 'unreadable') {
       throw coded(
@@ -2131,7 +2135,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const admitAcross = async (
     chatId: ChatId,
     log: DurableEventLog,
-    command: Readonly<{ commandId: CommandId; runId: string; verb: AdmissionVerb; dispatch: Dispatch }>,
+    command: Readonly<{ commandId: CommandId; runId: StoredRunId; verb: AdmissionVerb; dispatch: Dispatch }>,
   ): Promise<void> => {
     const { dispatch } = command;
     let runs: readonly ForeignRun[] = [];
@@ -2214,7 +2218,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
   const admitOnce = async (
     chatId: ChatId,
     log: DurableEventLog,
-    command: Readonly<{ commandId: CommandId; runId: string; verb: AdmissionVerb }>,
+    command: Readonly<{ commandId: CommandId; runId: StoredRunId; verb: AdmissionVerb }>,
   ): Promise<void> => {
     const dispatch = dispatches.get(command.commandId) ?? {};
     if (dispatch.admitted !== true) {
@@ -2225,7 +2229,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     command: Readonly<{
       commandId: CommandId;
       type: 'start' | 'resume';
-      payload: Readonly<{ chatId: ChatId; runId: string }>;
+      payload: Readonly<{ chatId: ChatId; runId: StoredRunId }>;
     }>,
     dispatch: Dispatch,
   ): Promise<CommandAnswer | undefined> | undefined => {
@@ -2315,7 +2319,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * @returns The refusal, or `undefined` to apply it.
    */
   const admitApproval = async (
-    { commandId, chatId, runId }: Readonly<{ commandId: CommandId; chatId: ChatId; runId: string }>,
+    { commandId, chatId, runId }: Readonly<{ commandId: CommandId; chatId: ChatId; runId: StoredRunId }>,
     dispatch: Dispatch,
   ): Promise<CommandAnswer | undefined> => {
     const store = storeOf(chatId);
@@ -3145,7 +3149,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
                 },
                 remember,
               },
-              createInterruptId: createId,
+              createInterruptId,
               append,
               report,
             });
@@ -3565,7 +3569,7 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
    * flush returns, so a read beside the chain could find a resolution in the log while the ledger still held its
    * interrupt pending. Behind every write already begun, the ledger and the rows agree.
    */
-  const pendingInterrupts = async (runId: string): Promise<readonly InterruptRequest[]> => {
+  const pendingInterrupts = async (runId: StoredRunId): Promise<readonly InterruptRequest[]> => {
     const chatId = runChats.get(runId);
     if (chatId === undefined) {
       return [];

@@ -18,6 +18,8 @@ import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegist
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -97,7 +99,7 @@ export const relayTab = (
   };
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId,
+      projectId: exampleId(projectIdSchema, projectId),
       tabId,
       build: options.build ?? 'build-1',
       log: { kind: 'provider', fileSystem },
@@ -272,7 +274,7 @@ export const playHolder = (
     generation?: string;
   }>,
 ): PlayedHolder => {
-  const channel = new BroadcastChannel(chatLeadershipNames(projectId, chatId).channel);
+  const channel = new BroadcastChannel(chatLeadershipNames(exampleId(projectIdSchema, projectId), chatId).channel);
   channels.push(channel);
   const asks: HeardAsk[] = [];
   channel.addEventListener(

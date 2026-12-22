@@ -29,7 +29,10 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { storedChatIdSchema, storedCheckoutIdSchema, storedTurnIdSchema } from '#wire/stored-ids.js';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -124,7 +127,7 @@ const attemptSchema = z.strictObject({ requestId: placementRequestIdSchema, key:
  * is refused as unreadable, and that build's next request is made by a reloaded page.
  */
 const requests = {
-  admit: attemptSchema.extend({ checkoutId: text.optional(), request: text.optional() }),
+  admit: attemptSchema.extend({ checkoutId: storedCheckoutIdSchema.optional(), request: text.optional() }),
   complete: attemptSchema.extend({ cut: z.boolean() }),
   abandon: attemptSchema,
   reconcile: z.strictObject({ requestId: placementRequestIdSchema, chatId: chatIdSchema.optional() }),
@@ -134,23 +137,29 @@ const requests = {
 } as const;
 
 /* Answers and facts are the session's own; the client checks only what it routes on. */
-const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
+const answerSchema = z.looseObject({
+  requestId: placementRequestIdSchema,
+  status: z.enum(['applied', 'replayed', 'refused']),
+});
 /*
- * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`) and its run is not
- * read here: each fact is a frame, the facts replay on every subscribe, and one lease whose chat, turn or run id does
+ * A fact's key is read from a lease record, so its chat and turn ids are any text (`PlacedAttemptKey`) and its run is
+ * not read here: each fact is a frame, the facts replay on every subscribe, and one lease whose chat, turn or run id does
  * not parse must not end the listen for every other lease. The listener parses the run as a leased run name and skips
  * the one fact whose ids do not parse.
  */
-const placedKeySchema = keySchema.omit({ runId: true }).extend({ chatId: text, turnId: text }).loose();
+const placedKeySchema = keySchema
+  .omit({ runId: true })
+  .extend({ chatId: storedChatIdSchema, turnId: storedTurnIdSchema })
+  .loose();
 const factSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
-  z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),
-  z.looseObject({ kind: z.literal('changed'), key: placedKeySchema, checkoutId: text }),
+  z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: storedCheckoutIdSchema }),
+  z.looseObject({ kind: z.literal('changed'), key: placedKeySchema, checkoutId: storedCheckoutIdSchema }),
 ]);
 const call = { args: z.unknown(), result: answerSchema };
 
 const turnPlacementProtocolSchemas = {
-  hello: z.strictObject({ projectId: text }),
+  hello: z.strictObject({ projectId: projectIdSchema }),
   calls: { admit: call, complete: call, abandon: call, reconcile: call, acknowledge: call, publish: call, pull: call },
   notifies: {},
   listens: { settlements: { args: z.unknown(), event: factSchema } },
@@ -178,7 +187,7 @@ const isMissingVerb = (error: unknown): boolean =>
 export type ServeTurnPlacementChannelOptions = Readonly<{
   /** The port the page brokered from the resident agent host. */
   port: MessagePort;
-  projectId: string;
+  projectId: ProjectId;
   session: TurnPlacementSession;
 }>;
 
@@ -292,7 +301,7 @@ export const serveTurnPlacementChannel = (options: ServeTurnPlacementChannelOpti
 export type ConnectTurnPlacementChannelOptions = Readonly<{
   /** This end of the port the page brokered into the project's file-manager worker. */
   port: MessagePort;
-  projectId: string;
+  projectId: ProjectId;
   /** Turn an admitted attempt's tool port into the registry its turn runs on. */
   toolsFor: (tools: TurnPlacementToolPort) => ToolRegistry;
 }>;

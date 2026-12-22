@@ -25,6 +25,9 @@ import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { agentWorkerIdSchema } from '#wire/ids.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -52,8 +55,8 @@ const launch = (
   const files: MemoryOpfsFiles = new Map();
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId: `project-writer-claim-${String(projects)}`,
-      tabId: 'tab-1',
+      projectId: exampleId(projectIdSchema, `project-writer-claim-${String(projects)}`),
+      tabId: agentWorkerIdSchema.parse('tab-1'),
       build: 'build-1',
       log: { kind: 'opfs', chats: memoryOpfsDirectory(files) },
       delays,

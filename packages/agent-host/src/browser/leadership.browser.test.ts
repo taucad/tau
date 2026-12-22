@@ -26,6 +26,8 @@ import {
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import { testChatId, testCommandId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 afterEach(closePorts);
 
@@ -36,10 +38,14 @@ const stealLock = (project: string, chatId: ChatId) => {
     letGo = resolve;
   });
   let granted = false;
-  void navigator.locks.request(chatLeadershipNames(project, chatId).lock, { steal: true }, async () => {
-    granted = true;
-    await held;
-  });
+  void navigator.locks.request(
+    chatLeadershipNames(exampleId(projectIdSchema, project), chatId).lock,
+    { steal: true },
+    async () => {
+      granted = true;
+      await held;
+    },
+  );
   return {
     granted: () => granted,
     letGo: () => {

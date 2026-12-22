@@ -12,6 +12,7 @@ import type { AgentLogEvent, JsonObject, JsonValue, ModelProviderKind } from '#l
 import { createEventLogReducer, reduceEventLog } from '#log/reducer.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const contextWindow = 8192;
 const compactionThreshold = Math.floor(contextWindow * 0.8);
@@ -280,7 +281,7 @@ describe('long-session compaction invariants', () => {
       });
       const session = await createAgentSession({
         chatId: testChatId('invariant-drive'),
-        runId: `run-${step}`,
+        runId: storedRunIdSchema.parse(`run-${step}`),
         leaderEpoch: `epoch-${step}`,
         systemPrompt: 'system',
         model: { ...model, contextWindow },
@@ -343,7 +344,7 @@ describe('long-session compaction invariants', () => {
     const finalDurable = reduceEventLog(finalEvents);
     const reopened = await createAgentSession({
       chatId: testChatId('invariant-drive'),
-      runId: 'reopen-final',
+      runId: storedRunIdSchema.parse('reopen-final'),
       leaderEpoch: 'reopen-final-epoch',
       systemPrompt: 'system',
       model: { ...models.at(-1)!, contextWindow },

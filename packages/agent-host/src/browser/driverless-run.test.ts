@@ -36,6 +36,9 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testRunId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentWorkerIdSchema } from '#wire/ids.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 
@@ -106,8 +109,8 @@ const launchGated = (
   };
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId,
-      tabId: 'tab-1',
+      projectId: exampleId(projectIdSchema, projectId),
+      tabId: agentWorkerIdSchema.parse('tab-1'),
       build: 'build-1',
       log: { kind: 'provider', fileSystem },
       delays,
@@ -130,7 +133,7 @@ const launchGated = (
   };
 };
 
-const lockOf = (chatId: ChatId): string => chatLeadershipNames(projectId, chatId).lock;
+const lockOf = (chatId: ChatId): string => chatLeadershipNames(exampleId(projectIdSchema, projectId), chatId).lock;
 
 const lockHeld = async (chatId: ChatId): Promise<boolean> => {
   const held = await heldLocks();

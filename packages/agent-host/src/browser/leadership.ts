@@ -27,6 +27,8 @@ import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { AgentWorkerId } from '#wire/ids.js';
 
 /** Whether the page is visible, and its changes (RH-R16); a change to visible is also a `pageshow`. @internal */
 export type PageVisibility = Readonly<{
@@ -64,9 +66,9 @@ const defaultDelays: LeadershipDelays = {
 
 /** What one worker's leadership needs. @internal */
 export type BrowserLeadershipOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The worker's `tabId` (RH-R5). */
-  sender: string;
+  sender: AgentWorkerId;
   /** The composition root's build identity (RH-R7). */
   build: string;
   /** The writer's fence is per append (the provider leg), so a steal from a silent holder can serve (RH-R12). */

@@ -2,6 +2,7 @@ import type { AnthropicOptions } from '@earendil-works/pi-ai';
 import type { ModelStreamRequest } from '#waist/ports.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 
 /**
  * The parent span one model invocation's native Pi spans hang from.
@@ -31,7 +32,7 @@ export type ModelTelemetrySubject = Readonly<{
   /** Why this distinct provider invocation exists. */
   invocationPurpose: ModelStreamRequest['invocationPurpose'];
   /** Gateway or local-provider model identity. */
-  modelId: string;
+  modelId: ModelRouteId;
   /** Catalog-resolved provider identity, absent when the caller named none. */
   providerKind?: ModelStreamRequest['providerKind'];
 }>;

@@ -3,7 +3,8 @@
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
  * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, the message, turn,
+ * format rather than a prefix. A log row's ids are read as stored ones (`#wire/stored-ids.js`), so no row an earlier build wrote is
+ * refused for the shape of an id. The chat id kind is declared in `@taucad/project-core/chat-id`, the message, turn,
  * tool-call and run id kinds in `@taucad/project-core/chat-history-id`, and the placement request id kind, which the
  * revisions engine names too, in `@taucad/project-core/placement-request-id`.
  */
@@ -20,6 +21,17 @@ import {
 import type { Id, IdSchema } from '@taucad/ids';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { LeasedRunName, RunId, TurnId } from '@taucad/project-core/chat-history-id';
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
+import { recordDeviceIdSchema } from '@taucad/project-core/record-device-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
+import { z } from 'zod';
+
+/**
+ * No bound in practice: each id under it was any non-empty text before it had a kind, and one refused now would lose
+ * the row, the approval or the frame that carries it.
+ */
+const unbounded = Number.MAX_SAFE_INTEGER;
 
 /**
  * The key of one host command (`HostCommand.commandId`): minted once per gesture and re-sent with every retry, so the
@@ -111,3 +123,56 @@ export const runTurnIdOf = (run: string): TurnId => turnIdSchema.parse(run);
  * @internal
  */
 export const runNameOf = (run: string): LeasedRunName | undefined => parseLeasedRunName(run);
+
+/**
+ * One question a run asked a person: a tool's approval, an external agent's permission request or its question. The
+ * host mints it, or takes the asking agent's own id for its request; the chat's log records the question and its answer
+ * under it, and the client that answers sends it back.
+ *
+ * @public
+ */
+export type InterruptId = Id<'InterruptId'>;
+
+/**
+ * An interrupt id: any text that is not empty, as the log and the wire have always read it.
+ *
+ * @public
+ */
+export const interruptIdSchema: IdSchema<InterruptId> = idSchema(
+  opaqueIdFormat({ noun: 'interrupt id', maxLength: unbounded, alphabet: 'any' }),
+);
+
+/**
+ * One agent host worker among the page's tabs, as the leadership frames of a chat name their sender. Each worker makes
+ * its own; the tabs compare it to tell whose frame they heard. It names the worker, not the tab: one tab may run two.
+ *
+ * @public
+ */
+export type AgentWorkerId = Id<'AgentWorkerId'>;
+
+/**
+ * An agent worker id: any text that is not empty, so a frame from another build's worker still reads.
+ *
+ * @public
+ */
+export const agentWorkerIdSchema: IdSchema<AgentWorkerId> = idSchema(
+  opaqueIdFormat({ noun: 'agent worker id', maxLength: unbounded, alphabet: 'any' }),
+);
+
+/**
+ * The device that wrote one segment of a chat's log, which the segment's file is named by: a working copy's record
+ * device, or, in a segment written before record devices existed, the device its host said it ran on (`HostDeviceId`).
+ *
+ * @public
+ */
+export type SegmentDeviceId = RecordDeviceId | HostDeviceId;
+
+/**
+ * Parses a {@link SegmentDeviceId}. Every file name a platform allows is one, so no segment is left out for its name.
+ *
+ * @public
+ */
+export const segmentDeviceIdSchema: z.ZodType<SegmentDeviceId, string> = z.union([
+  recordDeviceIdSchema,
+  hostDeviceIdSchema,
+]);

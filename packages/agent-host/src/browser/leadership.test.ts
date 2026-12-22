@@ -36,6 +36,8 @@ import {
 } from '#browser/leadership.fixture.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 afterEach(closeLaunchers);
 
@@ -62,7 +64,7 @@ describe('browser leadership', () => {
     await foreign.read({ chatId, cursor: 0, limit: 16, maxBytes: 1_048_576, signal: AbortSignal.timeout(50) });
     await until(() => follower.stoppability(chatId) === 'stoppable');
     await until(() => foreign.stoppability(chatId) === 'other-build');
-    expect(await heldLocks()).toContain(chatLeadershipNames(projectId, chatId).lock);
+    expect(await heldLocks()).toContain(chatLeadershipNames(exampleId(projectIdSchema, projectId), chatId).lock);
   });
 
   /* W0.17 (O3, RH-R6): both names come from one key, so a tab that lost the lock race hears the holder. */
@@ -110,7 +112,9 @@ describe('browser leadership', () => {
     });
     expect(read).toMatchObject({ status: 'batch', endCursor: 0 });
     expect(fileSystem.files.size).toBe(0);
-    expect(await heldLocks()).not.toContain(chatLeadershipNames(projectId, testChatId('chat-3')).lock);
+    expect(await heldLocks()).not.toContain(
+      chatLeadershipNames(exampleId(projectIdSchema, projectId), testChatId('chat-3')).lock,
+    );
   });
 
   /* RH-A9 (I32): a tab on another build never runs this build's command. */
@@ -135,7 +139,7 @@ describe('browser leadership binding', () => {
    * at the still-closing bound. */
   it('should claim again after a WRITER_LOCKED claim and keep the lock once one opens', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
+    const { lock } = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     const answers: Array<string | undefined> = ['WRITER_LOCKED', 'WRITER_LOCKED', undefined];
     const { host, calls } = scriptedHost({
       claim: async () => {
@@ -154,7 +158,7 @@ describe('browser leadership binding', () => {
 
   it('should release the lock when the claim is still refused at the bound', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
+    const { lock } = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     const { host, calls } = scriptedHost({
       claim: async () => {
         calls.push('claim');
@@ -175,7 +179,7 @@ describe('browser leadership binding', () => {
   /* Finding 12: the next grantee never finds the OPFS handle still open. */
   it('should release the lock only after the writer is relinquished', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
+    const { lock } = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     let open = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       open = resolve;
@@ -207,7 +211,7 @@ describe('browser leadership binding', () => {
   /* W6.r1 round 3: a follower that hears `released` finds the writer closed and the lock free. */
   it('should post its released heartbeat only after it relinquished the writer and let the lock go', async () => {
     const project = uniqueProject();
-    const names = chatLeadershipNames(project, testChatId('chat-1'));
+    const names = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     let open = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       open = resolve;
@@ -250,7 +254,7 @@ describe('browser leadership binding', () => {
   /* RH-A10 (EQ4, D10): M1's `paused` is quiescent, so a paused run holds no Web Lock. */
   it('should hold no Web Lock while its run is paused', async () => {
     const project = uniqueProject();
-    const { lock } = chatLeadershipNames(project, testChatId('chat-1'));
+    const { lock } = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     const { host, calls } = scriptedHost();
     const port = bindTab(host, { project });
     port.reconcile(testChatId('chat-1'), { wait: false });
@@ -311,8 +315,8 @@ describe('browser leadership binding', () => {
     port.reconcile(testChatId('chat-b'), { wait: false });
     await until(() => port.role(testChatId('chat-b')).role === 'leader');
     const locks = {
-      a: chatLeadershipNames(project, testChatId('chat-a')).lock,
-      b: chatLeadershipNames(project, testChatId('chat-b')).lock,
+      a: chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-a')).lock,
+      b: chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-b')).lock,
     };
 
     port.reconcile(testChatId('chat-a'), { wait: false });
@@ -692,7 +696,7 @@ describe('browser leadership read logging', () => {
   it('should log a forwarded read at debug when this tab stops leading while serving it', async () => {
     const spies = consoleSpies();
     const project = uniqueProject();
-    const names = chatLeadershipNames(project, testChatId('chat-1'));
+    const names = chatLeadershipNames(exampleId(projectIdSchema, project), testChatId('chat-1'));
     let serving = false;
     const { host, calls } = scriptedHost({
       read: async (input) => {

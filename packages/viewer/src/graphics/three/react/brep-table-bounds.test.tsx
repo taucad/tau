@@ -108,13 +108,16 @@ const createStage = async () => {
       store!.getState().advance(time);
     });
   };
+  const render = (children: React.ReactNode): void => {
+    store = root.render(
+      <GraphicsProvider graphicsRef={graphics}>
+        <Stage>{children}</Stage>
+      </GraphicsProvider>,
+    );
+  };
   const draw = async (children: React.ReactNode): Promise<void> => {
     await act(async () => {
-      store = root.render(
-        <GraphicsProvider graphicsRef={graphics}>
-          <Stage>{children}</Stage>
-        </GraphicsProvider>,
-      );
+      render(children);
     });
   };
   return {
@@ -128,6 +131,18 @@ const createStage = async () => {
         graphics.send({ type: 'updateArtifact', artifact, hash: key, sourceFile: 'model.ts' });
       });
       await draw(<BrepTableMesh artifact={artifact} artifactKey={key} />);
+    },
+    /** The table in flight loads, and the host shows the next one before React commits it. */
+    async settleThenShow(key: string, artifact: BrepTableArtifact): Promise<void> {
+      await act(async () => {
+        while (slices.waiting.size > 0) {
+          const [resume] = slices.waiting;
+          slices.waiting.clear();
+          resume!();
+        }
+        graphics.send({ type: 'updateArtifact', artifact, hash: key, sourceFile: 'model.ts' });
+        render(<BrepTableMesh artifact={artifact} artifactKey={key} />);
+      });
     },
     /** Draws frames until the table in flight is loaded, and returns how many. */
     async finish(): Promise<number> {
@@ -180,6 +195,23 @@ describe('the bounds the stage measures for a BRep table', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('should be the bounds of the new table when it arrives as the load before it settles', async () => {
+    const large = await radiusOf(50);
+    const stage = await createStage();
+    await stage.show('a', tableOf(10));
+    await stage.frame();
+    slices.isSlow = true;
+    await stage.show('b', tableOf(20));
+    await stage.settleThenShow('c', tableOf(50));
+    await stage.frame();
+    expect(selectPresentedGeometryKey(stage.graphics.getSnapshot())).not.toBe('c');
+
+    await stage.finish();
+    await stage.frame();
+    expect(stage.measured.at(-1)).toEqual({ key: 'c', radius: large });
+    await stage.close();
   });
 
   it('should be the bounds of the new table, once, when it replaces one that stays on screen while it loads', async () => {

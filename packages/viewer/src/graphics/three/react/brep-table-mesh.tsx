@@ -101,15 +101,18 @@ export function BrepTableMesh({
   // stay the same array.
   const { content } = artifact;
   const [load, setLoad] = useState<BrepTableLoad | undefined>(undefined);
-  /** What `load` is the result of. */
-  const loadedRef = useRef<Readonly<{ content: typeof content; device: typeof device }> | undefined>(undefined);
+  /** What `load` is the result of, with the key its artifact had when the load started. */
+  const loadedRef = useRef<
+    Readonly<{ content: typeof content; device: typeof device; key: typeof artifactKey }> | undefined
+  >(undefined);
   // Before the presenter's effect, so a table that fits one slice is on the presenter in the commit that brought it.
   useLayoutEffect(() => {
     if (device === undefined || (loadedRef.current?.content === content && loadedRef.current.device === device)) {
       return undefined;
     }
+    const key = keyRef.current;
     return loadBrepTableInSlices(content, { limits: device.limits ?? {} }, (next) => {
-      loadedRef.current = { content, device };
+      loadedRef.current = { content, device, key };
       setLoad(next);
     });
   }, [content, device]);
@@ -141,8 +144,8 @@ export function BrepTableMesh({
       presenterRef.current = current;
       setPresenter(current);
     }
-    // A new artifact cancels the load before it, so a load that settled is the current artifact's.
-    unreportedRef.current = keyRef.current;
+    // Not the current key: the next artifact can arrive between this load settling and its commit.
+    unreportedRef.current = loadedRef.current?.key;
     invalidate();
   }, [load, invalidate]);
 

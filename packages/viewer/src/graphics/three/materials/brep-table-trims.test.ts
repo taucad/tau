@@ -462,7 +462,7 @@ describe('the trim index', { timeout: 30_000 }, () => {
       const { words } = readWords(`${bench}${name}.table.bin.gz`);
       const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
       const walker = trimWalker({ words, trims: new Uint32Array(0), ...exact });
-      let [judged, wrong, wrongUnheld] = [0, 0, 0];
+      let [judged, wrong, wrongUnheld, pastReach] = [0, 0, 0, 0];
       for (let part = 0; part < words[2]!; part++) {
         for (let face = 0; face < words[16 + 16 * part]!; face++) {
           const record = words[16 + 16 * part + 1]! + face * 16;
@@ -484,12 +484,15 @@ describe('the trim index', { timeout: 30_000 }, () => {
               wrong += held !== undefined && walker.whole(part, face, held).inside === inside ? 0 : 1;
               wrongUnheld += walker.whole(part, face, at(out)).inside === inside ? 0 : 1;
             }
+            // Past the rounding there is no face: 16 units, and what the box's own words round by.
+            pastReach += heldInBox(words, part, face, at(20)) === undefined ? 0 : 1;
           }
         }
       }
 
       expect(judged).toBeGreaterThan(5000);
       expect(wrong).toBe(0);
+      expect(pastReach).toBe(0);
       // Negative control: the half-open test alone loses the upper edges, and what is past any edge.
       expect(wrongUnheld).toBeGreaterThan(judged / 10);
     },

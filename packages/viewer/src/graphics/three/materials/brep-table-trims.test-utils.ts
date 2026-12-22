@@ -62,8 +62,8 @@ export const heldInBox = (words: Uint32Array, part: number, face: number, point:
   const held = [0, 1].map((axis) => {
     const [low, high] = [box[axis * 2]!, box[axis * 2 + 1]!];
     const edge = Math.min(f(brepTrimEdgeRounding * Math.max(Math.abs(low), Math.abs(high))), f(0.25 * f(high - low)));
-    const slack = Math.max(f(1e-5 * Math.max(1, f(high - low))), edge);
-    return point[axis]! < f(low - slack) || point[axis]! > f(high + slack)
+    // An untrimmed face's wider slack is not mirrored here: these walks are of trimmed faces.
+    return point[axis]! < f(low - edge) || point[axis]! > f(high + edge)
       ? Number.NaN
       : Math.min(Math.max(point[axis]!, f(low + edge)), f(high - edge));
   });

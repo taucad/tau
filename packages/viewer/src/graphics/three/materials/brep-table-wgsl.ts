@@ -375,14 +375,16 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
 // The crossings are half-open: a point on the upper edge of the box has no trim beyond it, so it would be outside, and so
 // would one that rounding puts past either edge. But the surface goes on there (a closed face's 0 is its 2π) or ends at a
 // joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, on
-// either side, is judged by the nearest point where the edge's own trims can be told from it.
+// either side, is judged by the nearest point where the edge's own trims can be told from it. That rounding is as far
+// past its box as a trimmed face reaches; a face without trims has no such points and keeps a wider slack.
 fn tb_trim(f: TbFace, point: vec2f) -> bool {
   let low = f.box.xz;
   let high = f.box.yw;
   let edge = min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
-  let slack = max(1.0e-5 * max(vec2f(1.0), high - low), edge);
-  if (any(point < low - slack) || any(point > high + slack)) { return false; }
-  if ((f.flags & 8u) != 0u) { return true; }
+  let isUntrimmed = (f.flags & 8u) != 0u;
+  let reach = select(edge, max(1.0e-5 * max(vec2f(1.0), high - low), edge), isUntrimmed);
+  if (any(point < low - reach) || any(point > high + reach)) { return false; }
+  if (isUntrimmed) { return true; }
   let uv = clamp(point, low + edge, high - edge);
   // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
   let directory = tb_h(7u);

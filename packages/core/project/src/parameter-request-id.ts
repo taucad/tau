@@ -4,7 +4,7 @@
  * owner settles the request under it, and the proposer names it again to confirm or cancel the plan it proposed.
  * Declared here because the parameter engine, the viewer and the chat tool schemas all name it.
  */
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { idSchema, opaqueIdFormat, randomUuid } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /**
@@ -22,3 +22,11 @@ export type ParameterRequestId = Id<'ParameterRequestId'>;
 export const parameterRequestIdSchema: IdSchema<ParameterRequestId> = idSchema(
   opaqueIdFormat({ noun: 'parameter request id', maxLength: 256, alphabet: 'any' }),
 );
+
+/**
+ * Mint the id of an operation an editing surface of the page proposes.
+ *
+ * @returns A random UUID.
+ * @public
+ */
+export const generateParameterRequestId = (): ParameterRequestId => parameterRequestIdSchema.parse(randomUuid());

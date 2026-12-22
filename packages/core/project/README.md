@@ -112,7 +112,7 @@ which parses what it generates.
 
 `@taucad/project-core/model-route-id` declares `ModelRouteId` and `modelRouteIdSchema`: one model an agent host can run, as the list that offers it names it (the gateway's catalog, a local provider or an external agent). It is opaque: any characters, 1 to 256 of them. It is not the model's own name at its supplier, which billing prices by, nor the handle a viewer gives a loaded model.
 
-`@taucad/project-core/parameter-request-id` declares `ParameterRequestId` and `parameterRequestIdSchema`: one parameter operation, named by whoever proposes it and named again to confirm or cancel it. It is opaque: any characters, 1 to 256 of them.
+`@taucad/project-core/parameter-request-id` declares `ParameterRequestId`, `parameterRequestIdSchema` and `generateParameterRequestId`: one parameter operation, named by whoever proposes it and named again to confirm or cancel it. It is opaque: any characters, 1 to 256 of them.
 
 `@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
 
@@ -122,7 +122,7 @@ which parses what it generates.
 
 `@taucad/project-core/operation-id` declares `OperationId`, `operationIdSchema` and `generateOperationId`: one project library operation, such as a create or an import, `op_` and 21 letters or digits. `StoredOperationId` and `storedOperationIdSchema` also read the names an earlier build gave import stagings, as a `LegacyOperationId`.
 
-`@taucad/project-core/measurement-id` declares `MeasurementId` and `measurementIdSchema`: one measurement taken in a view of a model, which the viewer mints and a pinned one keeps in its view's record. It is opaque: any characters, 1 to 64 of them.
+`@taucad/project-core/measurement-id` declares `MeasurementId`, `measurementIdSchema` and `generateMeasurementId`: one measurement taken in a view of a model, which the viewer mints and a pinned one keeps in its view's record. It is opaque: any characters, 1 to 64 of them.
 
 `@taucad/project-core/placement-request-id` declares `PlacementRequestId`, `placementRequestIdSchema` and `generatePlacementRequestId`: one request an agent host sends a project's placement session, which echoes it on the answer. Its format is strict: `plr_` and 21 letters or digits. `@taucad/agent-host/wire` re-exports it.
 

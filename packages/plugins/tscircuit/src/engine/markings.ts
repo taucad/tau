@@ -1080,16 +1080,11 @@ type InkMesh = { readonly positions: number[]; readonly normals: number[]; reado
  * A region of ink standing {@link inkThickness} proud of a face, in the converter's scene frame: its surface and the
  * walls round its outlines, open at the face.
  *
- * @param m - The Manifold module.
  * @param region - The ink ({@link inkRegion}).
  * @param face - The face's height (board z) and which way is out of it.
  * @returns The mesh.
  */
-const inkSlab = (
-  m: ManifoldToplevel,
-  region: CrossSection,
-  { height, up }: { readonly height: number; readonly up: 1 | -1 },
-): InkMesh => {
+const inkSlab = (region: CrossSection, { height, up }: { readonly height: number; readonly up: 1 | -1 }): InkMesh => {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
@@ -1103,14 +1098,25 @@ const inkSlab = (
   const triangle = (a: number, b: number, c: number): void => {
     indices.push(...(up > 0 ? [a, b, c] : [a, c, b]));
   };
-  const outlines = region.toPolygons();
-  for (const point of outlines.flat()) {
-    push(point, top, [0, up, 0]);
+  // The surface is the top of the region's extrusion, whose triangles leave no gap at any point of the outline.
+  const solid = region.extrude(inkThickness);
+  const { numProp, vertProperties, triVerts } = solid.getMesh();
+  solid.delete();
+  const surface = new Map<number, number>();
+  for (let vertex = 0; vertex * numProp < vertProperties.length; vertex++) {
+    const [x, y, z] = vertProperties.subarray(vertex * numProp, vertex * numProp + 3);
+    if (z! > inkThickness / 2) {
+      surface.set(vertex, positions.length / 3);
+      push([x!, y!], top, [0, up, 0]);
+    }
   }
-  for (const [a, b, c] of m.triangulate(outlines)) {
-    triangle(a, b, c);
+  for (let index = 0; index < triVerts.length; index += 3) {
+    const [a, b, c] = [...triVerts.subarray(index, index + 3)].map((vertex) => surface.get(vertex));
+    if (a !== undefined && b !== undefined && c !== undefined) {
+      triangle(a, b, c);
+    }
   }
-  for (const outline of outlines) {
+  for (const outline of region.toPolygons()) {
     // Out of the ink is right of the direction of travel, round an outer outline and round a hole alike.
     const outward = outline.map((a, index): Vec2 => {
       const b = outline[(index + 1) % outline.length]!;
@@ -1197,7 +1203,7 @@ export const addPartMarkings = async (
     }
     let slab: InkMesh;
     try {
-      slab = inkSlab(m, region, marked);
+      slab = inkSlab(region, marked);
     } finally {
       region.delete();
     }

@@ -1,7 +1,16 @@
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import { describe, expect, it } from 'vitest';
 
-import { joinHalves, schematicInputOf, settleTogether } from '#circuit-phases.js';
+import {
+  boardHalfOf,
+  joinHalves,
+  limitPhases,
+  schematicInputOf,
+  schematicOf,
+  settleTogether,
+} from '#engine/circuit-phases.js';
+import { orderedRenderPhases, RootCircuit } from '#engine/core.js';
+import { React } from '#engine/react.js';
 
 type Element = { type: string } & Record<string, unknown>;
 
@@ -33,6 +42,114 @@ describe('settleTogether', () => {
     await Promise.all(loads);
     expect(settled).toEqual(['first', 'failed 1', 'third']);
     expect(await inStep(async () => 'later')).toBe('later');
+  });
+});
+
+describe('limitPhases', () => {
+  const h = (type: string, props: Record<string, unknown>, ...children: React.ReactNode[]) =>
+    React.createElement(type, props, ...children);
+  const footprint = '0402';
+  const pads = [1, 2, 3, 4].map((pin) => ({
+    type: 'pcb_smtpad',
+    shape: 'rect',
+    x: pin,
+    y: 0,
+    width: 0.5,
+    height: 1,
+    layer: 'top',
+    port_hints: [String(pin)],
+  }));
+  const circuits: Record<string, () => React.ReactElement> = {
+    'parts, traces and net labels': () =>
+      h(
+        'board',
+        { width: 30, height: 20 },
+        h('resistor', { name: 'R1', resistance: '1k', footprint, pcbX: -5 }),
+        h('capacitor', { name: 'C1', capacitance: '1uF', footprint, pcbX: 5 }),
+        h('led', { name: 'D1', footprint: '0603', pcbY: 5 }),
+        h('trace', { from: '.R1 > .pin2', to: '.C1 > .pin1' }),
+        h('trace', { from: '.R1 > .pin1', to: 'net.VCC' }),
+        h('trace', { from: '.C1 > .pin2', to: 'net.GND' }),
+        h('trace', { from: '.D1 > .pin2', to: 'net.GND' }),
+      ),
+    'groups, a subcircuit and a footprint that arrives late': () =>
+      h(
+        'board',
+        { width: 40, height: 30 },
+        h('chip', {
+          name: 'U1',
+          footprint: 'late:four',
+          pinLabels: { pin1: 'VCC', pin2: 'GND', pin3: 'A', pin4: 'B' },
+        }),
+        h(
+          'group',
+          { name: 'G1', pcbX: -10 },
+          h('resistor', { name: 'R1', resistance: '1k', footprint, connections: { pin1: '.U1 > .A' } }),
+        ),
+        h(
+          'subcircuit',
+          { name: 'S1', pcbX: 10 },
+          h('resistor', { name: 'R1', resistance: '2k', footprint, connections: { pin1: 'net.X' } }),
+          h('capacitor', { name: 'C1', capacitance: '1uF', footprint, pcbX: 3, connections: { pin1: 'net.X' } }),
+        ),
+        h('trace', { from: '.U1 > .GND', to: 'net.GND' }),
+      ),
+    'a part whose box its checks find too wide': () =>
+      h(
+        'board',
+        { width: 40, height: 30 },
+        h('chip', {
+          name: 'U1',
+          footprint: 'soic8',
+          schWidth: 12,
+          pinLabels: Object.fromEntries(Array.from('ABCDEFGH', (label, index) => [`pin${String(index + 1)}`, label])),
+        }),
+        h('resistor', { name: 'R1', resistance: '1k', footprint, pcbX: 10, connections: { pin1: '.U1 > .A' } }),
+      ),
+  };
+  const settle = async (circuitOf: () => React.ReactElement, scope?: 'board') => {
+    const circuit = new RootCircuit({
+      platform: {
+        placementDrcChecksDisabled: true,
+        footprintLibraryMap: {
+          async late() {
+            await new Promise((resolve) => {
+              setTimeout(resolve, 5);
+            });
+            return { footprintCircuitJson: pads };
+          },
+        },
+      },
+    });
+    circuit.add(circuitOf());
+    const limited = scope && limitPhases(circuit, { scope, phases: orderedRenderPhases });
+    await circuit.renderUntilSettled();
+    return { circuit, limited };
+  };
+  // Core names a component in its messages by the number of its render, which differs between circuits.
+  const textOf = (elements: ReadonlyArray<{ type: string }> | undefined) =>
+    elements?.map((entry) => JSON.stringify(entry).replaceAll(/#\d+/gu, ''));
+
+  it.each(Object.keys(circuits))('should draw on a settled board the schematic of one pass: %s', async (name) => {
+    const { circuit: whole } = await settle(circuits[name]!);
+    const { circuit, limited } = await settle(circuits[name]!, 'board');
+    expect(limited!.isLimited()).toBe(true);
+    const board = boardHalfOf(circuit.getCircuitJson());
+    const before = structuredClone(board);
+    const drawn = await limited!.drawSchematic();
+    expect(textOf(joinHalves(board, drawn))).toEqual(textOf(whole.getCircuitJson()));
+    expect(joinHalves(board, schematicOf(drawn))).toHaveLength(whole.getCircuitJson().length);
+    expect(whole.getCircuitJson().length).toBeGreaterThan(board.length);
+    expect(board).toEqual(before);
+  });
+
+  it('should check the schematic it draws, though the board has been checked', async () => {
+    const { circuit, limited } = await settle(circuits['a part whose box its checks find too wide']!, 'board');
+    const findings = () =>
+      circuit.getCircuitJson().filter(({ type }) => type === 'schematic_component_styling_warning').length;
+    expect(findings()).toBe(0);
+    await limited!.drawSchematic();
+    expect(findings()).toBeGreaterThan(0);
   });
 });
 

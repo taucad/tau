@@ -25,7 +25,6 @@ import type { AnyCircuitElement } from 'circuit-json';
 import type { ComponentType } from 'react';
 import { z } from 'zod';
 
-import { joinHalves, limitPhases, schematicInputOf, schematicOf, settleTogether } from '#circuit-phases.js';
 import type { PartAppearance } from '#engine/presentation-materials.js';
 import type { PartsServices, PlacedBody, PlacedParts } from '#engine/part-shapes.js';
 import { StageCache } from '#stage-cache.js';
@@ -252,10 +251,10 @@ const displayGlbConvention: GlbConvention = {
 type CircuitElement = { type: string };
 
 /**
- * How much of a circuit an evaluation settles: `all` of it, or one half and what both share. Declared here, not in
- * `circuit-phases.ts`, whose core types would otherwise enter this package's declarations through the kernel context.
+ * The half of a circuit a run of its code settles, with what both share. Declared here, not in
+ * `engine/circuit-phases.ts`, whose core types would otherwise enter this package's declarations through the kernel context.
  */
-type CircuitScope = 'all' | 'board' | 'schematic';
+type CircuitScope = 'board' | 'schematic';
 
 type TscircuitNativeHandle = {
   circuitJson: CircuitElement[];
@@ -263,7 +262,8 @@ type TscircuitNativeHandle = {
   sheets: ReadonlyMap<string, string>;
   /**
    * What the circuit was evaluated from, on a handle whose circuit JSON lacks the arranged and wired schematic
-   * (`circuit-phases.ts`): a view or export that shows the schematic settles that half from it ({@link wholeCircuit}).
+   * (`engine/circuit-phases.ts`). The settled circuit draws it for the view or export that shows it; a handle restored
+   * without its circuit has that half settled from this ({@link wholeCircuit}).
    */
   source?: CircuitSource;
 };
@@ -282,8 +282,8 @@ type TscircuitContext = {
   acquire: boolean;
   /**
    * Evaluate an entry module's board component to settled circuit JSON, reading project footprints through
-   * `readProjectFile` and `kicad:` footprints outside the pack through the project's asset `store`. A `scope` other
-   * than `all` leaves the other half of the circuit out where it can (`isLimited`).
+   * `readProjectFile` and `kicad:` footprints outside the pack through the project's asset `store`. The half outside
+   * `scope` is left out where it can be.
    */
   renderCircuit: (
     module: unknown,
@@ -301,8 +301,8 @@ type RenderedCircuit = {
   authoredSheets: ReadonlyMap<string, string>;
   /** Props the engine's schemas dropped, as `element\0prop` mapped to the number of components. */
   ignoredProps?: ReadonlyMap<string, number>;
-  /** Whether the half outside `scope` was left out. */
-  isLimited?: boolean;
+  /** Draws the schematic a `board` scope left out, on this very circuit, and gives its circuit JSON whole. Runs once. */
+  drawSchematic?: (() => Promise<CircuitElement[]>) | undefined;
   /** All the schematic is drawn from (`schematicInputOf`), of a board half. */
   schematicInput?: string | undefined;
 };
@@ -947,9 +947,15 @@ const drawingBudget = 16 * 1024 * 1024;
 /** A view's SVG before anything that changes with the values and the diagnostics, and the issues of drawing it. */
 type Drawing = { readonly svg: string; readonly issues: KernelIssue[]; readonly byteLength: number };
 
+type DrawSchematic = () => Promise<CircuitElement[]>;
+
 type ContextStages = {
   readonly units: UnitCache;
   readonly drawings: StageCache<Drawing>;
+  /** Draws the schematic of a circuit that is still held, by its handle ({@link holdCircuit}). */
+  readonly undrawn: WeakMap<TscircuitNativeHandle, DrawSchematic>;
+  /** The handles of `undrawn`, the oldest first. */
+  readonly recent: Array<WeakRef<TscircuitNativeHandle>>;
   /** What each stage reads of a settled circuit, and its key, as long as the evaluation lives. */
   readonly inputs: WeakMap<CircuitElement[], Map<CircuitStage, Promise<StageInput>>>;
   /** Each settled circuit's parts where they lie, as long as the evaluation lives. */
@@ -966,11 +972,30 @@ const stagesOf = (context: TscircuitContext): ContextStages => {
   const stages = contextStages.get(context) ?? {
     units: new UnitCache(environment, unitBudget),
     drawings: new StageCache<Drawing>(drawingBudget),
+    undrawn: new WeakMap(),
+    recent: [],
     inputs: new WeakMap(),
     parts: new WeakMap(),
   };
   contextStages.set(context, stages);
   return stages;
+};
+
+/** The settled circuits a kernel holds until their schematic is drawn: the densest board measured takes 32 MB. */
+const heldCircuits = 2;
+
+/** Holds a settled circuit for its handle, so its schematic is drawn on it; the oldest beyond the bound is let go. */
+const holdCircuit = (
+  { undrawn, recent }: ContextStages,
+  handle: TscircuitNativeHandle,
+  drawSchematic: DrawSchematic,
+): void => {
+  undrawn.set(handle, drawSchematic);
+  recent.push(new WeakRef(handle));
+  const oldest = recent.length > heldCircuits ? recent.shift()?.deref() : undefined;
+  if (oldest) {
+    undrawn.delete(oldest);
+  }
 };
 
 // A stage depends on what it reads of the circuit's content alone (`engine/view-inputs.ts`), so an edit that leaves
@@ -1215,8 +1240,7 @@ class TscircuitBuildError extends Error {
 
 type SettledCircuit = RenderedCircuit & { readonly networkIssues: KernelIssue[] };
 
-// Run an evaluated module's code and settle its circuit, or the half of it `scope` names. The code runs again for the
-// other half, so a kernel that restored the handle elsewhere can settle it too.
+// Run an evaluated module's code and settle the half of its circuit `scope` names.
 const settleCircuit = async (
   { entryPath, code, parameters }: CircuitSource,
   {
@@ -1286,50 +1310,88 @@ const isCircuitSource = (value: unknown): value is CircuitSource =>
 type SchematicHalf = { readonly elements: CircuitElement[]; readonly byteLength: number };
 
 // The circuits joined with their schematics, as long as their handles live.
-const wholeCircuits = new WeakMap<TscircuitNativeHandle, Promise<CircuitElement[]>>();
+const wholeCircuits = new WeakMap<TscircuitNativeHandle, Promise<CircuitElement[] | undefined>>();
+
+/** The schematic of a handle's circuit, or of the circuit its code makes now when its own is no longer held. */
+const schematicHalf = async (
+  handle: TscircuitNativeHandle,
+  source: CircuitSource,
+  { runtime, context }: { runtime: KernelServices; context: TscircuitContext },
+): Promise<readonly CircuitElement[]> => {
+  const { schematicOf } = await import('#engine/circuit-phases.js');
+  const { units, undrawn } = stagesOf(context);
+  const drawSchematic = undrawn.get(handle);
+  // A circuit draws its schematic once.
+  undrawn.delete(handle);
+  if (!drawSchematic) {
+    const held =
+      source.schematic === undefined ? undefined : await units.held<SchematicHalf>('schematic', source.schematic);
+    if (held) {
+      return held.elements;
+    }
+    const rerun = await settleCircuit(source, { runtime, context, scope: 'schematic', sourceMap: undefined });
+    // Not kept for other handles: this run may place what it draws differently.
+    return schematicOf(rerun.circuitJson);
+  }
+  const draw = async (): Promise<SchematicHalf> => {
+    const { value } = await withOfflineFetch(drawSchematic);
+    const elements = schematicOf(value);
+    return { elements, byteLength: 2 * JSON.stringify(elements).length };
+  };
+  // An edit that only places something on the board leaves the schematic as it was, whichever handle drew it.
+  const { value: half } =
+    source.schematic === undefined ? { value: await draw() } : await units.unit('schematic', source.schematic, draw);
+  return half.elements;
+};
 
 /**
- * A handle's circuit JSON with its schematic arranged, wired and checked, settled on first use. A module whose second
- * run makes another circuit (random or timed code) has no half to join, so that run settles whole.
+ * A handle's circuit JSON with its schematic arranged, wired and checked, drawn on first use. The circuit the handle was
+ * evaluated from draws it. Where that is no longer held (a handle restored from a store, or one of several edits ago)
+ * its code runs again, and what it makes is used only if it is the same circuit.
+ *
+ * @returns The whole circuit, or `undefined` for one whose code makes another circuit each time it runs.
  */
 const wholeCircuit = async (
   handle: TscircuitNativeHandle,
-  { runtime, context }: { runtime: KernelServices; context: TscircuitContext },
-): Promise<CircuitElement[]> => {
+  services: { runtime: KernelServices; context: TscircuitContext },
+): Promise<CircuitElement[] | undefined> => {
   const { circuitJson, source } = handle;
   if (!source) {
     return circuitJson;
   }
-  let whole = wholeCircuits.get(handle);
-  if (!whole) {
-    whole = (async () => {
-      const settle = async (scope: CircuitScope): Promise<CircuitElement[]> => {
-        const settled = await settleCircuit(source, { runtime, context, scope, sourceMap: undefined });
-        return canonicalModelReferences(settled.circuitJson);
-      };
-      // An edit that only places something on the board leaves the schematic as it was, whichever handle drew it.
-      const schematic = async (): Promise<SchematicHalf> => {
-        const elements = schematicOf(await settle('schematic'));
-        return { elements, byteLength: 2 * JSON.stringify(elements).length };
-      };
-      const { units } = stagesOf(context);
-      const { value: half } =
-        source.schematic === undefined
-          ? { value: await schematic() }
-          : await units.unit('schematic', source.schematic, schematic);
-      return joinHalves(circuitJson, half.elements) ?? settle('all');
-    })();
+  for (;;) {
+    const held = wholeCircuits.get(handle);
+    const whole =
+      held ??
+      (async () => {
+        const { joinHalves } = await import('#engine/circuit-phases.js');
+        return joinHalves(circuitJson, await schematicHalf(handle, source, services));
+      })();
     wholeCircuits.set(handle, whole);
-  }
-  try {
-    return await whole;
-  } catch (error) {
-    // A failed or cancelled run is not kept, so the next request tries again.
-    if (wholeCircuits.get(handle) === whole) {
-      wholeCircuits.delete(handle);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Runs again only after another request's work failed.
+      return await whole;
+    } catch (error) {
+      // A failed or cancelled run is not kept, so the next request tries again.
+      if (wholeCircuits.get(handle) === whole) {
+        wholeCircuits.delete(handle);
+      }
+      // Another request's run may be cancelled or fail with it: this one then does its own.
+      if (!held || services.runtime.signal.aborted) {
+        throw error;
+      }
     }
-    throw error;
   }
+};
+
+const changedCircuitIssue: KernelIssue = {
+  message:
+    'The schematic could not be drawn because this design changes between runs: run again, its code made other parts ' +
+    'or connections than the board shows. Remove what varies, such as random numbers or the time.',
+  code: 'RUNTIME',
+  type: 'runtime',
+  severity: 'error',
+  details: { producer: 'tscircuit', view: 'schematic' },
 };
 
 /** The issues of a whole circuit that its evaluation, which left the schematic out, did not report. */
@@ -1598,11 +1660,13 @@ export const tscircuitKernel = defineKernel({
   },
 
   async initialize(options, runtime): Promise<TscircuitContext> {
-    const [reactModule, jsxRuntimeModule, core] = await Promise.all([
+    const [reactModule, jsxRuntimeModule, core, circuitPhases] = await Promise.all([
       import('#engine/react.js'),
       import('#engine/jsx-runtime.js'),
       import('#engine/core.js'),
+      import('#engine/circuit-phases.js'),
     ]);
+    const { boardHalfOf, limitPhases, schematicInputOf, settleTogether } = circuitPhases;
     const { React: react } = reactModule;
     const { jsxRuntime } = jsxRuntimeModule;
     const tscircuitCore: Record<string, unknown> = { ...core };
@@ -1671,8 +1735,7 @@ export const tscircuitKernel = defineKernel({
           },
         });
         circuit.add(react.createElement(component, parameters));
-        const isLimited =
-          scope === 'all' ? undefined : limitPhases(circuit, { scope, phases: core.orderedRenderPhases });
+        const limited = limitPhases(circuit, { scope, phases: core.orderedRenderPhases });
         await circuit.renderUntilSettled();
         const authoredSheets = new Map<string, string>();
         const components = circuit.children.flatMap((child) => [child, ...child.getDescendants()]);
@@ -1690,14 +1753,16 @@ export const tscircuitKernel = defineKernel({
         // Blueprint R6: report every prop the engine's schemas dropped, after settling, as core no longer warns.
         const ignoredProps = countIgnoredProps(components);
         const circuitJson = circuit.getCircuitJson();
-        const hasHalf = isLimited?.() ?? false;
         return {
-          circuitJson,
           authoredSheets,
           ignoredProps,
-          isLimited: hasHalf,
-          schematicInput:
-            hasHalf && scope === 'board' ? schematicInputOf(circuit.firstChild ?? undefined, circuitJson) : undefined,
+          ...(scope === 'board' && limited.isLimited()
+            ? {
+                circuitJson: boardHalfOf(circuitJson),
+                drawSchematic: limited.drawSchematic,
+                schematicInput: schematicInputOf(circuit.firstChild ?? undefined, circuitJson),
+              }
+            : { circuitJson }),
         };
       },
     };
@@ -1780,7 +1845,7 @@ export const tscircuitKernel = defineKernel({
       sourceMap: bundleResult.sourceMap,
     });
     runtime.signal.throwIfAborted();
-    const { authoredSheets, ignoredProps, networkIssues, isLimited, schematicInput } = rendered;
+    const { authoredSheets, ignoredProps, networkIssues, drawSchematic, schematicInput } = rendered;
 
     // Canonical model references (R14): core appends the host's origin to tscircuit CDN URLs, so the same source
     // would give a different handle, export and cache key per host.
@@ -1790,8 +1855,11 @@ export const tscircuitKernel = defineKernel({
     const handle: TscircuitNativeHandle = {
       circuitJson,
       sheets: sheets.map,
-      ...(isLimited ? { source: { ...source, ...(schematic === undefined ? {} : { schematic }) } } : {}),
+      ...(drawSchematic ? { source: { ...source, ...(schematic === undefined ? {} : { schematic }) } } : {}),
     };
+    if (drawSchematic) {
+      holdCircuit(stagesOf(context), handle, drawSchematic);
+    }
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
     // Without a board, a circuit offers its schematic and, with parts, its breadboard.
@@ -1829,6 +1897,9 @@ export const tscircuitKernel = defineKernel({
           throw new TypeError(`Unknown schematic sheet instance: ${request.instance}`);
         }
         const whole = await wholeCircuit(handle, { runtime, context });
+        if (!whole) {
+          throw new TscircuitBuildError([changedCircuitIssue]);
+        }
         return {
           issues: schematicIssues(whole, circuitJson),
           content: withViewBox(
@@ -1974,8 +2045,8 @@ export const tscircuitKernel = defineKernel({
       case 'circuit': {
         const whole = await wholeCircuit(input.handle, { runtime, context });
         return {
-          files: [textExportFile('json', 'circuit.json', JSON.stringify(whole, null, 2))],
-          issues: collectCircuitIssues(whole),
+          files: [textExportFile('json', 'circuit.json', JSON.stringify(whole ?? circuitJson, null, 2))],
+          issues: whole ? collectCircuitIssues(whole) : [...issues, changedCircuitIssue],
         };
       }
       case 'gerber': {

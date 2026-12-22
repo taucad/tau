@@ -40,9 +40,21 @@ export class UnitCache {
     inputs: unknown,
     build: () => Value | Promise<Value>,
   ): Promise<Keyed<Value>> {
-    const digest = await sha256String(`${this.#environment}\n${JSON.stringify(inputs)}`);
-    const key = `${kind}/${digest}`;
+    const key = await this.#keyOf(kind, inputs);
     // A key names its kind, and a kind is built in one place.
     return { key, value: (await this.#stages.reuse(key, async () => build())) as Value };
+  }
+
+  /** A unit another request built, or `undefined`: for a caller whose own result is not certain to be that unit. */
+  public async held<Value extends Unit>(kind: string, inputs: unknown): Promise<Value | undefined> {
+    try {
+      return (await this.#stages.get(await this.#keyOf(kind, inputs))) as Value | undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async #keyOf(kind: string, inputs: unknown): Promise<string> {
+    return `${kind}/${await sha256String(`${this.#environment}\n${JSON.stringify(inputs)}`)}`;
   }
 }

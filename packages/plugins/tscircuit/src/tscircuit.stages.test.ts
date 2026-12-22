@@ -7,11 +7,12 @@ import { createNodeIo } from '@taucad/geometry-core';
 import type { KernelIssue } from '@taucad/runtime/types';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { createMockKernelRuntime } from '@taucad/runtime-testing';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as BoardGeometry from '#engine/board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import type * as PcbView from '#engine/pcb-view.js';
+import { RootCircuit } from '#engine/core.js';
 import { React } from '#engine/react.js';
 import { boxObject } from '#fixtures/project-models.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
@@ -67,9 +68,17 @@ beforeEach(() => {
   runs.pcb = 0;
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 /** A runtime whose every bundle executes to the given board component. */
-const runtimeOf = (component: () => React.ReactNode, files: Record<string, Uint8Array<ArrayBuffer>> = {}) => {
-  const runtime = createMockKernelRuntime();
+const runtimeOf = (
+  component: () => React.ReactNode,
+  files: Record<string, Uint8Array<ArrayBuffer>> = {},
+  signal = new AbortController().signal,
+) => {
+  const runtime = createMockKernelRuntime({ signal });
   vi.spyOn(runtime.bundler, 'bundle').mockResolvedValue({
     code: 'bundled',
     issues: [],
@@ -121,10 +130,12 @@ const typesOf = (circuitJson: readonly Element[]) => new Set(circuitJson.map(({ 
 
 describe('evaluating a circuit with a board', () => {
   it('should leave the schematic undrawn until a view or export shows it, with the ids every view uses', async () => {
+    const settles = vi.spyOn(RootCircuit.prototype, 'renderUntilSettled');
     const runtime = runtimeOf(() => divider());
     const context = await definition.initialize({ parts: 'local' }, runtime);
     const { handle } = await definition.evaluate(input, runtime, context);
     expect(typesOf(handle.circuitJson)).not.toContain('schematic_trace');
+    const evaluated = structuredClone(handle);
     // The parts, whose values the assembly view labels, are there.
     expect(typesOf(handle.circuitJson)).toContain('schematic_component');
     expect(runtime.execute).toHaveBeenCalledTimes(1);
@@ -136,8 +147,10 @@ describe('evaluating a circuit with a board', () => {
     );
     expect(svg.content).toContain('sch-trace');
     const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
-    // One further run draws the schematic for both.
-    expect(runtime.execute).toHaveBeenCalledTimes(2);
+    // The evaluated circuit draws the schematic, once for both, and leaves the handle as it was.
+    expect(runtime.execute).toHaveBeenCalledTimes(1);
+    expect(settles).toHaveBeenCalledTimes(2);
+    expect(handle).toEqual(evaluated);
 
     const whole = JSON.parse(new TextDecoder().decode(exported.files[0].bytes)) as Element[];
     expect(typesOf(whole)).toContain('schematic_trace');
@@ -171,8 +184,10 @@ describe('evaluating a circuit with a board', () => {
       { parts: 'local' },
       runtimeOf(() => divider()),
     );
-    /** The schematic of a circuit, and how often its code ran for it. */
+    const settles = vi.spyOn(RootCircuit.prototype, 'renderUntilSettled');
+    /** The schematic of a circuit, and in how many runs of the engine: its board's, and its own if it was drawn. */
     const drawn = async (props: DividerProps) => {
+      settles.mockClear();
       const runtime = runtimeOf(() => divider(props));
       const { handle } = await definition.evaluate(input, runtime, context);
       const { content } = await definition.render!(
@@ -180,7 +195,7 @@ describe('evaluating a circuit with a board', () => {
         runtime,
         context,
       );
-      return { content, runs: vi.mocked(runtime.execute).mock.calls.length };
+      return { content, runs: settles.mock.calls.length };
     };
     const first = await drawn({});
     expect(first.runs).toBe(2);
@@ -225,16 +240,13 @@ describe('evaluating a circuit with a board', () => {
   it('should report what only the schematic gets wrong with the view that shows it', async () => {
     const issueOf = (type: string, message: string): Element & { message: string } => ({ type, message });
     const board = [{ type: 'pcb_board' }, issueOf('schematic_sheet_missing_warning', 'No sheet in <board#1 />')];
-    const renderCircuit = vi.fn(async (_module: unknown, _parameters: unknown, { scope }: { scope: string }) => ({
-      circuitJson:
-        scope === 'board'
-          ? board
-          : [
-              issueOf('schematic_sheet_missing_warning', 'No sheet in <board#2 />'),
-              issueOf('schematic_layout_error', 'R1 has no place on the sheet'),
-            ],
+    const renderCircuit = vi.fn(async () => ({
+      circuitJson: board,
       authoredSheets: new Map<string, string>(),
-      isLimited: true,
+      drawSchematic: async () => [
+        issueOf('schematic_sheet_missing_warning', 'No sheet in <board#2 />'),
+        issueOf('schematic_layout_error', 'R1 has no place on the sheet'),
+      ],
     }));
     const runtime = runtimeOf(() => null);
     const context = { acquire: false, renderCircuit };
@@ -252,20 +264,106 @@ describe('evaluating a circuit with a board', () => {
     expect(messages(exported.issues)).toContain('R1 has no place on the sheet');
   });
 
-  it('should settle a circuit whose code makes other parts the second time whole', async () => {
-    const part = (name: string): Element & { name: string } => ({ type: 'source_component', name });
-    let run = 0;
-    const renderCircuit = vi.fn(async (_module: unknown, _parameters: unknown, { scope }: { scope: string }) => ({
-      circuitJson: [part(`R${++run}`), { type: 'pcb_board' }],
-      authoredSheets: new Map<string, string>(),
-      isLimited: scope !== 'all',
-    }));
-    const runtime = runtimeOf(() => null);
-    const context = { acquire: false, renderCircuit };
-    const { handle } = await definition.evaluate(input, runtime, context);
-    const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
-    expect(renderCircuit.mock.calls.map((call) => call[2].scope)).toEqual(['board', 'schematic', 'all']);
-    expect(JSON.parse(new TextDecoder().decode(exported.files[0].bytes))).toEqual([part('R3'), { type: 'pcb_board' }]);
+  describe('whose code makes other parts each time it runs', () => {
+    /** A board whose resistor has another name on every run. */
+    const changing = () => {
+      let run = 0;
+      return () => divider({ name: `R${++run}` });
+    };
+    const namesOf = (circuitJson: readonly Element[]) =>
+      circuitJson.filter(({ type }) => type === 'source_component').map((part): unknown => Reflect.get(part, 'name'));
+    const schematicOf = { view: 'schematic', instance: undefined, options: {} } as const;
+
+    it('should draw the schematic of the board that is shown', async () => {
+      const runtime = runtimeOf(changing());
+      const context = await definition.initialize({ parts: 'local' }, runtime);
+      const { handle } = await definition.evaluate(input, runtime, context);
+      const { content } = await definition.render!({ ...schematicOf, handle }, runtime, context);
+      expect(content).toContain('sch-trace');
+      const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
+      const whole = JSON.parse(new TextDecoder().decode(exported.files[0].bytes)) as Element[];
+      expect(typesOf(whole)).toContain('schematic_trace');
+      expect(namesOf(whole)).toEqual(namesOf(handle.circuitJson));
+    });
+
+    it('should say so rather than show another circuit once the evaluated one is no longer held', async () => {
+      const runtime = runtimeOf(changing());
+      const context = await definition.initialize({ parts: 'local' }, runtime);
+      const { handle } = await definition.evaluate(input, runtime, context);
+      const serialized = definition.serializeHandle!({ handle }, runtime, context);
+      const restored = definition.deserializeHandle!({ serialized }, runtime, context);
+      const message = expect.stringContaining('design changes between runs') as unknown;
+      await expect(definition.render!({ ...schematicOf, handle: restored }, runtime, context)).rejects.toMatchObject({
+        issues: [{ severity: 'error', message }],
+      });
+      const exported = await definition.export!(
+        { exportId: 'circuit', handle: restored, options: {} },
+        runtime,
+        context,
+      );
+      expect(JSON.parse(new TextDecoder().decode(exported.files[0].bytes))).toEqual(handle.circuitJson);
+      expect(exported.issues).toContainEqual(expect.objectContaining({ severity: 'error', message }));
+    });
+  });
+
+  it('should hold no more than the last circuits, and run the code of an earlier one again', async () => {
+    const runtime = runtimeOf(() => divider());
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const evaluated: Array<Awaited<ReturnType<typeof definition.evaluate>>> = [];
+    for (const schX of [1, 2, 3]) {
+      vi.mocked(runtime.execute).mockResolvedValue({ success: true, value: { default: () => divider({ schX }) } });
+      // oxlint-disable-next-line no-await-in-loop -- One edit after another.
+      evaluated.push(await definition.evaluate(input, runtime, context));
+    }
+    /** How often the code of an evaluated circuit runs to show its schematic. */
+    const runsFor = async (index: number, schX: number) => {
+      vi.mocked(runtime.execute)
+        .mockClear()
+        .mockResolvedValue({ success: true, value: { default: () => divider({ schX }) } });
+      const { handle } = evaluated[index]!;
+      await definition.render!({ view: 'schematic', instance: undefined, handle, options: {} }, runtime, context);
+      return vi.mocked(runtime.execute).mock.calls.length;
+    };
+    expect([await runsFor(2, 3), await runsFor(1, 2), await runsFor(0, 1)]).toEqual([0, 0, 1]);
+  });
+
+  it('should draw the schematic for a request that waited on another which was cancelled', async () => {
+    const component = () => divider();
+    const first = runtimeOf(component);
+    const context = await definition.initialize({ parts: 'local' }, first);
+    const { handle } = await definition.evaluate(input, first, context);
+    const serialized = definition.serializeHandle!({ handle }, first, context);
+    const restored = definition.deserializeHandle!({ serialized }, first, context);
+    const controller = new AbortController();
+    const cancelled = runtimeOf(component, {}, controller.signal);
+    // Its run ends with its request, as a download it waits for does.
+    vi.mocked(cancelled.execute).mockImplementation(
+      async () =>
+        new Promise((_resolve, reject) => {
+          controller.signal.addEventListener('abort', () => {
+            reject(controller.signal.reason as Error);
+          });
+        }),
+    );
+    const render = async (runtime: ReturnType<typeof runtimeOf>) =>
+      definition.render!({ view: 'schematic', instance: undefined, handle: restored, options: {} }, runtime, context);
+    const outcomes = Promise.allSettled([
+      render(cancelled),
+      render(runtimeOf(component)),
+      render(runtimeOf(component)),
+    ]);
+    await vi.waitFor(() => {
+      expect(cancelled.execute).toHaveBeenCalled();
+    });
+    controller.abort(new Error('The view closed.'));
+    const [failed, ...waited] = await outcomes;
+    expect(failed).toMatchObject({ status: 'rejected' });
+    for (const outcome of waited) {
+      expect(outcome).toMatchObject({
+        status: 'fulfilled',
+        value: { content: expect.stringContaining('sch-trace') as unknown },
+      });
+    }
   });
 });
 

@@ -224,6 +224,7 @@ export default defineConfig({
     'board-geometry': 'src/engine/board-geometry.ts',
     'presentation-materials': 'src/engine/presentation-materials.ts',
     'resistor-bands': 'src/engine/resistor-bands.ts',
+    'circuit-phases': 'src/engine/circuit-phases.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

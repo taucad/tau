@@ -5,7 +5,9 @@
  * the board, PCB, assembly and breadboard views never show it. Core runs its phases in one fixed order in which every
  * schematic phase comes before the first board phase, so neither half reads what the other draws. A circuit's parts,
  * ports, sheets and symbols are made in phases both halves run, so both number them alike; only the arrangement, the
- * wires and net labels, and the checks of those wait for a view or export that shows them.
+ * wires and net labels, and the checks of those wait for a view or export that shows them. The settled circuit then
+ * draws them itself ({@link LimitedCircuit.drawSchematic}), or, where it is no longer held, the circuit's code runs again
+ * for that half alone and the two are joined if they are of one circuit ({@link joinHalves}).
  */
 
 import type { RenderPhase, RootCircuit } from '@tscircuit/core';
@@ -27,11 +29,26 @@ const schematicPhases: ReadonlySet<RenderPhase> = new Set<RenderPhase>([
 
 /** The first phase that lays out the board; every one from here on is the board's, except the checks. */
 const firstBoardPhase: RenderPhase = 'PanelBoardLayout';
+/** The first of them that waits for every footprint, as the schematic phases do. */
+const firstPlacedPhase: RenderPhase = 'ValidatePcbCoordinates';
 /** Checks both halves, each when it is enabled. */
 const checksPhase: RenderPhase = 'PcbDesignRuleChecks';
 
 /** The components that make a `pcb_board`. */
 const boardComponents = new Set(['Board', 'MountedBoard', 'Panel']);
+
+/** A circuit restricted to one half of its phases. */
+export type LimitedCircuit = {
+  /** After settling, whether a half was left out. */
+  readonly isLimited: () => boolean;
+  /**
+   * Runs the schematic phases a settled board half left out, on the circuit as it stands. No code of the author's runs
+   * and the board is left as it was, so what this draws is the schematic of that board. It can run once.
+   *
+   * @returns The circuit JSON, its elements in the order core makes them in one pass.
+   */
+  readonly drawSchematic: () => Promise<CircuitElement[]>;
+};
 
 /**
  * Restricts a circuit, before it renders, to one half of its phases. A circuit without a board, or with an author's
@@ -39,16 +56,16 @@ const boardComponents = new Set(['Board', 'MountedBoard', 'Panel']);
  *
  * @param circuit - The circuit, with its root element added.
  * @param options - The half to settle, and core's phases in their order.
- * @returns After settling, whether a half was left out.
+ * @returns What was left out, and how to draw it later.
  */
 export const limitPhases = (
   circuit: RootCircuit,
   { scope, phases }: { readonly scope: 'board' | 'schematic'; readonly phases: readonly RenderPhase[] },
-): (() => boolean) => {
+): LimitedCircuit => {
   circuit._guessRootComponent();
   const root = circuit.firstChild;
   if (!root) {
-    return () => false;
+    return { isLimited: () => false, drawSchematic: async () => circuit.getCircuitJson() };
   }
   const boardPhases = new Set(phases.slice(phases.indexOf(firstBoardPhase)).filter((phase) => phase !== checksPhase));
   const omitted = scope === 'board' ? schematicPhases : boardPhases;
@@ -61,12 +78,16 @@ export const limitPhases = (
     }
     return limited;
   };
+  /** Whether the board is settled and its schematic is being drawn. */
+  let isDrawing = false;
+  /** The last element made before each phase left out, after which core would have made that phase's own. */
+  const lastBefore = new Map<RenderPhase, CircuitElement | undefined>();
   const limitedTo =
     (run: (phase: RenderPhase) => void) =>
     (phase: RenderPhase): void => {
       if (phase === checksPhase && isLimited()) {
-        // The checks of the half left out would fail on what it lacks.
-        const disabled = scope === 'board' ? 'schematicDisabled' : 'pcbDisabled';
+        // The checks of the half left out would fail on what it lacks, and those of a settled board have run.
+        const disabled = scope === 'board' && !isDrawing ? 'schematicDisabled' : 'pcbDisabled';
         const before = circuit[disabled];
         circuit[disabled] = true;
         try {
@@ -74,13 +95,52 @@ export const limitPhases = (
         } finally {
           circuit[disabled] = before;
         }
-      } else if (!omitted.has(phase) || !isLimited()) {
+      } else if (isDrawing ? omitted.has(phase) : !omitted.has(phase) || !isLimited()) {
         run(phase);
+      } else if (!isDrawing && !root.renderPhaseStates[firstPlacedPhase].initialized) {
+        lastBefore.set(phase, circuit.db.toArray().at(-1));
       }
     };
   root.runRenderPhase = limitedTo(root.runRenderPhase.bind(root));
   root.runRenderPhaseForChildren = limitedTo(root.runRenderPhaseForChildren.bind(root));
-  return () => limited === true;
+  return {
+    isLimited: () => limited === true,
+    async drawSchematic() {
+      isDrawing = true;
+      const settled = new Set<CircuitElement>(circuit.db.toArray());
+      const seen = new Set(settled);
+      /** What each phase made, by the element it follows. */
+      const following = new Map<CircuitElement | undefined, CircuitElement[]>();
+      const { runRenderPhase } = root;
+      root.runRenderPhase = (phase) => {
+        runRenderPhase(phase);
+        const before = lastBefore.get(phase);
+        const made = circuit.db.toArray().filter((element) => !seen.has(element));
+        for (const element of made) {
+          seen.add(element);
+        }
+        if (lastBefore.has(phase)) {
+          following.set(before, [...(following.get(before) ?? []), ...made]);
+        }
+      };
+      // A board keeps that its checks have run; those of its schematic have not.
+      for (const component of [root, ...root.getDescendants()]) {
+        if (Reflect.get(component, '_drcChecksComplete') === true) {
+          Reflect.set(component, '_drcChecksComplete', false);
+          component.renderPhaseStates[checksPhase].dirty = true;
+        }
+      }
+      await circuit.renderUntilSettled();
+      const placed = new Set([...following.values()].flat());
+      const all: CircuitElement[] = circuit.db.toArray();
+      return [
+        ...(following.get(undefined) ?? []),
+        ...all.flatMap((element) => (settled.has(element) ? [element, ...(following.get(element) ?? [])] : [])),
+        // The findings of its checks.
+        ...all.filter((element) => !settled.has(element) && !placed.has(element)),
+      ];
+    },
+  };
 };
 
 /**
@@ -186,6 +246,13 @@ export const schematicInputOf = (
     throw error;
   }
 };
+
+/**
+ * A settled board half's circuit JSON apart from the circuit that can still draw its schematic: drawing it moves the
+ * parts and ports in place.
+ */
+export const boardHalfOf = (circuitJson: readonly CircuitElement[]): CircuitElement[] =>
+  circuitJson.map((element) => (isSchematic(element) ? structuredClone(element) : element));
 
 /** What {@link joinHalves} reads of a schematic half, which is all of it that need be held. */
 export const schematicOf = (half: readonly CircuitElement[]): CircuitElement[] =>

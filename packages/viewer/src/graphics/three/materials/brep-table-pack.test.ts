@@ -11,7 +11,7 @@ import {
   brepGridSplit,
   planBrepGrids,
 } from '#graphics/three/materials/brep-table-grids.js';
-import { drawnPartsOf, loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
+import { drawnInstancesOf, loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import { bezierRecord, bezierTable, sweptNet } from '#graphics/three/materials/brep-table.test-utils.js';
 import {
   brepGridLevels,
@@ -340,6 +340,28 @@ describe('loadBrepTable', () => {
     },
   );
 
+  it.each([0.001, 1, 100])('should hold the chord at the scale a part is drawn at, %s times', (scale) => {
+    const table = bezierTable(bezierRecord([6, 3], [sweptNet(4)]).words, 1);
+    const plan = (scales: readonly number[]) =>
+      planBrepGrids(
+        table,
+        scales.map((value) => ({ part: 0, scale: value })),
+      );
+    const transform = table.floats(-1, 'instances').subarray(4, 13);
+    for (let index = 0; index < 9; index++) {
+      transform[index]! *= scale;
+    }
+
+    // The scale is read from the instance's transform; the error is the scene's.
+    expect(drawnInstancesOf(table)).toEqual([{ part: 0, scale: Math.fround(scale) }]);
+    const { counts } = packBrepTable(table);
+    expect(counts.gridCappedFaces).toBe(0);
+    expect(counts.gridError).toBeGreaterThan(0);
+    expect(counts.gridError).toBeLessThanOrEqual(0.005);
+    // A part drawn at two scales takes the grid of the larger.
+    expect(plan([scale, scale / 2]).parts).toEqual(plan([scale]).parts);
+  });
+
   it('should refuse a table whose grids are over the triangle budget, before it allocates them', () => {
     // Degree (2, 2) domes 20 m high, at the cap both ways: 2 · 1,024² triangles a patch, 9 patches over 2²³.
     const dome = Array.from({ length: 9 }, (_, pole) => {
@@ -356,7 +378,7 @@ describe('loadBrepTable', () => {
     const under = bezierTable(bezierRecord([2, 2], [dome]).words, 1);
     const load = loadBrepTable(new Uint8Array(over.bytes));
 
-    expect(planBrepGrids(over, drawnPartsOf(over)).triangles).toBeGreaterThan(brepGridMaxTriangles);
+    expect(planBrepGrids(over, drawnInstancesOf(over)).triangles).toBeGreaterThan(brepGridMaxTriangles);
     expect(load.ok ? undefined : load.refusal.code).toBe('TABLE_OVER_BUDGET');
     expect(load.ok ? undefined : load.refusal.message).toContain('triangles');
     // One such patch is within the budget and drawn over its chord: the pack reports the face and by how much.

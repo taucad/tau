@@ -348,7 +348,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "Refuses an id brand declared twice and two kinds sharing a prefix of Tau's table (TypeScript policy § 14; third-party prefixes are not considered). Uncached: it scans every tracked source under apps, libs and packages. scripts:validate runs it in Validate workspace on every landing."
+        "description": "Refuses an id brand declared twice, two kinds sharing a prefix of Tau's table, a kind minted outside its owner, a kind declared outside a kind module and a stale kind index (TypeScript policy § 14; third-party prefixes are not considered). `node scripts/src/check-id-kinds.ts --write` rewrites the index. Uncached: it scans every tracked source under apps, libs and packages. scripts:validate runs it in Validate workspace on every landing."
       },
       "options": {
         "command": "node scripts/src/check-id-kinds.ts"

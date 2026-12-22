@@ -2,4 +2,4 @@
 brep-table-core: patch
 ---
 
-`intersectRay` finds every crossing of a ray with a Bézier-set face (kind 7). It used to start Newton's method from a 12 × 12 grid of flat triangles, and missed crossings on patches narrower than the sag of their own curve over one grid cell, such as a thread's ribbon: the ray then reported the face behind. It now subdivides each patch, dropping a piece only when its poles show that the ray cannot meet it, so nothing depends on a starting point. The cost is about the same.
+`intersectRay` no longer loses hits on Bézier-set faces (kind 7) that are narrower than the sag of their own curve, such as a thread's ribbon: the ray used to report the face behind. It searched each patch by Newton's method from a 12 × 12 grid of flat triangles. It now subdivides the patch and drops a piece only when its poles show that the ray cannot meet it, or that it runs along the ray. A ray that holds a curve of such a face, other than a parameter line, can leave the first hit undecided: `intersectRay` then throws a `RangeError` that names the face, unless a nearer hit settles it.

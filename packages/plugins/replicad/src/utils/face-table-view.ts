@@ -18,7 +18,7 @@
 import { writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTablePartInput, MaterialInput } from '@taucad/brep-table-core';
 import { decodeTfn2Part } from '@taucad/occt-core';
-import type { Tfn2FatalFace, Tfn2Part } from '@taucad/occt-core';
+import type { Tfn2FailureCause, Tfn2FatalFace, Tfn2Part } from '@taucad/occt-core';
 import { cadMaterialDefaults } from '@taucad/runtime/types';
 import type { KernelIssue } from '@taucad/runtime/types';
 import {
@@ -77,6 +77,13 @@ export type FaceTableViewInput = Readonly<{
 const surfaceClassName = (surfaceClass: number): string =>
   surfaceClasses[surfaceClass] ?? `surface class ${surfaceClass}`;
 
+/** What each fatal cause means for the face, as the refusal's message states it. */
+const failureCauses: Readonly<Record<Tfn2FailureCause, string>> = {
+  'no-record': 'has no face table record',
+  'trim-dropped': 'has an incomplete trim loop',
+  'wire-dropped': 'has lost a trim loop',
+};
+
 /**
  * The refusal of a face the extractor could not write.
  * @param part - The part index.
@@ -85,7 +92,7 @@ const surfaceClassName = (surfaceClass: number): string =>
  * @returns A `BREP_FACE_UNSUPPORTED` issue naming the face and its surface class.
  */
 const faceUnsupported = (part: number, name: string, fatal: Tfn2FatalFace): KernelIssue => ({
-  message: `Face ${fatal.face} (${surfaceClassName(fatal.surfaceClass)}) of '${name}' has no face table record (${fatal.cause}); the BRep view is unavailable for this model.`,
+  message: `Face ${fatal.face} (${surfaceClassName(fatal.surfaceClass)}) of '${name}' ${failureCauses[fatal.cause]} (${fatal.cause}); the BRep view is unavailable for this model.`,
   code: 'BREP_FACE_UNSUPPORTED',
   type: 'kernel',
   severity: 'error',

@@ -1,5 +1,4 @@
 ---
-types: minor
 viewer: minor
 ---
 

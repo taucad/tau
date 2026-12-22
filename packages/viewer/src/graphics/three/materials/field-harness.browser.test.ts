@@ -27,7 +27,7 @@ import {
   UnsignedByteType,
   Vector3,
 } from 'three';
-import type { Camera } from 'three';
+import type { Camera, Light } from 'three';
 import { MeshStandardNodeMaterial, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import { mrt, normalView, output, pass, sample, screenUV, vec3, vec4 } from 'three/tsl';
 import type { Node, NodeMaterial } from 'three/webgpu';
@@ -36,6 +36,9 @@ import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-samplin
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { aoTexel, encodeAoNormal, loadAoNormal } from '#graphics/three/ao-normal.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
+import { collectGroundCasters, groundCasterBounds, mergeGroundCasters } from '#graphics/three/ground/ground-caster.js';
+import { groundBasis, keyLightDirection, resolveGroundFrame } from '#graphics/three/ground/ground-frame.js';
+import { KeyLight } from '#graphics/three/ground/ground-self-shadow.js';
 import { gtao } from '#graphics/three/gtao-node.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createInfiniteGridNodeMaterial } from '#graphics/three/materials/infinite-grid-material.node.js';
@@ -457,12 +460,15 @@ describe.each([
   ['perspective', createPerspective],
   ['orthographic', createOrthographic],
 ] as const)('the lights that read the surface point, %s camera', (_name, createCamera) => {
-  /** The ball's linear beauty with `light` in the scene, as the field and as its mesh, and without it as the mesh. */
-  const shade = async (
-    light: GroundOcclusionLight | PointLight,
-  ): Promise<Record<'field' | 'mesh' | 'unlit', Float32Array>> => {
+  /**
+   * The ball's linear beauty with `light` in the scene, as the field and as its mesh, and without it as the mesh, under
+   * `sky` more ambient light throughout.
+   */
+  const shade = async (light: Light, sky = 0): Promise<Record<'field' | 'mesh' | 'unlit', Float32Array>> => {
     const camera = createCamera();
+    const ambient = new AmbientLight(0xff_ff_ff, sky);
     stage.floor.visible = false;
+    stage.scene.add(ambient);
     try {
       show('mesh');
       const { linear: unlit } = await stage.renderPass(camera);
@@ -473,7 +479,7 @@ describe.each([
       const { linear: field } = await stage.renderPass(camera);
       return { field, mesh, unlit };
     } finally {
-      stage.scene.remove(light);
+      stage.scene.remove(light, ambient);
       stage.floor.visible = true;
     }
   };
@@ -493,7 +499,8 @@ describe.each([
     occlusion.floor.value = (centreZ - radius) / 1000;
     occlusion.falloff.value = 0.006;
     occlusion.strength.value = 0.9;
-    const { field, mesh, unlit } = await shade(occlusion);
+    // It dims indirect light alone, so there is enough of that to compare.
+    const { field, mesh, unlit } = await shade(occlusion, 0.6);
     const error = meanAndP99(differences(createCamera(), field, mesh));
 
     expect(stage.errors).toEqual([]);
@@ -501,6 +508,46 @@ describe.each([
     expect(meanAndP99(differences(createCamera(), mesh, unlit)).p99).toBeGreaterThan(0.05);
     expect(error.mean).toBeLessThanOrEqual(0.002);
     expect(error.p99).toBeLessThanOrEqual(0.01);
+  });
+
+  it('should light and shade the field from the key light as it does the mesh', async () => {
+    const key = new KeyLight('coarse');
+    const basis = groundBasis('z');
+    // A post beside the ball, towards the key, shades part of it: it is baked, and never drawn.
+    const ball = new Mesh(new SphereGeometry(radius / 1000, 96, 64));
+    ball.position.set(0, 0, centreZ / 1000);
+    const post = new Mesh(new BoxGeometry(0.004, 0.004, 0.05));
+    const [across, along] = keyLightDirection;
+    post.position.set(across * 0.016, along * 0.016, 0.015);
+    const model = new Group().add(ball, post);
+    model.updateMatrixWorld(true);
+    const caster = mergeGroundCasters(collectGroundCasters(model));
+    const frame = resolveGroundFrame({
+      bounds: groundCasterBounds(caster),
+      basis,
+      originLevel: 0,
+      tier: 'coarse',
+      hasKey: true,
+    })!;
+    try {
+      key.aim(basis);
+      key.bake(stage.renderer, { caster, frame, basis });
+      key.apply(createCamera(), 1);
+      key.showShadow(false);
+      const open = await shade(key.light);
+      key.showShadow(true);
+      const { field, mesh } = await shade(key.light);
+      const camera = createCamera();
+
+      expect(stage.errors).toEqual([]);
+      // Negative controls: the key lights the mesh, and the post's shadow falls on it.
+      expect(meanAndP99(differences(camera, open.mesh, open.unlit)).p99).toBeGreaterThan(0.05);
+      expect(meanAndP99(differences(camera, mesh, open.mesh)).p99).toBeGreaterThan(0.05);
+      expect(meanAndP99(differences(camera, open.field, open.mesh)).mean).toBeLessThanOrEqual(0.002);
+      expect(meanAndP99(differences(camera, field, mesh)).mean).toBeLessThanOrEqual(0.004);
+    } finally {
+      key.dispose();
+    }
   });
 
   it('should light the field from a nearby point light as it lights the mesh', async () => {

@@ -22,7 +22,7 @@
  */
 
 /** The 36 corner indices of a unit box's triangles, wound outward. */
-const boxTriangles = (): number[] => {
+export const boxTriangles = (): number[] => {
   const quads: Array<[number[], [number, number, number]]> = [
     [
       [0, 2, 6, 4],

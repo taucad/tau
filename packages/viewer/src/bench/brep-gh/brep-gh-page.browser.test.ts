@@ -1,15 +1,17 @@
 /**
  * Hardware bench kit (W20), the static page: the same run as the vitest entry, in any WebGPU browser (Safari, Firefox,
- * a phone), served by `pnpm nx run viewer:bench:brep-gh:page`. It downloads the results file instead of writing it.
+ * a phone), served by `pnpm nx run viewer:bench:brep-gh:page`. It keeps the results in this
+ * browser's storage after every row, so a reload goes on from there, and downloads the file at the end.
  */
 import {
   h7Notes,
   h7Problems,
   parseDeviceClass,
+  resultsFileName,
   runBrepGhBench,
   runProblems,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
-import type { BenchProfileName } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import type { BenchProfileName, BenchStore } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
 const form = document.querySelector<HTMLFormElement>('#bench-form');
@@ -27,6 +29,17 @@ const setStatus = (state: string, text: string): void => {
 const listParameter = (name: string): string[] | undefined => {
   const value = new URLSearchParams(globalThis.location.search).get(name);
   return value ? value.split(',') : undefined;
+};
+
+// The page's server puts the commit in its environment (`bench:brep-gh:page`).
+const commit = (import.meta.env['VITE_BREP_GH_COMMIT'] as string | undefined) ?? 'unknown';
+
+const store: BenchStore = {
+  load: async (name) => localStorage.getItem(name) ?? undefined,
+  save: async (name, text) => {
+    localStorage.setItem(name, text);
+    return [];
+  },
 };
 
 /**
@@ -60,6 +73,10 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       // `?only=H1,H7&fixtures=hollow-box` narrows a run, as BREP_GH_ONLY and BREP_GH_FIXTURES do.
       only: listParameter('only'),
       fixtures: listParameter('fixtures'),
+      newton: new URLSearchParams(globalThis.location.search).get('newton') === '1',
+      budgetMinutes: Number(new URLSearchParams(globalThis.location.search).get('budget') ?? 30),
+      commit,
+      store,
       source: committedFixtures,
       userAgent: navigator.userAgent,
       onProgress: (line) => {
@@ -73,7 +90,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
     });
     if (download) {
       download.href = URL.createObjectURL(blob);
-      download.download = `brep-gh-${results.profile}-${results.deviceClass}-${results.createdAt.replaceAll(':', '-')}.json`;
+      download.download = resultsFileName(results);
       download.hidden = false;
       download.click();
     }
@@ -86,7 +103,8 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
     if (log && notes.length > 0) {
       log.textContent += `Known defects and the mesh's own deviations (not failures):\n${notes.join('\n')}\n`;
     }
-    setStatus('done', `Done: ${results.verdict.outcome}`);
+    const left = results.pending.length === 0 ? '' : ` ${results.pending.length} steps left: press Run again.`;
+    setStatus('done', `Done: ${results.verdict.outcome}.${left}`);
   } catch (error) {
     setStatus('failed', `Failed: ${String(error)}`);
   } finally {

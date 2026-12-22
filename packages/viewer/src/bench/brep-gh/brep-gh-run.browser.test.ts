@@ -5,7 +5,7 @@
  *
  * Measurement protocol (charter, Gate GH): 2,560 x 1,440 on desktop classes and the device's own size elsewhere; GPU
  * timestamp queries where the adapter offers them and submit-to-`onSubmittedWorkDone` otherwise; 200 frames after
- * warm-up; the mesh baseline is the same build's GLB drawn by the same host in the same page. The `dry-run` profile
+ * warm-up, fewer where a row is clearly past its line (`brep-gh-rows.browser.test.ts`: the row says so); the mesh baseline is the same build's GLB drawn by the same host in the same page. The `dry-run` profile
  * runs every row with a few frames at small sizes: on a software adapter it proves the kit, never a frame time.
  */
 
@@ -13,15 +13,32 @@
 // oxlint-disable no-bitwise -- Ids are bit fields shared with the WGSL.
 
 import { z } from 'zod';
-import { CapsTooLargeError, createBenchHost, gridRungs, pixelRay } from '#bench/brep-gh/brep-gh-host.browser.test.js';
+import {
+  CapsTooLargeError,
+  DeviceLostError,
+  createBenchHost,
+  gridRungs,
+  pixelRay,
+} from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type {
   BenchHost,
   BenchView,
-  FrameTiming,
+  HostStartup,
   Readback,
   SectionPiece,
   TableTechnique,
 } from '#bench/brep-gh/brep-gh-host.browser.test.js';
+import {
+  dryBounds,
+  hardwareBounds,
+  p95LowerBound,
+  pause,
+  planFrame,
+  rowMilliseconds,
+  sampleRow,
+} from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import type { FramePlan, WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import { workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
   cpuFaceHit,
@@ -37,6 +54,9 @@ export const deviceClasses = ['HC1', 'HC2', 'HC3', 'HC4', 'HC5'] as const;
 
 /** A device class of Gate GH. */
 export type DeviceClass = (typeof deviceClasses)[number];
+
+/** The measuring rules' version: a change that makes new rows unlike old ones raises it, and nothing resumes across it. */
+export const benchProtocolVersion = 2;
 
 /** The bench's profiles: the operator's `hardware` session, or a `dry-run` that proves the kit. */
 export type BenchProfileName = 'hardware' | 'dry-run';
@@ -124,6 +144,13 @@ export type FixtureSource = {
   artifact: (id: string) => Promise<ParametricArtifact>;
 };
 
+/** Where a run keeps its results file: the machine's disk (the command) or the browser's storage (the page). */
+export type BenchStore = {
+  load: (name: string) => Promise<string | undefined>;
+  /** Replaces the file whole; answers why the run should stop now, or nothing. */
+  save: (name: string, text: string) => Promise<readonly string[]>;
+};
+
 /** What the operator chose. */
 export type BenchOptions = {
   profile: BenchProfileName;
@@ -138,6 +165,19 @@ export type BenchOptions = {
   fixtures?: readonly string[];
   source: FixtureSource;
   userAgent: string;
+  /** The measured code: rows of another commit are never resumed. */
+  commit: string;
+  store?: BenchStore;
+  /** Also time Newton on H3's freeform fixtures, after everything else. */
+  newton?: boolean;
+  /** Stop before the first row past this many minutes. */
+  budgetMinutes?: number;
+  /** The preflight's warnings, for the file. */
+  warnings?: readonly string[];
+  /** The kit's own checks: other work bounds, a shorter wait after a loss, and a hook before each row's GPU work. */
+  bounds?: WorkBounds;
+  recoveryMilliseconds?: number;
+  onRow?: (row: string, host: BenchHost) => void;
   onProgress?: (line: string) => void;
 };
 
@@ -157,8 +197,40 @@ const frameRowSchema = z.object({
   technique: z.string(),
   scale: z.number(),
   size: z.object({ width: z.number().int(), height: z.number().int() }),
+  /** Measured frames; `plannedFrames` unless the row stopped early. */
   frames: z.number().int(),
+  plannedFrames: z.number().int(),
+  warmupFrames: z.number().int(),
+  /**
+   * How `milliseconds` was measured. `whole-frame`: the frame in one submission. `bands`: the frame as
+   * `submissionsPerFrame` horizontal bands, one submission each, summed; the vertex work and each pass's load and store
+   * repeat in every band, so the sum is at or above the whole frame's time. `not-timed`: no frame of this size.
+   */
+  method: z.enum(['whole-frame', 'bands', 'not-timed']),
+  submissionsPerFrame: z.number().int(),
+  longestSubmissionMilliseconds: z.number().optional(),
+  /**
+   * `measured`: every planned frame. `stopped-past-line`: no further frame could bring p95 under 1.5 times the
+   * governor line. `stopped-row-time`: the row's time bound. `predicted-too-long`: smaller frames put a full one over
+   * the frame bound. `device-lost`: the GPU device was lost in this row.
+   * `cut-off`: two runs ended in this row without a word (a crash, a power cut, a kill), so it is left out.
+   */
+  outcome: z.enum([
+    'measured',
+    'stopped-past-line',
+    'stopped-row-time',
+    'predicted-too-long',
+    'device-lost',
+    'cut-off',
+  ]),
+  /**
+   * For a row that is not `measured`: what the p95 of all planned frames cannot be below. From the measured frames'
+   * order statistics, or, for `predicted-too-long`, the time of the largest smaller frame drawn.
+   */
+  p95LowerBound: z.number().optional(),
+  predictedMilliseconds: z.number().optional(),
   timing: z.enum(['timestamp-query', 'submitted-work-done']),
+  /** Of the measured frames: for a row that stopped early, of those alone. */
   milliseconds: statsSchema,
   submittedMilliseconds: statsSchema,
 });
@@ -231,14 +303,16 @@ const correctnessSchema = z.object({
   }),
 });
 
-/** The results file's schema, version 1. */
+/** The results file's schema, version 4: one file for every run of one commit, adapter, browser and protocol. */
 export const benchResultsSchema = z.object({
   schema: z.literal('tau.brep-gh-bench'),
-  version: z.literal(3),
+  version: z.literal(4),
   createdAt: z.string(),
   /** Taken after the lines are declared and immediately before the first measurement (H5's pipeline creation). */
   measuredFrom: z.string(),
+  /** Set when nothing is pending. */
   finishedAt: z.string().optional(),
+  source: z.object({ commit: z.string() }),
   profile: z.enum(['hardware', 'dry-run']),
   deviceClass: z.string(),
   userAgent: z.string(),
@@ -264,7 +338,52 @@ export const benchResultsSchema = z.object({
     frames: z.number().int(),
     rungs: z.array(z.number()),
     timing: z.enum(['timestamp-query', 'submitted-work-done']),
+    version: z.literal(benchProtocolVersion),
+    /** `WorkBounds` of brep-gh-rows.browser.test.ts; a bound left out is none. */
+    bounds: z.record(z.string(), z.number()),
   }),
+  /** Every run that added rows to this file. */
+  sessions: z.array(
+    z.object({
+      startedAt: z.string(),
+      finishedAt: z.string().optional(),
+      displayIntervalMilliseconds: z.number().optional(),
+      rows: z.number().int(),
+      /** Why the run ended before its steps did. */
+      stopped: z.string().optional(),
+      warnings: z.array(z.string()),
+    }),
+  ),
+  /** Rows and steps no later run takes again. */
+  finished: z.array(z.string()),
+  /** Steps of a whole session not measured yet. */
+  pending: z.array(z.string()),
+  /** Rows started and not ended, with how often: left by a crash, and taken once more at most. */
+  starts: z.record(z.string(), z.number().int()),
+  /** Rows the GPU device was lost in; each run went on with a fresh device. */
+  losses: z.array(z.object({ row: z.string(), at: z.string(), reason: z.string(), message: z.string() })),
+  /** What explains H1's times, a fixture each, at full size on H1's view: counted on the CPU from the table. */
+  workload: z.array(
+    z.object({
+      fixture: z.string(),
+      facesByKind: z.record(z.string(), z.number().int()),
+      parts: z.number().int(),
+      trimCurves: z.object({ line: z.number().int(), arc: z.number().int(), bezier: z.number().int() }),
+      trimCurvesPerFace: z.object({ mean: z.number(), max: z.number().int() }),
+      proxyFragmentsPerPixel: z.number(),
+      trimCurvesPerPixel: z.number(),
+      topTenFacesShare: z.number(),
+      /** The shipped programs' draws, and their ids against the mesh frame at the correctness size. */
+      shipped: z.object({
+        analyticDraws: z.number().int(),
+        grids: z.number().int(),
+        gridTriangles: z.number().int(),
+        coveredPixels: z.number().int(),
+        interiorMismatch: mismatchSchema,
+        edgePixelMismatch: z.number().int(),
+      }),
+    }),
+  ),
   /** Declared before the first measurement: `declaredAt` is at most `measuredFrom`. */
   lines: z.object({ declaredAt: z.string(), entries: z.array(lineSchema) }),
   h1: z.array(frameRowSchema),
@@ -317,6 +436,8 @@ export const benchResultsSchema = z.object({
     compilationMessages: z.array(z.string()),
     /** From `maxStorageBuffersInFragmentStage` where the adapter reports it, else the per-stage limit. */
     storageBuffersInFragment: z.boolean(),
+    /** The shipped programs' own set, created after the measured one and in neither time above. */
+    shipped: z.object({ modules: z.number().int(), pipelines: z.number().int(), milliseconds: z.number() }),
   }),
   h6: z.array(
     z.object({
@@ -447,6 +568,13 @@ const declareLines = (deviceClass: DeviceClass): BenchResults['lines']['entries'
         'FA (mesh at rest, table for edits), with H7 passing and the H6 edit comparison below. H1 fails for exact intersection when neither H1 line holds',
     },
     {
+      measurement: 'H1s',
+      line: `p95 of the shipped technique's frame (the presenter's own programs: analytic proxies, evaluated grids on freeform faces) at most ${frameLine ?? 'n/a (HC5)'} ms at full size on every analytic rung; else at or under ${governorLine} ms at some governor rung of each`,
+      value: frameLine,
+      ...reasonedLine,
+      decision: "None until confirmed: reported beside H1's declared technique, which the verdict reads",
+    },
+    {
       measurement: 'H6',
       line: "a program-lane step costs no more than the mesh path's whole edit (default) or beats it (FA). The kit tests the sufficient form: H6 step p95 at most (default) or below (FA) the mesh path's upload-and-frame p95, since the kernel's time is at least 0; otherwise the comparison needs the kernel's time",
       ...charterLine,
@@ -513,8 +641,6 @@ const cutPieces = (cut: string, bounds: number[]): SectionPiece[] => {
   }
   return [{ first: half(cut === 'z' ? 2 : 0) }];
 };
-
-type Loaded = { packed: PackedTable; bounds: number[] };
 
 /** The id planes of two renders of one view. */
 export type IdFrames = {
@@ -748,78 +874,136 @@ export const compareViews = (
   return { ...agreement, coincidentFaceTies: ties.size, interiorAttribution: attribution, mismatchEvidence, depth };
 };
 
-/**
- * Run Gate GH's measurements and return the results file. The host's device is released however the run ends.
- *
- * @param options - Profile, class, fixtures and progress.
- * @returns The results.
- */
-export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResults> => {
-  const createdAt = new Date().toISOString();
-  const lines = {
-    declaredAt: new Date().toISOString(),
-    entries: declareLines(options.deviceClass),
-  };
-  // H5 is the first measurement: createBenchHost times the pipelines' creation.
-  const measuredFrom = new Date().toISOString();
-  const host: BenchHost = await createBenchHost();
-  try {
-    return await measureWith(host, options, { createdAt, lines, measuredFrom });
-  } finally {
-    host.destroy();
+/** The bench's own error that ends a run early with its results kept: a budget, a machine line, too many losses. */
+class StopRunError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = 'StopRunError';
   }
+}
+
+/** The most device losses a run goes on after. */
+const lossesPerRun = 3;
+
+/** The most times a row is started without an end (a crash, a power cut, a kill) before a resumed run leaves it out. */
+const startsPerRow = 2;
+
+const softwareAdapterPattern = /swiftshader|lavapipe|llvmpipe|warp|software/iu;
+
+const adapterKey = ({ vendor, architecture, device, description }: BenchResults['adapter']): string =>
+  [vendor, architecture, device, description].join('|');
+
+/** A short, stable digest for a file name (FNV-1a, 32 bits). */
+const digestOf = (text: string): string => {
+  let hash = 0x81_1c_9d_c5;
+  for (const character of text) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01_00_01_93);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
 };
 
 /**
- * The measurements on one host, H1 to H7 in order.
+ * The results file's name. Everything that must be equal for two runs' rows to stand in one file is in it: profile,
+ * class, commit, adapter, browser, size, frame counts, bounds and protocol version.
  *
- * @param host - The bench host, created after the lines were declared.
- * @param options - Profile, class, fixtures and progress.
- * @param started - When the run was created, its declared lines and when measurement began.
- * @returns The results.
+ * @param results - A results file, or a new run's.
+ * @returns The name.
  */
-// oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- The protocol, H1 to H7 in order.
-const measureWith = async (
-  host: BenchHost,
+export const resultsFileName = (
+  results: Pick<BenchResults, 'profile' | 'deviceClass' | 'source' | 'adapter' | 'userAgent' | 'protocol'>,
+): string => {
+  const commit = results.source.commit.replace(/^([\da-f]{12})[\da-f]*/u, '$1').replaceAll(/[^\w-]/gu, '-');
+  const same = digestOf(JSON.stringify([adapterKey(results.adapter), results.userAgent, results.protocol]));
+  return `brep-gh-${results.profile}-${results.deviceClass}-${commit}-p${results.protocol.version}-${same}.json`;
+};
+
+/** A stage of the bench on one fixture (or on the adapter alone): the unit of the progress line. */
+type Step = { id: string; run: () => Promise<void> };
+
+/** The stages in the order they run: what blocks or decides the verdict first, the long comparisons last. */
+export const stageOrder = ['H7', 'H1', 'H3', 'H6', 'H4', 'H2', 'H3n'] as const;
+
+const cutId = (fixture: string, label: string): string => `${fixture} (${label})`;
+
+/**
+ * Every step of a whole session, by stage. `H3n`, Newton on the freeform fixtures, is optional and in no session's
+ * whole.
+ *
+ * @returns Step ids: the stage, then the fixture or cut.
+ */
+export const sessionSteps = (): string[] => [
+  'H5',
+  'H7 atan2',
+  ...benchFixtures.h7.map((fixture) => `H7 ${fixture}`),
+  ...benchFixtures.h1.map((fixture) => `H1 ${fixture}`),
+  ...benchFixtures.h3.map((fixture) => `H3 ${fixture}`),
+  ...benchFixtures.h6.map((fixture) => `H6 ${fixture}`),
+  ...benchFixtures.h4.map(({ fixture, label }) => `H4 ${cutId(fixture, label)}`),
+  ...benchFixtures.h1.map((fixture) => `H2 ${fixture}`),
+];
+
+/** The technique H1's declared line reads (the charter's: Newton on freeform faces). */
+const analyticProxy = 'proxy+newton';
+
+/** The technique tau #3924 ships: the presenter's own programs, freeform faces as its evaluated grids. */
+const shippedTechnique = 'shipped+grids';
+
+const techniqueName = (which: 'table' | 'mesh', technique: TableTechnique | undefined, caps: boolean): string => {
+  const suffix = caps ? '+caps' : '';
+  if (which === 'mesh') {
+    return `mesh${suffix}`;
+  }
+  if (technique?.analytic === 'shipped') {
+    return `${shippedTechnique}${suffix}`;
+  }
+  const freeform = technique?.freeform === 'grid' ? `grid${technique.gridSize ?? 16}` : 'newton';
+  return `${technique?.analytic ?? 'proxy'}+${freeform}${suffix}`;
+};
+
+/** A new run's results: everything known before the first row. */
+const startResults = (
   options: BenchOptions,
-  { createdAt, lines, measuredFrom }: { createdAt: string; lines: BenchResults['lines']; measuredFrom: string },
-): Promise<BenchResults> => {
-  const say = options.onProgress ?? ((): void => undefined);
+  startup: HostStartup,
+  started: { createdAt: string; lines: BenchResults['lines']; measuredFrom: string },
+): BenchResults => {
   const dry = options.profile === 'dry-run';
-  const size = sizeOfClass(options);
-  const correctnessSize = { width: 1024, height: 768 };
-  const warmupFrames = dry ? 1 : 20;
-  const frames = dry ? 2 : 200;
-  const wants = (measurement: string): boolean => !options.only || options.only.includes(measurement);
-  const usesFixture = (id: string): boolean => !options.fixtures || options.fixtures.includes(id);
-  const { startup } = host;
-  const softwareAdapter = /swiftshader|lavapipe|llvmpipe|warp|software/iu.test(
-    `${startup.adapter.vendor} ${startup.adapter.architecture} ${startup.adapter.description}`,
-  );
-  const timing = startup.timestampQuery ? 'timestamp-query' : 'submitted-work-done';
-  const results: BenchResults = {
+  return {
     schema: 'tau.brep-gh-bench',
-    version: 3,
-    createdAt,
-    measuredFrom,
+    version: 4,
+    ...started,
+    source: { commit: options.commit },
     profile: options.profile,
     deviceClass: options.deviceClass,
     userAgent: options.userAgent,
-    softwareAdapter,
+    softwareAdapter: softwareAdapterPattern.test(
+      `${startup.adapter.vendor} ${startup.adapter.architecture} ${startup.adapter.description}`,
+    ),
     adapter: startup.adapter,
     features: startup.features,
     limits: startup.limits,
     timestampQuery: startup.timestampQuery,
     display: { intervalMilliseconds: options.displayIntervalMilliseconds },
     protocol: {
-      size,
-      correctnessSize,
-      warmupFrames,
-      frames,
+      version: benchProtocolVersion,
+      size: sizeOfClass(options),
+      correctnessSize: { width: 1024, height: 768 },
+      warmupFrames: dry ? 1 : 20,
+      frames: dry ? 2 : 200,
       rungs: dry ? [1, 0.5] : [...governorRungs],
-      timing,
+      timing: startup.timestampQuery ? 'timestamp-query' : 'submitted-work-done',
+      // JSON has no Infinity: a bound the dry run does not have is left out.
+      bounds: Object.fromEntries(
+        Object.entries(options.bounds ?? (dry ? dryBounds : hardwareBounds)).filter(([, value]) =>
+          Number.isFinite(value),
+        ),
+      ),
     },
-    lines,
+    sessions: [],
+    finished: [],
+    pending: sessionSteps(),
+    starts: {},
+    losses: [],
+    workload: [],
     h1: [],
     h2: [],
     tiles: [],
@@ -836,23 +1020,96 @@ const measureWith = async (
         (startup.limits['maxStorageBuffersInFragmentStage'] ??
           startup.limits['maxStorageBuffersPerShaderStage'] ??
           0) >= 3,
+      shipped: startup.shipped,
     },
     h6: [],
     h7: { rows: [], atan2: [] },
-    a3: {
-      modulesAfterWarmup: 0,
-      pipelinesAfterWarmup: 0,
-      uncapturedErrors: [],
-    },
-    verdict: {
-      deviceClass: options.deviceClass,
-      outcome: 'pending',
-      reasons: [],
-    },
-    skipped: [],
+    a3: { modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] },
+    verdict: { deviceClass: options.deviceClass, outcome: 'pending', reasons: [] },
+    skipped: [
+      {
+        measurement: 'H7',
+        fixture: 'bench-vise',
+        reason: 'L10 is not in the committed fixtures (its GLB would take the kit over 10 MB)',
+      },
+      {
+        measurement: 'H6',
+        reason:
+          "the mesh path's whole edit includes a kernel run, which the bench does not run; its GPU part is measured",
+      },
+    ],
   };
+};
+
+/**
+ * Run Gate GH's measurements, saving after every row, and return the results file: this run's rows with those of any
+ * earlier run of the same commit, adapter, browser and protocol. A budget, a machine line or repeated device losses
+ * end a run early with everything measured so far saved; the same command goes on from there.
+ *
+ * @param options - Profile, class, fixtures, store and progress.
+ * @returns The results, whole or in part (`pending`).
+ */
+export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResults> => {
+  const createdAt = new Date().toISOString();
+  const lines = {
+    declaredAt: new Date().toISOString(),
+    entries: declareLines(options.deviceClass),
+  };
+  // H5 is the first measurement: createBenchHost times the pipelines' creation.
+  const measuredFrom = new Date().toISOString();
+  const run: { host: BenchHost } = { host: await createBenchHost() };
+  try {
+    const fresh = startResults(options, run.host.startup, { createdAt, lines, measuredFrom });
+    const name = resultsFileName(fresh);
+    const saved = await options.store?.load(name);
+    const results = saved === undefined ? fresh : benchResultsSchema.parse(JSON.parse(saved));
+    await measureWith(run, options, { results, name });
+    return results;
+  } finally {
+    run.host.destroy();
+  }
+};
+
+/**
+ * The measurements, H7 first, on the run's host; a lost device gets a fresh host.
+ *
+ * @param run - The run's host, replaced after a device loss.
+ * @param options - Profile, class, fixtures, store and progress.
+ * @param file - The results to add to, and their file's name.
+ */
+// oxlint-disable-next-line max-lines-per-function, max-statements -- H1 to H7, in order, over one host and one file.
+const measureWith = async (
+  run: { host: BenchHost },
+  options: BenchOptions,
+  { results, name }: { results: BenchResults; name: string },
+): Promise<void> => {
+  const started = performance.now();
+  const dry = options.profile === 'dry-run';
+  const bounds: WorkBounds = options.bounds ?? (dry ? dryBounds : hardwareBounds);
+  const { size, correctnessSize, warmupFrames, frames, rungs } = results.protocol;
+  const usesFixture = (id: string): boolean => !options.fixtures || options.fixtures.includes(id);
+  const minutes = (milliseconds: number): string => {
+    const seconds = Math.round(milliseconds / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  };
+  const budget = (options.budgetMinutes ?? Infinity) * 60_000;
+  let stepLabel = 'start';
+  const say = (line: string): void => {
+    const of = Number.isFinite(budget) ? ` of at most ${minutes(budget)}` : '';
+    options.onProgress?.(`[${stepLabel} | ${minutes(performance.now() - started)}${of}] ${line}`);
+  };
+
+  // A3 over every host of every run: what this host created after start-up is added to what is already counted.
+  const session: BenchResults['sessions'][number] = {
+    startedAt: new Date().toISOString(),
+    displayIntervalMilliseconds: options.displayIntervalMilliseconds,
+    rows: 0,
+    warnings: [...(options.warnings ?? [])],
+  };
+  results.sessions.push(session);
+  const countedBefore = structuredClone(results.a3);
   const creationCount = (): { modules: number; pipelines: number } => {
-    const counts = host.counts();
+    const counts = run.host.counts();
     return {
       modules: counts['createShaderModule'] ?? 0,
       pipelines:
@@ -862,121 +1119,356 @@ const measureWith = async (
         (counts['createComputePipelineAsync'] ?? 0),
     };
   };
-  const afterWarmup = creationCount();
+  let afterWarmup = creationCount();
+  const countCreations = (): void => {
+    const now = creationCount();
+    results.a3 = {
+      modulesAfterWarmup: countedBefore.modulesAfterWarmup + now.modules - afterWarmup.modules,
+      pipelinesAfterWarmup: countedBefore.pipelinesAfterWarmup + now.pipelines - afterWarmup.pipelines,
+      uncapturedErrors: [...countedBefore.uncapturedErrors, ...run.host.errors()],
+    };
+  };
+  const save = async (): Promise<void> => {
+    countCreations();
+    results.pending = sessionSteps().filter((step) => !results.finished.includes(step));
+    results.verdict = verdictOf(results);
+    session.finishedAt = new Date().toISOString();
+    if (results.pending.length === 0) {
+      results.finishedAt = session.finishedAt;
+    }
+    const stop = await options.store?.save(name, `${JSON.stringify(results, undefined, 2)}\n`);
+    if (stop !== undefined && stop.length > 0) {
+      throw new StopRunError(stop.join('; '));
+    }
+  };
 
+  type Loaded = { packed: PackedTable; bounds: number[] };
   let loadedTable: { id: string; loaded: Loaded } | undefined;
+  let loadedShipped: string | undefined;
   let loadedMesh: string | undefined;
   const loadTable = async (id: string): Promise<Loaded> => {
     if (loadedTable?.id === id) {
       return loadedTable.loaded;
     }
-    const { packed } = await host.loadTable(await options.source.table(id));
+    const { packed } = await run.host.loadTable(await options.source.table(id));
     const loaded = { packed, bounds: packed.info.bounds };
     loadedTable = { id, loaded };
     return loaded;
+  };
+  const loadShipped = async (id: string): Promise<void> => {
+    await loadTable(id);
+    if (loadedShipped !== id) {
+      await run.host.loadShipped(await options.source.table(id));
+      loadedShipped = id;
+    }
   };
   const loadMesh = async (id: string): Promise<void> => {
     if (loadedMesh === id) {
       return;
     }
-    await host.loadMesh(meshBaselineOf(await options.source.glb(id)));
+    await run.host.loadMesh(meshBaselineOf(await options.source.glb(id)));
     loadedMesh = id;
   };
 
-  type RowOptions = {
-    technique?: TableTechnique;
-    scale: number;
-    caps?: boolean;
+  /** Forgets a row's start: it ended, or was not what ended the run. */
+  const ended = (id: string): void => {
+    results.starts = Object.fromEntries(Object.entries(results.starts).filter(([started]) => started !== id));
   };
-  const frameRow = async (
-    fixture: string,
-    which: 'table' | 'mesh',
-    { technique, scale, caps = false }: RowOptions,
-  ): Promise<FrameRow> => {
-    const { bounds } = await loadTable(fixture);
-    const view: BenchView = {
-      ...benchViews[0],
-      width: Math.max(1, Math.round(size.width * scale)),
-      height: Math.max(1, Math.round(size.height * scale)),
-      bounds,
-    };
-    const samples: FrameTiming[] = [];
-    for (let frame = 0; frame < warmupFrames + frames; frame += 1) {
-      const timed = await host.frame(which, view, { technique, caps });
-      if (frame >= warmupFrames) {
-        samples.push(timed);
-      }
+  let lossesNow = 0;
+  /** The row whose GPU work may be under way. */
+  let current: string | undefined;
+  /** A fresh device after a loss: nothing of the old host is used again. */
+  const recover = async (row: string, error: DeviceLostError): Promise<void> => {
+    countCreations();
+    Object.assign(countedBefore, structuredClone(results.a3));
+    results.losses.push({
+      row,
+      at: new Date().toISOString(),
+      reason: error.reason,
+      message: error.message,
+    });
+    lossesNow += 1;
+    say(`${row}: the GPU device was lost (${error.message}); recorded`);
+    run.host.destroy();
+    loadedTable = undefined;
+    loadedShipped = undefined;
+    loadedMesh = undefined;
+    if (lossesNow >= lossesPerRun) {
+      throw new StopRunError(`${lossesNow} device losses in one run`);
     }
-    const gpu = samples.map((sample) => sample.gpuMilliseconds).filter((value) => value !== undefined);
-    const submitted = samples.map((sample) => sample.submittedMilliseconds);
-    const techniqueName =
-      which === 'mesh'
-        ? 'mesh'
-        : `${technique?.analytic ?? 'proxy'}+${technique?.freeform === 'grid' ? `grid${technique.gridSize ?? 16}` : 'newton'}`;
-    const row: FrameRow = {
-      fixture,
-      view: viewName(0),
-      technique: caps ? `${techniqueName}+caps` : techniqueName,
-      scale,
-      size: { width: view.width, height: view.height },
-      frames,
-      timing: gpu.length === samples.length && gpu.length > 0 ? 'timestamp-query' : 'submitted-work-done',
-      milliseconds: statsOf(gpu.length === samples.length && gpu.length > 0 ? gpu : submitted),
-      submittedMilliseconds: statsOf(submitted),
-    };
-    say(`${row.fixture} ${row.technique} x${scale}: p95 ${row.milliseconds.p95?.toFixed(2)} ms`);
-    return row;
+    // Browsers refuse WebGPU, or fall back to software, after several GPU resets in a short time.
+    await pause(options.recoveryMilliseconds ?? (dry ? 100 : 15_000));
+    let host: BenchHost;
+    try {
+      host = await createBenchHost({ measureCached: false });
+    } catch (creationError) {
+      throw new StopRunError(`no device after a loss: ${String(creationError)}`);
+    }
+    if (adapterKey(host.startup.adapter) !== adapterKey(results.adapter)) {
+      host.destroy();
+      throw new StopRunError('the browser gives another adapter after the loss: restart the browser or the machine');
+    }
+    run.host = host;
+    afterWarmup = creationCount();
   };
 
-  /** Rungs to measure: a dry run takes two; hardware descends until the table frame meets the governor line. */
-  const tableRungs = async (fixture: string, technique: TableTechnique, into: FrameRow[]): Promise<void> => {
-    if (dry) {
-      for (const scale of [1, 0.5]) {
-        into.push(await frameRow(fixture, 'table', { technique, scale }));
-      }
+  /**
+   * One row of the file: skipped when an earlier run finished it, saved as started before any GPU work and as
+   * finished after it. A lost device ends the row (`onLoss` may record it) and not the run.
+   */
+  const row = async (
+    id: string,
+    work: () => Promise<void>,
+    onLoss?: (outcome: 'device-lost' | 'cut-off') => void,
+  ): Promise<void> => {
+    if (results.finished.includes(id)) {
       return;
     }
-    const classLine = classFrameLine(options.deviceClass) ?? governorLine;
-    for (const scale of governorRungs) {
-      const row = await frameRow(fixture, 'table', { technique, scale });
-      into.push(row);
-      const p95 = row.milliseconds.p95 ?? Infinity;
-      if ((scale === 1 && p95 <= classLine) || p95 <= governorLine) {
+    if (performance.now() - started > budget) {
+      throw new StopRunError(`the time budget of ${options.budgetMinutes} minutes is spent`);
+    }
+    const starts = results.starts[id] ?? 0;
+    if (starts >= startsPerRow) {
+      onLoss?.('cut-off');
+      results.skipped.push({
+        measurement: id,
+        reason: `started ${starts} times without an end (a crash, a power cut or a kill): left out`,
+      });
+    } else {
+      results.starts[id] = starts + 1;
+      current = id;
+      await save();
+      options.onRow?.(id, run.host);
+      try {
+        await work();
+      } catch (error) {
+        if (!(error instanceof DeviceLostError)) {
+          throw error;
+        }
+        onLoss?.('device-lost');
+        results.finished.push(id);
+        await recover(id, error);
+      }
+    }
+    ended(id);
+    current = undefined;
+    if (!results.finished.includes(id)) {
+      results.finished.push(id);
+    }
+    session.rows += 1;
+    await save();
+    await pause(bounds.restMilliseconds);
+  };
+
+  const viewOf = (loadedBounds: number[], scale = 1, base: { width: number; height: number } = size): BenchView => ({
+    ...benchViews[0],
+    width: Math.max(1, Math.round(base.width * scale)),
+    height: Math.max(1, Math.round(base.height * scale)),
+    bounds: loadedBounds,
+  });
+  type FrameChoice = { technique?: TableTechnique; caps?: boolean };
+  /** Climbs to a table frame's size and says how to draw it. */
+  const planOf = async (view: BenchView, choice: FrameChoice, limits: WorkBounds): Promise<FramePlan> =>
+    planFrame(
+      view.width * view.height,
+      async (scale, bands) =>
+        run.host.frame('table', viewOf(view.bounds, scale, view), {
+          ...choice,
+          bands,
+        }),
+      limits,
+    );
+  /** Draws one frame for its pixels, in bands where it is long: a correctness frame is never left out for its time. */
+  const checkFrame = async (view: BenchView, choice: FrameChoice = {}): Promise<Readback> => {
+    const small = await planFrame(
+      view.width * view.height,
+      async (scale, bands) =>
+        run.host.frame(
+          'table',
+          {
+            ...view,
+            width: Math.max(1, Math.round(view.width * scale)),
+            height: Math.max(1, Math.round(view.height * scale)),
+          },
+          { ...choice, bands },
+        ),
+      { ...bounds, frameMilliseconds: Infinity },
+    );
+    await run.host.frame('table', view, { ...choice, bands: small.kind === 'draw' ? small.bands : bounds.bands });
+    return run.host.readback(view);
+  };
+  const meshFrame = async (view: BenchView, caps = false): Promise<Readback> => {
+    await run.host.frame('mesh', view, { caps });
+    return run.host.readback(view);
+  };
+
+  type RowOptions = FrameChoice & { which?: 'table' | 'mesh'; scale: number };
+  /** A row nothing was timed for. */
+  const emptyRow = (
+    fixture: string,
+    { which = 'table', technique, scale, caps = false }: RowOptions,
+    fields: Pick<FrameRow, 'outcome'> & Partial<FrameRow>,
+  ): FrameRow => ({
+    fixture,
+    view: viewName(0),
+    technique: techniqueName(which, technique, caps),
+    scale,
+    size: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) },
+    frames: 0,
+    plannedFrames: frames,
+    warmupFrames: 0,
+    method: 'not-timed',
+    submissionsPerFrame: 0,
+    timing: results.protocol.timing,
+    milliseconds: { count: 0 },
+    submittedMilliseconds: { count: 0 },
+    ...fields,
+  });
+  const frameRow = async (fixture: string, rowOptions: RowOptions): Promise<FrameRow> => {
+    const { which = 'table', technique, scale, caps = false } = rowOptions;
+    const loaded = await loadTable(fixture);
+    const view = viewOf(loaded.bounds, scale);
+    const plan: FramePlan =
+      which === 'mesh'
+        ? { kind: 'draw', bands: 1, predictedMilliseconds: 0 }
+        : await planOf(view, { technique, caps }, bounds);
+    if (plan.kind === 'skip') {
+      const skipped = emptyRow(fixture, rowOptions, {
+        outcome: 'predicted-too-long',
+        predictedMilliseconds: plan.predictedMilliseconds,
+        p95LowerBound: plan.lowerBoundMilliseconds,
+      });
+      say(
+        `${fixture} ${skipped.technique} x${scale}: not timed, about ${plan.predictedMilliseconds.toFixed(0)} ms a frame is expected; at least ${plan.lowerBoundMilliseconds.toFixed(1)} ms`,
+      );
+      return skipped;
+    }
+    let { bands } = plan;
+    const sampled = await sampleRow(
+      async (warming) => {
+        const timed = await run.host.frame(which, view, { technique, caps, bands });
+        // The climb's guess was short: more bands, while no frame is measured yet.
+        if (warming && timed.longestSubmissionMilliseconds > 2 * bounds.submissionMilliseconds) {
+          bands = Math.min(bounds.bands, bands * 2);
+        }
+        return timed;
+      },
+      { warmupFrames, frames, line: governorLine, bounds },
+    );
+    const { timing, milliseconds } = rowMilliseconds(sampled.samples);
+    const outcomes = { 'past-line': 'stopped-past-line', 'row-time': 'stopped-row-time' } as const;
+    const measured: FrameRow = {
+      ...emptyRow(fixture, rowOptions, { outcome: sampled.stopped ? outcomes[sampled.stopped] : 'measured' }),
+      size: { width: view.width, height: view.height },
+      frames: sampled.samples.length,
+      warmupFrames: sampled.warmupFrames,
+      method: bands > 1 ? 'bands' : 'whole-frame',
+      submissionsPerFrame: bands,
+      longestSubmissionMilliseconds: Math.max(...sampled.samples.map((sample) => sample.longestSubmissionMilliseconds)),
+      timing,
+      milliseconds: statsOf(milliseconds),
+      submittedMilliseconds: statsOf(sampled.samples.map((sample) => sample.submittedMilliseconds)),
+      ...(sampled.stopped ? { p95LowerBound: p95LowerBound(milliseconds, frames) } : {}),
+    };
+    const how = bands > 1 ? `, ${bands} bands` : '';
+    const stop = sampled.stopped ? `, stopped after ${measured.frames} frames` : '';
+    say(`${fixture} ${measured.technique} x${scale}: p95 ${measured.milliseconds.p95?.toFixed(2)} ms${how}${stop}`);
+    return measured;
+  };
+
+  /** A frame row of a stage's list, as a row of the file; a lost device leaves a row that says so. */
+  const timedRow = async (
+    stage: string,
+    into: FrameRow[],
+    [fixture, rowOptions]: [string, RowOptions],
+  ): Promise<FrameRow | undefined> => {
+    const technique = techniqueName(rowOptions.which ?? 'table', rowOptions.technique, rowOptions.caps ?? false);
+    await row(
+      `${stage} ${fixture} ${technique} x${rowOptions.scale}`,
+      async () => {
+        if (rowOptions.which === 'mesh') {
+          await loadMesh(fixture);
+        } else if (rowOptions.technique?.analytic === 'shipped') {
+          await loadShipped(fixture);
+        }
+        into.push(await frameRow(fixture, rowOptions));
+      },
+      (outcome) => into.push(emptyRow(fixture, rowOptions, { outcome })),
+    );
+    return into.find(
+      (entry) => entry.fixture === fixture && entry.technique === technique && entry.scale === rowOptions.scale,
+    );
+  };
+
+  /**
+   * Rungs to measure: a dry run takes two; hardware descends until the table frame meets the governor line. A
+   * technique that lost the device, or took a run down, on a fixture is not tried there again.
+   */
+  const tableRungs = async (
+    stage: string,
+    into: FrameRow[],
+    [fixture, technique, every]: [fixture: string, technique: TableTechnique, every?: boolean],
+  ): Promise<void> => {
+    for (const scale of rungs) {
+      const measured = await timedRow(stage, into, [fixture, { technique, scale }]);
+      if (measured?.outcome === 'device-lost' || measured?.outcome === 'cut-off') {
+        break;
+      }
+      if (!dry && !every && measured && againstLine(measured, governorLine) === 'holds') {
         break;
       }
     }
   };
 
   const proxy: TableTechnique = { analytic: 'proxy', freeform: 'newton' };
-  const hierarchy: TableTechnique = {
-    analytic: 'hierarchy',
-    freeform: 'newton',
-  };
-  const tileTechnique: TableTechnique = {
-    analytic: 'tiles',
-    freeform: 'newton',
+  const hierarchy: TableTechnique = { analytic: 'hierarchy', freeform: 'newton' };
+  const tileTechnique: TableTechnique = { analytic: 'tiles', freeform: 'newton' };
+  const shipped: TableTechnique = { analytic: 'shipped', freeform: 'grid' };
+
+  /** What explains a fixture's H1 rows: its counts, and that the shipped frame draws the same faces as the mesh. */
+  const workloadRow = async (fixture: string): Promise<void> => {
+    const { packed, bounds: loadedBounds } = await loadTable(fixture);
+    await loadMesh(fixture);
+    const counts = await run.host.loadShipped(await options.source.table(fixture));
+    loadedShipped = fixture;
+    const check = viewOf(loadedBounds, 1, correctnessSize);
+    const table = await checkFrame(check, { technique: shipped });
+    const mesh = await meshFrame(check);
+    const { coveredPixels, interiorMismatch, edgePixelMismatch } = pixelAgreement({ table, mesh });
+    results.workload.push({
+      fixture,
+      ...workloadOf(packed.table, viewOf(loadedBounds)),
+      shipped: {
+        analyticDraws: counts.analyticDraws,
+        grids: counts.grids,
+        gridTriangles: counts.gridTriangles,
+        coveredPixels,
+        interiorMismatch,
+        edgePixelMismatch,
+      },
+    });
+    const { proxyFragmentsPerPixel, trimCurvesPerPixel, trimCurvesPerFace } = results.workload.at(-1)!;
+    say(
+      `${fixture}: ${proxyFragmentsPerPixel.toFixed(2)} proxy fragments a pixel, at most ${trimCurvesPerPixel.toFixed(0)} trim curves a pixel, ${trimCurvesPerFace.max} in the largest face`,
+    );
   };
 
   /** The tile-list row of a fixture: binning alone at full size, and the walk's ids against the hierarchy trace's. */
   const tileRow = async (fixture: string): Promise<BenchResults['tiles'][number]> => {
-    const { bounds } = await loadTable(fixture);
-    const view: BenchView = { ...benchViews[0], ...size, bounds };
-    const samples: FrameTiming[] = [];
+    const { bounds: loadedBounds } = await loadTable(fixture);
+    const view = viewOf(loadedBounds);
     let last: Awaited<ReturnType<BenchHost['binTiles']>> | undefined;
-    for (let frame = 0; frame < warmupFrames + frames; frame += 1) {
-      last = await host.binTiles(view);
-      if (frame >= warmupFrames) {
-        samples.push(last.timing);
-      }
-    }
-    const gpu = samples.map((sample) => sample.gpuMilliseconds).filter((value) => value !== undefined);
-    const timestamps = gpu.length === samples.length && gpu.length > 0;
-    const tileTiming: FrameRow['timing'] = timestamps ? 'timestamp-query' : 'submitted-work-done';
-    const check: BenchView = { ...benchViews[0], ...correctnessSize, bounds };
-    await host.frame('table', check, { technique: hierarchy });
-    const unpruned = await host.readback(check);
-    await host.frame('table', check, { technique: tileTechnique });
-    const tiled = await host.readback(check);
+    const sampled = await sampleRow(
+      async () => {
+        last = await run.host.binTiles(view);
+        return last.timing;
+      },
+      { warmupFrames, frames, line: undefined, bounds },
+    );
+    const { timing, milliseconds } = rowMilliseconds(sampled.samples);
+    const check = viewOf(loadedBounds, 1, correctnessSize);
+    const unpruned = await checkFrame(check, { technique: hierarchy });
+    const tiled = await checkFrame(check, { technique: tileTechnique });
     let coveredPixels = 0;
     let idPixelsDiffer = 0;
     let coincidentFaceTies = 0;
@@ -991,11 +1483,11 @@ const measureWith = async (
         idPixelsDiffer += tie ? 0 : 1;
       }
     }
-    const row = {
+    const tileResult = {
       fixture,
       size: { width: view.width, height: view.height },
-      timing: tileTiming,
-      binMilliseconds: statsOf(timestamps ? gpu : samples.map((sample) => sample.submittedMilliseconds)),
+      timing,
+      binMilliseconds: statsOf(milliseconds),
       tiles: last!.tiles,
       capacity: last!.capacity,
       meanEntries: last!.meanEntries,
@@ -1007,275 +1499,328 @@ const measureWith = async (
       coincidentFaceTies,
     };
     say(
-      `tiles ${fixture}: bin p95 ${row.binMilliseconds.p95?.toFixed(2)} ms, ${row.meanEntries.toFixed(1)} mean / ${row.maxEntries} max entries, ${row.overflowTiles} overflowed, ${idPixelsDiffer} of ${coveredPixels} pixels differ from the hierarchy trace (${coincidentFaceTies} coincident-face ties)`,
+      `tiles ${fixture}: bin p95 ${tileResult.binMilliseconds.p95?.toFixed(2)} ms, ${tileResult.meanEntries.toFixed(1)} mean / ${tileResult.maxEntries} max entries, ${tileResult.overflowTiles} overflowed, ${idPixelsDiffer} of ${coveredPixels} pixels differ from the hierarchy trace (${coincidentFaceTies} coincident-face ties)`,
     );
-    return row;
+    return tileResult;
   };
-  if (wants('H1') || wants('H2')) {
-    for (const fixture of benchFixtures.h1.filter((id) => usesFixture(id))) {
+
+  const capRow = async (fixture: string, cut: string, label: string): Promise<void> => {
+    try {
+      const { bounds: loadedBounds } = await loadTable(fixture);
       await loadMesh(fixture);
-      if (wants('H1')) {
-        results.h1.push(await frameRow(fixture, 'mesh', { scale: 1 }));
-        await tableRungs(fixture, proxy, results.h1);
+      run.host.setSection([]);
+      const plain = await frameRow(fixture, { technique: proxy, scale: 1 });
+      run.host.setSection(cutPieces(cut, loadedBounds));
+      const withCaps = await frameRow(fixture, { technique: proxy, scale: 1, caps: true });
+      const meshWithCaps = await frameRow(fixture, { which: 'mesh', scale: 1, caps: true });
+      // Cap agreement at the correctness size (S7's A6 method, counted without its zoom rule).
+      const view = viewOf(loadedBounds, 1, correctnessSize);
+      const tableCaps = await checkFrame(view, { caps: true });
+      const meshCaps = await meshFrame(view, true);
+      const capPixels = { table: 0, mesh: 0, differ: 0 };
+      for (let index = 0; index < tableCaps.id.length; index += 1) {
+        const inTable = (tableCaps.id[index]! & 0x80_00_00_00) !== 0;
+        const inMesh = (meshCaps.id[index]! & 0x80_00_00_00) !== 0;
+        capPixels.table += inTable ? 1 : 0;
+        capPixels.mesh += inMesh ? 1 : 0;
+        capPixels.differ += inTable === inMesh ? 0 : 1;
       }
-      if (wants('H2')) {
-        await tableRungs(fixture, hierarchy, results.h2);
-        await tableRungs(fixture, tileTechnique, results.h2);
-        results.tiles.push(await tileRow(fixture));
+      results.h4.push({ fixture, cut: label, plain, withCaps, meshWithCaps, capPixels });
+    } catch (error) {
+      // An adapter that cannot bind the counters for this size skips the cut; everything else still fails the run.
+      if (!(error instanceof CapsTooLargeError)) {
+        throw error;
       }
+      results.skipped.push({ measurement: 'H4', fixture, reason: error.message });
+    } finally {
+      run.host.setSection([]);
     }
-  }
+  };
 
-  if (wants('H3')) {
-    for (const fixture of benchFixtures.h3.filter((id) => usesFixture(id))) {
-      await loadMesh(fixture);
-      results.h3.push(await frameRow(fixture, 'mesh', { scale: 1 }));
-      for (const scale of dry ? [1, 0.5] : governorRungs) {
-        results.h3.push(await frameRow(fixture, 'table', { technique: proxy, scale }));
-        for (const gridSize of gridRungs) {
-          results.h3.push(
-            await frameRow(fixture, 'table', {
-              technique: { analytic: 'proxy', freeform: 'grid', gridSize },
-              scale,
-            }),
-          );
-        }
-      }
+  /** The drags of one fixture: its rows, or why there are none. */
+  // oxlint-disable-next-line max-statements -- One drag, from the artifact's words to the frame.
+  const dragRows = async (fixture: string): Promise<BenchResults['h6']> => {
+    const skip = (reason: string): BenchResults['h6'] => {
+      results.skipped.push({ measurement: 'H6', fixture, reason });
+      return [];
+    };
+    const artifact = await options.source.artifact(fixture);
+    const { packed, bounds: loadedBounds } = await loadTable(fixture);
+    await loadMesh(fixture);
+    const registers = new Float64Array(artifact.program.ins.length);
+    const baseSlots = artifact.slots.map((slot) => slot.base);
+    // The artifact addresses S6's word block; this block keeps S6's sections in place before the hierarchy, but its
+    // tables are version 1 from the fork's extractor, which may start a loop at another edge and whose writer makes
+    // left-handed frames right-handed. Relocate the segments and reflect the re-framed faces, then check that the
+    // program at its base point reproduces the loaded words, so a drag writes into the right words.
+    const base = evaluateProgram(artifact, baseSlots, registers);
+    const relocated = relocateOutputs(artifact, packed.words, base.words);
+    if (!relocated) {
+      return skip(
+        'no complete assignment of the faces and segments the artifact writes to this block, as they are or reflected',
+      );
     }
-  }
-
-  if (wants('H4')) {
-    for (const { fixture, cut, label } of benchFixtures.h4.filter((entry) => usesFixture(entry.fixture))) {
-      try {
-        const { bounds } = await loadTable(fixture);
-        await loadMesh(fixture);
-        host.setSection([]);
-        const plain = await frameRow(fixture, 'table', {
-          technique: proxy,
-          scale: 1,
-        });
-        host.setSection(cutPieces(cut, bounds));
-        const withCaps = await frameRow(fixture, 'table', {
-          technique: proxy,
-          scale: 1,
-          caps: true,
-        });
-        const meshWithCaps = await frameRow(fixture, 'mesh', {
-          scale: 1,
-          caps: true,
-        });
-        // Cap agreement at the correctness size (S7's A6 method, counted without its zoom rule).
-        const view: BenchView = { ...benchViews[0], ...correctnessSize, bounds };
-        await host.frame('table', view, { caps: true });
-        const tableCaps = await host.readback(view);
-        await host.frame('mesh', view, { caps: true });
-        const meshCaps = await host.readback(view);
-        const capPixels = { table: 0, mesh: 0, differ: 0 };
-        for (let index = 0; index < tableCaps.id.length; index += 1) {
-          const inTable = (tableCaps.id[index]! & 0x80_00_00_00) !== 0;
-          const inMesh = (meshCaps.id[index]! & 0x80_00_00_00) !== 0;
-          capPixels.table += inTable ? 1 : 0;
-          capPixels.mesh += inMesh ? 1 : 0;
-          capPixels.differ += inTable === inMesh ? 0 : 1;
-        }
-        host.setSection([]);
-        results.h4.push({
-          fixture,
-          cut: label,
-          plain,
-          withCaps,
-          meshWithCaps,
-          capPixels,
-        });
-      } catch (error) {
-        // An adapter that cannot bind the counters for this size skips the cut; everything else still fails the run.
-        if (!(error instanceof CapsTooLargeError)) {
-          throw error;
-        }
-        host.setSection([]);
-        results.skipped.push({ measurement: 'H4', fixture, reason: error.message });
-      }
+    const { outputs, movedSegments, reflectedFaces } = relocated;
+    const { maxError: layoutWordError, boundsContain } = layoutAgreement(outputs, packed.words, base.words);
+    if (outputs.some((output) => output.word >= packed.info.words || packed.isFloat[output.word] !== 1)) {
+      return skip('the artifact addresses words this block does not hold as floats');
     }
-  }
-
-  if (wants('H6')) {
-    for (const fixture of benchFixtures.h6.filter((id) => usesFixture(id))) {
-      const artifact = await options.source.artifact(fixture);
-      const { packed, bounds } = await loadTable(fixture);
-      await loadMesh(fixture);
-      const registers = new Float64Array(artifact.program.ins.length);
-      const baseSlots = artifact.slots.map((slot) => slot.base);
-      // The artifact addresses S6's word block; this block keeps S6's sections in place before the hierarchy, but its
-      // tables are version 1 from the fork's extractor, which may start a loop at another edge and whose writer makes
-      // left-handed frames right-handed. Relocate the segments and reflect the re-framed faces, then check that the
-      // program at its base point reproduces the loaded words, so a drag writes into the right words.
-      const base = evaluateProgram(artifact, baseSlots, registers);
-      const relocated = relocateOutputs(artifact, packed.words, base.words);
-      if (!relocated) {
-        results.skipped.push({
-          measurement: 'H6',
-          fixture,
-          reason:
-            'no complete assignment of the faces and segments the artifact writes to this block, as they are or reflected',
-        });
-        continue;
-      }
-      const { outputs, movedSegments, reflectedFaces } = relocated;
-      const { maxError: layoutWordError, boundsContain } = layoutAgreement(outputs, packed.words, base.words);
-      if (outputs.some((output) => output.word >= packed.info.words || packed.isFloat[output.word] !== 1)) {
-        results.skipped.push({
-          measurement: 'H6',
-          fixture,
-          reason: 'the artifact addresses words this block does not hold as floats',
-        });
-        continue;
-      }
-      if (layoutWordError > 1e-3) {
-        results.skipped.push({
-          measurement: 'H6',
-          fixture,
-          reason: `the artifact at its base point differs from the loaded words by ${layoutWordError.toExponential(2)} (relative)`,
-        });
-        continue;
-      }
-      const view: BenchView = { ...benchViews[0], ...size, bounds };
-      const first = Math.min(...outputs.map((output) => output.word));
-      const last = Math.max(...outputs.map((output) => output.word));
-      const block = new Float32Array(packed.words.slice(first, last + 1).buffer);
-      const meshCost: number[] = [];
-      const meshBaseline = meshBaselineOf(await options.source.glb(fixture));
-      for (const slot of artifact.slots.filter((entry) => entry.level === 'exact').slice(0, dry ? 1 : undefined)) {
-        const slotIndex = artifact.slots.indexOf(slot);
-        const steps = dry ? 3 : 60;
-        const evaluate: number[] = [];
-        const upload: number[] = [];
-        const frame: number[] = [];
-        const step: number[] = [];
-        let guardFailures = 0;
-        for (let index = 1; index <= steps; index += 1) {
-          const slots = [...baseSlots];
-          // A drag from the base value to 20% above it, as X4's moves did.
-          slots[slotIndex] = slot.base * (1 + (0.2 * index) / steps);
-          const started = performance.now();
-          const result = evaluateProgram(artifact, slots, registers);
-          for (const [outputIndex, output] of outputs.entries()) {
-            block[output.word - first] = output.sign * result.words[outputIndex]!;
-          }
-          const evaluated = performance.now();
-          if (!result.guardsHold) {
-            // The kernel lane takes this step (I10); the bench records it and draws nothing.
-            guardFailures += 1;
-            continue;
-          }
-          upload.push(await host.writeWords(first, new Uint32Array(block.buffer)));
-          const timed = await host.frame('table', view);
-          evaluate.push(evaluated - started);
-          frame.push(timed.gpuMilliseconds ?? timed.submittedMilliseconds);
-          step.push(performance.now() - started);
-        }
-        // Restore the base words for the next slot.
-        block.set(new Float32Array(packed.words.slice(first, last + 1).buffer));
-        await host.writeWords(first, new Uint32Array(block.buffer));
-        for (let index = 0; index < (dry ? 1 : 10); index += 1) {
-          const started = performance.now();
-          await host.loadMesh(meshBaseline);
-          await host.frame('mesh', view);
-          meshCost.push(performance.now() - started);
-        }
-        loadedMesh = fixture;
-        results.h6.push({
-          fixture,
-          slot: slot.name,
-          steps,
-          guardFailures,
-          layoutWordError,
-          movedSegments,
-          reflectedFaces,
-          boundsContain,
-          evaluateMilliseconds: statsOf(evaluate),
-          uploadMilliseconds: statsOf(upload),
-          frameMilliseconds: statsOf(frame),
-          stepMilliseconds: statsOf(step),
-          meshUploadAndFrameMilliseconds: statsOf(meshCost),
-        });
-        say(`H6 ${fixture} ${slot.name}: step p95 ${statsOf(step).p95?.toFixed(2)} ms`);
-      }
-      // The block now differs from the stored table only in restored words; reload it before others read it.
-      loadedTable = undefined;
+    if (layoutWordError > 1e-3) {
+      return skip(
+        `the artifact at its base point differs from the loaded words by ${layoutWordError.toExponential(2)} (relative)`,
+      );
     }
-  }
-
-  if (wants('H7')) {
-    const probe = await host.probeAtan2(atan2Inputs);
-    results.h7.atan2 = atan2Inputs.map(([y, x], index) => ({
-      y,
-      x,
-      builtin: probe[index]![0],
-      own: probe[index]![1],
-      expected: Math.atan2(y, x),
-    }));
-    for (const fixture of benchFixtures.h7.filter((id) => usesFixture(id))) {
-      const { packed, bounds } = await loadTable(fixture);
-      await loadMesh(fixture);
-      for (const [index, angles] of benchViews.entries()) {
-        const view: BenchView = { ...angles, ...correctnessSize, bounds };
-        await host.frame('table', view);
-        const table = await host.readback(view);
-        await host.frame('mesh', view);
-        const mesh = await host.readback(view);
-        const row = {
-          fixture,
-          view: viewName(index),
-          ...compareViews({ table, mesh }, packed.table, view),
-        };
-        results.h7.rows.push(row);
-        if (row.depth.checked === 0) {
-          results.skipped.push({
-            measurement: 'H7',
-            fixture,
-            reason: `A2 not measured on ${row.view}: no sample checked (H7 cannot pass)`,
-          });
+    const view = viewOf(loadedBounds);
+    const plan = await planOf(view, {}, { ...bounds, frameMilliseconds: Infinity });
+    const bands = plan.kind === 'draw' ? plan.bands : bounds.bands;
+    const first = Math.min(...outputs.map((output) => output.word));
+    const last = Math.max(...outputs.map((output) => output.word));
+    const block = new Float32Array(packed.words.slice(first, last + 1).buffer);
+    const meshBaseline = meshBaselineOf(await options.source.glb(fixture));
+    const meshCost: number[] = [];
+    const rows: BenchResults['h6'] = [];
+    // The block differs from the stored table while a drag runs: others must load it again.
+    loadedTable = undefined;
+    for (const slot of artifact.slots.filter((entry) => entry.level === 'exact').slice(0, dry ? 1 : undefined)) {
+      const slotIndex = artifact.slots.indexOf(slot);
+      const steps = dry ? 3 : 60;
+      const evaluate: number[] = [];
+      const upload: number[] = [];
+      const frame: number[] = [];
+      const step: number[] = [];
+      let guardFailures = 0;
+      for (let index = 1; index <= steps; index += 1) {
+        const slots = [...baseSlots];
+        // A drag from the base value to 20% above it, as X4's moves did.
+        slots[slotIndex] = slot.base * (1 + (0.2 * index) / steps);
+        const stepStarted = performance.now();
+        const result = evaluateProgram(artifact, slots, registers);
+        for (const [outputIndex, output] of outputs.entries()) {
+          block[output.word - first] = output.sign * result.words[outputIndex]!;
         }
-        say(
-          `H7 ${fixture} ${row.view}: interior ${row.interiorMismatch.tableOnly}/${row.interiorMismatch.meshOnly}/${row.interiorMismatch.otherFace} (table ${row.interiorAttribution.tableFrame}, mesh ${row.interiorAttribution.meshDeviation}, ties ${row.coincidentFaceTies}), pick ${row.pick.interiorDiffer}, depth ${row.depth.maxMillimetres.toExponential(2)} mm on ${row.depth.checked} (${row.depth.missed} missed)`,
-        );
+        const evaluated = performance.now();
+        if (!result.guardsHold) {
+          // The kernel lane takes this step (I10); the bench records it and draws nothing.
+          guardFailures += 1;
+          continue;
+        }
+        upload.push(await run.host.writeWords(first, new Uint32Array(block.buffer)));
+        const timed = await run.host.frame('table', view, { bands });
+        evaluate.push(evaluated - stepStarted);
+        frame.push(timed.gpuMilliseconds ?? timed.submittedMilliseconds);
+        step.push(performance.now() - stepStarted);
       }
+      // Restore the base words for the next slot.
+      block.set(new Float32Array(packed.words.slice(first, last + 1).buffer));
+      await run.host.writeWords(first, new Uint32Array(block.buffer));
+      for (let index = 0; index < (dry ? 1 : 10); index += 1) {
+        const stepStarted = performance.now();
+        await run.host.loadMesh(meshBaseline);
+        await run.host.frame('mesh', view);
+        meshCost.push(performance.now() - stepStarted);
+      }
+      loadedMesh = fixture;
+      rows.push({
+        fixture,
+        slot: slot.name,
+        steps,
+        guardFailures,
+        layoutWordError,
+        movedSegments,
+        reflectedFaces,
+        boundsContain,
+        evaluateMilliseconds: statsOf(evaluate),
+        uploadMilliseconds: statsOf(upload),
+        frameMilliseconds: statsOf(frame),
+        stepMilliseconds: statsOf(step),
+        meshUploadAndFrameMilliseconds: statsOf(meshCost),
+      });
+      say(`${fixture} ${slot.name}: step p95 ${statsOf(step).p95?.toFixed(2)} ms`);
+      await pause(bounds.restMilliseconds);
     }
-  }
+    return rows;
+  };
 
-  for (const measurement of ['H1', 'H2', 'H3', 'H4', 'H6', 'H7']) {
-    if (!wants(measurement)) {
+  const correctnessRow = async (fixture: string, index: number): Promise<void> => {
+    const { packed, bounds: loadedBounds } = await loadTable(fixture);
+    await loadMesh(fixture);
+    const view: BenchView = { ...benchViews[index]!, ...correctnessSize, bounds: loadedBounds };
+    const table = await checkFrame(view);
+    const mesh = await meshFrame(view);
+    const compared = {
+      fixture,
+      view: viewName(index),
+      ...compareViews({ table, mesh }, packed.table, view),
+    };
+    results.h7.rows.push(compared);
+    if (compared.depth.checked === 0) {
       results.skipped.push({
-        measurement,
-        reason: 'not selected for this run',
+        measurement: 'H7',
+        fixture,
+        reason: `A2 not measured on ${compared.view}: no sample checked (H7 cannot pass)`,
       });
     }
-  }
-  if (options.fixtures) {
-    results.skipped.push({
-      measurement: 'all',
-      reason: `fixtures limited to ${options.fixtures.join(', ')}`,
-    });
-  }
-  results.skipped.push({
-    measurement: 'H7',
-    fixture: 'bench-vise',
-    reason: 'L10 is not in the committed fixtures (its GLB would take the kit over 10 MB)',
-  });
-  results.skipped.push({
-    measurement: 'H6',
-    reason: "the mesh path's whole edit includes a kernel run, which the bench does not run; its GPU part is measured",
-  });
-
-  const after = creationCount();
-  results.a3 = {
-    modulesAfterWarmup: after.modules - afterWarmup.modules,
-    pipelinesAfterWarmup: after.pipelines - afterWarmup.pipelines,
-    uncapturedErrors: host.errors(),
+    say(
+      `${fixture} ${compared.view}: interior ${compared.interiorMismatch.tableOnly}/${compared.interiorMismatch.meshOnly}/${compared.interiorMismatch.otherFace} (table ${compared.interiorAttribution.tableFrame}, mesh ${compared.interiorAttribution.meshDeviation}, ties ${compared.coincidentFaceTies}), pick ${compared.pick.interiorDiffer}, depth ${compared.depth.maxMillimetres.toExponential(2)} mm on ${compared.depth.checked} (${compared.depth.missed} missed)`,
+    );
   };
-  results.verdict = verdictOf(results);
-  results.finishedAt = new Date().toISOString();
-  return results;
+
+  const wants = (stage: (typeof stageOrder)[number]): boolean => {
+    if (stage === 'H3n') {
+      return (options.newton ?? false) && (!options.only || options.only.includes('H3'));
+    }
+    return !options.only || options.only.includes(stage);
+  };
+  const stages = new Map<(typeof stageOrder)[number], () => Step[]>([
+    [
+      'H7',
+      () => [
+        {
+          id: 'H7 atan2',
+          run: async () =>
+            row('H7 atan2 probe', async () => {
+              const probe = await run.host.probeAtan2(atan2Inputs);
+              results.h7.atan2 = atan2Inputs.map(([y, x], index) => ({
+                y,
+                x,
+                builtin: probe[index]![0],
+                own: probe[index]![1],
+                expected: Math.atan2(y, x),
+              }));
+            }),
+        },
+        ...benchFixtures.h7
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H7 ${fixture}`,
+            run: async () => {
+              for (const index of benchViews.keys()) {
+                await row(`H7 ${fixture} ${viewName(index)}`, async () => correctnessRow(fixture, index));
+              }
+            },
+          })),
+      ],
+    ],
+    [
+      'H1',
+      () =>
+        benchFixtures.h1
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H1 ${fixture}`,
+            run: async () => {
+              await row(`H1 ${fixture} workload`, async () => workloadRow(fixture));
+              await timedRow('H1', results.h1, [fixture, { which: 'mesh', scale: 1 }]);
+              await tableRungs('H1', results.h1, [fixture, shipped]);
+              await tableRungs('H1', results.h1, [fixture, proxy]);
+            },
+          })),
+    ],
+    [
+      'H3',
+      () =>
+        benchFixtures.h3
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H3 ${fixture}`,
+            run: async () => {
+              await timedRow('H3', results.h3, [fixture, { which: 'mesh', scale: 1 }]);
+              await tableRungs('H3', results.h3, [fixture, shipped, true]);
+              for (const gridSize of gridRungs) {
+                await tableRungs('H3', results.h3, [fixture, { analytic: 'proxy', freeform: 'grid', gridSize }, true]);
+              }
+            },
+          })),
+    ],
+    [
+      'H6',
+      () =>
+        benchFixtures.h6
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H6 ${fixture}`,
+            run: async () =>
+              row(`H6 ${fixture} drags`, async () => {
+                // H6's line is the display's interval: the one measured beside its rows.
+                results.display.intervalMilliseconds = options.displayIntervalMilliseconds;
+                results.h6.push(...(await dragRows(fixture)));
+              }),
+          })),
+    ],
+    [
+      'H4',
+      () =>
+        benchFixtures.h4
+          .filter((entry) => usesFixture(entry.fixture))
+          .map(({ fixture, cut, label }) => ({
+            id: `H4 ${cutId(fixture, label)}`,
+            run: async () => row(`H4 ${cutId(fixture, label)} cut`, async () => capRow(fixture, cut, label)),
+          })),
+    ],
+    [
+      'H2',
+      () =>
+        benchFixtures.h1
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H2 ${fixture}`,
+            run: async () => {
+              await tableRungs('H2', results.h2, [fixture, tileTechnique]);
+              await row(`H2 ${fixture} tile lists`, async () => {
+                results.tiles.push(await tileRow(fixture));
+              });
+              await tableRungs('H2', results.h2, [fixture, hierarchy]);
+            },
+          })),
+    ],
+    // Newton on the freeform fixtures, last of all: the rows that lost the device on 2026-12-22.
+    [
+      'H3n',
+      () =>
+        benchFixtures.h3
+          .filter((id) => usesFixture(id))
+          .map((fixture) => ({
+            id: `H3n ${fixture}`,
+            run: async () => tableRungs('H3', results.h3, [fixture, proxy, true]),
+          })),
+    ],
+  ]);
+
+  if (!results.finished.includes('H5')) {
+    results.finished.push('H5');
+  }
+  const steps = stageOrder.filter((stage) => wants(stage)).flatMap((stage) => stages.get(stage)!());
+  const already = steps.filter((step) => results.finished.includes(step.id)).length;
+  try {
+    await save();
+    say(`${steps.length} steps, ${already} already finished in ${name}`);
+    for (const [index, step] of steps.entries()) {
+      stepLabel = `${index + 1}/${steps.length} ${step.id.split(' ')[0]}`;
+      if (!results.finished.includes(step.id)) {
+        await step.run();
+        results.finished.push(step.id);
+        await save();
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof StopRunError)) {
+      throw error;
+    }
+    session.stopped = error.message;
+    // Stopped on purpose, not cut off: the row is not one that may have taken the machine down.
+    if (current !== undefined) {
+      ended(current);
+    }
+    try {
+      await save();
+    } catch (saveError) {
+      // The machine line that stopped the run still answers the last save, which is written before it answers.
+      if (!(saveError instanceof StopRunError)) {
+        throw saveError;
+      }
+    }
+    say(`stopped: ${error.message}. Everything measured is saved; the same command goes on from here`);
+  }
 };
 
 /**
@@ -1414,18 +1959,101 @@ export const runProblems = (results: Pick<BenchResults, 'a3'>): string[] => {
   return problems;
 };
 
-const p95Of = (row: FrameRow): number => row.milliseconds.p95 ?? Infinity;
+/** How a row, a fixture or a set of fixtures stands against a line; `open` where nothing measured settles it. */
+type Standing = 'holds' | 'misses' | 'open';
 
-const isTableRow = (row: FrameRow): boolean => row.technique !== 'mesh';
-
-/** Each fixture's table rows. */
-const tableRowsByFixture = (rows: readonly FrameRow[]): Map<string, FrameRow[]> => {
-  const byFixture = new Map<string, FrameRow[]>();
-  for (const row of rows.filter((entry) => isTableRow(entry))) {
-    byFixture.set(row.fixture, [...(byFixture.get(row.fixture) ?? []), row]);
+/**
+ * A row against a line. A row that stopped early, or was predicted too long to time, misses a line its lower bound is
+ * over; a lost device or a row cut off settles nothing.
+ *
+ * @param row - The row.
+ * @param line - Milliseconds.
+ * @returns Its standing.
+ */
+export const againstLine = (row: FrameRow, line: number): Standing => {
+  if (row.outcome === 'measured') {
+    return (row.milliseconds.p95 ?? Infinity) <= line ? 'holds' : 'misses';
   }
-  return byFixture;
+  return row.p95LowerBound !== undefined && row.p95LowerBound > line ? 'misses' : 'open';
 };
+
+/** A row that may be missing, against a line the class may not have. */
+const standingAt = (row: FrameRow | undefined, line: number | undefined): Standing =>
+  row === undefined || line === undefined ? 'open' : againstLine(row, line);
+
+/** Every one must hold: one miss settles it, whatever is open. */
+const everyOf = (standings: readonly Standing[]): Standing => {
+  if (standings.includes('misses')) {
+    return 'misses';
+  }
+  return standings.length === 0 || standings.includes('open') ? 'open' : 'holds';
+};
+
+/** One is enough: a miss needs all `count` measured. */
+const someOf = (standings: readonly Standing[], count: number): Standing => {
+  if (standings.includes('holds')) {
+    return 'holds';
+  }
+  return standings.length < count || standings.includes('open') ? 'open' : 'misses';
+};
+
+/** H1's two lines for one technique, over every analytic rung, and the fixtures each leaves open. */
+const readH1 = (
+  results: BenchResults,
+  technique: string,
+  classLine: number | undefined,
+): { full: Standing; governor: Standing; open: string[] } => {
+  const byFixture = benchFixtures.h1.map((fixture) => {
+    const rows = results.h1.filter((row) => row.fixture === fixture && row.technique === technique);
+    const full = rows.find((row) => row.scale === 1);
+    return {
+      fixture,
+      full: standingAt(full, classLine),
+      governor: someOf(
+        rows.map((row) => againstLine(row, governorLine)),
+        results.protocol.rungs.length,
+      ),
+    };
+  });
+  return {
+    full: everyOf(byFixture.map((entry) => entry.full)),
+    governor: everyOf(byFixture.map((entry) => entry.governor)),
+    open: byFixture.filter((entry) => entry.full === 'open' || entry.governor === 'open').map((entry) => entry.fixture),
+  };
+};
+
+/** H3's line: on every freeform fixture, some evaluated grid within the class line at full size. */
+const readH3 = (results: BenchResults, classLine: number | undefined): { grids: Standing; open: string[] } => {
+  const byFixture = benchFixtures.h3.map((fixture) => {
+    const rows = results.h3.filter(
+      (row) => row.fixture === fixture && row.scale === 1 && row.technique.startsWith('proxy+grid'),
+    );
+    return {
+      fixture,
+      standing: someOf(
+        rows.map((row) => standingAt(row, classLine)),
+        gridRungs.length,
+      ),
+    };
+  });
+  return {
+    grids: everyOf(byFixture.map((entry) => entry.standing)),
+    open: byFixture.filter((entry) => entry.standing === 'open').map((entry) => entry.fixture),
+  };
+};
+
+const h7Missing = (results: BenchResults): string[] =>
+  benchFixtures.h7.flatMap((fixture) =>
+    benchViews.flatMap((_, index) =>
+      results.h7.rows.some((row) => row.fixture === fixture && row.view === viewName(index))
+        ? []
+        : [`${fixture} ${viewName(index)}`],
+    ),
+  );
+
+const listed = (names: readonly string[]): string => (names.length > 0 ? ` (open: ${names.join(', ')})` : '');
+
+const verbs: Record<Standing, string> = { holds: 'holds', misses: 'misses', open: 'does not settle' };
 
 /**
  * The H6 edit comparison the kit can settle: a step whose p95 is at most (or below) the mesh path's upload-and-frame
@@ -1451,8 +2079,9 @@ const withEdit = (outcome: string, comparison: ReturnType<typeof editComparison>
  * default when H1 holds the class line at full size on every analytic rung; FA when some governor rung holds 50 ms on
  * every analytic rung; both also need a program-lane step to cost no more than (beat) the mesh path's whole edit; FB
  * when H1 fails for exact intersection (neither line holds) and H3 shows, on every freeform fixture, an evaluated grid
- * within the class line at full size; FC otherwise. The principal architect decides; this is the reading the results
- * support.
+ * within the class line at full size; FC otherwise. H1 is read from its declared technique (`proxy+newton`); the
+ * shipped technique's rows are a reason and decide nothing. A criterion that nothing measured settles gives
+ * `incomplete`, never a miss. The principal architect decides; this is the reading the results support.
  *
  * @param results - The measured results.
  * @returns Outcome and reasons.
@@ -1485,44 +2114,51 @@ export const verdictOf = (results: BenchResults): BenchResults['verdict'] => {
   if (h7.length > 0) {
     return { deviceClass, outcome: 'FC: mesh only (H7 failed: the class is blocked)', reasons: h7 };
   }
-  const h1 = tableRowsByFixture(results.h1);
-  if (h1.size === 0) {
-    return { deviceClass, outcome: 'incomplete: H1 not measured', reasons: ['H7 passes', ...h7Notes(results)] };
-  }
+  const missing = h7Missing(results);
   const classLine = classFrameLine(deviceClass);
-  const meetsDefault =
-    classLine !== undefined &&
-    [...h1.values()].every((rows) => rows.some((row) => row.scale === 1 && p95Of(row) <= classLine));
-  const meetsGovernor = [...h1.values()].every((rows) => rows.some((row) => p95Of(row) <= governorLine));
-  const h3 = tableRowsByFixture(results.h3);
-  const gridsWithin =
-    classLine !== undefined &&
-    h3.size > 0 &&
-    [...h3.values()].every((rows) =>
-      rows.some((row) => row.technique.includes('grid') && row.scale === 1 && p95Of(row) <= classLine),
-    );
+  const h1 = readH1(results, analyticProxy, classLine);
+  const shipped = readH1(results, shippedTechnique, classLine);
+  const h3 = readH3(results, classLine);
   const atMost = editComparison(results, false);
   const beats = editComparison(results, true);
   const displayInterval = results.display.intervalMilliseconds ?? 16.7;
   const dragInInterval =
     results.h6.length > 0 && results.h6.every((row) => (row.stepMilliseconds.p95 ?? Infinity) <= displayInterval);
   const reasons = [
-    'H7 passes',
-    `H1 at full size ${meetsDefault ? 'holds' : 'misses'} the class line (${classLine ?? 'n/a'} ms) on every analytic rung`,
-    `H1 ${meetsGovernor ? 'holds' : 'misses'} the governor line (${governorLine} ms) on some rung of every analytic rung`,
-    `H3 ${gridsWithin ? 'shows' : 'does not show'} an evaluated grid within the class line at full size on every freeform fixture${h3.size === 0 ? ' (not measured)' : ''}`,
+    missing.length === 0 ? 'H7 passes' : `H7 passes on what is measured (open: ${missing.join(', ')})`,
+    `H1 at full size ${verbs[h1.full]} the class line (${classLine ?? 'n/a'} ms) on every analytic rung${listed(h1.open)}`,
+    `H1 ${verbs[h1.governor]} the governor line (${governorLine} ms) on some rung of every analytic rung`,
+    `Not decisive (H1s, pending architect confirmation): the shipped technique at full size ${verbs[shipped.full]} the class line on every analytic rung, and ${verbs[shipped.governor]} the governor line${listed(shipped.open)}`,
+    `H3 ${{ holds: 'shows', misses: 'does not show', open: 'does not settle' }[h3.grids]} an evaluated grid within the class line at full size on every freeform fixture${listed(h3.open)}`,
     `H6 edit comparison (sufficient form, kernel time at least 0): at most ${atMost}, beats ${beats}`,
-    `H6 ${dragInInterval ? 'fits' : 'does not fit'} one display interval (${displayInterval.toFixed(1)} ms) (W43)`,
+    results.h6.length === 0
+      ? 'H6 against one display interval: not measured (W43)'
+      : `H6 ${dragInInterval ? 'fits' : 'does not fit'} one display interval (${displayInterval.toFixed(1)} ms) (W43)`,
+    ...results.losses.map((loss) => `The GPU device was lost on ${loss.row}`),
     ...h7Notes(results),
   ];
-  if (meetsDefault) {
+  const incomplete = (what: string): BenchResults['verdict'] => ({
+    deviceClass,
+    outcome: `incomplete: ${what}`,
+    reasons,
+  });
+  if (missing.length > 0) {
+    return incomplete('H7 not measured on every view');
+  }
+  if (h1.full === 'holds') {
     return { deviceClass, outcome: withEdit('table view default', atMost), reasons };
   }
-  if (meetsGovernor) {
+  if (h1.full === 'open') {
+    return incomplete('H1 not settled at full size');
+  }
+  if (h1.governor === 'holds') {
     return { deviceClass, outcome: withEdit('FA: mesh at rest, table for edits', beats), reasons };
   }
-  if (gridsWithin) {
-    return { deviceClass, outcome: 'FB: table-driven patches', reasons };
+  if (h1.governor === 'open') {
+    return incomplete('H1 not settled at the governor rungs (FA, FB or FC)');
   }
-  return { deviceClass, outcome: 'FC: mesh only', reasons };
+  if (h3.grids === 'open') {
+    return incomplete('H1 misses both lines and H3 is not settled (FB or FC)');
+  }
+  return { deviceClass, outcome: h3.grids === 'holds' ? 'FB: table-driven patches' : 'FC: mesh only', reasons };
 };

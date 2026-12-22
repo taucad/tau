@@ -13,8 +13,12 @@
 // oxlint-disable no-await-in-loop -- The bench draws one frame after another; each waits for the GPU's last.
 
 import { atan2ProbeWgsl, lineWgsl, renderWgsl, shadeWgsl, tileWgsl } from '#bench/brep-gh/brep-gh-wgsl.browser.test.js';
+import { pause } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { packTable, tableSceneData } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import type { PackedTable } from '#bench/brep-gh/brep-gh-table.browser.test.js';
+import { createShippedPrograms } from '#bench/brep-gh/brep-gh-shipped.browser.test.js';
+import type { ShippedPrograms } from '#bench/brep-gh/brep-gh-shipped.browser.test.js';
+import type { BrepTablePackCounts } from '#graphics/three/materials/brep-table-pack.js';
 import type { MeshBaseline } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
   bufferUsage,
@@ -64,12 +68,30 @@ export type BenchView = {
 
 /** How the table frame draws analytic and freeform faces. */
 export type TableTechnique = {
-  /** `tiles`: 16 px candidate lists binned by a compute pass in the same frame, walked front to back (D37). */
-  analytic: 'proxy' | 'hierarchy' | 'tiles';
+  /**
+   * `tiles`: 16 px candidate lists binned by a compute pass in the same frame, walked front to back (D37). `shipped`:
+   * the presenter's own programs (`brep-gh-shipped.browser.test.ts`), which draw the freeform faces too, as its grids.
+   */
+  analytic: 'proxy' | 'hierarchy' | 'tiles' | 'shipped';
   freeform: 'newton' | 'grid';
   /** Grid density for `grid`: one of {@link gridRungs}. */
   gridSize?: number;
 };
+
+/** The GPU device went away under an operation: nothing on this host works any more. */
+export class DeviceLostError extends Error {
+  public readonly reason: string;
+
+  /**
+   * @param reason - `GPUDeviceLostInfo.reason`.
+   * @param message - `GPUDeviceLostInfo.message`.
+   */
+  public constructor(reason: string, message: string) {
+    super(message || 'the GPU device was lost');
+    this.reason = reason;
+    this.name = 'DeviceLostError';
+  }
+}
 
 /** The cap counters for a frame need more bytes than the adapter binds in one storage buffer (H4 skips the cut). */
 export class CapsTooLargeError extends Error {
@@ -112,8 +134,11 @@ export type SectionPiece = {
 export type FrameTiming = {
   /** GPU time from the first pass's start to the last pass's end, when the adapter offers timestamp queries. */
   gpuMilliseconds: number | undefined;
-  /** Submit to `onSubmittedWorkDone`. */
+  /** Submit to `onSubmittedWorkDone`; for a frame in bands, the sum over its submissions. */
   submittedMilliseconds: number;
+  /** The longest single submission, submit to done. */
+  longestSubmissionMilliseconds: number;
+  submissions: number;
 };
 
 /** One read-back frame: distance, id and shaded bytes. */
@@ -141,8 +166,10 @@ export type HostStartup = {
   pipelines: number;
   /** Modules and pipelines on a fresh device: the driver's cold compile in this page. */
   coldMilliseconds: number;
-  /** The same modules and pipelines on a second device: what the driver's cache leaves. */
+  /** The same modules and pipelines on a second device: what the driver's cache leaves. 0 when not measured. */
   cachedMilliseconds: number;
+  /** The shipped programs, created after the measured set. */
+  shipped: Pick<ShippedPrograms, 'modules' | 'pipelines' | 'milliseconds'>;
   wgslBytes: Record<string, number>;
 };
 
@@ -152,12 +179,24 @@ export type BenchHost = {
   readonly counts: () => Record<string, number>;
   readonly errors: () => string[];
   readonly loadTable: (bytes: Uint8Array<ArrayBuffer>) => Promise<{ packed: PackedTable; uploadMilliseconds: number }>;
+  /** Pack and upload a table for the `shipped` technique, by the presenter's loader. The shaded view also needs {@link BenchHost.loadTable}. */
+  readonly loadShipped: (bytes: Uint8Array<ArrayBuffer>) => Promise<BrepTablePackCounts>;
   readonly loadMesh: (mesh: MeshBaseline) => Promise<{ uploadMilliseconds: number }>;
   readonly setSection: (pieces: SectionPiece[]) => void;
   readonly frame: (
     which: 'table' | 'mesh',
     view: BenchView,
-    options?: { technique?: TableTechnique; caps?: boolean; edges?: boolean },
+    options?: {
+      technique?: TableTechnique;
+      caps?: boolean;
+      edges?: boolean;
+      /**
+       * Draw the frame as this many horizontal bands, each its own submission, one after another: no submission holds
+       * the GPU for the whole frame. The time is then the sum over the bands, which repeats the vertex work and the
+       * passes' load and store in each, so it is never less work than the frame in one submission.
+       */
+      bands?: number;
+    },
   ) => Promise<FrameTiming>;
   readonly readback: (view: BenchView) => Promise<Readback>;
   /** Write words of the loaded table's block (H6): one `writeBuffer` over the changed range. */
@@ -166,6 +205,8 @@ export type BenchHost = {
   /** Bin the loaded table's analytic faces into tile lists for a view alone (no frame), timed, with list statistics. */
   readonly binTiles: (view: BenchView) => Promise<TileBinning>;
   readonly destroy: () => void;
+  /** Lose the device on purpose (the kit's own recovery check). */
+  readonly loseDevice: () => void;
 };
 
 const nextPowerOfTwo = (value: number): number => 2 ** Math.ceil(Math.log2(Math.max(value, 1)));
@@ -613,7 +654,13 @@ const createPipelines = async (
  * @returns The host.
  */
 // oxlint-disable-next-line max-lines-per-function, max-statements -- The host's state lives in one closure, as S7's page.
-export const createBenchHost = async (options: { powerPreference?: GpuPowerPreference } = {}): Promise<BenchHost> => {
+export const createBenchHost = async (
+  options: {
+    powerPreference?: GpuPowerPreference;
+    /** False on a host made after a device loss or on a resumed run, whose H5 is already measured: one device, not two. */
+    measureCached?: boolean;
+  } = {},
+): Promise<BenchHost> => {
   const gpu = navigatorGpu();
   if (!gpu) {
     throw new Error('This browser has no WebGPU');
@@ -647,28 +694,74 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       return original(...parameters);
     };
   }
+  let lost: DeviceLostError | undefined;
+  let isDestroyed = false;
+  const watchLoss = async (): Promise<DeviceLostError> => {
+    const { reason, message } = await device.lost;
+    lost = new DeviceLostError(reason, message);
+    return lost;
+  };
+  const loss = watchLoss();
   device.addEventListener('uncapturederror', (event) => {
-    errors.push(event.error.message);
+    // What a lost device reports follows from the loss, which is recorded as itself.
+    if (!lost) {
+      errors.push(event.error.message);
+    }
   });
+  /** Runs one operation; a device lost during it rejects with {@link DeviceLostError}, whatever the operation does. */
+  const guarded = async <T>(operation: () => Promise<T>): Promise<T> => {
+    const settled = async (): Promise<{ value: T } | { error: unknown }> => {
+      try {
+        return { value: await operation() };
+      } catch (error) {
+        return { error };
+      }
+    };
+    const givenUp = async (): Promise<{ error: unknown }> => ({ error: await loss });
+    const first = await Promise.race([settled(), givenUp()]);
+    if ('error' in first) {
+      // A failed map is often the first sign: give the loss a moment to say so.
+      await Promise.race([loss, pause(250)]);
+      throw lost ?? first.error;
+    }
+    if (lost) {
+      throw lost;
+    }
+    return first.value;
+  };
   const created = await createPipelines(device);
   const coldMilliseconds = performance.now() - coldStart;
-  // H5, cached: a second device compiles the same text; what the driver's caches keep shows as a shorter time.
-  // An adapter gives one device; the second comes from a fresh adapter of the same request. Both times start after
-  // their adapter is granted, so they measure the same work.
-  const secondAdapter = await gpu.requestAdapter({
-    powerPreference: options.powerPreference ?? 'high-performance',
-  });
-  if (!secondAdapter) {
-    throw new Error('No second WebGPU adapter for the cached start-up time');
+  let cachedMilliseconds = 0;
+  if (options.measureCached ?? true) {
+    // H5, cached: a second device compiles the same text; what the driver's caches keep shows as a shorter time.
+    // An adapter gives one device; the second comes from a fresh adapter of the same request. Both times start after
+    // their adapter is granted, so they measure the same work.
+    const secondAdapter = await gpu.requestAdapter({
+      powerPreference: options.powerPreference ?? 'high-performance',
+    });
+    if (!secondAdapter) {
+      throw new Error('No second WebGPU adapter for the cached start-up time');
+    }
+    const cachedStart = performance.now();
+    const second = await secondAdapter.requestDevice({
+      requiredFeatures,
+      requiredLimits,
+    });
+    await createPipelines(second);
+    cachedMilliseconds = performance.now() - cachedStart;
+    second.destroy();
   }
-  const cachedStart = performance.now();
-  const second = await secondAdapter.requestDevice({
-    requiredFeatures,
-    requiredLimits,
-  });
-  await createPipelines(second);
-  const cachedMilliseconds = performance.now() - cachedStart;
-  second.destroy();
+  const shipped = await createShippedPrograms(
+    device,
+    { color: gbufferTargets, depth: depthWrite },
+    {
+      maxStorageBufferBindingSize: requiredLimits.maxStorageBufferBindingSize,
+      maxBufferSize: requiredLimits.maxBufferSize,
+      maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage,
+      maxStorageBuffersInVertexStage: adapter.limits.maxStorageBuffersInVertexStage,
+      maxStorageBuffersInFragmentStage: adapter.limits.maxStorageBuffersInFragmentStage,
+    },
+  );
 
   const { pipelines } = created;
   const uniform = bufferUsage.uniform | bufferUsage.copyDst;
@@ -973,6 +1066,10 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       }
       return;
     }
+    if (technique.analytic === 'shipped') {
+      shipped.draw(pass);
+      return;
+    }
     if (technique.analytic === 'hierarchy') {
       pass.setPipeline(pipelines.hierarchy);
       pass.draw(3);
@@ -1008,11 +1105,29 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
   const encodeFrame = (
     which: 'table' | 'mesh',
     current: Targets,
-    { technique, caps, edges }: { technique: TableTechnique; caps: boolean; edges: boolean },
+    {
+      technique,
+      caps,
+      edges,
+      band,
+      bands,
+    }: { technique: TableTechnique; caps: boolean; edges: boolean; band: number; bands: number },
   ): GpuCommandBuffer => {
     const encoder = device.createCommandEncoder();
+    // Each submission of a frame in bands is timed from its first pass to its last; the last band also shades.
+    const isFirst = band === 0;
+    const isLast = band === bands - 1;
+    const top = Math.floor((current.height * band) / bands);
+    const bottom = Math.floor((current.height * (band + 1)) / bands);
+    const clip = (pass: GpuRenderPassEncoder): void => {
+      if (bands > 1) {
+        pass.setScissorRect(0, top, current.width, bottom - top);
+      }
+    };
+    const loadOp = isFirst ? 'clear' : 'load';
+    const hasCaps = caps && section.length > 0;
     // The tile walk bins in the same frame (a camera move or an edit rebins), and the frame's time starts there.
-    const binned = which === 'table' && technique.analytic === 'tiles';
+    const binned = isFirst && which === 'table' && technique.analytic === 'tiles';
     if (binned) {
       encodeBinning(encoder, ensureTiles(current.width, current.height), { timed: true, endTimed: false });
     }
@@ -1020,25 +1135,33 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       colorAttachments: [
         {
           view: current.gbuffer.createView(),
-          loadOp: 'clear',
+          loadOp,
           storeOp: 'store',
           clearValue: [0, 0, 0, 0],
         },
         {
           view: current.id.createView(),
-          loadOp: 'clear',
+          loadOp,
           storeOp: 'store',
           clearValue: [0, 0, 0, 0],
         },
       ],
       depthStencilAttachment: {
         view: current.depth.createView(),
-        depthLoadOp: 'clear',
+        depthLoadOp: loadOp,
         depthClearValue: 1,
         depthStoreOp: 'store',
       },
-      timestampWrites: querySet && !binned ? { querySet, beginningOfPassWriteIndex: 0 } : undefined,
+      timestampWrites:
+        querySet && (!binned || (!isLast && !hasCaps))
+          ? {
+              querySet,
+              ...(binned ? {} : { beginningOfPassWriteIndex: 0 }),
+              ...(isLast || hasCaps ? {} : { endOfPassWriteIndex: 1 }),
+            }
+          : undefined,
     });
+    clip(gbufferPass);
     gbufferPass.setBindGroup(0, bindGroup());
     if (which === 'table') {
       drawTable(gbufferPass, technique, false);
@@ -1046,8 +1169,10 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       drawMesh(gbufferPass, false);
     }
     gbufferPass.end();
-    if (caps && section.length > 0) {
-      encoder.clearBuffer(countBuffer!);
+    if (hasCaps) {
+      if (isFirst) {
+        encoder.clearBuffer(countBuffer!);
+      }
       const countPass = encoder.beginRenderPass({
         colorAttachments: [],
         depthStencilAttachment: {
@@ -1056,6 +1181,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
           depthStoreOp: 'store',
         },
       });
+      clip(countPass);
       countPass.setBindGroup(0, bindGroup());
       countPass.setBindGroup(1, countBindGroup);
       if (which === 'table') {
@@ -1078,12 +1204,24 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
           depthLoadOp: 'load',
           depthStoreOp: 'store',
         },
+        timestampWrites: querySet && !isLast ? { querySet, endOfPassWriteIndex: 1 } : undefined,
       });
+      clip(resolvePass);
       resolvePass.setBindGroup(0, bindGroup());
       resolvePass.setBindGroup(1, countBindGroup);
       resolvePass.setPipeline(pipelines.cap);
       resolvePass.draw(3);
       resolvePass.end();
+    }
+    const finish = (): GpuCommandBuffer => {
+      if (querySet) {
+        encoder.resolveQuerySet(querySet, 0, 2, queryResolve, 0);
+        encoder.copyBufferToBuffer(queryResolve, 0, queryRead, 0, 16);
+      }
+      return encoder.finish();
+    };
+    if (!isLast) {
+      return finish();
     }
     const groups = shadeGroups(which, current);
     const scene = scenes.get(which)!;
@@ -1125,11 +1263,29 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       linePass.draw(6, scene.segmentCount);
       linePass.end();
     }
+    return finish();
+  };
+
+  /** Submits one command buffer and waits for it: its GPU time, where the adapter has timestamps, and submit to done. */
+  const submitTimed = async (commands: GpuCommandBuffer): Promise<FrameTiming> => {
+    const started = performance.now();
+    device.queue.submit([commands]);
+    await device.queue.onSubmittedWorkDone();
+    const submittedMilliseconds = performance.now() - started;
+    let gpuMilliseconds: number | undefined;
     if (querySet) {
-      encoder.resolveQuerySet(querySet, 0, 2, queryResolve, 0);
-      encoder.copyBufferToBuffer(queryResolve, 0, queryRead, 0, 16);
+      await queryRead.mapAsync(mapMode.read);
+      const [begin, end] = new BigUint64Array(queryRead.getMappedRange());
+      queryRead.unmap();
+      // A driver may report 0 or a reversed pair for a disjoint interval: that sample is not a time.
+      gpuMilliseconds = begin !== undefined && end !== undefined && end > begin ? Number(end - begin) / 1e6 : undefined;
     }
-    return encoder.finish();
+    return {
+      gpuMilliseconds,
+      submittedMilliseconds,
+      longestSubmissionMilliseconds: submittedMilliseconds,
+      submissions: 1,
+    };
   };
 
   const readBuffer = async (texture: GpuTexture, bytesPerPixel: number, current: Targets): Promise<ArrayBuffer> => {
@@ -1174,6 +1330,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
     pipelines: created.pipelineCount,
     coldMilliseconds,
     cachedMilliseconds,
+    shipped: { modules: shipped.modules, pipelines: shipped.pipelines, milliseconds: shipped.milliseconds },
     wgslBytes: {
       render: renderWgsl.length,
       shade: shadeWgsl.length,
@@ -1183,7 +1340,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
     },
   };
 
-  return {
+  const host: BenchHost = {
     startup,
     counts: () => ({ ...counts }),
     errors: () => [...errors],
@@ -1205,6 +1362,11 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       shadeBindGroups.clear();
       await device.queue.onSubmittedWorkDone();
       return { packed, uploadMilliseconds: performance.now() - started };
+    },
+    async loadShipped(bytes) {
+      const packed = shipped.load(bytes, cameraBuffer);
+      await device.queue.onSubmittedWorkDone();
+      return packed;
     },
     async loadMesh(baseline) {
       const started = performance.now();
@@ -1255,28 +1417,41 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       if (caps) {
         ensureCounts(view.width, view.height);
       }
-      const commands = encodeFrame(which, current, {
-        technique: frameOptions.technique ?? {
-          analytic: 'proxy',
-          freeform: 'newton',
-        },
-        caps,
-        edges: frameOptions.edges ?? false,
-      });
-      const started = performance.now();
-      device.queue.submit([commands]);
-      await device.queue.onSubmittedWorkDone();
-      const submittedMilliseconds = performance.now() - started;
-      let gpuMilliseconds: number | undefined;
-      if (querySet) {
-        await queryRead.mapAsync(mapMode.read);
-        const [begin, end] = new BigUint64Array(queryRead.getMappedRange());
-        queryRead.unmap();
-        // A driver may report 0 or a reversed pair for a disjoint interval: that sample is not a time.
-        gpuMilliseconds =
-          begin !== undefined && end !== undefined && end > begin ? Number(end - begin) / 1e6 : undefined;
+      const bands = Math.max(1, Math.min(frameOptions.bands ?? 1, view.height));
+      const total = {
+        gpuMilliseconds: 0 as number | undefined,
+        submittedMilliseconds: 0,
+        longestSubmissionMilliseconds: 0,
+        submissions: bands,
+      };
+      for (let band = 0; band < bands; band += 1) {
+        const timed = await submitTimed(
+          encodeFrame(which, current, {
+            technique: frameOptions.technique ?? {
+              analytic: 'proxy',
+              freeform: 'newton',
+            },
+            caps,
+            edges: frameOptions.edges ?? false,
+            band,
+            bands,
+          }),
+        );
+        total.gpuMilliseconds =
+          total.gpuMilliseconds === undefined || timed.gpuMilliseconds === undefined
+            ? undefined
+            : total.gpuMilliseconds + timed.gpuMilliseconds;
+        total.submittedMilliseconds += timed.submittedMilliseconds;
+        total.longestSubmissionMilliseconds = Math.max(
+          total.longestSubmissionMilliseconds,
+          timed.submittedMilliseconds,
+        );
+        if (band < bands - 1) {
+          // Another program's frame gets in between two bands; the wait is in no band's time.
+          await pause(0);
+        }
       }
-      return { gpuMilliseconds, submittedMilliseconds };
+      return total;
     },
     async readback(view) {
       const current = getTargets(view.width, view.height);
@@ -1348,18 +1523,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
         encoder.resolveQuerySet(querySet, 0, 2, queryResolve, 0);
         encoder.copyBufferToBuffer(queryResolve, 0, queryRead, 0, 16);
       }
-      const started = performance.now();
-      device.queue.submit([encoder.finish()]);
-      await device.queue.onSubmittedWorkDone();
-      const submittedMilliseconds = performance.now() - started;
-      let gpuMilliseconds: number | undefined;
-      if (querySet) {
-        await queryRead.mapAsync(mapMode.read);
-        const [begin, end] = new BigUint64Array(queryRead.getMappedRange());
-        queryRead.unmap();
-        gpuMilliseconds =
-          begin !== undefined && end !== undefined && end > begin ? Number(end - begin) / 1e6 : undefined;
-      }
+      const timing = await submitTimed(encoder.finish());
       const copy = device.createCommandEncoder();
       copy.copyBufferToBuffer(tileBuffer!, 16, read, 0, countBytes);
       device.queue.submit([copy.finish()]);
@@ -1380,7 +1544,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
         overflowTiles += count > tileLists.capacity ? 1 : 0;
       }
       return {
-        timing: { gpuMilliseconds, submittedMilliseconds },
+        timing,
         tiles,
         capacity: tileLists.capacity,
         meanEntries: filled > 0 ? entries / filled : 0,
@@ -1390,7 +1554,24 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       };
     },
     destroy() {
+      if (!isDestroyed) {
+        isDestroyed = true;
+        device.destroy();
+      }
+    },
+    loseDevice() {
       device.destroy();
     },
+  };
+  return {
+    ...host,
+    loadTable: async (bytes) => guarded(async () => host.loadTable(bytes)),
+    loadShipped: async (bytes) => guarded(async () => host.loadShipped(bytes)),
+    loadMesh: async (baseline) => guarded(async () => host.loadMesh(baseline)),
+    frame: async (...parameters) => guarded(async () => host.frame(...parameters)),
+    readback: async (view) => guarded(async () => host.readback(view)),
+    writeWords: async (first, words) => guarded(async () => host.writeWords(first, words)),
+    probeAtan2: async (pairs) => guarded(async () => host.probeAtan2(pairs)),
+    binTiles: async (view) => guarded(async () => host.binTiles(view)),
   };
 };

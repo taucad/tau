@@ -116,6 +116,10 @@ which parses what it generates.
 
 `@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
 
+`@taucad/project-core/placement-request-id` declares `PlacementRequestId`, `placementRequestIdSchema` and `generatePlacementRequestId`: one request an agent host sends a project's placement session, which echoes it on the answer. Its format is strict: `plr_` and 21 letters or digits. `@taucad/agent-host/wire` re-exports it.
+
+`@taucad/project-core/user-id` declares `UserId` and `userIdSchema`: one Tau account, as its session names it. It is opaque: 1 to 128 letters, digits and `. _ : -`, never a whole `.` or `..`.
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated and branded by `revisionIdSchema` (1 to 256 letters, digits and `. _ : -`, starting with a letter or digit), with `revisionId(value)` as its throwing parse.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

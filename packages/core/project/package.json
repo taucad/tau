@@ -47,6 +47,8 @@
     "./supplier-model-id": "./src/supplier-model-id.ts",
     "./parameter-request-id": "./src/parameter-request-id.ts",
     "./record-device-id": "./src/record-device-id.ts",
+    "./placement-request-id": "./src/placement-request-id.ts",
+    "./user-id": "./src/user-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -128,6 +130,16 @@
         "types": "./dist/record-device-id.d.mts",
         "import": "./dist/record-device-id.mjs",
         "default": "./dist/record-device-id.mjs"
+      },
+      "./placement-request-id": {
+        "types": "./dist/placement-request-id.d.mts",
+        "import": "./dist/placement-request-id.mjs",
+        "default": "./dist/placement-request-id.mjs"
+      },
+      "./user-id": {
+        "types": "./dist/user-id.d.mts",
+        "import": "./dist/user-id.mjs",
+        "default": "./dist/user-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

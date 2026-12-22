@@ -110,5 +110,21 @@
     "name": "record-device-id closure (file-only; dependencies excluded): the record device id kind and the bundled @taucad/ids files it loads. 506 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
     "path": ["dist/record-device-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
     "limit": "0.6 kB"
+  },
+  {
+    "name": "placement-request-id closure (file-only; dependencies excluded): the placement request id kind and the bundled @taucad/ids files it loads, minting included. 1,008 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
+    "path": [
+      "dist/placement-request-id.mjs",
+      "dist/libs/ids/src/id-prefix.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs",
+      "dist/libs/ids/src/id-mint.mjs"
+    ],
+    "limit": "1.1 kB"
+  },
+  {
+    "name": "user-id closure (file-only; dependencies excluded): the user id kind and the bundled @taucad/ids files it loads. 448 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
+    "path": ["dist/user-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
   }
 ]

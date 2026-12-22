@@ -18,6 +18,8 @@ const baseConfig: UserConfig = {
     'src/supplier-model-id.ts',
     'src/parameter-request-id.ts',
     'src/record-device-id.ts',
+    'src/placement-request-id.ts',
+    'src/user-id.ts',
     'src/cloud-path.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',

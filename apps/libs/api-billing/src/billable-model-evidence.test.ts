@@ -19,6 +19,27 @@ const exhaustedCapture = readFileSync(
 const bytes = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 
 describe('createBillableModelEvidenceCollector', () => {
+  it.each([
+    ['empty', ''],
+    ['longer than the ledger keeps', 'r'.repeat(257)],
+  ])('should record the usage without a request id when the supplier sent one that is %s', (_label, id) => {
+    const collector = createBillableModelEvidenceCollector(
+      'openai-responses',
+      new Set(['uncached_input', 'output']),
+      'openai',
+    );
+    collector.accept(
+      bytes(
+        `data: ${JSON.stringify({ type: 'response.completed', response: { id, status: 'completed', usage: { input_tokens: '10', output_tokens: '2' } } })}\n\n`,
+      ),
+    );
+
+    const evidence = collector.complete();
+
+    expect(evidence).toMatchObject({ kind: 'final_usage' });
+    expect(evidence).not.toHaveProperty('normalizationEvidence.providerRequestId');
+  });
+
   it('should replace cumulative stream usage rather than summing events', () => {
     const collector = createBillableModelEvidenceCollector(
       'openai-responses',

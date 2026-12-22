@@ -142,7 +142,13 @@ describe('chat projection', () => {
    * remotes: this host's own is never projected back over its live log, and another host's is read as before. */
   it("keeps a segment this host named before record devices its own, and reads another host's", async () => {
     /* In memory: a host id is `<host name>:<user>`, and Windows allows no colon in a file name. */
-    const filesystem = await createMemoryProvider();
+    const unchecked = async (): Promise<never> => {
+      throw new Error('Projecting a chat makes no checked write.');
+    };
+    const filesystem = Object.assign(await createMemoryProvider(), {
+      writeFileChecked: unchecked,
+      deleteFileChecked: unchecked,
+    });
     await filesystem.mkdir('.tau/chats/example', { recursive: true });
     await filesystem.writeFile('.tau/chats/example/events.jsonl', 'live and growing\n');
     const base = createIsomorphicGitRevisionPort({ filesystem });

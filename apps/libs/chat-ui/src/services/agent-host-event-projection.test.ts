@@ -153,7 +153,17 @@ describe('projectAgentHostEvent usage of an older log', () => {
         id: messageIdSchema.parse('assistant-1'),
         role: 'assistant',
         content: [{ type: 'text', text: 'Done' }],
-        metadata: { usage: { input: 12, output: 3, cacheRead: 0, cacheWrite: 0 }, tauInternal },
+        metadata: {
+          usage: {
+            input: 12,
+            output: 3,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 15,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          tauInternal,
+        },
       },
     };
     const chunk = projectAgentHostEvent(event).find((candidate) => candidate.type === 'data-usage');

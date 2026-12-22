@@ -335,31 +335,37 @@ describe('Replicad brep view extraction', () => {
     }
   });
 
-  it('refuses the view with BREP_FACE_UNSUPPORTED naming the first fatal face, and keeps the mesh view (B2)', async () => {
-    // Mark face 1 of every part `no-record` (faceInfo bits 8 to 11 = 1) and set the fatal count (header word 52).
+  it.each([
+    ['no-record', 1, 'has no face table record'],
+    ['trim-dropped', 2, 'has an incomplete trim loop'],
+    ['wire-dropped', 3, 'has lost a trim loop'],
+  ])('refuses a %s face with BREP_FACE_UNSUPPORTED, and keeps the mesh view (B2)', async (cause, code, reason) => {
+    // Mark face 1 of every part with the cause (faceInfo bits 8 to 11) and set the fatal count (header word 52).
     extractor.patch = (bytes) => {
       const copy = new Uint8Array(bytes);
       const view = new DataView(copy.buffer);
       const faceInfoOffset = view.getUint32(53 * 4, true);
-      // Face 1 (a plane, cause 0) gains cause 1 in bits 8 to 11: add 0x100.
-      view.setUint32(faceInfoOffset + 4, view.getUint32(faceInfoOffset + 4, true) + 0x1_00, true);
+      // Face 1 (a plane, cause 0) gains the cause in bits 8 to 11.
+      view.setUint32(faceInfoOffset + 4, view.getUint32(faceInfoOffset + 4, true) + code * 0x1_00, true);
       view.setUint32(52 * 4, 1, true);
       return copy;
     };
-    await withDocument('refused.ts', async (document) => {
+    // Its own size a case: the client keeps renderings.
+    const operation = async (document: Document): Promise<void> => {
       const rendering = await renderView(document, 'brep');
       expect(rendering.success).toBe(false);
       expect(rendering.issues).toEqual([
         expect.objectContaining({
           code: 'BREP_FACE_UNSUPPORTED',
-          message: expect.stringMatching(/^Face 1 \(plane\) of 'Body' has no face table record \(no-record\)/),
-          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause: 'no-record' }),
+          message: expect.stringContaining(`Face 1 (plane) of 'Body' ${reason} (${cause});`),
+          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause }),
         }),
       ]);
       extractor.patch = undefined;
       const glb = await glbOf(document);
       expect(glb.byteLength).toBeGreaterThan(0);
-    });
+    };
+    await withDocument('refused.ts', operation, { size: 20 + code });
   });
 
   it('refuses a buffer the decoder refuses with BREP_TABLE_INVALID and the first code', async () => {

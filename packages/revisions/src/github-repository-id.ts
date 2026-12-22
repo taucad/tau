@@ -7,7 +7,7 @@
  * absent like any other value that is not one.
  */
 
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { idSchema, opaqueIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /** A GitHub repository's id, as decimal text. @public */
@@ -33,7 +33,5 @@ export const githubRepositoryIdSchema: IdSchema<GithubRepositoryId> = idSchema(
  *
  * @public
  */
-export const readGithubRepositoryId = (value: string | undefined): GithubRepositoryId | undefined => {
-  const parsed = githubRepositoryIdSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-};
+export const readGithubRepositoryId = (value: string | undefined): GithubRepositoryId | undefined =>
+  readStored(githubRepositoryIdSchema, value);

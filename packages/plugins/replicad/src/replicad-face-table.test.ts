@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The published `@taulabs/replicad` carries the native face-table extractor at fork release 2: one WASM call returns a
+ * The published `@taulabs/replicad` carries the native face-table extractor: one WASM call returns a
  * part's `TFN2` buffer (version 3), `@taucad/occt-core` decodes it, and `@taucad/brep-table-core` writes a strict
  * `tau.face-table/1` table from it. Every face of a part comes back with a record, in mesh face order, with closed trim
  * loops, no fatal face and no diagnostics (A13), and W24's reader returns the decoded sections byte for byte (W27).
@@ -25,16 +25,15 @@ beforeAll(async () => {
 }, 120_000);
 
 const edgeTolerance = { linear: 0.1, angular: 0.5 } as const;
+/** The same deflection for the mesh view: only its ids are compared, and the default is about 100,000 triangles a torus. */
+const meshTolerance = { tolerance: edgeTolerance.linear, angularTolerance: edgeTolerance.angular } as const;
 
 /** Extracts and decodes one part, with the mesh view's ids so the writer can decide `ids.complete`. */
 const decodedPart = (shape: replicad.Shape3D): Tfn2Part => {
-  const bytes = extractFaceTableV1Bytes(shape, {
-    tolerance: edgeTolerance.linear,
-    angularTolerance: edgeTolerance.angular,
-  });
+  const bytes = extractFaceTableV1Bytes(shape, meshTolerance);
   const meshIds = {
-    faces: Int32Array.from(mesh(shape).faceGroups, ({ faceId }) => faceId),
-    edges: Int32Array.from(meshEdges(shape).edgeGroups, ({ edgeId }) => edgeId),
+    faces: Int32Array.from(mesh(shape, meshTolerance).faceGroups, ({ faceId }) => faceId),
+    edges: Int32Array.from(meshEdges(shape, meshTolerance).edgeGroups, ({ edgeId }) => edgeId),
   };
   const result = decodeTfn2Part(new Uint8Array(bytes), {
     name: 'part',
@@ -141,7 +140,7 @@ const unifiedTorus = (): replicad.Shape3D =>
     .revolve([0, 1, 0], { origin: [0, 0, 0] })
     .fuse(replicad.makeBox([-2, -2, -2], [2, 2, 2]));
 
-describe('face-table extractor in the published replicad (release 2)', () => {
+describe('face-table extractor in the published replicad', () => {
   it('is present', () => {
     expect(hasFaceTableExtractor()).toBe(true);
   });
@@ -176,12 +175,29 @@ describe('face-table extractor in the published replicad (release 2)', () => {
     30_000,
   );
 
-  // The mesh view draws no triangle for a face with no wire, so its face ids are not the table's here.
-  it('writes a face with no wire as an untrimmed face', () => {
+  it('reports chords, and gaps the kernel closes, as separate statistics', () => {
+    const [steps, handle] = ['steps below the join tolerance', 'filleted handle'].map((name) => {
+      const shape = models.find(([model]) => model === name)![1]();
+      const { part, statistics } = decodedPart(shape);
+      shape.delete();
+      return { trimApproximation: part.tolerance.trimApproximation, statistics };
+    });
+
+    expect(steps!.statistics.droppedDegenerateTrims).toBeGreaterThan(0);
+    expect(steps!.statistics.kernelClosure).toBe(0);
+    expect(steps!.trimApproximation).toBeGreaterThan(0);
+    expect(handle!.statistics).toMatchObject({ droppedDegenerateTrims: 0, closedGaps: 4 });
+    expect(handle!.statistics.kernelClosure).toBeCloseTo(0.0956, 3);
+    expect(handle!.trimApproximation).toBe(0);
+  });
+
+  // The mesh view draws a face with no wire (fork release 5), so its face ids are the table's here too.
+  it('writes a face with no wire as an untrimmed face, with the mesh view ids', () => {
     const shape = unifiedTorus();
-    const { part, fatalFaces } = decodedPart(shape);
+    const { part, kernelIds, fatalFaces, diagnostics } = decodedPart(shape);
 
     expect(fatalFaces).toEqual([]);
+    expect(diagnostics).toEqual([]);
     const { faces } = part.sections;
     const torus = Array.from({ length: faces.length / 16 }, (_, face) => face).find((face) => faces[face * 16] === 4);
     expect(torus).toBeDefined();
@@ -189,7 +205,14 @@ describe('face-table extractor in the published replicad (release 2)', () => {
     // oxlint-disable-next-line no-bitwise -- Face flags are a bit field.
     expect(faces[torus! * 16 + 4]! & 8).toBe(8);
     expect(faces[torus! * 16 + 3]).toBe(0);
-    expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
+    expect([...kernelIds.faces]).toEqual([...part.ids!.mesh.faces]);
+    const group = mesh(shape, meshTolerance).faceGroups.find(({ faceId }) => faceId === kernelIds.faces[torus!]);
+    expect(group?.count).toBeGreaterThan(0);
+    const read = readFaceTable(written(part), { strict: true });
+    if (!read.ok) {
+      expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
+    }
+    expect(read.value.header.ids.complete).toBe(true);
     shape.delete();
   });
 

@@ -26,6 +26,28 @@
       "import": "./src/mdx-parser.js",
       "default": "./src/mdx-parser.js"
     },
+    "./branded-id-exemptions": {
+      "import": "./src/utils/branded-id-exemptions.js",
+      "default": "./src/utils/branded-id-exemptions.js"
+    },
+    "./id-exemption-utils": {
+      "import": "./src/utils/id-exemption.utils.js",
+      "default": "./src/utils/id-exemption.utils.js"
+    },
+    "./id-kind-module": {
+      "types": "./src/id-kind-module.ts",
+      "import": "./src/id-kind-module.ts",
+      "default": "./src/id-kind-module.ts"
+    },
+    "./id-kinds": {
+      "types": "./src/id-kinds.gen.d.ts",
+      "import": "./src/id-kinds.gen.js",
+      "default": "./src/id-kinds.gen.js"
+    },
+    "./id-scope": {
+      "import": "./src/utils/id-scope.utils.js",
+      "default": "./src/utils/id-scope.utils.js"
+    },
     "./react-event-layer": {
       "types": "./src/react-event-layer.ts",
       "import": "./src/react-event-layer.ts",

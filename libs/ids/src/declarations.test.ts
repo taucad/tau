@@ -77,9 +77,9 @@ const checkConsumer = (declarations: ReadonlyMap<string, string>, consumer: stri
 
 const consumer = `
 import { z } from 'zod';
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { absentIfRefused, generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat, readStored, readStoredRows, sha256DigestFormat, warnSetAsideOnce } from '@taucad/ids';
+import type { Id, IdSchema, SetAsideRow } from '@taucad/ids';
+import { exampleId, examplePrefixedId } from '@taucad/ids/testing';
 
 export type ProjectId = Id<'ProjectId'>;
 export type RequestId = Id<'RequestId'>;
@@ -91,6 +91,12 @@ export const generateProjectId = (): ProjectId => projectIdSchema.parse(generate
 
 const wire = z.object({ projectId: projectIdSchema, requestId: requestIdSchema.optional() });
 export const parsed: ProjectId = wire.parse({ projectId: examplePrefixedId(idPrefix.project, 'a') }).projectId;
+export const example: ProjectId = exampleId(projectIdSchema, 'a');
+export const stored: ProjectId | undefined = readStored(projectIdSchema, 'p1');
+const row = z.object({ projectId: projectIdSchema, requestId: absentIfRefused(requestIdSchema, warnSetAsideOnce('request')) });
+const read = readStoredRows(row, []);
+export const rows: ReadonlyArray<{ projectId: ProjectId; requestId?: RequestId | undefined }> = read.rows;
+export const setAside: readonly SetAsideRow[] = read.setAside;
 export const input: z.input<typeof wire> = { projectId: 'proj_a00000000000000000000' };
 // @ts-expect-error -- a request id is not a project id
 export const wrong: ProjectId = requestIdSchema.parse('r');
@@ -98,7 +104,8 @@ export const wrong: ProjectId = requestIdSchema.parse('r');
 export const plain: ProjectId = 'proj_a00000000000000000000';
 `;
 
-describe('declarations on the zod peer floor (4.1.0)', () => {
+/* Each test type-checks a consumer with every library file, seconds of work that a busy machine doubles. */
+describe('declarations on the zod peer floor (4.1.0)', { timeout: 30_000 }, () => {
   const declarations = emitDeclarations();
 
   it('should name kinds through Id and IdSchema only', () => {

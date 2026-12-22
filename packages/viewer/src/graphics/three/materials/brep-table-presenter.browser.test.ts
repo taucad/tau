@@ -1671,14 +1671,19 @@ describe('BRep table presenter in the scene pass', () => {
       return distance;
     };
 
-    it.each(freeformBenchTables.flatMap((fixture) => views.map((view) => ({ fixture, view }))))(
+    it.each(
+      freeformBenchTables
+        .flatMap((fixture) => views.map((view) => ({ fixture, view })))
+        // The Bézier faces of these two do not show from below.
+        .filter(({ fixture, view }) => fixture.interiorBezier || view.name !== 'below'),
+    )(
       'should draw every pixel of a Bézier set within 0.01 mm of its surface, $fixture.name $view.name',
       async ({ fixture, view }) => {
         const pack = await loadPack(fixture);
         const distance = await measure(`${fixture.name}/${view.name}`, pack, cameraFor(pack.table, view));
 
-        // The ribbons of the first two can hide in a whole view; the close views show them.
-        expect(distance.pixels).toBeGreaterThanOrEqual(fixture.interiorBezier ? minimumInteriorHits : 0);
+        // The ribbons of the first two are thin in a whole view; the close views show them.
+        expect(distance.pixels).toBeGreaterThanOrEqual(fixture.interiorBezier ? minimumInteriorHits : 1);
         expect(distance.maxDistanceMm).toBeLessThanOrEqual(maximumSurfaceDistance);
       },
     );

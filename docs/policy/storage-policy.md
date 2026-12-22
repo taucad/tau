@@ -3,7 +3,7 @@ title: 'Storage Policy'
 description: 'Store-selection boundary (what belongs in IndexedDB at all) plus rules for atomic read-modify-write semantics, field-scoped patches, and concurrent-writer safety in client-side persistent storage providers.'
 status: active
 created: '2026-04-20'
-updated: '2026-11-30'
+updated: '2026-12-22'
 related:
   - docs/policy/typescript-policy.md
   - docs/policy/project-manifest-policy.md
@@ -257,7 +257,15 @@ const patchChat = useCallback(
 
 ### 9. Re-validate stored ids on read
 
-A stored row's ids are re-validated on read by the schema that wrote them ([TypeScript policy § 14](typescript-policy.md)). A row that fails is the storage owner's recovery case, not a cast. A row whose id predates its kind's format fails the parse: no format reads an older shape.
+Parse a stored row's ids on read with their kinds' schemas ([TypeScript policy § 14](typescript-policy.md)), one row at a time. No format is widened to read an older shape, and no older row is refused with the rest, hidden, lost or rewritten:
+
+| The older value                        | Read it with                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| A row that cannot be used without it   | `readStoredRows`: set aside alone and reported, and left as it is stored |
+| A field the row can do without         | `absentIfRefused`, in a view that is never written back                  |
+| Work that must still finish or resolve | A union with a legacy kind                                               |
+
+Give every new parse of stored data a test seeded with the older shape. Where a parsed row is saved again, that test parses, saves and parses again and finds the older value.
 
 **Why**: Storage is a boundary; a cast there lets a malformed or foreign id into code that trusts its kind.
 

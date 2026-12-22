@@ -1,11 +1,20 @@
 import { customAlphabet } from 'nanoid';
 import type { IdPrefix } from '#id-prefix.js';
 
-/** The length of the random body `generatePrefixedId` mints after `<prefix>_`. */
+/**
+ * The length of the body `generatePrefixedId` mints after `<prefix>_`.
+ *
+ * @public
+ */
 export const prefixedIdBodyLength = 21;
 
-/** The characters `generatePrefixedId` mints the body from. */
-const prefixedIdAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+/**
+ * The characters `generatePrefixedId` mints an id's body from. For an owner that derives an id rather than minting one.
+ * Kept in this module: a module of its own would add a file to every published package that mints.
+ *
+ * @public
+ */
+export const prefixedIdAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 const nanoid = customAlphabet(prefixedIdAlphabet, prefixedIdBodyLength);
 

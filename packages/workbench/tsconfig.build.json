@@ -7,6 +7,8 @@
   "references": [
     { "path": "../camera/tsconfig.lib.json" },
     { "path": "../electrical/tsconfig.lib.json" },
+    { "path": "../core/project/tsconfig.lib.json" },
+    { "path": "../../libs/ids/tsconfig.lib.json" },
     { "path": "../../libs/utils/tsconfig.lib.json" }
   ]
 }

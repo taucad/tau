@@ -21,8 +21,21 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type { TauViewerViewFields, TauViewerViewState, TauViewerWorkbenchState } from '@taucad/mcp/viewer-protocol';
-import { viewFieldPaths, withViewField, workbenchPaths, workbenchRecords } from '@taucad/workbench';
-import type { ViewFieldPath, ViewerNode, WorkbenchEntries, WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
+import {
+  generateWorkbenchViewId,
+  viewFieldPaths,
+  withViewField,
+  workbenchPaths,
+  workbenchRecords,
+} from '@taucad/workbench';
+import type {
+  ViewFieldPath,
+  ViewerNode,
+  WorkbenchEntries,
+  WorkbenchLayout,
+  WorkbenchView,
+  WorkbenchViewId,
+} from '@taucad/workbench';
 
 /** The frame a page reports its camera in when it names none. */
 const rootFrame = 'tau:root';
@@ -152,7 +165,7 @@ const decode = <Value>(
   return read.status === 'current' ? read.record : undefined;
 };
 
-const viewIdsOf = (node: ViewerNode): string[] =>
+const viewIdsOf = (node: ViewerNode): WorkbenchViewId[] =>
   node.kind === 'group' ? node.tabs.map((tab) => tab.view) : node.children.flatMap(viewIdsOf);
 
 /**
@@ -162,7 +175,7 @@ const viewIdsOf = (node: ViewerNode): string[] =>
  * @param id - The view id.
  * @returns The lane with the tab added.
  */
-const withViewTab = (node: ViewerNode, id: string): ViewerNode => {
+const withViewTab = (node: ViewerNode, id: WorkbenchViewId): ViewerNode => {
   if (node.kind === 'group') {
     return { ...node, tabs: [...node.tabs, { kind: 'view', view: id }], active: node.tabs.length };
   }
@@ -171,7 +184,7 @@ const withViewTab = (node: ViewerNode, id: string): ViewerNode => {
 };
 
 /** A view record as it was read. */
-type FoundView = Readonly<{ id: string; read: Read; record: WorkbenchView }>;
+type FoundView = Readonly<{ id: WorkbenchViewId; read: Read; record: WorkbenchView }>;
 
 /**
  * The view Tau opens an entry in: the first view of it the layout shows.
@@ -309,7 +322,7 @@ const plan = async (root: string, view: TauViewerViewState, changed: Changed): P
   }
 
   const found = await findView(root, layout, entryPath);
-  const id = found?.id ?? `v-${randomBytes(4).toString('hex')}`;
+  const id = found?.id ?? generateWorkbenchViewId();
   const viewRead: Read = found?.read ?? { path: workbenchPaths.view(id), text: undefined };
   const camera = found === undefined || changed.camera ? view.camera : undefined;
   /* The page's section and measurements; an inheritable leaf is written only as the person's command (`fields`), so a

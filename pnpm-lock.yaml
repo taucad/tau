@@ -8827,6 +8827,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../parameters
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/spatial':
         specifier: workspace:*
         version: link:../spatial
@@ -9006,10 +9009,16 @@ importers:
       '@taucad/electrical':
         specifier: workspace:*
         version: link:../electrical
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
     devDependencies:
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../runtime

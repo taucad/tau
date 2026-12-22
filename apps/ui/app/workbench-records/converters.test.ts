@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { IContentRenderer, SerializedDockview } from 'dockview-react';
 import { DockviewComponent } from 'dockview-react';
 import type { WorkbenchLaneNode, WorkbenchLaneTab, ViewerNode } from '@taucad/workbench';
-import { paneIds } from '@taucad/workbench';
-import { fromDockview, mintViewRecordId, toDockview } from '#workbench-records/converters.js';
+import { generateWorkbenchViewId, paneIds } from '@taucad/workbench';
+import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import persistedEditorRow from '#workbench-records/fixtures/persisted-editor-row.json';
 
 const dockviews: Array<{ element: HTMLElement; dockview: DockviewComponent }> = [];
@@ -299,7 +299,7 @@ describe('workbench Dockview converters', () => {
   });
 
   it('mints portable lowercase view ids', () => {
-    expect(mintViewRecordId()).toMatch(/^v-[a-z0-9]{8}$/u);
+    expect(generateWorkbenchViewId()).toMatch(/^v-[a-z0-9]{8}$/u);
     const layout = toDockview(
       'viewer',
       { kind: 'group', tabs: [{ kind: 'view', view: 'front' }] },

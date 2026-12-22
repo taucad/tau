@@ -1,7 +1,7 @@
 /* oxlint-disable new-cap -- TSL's node factories (`Fn`) are capitalised. */
 /**
  * The BRep table presenter (BRep WGSL blueprint, "Presenter programs" and "Relation to the field program"; work
- * packages W40 and W41): two instanced sets drawn as TSL node materials in Tau's scene pass, whose static WGSL bodies
+ * packages W40, W41 and W45a): two instanced sets drawn as TSL node materials in Tau's scene pass, whose static WGSL bodies
  * (`brep-table-wgsl.ts`) enter through code nodes (policy `webgpu-shader-and-pipeline-policy.md` rule 10).
  *
  * - Analytic faces (kinds 0 to 4): each drawn face is one instance of a back-faced box; its fragment solves the face in
@@ -68,6 +68,8 @@ import type { FaceTable } from '@taucad/brep-table-core';
 import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
+import { brepTrimSlotsOver, rebuildBrepTrimIndex } from '#graphics/three/materials/brep-table-trims.js';
+import type { BrepTrimSlot } from '#graphics/three/materials/brep-table-trims.js';
 import {
   brepGridLevels,
   brepTableColorEntry,
@@ -163,12 +165,19 @@ export type BrepTablePresenter = Readonly<{
   pack: () => BrepTablePack;
   /**
    * Write words of the `surface` block (a parameter step, then its derived boxes, T5): the host copy and one update
-   * range. Creates no shader, pipeline, buffer or bind group.
+   * range. Creates no shader, pipeline, buffer or bind group. A face whose trims the write changes is walked whole, which
+   * draws it right but slowly, until {@link BrepTablePresenter.indexTrims}.
    *
    * @param start - The first word, from the block's start.
    * @param values - The words.
    */
   writeWords: (start: number, values: Uint32Array) => void;
+  /**
+   * Rebuild the trim index of every face whose trims were written since the last call, from the written words (W45a,
+   * D32): call it once a step, after its last {@link BrepTablePresenter.writeWords}. It writes words of the host block
+   * and creates nothing on the device.
+   */
+  indexTrims: () => void;
   /**
    * Write words of the host block (an instance's transform and inverse after a pose step).
    *
@@ -610,6 +619,32 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     revision += 1;
   };
 
+  const writeHost = (start: number, values: Uint32Array): void => {
+    current.host.set(values, start);
+    writeRange(hostAttribute, start, values);
+  };
+  /** Where the host block names a face's index, relative to the trim directory: 0 while its trims are newer. */
+  const trimWordOf = (slot: BrepTrimSlot): number => current.host[7]! + slot.globalFace;
+  const markStale = (start: number, values: Uint32Array): void => {
+    // Only the words that change count: a write may cover a face's trims with the values they have.
+    let first = 0;
+    let end = values.length;
+    while (first < end && values[first] === current.words[start + first]) {
+      first += 1;
+    }
+    while (end > first && values[end - 1] === current.words[start + end - 1]) {
+      end -= 1;
+    }
+    if (first === end) {
+      return;
+    }
+    for (const slot of brepTrimSlotsOver(current.trims, start + first, start + end)) {
+      if (current.host[trimWordOf(slot)] !== 0) {
+        writeHost(trimWordOf(slot), Uint32Array.of(0));
+      }
+    }
+  };
+
   return {
     mesh,
     material,
@@ -627,13 +662,20 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     writeWords: (start, values) => {
       // The pack is the host copy an edit keeps (so a later `replace` with it shows the edit); the buffer uploads from
       // the presenter's own array.
+      markStale(start, values);
       current.words.set(values, start);
       writeRange(wordsAttribute, start, values);
     },
-    writeHost: (start, values) => {
-      current.host.set(values, start);
-      writeRange(hostAttribute, start, values);
+    indexTrims: () => {
+      for (const slot of current.trims) {
+        const index = current.host[trimWordOf(slot)] === 0 ? rebuildBrepTrimIndex(current.words, slot) : undefined;
+        if (index !== undefined) {
+          writeHost(current.host[7]! + slot.offset, index);
+          writeHost(trimWordOf(slot), Uint32Array.of(slot.offset));
+        }
+      }
     },
+    writeHost,
     replace: (next) => {
       current = next;
       if (next.wordCount <= wordsAttribute.count) {

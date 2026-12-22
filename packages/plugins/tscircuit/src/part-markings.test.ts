@@ -9,11 +9,13 @@ import type { Material, Node } from '@gltf-transform/core';
 import { createNodeIo, linearToSrgb } from '@taucad/geometry-core';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { createMockKernelRuntime } from '@taucad/runtime-testing';
+import { getManifoldModule } from '@tscircuit/manifold-2d';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
 import {
   hasGlyphs,
+  inkThickness,
   minCapHeight,
   partNumberPrefixes,
   resistorCode,
@@ -236,6 +238,55 @@ describe('part markings', () => {
         // Inside the face, at least 0.1 mm from its edge.
         expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.1);
       }
+    }
+  }, 120_000);
+
+  it('draws each marking as one slab of ink, with no surface or wall inside it to fight for depth', async () => {
+    const document = await renderBoard({});
+    const m = await getManifoldModule();
+    const markings = document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getName().endsWith(' marking'));
+    expect(markings.length).toBeGreaterThan(0);
+    for (const node of markings) {
+      const { part } = markingOf(node);
+      const points = boardPoints(node);
+      const [ink] = node.getMesh()!.listPrimitives();
+      const indices = [...ink!.getIndices()!.getArray()!];
+      const up = part === 'U3' || part === 'U7' || part === 'R3' ? -1 : 1;
+      const surface = Math.max(...points.map((point) => point[2] * up));
+      const isSurface = (index: number) => points[index]![2] * up > surface - inkThickness / 2;
+      // Corners at one place are one corner, to a tenth of a micron.
+      const place = (index: number) => points[index]!.map((value) => Math.round(value * 1e4)).join(',');
+      const edges = new Map<string, number>();
+      const faces: Array<Array<[number, number]>> = [];
+      for (let start = 0; start < indices.length; start += 3) {
+        const corners = indices.slice(start, start + 3);
+        if (corners.every((index) => isSurface(index))) {
+          const face = corners.map((index): [number, number] => [points[index]![0], points[index]![1]]);
+          faces.push(up > 0 ? face : face.toReversed());
+        }
+        for (const [step, a] of corners.entries()) {
+          const b = corners[(step + 1) % 3]!;
+          if (isSurface(a) && isSurface(b)) {
+            const key = [place(a), place(b)].toSorted().join(' ');
+            edges.set(key, (edges.get(key) ?? 0) + 1);
+          }
+        }
+      }
+      // The surface covers nothing twice: its triangles' areas add up to the area they cover.
+      const areaOf = ([a, b, c]: Array<[number, number]>) =>
+        ((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])) / 2;
+      const covered = new m.CrossSection(faces, 'Positive');
+      const area = faces.reduce((sum, face) => sum + areaOf(face), 0);
+      expect(area / covered.area(), part).toBeCloseTo(1, 3);
+      covered.delete();
+      // Each edge in the surface joins two triangles, so a wall stands only where the surface ends.
+      expect(
+        [...edges.values()].filter((count) => count !== 2),
+        part,
+      ).toEqual([]);
     }
   }, 120_000);
 

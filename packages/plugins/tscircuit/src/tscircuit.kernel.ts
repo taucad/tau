@@ -107,7 +107,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.9+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.11+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -963,7 +963,7 @@ const presentBoard = async (
   const partPrimitives = includeEdges ? primitivesOf() : [];
   if (markings && scene) {
     const { addPartMarkings } = await import('#engine/markings.js');
-    addPartMarkings(document, scene, {
+    await addPartMarkings(document, scene, {
       input,
       nodes: partNodes,
       authored: circuitJson,
@@ -1789,6 +1789,7 @@ export const tscircuitKernel = defineKernel({
   // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   // 1.24.9: two-terminal chip parts have Tau's own rounded bodies, capacitor ceramic is a neutral tan, a generic LED's
   // lens is rounded, and chip resistors of 0603 and larger carry their value code (the `markings` option).
+  // 1.24.11: a part marking is one slab over the union of its strokes, so its curves show no speckles.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

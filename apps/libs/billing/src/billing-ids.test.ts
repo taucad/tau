@@ -4,7 +4,6 @@ import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-i
 import { billingSubjectIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
 import { financialIdentitySchema } from '#financial-wire.js';
 import { stripeEventIdSchema } from '#stripe-ids.js';
-import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 const creditKinds = [
   ['billing subject', billingSubjectIdSchema],

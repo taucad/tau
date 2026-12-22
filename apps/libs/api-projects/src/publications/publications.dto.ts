@@ -182,7 +182,7 @@ export const updateProjectShareSchema = z
   .meta({ id: 'UpdateProjectShare' });
 
 /** The commit of the version a link shows, or nothing when its row names none. */
-const shownRevisionIdSchema = z.union([revisionIdSchema, z.literal('')]);
+const shownCommitSchema = z.union([revisionIdSchema, z.literal('')]);
 
 /** A project's cloud link as its owner sees it. */
 export const projectShareSchema = z
@@ -202,7 +202,7 @@ export const projectShareSchema = z
       .object({
         publicationId: publicationIdSchema,
         tag: z.string(),
-        revisionId: shownRevisionIdSchema,
+        revisionId: shownCommitSchema,
       })
       .nullable(),
     access: z.object({

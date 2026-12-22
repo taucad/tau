@@ -116,6 +116,12 @@ export const recordBuildTrace = (input: BuildTraceInput): BuildTrace => {
       const { delivered: _delivered, ...kept } = trace;
       return kept;
     })();
-    return pending;
+    try {
+      return await pending;
+    } catch (error) {
+      // An aborted request leaves no answer: the next one traces again.
+      pending = undefined;
+      throw error;
+    }
   };
 };

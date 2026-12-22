@@ -1,0 +1,297 @@
+/**
+ * The parametric artifact of a Replicad build (`tau.parametric/0`, charter W33): the build's face table with the
+ * slots, the word program, the outputs and the guards its trace and the lift found.
+ *
+ * Parameters never fail a build. A trace that did not run leaves capability `table` with its reason. An answered trace
+ * is lifted and joined with the tracer's pose program (`traced`); when the lift or the writer refuses, the pose program
+ * alone is kept, and without one the artifact is `anchors`, every live parameter `first-order` with the reason.
+ *
+ * @internal
+ */
+import { readFaceTable, writeParametricArtifact } from '@taucad/brep-table-core';
+import type { ArtifactOutput, FaceTable, ParametricInput, TracedArtifact } from '@taucad/brep-table-core';
+import { lift } from '@taucad/brep-lift-core';
+import type { Shadows } from '@taucad/brep-lift-core';
+import { demoteSlots } from '@taucad/brep-lift-core/check';
+import {
+  createScalarProgramBuilder,
+  evaluateScalarProgram,
+  scalarOpArity,
+  scalarOps,
+  scalarProgramLimits,
+} from '@taucad/scalar-core';
+import type {
+  ScalarProgram,
+  ScalarProgramBuilder,
+  ScalarReason,
+  ScalarRegisterOp,
+  ScalarSlot,
+} from '@taucad/scalar-core';
+import { replicadLiftRules } from '#parametric/lift-operations.js';
+import type { ReplicadPoseProgram, ReplicadTrace } from '#tracer/trace.js';
+
+/** A table with what the lift reads beside it. @internal */
+export type ParametricTable = Readonly<{
+  /** The `TFT1` table. */
+  content: Uint8Array<ArrayBuffer>;
+  /** Its 64-bit words, one entry a part. */
+  shadows: Shadows;
+  parameterMaps: ReadonlyArray<Uint8Array<ArrayBuffer> | undefined>;
+}>;
+
+/** What the assembly reads. @internal */
+export type AssembleInput = Readonly<{
+  table: ParametricTable;
+  /** The build's trace, or undefined for a handle that has none (restored from a snapshot). */
+  trace: ReplicadTrace | undefined;
+  /** The table instance of each shape `main` returned, in order; -1 for one the table does not hold. */
+  instances: readonly number[];
+  kernelVersion: string;
+  /** Parameters a comparison at commit demoted for a structure. */
+  demoted: (structure: string) => ReadonlySet<string>;
+}>;
+
+/** The program half of a traced artifact, as the comparison at commit keeps it. @internal */
+export type AssembledProgram = Pick<
+  TracedArtifact,
+  'slots' | 'structural' | 'program' | 'outputs' | 'guards' | 'checked' | 'solves' | 'notLifted'
+>;
+
+/** The artifact's bytes, and its program when it has one. @internal */
+export type AssembledArtifact = Readonly<{
+  content: Uint8Array<ArrayBuffer>;
+  table: FaceTable;
+  capability: 'table' | 'anchors' | 'traced';
+  traced?: AssembledProgram;
+}>;
+
+const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] as const;
+
+/**
+ * Append a program to a builder.
+ * @param builder - The builder.
+ * @param program - The program to append.
+ * @param slotOf - The joined program's slot for each of its slots.
+ * @returns The joined register of each of its registers.
+ */
+const append = (builder: ScalarProgramBuilder, program: ScalarProgram, slotOf: (slot: number) => number): number[] => {
+  const registers: number[] = [];
+  let cursor = 0;
+  for (const code of program.ops) {
+    const op = scalarOps[code]!;
+    const args = program.args.subarray(cursor, cursor + scalarOpArity[op]);
+    cursor += args.length;
+    if (op === 'const') {
+      registers.push(builder.constant(program.constants[args[0]!]!));
+    } else if (op === 'slot') {
+      registers.push(builder.slot(slotOf(args[0]!)));
+    } else {
+      registers.push(
+        builder.emit(
+          op as ScalarRegisterOp,
+          Array.from(args, (register) => registers[register]!),
+        ),
+      );
+    }
+  }
+  return registers;
+};
+
+/** Slots in the order the artifact writes them, and the pose program over them. */
+type PoseInput = Readonly<{ pose: ReplicadPoseProgram; slots: readonly ScalarSlot[]; instances: readonly number[] }>;
+
+/** Join the pose program to a lifted one (or to nothing). */
+const withPose = (
+  { pose, slots, instances }: PoseInput,
+  lifted?: AssembledProgram,
+): Pick<AssembledProgram, 'program' | 'outputs' | 'guards' | 'checked'> => {
+  const builder = createScalarProgramBuilder();
+  const kept = lifted ? append(builder, lifted.program, (slot) => slot) : [];
+  const order = pose.slots.map((pointer) => slots.findIndex((slot) => slot.pointer === pointer));
+  const placed = append(builder, pose.program, (slot) => order[slot]!);
+  const program = builder.build();
+  const posed: ArtifactOutput[] = pose.outputs.map(({ reg, instance, component }) => ({
+    reg: placed[reg]!,
+    instance: instances[instance]!,
+    component,
+  }));
+  const registers = evaluateScalarProgram(
+    program,
+    slots.map(({ base }) => base),
+  );
+  const poseError = Math.max(
+    0,
+    ...posed.map(({ reg, component }) => Math.abs(registers[reg]! - identity[component ?? 0]!)),
+  );
+  const outputs = [...(lifted?.outputs ?? []).map((output) => ({ ...output, reg: kept[output.reg]! })), ...posed];
+  return {
+    program,
+    outputs,
+    // The lift writes the script's guards; without it the pose program's own copies hold them.
+    guards: lifted
+      ? lifted.guards.map((guard) => ({ ...guard, reg: kept[guard.reg]! }))
+      : pose.guards.map((guard) => ({
+          ...guard,
+          reg: placed[guard.reg]!,
+          slots: guard.slots.map((slot) => order[slot]!).toSorted((a, b) => a - b),
+        })),
+    checked: {
+      base: { maxWordError: Math.max(lifted?.checked.base.maxWordError ?? 0, poseError), words: outputs.length },
+    },
+  };
+};
+
+const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): ScalarSlot =>
+  slot.level === 'structural' ? slot : { ...slot, level: 'first-order', reason, detail };
+
+type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
+
+/**
+ * Trim curves of a table the lift is asked about at most. It joins every curve end to its vertex by a search over the
+ * vertices found so far, so its time grows with the square of the curves, on the kernel's own thread: past this size it is
+ * seconds, longer than the build that made the table (charter W33's census of the examples).
+ */
+const curveLimit = 8192;
+const curveWords = 8;
+
+/** Why lifting this build could give nothing, or undefined when it may. */
+const notWorthLifting = (trace: ReplicadTrace, shadows: Shadows): Refusal | undefined => {
+  const { stream, slots } = trace;
+  if (!slots.some(({ level }) => level === 'first-order')) {
+    return { reason: 'no-rule', detail: 'no parameter reaches geometry' };
+  }
+  const solid = stream?.operations.findIndex(({ op }) => op === 'Sketch.extrude' || op === 'Sketch.revolve') ?? -1;
+  const unknown = stream?.operations.find(({ op }) => !replicadLiftRules.has(op));
+  // After an operation without a rule the lift models nothing: without a solid before it there is no surface to match.
+  if (unknown && (solid === -1 || stream!.operations.indexOf(unknown) < solid)) {
+    return { reason: 'no-rule', detail: unknown.op };
+  }
+  const curves = shadows.reduce((sum, part) => sum + part.curves.length / curveWords, 0);
+  return curves > curveLimit
+    ? { reason: 'program-too-large', detail: `${String(curves)} trim curves, over the lift's ${String(curveLimit)}` }
+    : undefined;
+};
+
+/** The levels the stream's limits and the commit's demotions leave. */
+const limited = (
+  slots: readonly ScalarSlot[],
+  limits: NonNullable<ReplicadTrace['stream']>['limits'],
+  demoted: ReadonlySet<string>,
+): ScalarSlot[] =>
+  demoteSlots(
+    slots.map((slot) => {
+      const limit = limits
+        .filter(({ pointer }) => pointer === slot.pointer)
+        .toSorted((a, b) => Number(b.level === 'structural') - Number(a.level === 'structural'))[0];
+      // `unused-at-base` says only that no operation read the parameter; a limit says where its value went.
+      const settled = slot.level === limit?.level || slot.level === 'structural';
+      if (limit === undefined || (settled && !(limit.level === 'structural' && slot.reason === 'unused-at-base'))) {
+        return slot;
+      }
+      return { ...slot, level: limit.level, reason: limit.reason, detail: limit.detail };
+    }),
+    [...demoted],
+  );
+
+/**
+ * Assemble the artifact of one build.
+ * @param input - The table, the trace and what earlier commits demoted.
+ * @returns The artifact, or undefined when even the table alone does not make one.
+ * @internal
+ */
+export const assembleParametricArtifact = (input: AssembleInput): AssembledArtifact | undefined => {
+  const { trace, instances, kernelVersion } = input;
+  const read = readFaceTable(input.table.content);
+  if (!read.ok) {
+    return undefined;
+  }
+  const table = read.value;
+  const common = {
+    format: 'tau.parametric/0',
+    producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/0' },
+    table: input.table.content,
+    slots: trace?.slots ?? [],
+    structural: trace?.structural ?? [],
+  } as const;
+  const write = (artifact: ParametricInput, traced?: AssembledProgram): AssembledArtifact | undefined => {
+    const written = writeParametricArtifact(artifact);
+    return written.ok
+      ? { content: written.value, table, capability: artifact.capability, ...(traced ? { traced } : {}) }
+      : undefined;
+  };
+  const stream = trace?.stream;
+  if (trace === undefined || stream === undefined) {
+    return write({ ...common, capability: 'table' });
+  }
+
+  const demoted = input.demoted(table.header.structure);
+  const placeable =
+    instances.length === trace.instances &&
+    (trace.pose?.outputs.every(({ instance }) => (instances[instance] ?? -1) >= 0) ?? true);
+  const pose = placeable ? trace.pose : undefined;
+  let refusal: Refusal | undefined = placeable
+    ? notWorthLifting(trace, input.table.shadows)
+    : { reason: 'no-rule', detail: 'the table does not hold the shapes the trace returned' };
+
+  /** Write a traced artifact, or note why it was refused. */
+  const writeTraced = (program: Omit<AssembledProgram, 'structural'>): AssembledArtifact | undefined => {
+    const traced = {
+      ...program,
+      slots: limited(program.slots, stream.limits, demoted),
+      structural: common.structural,
+    };
+    const written = write({ ...common, ...traced, capability: 'traced' }, traced);
+    if (written === undefined) {
+      refusal =
+        program.program.ops.length > scalarProgramLimits.instructions
+          ? { reason: 'program-too-large', detail: `${String(program.program.ops.length)} instructions` }
+          : { reason: 'check-failed', detail: 'the program does not pass the artifact checks' };
+    }
+    return written;
+  };
+
+  if (refusal === undefined) {
+    try {
+      const { artifact } = lift({
+        table,
+        shadows: input.table.shadows,
+        parameterMaps: input.table.parameterMaps,
+        slots: trace.slots,
+        structural: trace.structural,
+        parameters: stream.parameters,
+        operations: stream.operations,
+        rules: replicadLiftRules,
+        guards: stream.guards,
+      });
+      // The lift reads a posed shape at its base placement, so a pose parameter is unused there by construction.
+      const slots = artifact.slots.map((slot, index) => {
+        const own = trace.slots[index]!;
+        return own.level === 'pose' && (slot.level !== 'structural' || slot.reason === 'unused-at-base') ? own : slot;
+      });
+      const program = { ...artifact, slots };
+      const written = writeTraced(pose ? { ...program, ...withPose({ pose, slots, instances }, program) } : program);
+      if (written) {
+        return written;
+      }
+    } catch (error) {
+      refusal = {
+        reason: 'no-rule',
+        detail: `the lift failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  }
+  const { reason, detail } = refusal ?? { reason: 'no-rule', detail: 'the lift gave no program' };
+  if (pose) {
+    const slots = trace.slots.map((slot) => (slot.level === 'pose' ? slot : lowered(slot, reason, detail)));
+    const written = writeTraced({ slots, ...withPose({ pose, slots, instances }) });
+    if (written) {
+      return written;
+    }
+  }
+  const slots = limited(
+    trace.slots.map((slot) => lowered(slot, reason, detail)),
+    stream.limits,
+    demoted,
+  );
+  return write({ ...common, slots, capability: 'anchors' });
+};

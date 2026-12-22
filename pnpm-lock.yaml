@@ -7942,6 +7942,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../../core/brep-table

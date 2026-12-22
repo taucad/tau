@@ -31,6 +31,8 @@ import { Scalar, createScalarTracer, scalarRuntime, scalarRuntimeGlobal } from '
 import type { ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
+import { liftStream } from '#parametric/lift-operations.js';
+import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
 
@@ -42,6 +44,9 @@ const transformOps = new Set([
   'Shape.translateZ',
   'Shape.rotate',
 ]);
+
+/** Operations whose callback selects faces or edges with a finder the lift may certify. */
+const finderOps = new Set(['Shape.shell', 'Shape.fillet']);
 
 /** Reasons in the order one is reported when a parameter has several (the first explains the most). */
 const reasonOrder: readonly ScalarReason[] = [
@@ -58,14 +63,6 @@ const reasonOrder: readonly ScalarReason[] = [
 
 /** A 4 by 3 transform as the table writes it: x axis, y axis, z axis, translation. */
 type Transform = ReadonlyArray<Scalar | number>;
-
-/** One operation of the replay, as user code called it. */
-type TracedOperation = {
-  readonly op: string;
-  readonly receiver: unknown;
-  readonly args: readonly unknown[];
-  result?: unknown;
-};
 
 /** One argument resolved at the seam, and the parameters it carried. */
 type SeamUse = {
@@ -116,6 +113,8 @@ export type ReplicadTrace = {
   readonly structural: readonly ScalarStructural[];
   readonly pose?: ReplicadPoseProgram;
   readonly escapes: readonly ReplicadTraceEscape[];
+  /** The replay's operations as the lift reads them, when every one was answered (W33). */
+  readonly stream?: ReplicadLiftStream;
   /** Instances in delivered order (shapes `main` returned). */
   readonly instances: number;
   readonly report?: ScalarTraceReport;
@@ -282,31 +281,77 @@ const createTracerCache = (
   readonly cache: OperationCache;
   readonly operations: TracedOperation[];
   readonly uses: SeamUse[];
+  /** Finder clauses resolved outside an operation. */
+  readonly looseClauses: TracedClause[];
+  /** Shapes whose faces or edges user code read. */
+  readonly elementOwners: Set<unknown>;
 } => {
   const operations: TracedOperation[] = [];
   const uses: SeamUse[] = [];
+  const looseClauses: TracedClause[] = [];
+  const elementOwners = new Set<unknown>();
+  const running: TracedOperation[] = [];
+  /** The same callback, counting the filters of the finder it returns: a lift certifies only clauses it saw. */
+  const counted =
+    (record: TracedOperation, callback: (...values: unknown[]) => unknown) =>
+    (...values: unknown[]): unknown => {
+      const returned = callback(...values);
+      const filters =
+        returned === values[0] && returned !== null && typeof returned === 'object' && 'filters' in returned
+          ? returned.filters
+          : undefined;
+      record.filters = Array.isArray(filters) ? filters.length : undefined;
+      return returned;
+    };
   const cache: OperationCache = {
     operation<T>(request: OperationRequest<T>): T {
       const record: TracedOperation = {
         op: request.op,
         receiver: request.receiver,
         args: request.args,
+        clauses: [],
       };
       operations.push(record);
+      // The library and the tier share this array, so the counting callback replaces the argument in place.
+      const shared = request.resolved as unknown[];
+      for (const [index, argument] of shared.entries()) {
+        if (typeof argument === 'function' && finderOps.has(request.op)) {
+          shared[index] = counted(record, argument as (...values: unknown[]) => unknown);
+        }
+      }
       // The tier keys what the implementation runs with: the resolved arguments.
       const resolved = new Proxy(request, {
         get: (target, property) =>
           property === 'args' ? target.resolved : (Reflect.get(target, property, target) as unknown),
       });
-      const result = tier.cache.operation(resolved);
-      record.result = result;
-      return result;
+      running.push(record);
+      try {
+        const result = tier.cache.operation(resolved);
+        record.result = result;
+        return result;
+      } catch (error) {
+        record.failed = true;
+        throw error;
+      } finally {
+        running.pop();
+      }
     },
     step: (request) => tier.cache.step(request),
     elements: (...parameters) => {
+      if (running.length === 0) {
+        elementOwners.add(parameters[0]);
+      }
       tier.cache.elements(...parameters);
     },
     resolve(value, site) {
+      if (site.op.startsWith('Finder.')) {
+        const clauses = running.at(-1)?.clauses ?? looseClauses;
+        if (site.index === 0) {
+          clauses.push({ op: site.op, args: [value] });
+        } else {
+          clauses.at(-1)?.args.push(value);
+        }
+      }
       const parameters = parametersIn(value, new Set());
       if (parameters.size > 0) {
         uses.push({ site, parameters });
@@ -315,7 +360,7 @@ const createTracerCache = (
     },
     read: (op, _receiver, value) => tracer.read(value, op),
   };
-  return { cache, operations, uses };
+  return { cache, operations, uses, looseClauses, elementOwners };
 };
 
 /** The shapes `main` delivered, in order: an array of shapes or shape configurations, a model, or one shape. */
@@ -482,6 +527,8 @@ const transformOf = (library: ReplicadLibrary, operation: TracedOperation): Tran
 type Analysis = {
   readonly slots: ScalarSlot[];
   readonly pose?: ReplicadPoseProgram;
+  /** Shapes the pose program places, and the transforms it writes for each. */
+  readonly posed: ReadonlyMap<unknown, ReadonlySet<TracedOperation>>;
 };
 
 /** Levels, reasons and pose programs from an answered replay. */
@@ -537,7 +584,8 @@ const analyse = (
   };
 
   // Each delivered shape's transform chain back to the shape it places.
-  const instanceTransforms: Array<Transform | undefined> = delivered.map((shape) => {
+  const chains = delivered.map(() => new Set<TracedOperation>());
+  const instanceTransforms: Array<Transform | undefined> = delivered.map((shape, instance) => {
     let transform: Transform = identity;
     let value = shape;
     for (let guard = 0; guard < 10_000; guard++) {
@@ -550,6 +598,7 @@ const analyse = (
         return undefined;
       }
       transform = compose(transform, step);
+      chains[instance]!.add(operation);
       value = operation.receiver;
     }
     return undefined;
@@ -710,7 +759,8 @@ const analyse = (
     };
     return rank(a) - rank(b);
   });
-  return { slots, ...(pose === undefined ? {} : { pose }) };
+  const posed = new Map((pose?.outputs ?? []).map(({ instance }) => [delivered[instance], chains[instance]!]));
+  return { slots, posed, ...(pose === undefined ? {} : { pose }) };
 };
 
 /** Booleans, text and other non-numeric parameters, from the trace or from the raw parameters. */
@@ -783,7 +833,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   }
   const tracer = createScalarTracer({ sites });
   const traced = tracer.parameters({ ...parameters });
-  const { cache, operations, uses } = createTracerCache(tier, tracer);
+  const { cache, operations, uses, looseClauses, elementOwners } = createTracerCache(tier, tracer);
   const tests: TestUse[] = [];
   const main =
     module !== null && typeof module === 'object'
@@ -852,6 +902,16 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     sites,
     delivered,
   });
+  const stream = liftStream({
+    operations,
+    looseClauses,
+    elementOwners: [...elementOwners],
+    delivered,
+    returned: value,
+    posed: analysis.posed,
+    parameters: report.parameters.map(({ pointer }) => pointer),
+    guards: report.guards,
+  });
   return {
     outcome: 'answered',
     replayTime: now() - started,
@@ -859,6 +919,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     slots: analysis.slots,
     structural: structuralOf(report),
     ...(analysis.pose === undefined ? {} : { pose: analysis.pose }),
+    stream,
     escapes: report.escapes.map((escape) => ({
       category: escape.category,
       detail: escape.detail,

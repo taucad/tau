@@ -3500,7 +3500,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
     const oldSession = { close: vi.fn(async () => undefined), observe: vi.fn() };
     let attempts = 0;
     const claimed = claimedProvider(async (candidate) => {
-      if (candidate.id === 'candidate-b') {
+      if (candidate.id === machineCandidateIdSchema.parse('candidate-b')) {
         const session = fixtureSession();
         let reads = 0;
         return {

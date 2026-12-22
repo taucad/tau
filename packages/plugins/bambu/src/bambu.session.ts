@@ -281,9 +281,12 @@ const calibrationKindOf = (
   return file.includes('auto_cali_for_user') ? 'printer' : undefined;
 };
 
+/** What a printer reports for a print that no upload named. */
+const unnamedRunId = machineRunIdSchema.parse('0');
+
 /** The run id a status names: the printer's `subtask_id`, else the run's name for a print started at the printer. */
 const runIdOf = (status: BambuStatus | undefined): MachineRunId =>
-  status?.providerRunId !== undefined && status.providerRunId !== '0'
+  status?.providerRunId !== undefined && status.providerRunId !== unnamedRunId
     ? status.providerRunId
     : machineRunIdSchema.parse(status?.runName ?? 'printer-run');
 

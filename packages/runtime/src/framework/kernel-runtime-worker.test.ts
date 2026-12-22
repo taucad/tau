@@ -3575,7 +3575,9 @@ describe('cache identity regressions', () => {
         watch: true,
       });
       await vi.waitFor(() => {
-        expect(evaluations.some((event) => event.documentId === 'live-document')).toBe(true);
+        expect(evaluations.some((event) => event.documentId === runtimeDocumentIdSchema.parse('live-document'))).toBe(
+          true,
+        );
       });
       worker.handleOpenView({
         documentId: runtimeDocumentIdSchema.parse('live-document'),
@@ -3584,7 +3586,9 @@ describe('cache identity regressions', () => {
         view: 'display',
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'live-view-first')).toBe(true);
+        expect(renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('live-view-first'))).toBe(
+          true,
+        );
       });
       evaluations.length = 0;
       renderings.length = 0;
@@ -3618,7 +3622,9 @@ describe('cache identity regressions', () => {
         ]);
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'live-view-first')).toBe(true);
+        expect(renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('live-view-first'))).toBe(
+          true,
+        );
       });
       worker.handleOpenView({
         documentId: runtimeDocumentIdSchema.parse('request-evaluation-document'),
@@ -3627,9 +3633,13 @@ describe('cache identity regressions', () => {
         view: 'display',
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'request-evaluation-render')).toBe(true);
+        expect(
+          renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('request-evaluation-render')),
+        ).toBe(true);
       });
-      const evaluationResult = renderings.find((event) => event.requestId === 'request-evaluation-render');
+      const evaluationResult = renderings.find(
+        (event) => event.requestId === runtimeRequestIdSchema.parse('request-evaluation-render'),
+      );
       expect(evaluationResult?.success).toBe(true);
       if (evaluationResult?.success) {
         expect(textFrom(evaluationResult.artifact.content as Uint8Array<ArrayBuffer>)).toBe('mesh:evaluation-a');
@@ -3645,8 +3655,12 @@ describe('cache identity regressions', () => {
         expect(textFrom(exportResult.files[0].bytes)).toBe('export-b');
       }
       expect(textFrom(await getTestFileSystem().readFile('nested/request.eval'))).toBe('evaluation-a');
-      expect(renderings.filter((event) => event.subscriptionId === 'live-view')).toHaveLength(1);
-      expect(evaluations.filter((event) => event.documentId === 'live-document')).toHaveLength(1);
+      expect(
+        renderings.filter((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('live-view')),
+      ).toHaveLength(1);
+      expect(
+        evaluations.filter((event) => event.documentId === runtimeDocumentIdSchema.parse('live-document')),
+      ).toHaveLength(1);
       expect(progressDocuments).toContain('live-document');
 
       const current = await worker.exportDocument({

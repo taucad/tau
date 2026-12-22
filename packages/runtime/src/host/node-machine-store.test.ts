@@ -615,7 +615,8 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     // Every id below is written as text, the way a build without id kinds wrote it: a serial with a space, a person's
     // own name for an actor, and a printer's task name for a run.
     const machinePath = join(root, 'printer-a', 'machine.json');
-    const machineText = (await readFile(machinePath, 'utf8')).replaceAll('physical-a', '01P 00A/β');
+    const storedText = await readFile(machinePath, 'utf8');
+    const machineText = storedText.replaceAll('physical-a', '01P 00A/β');
     await writeFile(machinePath, machineText);
     const [jobFile] = await readdir(join(root, 'printer-a', 'jobs'));
     const jobPath = join(root, 'printer-a', 'jobs', jobFile!);
@@ -792,7 +793,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       { id: 'twice-late', name: 'Twice late', physicalId: 'physical-twice', last: undefined, jobs: 0 },
       { id: 'workshop-x1c', name: 'Workshop X1C', physicalId: 'physical-host', last: 'physical-host', jobs: 0 },
     ]);
-    expect(first.store.machines.find(({ record }) => record.id === 'workshop-x1c')?.record).toMatchObject({
+    expect(
+      first.store.machines.find(({ record }) => record.id === machineIdSchema.parse('workshop-x1c'))?.record,
+    ).toMatchObject({
       boundAt: observedAt,
       connection: { secretRef: 'vault:machine/bambu/physical-host' },
       last: { snapshot, observedAt: '2026-09-26T08:00:00.000Z' },

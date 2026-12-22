@@ -98,7 +98,8 @@ const ceremony = (
     }),
   );
   const host: CompleteMachineBindingInput['host'] = {
-    describeBinding: (ceremonyId) => (ceremonyId === 'ceremony-1' ? { providerId, candidate } : undefined),
+    describeBinding: (ceremonyId) =>
+      ceremonyId === machineCeremonyIdSchema.parse('ceremony-1') ? { providerId, candidate } : undefined,
     completeBinding,
     removeBinding,
   };

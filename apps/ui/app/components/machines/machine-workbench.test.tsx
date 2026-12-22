@@ -34,7 +34,7 @@ function ObservedWorkbench({
   readonly renderControls: () => void;
 }): React.JSX.Element | undefined {
   const directory = useMachineDirectory(client);
-  const machine = directory.snapshot?.entries.find((entry) => entry.machineId === 'machine-0');
+  const machine = directory.snapshot?.entries.find((entry) => entry.machineId === machineIdSchema.parse('machine-0'));
   const ledger = useMachinesJobs(client, machine?.machineId, directory.snapshot?.cursor.hostId);
   const select = useCallback(() => undefined, []);
   const header = useCallback(

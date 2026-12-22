@@ -36,8 +36,8 @@ describe('machineCredentialReference', () => {
     expect(() => machineCredentialReference('', machinePhysicalIdSchema.parse('serial'))).toThrow(
       new TypeError('MACHINE_CREDENTIAL_REFERENCE_INVALID'),
     );
-    expect(() => Reflect.apply(machineCredentialReference, undefined, ['bambu', ''])).toThrow(
-      new TypeError('MACHINE_CREDENTIAL_REFERENCE_INVALID'),
-    );
+    expect(() => {
+      Reflect.apply(machineCredentialReference, undefined, ['bambu', '']);
+    }).toThrow(new TypeError('MACHINE_CREDENTIAL_REFERENCE_INVALID'));
   });
 });

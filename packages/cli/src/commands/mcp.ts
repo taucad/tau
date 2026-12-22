@@ -434,12 +434,16 @@ export const mcpCommand = defineCommand({
        * this process holds. Another Tau app holding it leaves the CAD tools serving without printers. A server whose
        * calls all work in one folder (`--project`, or Claude Code's project) holds the store only when that folder is a
        * Tau project; Codex names each call's folder, so a server it starts names the project per call. */
+      const agentActor = async () => {
+        const runtimeHost = await import('@taucad/runtime/host');
+        return runtimeHost.hostActorIdSchema.parse('tau-mcp');
+      };
       const opened = args.machines
         ? await openLocalMachines({
             workspaceRoot,
             requireProject: started.source !== 'working directory',
             providers: await defaultMachineProviders(),
-            actorId: (await import('@taucad/runtime/host')).hostActorIdSchema.parse('tau-mcp'),
+            actorId: await agentActor(),
             ...(telemetry === undefined
               ? {}
               : {

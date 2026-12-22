@@ -28,7 +28,6 @@ import type { ComputeBinding } from '#types/runtime-compute.types.js';
 import type { ResourceLimitDetails } from '#types/runtime.types.js';
 import type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
 import { electronRuntimeHostIdSchema, electronRuntimeRequestIdSchema } from '#electron/electron-runtime-ids.js';
-export type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
 
 /**
  * Default IPC channel used by Tau's Electron runtime bridge.

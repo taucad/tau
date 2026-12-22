@@ -127,7 +127,7 @@ const createHarness = async (
   const evaluate = async () => {
     const events: Array<Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0]> = [];
     worker.onEvaluated = (event) => {
-      if (event.documentId === 'live') {
+      if (event.documentId === runtimeDocumentIdSchema.parse('live')) {
         events.push(event);
       }
     };

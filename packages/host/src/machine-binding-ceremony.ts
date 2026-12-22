@@ -224,6 +224,7 @@ const bindWithCeremony = async (input: CompleteMachineBindingInput): Promise<Mac
  * import { completeMachineBinding } from '@taucad/host';
  * import type { MachineSecretStore } from '@taucad/host';
  * import type { CreateNodeMachineHostInput, NodeMachineHost } from '@taucad/runtime/host/node';
+ * import type { MachineCeremonyId } from '@taucad/runtime/machine';
  *
  * export const onBindingFrame = async (
  *   host: NodeMachineHost,

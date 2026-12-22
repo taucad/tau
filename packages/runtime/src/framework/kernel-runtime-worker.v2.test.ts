@@ -426,8 +426,13 @@ describe('v2 kernel boundary with the current client', () => {
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(2);
       });
-      expect(rendered.find((event) => event.subscriptionId === 'own')?.success).toBe(true);
-      expect(rendered.find((event) => event.subscriptionId === 'inherited')?.issues[0]?.code).toBe('VIEW_UNKNOWN');
+      expect(rendered.find((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('own'))?.success).toBe(
+        true,
+      );
+      expect(
+        rendered.find((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('inherited'))?.issues[0]
+          ?.code,
+      ).toBe('VIEW_UNKNOWN');
     } finally {
       await worker.cleanup();
     }
@@ -697,7 +702,7 @@ describe('v2 kernel boundary with the current client', () => {
       evaluated.push(event);
     };
     worker.onDocumentProgressUpdate = (event) => {
-      if (event.phase === 'evaluate' && event.documentId === 'first') {
+      if (event.phase === 'evaluate' && event.documentId === runtimeDocumentIdSchema.parse('first')) {
         oldGeneration = event.detail?.['abortGeneration'] as number;
         // An evaluating notification already exposed the ID; the progress
         // payload carrying the generation may still be in transit.
@@ -723,13 +728,15 @@ describe('v2 kernel boundary with the current client', () => {
         watch: false,
       });
       await vi.waitFor(() => {
-        expect(evaluated.some((event) => event.documentId === 'second')).toBe(true);
+        expect(evaluated.some((event) => event.documentId === runtimeDocumentIdSchema.parse('second'))).toBe(true);
       });
       expect(
         signalDocumentAbort(signalBuffer, runtimeEvaluationIdSchema.parse('1'), oldGeneration, abortReason.superseded),
       ).toBe(false);
-      expect(evaluated.some((event) => event.documentId === 'first')).toBe(false);
-      expect(evaluated.find((event) => event.documentId === 'second')?.success).toBe(true);
+      expect(evaluated.some((event) => event.documentId === runtimeDocumentIdSchema.parse('first'))).toBe(false);
+      expect(evaluated.find((event) => event.documentId === runtimeDocumentIdSchema.parse('second'))?.success).toBe(
+        true,
+      );
     } finally {
       await worker.cleanup();
     }
@@ -1218,9 +1225,11 @@ describe('v2 kernel boundary with the current client', () => {
         stage: { 'model.circuit': new TextEncoder().encode('changed') },
       });
       await vi.waitFor(() => {
-        expect(evaluated.filter((event) => event.documentId === 'b')).toHaveLength(2);
+        expect(evaluated.filter((event) => event.documentId === runtimeDocumentIdSchema.parse('b'))).toHaveLength(2);
       });
-      const bRevisions = evaluated.filter((event) => event.documentId === 'b').map((event) => event.sourceRevision);
+      const bRevisions = evaluated
+        .filter((event) => event.documentId === runtimeDocumentIdSchema.parse('b'))
+        .map((event) => event.sourceRevision);
       expect(bRevisions[0]).not.toEqual(bRevisions[1]);
       expect(evaluate).toHaveBeenCalledTimes(2);
     } finally {
@@ -2161,10 +2170,14 @@ describe('v2 kernel boundary with the current client', () => {
       });
       await vi.waitFor(() => {
         expect(
-          rendered.some((event) => event.subscriptionId === 'first-view' && event.requestId === 'first-render'),
+          rendered.some(
+            (event) =>
+              event.subscriptionId === runtimeSubscriptionIdSchema.parse('first-view') &&
+              event.requestId === runtimeRequestIdSchema.parse('first-render'),
+          ),
         ).toBe(true);
       });
-      const first = rendered.find((event) => event.requestId === 'first-render');
+      const first = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('first-render'));
       expect(first?.success).toBe(true);
       if (first?.success && first.artifact.mimeType === 'image/svg+xml') {
         expect(first.artifact.content).toContain('b');
@@ -2175,9 +2188,13 @@ describe('v2 kernel boundary with the current client', () => {
         content: { includeEdges: true },
       });
       await vi.waitFor(() => {
-        expect(rendered.some((event) => event.requestId === 'unsupported-render')).toBe(true);
+        expect(rendered.some((event) => event.requestId === runtimeRequestIdSchema.parse('unsupported-render'))).toBe(
+          true,
+        );
       });
-      const unsupported = rendered.find((event) => event.requestId === 'unsupported-render');
+      const unsupported = rendered.find(
+        (event) => event.requestId === runtimeRequestIdSchema.parse('unsupported-render'),
+      );
       expect(unsupported?.success).toBe(false);
       expect(unsupported?.issues[0]?.code).toBe('RUNTIME_CONTENT_UNSUPPORTED');
       worker.handleOpenDocument({
@@ -2194,9 +2211,11 @@ describe('v2 kernel boundary with the current client', () => {
         options: {},
       });
       await vi.waitFor(() => {
-        expect(rendered.some((event) => event.requestId === 'empty-render')).toBe(true);
+        expect(rendered.some((event) => event.requestId === runtimeRequestIdSchema.parse('empty-render'))).toBe(true);
       });
-      expect(rendered.find((event) => event.requestId === 'empty-render')?.success).toBe(false);
+      expect(rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('empty-render'))?.success).toBe(
+        false,
+      );
       expect(render).toHaveBeenCalledTimes(1);
     } finally {
       await worker.cleanup();
@@ -2277,8 +2296,8 @@ describe('v2 kernel boundary with the current client', () => {
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(2);
       });
-      const first = rendered.find((event) => event.requestId === 'first-offers-render');
-      const second = rendered.find((event) => event.requestId === 'second-offers-render');
+      const first = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('first-offers-render'));
+      const second = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('second-offers-render'));
       expect(first?.success).toBe(true);
       expect(second?.success).toBe(true);
       if (first?.success && first.artifact.mimeType === 'image/svg+xml') {

@@ -323,7 +323,7 @@ describe('MachinesSettings', () => {
     const { promise: passEnds, resolve: endPass } = Promise.withResolvers<void>();
     facet.discover.mockImplementation(async function* () {
       yield {
-        type: 'found' as const,
+        type: 'found',
         candidate: {
           ...candidate,
           id: machineCandidateIdSchema.parse('bambu:00M1'),

@@ -1072,20 +1072,21 @@ const createMaterials = (
 };
 
 /**
- * Give a built presentation board another pad finish. The finish is material only: no geometry depends on it.
+ * What a pad finish makes of a board's material. The finish is material only: no geometry depends on it.
  *
- * @param board - The board {@link buildPresentationBoard} made, or that node read back from the written GLB.
+ * @param materialName - The name of a material {@link buildPresentationBoard} made.
  * @param finish - The finish; ENIG when omitted, as when building.
+ * @returns The material's colour and roughness, or `undefined` for a material that is not plated copper.
  * @public
  */
-export const setBoardFinish = (board: Node, finish: BoardFinish = 'enig'): void => {
+export const boardFinishStyle = (
+  materialName: unknown,
+  finish: BoardFinish = 'enig',
+): { readonly baseColorFactor: [number, number, number, number]; readonly roughnessFactor: number } | undefined => {
   const { color, roughness } = finishColors[finish];
-  for (const primitive of board.getMesh()?.listPrimitives() ?? []) {
-    const material = primitive.getMaterial();
-    if (material && platedMaterials.has(material.getName())) {
-      material.setBaseColorFactor(linear(color)).setRoughnessFactor(roughness);
-    }
-  }
+  return typeof materialName === 'string' && platedMaterials.has(materialName)
+    ? { baseColorFactor: linear(color), roughnessFactor: roughness }
+    : undefined;
 };
 
 /**

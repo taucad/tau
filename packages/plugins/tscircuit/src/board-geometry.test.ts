@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 
-import { buildPresentationBoard, setBoardFinish } from '#board-geometry.js';
+import { boardFinishStyle, buildPresentationBoard } from '#board-geometry.js';
 import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
 import {
@@ -466,7 +466,7 @@ describe('buildPresentationBoard', () => {
           material.getRoughnessFactor(),
         ]);
     const refinished = new Document();
-    const board = await buildPresentationBoard(refinished, circuitJson);
+    await buildPresentationBoard(refinished, circuitJson);
     expect(
       refinished
         .getRoot()
@@ -482,7 +482,12 @@ describe('buildPresentationBoard', () => {
       }),
     );
     for (const { finish, document } of built) {
-      setBoardFinish(board!, finish);
+      for (const material of refinished.getRoot().listMaterials()) {
+        const style = boardFinishStyle(material.getName(), finish);
+        if (style) {
+          material.setBaseColorFactor(style.baseColorFactor).setRoughnessFactor(style.roughnessFactor);
+        }
+      }
       expect(factorsOf(refinished)).toEqual(factorsOf(document));
     }
   });

@@ -79,26 +79,40 @@ const runtimeOf = (component: () => React.ReactNode, files: Record<string, Uint8
   });
   vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: component } });
   vi.spyOn(runtime.filesystem, 'exists').mockImplementation(async (path: string) => path in files);
-  vi.spyOn(runtime.filesystem, 'readFile').mockImplementation((async (path: string) => files[path]!) as never);
+  vi.spyOn(runtime.filesystem, 'readFile').mockImplementation(
+    (async (path: string) => files[path]!) as unknown as typeof runtime.filesystem.readFile,
+  );
   return runtime;
 };
 
 const input = { entryPath: 'main.tsx', parameters: {}, options: {} };
 
-const divider = (props: { resistance?: string; capacitance?: string; schX?: number; model?: string } = {}) =>
+type DividerProps = {
+  resistance?: string;
+  capacitance?: string;
+  schX?: number;
+  model?: string;
+  pcbX?: number;
+  pcbRotation?: number;
+  name?: string;
+  footprint?: string;
+};
+
+const divider = (props: DividerProps = {}) =>
   element(
     'board',
     { width: '20mm', height: '12mm' },
     element('resistor', {
-      name: 'R1',
+      name: props.name ?? 'R1',
       resistance: props.resistance ?? '1k',
-      footprint: '0402',
-      pcbX: -5,
+      footprint: props.footprint ?? '0402',
+      pcbX: props.pcbX ?? -5,
+      ...(props.pcbRotation === undefined ? {} : { pcbRotation: props.pcbRotation }),
       ...(props.schX === undefined ? {} : { schX: props.schX }),
       ...(props.model === undefined ? {} : { cadModel: { objUrl: props.model } }),
     }),
     element('capacitor', { name: 'C1', capacitance: props.capacitance ?? '100nF', footprint: '0402', pcbX: 5 }),
-    element('trace', { from: '.R1 > .pin2', to: '.C1 > .pin1' }),
+    element('trace', { from: `.${props.name ?? 'R1'} > .pin2`, to: '.C1 > .pin1' }),
     element('trace', { from: '.C1 > .pin2', to: 'net.GND' }),
   );
 
@@ -227,6 +241,9 @@ describe('evaluating a circuit with a board', () => {
 });
 
 describe('rendering the board again', () => {
+  // The divider's resistor and its capacitor, each converted once.
+  const partKinds = 2;
+
   const materialsOf = async (content: unknown): Promise<Map<string, Material>> => {
     const io = await createNodeIo();
     const document = await io.readBinary(content as Uint8Array<ArrayBuffer>);
@@ -255,7 +272,7 @@ describe('rendering the board again', () => {
       context,
     );
     expect(exported.files[0].bytes.byteLength).toBeGreaterThan(0);
-    expect(runs).toMatchObject({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: partKinds, board: 1 });
     expect(again.content).toEqual(first.content);
 
     // A finish is the pads' colour and gloss, and nothing else.
@@ -285,11 +302,13 @@ describe('rendering the board again', () => {
     const first = await render(() => divider());
     // The part's place in the schematic is not on the board.
     const moved = await render(() => divider({ schX: 3 }));
-    expect(runs).toMatchObject({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: partKinds, board: 1 });
     expect(moved.content).toEqual(first.content);
 
-    await render(() => divider({ resistance: '2k' }));
-    expect(runs).toMatchObject({ converter: 2, board: 2 });
+    // Another value is printed on the resistor, whose body and board are as they were.
+    const printed = await render(() => divider({ resistance: '2k' }));
+    expect(runs).toMatchObject({ converter: partKinds, board: 1 });
+    expect(printed.content).not.toEqual(first.content);
   });
 
   it('should show a changed value without building the board or drawing the copper again', async () => {
@@ -307,7 +326,7 @@ describe('rendering the board again', () => {
     };
     const first = await render(() => divider());
     const changed = await render(() => divider({ capacitance: '10nF' }));
-    expect(runs).toEqual({ converter: 1, board: 1, pcb: 1 });
+    expect(runs).toEqual({ converter: partKinds, board: 1, pcb: 1 });
     // Both views carry the new value for their readers.
     expect(changed.pcb.content).not.toEqual(first.pcb.content);
     expect(changed.pcb.content).toContain('10nF');
@@ -326,9 +345,72 @@ describe('rendering the board again', () => {
     };
     await render();
     await render();
-    expect(runs).toMatchObject({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: partKinds, board: 1 });
     files['models/part.obj'] = model(2);
     await render();
-    expect(runs).toMatchObject({ converter: 2, board: 2 });
+    // That part's body alone.
+    expect(runs).toMatchObject({ converter: partKinds + 1, board: 1 });
+  });
+
+  it('should model only the parts an edit changes, and nothing for an edit undone', async () => {
+    const context = await definition.initialize(
+      { parts: 'local' },
+      runtimeOf(() => divider()),
+    );
+    const work = async (props: DividerProps) => {
+      const before = { ...runs };
+      const runtime = runtimeOf(() => divider(props));
+      const { handle } = await definition.evaluate(input, runtime, context);
+      const { content } = await definition.render!({ view: 'board', handle, options: {} }, runtime, context);
+      return { content, converter: runs.converter - before.converter, board: runs.board - before.board };
+    };
+    const first = await work({});
+    expect(first).toMatchObject({ converter: partKinds, board: 1 });
+    // What moves a part moves its copper, and leaves every body as it was.
+    expect(await work({ pcbX: -4 })).toMatchObject({ converter: 0, board: 1 });
+    expect(await work({ footprint: '0805' })).toMatchObject({ converter: 1, board: 1 });
+    expect(await work({ pcbRotation: 90 })).toMatchObject({ converter: 1, board: 1 });
+    expect(await work({})).toEqual({ content: first.content, converter: 0, board: 0 });
+  });
+
+  it('should name the geometry of every primitive and what every node shows, alike after an edit that left them', async () => {
+    const context = await definition.initialize(
+      { parts: 'local' },
+      runtimeOf(() => divider()),
+    );
+    const io = await createNodeIo();
+    const shown = async (props: DividerProps) => {
+      const runtime = runtimeOf(() => divider(props));
+      const { handle } = await definition.evaluate(input, runtime, context);
+      const { content } = await definition.render!(
+        { view: 'board', handle, options: {}, content: { includeEdges: true } },
+        runtime,
+        context,
+      );
+      const document = await io.readBinary(content as Uint8Array<ArrayBuffer>);
+      return new Map(
+        document
+          .getRoot()
+          .listNodes()
+          .map((node) => [
+            Reflect.get(node.getExtras()['tau'] as Record<string, unknown>, 'id') as string,
+            (node.getMesh()?.listPrimitives() ?? []).map(
+              (primitive) => Reflect.get(primitive.getExtras()['tau'] as Record<string, unknown>, 'digest') as string,
+            ),
+          ]),
+      );
+    };
+    const first = await shown({});
+    expect([...first.keys()].toSorted()).toEqual(['component:board', 'component:c1', 'component:r1', 'root']);
+    const digests = [...first.values()].flat();
+    expect(digests.every((digest) => /^(?:board|edges|shape)\/[\da-f]{64}\/\d+$/u.test(digest))).toBe(true);
+    expect(new Set(digests).size).toBe(digests.length);
+
+    const moved = await shown({ pcbX: -4 });
+    expect(moved.get('component:r1')).toEqual(first.get('component:r1'));
+    expect(moved.get('component:board')).not.toEqual(first.get('component:board'));
+    const changed = await shown({ footprint: '0805' });
+    expect(changed.get('component:c1')).toEqual(first.get('component:c1'));
+    expect(changed.get('component:r1')).not.toEqual(first.get('component:r1'));
   });
 });

@@ -217,6 +217,8 @@ export default defineConfig({
     'circuit-issues': 'src/engine/circuit-issues.ts',
     'board-checks': 'src/engine/board-checks.ts',
     'view-inputs': 'src/engine/view-inputs.ts',
+    'assemble-board': 'src/engine/assemble-board.ts',
+    'part-source': 'src/engine/part-source.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

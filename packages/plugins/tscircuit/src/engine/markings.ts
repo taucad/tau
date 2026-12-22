@@ -792,6 +792,103 @@ const fitPartNumber = (text: string, space: FitSpace): Fitted | undefined => {
   return undefined;
 };
 
+/** What a marking node says of its ink (`extras.tscircuit.marking`). */
+export type PartMarking = {
+  readonly part: string;
+  /** The lines of text. */
+  readonly text?: readonly string[];
+  readonly capHeight?: number;
+  readonly reading?: Vec2;
+  readonly upward?: Vec2;
+  /** The pin-1 dot's centre, in the frame the marking was planned in. */
+  readonly pin1?: Vec2;
+};
+
+/** A part's marking is on a chip resistor's film, on a package's top, or not drawn at all. */
+const markingKindOf = (source: Element, library: string): 'code' | 'package' | undefined => {
+  const ftype = stringOf(source, 'ftype') ?? '';
+  return ftype === 'simple_resistor' && library === codedLibrary
+    ? 'code'
+    : markedKinds.has(ftype)
+      ? 'package'
+      : undefined;
+};
+
+/**
+ * One part's elements for {@link addPartMarkings}, reduced to what its marking is planned from, so parts that take the
+ * same marking have the same elements.
+ *
+ * @param part - The part's own elements, its pads in the frame its body is modelled in, each with its source port.
+ * @returns The elements and the extras that name the part to them, or `undefined` for a part of an unmarked kind.
+ */
+export const markingElements = ({
+  cad,
+  authored,
+  source,
+  pcbComponent,
+  pads,
+}: {
+  readonly cad: Element;
+  readonly authored: Element;
+  readonly source: Element;
+  readonly pcbComponent: Element | undefined;
+  readonly pads: ReadonlyArray<{ readonly pad: Element; readonly port: Element | undefined }>;
+}):
+  | {
+      readonly input: readonly Element[];
+      readonly authored: readonly Element[];
+      readonly nodeExtras: { readonly tscircuit: Readonly<Record<string, string>> };
+    }
+  | undefined => {
+  const kind = markingKindOf(source, modelLibrary(authored, cad) ?? '');
+  if (kind === undefined) {
+    return undefined;
+  }
+  const pick = (element: Element | undefined, ...keys: string[]): Record<string, unknown> =>
+    Object.fromEntries(
+      keys.flatMap((key) => (element?.[key] === undefined ? [] : [[key, element[key]] as [string, unknown]])),
+    );
+  const id = 'part';
+  /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
+  // A `data:` URL names no library: that it is one is all a marking reads of it.
+  const model = (element: Element): Element => ({
+    type: 'cad_component',
+    cad_component_id: id,
+    source_component_id: id,
+    pcb_component_id: id,
+    ...Object.fromEntries(
+      Object.entries(pick(element, 'model_glb_url', 'model_gltf_url', 'model_step_url', 'model_wrl_url')).map(
+        ([key, url]) => [key, typeof url === 'string' && url.startsWith('data:') ? 'data:' : url],
+      ),
+    ),
+  });
+  return {
+    input: [
+      {
+        type: 'source_component',
+        source_component_id: id,
+        name: id,
+        ...pick(source, 'ftype', ...(kind === 'code' ? ['resistance'] : ['manufacturer_part_number'])),
+      },
+      { type: 'pcb_component', pcb_component_id: id, ...pick(pcbComponent, 'layer', 'rotation') },
+      model(cad),
+      ...(kind === 'code' ? [] : pads).flatMap(({ pad, port }, index): Element[] => [
+        {
+          type: pad.type,
+          pcb_component_id: id,
+          pcb_port_id: String(index),
+          ...pick(pad, 'x', 'y', 'port_hints'),
+        },
+        { type: 'pcb_port', pcb_port_id: String(index), source_port_id: String(index) },
+        { type: 'source_port', source_port_id: String(index), ...pick(port, 'pin_number') },
+      ]),
+    ],
+    authored: [model(authored)],
+    nodeExtras: { tscircuit: { cad_component_id: id } },
+  };
+  /* eslint-enable @typescript-eslint/naming-convention -- end of circuit JSON field names. */
+};
+
 /**
  * Plans the markings of a board's parts.
  *
@@ -840,10 +937,11 @@ export const planPartMarkings = (
       continue;
     }
     const library = modelLibrary(authoredCads.get(stringOf(cad, 'cad_component_id')), cad) ?? '';
-    const isCoded = stringOf(source, 'ftype') === 'simple_resistor' && library === codedLibrary;
-    if (!isCoded && !markedKinds.has(stringOf(source, 'ftype') ?? '')) {
+    const kind = markingKindOf(source, library);
+    if (kind === undefined) {
       continue;
     }
+    const isCoded = kind === 'code';
     const decide = (decision: MarkingSkip | MarkingPlan): void => {
       decisions.push(
         typeof decision === 'string'

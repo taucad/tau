@@ -6,7 +6,7 @@ type Element = { readonly type: string };
 type Read = 'whole' | readonly string[];
 
 /** What is drawn or modelled from the circuit's elements. */
-export type CircuitStage = 'board' | 'pcb' | 'assembly' | 'breadboard';
+export type CircuitStage = 'board' | 'parts' | 'pcb' | 'assembly' | 'breadboard';
 
 // A `pcb_*` element is on the board, a `pcb_*_error` or `pcb_*_warning` is said of it.
 const onBoard = /^pcb_(?!.*_(?:error|warning)$)/u;
@@ -16,8 +16,10 @@ const onBoard = /^pcb_(?!.*_(?:error|warning)$)/u;
  * nothing else, so a reading left out shows in what it draws, whatever the caches hold.
  */
 const stageReads: Readonly<Record<CircuitStage, { board: boolean; elements: ReadonlyMap<string, Read> }>> = {
-  // The bodies, their colours and markings, and the board itself. Only a resistance is printed on a part.
-  board: {
+  // The core, the copper, the mask and the silkscreen.
+  board: { board: true, elements: new Map() },
+  // The bodies, their colours and markings, on the board they stand on. Only a resistance is printed on a part.
+  parts: {
     board: true,
     elements: new Map<string, Read>([
       ['cad_component', 'whole'],

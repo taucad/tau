@@ -32,7 +32,7 @@ import { createTestRuntimeClient } from '@taucad/runtime-testing';
 import type { Node as GltfNode } from '@gltf-transform/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type * as GltfEngine from '#engine/gltf.js';
+import type * as ModelResolver from '#model-resolver.js';
 import { readElectricalGlb } from '#fixtures/electrical-glb.js';
 import { measureBoard, measureCircuit, measureModelSources, measurePartAlignment } from '#fixtures/corpus/measure.js';
 import type { BoardMeasurement, CircuitMeasurement, CorpusElement } from '#fixtures/corpus/measure.js';
@@ -105,26 +105,17 @@ const readBaseline = async (): Promise<EngineBaseline | undefined> => {
 // Test utilities
 // =============================================================================
 
-// The converter's input and output of the latest whole-board conversion: the model resolver's output, read for each
-// part's model source, and the GLB it made, read for each part's alignment. The kernel converts again when a part drew
-// no body or a checked model missed its copper, so the latest conversion is the one the board view shows.
-const converterInputs = vi.hoisted(() => ({
-  latest: undefined as readonly unknown[] | undefined,
-  output: undefined as unknown,
-}));
-vi.mock('#engine/gltf.js', async (importOriginal) => {
-  const original = await importOriginal<typeof GltfEngine>();
+// The model resolver's latest output, read for each part's model source and model turn. The kernel resolves again when a
+// part drew no body or a checked model missed its copper, so the latest is the one the board view shows.
+const resolved = vi.hoisted(() => ({ latest: undefined as readonly unknown[] | undefined }));
+vi.mock('#model-resolver.js', async (importOriginal) => {
+  const original = await importOriginal<typeof ModelResolver>();
   return {
     ...original,
-    convertCircuitJsonToGltf: async (...input: Parameters<typeof original.convertCircuitJsonToGltf>) => {
-      const [circuitJson] = input;
-      // A single-part probe (a passed-on model converted alone) is not the board.
-      const output = await original.convertCircuitJsonToGltf(...input);
-      if (circuitJson.some((element) => element.type === 'source_component')) {
-        converterInputs.latest = circuitJson;
-        converterInputs.output = output;
-      }
-      return output;
+    resolveModels: async (...input: Parameters<typeof original.resolveModels>) => {
+      const models = await original.resolveModels(...input);
+      resolved.latest = models.input;
+      return models;
     },
   };
 });
@@ -156,8 +147,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   const client = createTestRuntimeClient({ runtime: createRuntime(), files });
   clients.add(client);
   const document = client.open({ source: { path: boardEntry }, watch: false });
-  converterInputs.latest = undefined;
-  converterInputs.output = undefined;
+  resolved.latest = undefined;
 
   const started = performance.now();
   const pcbView = document.view('pcb');
@@ -220,24 +210,23 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   const boardIssues = new Set(outcome.rendering.issues.map((issue) => textOf(issue)));
   const schematicIssues = schematic.rendering.issues.filter((issue) => !boardIssues.has(textOf(issue)));
   document.close();
-  const converterInput = converterInputs.latest;
-  const converterOutput = converterInputs.output;
-  if (!isElementArray(converterInput) || !(converterOutput instanceof ArrayBuffer)) {
-    throw new TypeError('The board view did not convert the circuit.');
+  const converterInput = resolved.latest;
+  if (!isElementArray(converterInput) || artifact?.mimeType !== 'model/gltf-binary') {
+    throw new TypeError('The board view did not model the circuit.');
   }
   const io = await createNodeIo();
-  const converterGlb = await io.readBinary(new Uint8Array(converterOutput));
+  const boardGlb = await io.readBinary(artifact.content);
 
   return {
     settleTime,
     circuit: await measureCircuit(parsed),
     board: measureBoard({
       circuitJson: parsed,
-      rendered: artifact?.mimeType === 'model/gltf-binary',
+      rendered: true,
       meshNodeNames,
       issueSeverities: [...outcome.rendering.issues, ...schematicIssues].map((issue) => issue.severity),
       modelSources: await measureModelSources(parsed, converterInput),
-      alignment: measurePartAlignment(parsed, converterInput, converterGlb),
+      alignment: measurePartAlignment(parsed, converterInput, boardGlb),
     }),
   };
 };

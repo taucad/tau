@@ -51,4 +51,20 @@ describe('StageCache', () => {
     cache.forget('a', second);
     expect(cache.get('a')).toBeUndefined();
   });
+
+  it('should compute a stage to reuse once, and again for a request whose shared computation failed', async () => {
+    const cache = new StageCache(100);
+    const compute = vi.fn(stage(10));
+    const first = await cache.reuse('a', compute);
+    expect(await cache.reuse('a', compute)).toBe(first);
+    expect(compute).toHaveBeenCalledTimes(1);
+
+    const cancelled = cache.reuse('b', async () => {
+      throw new Error('cancelled');
+    });
+    const other = cache.reuse('b', compute);
+    await expect(cancelled).rejects.toThrow('cancelled');
+    expect(await other).toEqual({ byteLength: 10 });
+    expect(await cache.get('b')).toBe(await other);
+  });
 });

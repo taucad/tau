@@ -4,12 +4,12 @@
  *
  * {@link electricalModelOf} is pure: circuit JSON in, a kernel-neutral document out, in board millimetres (x right, y up,
  * seen from the top, rounded to 1 µm). Nets come from tscircuit's own connectivity map, so a pad, trace or via is on the
- * net its source declarations put it on. {@link attachElectricalMetadata} writes both extensions onto the board's glTF
- * document, and {@link glbMetadataIssues} checks them on the bytes that were written. It lives in the lazily loaded
+ * net its source declarations put it on. {@link boardMetadataOf} makes both extensions for the board's glTF file, and
+ * {@link glbMetadataIssues} checks them on the bytes that were written. It lives in the lazily loaded
  * engine so the toolkit stays small.
  */
 
-import type { Document, Node, mat4 } from '@gltf-transform/core';
+import type { mat4 } from '@gltf-transform/core';
 import {
   electricalBoardIdSchema,
   electricalComponentIdSchema,
@@ -41,13 +41,7 @@ import type {
   ElectricalVia,
   TauElectricalPayload,
 } from '@taucad/electrical';
-import {
-  TauCadTopology,
-  TauElectrical,
-  formatNamedComponentId,
-  uniqueComponentId,
-  validateTauCadTopology,
-} from '@taucad/geometry-core';
+import { formatNamedComponentId, uniqueComponentId, validateTauCadTopology } from '@taucad/geometry-core';
 import type {
   TauCadTopologyComponent,
   TauCadTopologyDocumentBounds,
@@ -55,8 +49,8 @@ import type {
   TauCadTopologyPrimitiveRef,
 } from '@taucad/geometry-core';
 import { tauCadTopologyExtension, tauElectricalExtension } from '@taucad/runtime/types';
-import type { JSONObject } from '@taucad/runtime/types';
 import { getFullConnectivityMapFromCircuitJson } from 'circuit-json-to-connectivity-map';
+import type { SceneMetadata } from '#engine/assemble-board.js';
 import { boardChecks } from '#engine/board-checks.js';
 import { circlePoints, ringPoints, roundedRectPoints, wireTaperOf } from '#engine/arcs.js';
 import type { AnyCircuitElement } from 'circuit-json';
@@ -414,7 +408,7 @@ const naturalOrder = (left: string, right: string): number =>
  * survives a rebuild and any reordering of the source. Parts are minted in designator order, so a repeated slug's
  * `-2` suffix does not depend on element order either.
  */
-const componentIdsOf = (
+export const componentIdsOf = (
   elements: readonly Element[],
 ): Map<string, { readonly id: string; readonly refdes: string }> => {
   const sources = new Map(
@@ -766,75 +760,74 @@ export const electricalModelOf = (
 // glTF carriers
 // =============================================================================
 
-/** The circuit JSON ids a converter part node or a marking node carries in `extras.tscircuit`. */
-const partKeyOf = (node: Node): string | undefined => {
-  const metadata: unknown = Reflect.get(node.getExtras(), 'tscircuit');
-  if (typeof metadata !== 'object' || metadata === null) {
-    return undefined;
-  }
-  const own: unknown = Reflect.get(metadata, 'pcb_component_id');
-  const marking: unknown = Reflect.get(metadata, 'marking');
-  const marked: unknown =
-    typeof marking === 'object' && marking !== null ? Reflect.get(marking, 'pcb_component_id') : undefined;
-  return typeof own === 'string' ? own : typeof marked === 'string' ? marked : undefined;
+/** A node of a board's glTF and the mesh it shows, by their indices in the file. */
+export type BoardFileNode = {
+  readonly node: number;
+  readonly mesh: number;
+  /** How many primitives the mesh has. */
+  readonly primitives: number;
+  /** The `pcb_component_id` of the part the node belongs to. */
+  readonly component?: string | undefined;
 };
 
-/** Every primitive of a node and its descendants, by the indices of the document as it will be written. */
-const primitiveReferencesOf = (
-  nodes: readonly Node[],
-  indices: { readonly node: ReadonlyMap<Node, number>; readonly mesh: ReadonlyMap<unknown, number> },
-): TauCadTopologyPrimitiveRef[] =>
-  nodes.flatMap((node) => {
-    const mesh = node.getMesh();
-    const nodeIndex = indices.node.get(node);
-    const meshIndex = mesh ? indices.mesh.get(mesh) : undefined;
-    return nodeIndex === undefined || meshIndex === undefined || !mesh
-      ? []
-      : mesh.listPrimitives().map((_, primitiveIndex) => ({ nodeIndex, meshIndex, primitiveIndex }));
-  });
+/** What a board's glTF says of its parts and its copper: the root extensions, and the document one of them holds. */
+export type BoardMetadata = {
+  readonly extensions: SceneMetadata['extensions'];
+  readonly payload: TauElectricalPayload | undefined;
+};
 
-const subtree = (node: Node): Node[] => [node, ...node.listChildren().flatMap((child) => subtree(child))];
+const models = new WeakMap<
+  readonly Element[],
+  { producer: ElectricalProducer; model: ReturnType<typeof electricalModelOf> }
+>();
+
+/** The electrical document of a circuit, made once for the views of one evaluation. */
+export const sharedElectricalModel = (
+  circuitJson: readonly Element[],
+  producer: ElectricalProducer,
+): ReturnType<typeof electricalModelOf> => {
+  const known = models.get(circuitJson);
+  if (known?.producer === producer) {
+    return known.model;
+  }
+  const model = electricalModelOf(circuitJson, producer);
+  models.set(circuitJson, { producer, model });
+  return model;
+};
 
 /**
- * Write `TAU_cad_topology` (one component per placed part, over its body and its marking, and one for the board, over
- * the board and every other converter mesh) and, with a board, `TAU_electrical` bound to the board node. Call it on
- * the final scene: topology indices are the document's current node and mesh order, which glTF-Transform writes as is.
+ * `TAU_cad_topology` (one component per placed part, over its body and its marking, and one for the board, over the
+ * board and every other mesh) and, with a board, `TAU_electrical` bound to the board node, for a file whose nodes and
+ * meshes are known.
  *
- * @param document - The board's glTF document, after every scene edit.
- * @param input - The settled circuit JSON, the document's provenance and the board node.
- * @returns The electrical document written, to check against the written bytes; `undefined` without a board.
+ * @param nodes - Every node of the file with a mesh.
+ * @param context - The settled circuit JSON, provenance, and the index of the presentation board's node (its frame is
+ *   Y-up millimetres).
+ * @returns The extensions, their payloads as bytes, or `undefined` when there is nothing to say.
  */
-export const attachElectricalMetadata = (
-  document: Document,
+export const boardMetadataOf = (
+  nodes: readonly BoardFileNode[],
   {
     circuitJson,
     producer,
     board,
-  }: { readonly circuitJson: readonly Element[]; readonly producer: ElectricalProducer; readonly board?: Node },
-): TauElectricalPayload | undefined => {
-  const root = document.getRoot();
-  const nodes = root.listNodes();
-  const indices = {
-    node: new Map(nodes.map((node, index) => [node, index])),
-    mesh: new Map<unknown, number>(root.listMeshes().map((mesh, index) => [mesh, index])),
-  };
+  }: {
+    readonly circuitJson: readonly Element[];
+    readonly producer: ElectricalProducer;
+    readonly board: number | undefined;
+  },
+): BoardMetadata | undefined => {
   const ids = componentIdsOf(circuitJson);
-  const partNodes = new Map<string, Node[]>();
-  const claimed = new Set<Node>(board ? subtree(board) : []);
-  for (const node of nodes) {
-    const key = partKeyOf(node);
-    if (key !== undefined && ids.has(key) && !claimed.has(node)) {
-      const owned = subtree(node).filter((member) => !claimed.has(member));
-      partNodes.set(key, [...(partNodes.get(key) ?? []), ...owned]);
-      for (const member of owned) {
-        claimed.add(member);
-      }
-    }
-  }
-  const boardNodes = [
-    ...(board ? subtree(board) : []),
-    ...nodes.filter((node) => !claimed.has(node) && node.getMesh()),
-  ];
+  const parts = Map.groupBy(nodes, ({ node, component }) =>
+    node !== board && component !== undefined && ids.has(component) ? component : undefined,
+  );
+  const referencesOf = (members: readonly BoardFileNode[] = []): TauCadTopologyPrimitiveRef[] =>
+    members.flatMap(({ node, mesh, primitives }) =>
+      Array.from({ length: primitives }, (_, primitiveIndex) => ({ nodeIndex: node, meshIndex: mesh, primitiveIndex })),
+    );
+  const boardNodes = [...(parts.get(undefined) ?? [])].toSorted(
+    (left, right) => Number(right.node === board) - Number(left.node === board),
+  );
   const sourceReferences = new Map(
     circuitJson
       .filter((element) => element.type === 'cad_component')
@@ -853,7 +846,7 @@ export const attachElectricalMetadata = (
             name: boardComponentName,
             kind: 'part',
             selector: boardComponentId,
-            primitiveRefs: primitiveReferencesOf(boardNodes, indices),
+            primitiveRefs: referencesOf(boardNodes),
             capabilities,
           },
         ]
@@ -865,7 +858,7 @@ export const attachElectricalMetadata = (
         name: refdes,
         kind: 'part',
         selector: id,
-        primitiveRefs: primitiveReferencesOf(partNodes.get(key) ?? [], indices),
+        primitiveRefs: referencesOf(parts.get(key)),
         sourceRefs: sourceReferences.get(key) ?? Object.fromEntries([['pcb_component_id', key]]),
         capabilities,
       })),
@@ -874,38 +867,31 @@ export const attachElectricalMetadata = (
     return undefined;
   }
   const topology: TauCadTopologyPayload = { schemaVersion: 1, components };
-  root.setExtension(
-    tauCadTopologyExtension,
-    document
-      .createExtension(TauCadTopology)
-      .createRoot()
-      .setPayload(topology as unknown as JSONObject),
-  );
-  const model = board ? electricalModelOf(circuitJson, producer) : undefined;
-  if (!model || !board) {
-    return undefined;
-  }
-  const text = serializeElectrical(model.payload);
-  root.setExtension(
-    tauElectricalExtension,
-    document
-      .createExtension(TauElectrical)
-      .createRoot()
-      .setPayload(new TextEncoder().encode(text))
-      .setBindings(model.payload.boards.map(({ id }) => ({ board: id, node: board, matrix: boardToPcbNode }))),
-  );
-  return model.payload;
-};
-
-/** Remove both extensions, for a document whose written metadata failed its check. */
-export const detachElectricalMetadata = (document: Document): void => {
-  const names = new Set<string>([tauCadTopologyExtension, tauElectricalExtension]);
-  for (const extension of document.getRoot().listExtensionsUsed()) {
-    if (names.has(extension.extensionName)) {
-      // Disposing the extension disposes its root property and undeclares it.
-      extension.dispose();
-    }
-  }
+  const encoder = new TextEncoder();
+  const encoding = 'application/json';
+  const model = board === undefined ? undefined : sharedElectricalModel(circuitJson, producer);
+  return {
+    payload: model?.payload,
+    extensions: {
+      [tauCadTopologyExtension]: {
+        schemaVersion: 1,
+        encoding,
+        topologyBufferView: encoder.encode(JSON.stringify(topology)),
+      },
+      ...(model
+        ? {
+            [tauElectricalExtension]: {
+              schemaVersion: 1,
+              encoding,
+              payloadBufferView: encoder.encode(serializeElectrical(model.payload)),
+              boards: Object.fromEntries(
+                model.payload.boards.map(({ id }) => [id, { node: board, matrix: [...boardToPcbNode] }]),
+              ),
+            },
+          }
+        : {}),
+    },
+  };
 };
 
 type GlbJson = {

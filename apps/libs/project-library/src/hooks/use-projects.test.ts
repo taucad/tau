@@ -128,7 +128,7 @@ vi.mock('@taucad/agent-host', async (importOriginal) => ({
     new TextDecoder().decode(bytes) === 'running' ? { runId: 'run_1', state: 'running' } : undefined,
 }));
 vi.mock('@taucad/agent-host/browser', () => ({
-  leaseChatLogs: async (input: { projectId: string; chatIds: readonly string[] }) => {
+  leaseChatLogs: async (input: { scopeId: string; chatIds: readonly string[] }) => {
     leases.taken.push(input);
     return {
       status: 'held',

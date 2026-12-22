@@ -248,11 +248,11 @@ const idKindModules = new Set(
  * Whether a module declares id kinds and nothing else, so it is pinned to the image viewer's chunk beside `@taucad/ids`,
  * which that group already takes (gate G1).
  *
- * @param moduleId - A module id, absolute, with or without a query.
+ * @param modulePath - The absolute path the bundler names the module by, with or without a query.
  * @returns `true` for a kind module of the workspace.
  */
-export const isIdKindModule = (moduleId: string): boolean =>
-  idKindModules.has(normalizeProvenancePath(moduleId.split('?', 1)[0] ?? moduleId));
+export const isIdKindModule = (modulePath: string): boolean =>
+  idKindModules.has(normalizeProvenancePath(modulePath.split('?', 1)[0] ?? modulePath));
 
 /** Shared with `desktop/vite.config.ts`, which reuses the web plugin list. */
 export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = {}): Plugin => {

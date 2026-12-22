@@ -70,6 +70,13 @@ import {
   captureInPlaceGeometryTargets,
 } from '#graphics/three/utils/in-place-geometry-update.js';
 import type { InPlaceGeometryTargets } from '#graphics/three/utils/in-place-geometry-update.js';
+import {
+  commitGltfGeometryReuse,
+  loadGltfWithReuse,
+  planGltfGeometryReuse,
+} from '#graphics/three/utils/gltf-geometry-reuse.js';
+import type { GltfGeometryReuse } from '#graphics/three/utils/gltf-geometry-reuse.js';
+import { releaseGeometry } from '#graphics/three/utils/shared-geometry.js';
 import { hasSceneTagInHierarchy, sceneTag } from '#graphics/three/utils/scene-tags.js';
 import type { SceneTagKey } from '#graphics/three/utils/scene-tags.js';
 import {
@@ -264,11 +271,14 @@ function createGltfResourceDisposer(
     }
     disposed = true;
     const resources = new Set<{ dispose: () => void }>();
+    const geometries = new Set<BufferGeometry>();
+    const objects: Object3D[] = [];
     scene.traverse((child) => {
+      objects.push(child);
       if ('geometry' in child) {
         const { geometry } = child as { geometry?: BufferGeometry };
         if (geometry) {
-          resources.add(geometry);
+          geometries.add(geometry);
         }
       }
       for (const material of [...getObjectMaterials(child), ...collectGltfFatLineMaterials(child)]) {
@@ -287,7 +297,25 @@ function createGltfResourceDisposer(
         collectMaterialTextures(material, resources);
       }
     }
+    // Another scene may still draw some of these; the last one to let go disposes them.
+    const outlived: BufferGeometry[] = [];
+    for (const geometry of geometries) {
+      resources.add({
+        dispose() {
+          if (!releaseGeometry(geometry)) {
+            outlived.push(geometry);
+          }
+        },
+      });
+    }
     createThreeResourceDisposer(resources)();
+    // The node renderer keeps the object a geometry was first drawn with for that geometry's life. Taken apart, the
+    // object no longer reaches the rest of a scene its geometry outlives.
+    if (outlived.length > 0) {
+      for (const object of objects) {
+        object.clear();
+      }
+    }
   };
 }
 
@@ -391,6 +419,10 @@ type PreparedGltfPresentation = {
   /** D22: the buffers a same-topology result may be written into, absent when the scene cannot take one. */
   inPlace?: InPlaceGeometryTargets;
   readonly sourceBytes: Uint8Array<ArrayBuffer>;
+  /** `sourceBytes` split into its chunks, to compare the next file with. */
+  readonly parsed: ReturnType<typeof prepareGltfMetadata>['parsed'];
+  /** False once an in-place update has moved the drawn edges on from their loader geometry. */
+  readonly linesReusable: boolean;
   readonly presentationAdmission: ReturnType<typeof holdGeometryPresentation>;
   readonly receivedAt: number;
   readonly timings: GltfPresentationTimings;
@@ -799,6 +831,8 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
       manifest,
       getMeasurementFeatures,
       sourceBytes: gltfFile,
+      parsed,
+      linesReusable: false,
       presentationAdmission,
       receivedAt,
       timings,
@@ -828,24 +862,57 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
     return true;
   };
 
+  /* A result that changes the scene still keeps the geometry of every primitive it leaves alone: the new scene is
+   * loaded as any other, around the buffers the presented one already uploaded. Refused under the same section view
+   * rule as an in-place update, and whenever a file cannot be compared; the full load then owns the result. */
+  const planReuse = (): GltfGeometryReuse | undefined => {
+    const committed = committedPresentationRef.current;
+    if (
+      !committed ||
+      committed.disposed ||
+      committed.sectionStatus !== 'pending' ||
+      selectSectionBarrier(graphicsActor) !== 'display-ready'
+    ) {
+      return undefined;
+    }
+    const startedAt = performance.now();
+    const reuse = planGltfGeometryReuse(
+      {
+        scene: committed.scene,
+        associations: committed.parser.associations,
+        parsed: committed.parsed,
+        linesReusable: committed.linesReusable,
+      },
+      prepareMetadata().parsed,
+    );
+    if (reuse) {
+      timings.reuse = performance.now() - startedAt;
+    }
+    return reuse;
+  };
+
   const loadGltf = async (): Promise<void> => {
     let unpreparedDispose: (() => void) | undefined;
     try {
       if (presentInPlace()) {
         return;
       }
+      const reuse = planReuse();
       const parseStartedAt = performance.now();
-      const loaderBytes =
-        gltfFile.byteOffset === 0 && gltfFile.byteLength === gltfFile.buffer.byteLength
-          ? gltfFile.buffer
-          : new Uint8Array(gltfFile).buffer;
       const stats = preparationStats.current;
       stats.parsesStarted += 1;
       stats.activeParses += 1;
       stats.activeParseHighWaterMark = Math.max(stats.activeParseHighWaterMark, stats.activeParses);
       let gltf: GLTF;
       try {
-        gltf = await gltfLoader.parseAsync(loaderBytes, '');
+        gltf = reuse
+          ? await loadGltfWithReuse(gltfLoader, reuse)
+          : await gltfLoader.parseAsync(
+              gltfFile.byteOffset === 0 && gltfFile.byteLength === gltfFile.buffer.byteLength
+                ? gltfFile.buffer
+                : new Uint8Array(gltfFile).buffer,
+              '',
+            );
       } finally {
         stats.activeParses -= 1;
       }
@@ -874,7 +941,7 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
       }
       // The bounds owner measures/validates the complete committed scene once, after its saved pose.
 
-      const { manifest, getMeasurementFeatures } = prepareMetadata();
+      const { manifest, getMeasurementFeatures, parsed } = prepareMetadata();
       const annotationStartedAt = performance.now();
       annotateSceneComponents(gltf.scene, manifest, {
         unitId: requestedUnitId,
@@ -892,6 +959,7 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
           resolution: resolutionRef.current,
           backend: graphicsBackendThree,
           edgeColor,
+          heldFatLines: reuse?.fatLines,
         });
       }
       if (materialOptionsRef.current.enableLines) {
@@ -927,6 +995,7 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
         backend: graphicsBackendThree,
         resolution: resolutionRef.current,
         prepareMaterial: createSectionClipInstaller(sectionClip),
+        held: reuse ? committedPresentationRef.current?.surfaceBatches.edges : undefined,
       });
       const bundle: PreparedGltfPresentation = {
         revision: presentationRevision,
@@ -940,6 +1009,8 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
         originalMaterials,
         surfaceBatches,
         sourceBytes: gltfFile,
+        parsed,
+        linesReusable: true,
         presentationAdmission,
         receivedAt,
         timings,
@@ -1001,6 +1072,9 @@ function startPreparation(options: PresentationHostOptions, request: Presentatio
       bundle.modelEmptyFrames =
         frameProbeRef.current?.revision === bundle.revision ? frameProbeRef.current.modelEmptyFrames : 0;
       bundle.committedAt = performance.now();
+      if (reuse) {
+        commitGltfGeometryReuse(reuse);
+      }
       committedPresentationRef.current = bundle;
       stats.committedBundleHighWaterMark = Math.max(stats.committedBundleHighWaterMark, 1);
       if (candidatePresentationRef.current === bundle) {

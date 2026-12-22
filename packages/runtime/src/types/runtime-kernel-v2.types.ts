@@ -109,6 +109,8 @@ export type Artifact = Readonly<{
   content: Uint8Array<ArrayBuffer> | string;
   units?: Readonly<CadUnits>;
   tessellation?: TessellationReport;
+  /** The kernel's name for `content` (see {@link RenderOutput}); absent when the kernel gave none. */
+  digest?: string;
 }>;
 /** A named export file with an open media type. @public */
 export type ExportFile = Omit<ExistingExportFile, 'mimeType'> & { readonly mimeType: MediaType };
@@ -211,6 +213,14 @@ export type RenderOutput = Readonly<{
   units?: Readonly<CadUnits>;
   /** Cost of the rendered mesh, reported to hosts and agents with the artifact. */
   tessellation?: TessellationReport;
+  /**
+   * The kernel's own name for `content`: 1 to 128 visible ASCII characters, equal only for equal
+   * bytes. Give one when it is already known, such as a digest of the inputs the bytes were
+   * assembled from. It also promises that nobody writes to `content` again, so the runtime answers
+   * a repeated render with the same bytes instead of reading, verifying and copying a stored
+   * artifact. The runtime never looks an artifact up by this name and stores no artifact under it.
+   */
+  digest?: string;
   issues?: readonly KernelIssue[];
   mimeType?: never;
 }>;

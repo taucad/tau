@@ -139,3 +139,42 @@ describe('projectAgentHostEvent approvals', () => {
     expect(parseAgentHostApproval(input)?.providerPermission).toEqual(before);
   });
 });
+
+describe('projectAgentHostEvent usage of an older log', () => {
+  const usageOf = (tauInternal: JsonObject): unknown => {
+    const event: AgentLogEvent = {
+      version: 1,
+      leaderEpoch: 'leader-1',
+      sequence: 0,
+      recordedAt: '2026-12-14T00:00:00.000Z',
+      runId: 'run-1',
+      type: 'message.appended',
+      message: {
+        id: messageIdSchema.parse('assistant-1'),
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Done' }],
+        metadata: { usage: { input: 12, output: 3, cacheRead: 0, cacheWrite: 0 }, tauInternal },
+      },
+    };
+    const chunk = projectAgentHostEvent(event).find((candidate) => candidate.type === 'data-usage');
+    return chunk?.type === 'data-usage' ? chunk.data : undefined;
+  };
+
+  it('names the operation and the attempt that parse', () => {
+    expect(
+      usageOf({ kind: 'billing-invocation', operationId: 'op-1', attemptId: 'attempt-1', status: 'terminal' }),
+    ).toMatchObject({ operationId: 'op-1', attemptId: 'attempt-1', billingStatus: 'terminal', inputTokens: 12 });
+  });
+
+  it('keeps the usage of a turn whose recorded billing ids their kinds refuse', () => {
+    const usage = usageOf({
+      kind: 'billing-invocation',
+      operationId: 'an op with spaces',
+      attemptId: 'a'.repeat(129),
+      status: 'terminal',
+    });
+    expect(usage).toMatchObject({ billingStatus: 'terminal', inputTokens: 12, outputTokens: 3 });
+    expect(usage).not.toHaveProperty('operationId');
+    expect(usage).not.toHaveProperty('attemptId');
+  });
+});

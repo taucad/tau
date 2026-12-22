@@ -43,6 +43,7 @@
     "@taucad/api-observability": "workspace:*",
     "@taucad/billing": "workspace:*",
     "@taucad/chat": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",

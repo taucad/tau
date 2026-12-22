@@ -8,6 +8,7 @@ import { ChatPermissionRequest } from '#components/chat/chat-permission-request.
 import { QuestionCard } from '#components/chat/question-card.js';
 import type { Ask } from '@taucad/chat';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
+import { askIdSchema } from '@taucad/chat';
 
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 const microphone = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ afterEach(() => {
   document.documentElement.style.fontSize = '';
 });
 const ask: Ask = {
-  id: 'ask-1',
+  id: askIdSchema.parse('ask-1'),
   callId: testToolCallId('call-1'),
   source: 'tau',
   askedAt: new Date(0).toISOString(),

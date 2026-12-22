@@ -73,7 +73,7 @@ const mergeAnswerHistory = (
   current: AnswersFile['answers'],
   asks: readonly Ask[],
 ): AnswersFile['answers'] => {
-  const owners = new Map(asks.map((ask) => [ask.id, ask.answerVersion]));
+  const owners = new Map<string, Ask['answerVersion']>(asks.map((ask) => [ask.id, ask.answerVersion]));
   const merged: AnswersFile['answers'] = { ...current };
   for (const [askId, previous] of Object.entries(legacy)) {
     if (owners.get(askId) === 2) {

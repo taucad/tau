@@ -9,6 +9,7 @@ import { createAttachmentStore } from '@taucad/chat-ui/db/attachment-store';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import type { StoredAttachment } from '@taucad/chat-ui/utils/attachment.utils';
 import { getEnvironment } from '#environment.config.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 type FixtureImage = {
   readonly label: string;
@@ -32,13 +33,14 @@ const fixtureDocument = {
 // The second image carries six comments, so a phone-width spec can measure its pin row against its tile.
 const commentedImageIndex = 1;
 const commentCount = 6;
+const commentedImageId = annotationImageIdSchema.parse('fixture-commented');
 
 const commentedMarkup = (url: string): TileMarkupInput => ({
-  image: { id: 'fixture-commented', width: 960, height: 720, attachment: url, marks: [] },
+  image: { id: commentedImageId, width: 960, height: 720, attachment: url, marks: [] },
   comments: Array.from({ length: commentCount }, (_, index) => ({
     number: index + 1,
     text: `Comment ${index + 1}`,
-    image: 'fixture-commented',
+    image: commentedImageId,
     at: [0.12 + 0.14 * index, 0.5] as const,
   })),
 });

@@ -1062,7 +1062,7 @@ overrides:
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
   replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1462,8 +1462,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -6410,8 +6410,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -7979,8 +7979,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -16770,8 +16770,8 @@ packages:
     resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4':
-    resolution: {integrity: sha512-+g+EbW6p/4p3Q7yWBKvq9DR3rM/iIJ3pW5lfG99SSZAYsykNuYDY6EmudzSy/kyTIF8hfuC+Dk/fBg2CgirNkQ==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5':
+    resolution: {integrity: sha512-2iHEi3aQHjoPZQNEQOa8BxDDSZ6rbyY0X7FXlqRm1T40WteDdnOzy4/+49j6r7Rv/P0gNvcv+YIGhR/UEvcG3A==}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
@@ -37421,7 +37421,7 @@ snapshots:
       '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
       '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5': {}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     dependencies:

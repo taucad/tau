@@ -254,6 +254,15 @@ export const idExemptions = [
       'it.',
   },
   {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/revisions/src/algorithms/revision-metadata.ts', 'packages/revisions/src/revision-headers.ts'],
+    fields: true,
+    reason:
+      'Who a commit says made it, as the writer named itself: an account id, an `anon:` pseudonym, a login an older build ' +
+      "wrote or an agent's name. So it is not a `UserId`, and no reader looks anything up by it.",
+  },
+  {
     class: 'module-local',
     names: ['requestId'],
     paths: [
@@ -269,15 +278,6 @@ export const idExemptions = [
       'The token of one cut, or of one checkout added or removed: the actor that asks derives it, or a host mints it to ' +
       'await the answer in its own process, and nothing stores or sends it. The id a caller asks a branch verb or a ' +
       'switch under is a `RevisionRequestId`, which the type tests of those two machines hold.',
-  },
-  {
-    class: 'author-chosen',
-    names: ['id'],
-    paths: ['packages/revisions/src/algorithms/revision-metadata.ts', 'packages/revisions/src/revision-headers.ts'],
-    fields: true,
-    reason:
-      'Who a commit says made it, as the writer named itself: an account id, an `anon:` pseudonym, a login an older build ' +
-      "wrote or an agent's name. So it is not a `UserId`, and no reader looks anything up by it.",
   },
   {
     class: 'opaque-handle',
@@ -312,17 +312,17 @@ export const idExemptions = [
   },
   {
     class: 'module-local',
-    names: ['rootSpanId'],
-    paths: ['packages/runtime/src/framework/operation-facts.ts'],
-    reason: 'The worker numbers the spans of one operation, and the facts join reads them in the same realm.',
-  },
-  {
-    class: 'module-local',
     names: ['computeOperationId'],
     paths: ['packages/runtime/src/framework/kernel-worker.ts'],
     reason:
       'The same token as `operationId` in `kernel-compute-runtime.ts`, under its own name here because this file also ' +
       'handles the `RuntimeOperationId` of the wire.',
+  },
+  {
+    class: 'module-local',
+    names: ['rootSpanId'],
+    paths: ['packages/runtime/src/framework/operation-facts.ts'],
+    reason: 'The worker numbers the spans of one operation, and the facts join reads them in the same realm.',
   },
   {
     class: 'author-chosen',

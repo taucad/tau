@@ -337,8 +337,8 @@ describe('useProjects deletion', () => {
     await act(async () => result.current.permanentlyDeleteProject(routeIdOf(closedId)));
     /* Verified once, then held through the delete. */
     expect(leases.taken).toEqual([
-      { projectId: closedId, chatIds: ['settled-chat'] },
-      { projectId: closedId, chatIds: ['settled-chat'] },
+      { scopeId: closedId, chatIds: ['settled-chat'] },
+      { scopeId: closedId, chatIds: ['settled-chat'] },
     ]);
     expect(registry.operations).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
     /* Released only once the delete is done. */

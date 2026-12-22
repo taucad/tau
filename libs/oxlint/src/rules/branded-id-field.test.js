@@ -78,6 +78,10 @@ describe('branded-id-field', () => {
           code: 'z.object({ runId: z.union([runIdSchema, legacyRunIdSchema]).optional() })',
           name: 'a union of kinds',
         },
+        {
+          code: "z.object({ revisionId: z.union([revisionIdSchema, z.literal('')]) })",
+          name: 'a kind, or a fixed word that stands for none',
+        },
         { code: 'z.object({ id: chatNameSchema.optional() })', name: "a kind's schema that is not named an id" },
         {
           code: "z.object({ runId: z.string().min(1).describe('The run.').pipe(runIdSchema).optional() })",

@@ -388,31 +388,6 @@ export const idExemptions = [
   },
   {
     class: 'third-party-payload',
-    names: [
-      'sessionId',
-      'toolCallId',
-      'requestId',
-      'currentModelId',
-      'modelId',
-      'eventId',
-      'elicitationId',
-      'attemptId',
-    ],
-    paths: [
-      'packages/host/src/acp/elicitation-request.ts',
-      'packages/host/src/acp/grok-models.ts',
-      'packages/host/src/acp/grok-notifications.ts',
-      'packages/host/src/acp/grok-plan.ts',
-      'packages/host/src/acp/grok-questions.ts',
-      'packages/host/src/acp/grok-presentation.ts',
-    ],
-    fields: true,
-    reason:
-      "Fields of the agent's own protocol messages, in the agent's shape. Tau parses the ones it keeps (`AcpSessionId`, " +
-      '`ToolCallId`, `InterruptId`) where it takes them.',
-  },
-  {
-    class: 'third-party-payload',
     names: ['sessionId', 'elicitationId'],
     paths: ['packages/host/src/acp/acp-machine-schemas.ts'],
     fields: true,
@@ -446,6 +421,22 @@ export const idExemptions = [
     names: ['sessionId', 'elicitationId'],
     paths: ['packages/host/src/acp/acp-session.machine.ts', 'packages/host/src/acp/grok-controls.ts'],
     reason: "Parameters of the agent's own protocol calls and notifications, in the agent's shape.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['sessionId', 'toolCallId', 'requestId', 'currentModelId', 'modelId', 'eventId', 'attemptId'],
+    paths: [
+      'packages/host/src/acp/elicitation-request.ts',
+      'packages/host/src/acp/grok-models.ts',
+      'packages/host/src/acp/grok-notifications.ts',
+      'packages/host/src/acp/grok-plan.ts',
+      'packages/host/src/acp/grok-questions.ts',
+      'packages/host/src/acp/grok-presentation.ts',
+    ],
+    fields: true,
+    reason:
+      "Fields of the agent's own protocol messages, in the agent's shape. Tau parses the ones it keeps (`AcpSessionId`, " +
+      '`ToolCallId`, `InterruptId`) where it takes them.',
   },
   {
     class: 'author-chosen',

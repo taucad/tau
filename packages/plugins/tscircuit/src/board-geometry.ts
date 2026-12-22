@@ -16,6 +16,7 @@
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
 import {
   laminateColor,
+  laminateInOpening,
   maskOverCopper,
   maskOverHole,
   maskThicknessOverCopper,
@@ -73,18 +74,10 @@ const coreStyle: { color: Rgb; roughness: number } = {
 };
 
 /**
- * The laminate's moulded top and bottom faces, as linear reflectance, matte. An estimate (tier E), not a measurement:
- * glass cloth in an index-matched epoxy scatters weakly, so a 1.6 mm sheet over a dark back returns roughly a fifth of
- * the light, less in the blue; photographed boards show the 50 µm mask clearance around a pad as a thin dark outline,
- * not the routed edge's pale cream. Replace it with a reading of bare laminate over black and over white.
- *
- * The routed edge keeps {@link coreStyle}, which the mask's layer model also still reads as its backing
- * (`laminateColor`): until that model reads this face's reflectance, the drawn face and the mask's backing disagree.
+ * The roughness of the laminate's moulded top and bottom faces, matte. Their colour is derived per opening width
+ * ({@link laminateInOpening}); the routed edge keeps {@link coreStyle}.
  */
-const laminateFaceStyle: { linear: [number, number, number]; roughness: number } = {
-  linear: [0.24, 0.22, 0.1],
-  roughness: 0.7,
-};
+const laminateFaceRoughness = 0.7;
 
 /** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
 const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -117,6 +110,12 @@ const maskThickness = maskThicknessOverLaminate;
 const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
+/**
+ * The widest bare laminate, millimetres, of each class of opening that shares one colour: pad and hole clearances,
+ * then wider openings. Within a class the laminate's colour changes little with the width; anything wider is a last
+ * class.
+ */
+const bareWidthClasses = [0.15, 0.6, 3] as const;
 const barrelWall = 0.025;
 /**
  * The sides of a pad's, via's, opening's or stroke end's circle of `radius`: the presentation resolution
@@ -964,7 +963,6 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 
 type LayerMaterials = {
   core: Material;
-  laminateFace: Material;
   finish: Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
@@ -1046,11 +1044,6 @@ const createMaterials = (
   const finish = finishColors[options.finish ?? 'enig'];
   return {
     core: make('pcb-core', coreStyle.color, coreStyle.roughness),
-    laminateFace: document
-      .createMaterial('pcb-laminate-face')
-      .setBaseColorFactor([...laminateFaceStyle.linear, 1])
-      .setRoughnessFactor(laminateFaceStyle.roughness)
-      .setMetallicFactor(0),
     finish: make(finishMaterialName, finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
@@ -1088,9 +1081,13 @@ export const setBoardFinish = (board: Node, finish: BoardFinish = 'enig'): void 
   }
 };
 
+/** A slab's top or bottom face, or both, drawn as a primitive of its own. */
+type SlabFace = { name: string; material: Material; side?: Side };
+
 /**
- * Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive, or, with `faces`,
- * as two (`split`): its walls in `material` and its top and bottom faces in `split`'s, divided by triangle normal.
+ * Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive or, with `faces`,
+ * as its walls in `material`, when there is one, and one primitive per entry of `faces`: the top face, the bottom face
+ * or, with no `side`, both, divided by triangle normal. A face no entry names is left out.
  */
 // oxlint-disable-next-line eslint/max-params -- one slab is a region, a height span and a material, read as a row per layer.
 const addSlab = (
@@ -1100,8 +1097,8 @@ const addSlab = (
   region: CrossSection,
   z0: number,
   z1: number,
-  material: Material,
-  split?: { name: string; material: Material },
+  material: Material | undefined,
+  faces?: readonly SlabFace[],
 ): void => {
   if (region.isEmpty() || z1 <= z0) {
     return;
@@ -1117,7 +1114,7 @@ const addSlab = (
   }
   const positions = new Float32Array(triangleCount * 9);
   // Each triangle's area-weighted normal, in the converter's scene frame, and that normal at unit length.
-  const faces = new Float64Array(triangleCount * 3);
+  const areas = new Float64Array(triangleCount * 3);
   const units = new Float64Array(triangleCount * 3);
   // The triangles at each vertex: those of vertex v are `touching[starts[v]]` up to `touching[starts[v + 1]]`.
   const starts = new Int32Array(vertProperties.length / numProp + 1);
@@ -1136,9 +1133,9 @@ const addSlab = (
     const [vx, vy, vz] = [xyz[6]! - xyz[0]!, xyz[7]! - xyz[1]!, xyz[8]! - xyz[2]!];
     const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const length = Math.hypot(x, y, z) || 1;
-    faces[tri * 3] = x;
-    faces[tri * 3 + 1] = y;
-    faces[tri * 3 + 2] = z;
+    areas[tri * 3] = x;
+    areas[tri * 3 + 1] = y;
+    areas[tri * 3 + 2] = z;
     units[tri * 3] = x / length;
     units[tri * 3 + 1] = y / length;
     units[tri * 3 + 2] = z / length;
@@ -1164,9 +1161,9 @@ const addSlab = (
       const cosine =
         units[other]! * units[own]! + units[other + 1]! * units[own + 1]! + units[other + 2]! * units[own + 2]!;
       if (cosine >= creaseCosine) {
-        x += faces[other]!;
-        y += faces[other + 1]!;
-        z += faces[other + 2]!;
+        x += areas[other]!;
+        y += areas[other + 1]!;
+        z += areas[other + 2]!;
       }
     }
     const length = Math.hypot(x, y, z);
@@ -1182,12 +1179,13 @@ const addSlab = (
   }
   // A face of the slab's top or bottom looks along the board's normal (scene Y); a wall across it.
   const isFace = (tri: number): boolean => Math.abs(units[tri * 3 + 1]!) > 0.5;
-  const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = split
-    ? [
-        { name, material, keep: (tri) => !isFace(tri) },
-        { name: split.name, material: split.material, keep: isFace },
-      ]
-    : [{ name, material, keep: () => true }];
+  const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = [];
+  if (material) {
+    parts.push({ name, material, keep: (tri) => !faces || !isFace(tri) });
+  }
+  for (const { side, ...face } of faces ?? []) {
+    parts.push({ ...face, keep: (tri) => isFace(tri) && (!side || units[tri * 3 + 1]! > 0 === (side === 'top')) });
+  }
   for (const part of parts) {
     const kept = Array.from({ length: triangleCount }, (_, tri) => tri).filter((tri) => part.keep(tri));
     if (kept.length === 0) {
@@ -1212,6 +1210,120 @@ const addSlab = (
         document.createAccessor(`${part.name}-normal`).setType('VEC3').setArray(pick(normals)).setBuffer(buffer),
       );
     target.addPrimitive(primitive);
+  }
+};
+
+/** Bare laminate on one side of the board, and the width of its openings. */
+type BareLaminate = { region: CrossSection; width: number };
+
+/** The width of bare laminate of an area and perimeter, to a hundredth of a millimetre: finer than masks register. */
+const bareWidthOf = (area: number, perimeter: number): number =>
+  perimeter < 1e-6 ? Number.POSITIVE_INFINITY : Math.round((200 * area) / perimeter) / 100;
+
+const perimeterOf = (region: CrossSection): number => {
+  let total = 0;
+  for (const ring of region.toPolygons()) {
+    for (const [index, [x, y]] of ring.entries()) {
+      const [previousX, previousY] = ring.at(index - 1)!;
+      total += Math.hypot(x - previousX, y - previousY);
+    }
+  }
+  return total;
+};
+
+/**
+ * One side's bare laminate, grouped by the width of its openings ({@link bareWidthClasses}). A connected bare region's
+ * width is twice its area over its perimeter: a pad's clearance, however the pad is shaped. In the wider classes only
+ * the perimeter along mask or copper counts, since at the board's edge or a hole nothing covers the laminate.
+ * @param shapes - The shape factory.
+ * @param side - The side: its laminate under neither mask nor copper (`bare`), the board without its open holes
+ *   (`boardArea`), and `own`, which hands a cross-section to the board to free.
+ * @returns The clearances' total area and perimeter, and each wider class.
+ */
+const bareLaminateOf = (
+  shapes: Shapes,
+  side: { bare: CrossSection; boardArea: CrossSection; own: (section: CrossSection) => CrossSection },
+): { clearance: { area: number; perimeter: number }; wide: BareLaminate[] } => {
+  const { bare, boardArea, own } = side;
+  const classes = new Map<number, CrossSection[]>();
+  const clearance = { area: 0, perimeter: 0 };
+  for (const part of bare.decompose()) {
+    own(part);
+    const [area, perimeter] = [part.area(), perimeterOf(part)];
+    const width = (2 * area) / perimeter;
+    const index = bareWidthClasses.filter((limit) => width > limit).length;
+    if (index === 0) {
+      clearance.area += area;
+      clearance.perimeter += perimeter;
+    } else {
+      classes.set(index, [...(classes.get(index) ?? []), part]);
+    }
+  }
+  const boardPerimeter = classes.size > 0 ? perimeterOf(boardArea) : 0;
+  const wide = [...classes.values()].map((parts): BareLaminate => {
+    const region = own(shapes.union(parts));
+    const rest = own(boardArea.subtract(region));
+    // What the region shares with the rest of the board is in both perimeters and not in the board's.
+    const covered = (perimeterOf(region) + perimeterOf(rest) - boardPerimeter) / 2;
+    return { region, width: bareWidthOf(region.area(), covered) };
+  });
+  return { clearance, wide };
+};
+
+/** One side of the core: the mask on it and its bare laminate. */
+type CoreFace = { side: Side; mask: Rgb } & ReturnType<typeof bareLaminateOf>;
+
+/**
+ * The laminate: its routed edge and drilled walls, and its moulded faces, each in the colour its openings give it
+ * ({@link laminateInOpening}). The mask or copper hides the rest of a face, so that takes the clearances' colour and
+ * only the wider openings are cut out of it as faces of their own. Nothing is added or coplanar, and sides of one
+ * colour are one primitive.
+ */
+const addCore = (
+  document: Document,
+  root: Node,
+  core: {
+    area: CrossSection;
+    half: number;
+    material: Material;
+    faces: readonly CoreFace[];
+    own: (section: CrossSection) => CrossSection;
+  },
+): void => {
+  const { area, half, material, faces, own } = core;
+  const laminateFace = (name: string, color: Rgb): Material =>
+    document
+      .createMaterial(name)
+      .setBaseColorFactor([...color, 1])
+      .setRoughnessFactor(laminateFaceRoughness)
+      .setMetallicFactor(0);
+  // One width for the clearances of both sides: they differ by less than the colour shows, and sides of one mask then
+  // share one primitive.
+  const total = (key: 'area' | 'perimeter'): number => faces.reduce((sum, { clearance }) => sum + clearance[key], 0);
+  const width = total('area') > 0 ? bareWidthOf(total('area'), total('perimeter')) : maskExpansion;
+  const [top, bottom] = faces.map(({ mask }) => laminateInOpening(mask, width)) as [Rgb, Rgb];
+  if (faces.every(({ wide }) => wide.length === 0) && top.every((value, index) => value === bottom[index])) {
+    const face = { name: 'laminate-face', material: laminateFace('pcb-laminate-face', top) };
+    addSlab(document, root, 'core', area, -half, half, material, [face]);
+    return;
+  }
+  addSlab(document, root, 'core', area, -half, half, material, []);
+  for (const { side, mask, wide } of faces) {
+    const name = `${side}-laminate-face`;
+    const drawFace = (suffix: string, region: CrossSection, color: Rgb): void => {
+      const face = {
+        name: `${name}${suffix}`,
+        material: laminateFace(`pcb-laminate-face-${side}${suffix}`, color),
+        side,
+      };
+      addSlab(document, root, face.name, region, -half, half, undefined, [face]);
+    };
+    let rest = area;
+    for (const [index, opening] of wide.entries()) {
+      rest = own(rest.subtract(opening.region));
+      drawFace(`-open-${index + 1}`, own(opening.region.intersect(area)), laminateInOpening(mask, opening.width));
+    }
+    drawFace('', rest, side === 'top' ? top : bottom);
   }
 };
 
@@ -1280,13 +1392,6 @@ export const buildPresentationBoard = async (
       const boreUnion = own(shapes.union(regions.bores));
       const boardArea = own(outline.subtract(boreUnion));
 
-      // The laminate's routed edge and drilled walls, and its moulded faces in their own material: one extrusion, split
-      // by triangle normal, so nothing is added or coplanar.
-      addSlab(document, root, 'core', coreArea, -half, half, materials.core, {
-        name: 'laminate-face',
-        material: materials.laminateFace,
-      });
-      declare('core');
       // The plating lining each drill, cut where another hole overlaps it, as drilling does.
       const barrels = own(own(shapes.union(regions.barrels)).intersect(boardArea));
       const sideRegions = (['top', 'bottom'] as const).map((side) => {
@@ -1304,6 +1409,22 @@ export const buildPresentationBoard = async (
         return { side, copperUnion, copper, openings, tents, silkParts, exposed: own(copper.intersect(openings)) };
       });
       const [topRegions, bottomRegions] = sideRegions as [(typeof sideRegions)[0], (typeof sideRegions)[0]];
+      addCore(document, root, {
+        area: coreArea,
+        half,
+        material: materials.core,
+        faces: sideRegions.map(({ side, openings, exposed }) => ({
+          side,
+          mask: side === 'top' ? regions.maskColor : regions.bottomMaskColor,
+          ...bareLaminateOf(shapes, {
+            bare: own(own(openings.intersect(boardArea)).subtract(exposed)),
+            boardArea,
+            own,
+          }),
+        })),
+        own,
+      });
+      declare('core');
       // Only the plating's face into the bore is drawn, from mouth to mouth: its outer face lies against the core's
       // drilled wall and its ends under the pad's finish or mask, where neither can be seen. Where the finish is
       // exposed it rounds over onto the pad through the plating knee; where the mask covers the rim it ends at the

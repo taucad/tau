@@ -96,8 +96,8 @@ type Circuit = {
   readonly mask: 'green' | 'blue';
   /** The width of a mask opening over bare laminate, in millimetres; none when 0. */
   readonly opening: number;
-  /** Whether the engine routes what the tracks leave open. */
-  readonly isRouted?: boolean;
+  /** The pins the engine connects itself, each `from` one `to` another; without them it routes nothing. */
+  readonly connections?: ReadonlyArray<Pick<Track, 'from' | 'to'>>;
   /** The size of the box the project's own model draws, in millimetres. */
   readonly modelWidth: number;
 };
@@ -132,10 +132,15 @@ const partElement = ({
     ...(hasModel ? { cadModel: { objUrl: `./${modelPath}` } } : {}),
   });
 
-const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, opening, isRouted }: Circuit) =>
+const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, opening, connections }: Circuit) =>
   React.createElement(
     'board',
-    { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: !isRouted, solderMaskColor: mask },
+    {
+      width: `${String(width)}mm`,
+      height: `${String(height)}mm`,
+      routingDisabled: !connections,
+      solderMaskColor: mask,
+    },
     ...parts.map((part) => partElement(part)),
     ...tracks.map(({ from, to, width: thickness, path }) =>
       React.createElement('trace', {
@@ -145,6 +150,7 @@ const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, ope
         pcbPath: [...path],
       }),
     ),
+    ...(connections ?? []).map(({ from, to }) => React.createElement('trace', { from, to })),
     ...vias.map(({ name, x, y }) =>
       React.createElement('via', {
         name,
@@ -591,13 +597,35 @@ describe('a kernel that has followed a circuit through edits', () => {
     'should give the bytes of a full build for a board the engine routes',
     async () => {
       const random = randomOf(5);
-      const routed: Circuit = { ...start, isRouted: true, tracks: [], vias: [], parts: start.parts.slice(0, 4) };
+      const routed: Circuit = {
+        ...start,
+        connections: [
+          { from: '.R1 > .pin2', to: '.R2 > .pin1' },
+          { from: '.R2 > .pin2', to: '.C1 > .pin1' },
+          { from: '.C1 > .pin2', to: '.R1 > .pin1' },
+        ],
+        tracks: [],
+        vias: [],
+        parts: start.parts.slice(0, 3),
+      };
       const context = await freshContext(routed);
       await resultsOf(context, routed);
+      /** The routes the engine found, as the circuit's traces hold them. */
+      const routesOf = async (circuit: Circuit): Promise<unknown[]> => {
+        const { handle } = await definition.evaluate(evaluation, runtimeOf(circuit), context);
+        return handle.circuitJson.flatMap((element): unknown[] =>
+          element.type === 'pcb_trace' ? [Reflect.get(element, 'route')] : [],
+        );
+      };
+      const first = await routesOf(routed);
+      expect(first).toHaveLength(3);
+      expect(first.every((route) => Array.isArray(route) && route.length > 1)).toBe(true);
       const wrong: string[] = [];
       for (const name of ['a value', 'a part moved', 'nothing']) {
         const circuit = edits[name]!(routed, random);
         const incremental = await resultsOf(context, circuit);
+        // A part takes the routes to it along.
+        expect(JSON.stringify(await routesOf(circuit)) === JSON.stringify(first), name).toBe(name !== 'a part moved');
         wrong.push(...differences(incremental, await freshResults(circuit)).map((result) => `${name}: ${result}`));
       }
       expect(wrong).toEqual([]);

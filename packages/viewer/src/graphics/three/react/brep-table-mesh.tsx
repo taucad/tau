@@ -141,14 +141,12 @@ export function BrepTableMesh({
       return undefined;
     }
     const key = keyRef.current;
-    return loadBrepTableInSlices(
-      content,
-      { limits: device.limits ?? {}, shown: presenterRef.current?.pack() },
-      (next) => {
-        loadedRef.current = { content, device, key };
-        setLoad(next);
-      },
-    );
+    // Another device can have lower limits than the one the pack on screen was admitted for.
+    const shown = loadedRef.current?.device === device ? presenterRef.current?.pack() : undefined;
+    return loadBrepTableInSlices(content, { limits: device.limits ?? {}, shown }, (next) => {
+      loadedRef.current = { content, device, key };
+      setLoad(next);
+    });
   }, [content, device]);
 
   useEffect(() => {

@@ -4,7 +4,13 @@
  * @typedef {import('../utils/branded-ids.utils.js').IdNameOptions} IdNameOptions
  */
 
-import { idNameOptionsSchema, idScope, isIdName, suggestedKind } from '../utils/branded-ids.utils.js';
+import { idNameOptionsSchema, isIdName, suggestedKind } from '../utils/branded-ids.utils.js';
+import { exemptionKey, exemptionOf, isReportingExemptions } from '../utils/id-exemption.utils.js';
+import { adviceFor, kindOf } from '../utils/id-kinds.utils.js';
+import { idScope, workspacePath } from '../utils/id-scope.utils.js';
+
+/** Names that say nothing about what they name: reported only as the `id` of a record whose kind exists. */
+const BARE_ID_NAME = /^(?:ids?|IDs?|_id)$/u;
 
 /** Declarations whose `export` makes their members and parameters part of a module's signature. */
 const DECLARATIONS = new Set([
@@ -34,24 +40,29 @@ const FUNCTION_LIKE = new Set([
 const COLLECTIONS = new Set(['Array', 'ReadonlyArray', 'Set', 'ReadonlySet', 'Readonly']);
 
 /**
- * Whether a type holds a plain string id: `string`, `String`, a template literal type, an array, set or readonly
- * view of one, or a union with one (a union with `string` collapses to `string`, whatever else it names).
+ * Whether a type holds a plain string id: `string`, `String`, a template literal type, an alias this file gives one, an
+ * array, set or readonly view of one, or a union with one (a union with `string` collapses to `string`, whatever else it
+ * names).
  *
  * @param {any} type - A type annotation node.
+ * @param {ReadonlyMap<string, any>} aliases - This file's type aliases without parameters, by name.
+ * @param {ReadonlySet<string>} [seen] - The aliases already being read, so one that names itself ends.
  * @returns {boolean}
  */
-const isPlainStringType = (type) => {
+const isPlainStringType = (type, aliases, seen = new Set()) => {
   switch (type.type) {
     case 'TSStringKeyword':
     case 'TSTemplateLiteralType': {
       return true;
     }
     case 'TSArrayType': {
-      return isPlainStringType(type.elementType);
+      return isPlainStringType(type.elementType, aliases, seen);
     }
     case 'TSTypeOperator': {
       return (
-        type.operator === 'readonly' && type.typeAnnotation !== undefined && isPlainStringType(type.typeAnnotation)
+        type.operator === 'readonly' &&
+        type.typeAnnotation !== undefined &&
+        isPlainStringType(type.typeAnnotation, aliases, seen)
       );
     }
     case 'TSTypeReference': {
@@ -59,13 +70,17 @@ const isPlainStringType = (type) => {
       if (type.typeName.type !== 'Identifier') {
         return false;
       }
+      const { name } = type.typeName;
+      if (aliases.has(name)) {
+        return !seen.has(name) && isPlainStringType(aliases.get(name), aliases, new Set([...seen, name]));
+      }
       return (
-        type.typeName.name === 'String' ||
-        (COLLECTIONS.has(type.typeName.name) && parameters.length === 1 && isPlainStringType(parameters[0]))
+        name === 'String' ||
+        (COLLECTIONS.has(name) && parameters.length === 1 && isPlainStringType(parameters[0], aliases, seen))
       );
     }
     case 'TSUnionType': {
-      return type.types.some((/** @type {any} */ member) => isPlainStringType(member));
+      return type.types.some((/** @type {any} */ member) => isPlainStringType(member, aliases, seen));
     }
     case 'TSIntersectionType': {
       // `string & {}` keeps editor completions for a union but is still any string.
@@ -123,6 +138,49 @@ const memberKey = (node) => {
   return node.key.type === 'Literal' && typeof node.key.value === 'string' ? node.key.value : undefined;
 };
 
+/** Types between a record's declaration and its members: `type Chat = Readonly<{ id: string }> & Base`. */
+const RECORD_WRAPPERS = new Set([
+  'TSInterfaceBody',
+  'TSTypeLiteral',
+  'TSIntersectionType',
+  'TSUnionType',
+  'TSTypeReference',
+  'TSTypeParameterInstantiation',
+]);
+
+/** The package an import specifier names: `@taucad/project-core/chat-id` → `@taucad/project-core`. */
+const packageOf = (/** @type {string} */ specifier) =>
+  specifier
+    .split('/')
+    .slice(0, specifier.startsWith('@') ? 2 : 1)
+    .join('/');
+
+/**
+ * The kind of the id a record's `id` member holds: `ChatId` for the `id` of a type or interface named `Chat`, when that
+ * kind exists and this file is of its project or already imports from its package. A record of the same name elsewhere is
+ * another one, and a kind added in one package must not turn its unrelated readers red. A member of a nested object is
+ * another record's.
+ *
+ * @param {any} member - A `TSPropertySignature`.
+ * @param {string | undefined} file - The workspace-relative path being linted.
+ * @param {ReadonlySet<string>} packages - The packages the file imports from.
+ * @returns {string | undefined}
+ */
+const recordIdKind = (member, file, packages) => {
+  let owner = member.parent;
+  while (owner !== undefined && owner !== null && RECORD_WRAPPERS.has(owner.type)) {
+    owner = owner.parent;
+  }
+  const isRecord = owner?.type === 'TSTypeAliasDeclaration' || owner?.type === 'TSInterfaceDeclaration';
+  const name = isRecord ? `${owner.id.name}Id` : undefined;
+  const kind = kindOf(name);
+  const isNear =
+    kind !== undefined &&
+    (file?.startsWith(`${kind.project}/`) === true ||
+      (kind.import !== undefined && packages.has(packageOf(kind.import))));
+  return isNear ? name : undefined;
+};
+
 /**
  * Whether a class member is private: `private` or a `#name`.
  *
@@ -146,6 +204,9 @@ export const createSignatureListener = (context, only) => {
   /** @type {IdNameOptions} */
   const options = context.options[0] ?? {};
   const { sourceCode } = context;
+  const file = workspacePath(context.filename);
+  /** The packages this file imports from. */
+  const packages = new Set();
   /** Names exported by a local `export { … }` or `export default <name>` with no source. */
   const exportedNames = new Set();
   /** @type {Array<{ node: any; name: string; annotation: any }>} */
@@ -155,6 +216,8 @@ export const createSignatureListener = (context, only) => {
   /** Every type reference by name, kept to find the local types an exported signature reaches. */
   /** @type {any[]} */
   const typeReferences = [];
+  /** Every type alias of the file without parameters, by name, to read one of `string` as `string`. */
+  const aliases = new Map();
   /** Local type aliases and interfaces by name. */
   const localTypes = new Map();
   /** The local types an exported signature reaches, directly or through other local types. */
@@ -275,7 +338,7 @@ export const createSignatureListener = (context, only) => {
       annotation !== null &&
       (only === undefined || only(name)) &&
       isIdName(name, options) &&
-      isPlainStringType(annotation)
+      (!BARE_ID_NAME.test(name) || (name === 'id' && node.type === 'TSPropertySignature'))
     ) {
       candidates.push({ node, name, annotation });
     }
@@ -310,6 +373,9 @@ export const createSignatureListener = (context, only) => {
           }
         }
       }
+    },
+    ImportDeclaration(/** @type {any} */ node) {
+      packages.add(packageOf(node.source.value));
     },
     ExportDefaultDeclaration(node) {
       if (node.declaration.type === 'Identifier') {
@@ -363,6 +429,9 @@ export const createSignatureListener = (context, only) => {
       }
     },
     TSTypeAliasDeclaration(/** @type {any} */ node) {
+      if (node.typeParameters === undefined || node.typeParameters === null) {
+        aliases.set(node.id.name, node.typeAnnotation);
+      }
       if (node.parent?.type !== 'ExportNamedDeclaration') {
         localTypes.set(node.id.name, node);
       }
@@ -375,17 +444,26 @@ export const createSignatureListener = (context, only) => {
     'Program:exit'() {
       findReachedLocalTypes();
       for (const { node, name, annotation } of candidates) {
-        if (!domIds.has(name) && isExportedSignature(node)) {
-          const kind = suggestedKind(name);
+        const kindName = BARE_ID_NAME.test(name) ? recordIdKind(node, file, packages) : suggestedKind(name);
+        const isBareText = kindName === undefined && BARE_ID_NAME.test(name);
+        if (domIds.has(name) || isBareText || !isPlainStringType(annotation, aliases) || !isExportedSignature(node)) {
+          continue;
+        }
+        // `project-id-signature` narrows this rule to names it always means; the table does not loosen it.
+        const exemption =
+          only === undefined ? exemptionOf({ name, filename: context.filename, site: 'signature' }) : undefined;
+        if (exemption === undefined) {
           context.report({
             node,
             messageId: 'plainId',
             data: {
               name,
               type: sourceCode.getText(annotation),
-              suggestion: kind === undefined ? 'its kind' : `\`${kind}\``,
+              advice: adviceFor({ name, kindName, file, as: 'type' }),
             },
           });
+        } else if (isReportingExemptions()) {
+          context.report({ node, messageId: 'exempt', data: { name, exemption: exemptionKey(exemption) } });
         }
       }
     },
@@ -399,10 +477,13 @@ export const brandedIdSignatureRule = {
     docs: {
       description:
         'Require an id in an exported signature to be typed with its kind (TypeScript policy § 14). A member or ' +
-        'parameter named like an id and typed `string`, a string array or a template literal type is reported.',
+        'parameter named like an id and typed `string`, a string array, a template literal type or an alias this file ' +
+        'gives one of them is reported. A bare `id` is reported only as the `id` of a record whose kind is near (`Chat`, ' +
+        '`ChatId`), and a name `branded-id-exemptions.js` lists for the file is not an id.',
     },
     messages: {
-      plainId: '`{{name}}` is an id: type it with its kind ({{suggestion}}), not `{{type}}`.',
+      plainId: '`{{name}}` is typed `{{type}}`. {{advice}}',
+      exempt: '`{{name}}` is exempt as {{exemption}}.',
     },
     schema: [idNameOptionsSchema],
   },

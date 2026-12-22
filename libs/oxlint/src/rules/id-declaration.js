@@ -5,13 +5,14 @@
 import {
   KIND_SCHEMA_NAME,
   createZodBindings,
-  idScope,
   isClosedSetSchema,
   isKindSchemaReference,
   observeZodImport,
   stripTypeWrappers,
   zodFunctionName,
 } from '../utils/branded-ids.utils.js';
+import { kindOf, parseAdviceFor } from '../utils/id-kinds.utils.js';
+import { idScope, workspacePath } from '../utils/id-scope.utils.js';
 
 /** The module that declares the helper. */
 const HELPER_MODULE = '@taucad/ids';
@@ -73,6 +74,24 @@ const FIRST_ARGUMENT_UTILITIES = new Set([
   'Uncapitalize',
 ]);
 
+/**
+ * React functions whose type argument says what a component's state holds. They keep a kind and check what they are
+ * given against it, so they cannot make one.
+ */
+const STATE_CONTAINERS = new Set(['useState', 'useRef', 'createContext']);
+
+/** Generic types that hold values of their arguments, or read a union off one. */
+const VALUE_WRAPPERS = new Set([
+  'Array',
+  'ReadonlyArray',
+  'Set',
+  'ReadonlySet',
+  'Readonly',
+  'Exclude',
+  'Extract',
+  'NonNullable',
+]);
+
 /** Zod schema types whose first type argument is the schema's output. */
 const ZOD_SCHEMA_TYPES = new Set(['ZodType', 'ZodSchema', 'Schema', 'ZodTypeAny', 'ZodCustom', 'ZodBranded']);
 
@@ -90,6 +109,41 @@ const typeReferenceName = (type) => {
     return type.typeName.name;
   }
   return type.typeName.type === 'TSQualifiedName' ? type.typeName.right.name : undefined;
+};
+
+/**
+ * Whether a call makes a React state container: `useState(…)` or `React.useRef(…)`.
+ *
+ * @param {any} callee
+ * @returns {boolean}
+ */
+const isStateContainer = (callee) => {
+  const name = callee.type === 'MemberExpression' && !callee.computed ? callee.property.name : callee.name;
+  return STATE_CONTAINERS.has(name);
+};
+
+/**
+ * The first type name under `type` that is named like a kind and is a value of the type: itself, a member of its union,
+ * or what a collection of it holds. Not a key or a member of an object type, such as `Record<KernelId, …>`.
+ *
+ * @param {any} type
+ * @returns {string | undefined}
+ */
+const kindNamedValue = (type) => {
+  if (type.type === 'TSTypeReference') {
+    const name = typeReferenceName(type);
+    if (name !== undefined && KIND_TYPE_NAME.test(name)) {
+      return name;
+    }
+    const [first] = type.typeArguments?.params ?? [];
+    return name !== undefined && VALUE_WRAPPERS.has(name) && first !== undefined ? kindNamedValue(first) : undefined;
+  }
+  const isCollection = ['TSArrayType', 'TSTupleType', 'TSUnionType', 'TSTypeOperator'].includes(type.type);
+  return isCollection
+    ? childNodes(type)
+        .map((child) => kindNamedValue(child))
+        .find((name) => name !== undefined)
+    : undefined;
 };
 
 /**
@@ -236,11 +290,15 @@ export const idDeclarationRule = {
       brandOutsideHelper:
         '`.brand()` makes an id kind outside `@taucad/ids`. Declare the kind with `Id<…>` and its schema with `idSchema(…)`.',
       castToId:
-        "`{{type}}` holds an id kind: a value gets it only by parsing with its schema or from its owner's mint, never by a cast.",
+        "`{{type}}` holds an id kind: a value gets it only by parsing with its schema or from its owner's mint, never by a cast.{{advice}}",
+      castToSet:
+        '`{{type}}` is asserted, not checked. `{{name}}` is a closed set, not an id kind: narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, or parse with `z.enum(values)`.',
       genericForge:
         '`{{type}}` casts a parameter to a type parameter: an identity that forges any type, an id kind included. Parse the value with its schema instead.',
       guardToId:
-        "A type guard that narrows to `{{type}}` makes an id kind without parsing. Use the kind's schema (`safeParse`).",
+        "A type guard that narrows to `{{type}}` makes an id kind without parsing. Use the kind's schema (`safeParse`).{{advice}}",
+      guardToSet:
+        'A type guard that narrows to `{{type}}` is unchecked. `{{name}}` is a closed set, not an id kind: narrow with `isOneOf(values, value)` from `@taucad/utils/one-of`, parse with `z.enum(values)`, or drop the predicate where TypeScript infers it.',
       zodKind:
         "`{{type}}` makes a Zod schema of an id kind outside `idSchema(…)`. Declare the kind's schema with `idSchema` in its owner and import it.",
       helperExport:
@@ -323,21 +381,80 @@ export const idDeclarationRule = {
     const holdsKind = (type) => {
       if (type.type === 'TSTypeReference') {
         const name = typeReferenceName(type);
-        if (name !== undefined && (declaredKinds.has(name) || KIND_TYPE_NAME.test(name))) {
+        if (
+          name !== undefined &&
+          (declaredKinds.has(name) || kindOf(name) !== undefined || KIND_TYPE_NAME.test(name))
+        ) {
           return true;
         }
-        if ((name === 'Id' || name === 'IdSchema') && type.typeName.type === 'Identifier' && isHelper(name)) {
+        if (holdsOwnKind(type)) {
           return true;
-        }
-        const [first] = type.typeArguments?.params ?? [];
-        if (name !== undefined && ZOD_OUTPUT_TYPES.has(name) && first?.type === 'TSTypeQuery') {
-          const queried = first.exprName.type === 'Identifier' ? first.exprName.name : first.exprName.right?.name;
-          if (queried !== undefined && (kindSchemas.has(queried) || KIND_SCHEMA_NAME.test(queried))) {
-            return true;
-          }
         }
       }
       return childNodes(type).some((child) => holdsKind(child));
+    };
+
+    /**
+     * Whether a type reference makes or reads a kind by itself: the helper's `Id` or `IdSchema`, or a Zod output type of
+     * a kind schema.
+     *
+     * @param {any} type - A `TSTypeReference`.
+     * @returns {boolean}
+     */
+    const holdsOwnKind = (type) => {
+      const name = typeReferenceName(type);
+      if ((name === 'Id' || name === 'IdSchema') && type.typeName.type === 'Identifier' && isHelper(name)) {
+        return true;
+      }
+      const [first] = type.typeArguments?.params ?? [];
+      if (name !== undefined && ZOD_OUTPUT_TYPES.has(name) && first?.type === 'TSTypeQuery') {
+        const queried = first.exprName.type === 'Identifier' ? first.exprName.name : first.exprName.right?.name;
+        return queried !== undefined && (kindSchemas.has(queried) || KIND_SCHEMA_NAME.test(queried));
+      }
+      return false;
+    };
+
+    /**
+     * The first name under `type` that is an id kind: one declared here, one the kind index lists, or the helper's own.
+     * A name only shaped like a kind's (`LanguageId`) is none: `kindName` lets it stand only for a closed set.
+     *
+     * @param {any} type
+     * @returns {string | undefined}
+     */
+    const knownKindIn = (type) => {
+      if (type.type === 'TSTypeReference') {
+        const name = typeReferenceName(type);
+        if (declaredKinds.has(name) || kindOf(name) !== undefined || holdsOwnKind(type)) {
+          return name;
+        }
+      }
+      for (const child of childNodes(type)) {
+        const found = knownKindIn(child);
+        if (found !== undefined) {
+          return found;
+        }
+      }
+      return undefined;
+    };
+
+    /**
+     * Report a type that holds a kind where nothing parsed one, or a closed set where nothing checked one. A type that
+     * only keys or nests a closed set (`{} as Record<KernelId, string>`) forges no id and is left alone.
+     *
+     * @param {any} node
+     * @param {any} type
+     * @param {{ kind: 'castToId' | 'guardToId'; set: 'castToSet' | 'guardToSet' }} messages
+     */
+    const reportUnparsed = (node, type, messages) => {
+      const text = sourceCode.getText(type);
+      const kind = knownKindIn(type);
+      const set = kind === undefined ? kindNamedValue(type) : undefined;
+      if (kind !== undefined) {
+        const advice = parseAdviceFor(kind, workspacePath(context.filename), !isSource);
+        context.report({ node, messageId: messages.kind, data: { type: text, advice } });
+      } else if (set !== undefined) {
+        context.report({ node, messageId: messages.set, data: { type: text, name: set } });
+      }
     };
 
     /**
@@ -345,7 +462,7 @@ export const idDeclarationRule = {
      * @param {any} type
      */
     const reportCast = (node, type) => {
-      context.report({ node, messageId: 'castToId', data: { type: sourceCode.getText(type) } });
+      reportUnparsed(node, type, { kind: 'castToId', set: 'castToSet' });
     };
 
     /**
@@ -796,7 +913,7 @@ export const idDeclarationRule = {
               type.typeName.type === 'Identifier' &&
               closedAliases.has(type.typeName.name);
             if (!isLocalClosedSet && holdsKind(type)) {
-              context.report({ node, messageId: 'guardToId', data: { type: sourceCode.getText(type) } });
+              reportUnparsed(node, type, { kind: 'guardToId', set: 'guardToSet' });
             }
           });
         }
@@ -824,10 +941,12 @@ export const idDeclarationRule = {
           return;
         }
         const typeArguments = node.typeArguments?.params ?? [];
-        if (typeArguments.length > 0) {
+        if (typeArguments.length > 0 && !isStateContainer(callee)) {
           deferred.push(() => {
-            if (typeArguments.some((/** @type {any} */ type) => holdsKind(type))) {
-              const isZod = zodFunctionName(node, zod) !== undefined;
+            const isZod = zodFunctionName(node, zod) !== undefined;
+            // `enumParameter<KernelId>(…)` makes no id; a Zod call states what its schema accepts, so it is held to a name.
+            const holds = isZod ? holdsKind : (/** @type {any} */ type) => knownKindIn(type) !== undefined;
+            if (typeArguments.some((/** @type {any} */ type) => holds(type))) {
               context.report({
                 node,
                 messageId: isZod ? 'zodKind' : 'typeArgumentToId',
@@ -871,7 +990,16 @@ export const idDeclarationRule = {
           (node.typeName.type === 'TSQualifiedName'
             ? node.typeName.left.type === 'Identifier' && zod.namespaces.has(node.typeName.left.name)
             : zod.functions.get(node.typeName.name) === name);
-        if (isZodSchemaType && typeArguments.length > 0) {
+        // `const storedRunIdSchema: z.ZodType<StoredRunId, string> = z.union([runIdSchema, legacyRunIdSchema])`: the
+        // compiler checks the annotation against the kind schemas it is made of.
+        const declarator = node.parent?.parent?.parent;
+        const isUnionOfKinds =
+          declarator?.type === 'VariableDeclarator' &&
+          declarator.id.typeAnnotation === node.parent &&
+          declarator.init !== null &&
+          declarator.init !== undefined &&
+          isKindSchemaReference(declarator.init, zod);
+        if (isZodSchemaType && typeArguments.length > 0 && !isUnionOfKinds) {
           deferred.push(() => {
             if (holdsKind(typeArguments[0])) {
               context.report({ node, messageId: 'zodKind', data: { type: sourceCode.getText(node) } });

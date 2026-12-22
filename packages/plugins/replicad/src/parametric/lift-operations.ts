@@ -10,7 +10,8 @@
  */
 import type { LiftRuleName, LiftScriptGuard, TracedOperation as LiftOperation } from '@taucad/brep-lift-core';
 import type { ScalarReason } from '@taucad/scalar-core';
-import { Scalar } from '@taucad/scalar-core/tracer';
+import { Scalar, nodeOf } from '@taucad/scalar-core/tracer';
+import type { ScalarNode } from '@taucad/scalar-core/tracer';
 
 /** One finder clause the replay resolved: its name and its arguments as user code passed them. @internal */
 export type TracedClause = { readonly op: string; readonly args: unknown[] };
@@ -96,8 +97,9 @@ const isPlain = (value: WeakKey): boolean => {
 
 /** Every scalar in a value: arrays and plain objects, as the seam resolves them. */
 const scalarsIn = (value: unknown, into: Set<number>, depth = 0): void => {
-  if (value instanceof Scalar) {
-    for (const index of value.parameters) {
+  const traced = nodeOf(value);
+  if (traced) {
+    for (const index of traced.parameters) {
       into.add(index);
     }
   } else if (depth <= 6 && isObject(value) && (Array.isArray(value) || isPlain(value))) {
@@ -121,9 +123,14 @@ const objectsIn = (value: unknown, into: Set<unknown>, depth = 0): void => {
   }
 };
 
-/** The same argument with every scalar at its value. */
-const atBase = (value: unknown): unknown =>
-  value instanceof Scalar ? value.value : Array.isArray(value) ? value.map((item: unknown) => atBase(item)) : value;
+/** The same argument with every scalar replaced. */
+const replaced = (value: unknown, by: (node: ScalarNode) => unknown): unknown => {
+  const traced = nodeOf(value);
+  if (traced) {
+    return by(traced);
+  }
+  return Array.isArray(value) ? value.map((item: unknown) => replaced(item, by)) : value;
+};
 
 /** A step of the stream: the values it reads, first to last, then the operations it writes. */
 type Step = Readonly<{ inputs: readonly unknown[]; writes: readonly LiftOperation[] }>;
@@ -347,7 +354,7 @@ export type LiftStreamInput = {
   /** Delivered shapes whose transform chain the pose program writes, and the operations of those chains. */
   readonly posed: ReadonlyMap<unknown, ReadonlySet<TracedOperation>>;
   readonly parameters: readonly string[];
-  readonly guards: ReadonlyArray<Readonly<{ value: Value; kind: string }>>;
+  readonly guards: ReadonlyArray<Readonly<{ value: ScalarNode | number; kind: string }>>;
 };
 
 /**
@@ -412,7 +419,8 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
 
   const operations: LiftOperation[] = [];
   const write = (...added: readonly LiftOperation[]): void => {
-    operations.push(...added);
+    // The lift reads the nodes behind the script's numbers.
+    operations.push(...added.map((item) => ({ ...item, args: replaced(item.args, (node) => node) as unknown[] })));
   };
   const withoutRule = (name: string, roots: readonly unknown[], own: readonly unknown[] = []): void => {
     const parameters = reaching(roots);
@@ -474,7 +482,7 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
     }
     write(
       ...(posed.has(operation)
-        ? step.writes.map((item) => ({ ...item, args: atBase(item.args) as unknown[] }))
+        ? step.writes.map((item) => ({ ...item, args: replaced(item.args, ({ value: base }) => base) as unknown[] }))
         : step.writes),
     );
   };

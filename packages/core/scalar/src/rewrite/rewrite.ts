@@ -1,5 +1,5 @@
 /**
- * The source rewrite: arithmetic, tests and `Math` in project modules become calls on the scalar runtime. It reads an
+ * The source rewrite: arithmetic, tests and calls in project modules go through the scalar runtime. It reads an
  * ESTree program with `start` and `end` offsets (the shape `rolldown/parseAst` and `oxc-parser` produce, TypeScript
  * nodes included) and rewrites by splicing text, so everything it does not rewrite keeps its bytes. Promoted from
  * X1's TypeScript-compiler rewrite (`x1-traced-scalars/evidence/transform.ts`), which stays its test oracle.
@@ -28,7 +28,7 @@ export type ScalarRewriteInput = Readonly<{
   runtime?: string;
   /** The id of this module's first site: a bundle numbers its sites across modules. Default 0. */
   firstSite?: number;
-  /** Route bare-specifier imports through `runtime.foreign`, so other libraries are escapes. Default `true`. */
+  /** Name bare-specifier imports to `runtime.foreign`, so scalars given to other libraries escape. Default `true`. */
   imports?: boolean;
 }>;
 
@@ -40,6 +40,11 @@ export type ScalarRewriteGap = Readonly<{
   line: number;
   construct: string;
   text: string;
+  /**
+   * The trace cannot follow what the construct does with a scalar, so no parameter it might read can be trusted: pass it
+   * to the tracer's `leak`. Every other gap records its own escape when it runs.
+   */
+  leaks: boolean;
 }>;
 
 /**
@@ -84,9 +89,6 @@ const comparisons: Readonly<Record<string, string>> = {
   '!=': 'ne',
 };
 const bitwise = new Set(['|', '&', '^', '<<', '>>', '>>>']);
-const globalFunctions = new Set(['isFinite', 'isNaN', 'Number', 'String', 'Boolean', 'parseFloat', 'parseInt']);
-const numberFunctions = new Set(['isFinite', 'isNaN', 'isInteger', 'isSafeInteger', 'parseFloat', 'parseInt']);
-const predicateMethods = new Set(['filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every']);
 const typeKeys = new Set([
   'typeAnnotation',
   'returnType',
@@ -110,6 +112,7 @@ const typeOnlyNodes = new Set([
   'TSExportAssignment',
   'TSNamespaceExportDeclaration',
 ]);
+const sideEffects = 'on a target with side effects (left as is)';
 const functionNodes = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const testKeys: ReadonlyMap<string, Readonly<{ key: string; context: Context }>> = new Map([
   ['IfStatement', { key: 'test', context: 'branch' }],
@@ -119,6 +122,9 @@ const testKeys: ReadonlyMap<string, Readonly<{ key: string; context: Context }>>
   ['ForStatement', { key: 'test', context: 'loop-bound' }],
   ['SwitchStatement', { key: 'discriminant', context: 'branch' }],
 ]);
+
+/** A module of the project, not of a library. */
+const isLocal = (specifier: string): boolean => /^[./]/u.test(specifier);
 
 const isNode = (value: unknown): value is Node =>
   value !== null &&
@@ -143,6 +149,32 @@ const isNonNumericLiteral = (node: Node): boolean =>
 
 const unwrapParentheses = (node: Node): Node =>
   node.type === 'ParenthesizedExpression' ? unwrapParentheses(node['expression'] as Node) : node;
+
+const unwrapCallee = (node: Node): Node =>
+  [
+    'ParenthesizedExpression',
+    'TSNonNullExpression',
+    'TSAsExpression',
+    'TSSatisfiesExpression',
+    'TSTypeAssertion',
+  ].includes(node.type)
+    ? unwrapCallee(node['expression'] as Node)
+    : node;
+
+/** Whether a node awaits or yields in its own function, so that it cannot move into another. */
+const suspends = (node: Node): boolean =>
+  node.type === 'AwaitExpression' ||
+  node.type === 'YieldExpression' ||
+  (!functionNodes.has(node.type) &&
+    Object.values(node)
+      .flat()
+      .some((child) => isNode(child) && suspends(child)));
+
+/** Whether a chain calls something on its way: `a?.b(c).d`, not `a?.[b(c)]`. */
+const chainCalls = (raw: Node): boolean => {
+  const node = unwrapCallee(raw);
+  return node.type === 'CallExpression' || (node.type === 'MemberExpression' && chainCalls(node['object'] as Node));
+};
 
 const isBooleanValued = (raw: Node): boolean => {
   const node = unwrapParentheses(raw);
@@ -197,6 +229,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     }
   }
   let namespaces = 0;
+  let temporaries = 0;
 
   const position = (offset: number): Readonly<{ line: number; column: number }> => {
     let low = 0;
@@ -219,11 +252,12 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     sites.push({ path, ...position(node.start), kind, context });
     return String(id);
   };
-  const gap = (node: Node, construct: string): void => {
+  const gap = (node: Node, construct: string, leaks = false): void => {
     gaps.push({
       line: position(node.start).line,
       construct,
       text: code.slice(node.start, node.end).replaceAll(/\s+/g, ' ').slice(0, 100),
+      leaks,
     });
   };
   const call = (helper: string, values: readonly string[]): string => `${runtime}.${helper}(${values.join(', ')})`;
@@ -275,6 +309,15 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     return out + code.slice(cursor, range[1]);
   };
 
+  /** The source of a range of `node` with its children printed in `context`. */
+  // oxlint-disable-next-line max-params -- a node, how to print it and which part of it.
+  const inside = (
+    node: Node,
+    context: Context,
+    range: readonly [number, number] = [node.start, node.end],
+    children: readonly Child[] = childrenOf(node),
+  ): string => splice(range, children, (child) => print(child.node, { context, parent: node, key: child.key }));
+
   /** Offset of `operator` between two offsets, skipping whitespace, comments and parentheses. */
   const findOperator = (range: readonly [number, number], operator: string): number => {
     let index = range[0];
@@ -311,60 +354,126 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
   const operands = (node: Node, operator: string, context: Context): string => {
     const at = findOperator([(node['left'] as Node).end, (node['right'] as Node).start], operator);
     const children = childrenOf(node);
-    const left = splice([node.start, at], children, (child) =>
-      print(child.node, { context, parent: node, key: child.key }),
-    );
-    const right = splice([at + operator.length, node.end], children, (child) =>
-      print(child.node, { context, parent: node, key: child.key }),
-    );
+    const left = inside(node, context, [node.start, at], children);
+    const right = inside(node, context, [at + operator.length, node.end], children);
     return `${left},${right}`;
   };
 
+  /** The arguments of a call as the text of an array. */
+  const listOf = (node: Node, callee: Node, context: Context): string => {
+    if ((node['arguments'] as Node[]).length === 0) {
+      return '[]';
+    }
+    const types = (node['typeArguments'] ?? node['typeParameters']) as Node | undefined;
+    // The first parenthesis that opens after the callee, past any that closes around it.
+    let open = types?.end ?? callee.end;
+    while (code[open] !== '(') {
+      open = code.startsWith('/*', open)
+        ? code.indexOf('*/', open) + 2
+        : code.startsWith('//', open)
+          ? code.indexOf('\n', open)
+          : open + 1;
+    }
+    const children = childrenOf(node).filter(({ key }) => key === 'arguments');
+    return `[${inside(node, context, [open + 1, node.end - 1], children)}]`;
+  };
+  /** One node as an argument of a runtime call. */
+  const operandOf = (node: Node, parent: Node, context: Context): string => {
+    const text = print(node, { context, parent, key: 'operand' });
+    return node.type === 'SequenceExpression' ? `(${text})` : text;
+  };
+  /** The key of a member as an argument of a runtime call. */
+  const keyOf = (member: Node, context: Context): string => {
+    const property = member['property'] as Node;
+    if (!member['computed']) {
+      return JSON.stringify(property['name']);
+    }
+    const text = operandOf(property, member, context);
+    return isLiteral(property) ? text : call('key', [text, site(property, 'key', context)]);
+  };
+
+  /**
+   * A call, a member or what they start from, with every call routed through the runtime and `?.` written out:
+   * `a?.b(c)` becomes `((t) => t == null ? undefined : R.method(t, "b", [c], 0))(a)`. `then` prints what follows.
+   */
+  const route = (raw: Node, context: Context, then: (text: string) => string): string => {
+    const node = unwrapCallee(raw);
+    const settled = (value: string, next: (name: string) => string): string => {
+      const name = `${runtime}Chain${String(temporaries)}`;
+      temporaries += 1;
+      return `((${name}) => ${name} == null ? undefined : ${next(name)})(${value})`;
+    };
+    const read = (member: Node, object: string): string => {
+      const property = member['property'] as Node;
+      return member['computed']
+        ? `${object}[${keyOf(member, context)}]`
+        : `${object}.${code.slice(property.start, property.end)}`;
+    };
+    if (node.type === 'MemberExpression' && (node['object'] as Node).type !== 'Super') {
+      return route(node['object'] as Node, context, (object) =>
+        node['optional'] ? settled(object, (name) => then(read(node, name))) : then(read(node, object)),
+      );
+    }
+    if (node.type !== 'CallExpression') {
+      return then(operandOf(node, raw, context));
+    }
+    const calleeNode = node['callee'] as Node;
+    const callee = unwrapCallee(calleeNode);
+    const id = site(node, 'call', context);
+    const values = (): string => listOf(node, calleeNode, context);
+    bump('call');
+    if (callee.type !== 'MemberExpression') {
+      return route(callee, context, (target) =>
+        node['optional']
+          ? settled(target, (name) => then(call('call', [name, 'undefined', values(), id])))
+          : then(call('call', [target, 'undefined', values(), id])),
+      );
+    }
+    const object = callee['object'] as Node;
+    const property = callee['property'] as Node;
+    const isPrivate = property.type === 'PrivateIdentifier';
+    if (object.type === 'Super') {
+      return then(call('call', [read(callee, 'super'), 'this', values(), id]));
+    }
+    const invoked = (receiver: string): string => {
+      if (node['optional']) {
+        return settled(read(callee, receiver), (name) => then(call('call', [name, receiver, values(), id])));
+      }
+      return then(
+        isPrivate
+          ? call('call', [read(callee, receiver), receiver, values(), id])
+          : call('method', [receiver, keyOf(callee, context), values(), id]),
+      );
+    };
+    return route(object, context, (receiver) => {
+      if (callee['optional']) {
+        return settled(receiver, invoked);
+      }
+      if (node['optional'] && !isSimpleTarget(object)) {
+        const name = `${runtime}Chain${String(temporaries)}`;
+        temporaries += 1;
+        return `((${name}) => ${invoked(name)})(${receiver})`;
+      }
+      return invoked(receiver);
+    });
+  };
+
+  /** An import or a re-export as it is and, from a bare module, its namespace named to the runtime. */
   const printImport = (node: Node): string | undefined => {
-    const source = node['source'] as Node;
-    const specifier = source['value'] as string;
-    const specifiers = (node['specifiers'] as Node[] | undefined) ?? [];
+    const specifier = (node['source'] as Node | undefined)?.['value'];
     if (
       !routeImports ||
-      specifier.startsWith('.') ||
-      specifier.startsWith('/') ||
-      node['importKind'] === 'type' ||
-      specifiers.length === 0
+      typeof specifier !== 'string' ||
+      isLocal(specifier) ||
+      [node['importKind'], node['exportKind']].includes('type')
     ) {
       return undefined;
     }
     const namespace = `${runtime}Namespace${String(namespaces)}`;
-    const facade = `${runtime}Module${String(namespaces)}`;
     namespaces += 1;
-    const quoted = code.slice(source.start, source.end);
-    const statements = [
-      `import * as ${namespace} from ${quoted};`,
-      `const ${facade} = ${runtime}.foreign(${namespace}, ${quoted});`,
-    ];
-    const named: string[] = [];
-    const types: string[] = [];
-    for (const entry of specifiers) {
-      const local = (entry['local'] as Node)['name'] as string;
-      if (entry.type === 'ImportDefaultSpecifier') {
-        statements.push(`const ${local} = ${facade}.default;`);
-      } else if (entry.type === 'ImportNamespaceSpecifier') {
-        statements.push(`const ${local} = ${facade};`);
-      } else if (entry['importKind'] === 'type') {
-        types.push(code.slice(entry.start, entry.end).replace(/^type\s+/, ''));
-      } else {
-        const imported = entry['imported'] as Node;
-        const name = imported.type === 'Literal' ? JSON.stringify(imported['value']) : (imported['name'] as string);
-        named.push(name === local ? local : `${name}: ${local}`);
-      }
-    }
-    if (named.length > 0) {
-      statements.push(`const { ${named.join(', ')} } = ${facade};`);
-    }
-    if (types.length > 0) {
-      statements.push(`import type { ${types.join(', ')} } from ${quoted};`);
-    }
+    const quoted = JSON.stringify(specifier);
     bump('import');
-    return statements.join(' ');
+    return `${code.slice(node.start, node.end).replace(/;?$/u, ';')} import * as ${namespace} from ${quoted}; ${runtime}.foreign(${namespace}, ${quoted});`;
   };
 
   // oxlint-disable-next-line complexity -- one case per rewritten construct.
@@ -374,22 +483,10 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       return code.slice(node.start, node.end);
     }
     switch (node.type) {
-      case 'ImportDeclaration': {
-        return printImport(node);
-      }
+      case 'ImportDeclaration':
       case 'ExportNamedDeclaration':
       case 'ExportAllDeclaration': {
-        const source = node['source'] as Node | undefined;
-        const specifier = source?.['value'];
-        if (
-          routeImports &&
-          typeof specifier === 'string' &&
-          !specifier.startsWith('.') &&
-          node['exportKind'] !== 'type'
-        ) {
-          gap(node, `re-export from bare module '${specifier}' (not routed)`);
-        }
-        return undefined;
+        return printImport(node);
       }
       case 'BinaryExpression': {
         const operator = node['operator'] as string;
@@ -403,6 +500,9 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
           bump(`arithmetic ${helper}`);
           const id = site(node, helper, context);
           return `${runtime}.${helper}(${operands(node, operator, context)}, ${id})`;
+        }
+        if (operator === 'instanceof') {
+          return call('inst', [operands(node, operator, context)]);
         }
         const comparison = comparisons[operator];
         if (comparison) {
@@ -428,23 +528,22 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
         const left = node['left'] as Node;
         const right = node['right'] as Node;
         const base = operator.slice(0, -1);
-        if (operator === '||=' || operator === '&&=' || operator === '??=') {
-          gap(node, `logical assignment ${operator} (truthiness not traced)`);
+        const isLogical = base === '||' || base === '&&';
+        if (base === '??') {
           return undefined;
         }
         if (!isSimpleTarget(left)) {
-          gap(node, 'compound assignment on a target with side effects (left as is)');
+          gap(node, `${isLogical ? 'logical' : 'compound'} assignment ${sideEffects}`, isLogical);
           return undefined;
         }
-        bump('compound assignment');
+        bump(isLogical ? 'logical assignment' : 'compound assignment');
         const operatorAt = findOperator([left.end, right.start], operator);
         const children = childrenOf(node);
-        const target = splice([node.start, operatorAt], children, (child) =>
-          print(child.node, { context, parent: node, key: child.key }),
-        ).trim();
-        const value = splice([operatorAt + operator.length, node.end], children, (child) =>
-          print(child.node, { context, parent: node, key: child.key }),
-        );
+        const target = inside(node, context, [node.start, operatorAt], children).trim();
+        const value = inside(node, context, [operatorAt + operator.length, node.end], children);
+        if (isLogical) {
+          return `(${call('tv', [target, site(node, 'truthiness', context)])} ${base} (${target} = ${value}))`;
+        }
         const helper = arithmetic[base];
         const id = site(node, helper ?? base, context);
         const computed = helper
@@ -455,10 +554,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       case 'UnaryExpression': {
         const operator = node['operator'] as string;
         const argument = node['argument'] as Node;
-        const operand = (): string =>
-          splice([node.start + operator.length, node.end], childrenOf(node), (child) =>
-            print(child.node, { context, parent: node, key: child.key }),
-          );
+        const operand = (): string => inside(node, context, [node.start + operator.length, node.end]);
         switch (operator) {
           case '-': {
             if (argument.type === 'Literal' && typeof argument['value'] === 'number') {
@@ -503,7 +599,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
         const operator = node['operator'] as string;
         const argument = node['argument'] as Node;
         if (!isSimpleTarget(argument)) {
-          gap(node, 'increment on a target with side effects (left as is)');
+          gap(node, `increment ${sideEffects}`);
           return undefined;
         }
         bump('increment');
@@ -511,9 +607,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
         const range: readonly [number, number] = prefix
           ? [findOperator([node.start, argument.start], operator) + 2, node.end]
           : [node.start, findOperator([argument.end, node.end], operator)];
-        const target = splice(range, childrenOf(node), (child) =>
-          print(child.node, { context, parent: node, key: child.key }),
-        ).trim();
+        const target = inside(node, context, range).trim();
         const id = site(node, 'increment', context);
         const assignment = `${target} = ${call(operator === '++' ? 'add' : 'sub', [target, '1', id])}`;
         if (prefix) {
@@ -522,62 +616,73 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
         const unused = parent?.type === 'ExpressionStatement' || (parent?.type === 'ForStatement' && key === 'update');
         return unused ? assignment : call('first', [target, assignment]);
       }
-      case 'MemberExpression': {
-        const object = node['object'] as Node;
-        const property = node['property'] as Node;
-        if (!node['computed'] && object.type === 'Identifier' && property.type === 'Identifier') {
-          const name = property['name'] as string;
-          if (object['name'] === 'Math') {
-            bump('Math member');
-            return `${runtime}.math.${name}`;
-          }
-          if (object['name'] === 'Number' && numberFunctions.has(name)) {
-            bump('Number member');
-            return `${runtime}.number.${name}`;
-          }
-        }
-        return undefined;
-      }
-      case 'Identifier': {
-        if (node['name'] !== 'Math' || !parent) {
+      case 'ChainExpression': {
+        const chain = node['expression'] as Node;
+        if (!chainCalls(chain)) {
           return undefined;
         }
-        const asValue =
-          (parent.type === 'VariableDeclarator' && key === 'init') ||
-          (parent.type === 'CallExpression' && key === 'arguments') ||
-          parent.type === 'SpreadElement' ||
-          (parent.type === 'ReturnStatement' && key === 'argument');
-        if (asValue) {
-          bump('Math as a value');
-          return `${runtime}.math`;
+        if (suspends(chain) || (parent?.type === 'UnaryExpression' && parent['operator'] === 'delete')) {
+          gap(node, 'optional call that awaits or is deleted (left as is)', true);
+          return code.slice(node.start, node.end);
         }
-        if (!['MemberExpression', 'Property', 'ImportSpecifier', 'ExportSpecifier'].includes(parent.type)) {
-          gap(node, 'Math referenced in an unmodelled position');
+        return route(chain, context, (text) => text);
+      }
+      case 'CallExpression': {
+        const callee = node['callee'] as Node;
+        const target = unwrapCallee(callee);
+        if (target.type === 'Super') {
+          bump('super');
+          return `super(...${call('parent', ['new.target', listOf(node, callee, context), site(node, 'super', context)])})`;
         }
-        return undefined;
+        if (target['name'] === 'eval') {
+          gap(node, 'eval');
+        }
+        if (
+          target.type === 'MemberExpression' &&
+          (target['property'] as Node).type === 'PrivateIdentifier' &&
+          !isSimpleTarget(target['object'] as Node)
+        ) {
+          gap(node, `private call ${sideEffects}`, true);
+          return code.slice(node.start, node.end);
+        }
+        return route(node, context, (text) => text);
+      }
+      case 'NewExpression': {
+        const callee = node['callee'] as Node;
+        bump('new');
+        const id = site(node, 'new', context);
+        return call('make', [operandOf(callee, node, context), listOf(node, callee, context), id]);
+      }
+      case 'ImportExpression': {
+        const source = node['source'] as Node;
+        const specifier = source['value'];
+        if (source.type !== 'Literal' || typeof specifier !== 'string') {
+          gap(node, 'import of a computed module', true);
+          return undefined;
+        }
+        return isLocal(specifier)
+          ? undefined
+          : `${code.slice(node.start, node.end)}.then((module) => ${call('foreign', ['module', JSON.stringify(specifier)])})`;
       }
       case 'TaggedTemplateExpression': {
-        gap(node, 'tagged template (holes reach the tag function untraced)');
+        const tag = unwrapCallee(node['tag'] as Node);
+        const isRouted = isSimpleTarget(tag);
+        gap(node, 'tagged template (holes are the arguments of its tag)', !isRouted);
         // The holes are the tag's arguments, not string conversions: print them without the template wrapper.
         return splice([node.start, node.end], childrenOf(node), (child) =>
           child.key === 'quasi'
-            ? splice([child.node.start, child.node.end], childrenOf(child.node), (hole) =>
-                print(hole.node, {
-                  context,
-                  parent: child.node,
-                  key: 'tagged',
-                }),
-              )
+            ? splice([child.node.start, child.node.end], childrenOf(child.node), (hole) => {
+                const text = operandOf(hole.node, child.node, context);
+                return isRouted && hole.key === 'expressions'
+                  ? call('hole', [code.slice(tag.start, tag.end), text])
+                  : text;
+              })
             : print(child.node, {
                 context: contextOfChild(node, child.key, context),
                 parent: node,
                 key: child.key,
               }),
         );
-      }
-      case 'WithStatement': {
-        gap(node, 'with statement');
-        return undefined;
       }
       default: {
         return undefined;
@@ -609,7 +714,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     });
   };
 
-  /** Wrap a printed child where its position calls for it: tests, holes, keys, predicates, global functions. */
+  /** Wrap a printed child where its position calls for it: tests, cases, holes and keys. */
   const decorate = (
     input: Readonly<{
       parent: Node;
@@ -631,6 +736,9 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       bump('truthiness test');
       return call('tv', [text, site(child.node, 'truthiness', context)]);
     }
+    if (parent.type === 'SwitchCase' && child.key === 'test' && !isLiteral(child.node)) {
+      return call('disc', [text, site(child.node, 'switch', context)]);
+    }
     if (parent.type === 'LogicalExpression' && child.key === 'left' && parent['operator'] !== '??') {
       if (isBooleanValued(child.node)) {
         return text;
@@ -650,24 +758,6 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     ) {
       bump('computed key');
       return call('key', [text, site(child.node, 'key', context)]);
-    }
-    if (parent.type === 'CallExpression') {
-      const callee = parent['callee'] as Node;
-      if (child.key === 'callee' && callee.type === 'Identifier' && globalFunctions.has(callee['name'] as string)) {
-        bump(`global ${callee['name'] as string}()`);
-        return `${runtime}.global.${callee['name'] as string}`;
-      }
-      const isPredicate =
-        callee.type === 'MemberExpression' &&
-        !callee['computed'] &&
-        predicateMethods.has((callee['property'] as Node)['name'] as string);
-      if (isPredicate && child.key === 'arguments' && child.node === (parent['arguments'] as Node[])[0]) {
-        bump('predicate callback');
-        return call('pred', [text]);
-      }
-      if (callee.type === 'Identifier' && callee['name'] === 'eval' && child.key === 'callee') {
-        gap(parent, 'eval');
-      }
     }
     return text;
   };

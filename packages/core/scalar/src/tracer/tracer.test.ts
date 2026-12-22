@@ -7,7 +7,7 @@ import { scalarOpArity } from '#instruction.js';
 import type { ScalarRegisterOp } from '#instruction.js';
 import { compileBoth } from '#rewrite/trace.test-support.js';
 import { scalarRuntime } from '#tracer/runtime.js';
-import { Scalar, isScalar } from '#tracer/scalar.js';
+import { Scalar, isScalar, nodeOf } from '#tracer/scalar.js';
 import { createScalarTracer } from '#tracer/tracer.js';
 import type { ScalarTraceParameter } from '#tracer/tracer.js';
 
@@ -45,7 +45,7 @@ describe('createScalarTracer', () => {
     const hypot = scalarRuntime.math['hypot'] as (...values: unknown[]) => unknown;
     const result = scalarRuntime.add(scalarRuntime.mul(a, 2), hypot(a, b)) as Scalar;
     expect(result).toBeInstanceOf(Scalar);
-    expect(result.value).toBe(3 * 2 + Math.hypot(3, 4));
+    expect(nodeOf(result)!.value).toBe(3 * 2 + Math.hypot(3, 4));
     expect(scalarRuntime.add(1, 2)).toBe(3);
     expect(scalarRuntime.add('a', 1)).toBe('a1');
   });
@@ -208,12 +208,14 @@ describe('traced runs of rewritten source', () => {
   });
 
   it('should mark scalars passed to another library as escapes', () => {
-    const library = scalarRuntime.foreign({ scale: (value: number) => value * 2 }, 'some-library') as {
-      scale: (value: unknown) => number;
-    };
+    const library = scalarRuntime.foreign(
+      { scale: (value: number) => value * 2, make: () => ({ same: (value: unknown) => value === 3 }) },
+      'some-library',
+    );
     const tracer = createScalarTracer();
     const { a } = tracer.parameters({ a: 3 });
-    expect(library.scale(a)).toBe(6);
+    expect(scalarRuntime.method(library, 'scale', [a])).toBe(6);
+    expect(scalarRuntime.method(scalarRuntime.method(library, 'make', []), 'same', [a])).toBe(true);
     expect(tracer.report().escapes).toMatchObject([
       {
         category: 'library',
@@ -221,6 +223,7 @@ describe('traced runs of rewritten source', () => {
         count: 1,
         pointers: ['/a'],
       },
+      { category: 'library', detail: 'some-library.make.same' },
     ]);
   });
 });
@@ -317,7 +320,7 @@ describe('rewrite, trace and compile end to end', () => {
           s2: base[2],
         });
         const value = traced(parameters) as Scalar | number;
-        expect(isScalar(value) ? value.value : value).toBe(evaluateDirectly(expression, base));
+        expect(nodeOf(value)?.value ?? value).toBe(evaluateDirectly(expression, base));
         const { program, registers, slots } = tracer.compile({
           roots: [value],
         });

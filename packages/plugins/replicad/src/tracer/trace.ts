@@ -27,12 +27,13 @@ import type {
   ScalarSlot,
   ScalarStructural,
 } from '@taucad/scalar-core';
-import { Scalar, createScalarTracer, scalarRuntime, scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
+import { Scalar, createScalarTracer, nodeOf, scalarRuntime, scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
 import type { ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
 import { liftStream } from '#parametric/lift-operations.js';
 import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
+import type { TraceRewriteGap } from '#tracer/source-transform.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
 
@@ -132,6 +133,8 @@ export type ReplicadTraceInput = {
   readonly parameters: Readonly<Record<string, unknown>>;
   /** The rewrite's site table for the bundle. */
   readonly sites: readonly ScalarSite[];
+  /** What the rewrite left as it was; a gap that leaks leaves no parameter better than structural. */
+  readonly gaps?: readonly TraceRewriteGap[];
   /** `main`'s first argument when it takes two (the registered `replicad` module). */
   readonly firstArg?: unknown;
 };
@@ -148,8 +151,9 @@ const isPlainObject = (value: unknown): boolean => {
 
 /** Parameters carried by scalars inside a value (arrays and plain objects, as the seam resolves them). */
 const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number> => {
-  if (value instanceof Scalar) {
-    for (const index of value.parameters) {
+  const traced = nodeOf(value);
+  if (traced) {
+    for (const index of traced.parameters) {
       into.add(index);
     }
     return into;
@@ -389,7 +393,7 @@ const div = (a: Value, b: Value): Value => helpers.div(a, b) as Value;
 const sin = (a: Value): Value => (helpers.math['sin'] as (value: Value) => Value)(a);
 const cos = (a: Value): Value => (helpers.math['cos'] as (value: Value) => Value)(a);
 const sqrt = (a: Value): Value => (helpers.math['sqrt'] as (value: Value) => Value)(a);
-const valueOf = (a: Value): number => (a instanceof Scalar ? a.value : a);
+const valueOf = (a: Value): number => nodeOf(a)?.value ?? (a as number);
 
 const identity: Transform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
@@ -813,6 +817,27 @@ export const untracedLevels = (
 };
 
 /**
+ * The answer for a build that was not traced: every parameter structural.
+ * @param parameters - The build's parameters.
+ * @param outcome - Why it was not traced; also every slot's reason.
+ * @param detail - What happened.
+ * @returns The trace.
+ * @internal
+ */
+export const refused = (
+  parameters: Readonly<Record<string, unknown>>,
+  outcome: Exclude<ReplicadTrace['outcome'], 'answered'>,
+  detail: string,
+): ReplicadTrace => ({
+  outcome,
+  detail,
+  replayTime: 0,
+  escapes: [],
+  instances: 0,
+  ...untracedLevels(parameters, outcome, detail),
+});
+
+/**
  * Replay a delivered build with traced parameters against its operation tier.
  * @param input - The library, the tier the build filled, the rewritten module and the build's parameters.
  * @returns The trace.
@@ -875,6 +900,11 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     };
   }
 
+  for (const { leaks, construct, path, line } of input.gaps ?? []) {
+    if (leaks) {
+      tracer.leak(`${construct} at ${path}:${String(line)}`);
+    }
+  }
   const report = tracer.report();
   const delivered = deliveredShapes(value);
   /** An escape's site: its own, or the rewritten coercion site (template hole, key, bitwise) that saw its scalar. */

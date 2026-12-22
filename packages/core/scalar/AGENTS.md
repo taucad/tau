@@ -57,6 +57,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - Slots carry no `component` or `domain` (G2 ruling 8). Guard sources are `script`, `rule`, `topology`, `solve`; evaluation never tests a guard below its source's margin.
 - The evaluator must equal JavaScript's own operators bit for bit; `evaluate.test.ts` and `tracer/tracer.test.ts` hold that with property tests.
 - `./rewrite` takes the bundler's parser output and adds no parser dependency; tests parse with `rolldown/parseAst` (dev dependency).
+- `src/tracer/runtime.ts` is the boundary between traced code and everything else. A built-in is opaque (plain values in, an escape recorded) unless it is in `carriers`, which holds only functions that move values without comparing or coercing them. Add a case to `tracer/boundary.test.ts` with every entry.
 - `plan.test.ts` holds `planFieldPreview` (dev dependency `@taucad/field-core`) equal to an adapter over `planPreview`; field-core itself is not changed from here.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

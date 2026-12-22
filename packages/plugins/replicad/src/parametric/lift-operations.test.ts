@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The operation stream the lift reads, from records as the tracer cache writes them (charter W33). */
 import { describe, expect, it } from 'vitest';
-import { createScalarTracer } from '@taucad/scalar-core/tracer';
+import { createScalarTracer, nodeOf } from '@taucad/scalar-core/tracer';
 import type { Scalar } from '@taucad/scalar-core/tracer';
 import { liftStream, replicadLiftRules } from '#parametric/lift-operations.js';
 import type { LiftStreamInput, TracedOperation } from '#parametric/lift-operations.js';
@@ -15,6 +15,8 @@ const item = (label: string): Item => Object.assign(new Item(), { label });
 const tracer = createScalarTracer();
 const traced = tracer.parameters({ a: 1, b: 2 }) as unknown as Record<'a' | 'b', Scalar>;
 const { a, b } = traced;
+/** What the lift reads of them. */
+const [nodeA, nodeB] = [nodeOf(a), nodeOf(b)];
 
 type Fields = Partial<Omit<TracedOperation, 'op'>>;
 const record = (op: string, fields: Fields = {}): TracedOperation => ({
@@ -69,10 +71,10 @@ describe('liftStream', () => {
       [result],
     );
     expect(operations.map(({ op, args }) => [op, args[0]])).toEqual([
-      ['drawRectangle', a],
+      ['drawRectangle', nodeA],
       ['Drawing.sketchOnPlane', undefined],
       ['Sketch.extrude', 3],
-      ['drawRectangle', b],
+      ['drawRectangle', nodeB],
       ['Drawing.sketchOnPlane', undefined],
       ['Sketch.extrude', 3],
       ['Shape.cut', undefined],
@@ -92,7 +94,7 @@ describe('liftStream', () => {
     const start = record('draw', { result: pen });
     expect(streamOf([start, step('Pen.hLine', a), step('Pen.vLine', 4), close], [drawing]).operations).toEqual([
       { op: 'draw', args: [] },
-      { op: 'Pen.hLine', args: [a] },
+      { op: 'Pen.hLine', args: [nodeA] },
       { op: 'Pen.vLine', args: [4] },
       { op: 'Pen.close', args: [] },
     ]);
@@ -143,7 +145,7 @@ describe('liftStream', () => {
         ],
         [result],
       ).operations.at(-1)!;
-    expect(clause(2)).toEqual({ op: 'FaceFinder.inPlane', args: ['XY', a] });
+    expect(clause(2)).toEqual({ op: 'FaceFinder.inPlane', args: ['XY', nodeA] });
     // A third filter: a predicate or a clause the seam did not show.
     expect(clause(3).args[0]).toBe('no rule for this selection');
     expect(labelsOf(clause(3).args.slice(1))).toEqual([0]);

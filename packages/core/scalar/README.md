@@ -75,7 +75,11 @@ import { rewriteScalarSource } from '@taucad/scalar-core/rewrite';
 import { createScalarTracer, installScalarRuntime } from '@taucad/scalar-core/tracer';
 
 const code = 'export default (p) => p.width / 2 + 1;';
-const { code: traced, sites } = rewriteScalarSource({
+const {
+  code: traced,
+  sites,
+  gaps,
+} = rewriteScalarSource({
   code,
   path: 'main.ts',
   program: parseAst(code),
@@ -85,15 +89,28 @@ installScalarRuntime();
 const tracer = createScalarTracer({ sites });
 // Run the rewritten module's main with tracer.parameters(defaults); the kernel's seam calls tracer.resolve
 // on every argument and tracer.read on every value read from evaluated geometry.
+for (const gap of gaps.filter(({ leaks }) => leaks)) {
+  tracer.leak(gap.construct); // code the rewrite could not route: no parameter keeps a live level
+}
 const report = tracer.report(); // levels' reasons, guards and escapes per parameter
 ```
+
+**The boundary.** A traced number is an object, so code outside the script that compares it would silently see another
+identity (`[30].includes(p.width)`, `new Set([30]).has(p.width)`, `JSON.stringify(p)`). Every call, `new` and tagged
+template in rewritten source therefore goes through the runtime. A function of the script receives the scalar; the
+kernel library resolves it at its own seam; a built-in or another library receives the plain number, and the parameter
+records an escape. Only built-ins that move values without looking at them (`push`, `map`, `Object.entries`, a `Map`'s
+values) keep a scalar traced. `nodeOf(value)` reads the expression behind a scalar; a script cannot.
+
+Not covered: a setter or accessor of a library's object the script assigns a scalar to, a library function reached only
+through a global set after load, and native code that reads a truth value from an object the script supplies.
 
 ## API
 
 | Entry                         | Purpose                                                                                                                                                                                                   |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@taucad/scalar-core`         | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview` |
-| `@taucad/scalar-core/tracer`  | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `report`, `compile`)                                        |
+| `@taucad/scalar-core/tracer`  | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `leak`, `report`, `compile`), `nodeOf`                      |
 | `@taucad/scalar-core/rewrite` | `rewriteScalarSource`: ESTree program in, rewritten text and sites out. The bundler supplies the parser (`rolldown/parseAst` or `oxc-parser`)                                                             |
 
 ### Instruction set, version 0

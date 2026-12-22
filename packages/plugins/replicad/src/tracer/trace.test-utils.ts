@@ -253,6 +253,7 @@ export const traceLastBuild = async (
     module: executed.value.value,
     parameters,
     sites: transform.sites,
+    gaps: transform.gaps,
     firstArg: replicad,
   });
   return { ...trace, transform, bundleTime };

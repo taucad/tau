@@ -41,8 +41,11 @@ export type TraceOp =
   | 'acosh'
   | 'atanh';
 
-/** Where a scalar escaped to a plain number or string. */
-export type ScalarEscapeCategory = 'coercion' | 'string' | 'json' | 'bitwise' | 'key' | 'library';
+/**
+ * Where a scalar escaped to a plain number or string. `built-in`: into one that compares values, or that is not
+ * known to leave them alone.
+ */
+export type ScalarEscapeCategory = 'coercion' | 'string' | 'json' | 'bitwise' | 'key' | 'library' | 'built-in';
 
 /**
  * A test on scalars whose outcome the script branched on. `less`, `less-equal`, `truthy` and `sign` are inequality
@@ -56,15 +59,14 @@ export type GuardEvent = Readonly<{
   site: number;
   /** The outcome the script took: for `less`, whether `left < right`; for `sign`, the sign. */
   outcome: boolean | number;
-  left: Scalar | number;
-  right: Scalar | number;
-  detail: string;
+  left: ScalarNode | number;
+  right: ScalarNode | number;
 }>;
 
 /** What a scalar asks of the tracer that owns it. */
 export type ScalarOwner = {
   nodeCreated(): void;
-  escape(scalar: Scalar, category: ScalarEscapeCategory, detail: string): void;
+  escape(node: ScalarNode, category: ScalarEscapeCategory, detail: string): void;
   guard(event: GuardEvent): void;
 };
 
@@ -95,94 +97,98 @@ export function unionOf(a: ReadonlySet<number>, b: ReadonlySet<number>): Readonl
   return out;
 }
 
+/**
+ * The expression behind a traced number: its value at the base, the operation and its operands. A lift reads it as it
+ * stands.
+ * @public
+ */
+export type ScalarNode = Readonly<{
+  /** The value, exactly as untraced code computes it. */
+  value: number;
+  /** Stable id within one process. */
+  id: number;
+  op: TraceOp;
+  operands: ReadonlyArray<ScalarNode | number>;
+  /** Indices of the parameters it depends on. */
+  parameters: ReadonlySet<number>;
+  /** Indices of the parameters a geometry read it depends on may depend on (conservative). */
+  reads: ReadonlySet<number>;
+  /** The tracer that owns it. */
+  owner: ScalarOwner;
+  /** For a parameter: its index. For a read: a label. */
+  label?: number | string | undefined;
+}>;
+
 let nextId = 1;
 
 /**
- * A traced number. Arithmetic through the scalar runtime builds a node and computes its value at once; anything that
- * coerces it to a primitive outside the runtime records an escape and receives the plain value.
+ * The node behind a value.
+ * @param value - Any value.
+ * @returns The node of a `Scalar`, or undefined.
+ * @public
+ */
+// oxlint-disable-next-line import/no-mutable-exports -- a private field is readable only inside the class, which sets this once.
+export let nodeOf: (value: unknown) => ScalarNode | undefined;
+
+/**
+ * A traced number as a script holds it. Arithmetic through the scalar runtime builds a node and computes its value at
+ * once; anything that coerces it to a primitive outside the runtime records an escape and receives the plain value. It has
+ * no field a script could read where a number has none: `nodeOf` reads its node.
  * @public
  */
 export class Scalar {
-  /** The value, exactly as untraced code computes it. */
-  public readonly value: number;
-  /** Stable id within one process. */
-  public readonly id: number;
-  /** The operation that produced it. */
-  public readonly op: TraceOp;
-  /** Its operands. */
-  public readonly operands: ReadonlyArray<Scalar | number>;
-  /** Indices of the parameters it depends on. */
-  public readonly parameters: ReadonlySet<number>;
-  /** Indices of the parameters a geometry read it depends on may depend on (conservative). */
-  public readonly reads: ReadonlySet<number>;
-  /** The tracer that owns it. */
-  public readonly owner: ScalarOwner;
-  /** For a parameter: its index. For a read: a label. */
-  public readonly label: number | string | undefined;
+  static {
+    nodeOf = (value) => (value instanceof Scalar ? value.#node : undefined);
+    // A number's own answer, for scripts that ask it.
+    Object.defineProperty(this.prototype, 'constructor', { value: Number });
+  }
+
+  readonly #node: ScalarNode;
 
   /** Internal: the runtime and the tracer build nodes. */
-  public constructor(
-    fields: Readonly<{
-      owner: ScalarOwner;
-      value: number;
-      op: TraceOp;
-      operands: ReadonlyArray<Scalar | number>;
-      parameters: ReadonlySet<number>;
-      reads: ReadonlySet<number>;
-      label?: number | string;
-    }>,
-  ) {
-    this.owner = fields.owner;
-    this.value = fields.value;
-    this.id = nextId;
+  public constructor(fields: Omit<ScalarNode, 'id'>) {
+    this.#node = { ...fields, id: nextId };
     nextId += 1;
-    this.op = fields.op;
-    this.operands = fields.operands;
-    this.parameters = fields.parameters;
-    this.reads = fields.reads;
-    this.label = fields.label;
     fields.owner.nodeCreated();
   }
 
+  #escape(category: ScalarEscapeCategory, detail: string): number {
+    this.#node.owner.escape(this.#node, category, detail);
+    return this.#node.value;
+  }
+
   public valueOf(): number {
-    this.owner.escape(this, 'coercion', 'valueOf');
-    return this.value;
+    return this.#escape('coercion', 'valueOf');
   }
 
   public [Symbol.toPrimitive](hint: string): number | string {
-    this.owner.escape(this, hint === 'string' ? 'string' : 'coercion', `Symbol.toPrimitive(${hint})`);
-    return hint === 'string' ? String(this.value) : this.value;
+    const value = this.#escape(hint === 'string' ? 'string' : 'coercion', `Symbol.toPrimitive(${hint})`);
+    return hint === 'string' ? String(value) : value;
   }
 
   public toString(radix?: number): string {
-    this.owner.escape(this, 'string', 'toString');
-    return this.value.toString(radix);
+    return this.#escape('string', 'toString').toString(radix);
   }
 
   public toFixed(digits?: number): string {
-    this.owner.escape(this, 'string', 'toFixed');
-    return this.value.toFixed(digits);
+    return this.#escape('string', 'toFixed').toFixed(digits);
   }
 
   public toPrecision(precision?: number): string {
-    this.owner.escape(this, 'string', 'toPrecision');
-    return this.value.toPrecision(precision);
+    return this.#escape('string', 'toPrecision').toPrecision(precision);
   }
 
   public toExponential(digits?: number): string {
-    this.owner.escape(this, 'string', 'toExponential');
-    return this.value.toExponential(digits);
+    return this.#escape('string', 'toExponential').toExponential(digits);
   }
 
   public toLocaleString(locales?: Intl.LocalesArgument, options?: Intl.NumberFormatOptions): string {
-    this.owner.escape(this, 'string', 'toLocaleString');
-    return this.value.toLocaleString(locales, options);
+    return this.#escape('string', 'toLocaleString').toLocaleString(locales, options);
   }
 
   // eslint-disable-next-line @typescript-eslint/naming-convention -- the name JSON.stringify calls.
   public toJSON(): number {
-    this.owner.escape(this, 'json', 'toJSON');
-    return this.value;
+    return this.#escape('json', 'toJSON');
   }
 }
 
@@ -198,16 +204,18 @@ export function isScalar(value: unknown): value is Scalar {
 
 /** The plain value of a scalar, or the value itself. */
 export function plain(value: unknown): unknown {
-  return value instanceof Scalar ? value.value : value;
+  return nodeOf(value)?.value ?? value;
 }
 
-/** A node over operands, owned by the first scalar operand's tracer. */
-export function node(value: number, op: TraceOp, operands: ReadonlyArray<Scalar | number>): Scalar {
+/** A scalar over operands, owned by the first traced operand's tracer. */
+export function node(value: number, op: TraceOp, values: readonly unknown[]): Scalar {
   let owner: ScalarOwner | undefined;
   let parameters = empty;
   let reads = empty;
+  // A guard's arithmetic passes nodes, the runtime scalars; anything else is a number.
+  const operands = values.map((item) => nodeOf(item) ?? (item as ScalarNode | number));
   for (const operand of operands) {
-    if (operand instanceof Scalar) {
+    if (typeof operand !== 'number') {
       owner ??= operand.owner;
       parameters = unionOf(parameters, operand.parameters);
       reads = unionOf(reads, operand.reads);

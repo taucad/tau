@@ -72,9 +72,9 @@ describe('traceReplicadBuild', () => {
 import { makeCylinder } from 'replicad';
 export const defaultParams = { radius: 10 };
 export default function main(p = defaultParams) {
-  // Object.is sees the traced scalar, not its value: the traced run asks for a cylinder the build never made.
-  const radius = Object.is(p.radius, 10) ? 10 : 20;
-  return makeCylinder(radius, 5);
+  // The script reads its own source, which the trace rewrote: the traced run asks for a cylinder the build never made.
+  const radius = String(main).includes('__tauScalar') ? 20 : 10;
+  return makeCylinder(radius + 0 * p.radius, 5);
 }
 `;
     const vm = await createProjectVm({ 'project/main.ts': divergent });

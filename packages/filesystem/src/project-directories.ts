@@ -39,9 +39,9 @@ import type {
   ProjectIdentityResolver,
   ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
-import { migratedWorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { storedOperationIdSchema } from '@taucad/project-core/operation-id';
 import type { StoredOperationId } from '@taucad/project-core/operation-id';
+import { generateProjectId, migratedWorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import {
   parseProjectManifestBytes,
@@ -51,8 +51,6 @@ import {
   readProjectManifestBytes,
   serializeProjectManifest,
 } from '@taucad/types';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
 import type {
   CheckedFileWriteResult,
   FileWritePrecondition,
@@ -2734,7 +2732,7 @@ export class ProjectDirectories {
         mintIdentity: createAsyncLogic<string, { locationKey: string }>({
           run: async ({ signal }) => {
             signal.throwIfAborted();
-            return generatePrefixedId(idPrefix.project);
+            return generateProjectId();
           },
         }),
         initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({

@@ -1,6 +1,7 @@
-import { describe, it } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { adviceFor } from '../utils/id-kinds.utils.js';
 import { brandedIdSignatureRule } from './branded-id-signature.js';
 
 const ruleTester = new RuleTester({
@@ -47,6 +48,32 @@ describe('branded-id-signature', () => {
         { code: 'export const open = (chatId: ChatId): void => {};' },
         { code: 'type Local = { projectId: string };', name: 'not exported' },
         { code: 'export type Cut = { cutId: string };', options: [{ notIds: ['cutId'] }] },
+        { code: 'export const drop = (ids: readonly string[]) => ids;', name: 'bare ids: nothing says of what' },
+        { code: 'export type Row = { id: string | null };', name: 'a bare id of a record no kind names' },
+        { code: 'export type Chat = { id: string };', name: 'a record named like a kind far from this file' },
+        {
+          code: "import { chatIdSchema } from '@taucad/project-core/chat-id'; export type Chat = { author: { id: string } };",
+          name: "a nested object's id is another record's",
+        },
+        {
+          code: "import { chatIdSchema } from '@taucad/project-core/chat-id'; export type Chat = { id: ChatId };",
+          name: "a record's id of its kind",
+        },
+        { code: 'type Loop = Loop[]; export type Row = { projectId: Loop };', name: 'an alias that names itself' },
+        {
+          code: 'type Text = Other; export type Row = { projectId: Text };',
+          name: 'an alias of a type declared elsewhere',
+        },
+        {
+          code: 'export type Row = { executionId: string }; export function run(executionIds: string[]) {}',
+          filename: 'libs/sandbox/src/shell/provider.ts',
+          name: 'a name the exemption table lists for this file, and its plural',
+        },
+        {
+          code: 'export type Row = { projectId: string };',
+          filename: 'packages/runtime/src/client/x.test-harness.ts',
+          name: 'what only tests load',
+        },
         { code: 'export const label = (projectName: string): string => projectName;' },
         { code: 'export type Pane = { paneId: PaneId };', name: 'a closed-set alias' },
         // Beyond the blueprint's cases:
@@ -143,18 +170,53 @@ describe('branded-id-signature', () => {
         { code: 'export type Row = { projectId: string };', errors: [{ messageId: 'plainId' }] },
         { code: 'export interface Run { runId?: string | undefined }', errors: [{ messageId: 'plainId' }] },
         { code: 'export function load(projectId: string) {}', errors: [{ messageId: 'plainId' }] },
-        { code: 'export const drop = (ids: readonly string[]) => ids;', errors: [{ messageId: 'plainId' }] },
         // oxlint-disable-next-line no-template-curly-in-string -- TypeScript source holding a template literal type
         { code: 'export type Ref = { publicationId: `pub_${string}` };', errors: [{ messageId: 'plainId' }] },
         // Beyond the blueprint's cases:
         {
           code: 'export type Row = { chatIds: string[] };',
-          errors: [{ message: '`chatIds` is an id: type it with its kind (`ChatId`), not `string[]`.' }],
+          errors: [
+            {
+              messageId: 'plainId',
+              data: {
+                name: 'chatIds',
+                type: 'string[]',
+                advice: adviceFor({ name: 'chatIds', kindName: 'ChatId', file: source, as: 'type' }),
+              },
+            },
+          ],
           name: 'the message names the kind',
         },
         {
-          code: 'export type Row = { id: string | null };',
-          errors: [{ messageId: 'plainId', data: { name: 'id', type: 'string | null', suggestion: 'its kind' } }],
+          code: "import { chatIdSchema } from '@taucad/project-core/chat-id'; export type Chat = Readonly<{ id: string | null }>;",
+          errors: [
+            {
+              messageId: 'plainId',
+              data: {
+                name: 'id',
+                type: 'string | null',
+                advice: adviceFor({ name: 'id', kindName: 'ChatId', file: source, as: 'type' }),
+              },
+            },
+          ],
+          name: 'the id of a record whose kind is in a package the file imports from',
+        },
+        {
+          code: 'export interface Chat { id: string }',
+          filename: 'packages/core/project/src/chat-record.ts',
+          errors: [{ messageId: 'plainId' }],
+          name: "the id of a record whose kind is in the file's project",
+        },
+        {
+          code: 'type Text = string; type Name = Text; export type Row = { projectId: Name; chatIds: readonly Text[] };',
+          errors: [{ messageId: 'plainId' }, { messageId: 'plainId' }],
+          name: 'an alias of string in the same file, followed to its end',
+        },
+        {
+          code: 'export type Row = { executionId: string };',
+          filename: 'libs/sandbox/src/other.ts',
+          errors: [{ messageId: 'plainId' }],
+          name: 'an exempt name outside its paths',
         },
         {
           code: 'type Row = { projectId: string }; export type { Row };',
@@ -184,6 +246,28 @@ describe('branded-id-signature', () => {
         },
         { code: 'export declare function load(hostID: string): void;', errors: [{ messageId: 'plainId' }] },
       ]),
+    });
+  });
+
+  describe('reporting the exemptions', () => {
+    beforeEach(() => {
+      vi.stubEnv('TAU_ID_EXEMPTIONS', 'report');
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('names the part of the table that covers a site', () => {
+      ruleTester.run('branded-id-signature', brandedIdSignatureRule, {
+        valid: [],
+        invalid: [
+          {
+            code: 'export type Row = { executionId: string };',
+            filename: 'libs/sandbox/src/shell/provider.ts',
+            errors: [{ message: '`executionId` is exempt as executionId in libs/sandbox/src/shell/ (signature).' }],
+          },
+        ],
+      });
     });
   });
 });

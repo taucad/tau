@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
+import type { WorkbenchViewId } from '@taucad/workbench';
 import { arrangeWorkbenchOutputSchema } from '#schemas/tools/arrange-workbench.tool.schema.js';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { handleArrangeWorkbench } from '#rpc/handlers/handle-arrange-workbench.js';
@@ -842,8 +843,8 @@ describe('handleArrangeWorkbench', () => {
   });
 
   it('returns all 17 checked revisions for eight explicit closes and eight new views', async () => {
-    const existing = Array.from({ length: 8 }, (_, index) => ({
-      kind: 'view' as const,
+    const existing: Array<{ kind: 'view'; view: WorkbenchViewId }> = Array.from({ length: 8 }, (_, index) => ({
+      kind: 'view',
       view: workbenchViewIdSchema.parse(`old-${index}`),
     }));
     const initial = Object.fromEntries(existing.map(({ view: id }) => [workbenchPaths.view(id), view()]));

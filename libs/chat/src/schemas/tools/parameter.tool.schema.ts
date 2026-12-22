@@ -4,8 +4,6 @@ import { z } from 'zod';
 import { rootedFilePathSchema } from '#schemas/rooted-path.schema.js';
 import { sourceRevisionSchema } from '#schemas/tools/source-revision.schema.js';
 
-export { parameterRequestIdSchema };
-
 const tokenSchema = z
   .string()
   .min(1)

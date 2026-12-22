@@ -13,6 +13,8 @@
  *   directories this authority's own writes marked. A commit and a delete install their own result, as the filesystem
  *   cost test measures; a change made behind the authority's back reaches no pass.
  */
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { Topic } from '@taucad/events';
 import type { Chat } from '@taucad/chat';
 import type {
@@ -49,12 +51,7 @@ import type {
   ProjectLibraryState,
   ProjectListItem,
 } from '#types/project-library.types.js';
-import { operationIdSchema } from '#types/pending-project-operation.types.js';
-import type {
-  OperationId,
-  PendingProjectOperation,
-  PendingProjectStorage,
-} from '#types/pending-project-operation.types.js';
+import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 
 /* ------------------------------------------------------------------------------------------------------------------ */

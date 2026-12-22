@@ -13,6 +13,7 @@
  *
  * @module
  */
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type {
   LibraryDiscoveryEntry,
@@ -92,11 +93,7 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
-import {
-  operationIdSchema,
-  permanentDeleteRouteKeys,
-  recoveryRouteKeys,
-} from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys, recoveryRouteKeys } from '#types/pending-project-operation.types.js';
 import type {
   ProjectLibraryEntry,
   ProjectLibraryState,

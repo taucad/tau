@@ -6,12 +6,9 @@ import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 
-/* The kind lives in `@taucad/project-core/operation-id`: `@taucad/filesystem` names an import's staging by it. A journal
+/* A row's operation id is an `OperationId` (`@taucad/project-core/operation-id`). A journal
  * row that holds an id minted before operations had their own prefix is refused by its replay, never migrated: it lists
  * and the person can discard it. */
-export { generateOperationId, operationIdSchema } from '@taucad/project-core/operation-id';
-export type { OperationId } from '@taucad/project-core/operation-id';
-
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
 
 export type PendingProjectStorage =

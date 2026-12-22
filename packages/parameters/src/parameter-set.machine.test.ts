@@ -158,7 +158,7 @@ it('should accept a command after a readback that found foreign bytes', async ()
   await expect(submitParameterRequest(actor, groupRequest('after', fixture))).resolves.toMatchObject({
     status: 'committed',
   });
-  expect(settled.filter(({ requestId }) => requestId === 'uncertain')).toHaveLength(1);
+  expect(settled.filter(({ requestId }) => requestId === parameterRequestIdSchema.parse('uncertain'))).toHaveLength(1);
   actor.stop();
 });
 
@@ -527,9 +527,9 @@ it('answers a request it cannot read under its own id, or as unknown when the id
   harness.actor.on('settled', (event) => {
     answered.push(event.outcome.requestId);
   });
-  const ids: unknown[] = ['kept', 'i'.repeat(257), '', 7];
-  for (const requestId of ids) {
-    harness.actor.send({ type: 'submit', request: JSON.parse(JSON.stringify({ requestId })) as ParameterSetRequest });
+  const requests = ['kept', 'i'.repeat(257), '', 7].map((requestId) => JSON.stringify({ requestId }));
+  for (const text of requests) {
+    harness.actor.send({ type: 'submit', request: JSON.parse(text) as ParameterSetRequest });
   }
 
   expect(answered).toEqual(['kept', 'unknown', 'unknown', 'unknown']);

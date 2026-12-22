@@ -7456,6 +7456,9 @@ importers:
       '@taucad/middleware':
         specifier: workspace:*
         version: link:../middleware
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

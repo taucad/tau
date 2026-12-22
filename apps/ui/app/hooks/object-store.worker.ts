@@ -12,7 +12,7 @@ import type {
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
+import { generateOperationId } from '@taucad/project-core/operation-id';
 import type {
   OperationId,
   PendingCreateProjectOperation,

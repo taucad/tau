@@ -15,7 +15,8 @@ import type {
   TurnPlacement,
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
-import type { ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
+import type { PlacementRequestId } from '@taucad/project-core/placement-request-id';
+import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { LeasedRunName, MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 

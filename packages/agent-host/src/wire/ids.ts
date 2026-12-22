@@ -46,9 +46,6 @@ export const commandIdSchema: IdSchema<CommandId> = idSchema(
  */
 export const generateCommandId = (): CommandId => commandIdSchema.parse(generatePrefixedId(idPrefix.command));
 
-export { generatePlacementRequestId, placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
-export type { PlacementRequestId } from '@taucad/project-core/placement-request-id';
-
 /**
  * The key of a run's `start` when its client sends none: the run id's body under the command prefix. A start is the
  * one command a run id identifies, so every re-send of a keyless start carries one key, and each kind keeps its prefix.

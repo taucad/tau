@@ -13,7 +13,7 @@ import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/run
 import { glbChunks } from '#runtime/glb-chunks.js';
 import { planetaryGlb } from '#runtime/planetary-glb.fixture.js';
 import type { CaptureWorkbenchView } from '@taucad/chat/rpc';
-import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import type {
   Description,
   Evaluation,

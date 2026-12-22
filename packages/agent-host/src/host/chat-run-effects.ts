@@ -27,7 +27,7 @@ import type { JsonValue, RunFailureDetail } from '#log/event-types.js';
 import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import { generatePlacementRequestId } from '#wire/ids.js';
+import { generatePlacementRequestId } from '@taucad/project-core/placement-request-id';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';

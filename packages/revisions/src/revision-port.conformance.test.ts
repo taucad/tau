@@ -2131,14 +2131,15 @@ describe.runIf(gitToolchainOnPath)('transport against a git http-backend fixture
         const commit = (headers: readonly string[]): string =>
           run(
             ['hash-object', '-t', 'commit', '-w', '--stdin'],
-            [`tree ${emptyTree}`, ...headers.filter((line) => line.startsWith('parent ')), `author ${identity}`]
-              .concat(
-                `committer ${identity}`,
-                ...headers.filter((line) => !line.startsWith('parent ')),
-                '',
-                'Elsewhere\n',
-              )
-              .join('\n'),
+            [
+              `tree ${emptyTree}`,
+              ...headers.filter((line) => line.startsWith('parent ')),
+              `author ${identity}`,
+              `committer ${identity}`,
+              ...headers.filter((line) => !line.startsWith('parent ')),
+              '',
+              'Elsewhere\n',
+            ].join('\n'),
           ).trim();
         const without = commit([]);
         const foreign = commit([`parent ${without}`, 'change-id I8473b95934b5732ac55d26311a706c9c2bde9940']);

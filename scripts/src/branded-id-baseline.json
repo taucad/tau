@@ -54,14 +54,11 @@
     "packages/core/dotnet-kernel": "GI1",
     "packages/core/geometry": "GI1",
     "packages/core/native-process": "GI1",
-    "packages/core/project": "GI2",
     "packages/core/python-kernel": "GI1",
-    "packages/filesystem": "GI2",
     "packages/host": "GI3",
     "packages/jobs": "GI3",
     "packages/kinematics": "GI1",
     "packages/mcp": "GI3",
-    "packages/parameters": "GI2",
     "packages/plugins/bambu": "GI1",
     "packages/plugins/build123d": "GI1",
     "packages/plugins/grbl": "GI1",
@@ -71,13 +68,7 @@
     "packages/plugins/slicer": "GI1",
     "packages/plugins/smlibpy": "GI1",
     "packages/plugins/zoo": "GI1",
-    "packages/revisions": "GI2",
-    "packages/rpc": "GI2",
-    "packages/runtime": "GI1",
-    "packages/ui": "GI2",
-    "packages/viewer": "GI2",
-    "packages/workbench": "GI2",
-    "packages/workbench-panes": "GI2"
+    "packages/runtime": "GI1"
   },
   "projects": {
     "apps/api": {

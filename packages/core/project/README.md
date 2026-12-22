@@ -110,11 +110,17 @@ which parses what it generates.
 
 `@taucad/project-core/shell-execution-id` declares `ShellExecutionId` and `shellExecutionIdSchema`: one prepared shell execution, a UUID the shell provider mints before any process exists and names its custody record by. A turn lease reads the executions it holds with `parseLeasedShellExecutionName`, which keeps any other non-empty text, the lease's earlier rule, as a `LegacyShellExecutionId`.
 
-`@taucad/project-core/supplier-model-id` declares `SupplierModelId` and `supplierModelIdSchema`: one model, as the supplier that serves it names it. It is opaque: any characters, 1 to 256 of them. It is not the handle a viewer gives a loaded model.
+`@taucad/project-core/model-route-id` declares `ModelRouteId` and `modelRouteIdSchema`: one model an agent host can run, as the list that offers it names it (the gateway's catalog, a local provider or an external agent). It is opaque: any characters, 1 to 256 of them. It is not the model's own name at its supplier, which billing prices by, nor the handle a viewer gives a loaded model.
 
 `@taucad/project-core/parameter-request-id` declares `ParameterRequestId` and `parameterRequestIdSchema`: one parameter operation, named by whoever proposes it and named again to confirm or cancel it. It is opaque: any characters, 1 to 256 of them.
 
 `@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
+
+`@taucad/project-core/host-device-id` declares `HostDeviceId` and `hostDeviceIdSchema`: the device an agent host says it runs on, a UUID per browser profile or `<hostname>:<user name>` for a desktop or command-line host. It is opaque: any characters, 1 to 512 of them. Chat segments written before record devices existed are named by it.
+
+`@taucad/project-core/paired-device-id` declares `PairedDeviceId` and `pairedDeviceIdSchema`: one machine a person paired with their account, which the API mints and the host keeps with its credential. It is opaque: any characters, 1 to 256 of them.
+
+`@taucad/project-core/operation-id` declares `OperationId`, `operationIdSchema` and `generateOperationId`: one project library operation, such as a create or an import, `op_` and 21 letters or digits. `StoredOperationId` and `storedOperationIdSchema` also read the names an earlier build gave import stagings, as a `LegacyOperationId`.
 
 `@taucad/project-core/placement-request-id` declares `PlacementRequestId`, `placementRequestIdSchema` and `generatePlacementRequestId`: one request an agent host sends a project's placement session, which echoes it on the answer. Its format is strict: `plr_` and 21 letters or digits. `@taucad/agent-host/wire` re-exports it.
 

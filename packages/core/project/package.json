@@ -44,9 +44,12 @@
     "./acp-session-id": "./src/acp-session-id.ts",
     "./workspace-id": "./src/workspace-id.ts",
     "./shell-execution-id": "./src/shell-execution-id.ts",
-    "./supplier-model-id": "./src/supplier-model-id.ts",
+    "./model-route-id": "./src/model-route-id.ts",
     "./parameter-request-id": "./src/parameter-request-id.ts",
     "./record-device-id": "./src/record-device-id.ts",
+    "./host-device-id": "./src/host-device-id.ts",
+    "./paired-device-id": "./src/paired-device-id.ts",
+    "./operation-id": "./src/operation-id.ts",
     "./placement-request-id": "./src/placement-request-id.ts",
     "./user-id": "./src/user-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
@@ -116,10 +119,10 @@
         "import": "./dist/shell-execution-id.mjs",
         "default": "./dist/shell-execution-id.mjs"
       },
-      "./supplier-model-id": {
-        "types": "./dist/supplier-model-id.d.mts",
-        "import": "./dist/supplier-model-id.mjs",
-        "default": "./dist/supplier-model-id.mjs"
+      "./model-route-id": {
+        "types": "./dist/model-route-id.d.mts",
+        "import": "./dist/model-route-id.mjs",
+        "default": "./dist/model-route-id.mjs"
       },
       "./parameter-request-id": {
         "types": "./dist/parameter-request-id.d.mts",
@@ -130,6 +133,21 @@
         "types": "./dist/record-device-id.d.mts",
         "import": "./dist/record-device-id.mjs",
         "default": "./dist/record-device-id.mjs"
+      },
+      "./host-device-id": {
+        "types": "./dist/host-device-id.d.mts",
+        "import": "./dist/host-device-id.mjs",
+        "default": "./dist/host-device-id.mjs"
+      },
+      "./paired-device-id": {
+        "types": "./dist/paired-device-id.d.mts",
+        "import": "./dist/paired-device-id.mjs",
+        "default": "./dist/paired-device-id.mjs"
+      },
+      "./operation-id": {
+        "types": "./dist/operation-id.d.mts",
+        "import": "./dist/operation-id.mjs",
+        "default": "./dist/operation-id.mjs"
       },
       "./placement-request-id": {
         "types": "./dist/placement-request-id.d.mts",

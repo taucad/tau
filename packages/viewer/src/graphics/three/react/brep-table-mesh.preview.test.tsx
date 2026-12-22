@@ -109,6 +109,15 @@ const createStage = async ({ isStrict = false } = {}) => {
       await act(async () => {
         store = root.render(isStrict ? <StrictMode>{mesh}</StrictMode> : mesh);
       });
+      // A cold load can take more than one slice, and its frame has to come after it.
+      await vi.waitFor(async () => {
+        await act(async () => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+        });
+        expect(presented.at(-1)?.content).toBe(artifact.content);
+      });
       if (isFramed) {
         await act(async () => {
           store.getState().advance(performance.now());
@@ -144,7 +153,7 @@ describe('BrepTableMesh with a parameter preview', () => {
     graphics.send.mockClear();
   });
 
-  it('should add the program of a second answer with the same table, with no upload and no frame', async () => {
+  it('should add the program of a second answer with the same table, with no upload, and tell the machine in one frame', async () => {
     const stage = await createStage();
     await stage.show(plainCube(), 'plain');
     const pack = presenters.last!.pack();
@@ -156,7 +165,7 @@ describe('BrepTableMesh with a parameter preview', () => {
     expect(presenters.last!.pack()).toBe(pack);
     expect(presenters.replaced).toBe(0);
     expect(writeWords).not.toHaveBeenCalled();
-    expect(stage.counts.frames).toBe(frames);
+    expect(stage.counts.frames).toBe(frames + 1);
     expect(keysTold()).toEqual(['plain', 'traced']);
     expect(stage.presented.map(({ artifact }) => artifact?.capability)).toEqual([undefined, 'traced']);
     expect(stage.presented[1]!.content).toBe(traced.content);

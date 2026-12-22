@@ -81,7 +81,7 @@ export type BrepTableMeshProperties = Readonly<{
  * Bézier-set (kind 7) faces are drawn as evaluated grids, a child of the presenter's mesh (W41).
  *
  * A parametric artifact is drawn as its table; a second answer that holds the table on screen adds its program and
- * draws nothing. The steps of `preview` then write the program's values into the words on screen (W43): no React render,
+ * uploads nothing. The steps of `preview` then write the program's values into the words on screen (W43): no React render,
  * no compile, one frame a step.
  *
  * Not here yet: component pick and selection, edge lines and section (W42), and the governor's rungs (no host drives them).
@@ -120,8 +120,6 @@ export function BrepTableMesh({
   }, [isWebGpu, onBackendUnsupported]);
 
   const presenterRef = useRef<BrepTablePresenter | undefined>(undefined);
-  /** Whether the presenter's table is drawn: not before the first load, nor after a refusal. */
-  const isShownRef = useRef(false);
   /** The program of the artifact on screen, and the bytes it came with. */
   const programRef = useRef<Readonly<{ content: Uint8Array<ArrayBuffer>; preview: BrepTablePreview }> | undefined>(
     undefined,
@@ -193,7 +191,6 @@ export function BrepTableMesh({
       programRef.current = undefined;
       presenterRef.current?.dispose();
       presenterRef.current = undefined;
-      isShownRef.current = false;
     },
     [],
   );
@@ -202,7 +199,6 @@ export function BrepTableMesh({
       return;
     }
     const kept = presenterRef.current;
-    const isAttached = load.ok && isShownRef.current && kept?.pack() === load.pack;
     if (kept !== undefined && (!load.ok || kept.pack() === load.pack)) {
       // The pack stays: a preview of the artifact before this one ends. A new pack replaces its words instead.
       endPreview();
@@ -222,23 +218,12 @@ export function BrepTableMesh({
         };
       }
     }
-    isShownRef.current = load.ok;
-    // Not the current key: the next artifact can arrive between this load settling and its commit.
-    const key = loadedRef.current?.key;
-    if (isAttached && unreportedRef.current === undefined) {
-      // The picture is the one on screen: no frame is asked for, so none will tell the machine.
-      if (key !== undefined) {
-        graphics.send({ type: 'brepTablePresented', key });
-      }
-    } else {
-      // An attached table whose first frame is still to come is told of by that frame.
-      unreportedRef.current = key;
-      if (!isAttached) {
-        invalidate();
-      }
-    }
+    // Not the current key: the next artifact can arrive between this load settling and its commit. An attached program
+    // changes no pixel, but the stage measures a new key in a frame of its own, and this is that frame.
+    unreportedRef.current = loadedRef.current?.key;
+    invalidate();
     drawStep();
-  }, [load, invalidate, graphics, drawStep, endPreview]);
+  }, [load, invalidate, drawStep, endPreview]);
 
   // After the load's effect: a source that already holds a step finds the program it belongs to.
   useLayoutEffect(() => {

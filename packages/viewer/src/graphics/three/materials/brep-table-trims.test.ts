@@ -9,7 +9,11 @@ import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
 import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import { brepTrimPlanSteps, brepTrimSlotFinder } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimPlan } from '#graphics/three/materials/brep-table-trims.js';
-import { brepTrimIndexCountShift, brepTrimIndexHeaderWords } from '#graphics/three/materials/brep-table-wgsl.js';
+import {
+  brepTrimIndexCountShift,
+  brepTrimIndexHeaderWords,
+  brepTrimReach,
+} from '#graphics/three/materials/brep-table-wgsl.js';
 import { heldInBox, trimFaceOf, trimWalker, turned } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 import type { TrimWalk } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 
@@ -484,8 +488,9 @@ describe('the trim index', { timeout: 30_000 }, () => {
               wrong += held !== undefined && walker.whole(part, face, held).inside === inside ? 0 : 1;
               wrongUnheld += walker.whole(part, face, at(out)).inside === inside ? 0 : 1;
             }
-            // Past the rounding there is no face: 16 units, and what the box's own words round by.
-            pastReach += heldInBox(words, part, face, at(20)) === undefined ? 0 : 1;
+            // Past the reach, or 16 units where those are more, there is no face; the rest is what the words round by.
+            const reach = Math.max((brepTrimReach * Math.max(1, high - low)) / unit, 16);
+            pastReach += heldInBox(words, part, face, at(reach * 1.01 + 4)) === undefined ? 0 : 1;
           }
         }
       }

@@ -1,3 +1,4 @@
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { generateChatId } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
@@ -14,7 +15,6 @@ import type {
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { generateOperationId } from '@taucad/project-core/operation-id';
 import type {
-  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,

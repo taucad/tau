@@ -14,6 +14,7 @@
  * tree. That is the defect, stated as the registry states it.
  */
 
+import { exampleId } from '@taucad/ids/testing';
 import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
@@ -104,7 +105,7 @@ describe('candidate checkouts and the project tree (north star W0 pin 4)', () =>
       attempt: 1,
     };
     await expect(
-      session.admit({ requestId: placementRequestIdSchema.parse('admit:run-pin-4:1'), key }),
+      session.admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-pin-4:1'), key }),
     ).resolves.toMatchObject({ status: 'applied' });
     await settle();
 

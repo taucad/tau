@@ -12,6 +12,7 @@
  * path count (F9).
  */
 
+import { exampleId } from '@taucad/ids/testing';
 import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
 import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
@@ -129,7 +130,7 @@ const place = async (
   session: TurnPlacementAdapter<FileSystemBridgeConnection>,
   key: ReturnType<typeof turnKey>,
 ): Promise<{ checkoutId: string; root: string }> => {
-  const answer = await session.admit({ requestId: placementRequestIdSchema.parse(`admit:${key.runId}:1`), key });
+  const answer = await session.admit({ requestId: exampleId(placementRequestIdSchema, `admit:${key.runId}:1`), key });
   if (answer.status === 'refused') {
     throw new Error(answer.message);
   }
@@ -142,12 +143,12 @@ const finish = async (
   key: ReturnType<typeof turnKey>,
 ): Promise<void> => {
   await expect(
-    session.complete({ requestId: placementRequestIdSchema.parse(`complete:${key.runId}:1`), key, cut: true }),
+    session.complete({ requestId: exampleId(placementRequestIdSchema, `complete:${key.runId}:1`), key, cut: true }),
   ).resolves.toMatchObject({
     status: 'applied',
   });
   await expect(
-    session.acknowledge({ requestId: placementRequestIdSchema.parse(`acknowledge:${key.runId}:1`), key }),
+    session.acknowledge({ requestId: exampleId(placementRequestIdSchema, `acknowledge:${key.runId}:1`), key }),
   ).resolves.toMatchObject({
     status: 'applied',
   });
@@ -3426,12 +3427,16 @@ describe('the placement session (W8 TS-S5)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 
     const answer = await served[0]!.session
-      .admit({ requestId: placementRequestIdSchema.parse('admit:run-1:1'), key })
+      .admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-1:1'), key })
       .finally(() => {
         vi.useRealTimers();
       });
 
-    expect(answer).toMatchObject({ requestId: 'admit:run-1:1', status: 'applied', placement: { mode: 'direct' } });
+    expect(answer).toMatchObject({
+      requestId: exampleId(placementRequestIdSchema, 'admit:run-1:1'),
+      status: 'applied',
+      placement: { mode: 'direct' },
+    });
   });
 
   it('should revoke the tool port when complete is answered', async () => {
@@ -3440,7 +3445,7 @@ describe('the placement session (W8 TS-S5)', () => {
     fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
     const { session } = served[0]!;
-    const admitted = await session.admit({ requestId: placementRequestIdSchema.parse('admit:run-1:1'), key });
+    const admitted = await session.admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
@@ -3448,12 +3453,15 @@ describe('the placement session (W8 TS-S5)', () => {
     await tools.writeFile('main.ts', 'export const size = 2;\n');
 
     const completed = await session.complete({
-      requestId: placementRequestIdSchema.parse('complete:run-1:1'),
+      requestId: exampleId(placementRequestIdSchema, 'complete:run-1:1'),
       key,
       cut: true,
     });
 
-    expect(completed).toEqual({ requestId: 'complete:run-1:1', status: 'applied' });
+    expect(completed).toEqual({
+      requestId: exampleId(placementRequestIdSchema, 'complete:run-1:1'),
+      status: 'applied',
+    });
     await expect(tools.writeFile('late.ts', 'export const late = true;\n')).rejects.toThrow(/no longer be changed/u);
   });
 
@@ -3836,7 +3844,7 @@ describe('readiness settles without a large-object download', () => {
     const session = await root.placementSession();
     const key = turnKey(2);
     const answer = await session.admit({
-      requestId: placementRequestIdSchema.parse(`admit:${key.runId}:1`),
+      requestId: exampleId(placementRequestIdSchema, `admit:${key.runId}:1`),
       key,
       checkoutId: checkoutIdOfBranch('side'),
     });

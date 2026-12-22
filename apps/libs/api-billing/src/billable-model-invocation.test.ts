@@ -26,6 +26,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { exampleId } from '@taucad/ids/testing';
 import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 const apiServerLibraries = [
   'api-core',
@@ -2535,7 +2536,10 @@ describe('BillableModelInvocationService Together admission', () => {
 
   it('should answer an admission validation refusal as a typed 400 before dispatch', async () => {
     const { fetchOnce, service } = harness(async (input) =>
-      validatingLedger.admitOperation({ ...input, modelId: exampleId(supplierModelIdSchema, 'moonshotai/Kimi K3') }),
+      validatingLedger.admitOperation({
+        ...input,
+        modelId: recordedBillingId(supplierModelIdSchema, 'moonshotai/Kimi K3'),
+      }),
     );
 
     const refusal = await service.invoke(togetherIntent()).then(

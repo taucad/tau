@@ -75,7 +75,7 @@ export const installBrowserHost = ({
       publish(owner);
     }
   };
-  const closePage = (owner: WindowBrowser, id: string): void => {
+  const closePage = (owner: WindowBrowser, id: BrowserPaneTabId): void => {
     const page = owner.pages.get(id);
     if (!page) {
       return;

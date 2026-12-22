@@ -9,9 +9,7 @@
  *   Tau's lighting.
  * - Bézier sets (kind 7, W41): evaluated grids, S4's technique (b). Each sub-patch is one instance of a fixed parameter
  *   grid evaluated in the vertex stage; its fragment tests the interpolated face parameter against the trims. Depth is
- *   the rasterised chord's. D22 makes Newton the technique at rest and grids the one while interacting, provisionally
- *   until the hardware gate GH; until GH decides, grids draw kind 7 at every rung (`brep-table-governor.ts`), and a
- *   Newton program would join as a third set over the same draws and patches.
+ *   the rasterised chord's. Grids draw kind 7 at rest and in motion (PA-4 strikes D22's Newton at rest).
  *
  * The word block and the host block are read-only storage buffers (the binding test, tau #3857: a sub-range write
  * uploads only the changed words). No edit creates a shader module or pipeline (invariant I2): a parameter step is a

@@ -91,4 +91,44 @@ describe('loadBrepTableInSlices', () => {
     expect(waiting.size).toBe(0);
     expect(onLoad).not.toHaveBeenCalled();
   });
+
+  it('should report a load that throws in a later slice as a refusal, and stop', () => {
+    const bytes = new Uint8Array(bezierTable(bezierRecord([6, 3], [sweptNet(1)]).words, 3).bytes);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onLoad = vi.fn<(load: BrepTableLoad) => void>();
+    let clock = 0;
+    const waiting: Array<() => void> = [];
+    loadBrepTableInSlices(bytes, {}, onLoad, {
+      now() {
+        clock += brepTableSliceMilliseconds;
+        return clock;
+      },
+      later(resume) {
+        waiting.push(resume);
+        return () => undefined;
+      },
+    });
+    expect(onLoad).not.toHaveBeenCalled();
+
+    // The table is read and validated; the machine then has no memory for its blocks.
+    const failure = new RangeError('Array buffer allocation failed');
+    const allocate = vi.spyOn(globalThis, 'Uint32Array').mockImplementation(function fail() {
+      throw failure;
+    });
+    try {
+      for (let resume = waiting.pop(); resume !== undefined; resume = waiting.pop()) {
+        resume();
+      }
+    } finally {
+      allocate.mockRestore();
+    }
+
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onLoad.mock.calls[0]![0]).toMatchObject({
+      ok: false,
+      refusal: { code: 'BREP_TABLE_LOAD_FAILED', message: 'loading it failed: Array buffer allocation failed' },
+    });
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+    logged.mockRestore();
+  });
 });

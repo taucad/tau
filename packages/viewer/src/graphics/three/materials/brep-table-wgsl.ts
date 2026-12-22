@@ -550,7 +550,8 @@ fn tb_bernstein_derivative(n: u32, t: f32) -> array<f32, ${brepBezierMaxDegree +
 // partial derivatives. The normal is 0 where the cross product is no larger than the f32 rounding of the derivatives
 // can make it: at an edge collapsed to a point away from the origin, the poles cancel to noise, not to 0, and the noise
 // has a direction. A derivative of degree n sums terms of size n |p| w, so its rounding is some units of 6e-8 n |p| w.
-struct TbPatchPoint { p: vec3f, n: vec3f }
+// 'n' is zero where the cross product is no larger than its rounding; 'rough' is its direction all the same.
+struct TbPatchPoint { p: vec3f, n: vec3f, rough: vec3f }
 fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   let bu = tb_bernstein(g.degU, sr.x);
   let bv = tb_bernstein(g.degV, sr.y);
@@ -579,8 +580,9 @@ fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   let size = length(n);
   let rounding = 2.0e-6 * length(h.xyz);
   let noise = rounding * (f32(g.degU) * length(alongV) + f32(g.degV) * length(alongU));
-  if (!(size > max(noise, 1.0e-30))) { return TbPatchPoint(p, vec3f(0.0)); }
-  return TbPatchPoint(p, n / size);
+  if (!(size > 1.0e-30)) { return TbPatchPoint(p, vec3f(0.0), vec3f(0.0)); }
+  let unit = n / size;
+  return TbPatchPoint(p, select(vec3f(0.0), unit, size > noise), unit);
 }
 
 // The point and normal, the normal stepped a little toward the patch's centre where the derivatives vanish (an edge
@@ -589,6 +591,8 @@ fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   var e = tb_patch_frame(g, sr);
   if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-3)).n; }
   if (all(e.n == vec3f(0.0))) { e.n = tb_patch_frame(g, mix(sr, vec2f(0.5), 1.0e-1)).n; }
+  // A patch so small that every cross product is under the line keeps its own, rounding and all, not a zero normal.
+  if (all(e.n == vec3f(0.0))) { e.n = e.rough; }
   return e;
 }
 

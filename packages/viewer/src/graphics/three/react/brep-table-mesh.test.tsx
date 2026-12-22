@@ -11,6 +11,8 @@ const slices = vi.hoisted(() => ({
   waiting: new Map<Uint8Array<ArrayBuffer>, (load: BrepTableLoad) => void>(),
 }));
 
+const frame = vi.hoisted(() => ({ run: (): void => undefined }));
+
 vi.mock('@react-three/fiber', () => {
   const state = {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
@@ -19,6 +21,12 @@ vi.mock('@react-three/fiber', () => {
   };
   return {
     useThree: (select: (value: typeof state) => unknown) => select(state),
+    useFrame(callback: () => void) {
+      frame.run = callback;
+    },
+    flushSync(run: () => void) {
+      run();
+    },
   };
 });
 
@@ -29,6 +37,10 @@ vi.mock('#graphics/three/materials/brep-table-pack.js', async (importActual) => 
     return () => slices.waiting.delete(bytes);
   }) satisfies typeof loadBrepTableInSlices,
 }));
+
+const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
+
+vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
 const presenter = vi.hoisted(() => ({
   mesh: {},
@@ -63,8 +75,9 @@ describe('BrepTableMesh', () => {
       act(() => {
         slices.waiting.get(bytes)!({ ...load });
       });
+      frame.run();
     };
-    const view = render(<BrepTableMesh artifact={artifactOf(first)} onRefusal={onRefusal} />);
+    const view = render(<BrepTableMesh artifact={artifactOf(first)} artifactKey='first' onRefusal={onRefusal} />);
     const isDrawn = (): boolean => view.container.querySelector('primitive') !== null;
 
     expect(isDrawn()).toBe(false);
@@ -73,16 +86,21 @@ describe('BrepTableMesh', () => {
 
     // A new object around the same bytes does not load them again.
     slices.waiting.clear();
-    view.rerender(<BrepTableMesh artifact={artifactOf(first)} onRefusal={onRefusal} />);
+    view.rerender(<BrepTableMesh artifact={artifactOf(first)} artifactKey='first' onRefusal={onRefusal} />);
     expect(slices.waiting.size).toBe(0);
 
-    view.rerender(<BrepTableMesh artifact={artifactOf(second)} onRefusal={onRefusal} />);
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} artifactKey='second' onRefusal={onRefusal} />);
     expect(isDrawn()).toBe(true);
     expect(presenter.replace).not.toHaveBeenCalled();
-    view.rerender(<BrepTableMesh artifact={artifactOf(third)} onRefusal={onRefusal} />);
+    view.rerender(<BrepTableMesh artifact={artifactOf(third)} artifactKey='third' onRefusal={onRefusal} />);
     expect([...slices.waiting.keys()]).toEqual([third]);
     finish(third);
     expect(presenter.replace).toHaveBeenCalledOnce();
+    // The machine hears of each table once it is on screen, and never of the one that was outrun.
+    expect(graphics.send.mock.calls).toEqual([
+      [{ type: 'brepTablePresented', key: 'first' }],
+      [{ type: 'brepTablePresented', key: 'third' }],
+    ]);
 
     view.unmount();
     expect(presenter.dispose).toHaveBeenCalledOnce();

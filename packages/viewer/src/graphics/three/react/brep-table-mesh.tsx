@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useThree } from '@react-three/fiber';
+import { flushSync, useFrame, useThree } from '@react-three/fiber';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type {
@@ -7,6 +7,7 @@ import type {
   BrepTableLoad,
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
+import { useGraphics } from '#hooks/use-graphics.jsx';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 
@@ -23,6 +24,9 @@ export const hasBrepTablePresenter: boolean = true;
 /** Table millimetres to Tau's world metres; the stage's render frame sits above this group (as for a field). */
 const millimetresToMetres = 0.001;
 
+/** Runs before the stage's own frame callback, which measures the bounds: this module's report comes first. */
+const reportPriority = -1;
+
 type WebGpuRendererLike = Readonly<{
   backend?: Readonly<{
     isWebGPUBackend?: boolean;
@@ -38,6 +42,11 @@ type WebGpuRendererLike = Readonly<{
 export type BrepTableMeshProperties = Readonly<{
   /** The `brep-table` artifact on screen. */
   artifact: BrepTableArtifact;
+  /**
+   * The artifact's key in the graphics machine. The machine is told when its table is on screen, or refused, so the
+   * stage measures that table and not the one drawn while it loaded.
+   */
+  artifactKey?: string;
   /** Called when the canvas runs a backend that cannot draw a table (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
   /**
@@ -50,13 +59,14 @@ export type BrepTableMeshProperties = Readonly<{
 /**
  * Presents a `brep-table` artifact in the scene with the table presenter (BRep WGSL blueprint, W40): each artifact's
  * bytes are validated once on load (`loadBrepTableInSlices`, with the device's limits; the table before it stays drawn
- * for the frames a table of many thousand patches takes), and one presenter is kept for the mount: a later artifact is a `replace()` of its buffers, never a new shader or pipeline (I2). A table the host does
- * not present is reported through `onRefusal` and nothing is drawn; the mesh view of the same build is unaffected.
+ * for the frames a table of many thousand patches takes), and one presenter is kept for the mount: a later artifact is
+ * a `replace()` of its buffers, never a new shader or pipeline (I2). A table the host does not present is reported
+ * through `onRefusal` and nothing is drawn; the mesh view of the same build is unaffected.
  *
  * Bézier-set (kind 7) faces are drawn as evaluated grids, a child of the presenter's mesh (W41).
  *
- * Not here yet: component pick and selection, edge lines and section (W42), the governor's rungs (no host drives them;
- * every rung draws freeform faces as grids until the hardware gate GH) and the parameter lanes (W43).
+ * Not here yet: component pick and selection, edge lines and section (W42), the governor's rungs (no host drives them)
+ * and the parameter lanes (W43).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -64,6 +74,7 @@ export type BrepTableMeshProperties = Readonly<{
  */
 export function BrepTableMesh({
   artifact,
+  artifactKey,
   onBackendUnsupported,
   onRefusal,
 }: BrepTableMeshProperties): React.JSX.Element {
@@ -74,6 +85,11 @@ export function BrepTableMesh({
   const isWebGpu = device !== undefined;
   const refusalRef = useRef(onRefusal);
   refusalRef.current = onRefusal;
+  const keyRef = useRef(artifactKey);
+  keyRef.current = artifactKey;
+  /** The key of a load that settled, until the next frame tells the machine. */
+  const unreportedRef = useRef<string | undefined>(undefined);
+  const graphics = useGraphics();
 
   useEffect(() => {
     if (!isWebGpu) {
@@ -115,16 +131,32 @@ export function BrepTableMesh({
     [],
   );
   useLayoutEffect(() => {
-    if (!load?.ok) {
+    if (load === undefined) {
       return;
     }
-    const kept = presenterRef.current;
-    kept?.replace(load.pack);
-    const current = kept ?? createBrepTablePresenter(load.pack);
-    presenterRef.current = current;
-    setPresenter(current);
+    if (load.ok) {
+      const kept = presenterRef.current;
+      kept?.replace(load.pack);
+      const current = kept ?? createBrepTablePresenter(load.pack);
+      presenterRef.current = current;
+      setPresenter(current);
+    }
+    // A new artifact cancels the load before it, so a load that settled is the current artifact's.
+    unreportedRef.current = keyRef.current;
     invalidate();
   }, [load, invalidate]);
+
+  // Flushed, so the stage measures the table, and the camera frames it, in the frame that first shows it.
+  useFrame(() => {
+    const key = unreportedRef.current;
+    if (key === undefined) {
+      return;
+    }
+    unreportedRef.current = undefined;
+    flushSync(() => {
+      graphics.send({ type: 'brepTablePresented', key });
+    });
+  }, reportPriority);
 
   // A refused table draws nothing; the presenter keeps its buffers for the next table that loads.
   const isDrawn = isWebGpu && presenter !== undefined && load?.ok === true;

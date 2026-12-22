@@ -288,10 +288,14 @@ export const shaderEvidence = {
       // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior pixel, Bézier sets included.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows a face of a kind drawn here, $name',
       // W41: the evaluated grids of the freeform rungs (L5, L7 to L9) against the CPU reference: A1, and A2 held at the
-      // maximum (a grid's depth is its chord's), in whole views and close to the faces; the bound of the same-parameter
-      // error the grids are chosen by, and the packed layout.
+      // maximum (a grid's depth is its chord's) off silhouettes, in whole views and close to the faces; every drawn pixel
+      // within 0.01 mm of the surface, silhouettes included; the bound of the same-parameter error the grids are chosen
+      // by, and the packed layout.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel of a Bézier set, at the reference depth, $name',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face at the reference depth close to Bézier set $face, tilted $tilt',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw every pixel of a Bézier set within 0.01 mm of its surface, $fixture.name $view.name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw every pixel close to a Bézier set within 0.01 mm of its surface, $fixture.name $face tilted $tilt',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should hold the distance in the scene for a part its instance draws 20 times as large',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should split a flat patch once and a bent one more, within the chord and the cap',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should bound the same-parameter error of random polynomial and rational patches (refined: %s)',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should pack %s with its analytic draws first, then its Bézier sets with their evaluated grids (W41)',

@@ -8,7 +8,15 @@
  * tool-call and run id kinds in `@taucad/project-core/chat-history-id`.
  */
 
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
+import {
+  generatePrefixedId,
+  idPrefix,
+  idSchema,
+  opaqueIdFormat,
+  prefixedIdAlphabet,
+  prefixedIdBodyLength,
+  prefixedIdFormat,
+} from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { LeasedRunName, RunId, TurnId } from '@taucad/project-core/chat-history-id';
@@ -64,11 +72,6 @@ export const placementRequestIdSchema: IdSchema<PlacementRequestId> = idSchema(
 export const generatePlacementRequestId = (): PlacementRequestId =>
   placementRequestIdSchema.parse(generatePrefixedId(idPrefix.placementRequest));
 
-/** The letters and digits a command id's body holds, as `generatePrefixedId` mints them. */
-const bodyAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-/** The length of a prefixed id's body. */
-const bodyLength = 21;
-
 /**
  * The key of a run's `start` when its client sends none: the run id's body under the command prefix. A start is the
  * one command a run id identifies, so every re-send of a keyless start carries one key, and each kind keeps its prefix.
@@ -90,7 +93,10 @@ export const startCommandIdOf = (runId: RunId): CommandId =>
  */
 export const commandIdFrom = async (seed: string): Promise<CommandId> => {
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed)));
-  const body = Array.from(digest.subarray(0, bodyLength), (byte) => bodyAlphabet[byte % bodyAlphabet.length]).join('');
+  const body = Array.from(
+    digest.subarray(0, prefixedIdBodyLength),
+    (byte) => prefixedIdAlphabet[byte % prefixedIdAlphabet.length],
+  ).join('');
   return commandIdSchema.parse(`${idPrefix.command}_${body}`);
 };
 

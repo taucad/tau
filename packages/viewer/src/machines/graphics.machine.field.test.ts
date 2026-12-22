@@ -63,6 +63,48 @@ describe('graphics presented field key', () => {
   });
 });
 
+describe('graphics presented BRep table key', () => {
+  const table = { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array(4) } as unknown as KnownArtifact;
+  const presentation = (actor: GraphicsActor) => {
+    const { requestedRevision, presentedRevision } = actor.getSnapshot().context.gltfPresentation;
+    return { key: selectPresentedGeometryKey(actor.getSnapshot()), isCurrent: presentedRevision === requestedRevision };
+  };
+
+  it('should keep the table on screen as the presented geometry until the table mesh reports the next one', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'first', sourceFile: 'model.ts' });
+    expect(presentation(actor)).toEqual({ key: 'first', isCurrent: true });
+    actor.send({ type: 'brepTablePresented', key: 'first' });
+
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'second', sourceFile: 'model.ts' });
+    expect(presentation(actor)).toEqual({ key: 'first', isCurrent: false });
+    actor.send({ type: 'brepTablePresented', key: 'second' });
+    expect(presentation(actor)).toEqual({ key: 'second', isCurrent: true });
+
+    // The same table sent again loads nothing, so nothing reports it.
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'second', sourceFile: 'model.ts' });
+    expect(presentation(actor)).toEqual({ key: 'second', isCurrent: true });
+  });
+
+  it('should keep a report that comes before the artifact, and forget it when another kind or none replaces it', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    actor.send({ type: 'brepTablePresented', key: 'first' });
+    expect(presentation(actor)).toEqual({ key: 'drawing', isCurrent: true });
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'first', sourceFile: 'model.ts' });
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'second', sourceFile: 'model.ts' });
+    expect(presentation(actor)).toEqual({ key: 'first', isCurrent: false });
+
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    expect(presentation(actor)).toEqual({ key: 'drawing', isCurrent: true });
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'third', sourceFile: 'model.ts' });
+    expect(presentation(actor)).toEqual({ key: 'third', isCurrent: true });
+    actor.send({ type: 'brepTablePresented', key: 'third' });
+    actor.send({ type: 'clearArtifact' });
+    expect(actor.getSnapshot().context.brepTablePresentedKey).toBeUndefined();
+  });
+});
+
 describe('graphics field unit', () => {
   it('should load the field as a one-part unit whose part can be hovered and selected', () => {
     const actor = start();

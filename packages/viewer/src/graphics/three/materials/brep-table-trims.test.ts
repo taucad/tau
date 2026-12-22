@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { readFaceTable } from '@taucad/brep-table-core';
 import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
-import { drawnPartsOf } from '#graphics/three/materials/brep-table-pack.js';
+import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import { brepTrimPlanSteps } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimPlan } from '#graphics/three/materials/brep-table-trims.js';
 import { brepTrimIndexCountShift, brepTrimIndexHeaderWords } from '#graphics/three/materials/brep-table-wgsl.js';
@@ -28,7 +28,7 @@ const readWords = (path: string): Readonly<{ words: Uint32Array; drawnParts: num
   if (!read.ok) {
     throw new Error(`${path}: ${read.issues[0].code}`);
   }
-  return { words: read.value.surfaceBlock, drawnParts: drawnPartsOf(read.value) };
+  return { words: read.value.surfaceBlock, drawnParts: drawnInstancesOf(read.value).map(({ part }) => part) };
 };
 
 /** A deterministic stream in [0, 1) (mulberry32). */

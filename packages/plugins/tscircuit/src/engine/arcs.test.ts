@@ -1,4 +1,5 @@
 // @vitest-environment node
+/* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
 
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +14,8 @@ import {
   ringPoints,
   roundedRectPoints,
   signedArea2,
+  wireTaperOf,
+  wireTaperPoints,
 } from '#engine/arcs.js';
 import type { ArcPoint } from '#engine/arcs.js';
 
@@ -250,5 +253,62 @@ describe('refineTracedArcs', () => {
       { x: -2, y: 1 },
     ];
     expect(refineTracedArcs(chamfered, fine)).toEqual(chamfered);
+  });
+});
+
+describe('wireTaperPoints', () => {
+  const [from, to] = [
+    { x: 0, y: 0 },
+    { x: 2, y: 0 },
+  ];
+  /** The polygon's full width across x, interpolated on its upper and lower sides. */
+  const widthAt = (points: readonly ArcPoint[], x: number): number => {
+    const crossings = points.flatMap((a, index) => {
+      const b = points[(index + 1) % points.length]!;
+      return a.x <= x === b.x <= x ? [] : [a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)];
+    });
+    return Math.max(...crossings) - Math.min(...crossings);
+  };
+
+  it.each([
+    ['linear', 0.5, 0.35],
+    ['linear', 1.5, 0.65],
+    ['quadratic', 0.5, 0.2375],
+    ['quadratic', 1.5, 0.5375],
+  ] as const)('should widen a %s taper to its own curve at x = %s', (mode, x, expected) => {
+    const points = wireTaperPoints({ startWidth: 0.2, endWidth: 0.8, mode }, from, to, presentationArcResolution);
+    expect(Math.abs(widthAt(points, x) - expected)).toBeLessThan(0.002);
+  });
+
+  it('should be counter-clockwise with round ends, whichever end is wide', () => {
+    for (const [startWidth, endWidth] of [
+      [0.2, 0.8],
+      [0.8, 0.2],
+    ] as const) {
+      const points = wireTaperPoints({ startWidth, endWidth, mode: 'quadratic' }, from, to);
+      expect(signedArea2(points)).toBeGreaterThan(0);
+      expect(Math.min(...points.map(({ x }) => x))).toBeCloseTo(-startWidth / 2, 2);
+      expect(Math.max(...points.map(({ x }) => x))).toBeCloseTo(2 + endWidth / 2, 2);
+    }
+  });
+
+  it('should turn a teardrop’s sides in small steps, so no facet shows', () => {
+    // A short, wide teardrop: 0.15 mm to 0.48 mm over 0.32 mm.
+    const end = { x: 0.32, y: 0 };
+    const points = wireTaperPoints({ startWidth: 0.15, endWidth: 0.48, mode: 'quadratic' }, from, end);
+    const side = points.slice(0, 25);
+    const headings = side
+      .slice(1)
+      .map((point, index) => Math.atan2(point.y - side[index]!.y, point.x - side[index]!.x));
+    const turns = headings.slice(1).map((heading, index) => Math.abs(heading - headings[index]!) * (180 / Math.PI));
+    expect(side.at(-1)).toEqual({ x: 0.32, y: -0.24 });
+    expect(Math.max(...turns)).toBeLessThan(2.6);
+  });
+
+  it('should read a taper only from a route point that carries both widths and a known curve', () => {
+    const taper = { start_width: 0.2, end_width: 0.8, width_interpolation_mode: 'quadratic' };
+    expect(wireTaperOf(taper)).toEqual({ startWidth: 0.2, endWidth: 0.8, mode: 'quadratic' });
+    expect(wireTaperOf({ ...taper, end_width: undefined })).toBeUndefined();
+    expect(wireTaperOf({ width: 0.2 })).toBeUndefined();
   });
 });

@@ -94,7 +94,7 @@ describe.each(['webgpu', 'webgl'] as const)('key light on %s', (backend) => {
         hasKey: true,
       })!;
       keyLight.aim(basis);
-      keyLight.bake(renderer, { caster: mergeGroundCasters(collectGroundCasters(model)), frame, basis });
+      keyLight.bake(renderer, { surfaces: { meshes: mergeGroundCasters(collectGroundCasters(model)) }, frame, basis });
       const scene = new Scene();
       scene.add(model, ...lights, keyLight.light);
       const camera = new OrthographicCamera(-half, half, half, -half, 1, 200);

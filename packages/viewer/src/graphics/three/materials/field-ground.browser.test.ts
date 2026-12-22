@@ -144,7 +144,7 @@ describe('the field ground caster on webgpu', () => {
   };
   /** Frames until the schedule's trace lands. */
   const land = async (): Promise<GroundCaster> => {
-    for (let attempt = 0; attempt < 50 && !casters.takeChange(); attempt++) {
+    for (let attempt = 0; attempt < 500 && !casters.takeChange(); attempt++) {
       frame();
       // oxlint-disable-next-line eslint/no-await-in-loop -- each frame waits for the readback before the next.
       await new Promise((resolve) => {

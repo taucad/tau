@@ -1,7 +1,7 @@
 [
   {
-    "name": "measure before release — placeholder budget; measured 100,623 B on 2026-12-18 with SearchInput's opt-in Cmd+F find shortcut (`hasFindShortcut`, `useHasKeyboardProvider`) (brotli on Linux CI; limit raised from 100.5 kB to 100.8 kB, within the agent band of npm-policy § 7)",
+    "name": "measure before release — placeholder budget; measured 100,623 B on 2026-12-18 with SearchInput's opt-in Cmd+F find shortcut (`hasFindShortcut`, `useHasKeyboardProvider`) (brotli on Linux CI; limit raised from 100.5 kB to 100.8 kB, within the agent band of npm-policy § 7). Then 101,472 B on 2026-12-22 with the wait indicator's percentage (`WaitProgressStep`, `percentLines` and the climb delays in `wait-timing`), about 0.67 kB over 100,799 B without it (brotli on Linux; limit raised from 100.8 kB to 101.8 kB, within the agent band of npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "100.8 kB"
+    "limit": "101.8 kB"
   }
 ]

@@ -1789,6 +1789,8 @@ export const tscircuitKernel = defineKernel({
   // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   // 1.24.9: two-terminal chip parts have Tau's own rounded bodies, capacitor ceramic is a neutral tan, a generic LED's
   // lens is rounded, and chip resistors of 0603 and larger carry their value code (the `markings` option).
+  // 1.24.10: a tapered trace (a teardrop) is drawn to its curve on the board and in the Gerber export, a free-standing
+  // via on the trace's net takes one, and the board opens the mask at a `pcbsoldermaskopening`.
   // 1.24.11: a part marking is one slab over the union of its strokes, so its curves show no speckles.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,

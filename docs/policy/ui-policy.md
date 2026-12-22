@@ -3,7 +3,7 @@ title: 'UI Policy'
 description: 'Design system entry point: principles, token architecture, typography, spacing, motion, and component composition for all Tau UI surfaces.'
 status: active
 created: '2026-03-14'
-updated: '2026-12-08'
+updated: '2026-12-21'
 related:
   - docs/policy/color-policy.md
   - docs/policy/diagram-policy.md
@@ -308,7 +308,7 @@ Prefer CSS transitions. Honor `prefers-reduced-motion`. Animations are functiona
 
 Only animate `transform` and `opacity` — these are GPU-composited. Never animate `width`, `height`, `margin`, or position properties.
 
-Loading states follow the wait ladder in [Progressive Loading Policy](progressive-loading-policy.md) rule 16 (`utils/wait-timing`): skeleton bars for a wait that starts on the client from 300 ms, a wait indicator from 1,000 ms and then for at least 500 ms. Content loads as a layout-matching skeleton, not a spinner (§5 Loading Placeholders). Rules 15 to 22 of that policy say which region speaks, in what words, and how a wait fails.
+Loading states follow the wait ladder in [Progressive Loading Policy](progressive-loading-policy.md) rule 16 (`utils/wait-timing`): skeleton bars for a wait that starts on the client from 300 ms, a wait indicator from 300 ms and then for at least 500 ms. Content loads as a layout-matching skeleton, not a spinner (§5 Loading Placeholders). Rules 15 to 22 of that policy say which region speaks, in what words, and how a wait fails.
 
 ```css
 @media (prefers-reduced-motion: reduce) {
@@ -323,6 +323,8 @@ Loading states follow the wait ladder in [Progressive Loading Policy](progressiv
 ```
 
 Use `0.01ms` rather than `0s` to preserve `transitionend` and `animationend` event firing.
+
+The one exemption is a running wait's percentage (`wait-progress` in `tokens.css`), which keeps its duration: each number replaces the last with no movement in between, and with the spinner stopped it is the only sign that the wait moves.
 
 ### Steady-state decorations
 

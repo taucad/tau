@@ -203,6 +203,8 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/materials/field-frame.ts',
       // The ground trace the field's ground shadow is built from: the same march, top down and bottom up.
       'packages/viewer/src/graphics/three/materials/field-ground-trace.ts',
+      // The same march along the key light's samples, for the shadow the field casts on itself.
+      'packages/viewer/src/graphics/three/materials/field-key-trace.ts',
     ],
     authoring: ['tsl', 'field-module'],
     backends: ['webgpu'],

@@ -10,7 +10,7 @@ import {
   useProjectOpenMark,
   useProjectOpenStart,
 } from '#hooks/use-project-open-mark.js';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 
 type GraphicsActor = Parameters<typeof useMainViewerOpenMarks>[0];
 
@@ -33,9 +33,9 @@ const opened = (startedAt: number | undefined, isReached: boolean, at?: number):
 );
 
 /* A workspace frame's opens, from their starts on the page's clock. */
-const frame = { startedAt: 5000, isRevealed: false } as const;
+const frame = { startedAt: 5000, isRevealed: false, record: createOpenWaitRecord() } as const;
 /* The frame drawn for a destination while the page being left is still mounted under it. */
-const pendingFrame = { startedAt: 100, isRevealed: false } as const;
+const pendingFrame = { startedAt: 100, isRevealed: false, record: createOpenWaitRecord() } as const;
 
 afterEach(() => {
   recorded.length = 0;

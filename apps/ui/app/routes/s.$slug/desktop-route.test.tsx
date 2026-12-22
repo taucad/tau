@@ -78,7 +78,7 @@ describe('desktop /s/:slug', () => {
 
     mountAt('tau~shr_123');
 
-    expect(screen.getByText('Opening shared project…')).toBeInTheDocument();
+    expect(screen.getByText('Opening project…')).toBeInTheDocument();
     expect(await screen.findByText('workbench: Persisted project')).toBeInTheDocument();
   });
 

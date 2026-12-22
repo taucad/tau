@@ -27,6 +27,8 @@ export default mergeConfig(
         'src/graphics/three/materials/field-small-target.browser.test.ts',
         // Fields against glTF meshes of the same shape, through the viewer's own section components.
         'src/graphics/three/react/section-field-parity.browser.test.tsx',
+        // The viewer's shadow component over a field: its own march, and never a stale one.
+        'src/graphics/three/react/ground-shadow-field.browser.test.tsx',
         'src/graphics/three/field-bench.browser.test.ts',
         // The BRep table presenter's acceptance rows (BRep WGSL blueprint, W40: A1, A2, A3 on the analytic tables).
         'src/graphics/three/materials/brep-table-presenter.browser.test.ts',

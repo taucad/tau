@@ -1227,6 +1227,19 @@ const resultSignals = {
   }),
 };
 
+/**
+ * Whether the unit's default view has yet to answer for the evaluation in hand: the build is not over until it has. An
+ * evaluation that offers no view (an export-only model), or a unit with no default view, owes none.
+ *
+ * @param context - The unit's context.
+ * @returns `true` while the default view's rendering of this evaluation is on its way.
+ */
+const isDefaultViewOwed = ({ defaultView, evaluation, lastProjection }: CadContext): boolean =>
+  defaultView !== undefined &&
+  evaluation?.success === true &&
+  evaluation.views.length > 0 &&
+  lastProjection?.evaluationId !== evaluation.id;
+
 /** Follow the runtime's own state report, from wherever it is not already. */
 const errorMessageOf = (error: unknown, fallback: string): string =>
   error instanceof Error || error instanceof DOMException ? error.message : fallback;
@@ -1329,7 +1342,7 @@ export const cadMachine = setup({
     },
     defaultViewChanged: ({ context, event }) =>
       context.document === event.document ? { context: { defaultView: event.view } } : {},
-    documentStatusChanged: ({ event }) => {
+    documentStatusChanged: ({ context, event }) => {
       if (event.status === 'evaluating') {
         return { target: '.rendering.active' };
       }
@@ -1337,7 +1350,9 @@ export const cadMachine = setup({
         return { target: '.error' };
       }
       if (event.status === 'ready') {
-        return { target: '.idle' };
+        /* An evaluated document whose default view has yet to answer for it is still one build: idle between the two
+         * would end a viewer's wait and start another. */
+        return { target: isDefaultViewOwed(context) ? '.rendering.active' : '.idle' };
       }
       return {};
     },
@@ -1769,6 +1784,32 @@ export const cadMachine = setup({
 });
 
 type CadSnapshot = SnapshotFrom<typeof cadMachine>;
+
+/**
+ * What a unit's running build is doing, in the order a build does it: `starting` its runtime, `bundling` the sources,
+ * `evaluating` the model, then `viewing`, rendering the evaluated model's default view.
+ */
+export type CadBuildStep = 'starting' | 'bundling' | 'evaluating' | 'viewing';
+
+/** The runtime's phases before it runs the model's own code. */
+const bundlingPhases: ReadonlySet<string | undefined> = new Set([undefined, 'queued', 'resolvingDeps', 'bundling']);
+
+/**
+ * The step of the build a viewer waits for, or `undefined` when none runs (as {@link selectCadLoadingPhase} says).
+ *
+ * @param snapshot - The unit's snapshot.
+ * @returns The running step.
+ */
+export const selectCadBuildStep = (snapshot: CadSnapshot): CadBuildStep | undefined => {
+  const phase = selectCadLoadingPhase(snapshot);
+  if (phase !== 'rendering') {
+    return phase === undefined ? undefined : 'starting';
+  }
+  if (isDefaultViewOwed(snapshot.context)) {
+    return 'viewing';
+  }
+  return bundlingPhases.has(snapshot.context.renderPhase) ? 'bundling' : 'evaluating';
+};
 
 /** Select the canonical issues for the latest failed CAD result without allocating a derived view model. */
 export const selectCadFailureIssues = (snapshot: CadSnapshot): readonly KernelIssue[] | undefined => {

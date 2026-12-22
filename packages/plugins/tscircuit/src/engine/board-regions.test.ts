@@ -5,7 +5,7 @@ import { getManifoldModule } from '@tscircuit/manifold-2d';
 import { describe, expect, it } from 'vitest';
 
 import type { Element } from '#engine/board-regions.js';
-import { collectRegions, createShapes, drillCenterOf, marksOf } from '#engine/board-regions.js';
+import { collectRegions, createShapes, drawnTypes, drillCenterOf, marksOf } from '#engine/board-regions.js';
 import type { Box } from '#engine/planar-index.js';
 
 const at = { x: 1.3, y: -0.7 };
@@ -137,6 +137,15 @@ describe('the marks of a board', () => {
         const point = CrossSection.square([0.01, 0.01], true).translate([center.x, center.y]);
         expect(point.subtract(whole!.drills[0]!).area()).toBeCloseTo(0, 9);
       }
+    }
+  });
+
+  it('should hold every type of element a board is drawn from', () => {
+    const types = new Set(Object.values(elements).map(({ type }) => type));
+    expect([...types].toSorted()).toEqual([...drawnTypes].toSorted());
+    for (const [name, element] of Object.entries(elements)) {
+      const boxes = marksOf([element], reach).flatMap((mark) => mark.boxes);
+      expect(boxes.length, name).toBeGreaterThan(0);
     }
   });
 

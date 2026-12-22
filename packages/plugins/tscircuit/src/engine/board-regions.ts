@@ -43,6 +43,33 @@ const textCircleSegments = 12;
 
 export type Element = Record<string, unknown> & { type: string };
 type Point = { x: number; y: number };
+
+/**
+ * The elements a board is drawn from, besides its cutouts. {@link collectRegions} draws each and {@link marksOf} says
+ * where it lies; both handle every type of this list, or do not compile. One without its place would be drawn nowhere.
+ */
+export const drawnTypes = [
+  'pcb_smtpad',
+  'pcb_soldermask_opening',
+  'pcb_plated_hole',
+  'pcb_via',
+  'pcb_hole',
+  'pcb_trace',
+  'pcb_copper_pour',
+  'pcb_silkscreen_path',
+  'pcb_silkscreen_line',
+  'pcb_silkscreen_rect',
+  'pcb_silkscreen_circle',
+  'pcb_silkscreen_pill',
+  'pcb_silkscreen_oval',
+  'pcb_silkscreen_graphic',
+  'pcb_silkscreen_text',
+] as const;
+type DrawnElement = Element & { type: (typeof drawnTypes)[number] };
+type InkType = Extract<DrawnElement['type'], `pcb_silkscreen_${string}`>;
+
+const isDrawn = (element: Element): element is DrawnElement => (drawnTypes as readonly string[]).includes(element.type);
+
 export type Side = 'top' | 'bottom';
 
 const numberOf = (element: Element, key: string, fallback = 0): number => {
@@ -556,7 +583,7 @@ export const collectRegions = (
 
   // A failure part-way through frees every region collected so far; the caller owns them only on success.
   try {
-    for (const element of elements) {
+    for (const element of elements.filter((element) => isDrawn(element))) {
       switch (element.type) {
         case 'pcb_smtpad': {
           const [side = 'top'] = layersOf(element);
@@ -796,7 +823,7 @@ export const collectRegions = (
           break;
         }
         default: {
-          break;
+          element.type satisfies never;
         }
       }
     }
@@ -1008,12 +1035,12 @@ const pourBoxes = (pour: Element, margin: number): Box[] => {
   }
 };
 
-const inkBoxes = (ink: Element): Box[] => {
+const inkBoxes = (ink: Element, type: InkType): Box[] => {
   const center = (ink['center'] ?? { x: 0, y: 0 }) as Point;
   const stroke = numberOf(ink, 'stroke_width', 0.1);
   const [width, height] = [numberOf(ink, 'width'), numberOf(ink, 'height')];
   const rotation = numberOf(ink, 'ccw_rotation');
-  switch (ink.type) {
+  switch (type) {
     case 'pcb_silkscreen_path': {
       return strokeBoxes(pointsOf(ink['route']), stroke);
     }
@@ -1045,9 +1072,6 @@ const inkBoxes = (ink: Element): Box[] => {
       const { segments, strokeWidth } = textSegments(ink);
       return boxAround(segments.flat(), strokeWidth / 2);
     }
-    default: {
-      return [];
-    }
   }
 };
 
@@ -1073,6 +1097,12 @@ export const marksOf = (
   reach: { readonly copper: number; readonly opening: number },
 ): Mark[] =>
   elements.flatMap((element): Mark[] => {
+    if (element.type === 'pcb_cutout') {
+      return [{ element: unnamed(element), layer: 'cutout', sides: bothSides, boxes: [] }];
+    }
+    if (!isDrawn(element)) {
+      return [];
+    }
     const feature = (boxes: readonly Box[], sides: readonly Side[] = sideOf(element)): Mark[] => [
       { element: unnamed(element), layer: 'feature', sides, boxes },
     ];
@@ -1125,13 +1155,15 @@ export const marksOf = (
       case 'pcb_copper_pour': {
         return feature(pourBoxes(element, reach.copper));
       }
-      case 'pcb_cutout': {
-        return [{ element: unnamed(element), layer: 'cutout', sides: bothSides, boxes: [] }];
-      }
       default: {
-        return element.type.startsWith('pcb_silkscreen_')
-          ? [{ element: unnamed(element), layer: 'ink', sides: sideOf(element), boxes: inkBoxes(element) }]
-          : [];
+        return [
+          {
+            element: unnamed(element),
+            layer: 'ink',
+            sides: sideOf(element),
+            boxes: inkBoxes(element, element.type),
+          },
+        ];
       }
     }
   });

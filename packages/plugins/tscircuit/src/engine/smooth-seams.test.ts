@@ -81,6 +81,17 @@ describe('weldSmoothSeams', () => {
     expect(softSeams(primitive)).toBe(0);
   });
 
+  it('welds a part far from the origin, whose place counts more grid cells than 32 bits hold', () => {
+    const primitive = twoFaces(tilt(10), tilt(0), tilt(20));
+    const position = primitive.getAttribute('POSITION')!;
+    // The right face's edge lies just across a cell's side from the left face's.
+    for (let vertex = 0; vertex < position.getCount(); vertex++) {
+      const [x = 0, , z = 0] = position.getElement(vertex, []);
+      position.setElement(vertex, [x + 100_000, vertex < 4 ? 0 : -1e-6, z]);
+    }
+    expect(weldSmoothSeams(primitive)).toBe(2);
+  });
+
   it('keeps the crease between two flat faces and across a real edge', () => {
     expect(weldSmoothSeams(twoFaces(tilt(12), tilt(0)))).toBe(0);
     expect(weldSmoothSeams(twoFaces(tilt(50), tilt(0), tilt(60)))).toBe(0);

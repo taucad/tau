@@ -124,7 +124,7 @@ const coincidentGroups = (positions: ArrayLike<number>, count: number, step: num
       positions[a * 3 + 1]! - positions[b * 3 + 1]!,
       positions[a * 3 + 2]! - positions[b * 3 + 2]!,
     ) <= step;
-  const cells = new Int32Array(count * 3);
+  const cells = new Float64Array(count * 3);
   const chains = new TripleChains(count);
   // The first vertex at each exact place stands for all of them: an unwelded mesh stores a point once per triangle.
   const distinct: number[] = [];

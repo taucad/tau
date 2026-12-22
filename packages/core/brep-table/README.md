@@ -16,7 +16,8 @@ structure signature and derived boxes, builds hierarchies over it, and casts ray
 - **Refused before it is drawn.** The validator applies rules V1 to V15 and reports `TABLE_` issues in a fixed order
   (rule, part, face, loop, curve, word). A committed negative corpus holds one table for each code.
 - **A reference to test against.** `intersectRay` is the 64-bit CPU intersector a presenter's GPU programs must agree
-  with; it agrees with OpenCascade section queries to within 0.01 mm on the committed fixtures.
+  with; it agrees with OpenCascade section queries to within 0.01 mm on the committed fixtures. Where a ray holds a curve
+  of a Bézier face, so that the first hit cannot be told, it throws a `RangeError` instead of answering.
 - **The parametric artifact too.** `writeParametricArtifact` and `readParametricArtifact` wrap a table in the `TPA0`
   container of `tau.parametric/0` with its slots, word program, outputs and guards, and validate the capability rules,
   outputs and caps on top of the table's rules.

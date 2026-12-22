@@ -16,6 +16,8 @@ import {
   tableInput,
 } from '#synthetic.test-support.js';
 import type { CurveSpec } from '#synthetic.test-support.js';
+import { evaluateSurface, readSurface } from '#surface.js';
+import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 import { readFaceTable } from '#validate.js';
 import type { FaceTableInput } from '#input.js';
@@ -31,30 +33,105 @@ const tableOf = (input: FaceTableInput): FaceTable => {
 const down = [0, 0, -1] as const;
 
 /**
- * An untrimmed Bézier set of one rational patch: the quarter of a flat ring between two radii, degree 2 around it and 1
- * across. Its points are known in closed form: `z = 0`, and a radius between the two.
+ * A Bézier set in one row of patches along `u`, each over `[i, i + 1] × [0, 1]`.
+ *
+ * @param degrees - The patch degrees.
+ * @param patches - Each patch's homogeneous poles `(x·w, y·w, z·w, w)`, `u` fastest.
+ * @param loops - The trim loops; none for an untrimmed face.
+ * @returns The table.
  */
-const quarterRing = (inner: number, outer: number): FaceTable => {
-  const poles = [inner, outer].flatMap((radius) =>
-    [
-      [radius, 0, 1],
-      [radius, radius, Math.SQRT1_2],
-      [0, radius, 1],
-    ].flatMap(([x, y, w]) => [x! * w!, y! * w!, 0, w!]),
-  );
-  const surface = Float32Array.from([1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, ...poles]);
+const patchTable = (
+  degrees: readonly [number, number],
+  patches: readonly number[][],
+  loops: CurveSpec[][] = [],
+): FaceTable => {
+  const count = patches.length;
+  const surface = Float32Array.from([
+    ...Array.from({ length: 16 }, () => 0),
+    ...patches.flatMap((poles, index) => [index, index + 1, 0, 1, ...poles]),
+  ]);
   surface.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const words = new Uint32Array(surface.buffer);
-  words.set([2, 1, 1, 1], 12);
+  words.set([...degrees, 1, count], 12);
   const face = {
     kind: faceKind.bezierSet,
     surface: words,
-    flags: faceFlag.untrimmed,
-    box: [0, 1, 0, 1] as const,
-    loops: [],
+    flags: loops.length === 0 ? faceFlag.untrimmed : 0,
+    box: [0, count, 0, 1] as const,
+    loops,
   };
-  return tableOf(tableInput([partOf('ring', sectionsOf([face], undefined), { closed: false })]));
+  return tableOf(tableInput([partOf('patches', sectionsOf([face], undefined), { closed: false })]));
 };
+
+/** One patch from its poles in space, all of weight 1. */
+const polynomialPatch = (degrees: readonly [number, number], poles: readonly number[][]): FaceTable =>
+  patchTable(degrees, [poles.flatMap((pole) => [...pole, 1])]);
+
+/**
+ * One rational patch: the quarter of a flat ring between two radii, degree 2 around it and 1 across. Its points are
+ * known in closed form: `z = 0`, and a radius between the two.
+ */
+const quarterRing = (inner: number, outer: number): FaceTable =>
+  patchTable(
+    [2, 1],
+    [
+      [inner, outer].flatMap((radius) =>
+        [
+          [radius, 0, 1],
+          [radius, radius, Math.SQRT1_2],
+          [0, radius, 1],
+        ].flatMap(([x, y, w]) => [x! * w!, y! * w!, 0, w!]),
+      ),
+    ],
+  );
+
+/** A cylinder of radius 10 from `z = 0` to `10`, in four quarter turns from the `x` axis, trimmed to its whole box. */
+const closedCylinder = (): FaceTable => {
+  const corners = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [1, 0],
+  ] as const;
+  const quarters = [0, 2, 4, 6].map((first) =>
+    [0, 10].flatMap((z) =>
+      [1, Math.SQRT1_2, 1].flatMap((w, index) => {
+        const [x, y] = corners[first + index]!;
+        return [10 * x * w, 10 * y * w, z * w, w];
+      }),
+    ),
+  );
+  const box = [
+    [0, 0],
+    [4, 0],
+    [4, 1],
+    [0, 1],
+  ] as const;
+  const loop = box.map((from, index): CurveSpec => ({ type: 'line', from, to: box[(index + 1) % 4]! }));
+  return patchTable([2, 1], quarters, [loop]);
+};
+
+/** `S(u, v) = ((u − v)(u − ¼), (u − v)(v − ¾), u + v − 6(u − v))`: its diagonal is a straight line along `z`. */
+const patchHoldingAnAxis = (): FaceTable =>
+  polynomialPatch(
+    [2, 2],
+    [
+      [0, 0, 0],
+      [-0.125, -0.375, -2.5],
+      [0.75, -0.75, -5],
+      [0.125, 0.375, 3.5],
+      [-0.25, 0.25, 1],
+      [0.375, 0.125, -1.5],
+      [0.25, -0.25, 7],
+      [-0.375, -0.125, 4.5],
+      [0, 0, 2],
+    ],
+  );
 
 describe('intersectRay', () => {
   it('hits the top face of the cube at its face parameters', () => {
@@ -164,8 +241,109 @@ describe('intersectRay', () => {
     }
   });
 
-  it('returns no hit, and returns, for a ray that lies in a Bézier patch', () => {
+  it('returns no hit for a ray that lies in a Bézier patch, along a parameter line or not', () => {
     expect(intersectRay(quarterRing(5, 10), [-20, 5, 0], [1, 0.1, 0])).toBeUndefined();
+    const flat = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+      [1, 1, 0],
+    ];
+    const square = polynomialPatch([1, 1], flat);
+    expect(intersectRay(square, [-1, 0.5, 0], [1, 0, 0])).toBeUndefined();
+    expect(intersectRay(square, [0.3, -1, 0], [0, 1, 0])).toBeUndefined();
+    // The saddle z = x·y / 10 holds the straight line z = x / 2 at y = 5.
+    const saddle = polynomialPatch(
+      [1, 1],
+      flat.map(([x, y]) => [x! * 10, y! * 10, x! * y! * 10]),
+    );
+    expect(intersectRay(saddle, [-5, 5, -2.5], [1, 0, 0.5])).toBeUndefined();
+  });
+
+  it('hits a closed Bézier face on its seam', () => {
+    const table = closedCylinder();
+    const missed: number[] = [];
+    for (let step = 1; step < 100; step++) {
+      const z = step / 10;
+      // Past the seam, the ray would report the far side at t = 40.
+      const hit = intersectRay(table, [30, 0, z], [-1, 0, 0]);
+      if (hit === undefined || Math.abs(hit.t - 20) > 1e-5) {
+        missed.push(z);
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it('finds both crossings of a ray just inside a silhouette', () => {
+    // The parabolic cylinder z = −x² over x, y in [−1, 1]: a ray 1e-8 mm under its top crosses it at x = ±1e-4.
+    const table = polynomialPatch(
+      [2, 1],
+      [-1, 1].flatMap((y) => [
+        [-1, y, -1],
+        [0, y, 1],
+        [1, y, -1],
+      ]),
+    );
+    for (const slope of [0.3, 0.45, 0.7]) {
+      const direction = [1, slope, 0] as const;
+      expect(intersectRay(table, [-10, -10 * slope, -1e-8], direction)?.t).toBeCloseTo(10 - 1e-4, 6);
+      expect(intersectRay(table, [0, 0, -1e-8], direction)?.t).toBeCloseTo(1e-4, 6);
+      expect(intersectRay(table, [2e-4, 2e-4 * slope, -1e-8], direction)).toBeUndefined();
+    }
+  });
+
+  it('finds the nearer crossing on a patch that the ray sees almost edge on', () => {
+    const poles = [
+      [4.623211860656738, -1.0484230518341064, -9.376388549804688, 1.2519298791885376],
+      [15.944920539855957, -2.202788829803467, 8.401801109313965, 1.3216354846954346],
+      [-2.214218854904175, 24.221094131469727, -5.603835582733154, 1.8861541748046875],
+      [6.505099296569824, 7.058340072631836, 4.568812847137451, 1.015558123588562],
+    ];
+    const hit = intersectRay(
+      patchTable([1, 1], [poles.flat()]),
+      [-1.152367213912909, -11.655882538703793, -26.141600768589388],
+      [0.07487790916252664, 0.6558307852463428, 0.7511852500166745],
+    );
+    // The far crossing is at t = 30.
+    expect(hit?.t).toBeCloseTo(28.558213, 5);
+  });
+
+  it('throws where a curve of the patch along the ray may hide the first hit, and only there', () => {
+    const table = patchHoldingAnAxis();
+    // The diagonal spans t = 3 to 5 from above, and a separate crossing lies in front of it at t = 1.
+    const hit = intersectRay(table, [0, 0, 5], down);
+    expect(hit?.t).toBeCloseTo(1, 9);
+    expect(hit?.u).toBeCloseTo(0.25, 9);
+    expect(hit?.v).toBeCloseTo(0.75, 9);
+    // From below the diagonal comes first.
+    expect(() => intersectRay(table, [0, 0, -5], [0, 0, 1])).toThrow(/undecided.*instance 0, part 0, face 0/);
+    expect(intersectRay(table, [0, 0, -5], [0, 0, 1], { tMax: 4 })).toBeUndefined();
+  });
+
+  it('takes a direction too short to square', () => {
+    const table = quarterRing(5, 10);
+    expect(intersectRay(table, [6, 3, 1], [0, 0, -1e-170])?.t).toBeCloseTo(1e170, -165);
+  });
+
+  it('reports a point on the ray at any weight ratio', () => {
+    // One pole of weight 1e8: elsewhere on the patch the largest weight says nothing about a length.
+    const poles = [
+      [0, 0, 0, 1],
+      [10, 0, 3, 1],
+      [0, 10, 5, 1],
+      [10, 10, 0, 1e8],
+    ].map(([x, y, z, w]) => [x! * w!, y! * w!, z! * w!, w!]);
+    const table = patchTable([1, 1], [poles.flat()]);
+    const surface = readSurface(partWordsOf(table, 0), 0)!;
+    for (const [x, y] of [
+      [2, 1],
+      [4, 3],
+      [7, 2],
+    ] as const) {
+      const hit = intersectRay(table, [x, y, 50], down)!;
+      const point = evaluateSurface(surface, hit.u, hit.v)!;
+      expect(Math.hypot(...point.map((value, axis) => value - hit.point[axis]!))).toBeLessThan(1e-8);
+    }
   });
 
   it('skips hidden instances unless asked, and never draws operands on their own', () => {

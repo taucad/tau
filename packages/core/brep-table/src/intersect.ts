@@ -2,8 +2,8 @@
 /**
  * The CPU reference intersector: the first hit of a ray against a table, in 64-bit floats, for tests and as the
  * reference a presenter's programs must match. Analytic faces are solved in closed form (the torus by bracketing),
- * Bézier sets by subdivision (complete: no seed to miss), `revgen` faces by a seeded Newton solve; trims by an even-odd
- * test against flattened loops.
+ * Bézier sets by subdivision (no seed to miss; a ray it cannot decide throws), `revgen` faces by a seeded Newton solve;
+ * trims by an even-odd test against flattened loops.
  */
 
 import { curveType, faceFlag, instanceFlag, recordWords } from '#constants.js';
@@ -46,7 +46,8 @@ export type IntersectOptions = Readonly<{
   includeHidden?: boolean;
 }>;
 
-type Hit = { t: number; u: number; v: number; face: number };
+/** A hit, or with `isUndecided` the nearest place where a search that reached its limit may have left one. */
+type Hit = { t: number; u: number; v: number; face: number; isUndecided?: boolean };
 
 type PartCache = {
   words: PartWords;
@@ -248,7 +249,10 @@ const toLocal = (
   ];
 };
 
-/** Every trimmed hit of a ray with one face. */
+/** The least `t` that counts as a hit: a surface the ray starts on is not one. */
+const minimumT = 1e-9;
+
+/** Trimmed hits of a ray with one face, the nearest among them. One on an edge two pieces share may be there twice. */
 // oxlint-disable-next-line max-lines-per-function, complexity -- One case a surface kind.
 const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
   let surface = cache.surfaces.get(face);
@@ -261,10 +265,12 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
   }
   const hits: Hit[] = [];
   const [u0, u1, v0, v1] = faceParameterBox(cache.words, face);
-  const consider = (t: number, u: number, v: number): void => {
-    if (t > 1e-9 && t < ray.tMax && insideTrim(cache, face, u, v)) {
+  const consider = (t: number, u: number, v: number): boolean => {
+    const isHit = t > minimumT && t < ray.tMax && insideTrim(cache, face, u, v);
+    if (isHit) {
       hits.push({ t, u, v, face });
     }
+    return isHit;
   };
   switch (surface.kind) {
     case 'plane': {
@@ -320,7 +326,10 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
     }
     case 'bezierSet': {
       for (const patch of surface.patches) {
-        intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider);
+        const undecided = intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider);
+        if (undecided) {
+          hits.push({ ...undecided, face, isUndecided: true });
+        }
       }
       return hits;
     }
@@ -385,8 +394,17 @@ const intersectTorus = (
   }
 };
 
-/** A sub-patch of a projected net: its two coordinates across the ray, and its box in the patch's `(s, r)`. */
-type NetNode = Readonly<{ x: Float64Array; y: Float64Array; box: readonly [number, number, number, number] }>;
+/**
+ * A sub-patch in the ray's own axes: its homogeneous poles across the ray (`x`, `y`) and along it (`z`, in millimetres
+ * from the origin), their weights, and its box in the patch's `(s, r)`.
+ */
+type NetNode = Readonly<{
+  x: Float64Array;
+  y: Float64Array;
+  z: Float64Array;
+  w: Float64Array;
+  box: readonly [number, number, number, number];
+}>;
 
 /** The parameter slack at a patch edge: a root this far outside still counts, so two neighbours leave no gap. */
 const edgeSlack = 1e-7;
@@ -395,11 +413,17 @@ const edgeSlack = 1e-7;
 const rayWidth = 1e-9;
 
 /**
- * Most sub-patches visited for one ray and patch. A crossing takes tens and a silhouette hundreds; only a ray that runs
- * along the surface reaches the limit. It touches a curve of points and crosses at none of them, so none is reported, as
- * for a ray that lies in a plane face.
+ * The slope against the ray, in radians, under which a sub-patch thinner than {@link rayWidth} runs along the ray. The
+ * ray crosses such a piece at no single point, so it reports none, as for a ray that lies in a plane face.
  */
-const maximumNodes = 20_000;
+const alongSlope = 1e-6;
+
+/**
+ * Sub-patches visited for one ray and patch before the search stops, checked once a level. A crossing takes tens and a
+ * silhouette hundreds. A ray that holds a curve of the surface other than a parameter line takes more than any limit:
+ * the search is then undecided, and {@link intersectRay} throws unless a hit nearer than the pending pieces settles it.
+ */
+const maximumNodes = 10_000;
 
 /**
  * Halves a net along one direction (de Casteljau at one half).
@@ -434,11 +458,16 @@ const halveNet = (
   return [low, high];
 };
 
-/** The range of directions of a net's pole differences along `u` or `v`: a middle, a half width and the longest one. */
+/**
+ * The range of directions of a net's pole differences along `u` or `v`: a middle, a half width and the longest one. A
+ * difference of `shortest` or less has no direction, so a net that holds one, such as a collapsed edge, has no range.
+ */
+// oxlint-disable-next-line max-params -- The net, its layout and direction, and the rounding under which none is left.
 const directionCone = (
   node: NetNode,
   degrees: readonly [number, number],
   isAlongU: boolean,
+  shortest: number,
 ): { middle: [number, number]; low: number; high: number; longest: number } => {
   const columns = degrees[0] + 1;
   const step = isAlongU ? 1 : columns;
@@ -460,8 +489,7 @@ const directionCone = (
       const x = node.x[at + step]! - node.x[at]!;
       const y = node.y[at + step]! - node.y[at]!;
       const along = sumX * x + sumY * y;
-      // A zero difference has no direction: a collapsed edge is never one to one.
-      const angle = along > 0 ? Math.atan2(sumX * y - sumY * x, along) : Number.NaN;
+      const angle = along > 0 && Math.hypot(x, y) > shortest ? Math.atan2(sumX * y - sumY * x, along) : Number.NaN;
       low = Math.min(low, angle);
       high = Math.max(high, angle);
     }
@@ -519,28 +547,18 @@ const solveNet = (
   return undefined;
 };
 
-/**
- * Every crossing of a ray with a rational Bézier patch (Bézier subdivision). The homogeneous poles are projected on two
- * axes across the ray, so a crossing is a common zero of two polynomials. A sub-patch whose poles all lie on one side of
- * the ray holds none (the convex hull). One whose `u` and `v` differences point into two separate ranges of directions is
- * one to one across the ray, so it holds at most one, which Newton's method finds. Any other sub-patch is halved. No step
- * starts from a sampled seed, so a ribbon narrower than the sag of its own curve loses no crossing.
- */
-// oxlint-disable-next-line max-params, complexity -- The patch, the ray and where its crossings go; one search loop.
-const intersectPatch = (
-  degrees: readonly [number, number],
-  patch: BezierPatch,
-  ray: Ray,
-  consider: (t: number, u: number, v: number) => void,
-): void => {
-  const { origin, direction } = ray;
-  const lengthSquared = dot(direction, direction);
-  const across = cross(direction, Math.abs(direction[0]) < 0.6 * Math.sqrt(lengthSquared) ? [1, 0, 0] : [0, 1, 0]);
-  const axisX = unit(across);
-  const axisY = unit(cross(direction, axisX));
-  const count = (degrees[0] + 1) * (degrees[1] + 1);
-  const root: NetNode = { x: new Float64Array(count), y: new Float64Array(count), box: [0, 1, 0, 1] };
-  let weight = 0;
+/** A patch in a ray's axes. The scale of the direction is taken out first, so a very short one does not underflow. */
+const projectPatch = (patch: BezierPatch, origin: Vector3, axisZ: Vector3): NetNode => {
+  const count = patch.poles.length / 4;
+  const axisX = unit(cross(axisZ, Math.abs(axisZ[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
+  const axisY = cross(axisZ, axisX);
+  const node: NetNode = {
+    x: new Float64Array(count),
+    y: new Float64Array(count),
+    z: new Float64Array(count),
+    w: new Float64Array(count),
+    box: [0, 1, 0, 1],
+  };
   for (let pole = 0; pole < count; pole++) {
     const w = patch.poles[pole * 4 + 3]!;
     const p: Vector3 = [
@@ -548,45 +566,139 @@ const intersectPatch = (
       patch.poles[pole * 4 + 1]! - w * origin[1],
       patch.poles[pole * 4 + 2]! - w * origin[2],
     ];
-    root.x[pole] = dot(p, axisX);
-    root.y[pole] = dot(p, axisY);
-    weight = Math.max(weight, w);
+    node.x[pole] = dot(p, axisX);
+    node.y[pole] = dot(p, axisY);
+    node.z[pole] = dot(p, axisZ);
+    node.w[pole] = w;
   }
-  const width = rayWidth * weight;
+  return node;
+};
+
+/** The two halves of a node along `u` or `v`. */
+const halveNode = (node: NetNode, degrees: readonly [number, number], isAlongU: boolean): [NetNode, NetNode] => {
+  const [s0, s1, r0, r1] = node.box;
+  const [x, y] = [halveNet(node.x, degrees, isAlongU), halveNet(node.y, degrees, isAlongU)];
+  const [z, w] = [halveNet(node.z, degrees, isAlongU), halveNet(node.w, degrees, isAlongU)];
+  const middle = isAlongU ? (s0 + s1) / 2 : (r0 + r1) / 2;
+  return [
+    { x: x[0], y: y[0], z: z[0], w: w[0], box: isAlongU ? [s0, middle, r0, r1] : [s0, s1, r0, middle] },
+    { x: x[1], y: y[1], z: z[1], w: w[1], box: isAlongU ? [middle, s1, r0, r1] : [s0, s1, middle, r1] },
+  ];
+};
+
+/** The range of a node's poles across the ray, perpendicular to one direction. */
+const extentBeside = (node: NetNode, [directionX, directionY]: readonly [number, number]): [number, number] => {
+  const length = Math.hypot(directionX, directionY);
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  for (let pole = 0; pole < node.x.length; pole++) {
+    const value = (node.x[pole]! * directionY - node.y[pole]! * directionX) / length;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return [low, high];
+};
+
+/** The range of distances along the ray that a node's poles span, in millimetres. */
+const depthRange = (node: NetNode): [number, number] => {
+  let near = Number.POSITIVE_INFINITY;
+  let far = Number.NEGATIVE_INFINITY;
+  for (let pole = 0; pole < node.z.length; pole++) {
+    const depth = node.z[pole]! / node.w[pole]!;
+    near = Math.min(near, depth);
+    far = Math.max(far, depth);
+  }
+  return [near, far];
+};
+
+/**
+ * Crossings of a ray with a rational Bézier patch, the nearest that `consider` accepts among them (Bézier subdivision).
+ * The homogeneous poles are projected on two axes across the ray, so a crossing is a common zero of two polynomials. A
+ * sub-patch whose poles all lie on one side of the ray holds none (the convex hull); the sides are taken along both axes
+ * and along the sub-patch's own mean `u` and `v` directions, because near a silhouette it is a sliver at any angle. One
+ * whose `u` and `v` differences point into two separate ranges of directions is one to one across the ray, so it holds
+ * at most one, which Newton's method finds. Any other sub-patch is halved. No step starts from a sampled seed, so a
+ * ribbon narrower than the sag of its own curve loses no crossing. Pieces are visited breadth first, so one that never
+ * resolves does not keep the search from the others.
+ *
+ * @param degrees - The patch's degrees.
+ * @param patch - The patch.
+ * @param ray - The ray.
+ * @param consider - Takes a crossing, and returns whether it is a hit.
+ * @returns The nearest place a crossing may remain, when the search reached its limit; undefined when it is complete.
+ */
+// oxlint-disable-next-line max-params, complexity -- The patch, the ray and where its crossings go; one search loop.
+const intersectPatch = (
+  degrees: readonly [number, number],
+  patch: BezierPatch,
+  ray: Ray,
+  consider: (t: number, u: number, v: number) => boolean,
+): Readonly<{ t: number; u: number; v: number }> | undefined => {
+  const length = Math.hypot(...ray.direction);
+  const axisZ = unit(ray.direction);
+  const [u0, u1, v0, v1] = patch.box;
+  let nearest = ray.tMax;
   const report = (s: number, r: number): void => {
-    const point = evaluatePatch(degrees[0], degrees[1], patch.poles, s, r);
-    const [u0, u1, v0, v1] = patch.box;
-    consider(dot(sub(point, origin), direction) / lengthSquared, u0 + s * (u1 - u0), v0 + r * (v1 - v0));
-  };
-  const touching: Array<[number, number]> = [];
-  const stack: NetNode[] = [root];
-  for (let visited = 0; visited < maximumNodes; visited++) {
-    const node = stack.pop();
-    if (node === undefined) {
-      for (const [s, r] of touching) {
-        report(s, r);
-      }
-      return;
+    const t = dot(sub(evaluatePatch(degrees[0], degrees[1], patch.poles, s, r), ray.origin), axisZ) / length;
+    // A root on an edge may round to just outside it, where the trim test of a closed face rejects both of its sides.
+    const [insideS, insideR] = [Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, r))];
+    if (consider(t, u0 + insideS * (u1 - u0), v0 + insideR * (v1 - v0))) {
+      nearest = Math.min(nearest, t);
     }
+  };
+  /** Whether a node may hold a crossing nearer than the nearest hit, by its box in the ray's axes. */
+  const isPending = (node: NetNode): boolean => {
+    const margin = rayWidth * extent(node.w)[1];
     const [lowX, highX] = extent(node.x);
     const [lowY, highY] = extent(node.y);
-    if (lowX > width || highX < -width || lowY > width || highY < -width) {
-      continue;
+    if (lowX > margin || highX < -margin || lowY > margin || highY < -margin) {
+      return false;
     }
-    const [s0, s1, r0, r1] = node.box;
-    if (highX - lowX <= width && highY - lowY <= width) {
-      touching.push([(s0 + s1) / 2, (r0 + r1) / 2]);
-      continue;
-    }
-    const alongU = directionCone(node, degrees, true);
-    const alongV = directionCone(node, degrees, false);
-    const turn = Math.atan2(
-      alongU.middle[0] * alongV.middle[1] - alongU.middle[1] * alongV.middle[0],
-      alongU.middle[0] * alongV.middle[0] + alongU.middle[1] * alongV.middle[1],
-    );
-    const [least, most] = [turn + alongV.low - alongU.high, turn + alongV.high - alongU.low];
-    if ((least > 0 && most < Math.PI) || (most < 0 && least > -Math.PI)) {
-      const local = solveNet(node, degrees, width / 10);
+    const [near, far] = depthRange(node);
+    return far / length > minimumT && near / length < nearest;
+  };
+  let level = [projectPatch(patch, ray.origin, axisZ)];
+  for (let visited = 0; level.length > 0 && visited < maximumNodes; ) {
+    visited += level.length;
+    const next: NetNode[] = [];
+    for (const node of level) {
+      if (!isPending(node)) {
+        continue;
+      }
+      const [lightest, heaviest] = extent(node.w);
+      // The sub-patch's own weights turn a homogeneous length into at least that many millimetres.
+      const point = rayWidth * lightest;
+      const residual = point / 10;
+      const alongU = directionCone(node, degrees, true, residual);
+      const alongV = directionCone(node, degrees, false, residual);
+      const sides = [extent(node.x), extent(node.y)];
+      for (const { middle } of [alongU, alongV]) {
+        if (middle[0] !== 0 || middle[1] !== 0) {
+          sides.push(extentBeside(node, middle));
+        }
+      }
+      if (sides.some(([low, high]) => low > rayWidth * heaviest || high < -rayWidth * heaviest)) {
+        continue;
+      }
+      const widths = sides.map(([low, high]) => high - low);
+      // Thin and nearly parallel to the ray: it runs along the ray.
+      const thinnest = Math.min(...widths);
+      const [near, far] = depthRange(node);
+      if (thinnest <= point && thinnest < alongSlope * (far - near) * lightest) {
+        continue;
+      }
+      const [s0, s1, r0, r1] = node.box;
+      if (Math.max(...widths) <= point) {
+        report((s0 + s1) / 2, (r0 + r1) / 2);
+        continue;
+      }
+      const turn = Math.atan2(
+        alongU.middle[0] * alongV.middle[1] - alongU.middle[1] * alongV.middle[0],
+        alongU.middle[0] * alongV.middle[0] + alongU.middle[1] * alongV.middle[1],
+      );
+      const [least, most] = [turn + alongV.low - alongU.high, turn + alongV.high - alongU.low];
+      const isOneToOne = (least > 0 && most < Math.PI) || (most < 0 && least > -Math.PI);
+      const local = isOneToOne ? solveNet(node, degrees, residual) : undefined;
       if (local) {
         const [s, r] = [s0 + local[0] * (s1 - s0), r0 + local[1] * (r1 - r0)];
         if (s >= s0 - edgeSlack && s <= s1 + edgeSlack && r >= r0 - edgeSlack && r <= r1 + edgeSlack) {
@@ -594,15 +706,27 @@ const intersectPatch = (
           continue;
         }
       }
+      // A one-to-one piece whose crossing lies outside it. A slack in its own size, not in millimetres, keeps a sheet at
+      // a small angle to the ray from being halved over the whole length it stays within `rayWidth`.
+      if (
+        isOneToOne &&
+        sides.some(([low, high]) => low > edgeSlack * (high - low) || high < -edgeSlack * (high - low))
+      ) {
+        continue;
+      }
+      next.push(...halveNode(node, degrees, alongU.longest >= alongV.longest));
     }
-    const isAlongU = alongU.longest >= alongV.longest;
-    const [x, y] = [halveNet(node.x, degrees, isAlongU), halveNet(node.y, degrees, isAlongU)];
-    const middle = isAlongU ? (s0 + s1) / 2 : (r0 + r1) / 2;
-    stack.push(
-      { x: x[0], y: y[0], box: isAlongU ? [s0, middle, r0, r1] : [s0, s1, r0, middle] },
-      { x: x[1], y: y[1], box: isAlongU ? [middle, s1, r0, r1] : [s0, s1, middle, r1] },
-    );
+    level = next;
   }
+  let undecided: { t: number; u: number; v: number } | undefined;
+  for (const node of level.filter((pending) => isPending(pending))) {
+    const t = Math.max(0, depthRange(node)[0] / length);
+    if (!undecided || t < undecided.t) {
+      const [s0, s1, r0, r1] = node.box;
+      undecided = { t, u: u0 + ((s0 + s1) / 2) * (u1 - u0), v: v0 + ((r0 + r1) / 2) * (v1 - v0) };
+    }
+  }
+  return undecided;
 };
 
 const grid = 12;
@@ -826,11 +950,17 @@ const rayToPart = (
 /**
  * The first hit of a ray against every drawn instance of a table.
  *
+ * A ray that runs along a surface, such as one in a plane face or tangent to a cylinder, crosses it nowhere and passes.
+ * On a Bézier-set face (kind 7) "along" means within 1e-9 mm of the ray at a slope under 1e-6. Where a ray holds a curve
+ * of such a face that is not one of its parameter lines, the search cannot tell the first hit. It then throws, because
+ * an answer from this reference is taken as the truth.
+ *
  * @param table - The table.
  * @param origin - The ray origin in world space.
  * @param direction - The ray direction (any length; `t` is in its units).
  * @param options - Range and instance filter.
  * @returns The nearest hit, or undefined.
+ * @throws RangeError when the first hit is undecided: no known hit lies nearer than the part the search could not settle.
  * @public
  */
 // oxlint-disable-next-line max-params -- A ray is an origin and a direction; options come last.
@@ -842,6 +972,7 @@ export function intersectRay(
 ): RayHit | undefined {
   const words = table.words(-1, 'instances');
   let best: RayHit | undefined;
+  let isUndecided = false;
   for (const [instance, entry] of table.header.instances.entries()) {
     const flags = words[instance * recordWords.instance + 1]!;
     if ((flags & instanceFlag.operand) !== 0 || (!options.includeHidden && (flags & instanceFlag.hidden) !== 0)) {
@@ -857,6 +988,7 @@ export function intersectRay(
       tMax: best?.t ?? options.tMax ?? Infinity,
     });
     if (hit && (!best || hit.t < best.t)) {
+      isUndecided = hit.isUndecided ?? false;
       best = {
         instance,
         part: entry.part,
@@ -867,6 +999,11 @@ export function intersectRay(
         v: hit.v,
       };
     }
+  }
+  if (best && isUndecided) {
+    throw new RangeError(
+      `The first hit of the ray from (${origin.join(', ')}) along (${direction.join(', ')}) is undecided: from t = ${best.t} it runs along a curve of instance ${best.instance}, part ${best.part}, face ${best.face}, near (u, v) = (${best.u}, ${best.v}).`,
+    );
   }
   return best;
 }

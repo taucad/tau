@@ -7,6 +7,7 @@ import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
 import { BrepTableMesh, hasBrepTablePresenter } from '#graphics/three/react/brep-table-mesh.jsx';
+import type { BrepTableMeshProperties } from '#graphics/three/react/brep-table-mesh.jsx';
 import type { BrepTableRefusal } from '#graphics/three/materials/brep-table-pack.js';
 import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
 import {
@@ -39,6 +40,10 @@ type CadViewerProperties = Omit<ThreeViewerProperties, 'graphicsBackend'> &
     ) => void;
     /** The GPU's issues for a field module, published under the `gpu` diagnostics owner. */
     readonly onFieldGpuIssues?: (report: FieldGpuReport) => void;
+    /** The steps of a parameter drag a BRep table draws with no kernel run. Keep one for the life of the viewer. */
+    readonly brepTablePreview?: BrepTableMeshProperties['preview'];
+    /** What the table view read of each BRep table, once it is on screen. */
+    readonly onBrepTablePresented?: BrepTableMeshProperties['onPresented'];
   };
 
 /**
@@ -155,6 +160,8 @@ export const CadViewer = memo(
     enableMatcap = false,
     onModelComponentSecondaryPointerCandidate,
     onFieldGpuIssues,
+    brepTablePreview,
+    onBrepTablePresented,
     ...properties
   }: CadViewerProperties): React.JSX.Element => {
     const { graphicsBackend } = useViewerEnvironment();
@@ -268,6 +275,8 @@ export const CadViewer = memo(
           <BrepTableMesh
             artifact={known}
             artifactKey={artifactHash}
+            preview={brepTablePreview}
+            onPresented={onBrepTablePresented}
             onBackendUnsupported={refuseFieldBackend}
             onRefusal={(refusal) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });

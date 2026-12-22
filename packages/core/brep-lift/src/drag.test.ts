@@ -24,6 +24,12 @@ import type { DemotionMask } from '#surface-check.js';
 const x4 = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
 const lifted = new Map<string, CheckedModel>(x4.map((model) => [model, loadLifted(model)]));
 
+/** The artifact with a table of its own: a test that writes takes one, so no test starts from another's words. */
+const withOwnTable = (artifact: TracedArtifact): TracedArtifact => ({
+  ...artifact,
+  table: tableOf(artifact.table.bytes),
+});
+
 /** The largest difference of any output's word or component between two tables of one structure. */
 const largestError = ({ outputs }: TracedArtifact, a: FaceTable, b: FaceTable): number => {
   let worst = 0;
@@ -39,7 +45,8 @@ const largestError = ({ outputs }: TracedArtifact, a: FaceTable, b: FaceTable): 
 };
 
 /** Drags through every build in turn on one table: the words left by a step are the next one's start. */
-const dragThrough = ({ artifact, builds }: CheckedModel): { points: number; worst: number } => {
+const dragThrough = ({ artifact: shared, builds }: CheckedModel): { points: number; worst: number } => {
+  const artifact = withOwnTable(shared);
   let points = 0;
   let worst = 0;
   for (const { values, table } of builds) {
@@ -94,7 +101,7 @@ describe('the check of an arriving table', () => {
       if (plan.lane !== 'program') {
         throw new Error('the bracket is inside its guards');
       }
-      const drawn = { ...artifact, table: tableOf(artifact.table.bytes) };
+      const drawn = withOwnTable(artifact);
       applyOutputs(drawn.table, drawn.outputs, plan);
       moved = Math.max(moved, largestError(drawn, drawn.table, table));
       expect(checkArrivedTable(artifact, changedBy(values), table)).toMatchObject({ outcome: 'agrees', demoted: [] });
@@ -184,7 +191,7 @@ describe('the check of an arriving table', () => {
   it('gives the same answer after a drag wrote the previous table', () => {
     const { artifact, builds } = lifted.get('ibeam')!;
     const [first, last] = [builds[0]!, builds.at(-1)!];
-    const own: TracedArtifact = { ...artifact, table: tableOf(artifact.table.bytes) };
+    const own = withOwnTable(artifact);
     const before = checkArrivedTable(own, changedBy(last.values), last.table);
     const plan = planPreview(own, changedBy(first.values));
     if (plan.lane === 'kernel') {
@@ -246,7 +253,8 @@ const p95 = (times: readonly number[]): number =>
 
 describe('cost', () => {
   it('allocates and answers for what a step changed, not for the table', () => {
-    const { artifact, builds } = lifted.get('ibeam')!;
+    const { artifact: shared, builds } = lifted.get('ibeam')!;
+    const artifact = withOwnTable(shared);
     const plan = planPreview(artifact, changedBy(builds[0]!.values));
     if (plan.lane !== 'program') {
       throw new Error('inside its guards');
@@ -256,7 +264,8 @@ describe('cost', () => {
   });
 
   it.runIf(process.env['TAU_LIFT_TIMES'] === '1')('times a step and a check (evidence)', () => {
-    for (const [model, { artifact, builds }] of lifted) {
+    for (const [model, { artifact: shared, builds }] of lifted) {
+      const artifact = withOwnTable(shared);
       const evaluate: number[] = [];
       const apply: number[] = [];
       const step: number[] = [];

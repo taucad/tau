@@ -1,4 +1,4 @@
-import { absentIfRefused } from '@taucad/ids';
+import { absentIfRefused, warnSetAsideOnce } from '@taucad/ids';
 import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
@@ -46,10 +46,6 @@ export const revisionCaptureSchema = z.enum([
  */
 export const revisionViaSchema = z.enum(['browser', 'desktop', 'cli', 'serve', 'cloud']);
 
-/** The refused ids already warned about, by field; at most {@link warnedLimit}, then it starts again. */
-const warned = new Set<string>();
-const warnedLimit = 256;
-
 /**
  * An optional id field that a record keeps without: a value its kind refuses reads as absent, with a warning once per
  * field and value, so the rest of the record (who made it, and why) still reads (branded ids ID3).
@@ -63,16 +59,7 @@ export const setAsideIfRefused = <Kind>(
   schema: z.ZodType<Kind>,
   field: string,
 ): z.ZodOptional<z.ZodType<Kind | undefined>> =>
-  absentIfRefused(schema, (value) => {
-    const key = `${field}\u0000${JSON.stringify(value)}`;
-    if (!warned.has(key)) {
-      if (warned.size >= warnedLimit) {
-        warned.clear();
-      }
-      warned.add(key);
-      console.warn(`[revisions] a revision record's ${field} is not one, so it is set aside`);
-    }
-  });
+  absentIfRefused(schema, warnSetAsideOnce(`[revisions] a revision record's ${field} is not one, so it is set aside`));
 
 /**
  * Who one capture is by, as version 2 of the record carries it (blueprint B1):

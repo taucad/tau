@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { describe, it } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { adviceFor } from '../utils/id-kinds.utils.js';
 import { brandedIdFieldRule } from './branded-id-field.js';
 
 const ruleTester = new RuleTester({
@@ -41,6 +42,19 @@ describe('branded-id-field', () => {
         },
         { code: 'z.object({ tool_call_id: z.string() })', name: 'a third-party payload field' },
         { code: 'z.object({ name: z.string() })' },
+        {
+          code: 'z.object({ hostId: z.number().int(), jobId: z.coerce.number().optional(), rowIds: z.array(z.int()) })',
+          name: 'a numeric key',
+        },
+        {
+          code: 'z.object({ runId: absentIfRefused(runIdSchema, warn), chatId: absentIfRefused(chatIdSchema, warn).nullable() })',
+          name: 'a stored field read as absent when its kind refuses it',
+        },
+        {
+          code: 'z.object({ executionId: z.string().min(1) })',
+          filename: 'libs/sandbox/src/shell/provider.ts',
+          name: "a name the exemption table lists for this file's fields",
+        },
         { code: '({ projectId: z.string() })', name: 'not a zod object' },
         // Beyond the blueprint's cases:
         {
@@ -128,6 +142,17 @@ describe('branded-id-field', () => {
         },
       ]),
       invalid: inSource([
+        {
+          code: 'z.object({ runId: absentIfRefused(z.string(), warn) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a stored field of no kind',
+        },
+        {
+          code: 'z.object({ migrationId: z.string() })',
+          filename: 'apps/libs/api-git-core/src/routing/routes.ts',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a field an entry covers in signatures only',
+        },
         // Re-review MINOR D:
         {
           code: "import { z as zod } from 'zod'; const z = other; z.object({ projectId: z.string() });",
@@ -288,8 +313,12 @@ describe('branded-id-field', () => {
           code: 'z.object({ projectId: z.string() })',
           errors: [
             {
-              message:
-                "`projectId` holds an id: use its kind's schema (`projectIdSchema` from the module that owns it) instead of `z.string()`.",
+              messageId: 'inlineId',
+              data: {
+                key: 'projectId',
+                found: 'z.string()',
+                advice: adviceFor({ name: 'projectId', kindName: 'ProjectId', file: source, as: 'schema' }),
+              },
             },
           ],
           name: 'the message names the kind schema',
@@ -299,7 +328,11 @@ describe('branded-id-field', () => {
           errors: [
             {
               messageId: 'inlineId',
-              data: { key: 'chatIds', found: 'z.array(z.string())', suggestion: '`chatIdSchema`' },
+              data: {
+                key: 'chatIds',
+                found: 'z.array(z.string())',
+                advice: adviceFor({ name: 'chatIds', kindName: 'ChatId', file: source, as: 'schema' }),
+              },
             },
           ],
         },
@@ -330,10 +363,39 @@ describe('branded-id-field', () => {
         {
           code: 'z.object({ ids: z.array(z.string()) })',
           errors: [
-            { messageId: 'inlineId', data: { key: 'ids', found: 'z.array(z.string())', suggestion: 'the one' } },
+            {
+              messageId: 'inlineId',
+              data: {
+                key: 'ids',
+                found: 'z.array(z.string())',
+                advice: adviceFor({ name: 'ids', kindName: undefined, file: source, as: 'schema' }),
+              },
+            },
           ],
         },
       ]),
+    });
+  });
+
+  describe('reporting the exemptions', () => {
+    beforeEach(() => {
+      vi.stubEnv('TAU_ID_EXEMPTIONS', 'report');
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('names the part of the table that covers a field', () => {
+      ruleTester.run('branded-id-field', brandedIdFieldRule, {
+        valid: [],
+        invalid: [
+          {
+            code: 'z.object({ executionId: z.string() })',
+            filename: 'libs/sandbox/src/shell/provider.ts',
+            errors: [{ message: '`executionId` is exempt as executionId in libs/sandbox/src/shell/ (field).' }],
+          },
+        ],
+      });
     });
   });
 });

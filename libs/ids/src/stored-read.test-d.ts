@@ -34,7 +34,7 @@ describe('stored reads', () => {
   });
 
   it('should make a field that may read as absent an optional key', () => {
-    const rowSchema = z.object({ projectId: projectIdSchema, runId: absentIfRefused(runIdSchema) });
+    const rowSchema = z.object({ projectId: projectIdSchema, runId: absentIfRefused(runIdSchema, () => undefined) });
     type Row = { projectId: ProjectId; runId?: RunId | undefined };
     expectTypeOf<z.output<typeof rowSchema>>().toEqualTypeOf<Row>();
     expectTypeOf(readStoredRows(rowSchema, []).rows).toEqualTypeOf<readonly Row[]>();

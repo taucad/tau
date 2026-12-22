@@ -77,7 +77,7 @@ const checkConsumer = (declarations: ReadonlyMap<string, string>, consumer: stri
 
 const consumer = `
 import { z } from 'zod';
-import { absentIfRefused, generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat, readStored, readStoredRows, sha256DigestFormat } from '@taucad/ids';
+import { absentIfRefused, generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat, readStored, readStoredRows, sha256DigestFormat, warnSetAsideOnce } from '@taucad/ids';
 import type { Id, IdSchema, SetAsideRow } from '@taucad/ids';
 import { exampleId, examplePrefixedId } from '@taucad/ids/testing';
 
@@ -93,7 +93,7 @@ const wire = z.object({ projectId: projectIdSchema, requestId: requestIdSchema.o
 export const parsed: ProjectId = wire.parse({ projectId: examplePrefixedId(idPrefix.project, 'a') }).projectId;
 export const example: ProjectId = exampleId(projectIdSchema, 'a');
 export const stored: ProjectId | undefined = readStored(projectIdSchema, 'p1');
-const row = z.object({ projectId: projectIdSchema, requestId: absentIfRefused(requestIdSchema) });
+const row = z.object({ projectId: projectIdSchema, requestId: absentIfRefused(requestIdSchema, warnSetAsideOnce('request')) });
 const read = readStoredRows(row, []);
 export const rows: ReadonlyArray<{ projectId: ProjectId; requestId?: RequestId | undefined }> = read.rows;
 export const setAside: readonly SetAsideRow[] = read.setAside;

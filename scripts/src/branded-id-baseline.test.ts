@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { workspace } from '@taucad/nx';
+import { idExemptions } from '@taucad/oxlint/branded-id-exemptions';
+import { exemptionProblems, staleExemptions } from '@taucad/oxlint/id-exemption-utils';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -13,13 +15,17 @@ import { beforeAll, describe, expect, it } from 'vitest';
  * is held at "warn" by one `.oxlintrc.json` override, and the files whose casts and hand-written kinds predate the
  * rules by one entry per owning work package. `branded-id-baseline.json` records, per project, how many warnings each
  * rule raises for each name (`branded-id-signature:projectId: 3`), so moving code within a project needs no update while
- * a new or renamed id, or one id swapped for another, fails; and it names the work package (ID1 to ID9, W2 to W9) that
- * owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
+ * a new or renamed id, or one id swapped for another, fails; and it names the work package (GI1 to GI7, generic id
+ * warnings charter) that owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
  * down, and one that falls fails until its line is lowered, so the baseline always states the debt.
  * `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners; it refuses to raise a count unless
  * `ALLOW_RAISE=1` is set too. `branded-id-disables.json` lists, per file, every one-off disable (`oxlint-disable` or
  * `eslint-disable`) of these rules and of `project-id-signature` and `project-id-parse-owner`, and every bare disable in
  * `apps`, `libs` and `packages`; the same switches rewrite it.
+ *
+ * Names that are not ids where they stand are listed in `libs/oxlint/src/utils/branded-id-exemptions.js`, each with its
+ * class and reason. The lint runs once with `TAU_ID_EXEMPTIONS=report`, in which an exempt site is reported under its
+ * entry instead of skipped, so an entry that covers no site fails here.
  */
 
 const root = resolve(import.meta.dirname, '../..');
@@ -78,8 +84,18 @@ const anchor = (glob: string): string => {
   return `${negated ? '!' : ''}${pattern.startsWith('**/') ? pattern : join(root, pattern)}`;
 };
 
-/** Lint `apps`, `libs` and `packages` with only the three rules, as `.oxlintrc.json` configures them. */
-const lintIds = (): Diagnostic[] => {
+/** Set to `report`, the rules report an exempt site under its entry instead of skipping it. */
+const reportSwitch = 'TAU_ID_EXEMPTIONS';
+
+/** An exempt site's report, and the part of the table it names. */
+const exemptReport = /^`[^`]*` is exempt as (.+)\.$/u;
+
+/**
+ * Lint `apps`, `libs` and `packages` with only the three rules, as `.oxlintrc.json` configures them.
+ *
+ * @returns The findings, and the part of the exemption table each exempt site names.
+ */
+const lintIds = (): { readonly findings: readonly Diagnostic[]; readonly exemptions: readonly string[] } => {
   const directory = mkdtempSync(join(tmpdir(), 'branded-id-baseline-'));
   try {
     const configPath = join(directory, '.oxlintrc.json');
@@ -105,13 +121,22 @@ const lintIds = (): Diagnostic[] => {
     const result = spawnSync(
       join(root, 'node_modules/.bin/oxlint'),
       ['-c', configPath, '-f', 'json', 'apps', 'libs', 'packages'],
-      { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+      {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+        env: { ...process.env, [reportSwitch]: 'report' },
+      },
     );
     if (result.error !== undefined) {
       throw result.error;
     }
     const { diagnostics } = JSON.parse(result.stdout) as { readonly diagnostics: readonly Diagnostic[] };
-    return diagnostics.filter(({ code }) => rules.some((rule) => code === `tau-lint(${rule})`));
+    const reports = diagnostics.filter(({ code }) => rules.some((rule) => code === `tau-lint(${rule})`));
+    return {
+      findings: reports.filter(({ message }) => !exemptReport.test(message)),
+      exemptions: reports.flatMap(({ message }) => exemptReport.exec(message)?.[1] ?? []),
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -120,26 +145,8 @@ const lintIds = (): Diagnostic[] => {
 /** The baseline: each project's owning work package, and its warnings as `rule:name` counts. */
 type Baseline = { readonly owners: Record<string, string>; readonly projects: Record<string, Record<string, number>> };
 
-/** The work packages that own branded-id debt (branded-ids blueprint, Rollout; working-copies W2 to W9). */
-const workPackages = new Set([
-  'W2',
-  'W3',
-  'W4',
-  'W5',
-  'W6',
-  'W7',
-  'W8',
-  'W9',
-  'ID1',
-  'ID2',
-  'ID3',
-  'ID4',
-  'ID5',
-  'ID6',
-  'ID7',
-  'ID8',
-  'ID9',
-]);
+/** The work packages that own branded-id debt (generic id warnings charter, Work packages). */
+const workPackages = new Set(['GI1', 'GI2', 'GI3', 'GI4', 'GI5', 'GI6', 'GI7']);
 
 /** The root of every Nx project, longest first so a nested project wins. */
 const projectRoots = async (): Promise<string[]> => {
@@ -416,11 +423,29 @@ describe('branded-id disables inventory', () => {
 });
 
 describe('branded-id ratchet (TypeScript policy § 14)', () => {
-  /** Nx project roots, read once: the graph read takes seconds and must not race a test's default timeout. */
+  /** Nx project roots and one lint of the workspace, read once: both outlast a test's default timeout. */
   let roots: string[] = [];
+  let lint: ReturnType<typeof lintIds> = { findings: [], exemptions: [] };
   beforeAll(async () => {
     roots = await projectRoots();
-  }, 60_000);
+    lint = lintIds();
+  }, 300_000);
+
+  it('should list each name that is not an id with its class and reason, by path and never by project', () => {
+    expect(exemptionProblems(idExemptions, roots)).toEqual([]);
+  });
+
+  it('should hold no exemption that covers no site', () => {
+    // Read in review, so an entry that grows with the code it covers is seen: each part, and how many sites it covers.
+    const counts = new Map<string, number>();
+    for (const key of lint.exemptions) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    console.info(
+      `${String(lint.exemptions.length)} exempt sites\n${[...counts].map(([key, count]) => `  ${String(count)} ${key}`).join('\n')}`,
+    );
+    expect(staleExemptions(idExemptions, lint.exemptions)).toEqual([]);
+  });
 
   it('should hold each project entry to an Nx project root', () => {
     const known = new Set(roots);
@@ -486,45 +511,39 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
     expect(overrideRoots).toEqual([...new Set(overrideRoots)].sort());
   });
 
-  it(
-    'should report warnings only where an override holds them, never more than the baseline and never fewer',
-    { timeout: 300_000 },
-    () => {
-      const diagnostics = lintIds();
-      expect(
-        diagnostics
-          .filter(({ severity }) => severity !== 'warning')
-          .map(({ code, filename }) => `${filename}: ${code ?? ''}`),
-      ).toEqual([]);
+  it('should report warnings only where an override holds them, never more than the baseline and never fewer', () => {
+    const diagnostics = lint.findings;
+    expect(
+      diagnostics
+        .filter(({ severity }) => severity !== 'warning')
+        .map(({ code, filename }) => `${filename}: ${code ?? ''}`),
+    ).toEqual([]);
 
-      const counts = countByProject(diagnostics, roots);
-      const baseline = readBaseline();
-      if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
-        const raises = raisesOf(baseline.projects, counts);
-        // Raising a count adds debt: only with the explicit second switch.
-        expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to raise these counts').toEqual([]);
-        writeFileSync(baselinePath, `${JSON.stringify({ owners: baseline.owners, projects: counts }, null, 2)}\n`);
-      }
-      // A failure names the project and the `rule:name` whose count moved: brand the new id, or lower the line.
-      expect(counts).toEqual(readBaseline().projects);
+    const counts = countByProject(diagnostics, roots);
+    const baseline = readBaseline();
+    if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
+      const raises = raisesOf(baseline.projects, counts);
+      // Raising a count adds debt: only with the explicit second switch.
+      expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to raise these counts').toEqual([]);
+      writeFileSync(baselinePath, `${JSON.stringify({ owners: baseline.owners, projects: counts }, null, 2)}\n`);
+    }
+    // A failure names the project and the `rule:name` whose count moved: brand the new id, or lower the line.
+    expect(counts).toEqual(readBaseline().projects);
 
-      // An override that holds no warning is stale: delete it, so the project or file is held at "error".
-      for (const file of grandfatheredFiles) {
-        const held = diagnostics.filter(
-          ({ code, filename }) => filename === file && code === 'tau-lint(id-declaration)',
-        );
-        expect(held.length, `${file} holds no id-declaration warning; delete it`).toBeGreaterThan(0);
-      }
-      const located = diagnostics.map(({ code, filename }) => ({ code, project: projectOf(roots, filename) }));
-      for (const { root: rootPath, override } of projectOverrides) {
-        for (const rule of rules) {
-          if (override.rules?.[ruleKey(rule)] !== undefined) {
-            const code = `tau-lint(${rule})`;
-            const held = located.filter((entry) => entry.code === code && entry.project === rootPath);
-            expect(held.length, `${rootPath}: ${rule} holds no warning; delete it`).toBeGreaterThan(0);
-          }
+    // An override that holds no warning is stale: delete it, so the project or file is held at "error".
+    for (const file of grandfatheredFiles) {
+      const held = diagnostics.filter(({ code, filename }) => filename === file && code === 'tau-lint(id-declaration)');
+      expect(held.length, `${file} holds no id-declaration warning; delete it`).toBeGreaterThan(0);
+    }
+    const located = diagnostics.map(({ code, filename }) => ({ code, project: projectOf(roots, filename) }));
+    for (const { root: rootPath, override } of projectOverrides) {
+      for (const rule of rules) {
+        if (override.rules?.[ruleKey(rule)] !== undefined) {
+          const code = `tau-lint(${rule})`;
+          const held = located.filter((entry) => entry.code === code && entry.project === rootPath);
+          expect(held.length, `${rootPath}: ${rule} holds no warning; delete it`).toBeGreaterThan(0);
         }
       }
-    },
-  );
+    }
+  });
 });

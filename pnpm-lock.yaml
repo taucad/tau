@@ -4672,6 +4672,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
@@ -9189,6 +9192,9 @@ importers:
       '@taucad/nx':
         specifier: workspace:*
         version: link:../tools/nx
+      '@taucad/oxlint':
+        specifier: workspace:*
+        version: link:../libs/oxlint
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../libs/telemetry

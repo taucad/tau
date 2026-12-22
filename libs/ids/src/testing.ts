@@ -1,7 +1,7 @@
-import { prefixedIdBodyLength } from '#id-mint.js';
 import { idPrefix } from '#id-prefix.js';
 import type { IdPrefix } from '#id-prefix.js';
 import type { Id, IdSchema } from '#id-schema.js';
+import { prefixedIdBodyLength } from '#prefixed-id-body.js';
 
 /**
  * A well-formed, deterministic prefixed id for a test fixture: the seed, padded with `0` to the minted length. Parse it
@@ -84,6 +84,7 @@ const candidatesOf = function* (seed: string): Generator<string> {
     yield examplePrefixedId(prefix, body);
   }
   yield `sha256:${hexOf(seed, 64)}`;
+  yield hexOf(seed, 64);
   yield hexOf(seed, 40);
   const hex = hexOf(seed, 32);
   yield `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`;
@@ -120,7 +121,8 @@ export const exampleId = <T extends Id<string>>(schema: IdSchema<T>, seed: strin
       return parsed.data;
     }
   }
-  const reason = schema.safeParse(seed).error?.issues[0]?.message ?? 'The kind refuses it.';
+  const refused = schema.safeParse(seed);
+  const reason = refused.success ? '' : refused.error.issues.map(({ message }) => message).join(' ');
   throw new RangeError(
     `No example of this kind can be made from ${JSON.stringify(seed)}. ${reason} Pass a whole well-formed id as the seed.`,
   );

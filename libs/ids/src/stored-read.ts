@@ -15,6 +15,8 @@ import { z } from 'zod';
  *
  * @param schema - The value's schema, usually an id kind's.
  * @param value - The stored value, unchecked.
+ * @param onSetAside - Told a value the schema refuses, to count it or warn ({@link warnSetAsideOnce}). Not called when
+ *   nothing is stored (`undefined` or `null`).
  * @returns The parsed value, or `undefined` when there is none or the schema refuses it.
  *
  * @example <caption>A stored id an earlier build may have written in another shape</caption>
@@ -26,9 +28,19 @@ import { z } from 'zod';
  *
  * @public
  */
-export const readStored = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => {
+export const readStored = <T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  onSetAside?: (value: unknown) => void,
+): T | undefined => {
   const parsed = schema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  if (parsed.success) {
+    return parsed.data;
+  }
+  if (value !== undefined && value !== null) {
+    onSetAside?.(value);
+  }
+  return undefined;
 };
 
 /**
@@ -55,9 +67,12 @@ export type SetAsideRow = {
  *
  * @example <caption>List what reads, and say how much did not</caption>
  * ```typescript
- * import { absentIfRefused, readStoredRows } from '@taucad/ids';
+ * import { absentIfRefused, readStoredRows, warnSetAsideOnce } from '@taucad/ids';
  *
- * const jobRowSchema = z.object({ projectId: projectIdSchema, runId: absentIfRefused(runIdSchema) });
+ * const jobRowSchema = z.object({
+ *   projectId: projectIdSchema,
+ *   runId: absentIfRefused(runIdSchema, warnSetAsideOnce("[jobs] a job row's run id is not one, so it is set aside")),
+ * });
  * const { rows, setAside } = readStoredRows(jobRowSchema, stored);
  * ```
  *
@@ -84,26 +99,50 @@ export const readStoredRows = <Row>(
  * The schema of a stored record's field the record can do without: a value `schema` refuses reads as absent, so the rest
  * of the record still reads. The key is optional in the record's type.
  *
- * For a stored read only. On a wire it would hide a caller's mistake; use the kind's schema there.
+ * For a view of stored data only. What it reads no longer holds the refused value, so never put it in a schema whose
+ * output is written back, hashed or compared: that would lose or change what is stored. There, use a union with a legacy
+ * kind, or keep the stored record beside the parsed one. On a wire it would hide a caller's mistake; use the kind's
+ * schema there. `z.toJSONSchema` cannot describe its output.
  *
  * @param schema - The field's schema, usually an id kind's.
- * @param onSetAside - Told each value that is set aside, to count it or warn. Not called for a field that is absent.
+ * @param onSetAside - Told each value that is set aside, so the loss is seen: count it, or {@link warnSetAsideOnce}. Not
+ *   called for a field that is absent or `null`.
  * @returns The field's schema.
  *
  * @public
  */
 export const absentIfRefused = <T>(
   schema: z.ZodType<T>,
-  onSetAside?: (value: unknown) => void,
+  onSetAside: (value: unknown) => void,
 ): z.ZodOptional<z.ZodType<T | undefined>> =>
   z
     .unknown()
-    .transform((value) => {
-      const parsed = schema.safeParse(value);
-      if (parsed.success) {
-        return parsed.data;
-      }
-      onSetAside?.(value);
-      return undefined;
-    })
+    .transform((value) => readStored(schema, value, onSetAside))
     .optional();
+
+/** The most refused values one reporter remembers; then it starts again, so a long-lived process stays bounded. */
+const warnedLimit = 256;
+
+/**
+ * An `onSetAside` that warns once per refused value, since a store is read again and again. Make it once, at module
+ * scope, for each field it names. The message names the field, never the value: a stored value may be private.
+ *
+ * @param message - What was set aside, e.g. `"[revisions] a revision row's turn id is not one, so it is set aside"`.
+ * @returns The reporter to pass to {@link absentIfRefused} or {@link readStored}.
+ *
+ * @public
+ */
+export const warnSetAsideOnce = (message: string): ((value: unknown) => void) => {
+  const warned = new Set<string>();
+  return (value) => {
+    const key = JSON.stringify(value);
+    if (warned.has(key)) {
+      return;
+    }
+    if (warned.size >= warnedLimit) {
+      warned.clear();
+    }
+    warned.add(key);
+    console.warn(message);
+  };
+};

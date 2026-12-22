@@ -26,6 +26,18 @@
       "import": "./src/mdx-parser.js",
       "default": "./src/mdx-parser.js"
     },
+    "./branded-id-exemptions": {
+      "import": "./src/utils/branded-id-exemptions.js",
+      "default": "./src/utils/branded-id-exemptions.js"
+    },
+    "./id-exemption-utils": {
+      "import": "./src/utils/id-exemption.utils.js",
+      "default": "./src/utils/id-exemption.utils.js"
+    },
+    "./id-scope": {
+      "import": "./src/utils/id-scope.utils.js",
+      "default": "./src/utils/id-scope.utils.js"
+    },
     "./react-event-layer": {
       "types": "./src/react-event-layer.ts",
       "import": "./src/react-event-layer.ts",

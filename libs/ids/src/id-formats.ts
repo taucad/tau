@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import type { IdPrefix } from '#id-prefix.js';
-
-/**
- * The length of the body `generatePrefixedId` mints. Kept here rather than imported from the mint, so an owner that
- * bundles only a format does not import `nanoid`; `id-mint.test.ts` parses every mint with this format.
- */
-const prefixedIdBodyLength = 21;
+import { prefixedIdBodyLength } from '#prefixed-id-body.js';
 
 /**
  * The format of an id Tau mints and only Tau stores: `<prefix>_` and 21 letters or digits, what `generatePrefixedId`

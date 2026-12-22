@@ -35,6 +35,8 @@ import { ModelService } from '#models/model.service.js';
 import type { Environment } from '@taucad/api-core';
 import { startGenAiChatSpan } from '@taucad/api-observability';
 import type { GenAiChatSpan } from '@taucad/api-observability';
+import type { SupplierModelId } from '@taucad/billing/billing-ids';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const encoder = new TextEncoder();
 
@@ -190,7 +192,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
    */
   private logTerminalFailure(input: {
     readonly providerId: GatewayProviderId;
-    readonly modelId: string;
+    readonly modelId: SupplierModelId;
     readonly requestId: string | undefined;
     readonly failure: ProviderTerminalFailure;
   }): void {
@@ -270,7 +272,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
       );
     }
     const span = startGenAiChatSpan({
-      providerName: this.models.getOtelProviderName(selected.id) ?? route.providerId,
+      providerName: this.models.getOtelProviderName(modelRouteIdSchema.parse(selected.id)) ?? route.providerId,
       requestModel: route.modelId,
       maxTokens: prompt.maximumOutputTokens,
     });

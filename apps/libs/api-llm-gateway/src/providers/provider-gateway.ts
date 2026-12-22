@@ -4,6 +4,12 @@ import { Agent } from 'undici';
 import { isModelListEntryEnabled, modelList } from '#models/model.constants.js';
 import type { ModelProviderWire } from '#model-invocation.types.js';
 import type { Model } from '@taucad/chat/model-catalog';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type { SupplierModelId } from '@taucad/billing/billing-ids';
+import { supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 export type GatewayProviderId =
   | 'anthropic'
@@ -63,8 +69,8 @@ const providerTargets = {
 const localProviderIds = new Set<string>(['ollama'] satisfies LocalProviderId[]);
 
 export type GatewayModelRoute = {
-  readonly routeId: string;
-  readonly modelId: string;
+  readonly routeId: ModelRouteId;
+  readonly modelId: SupplierModelId;
   readonly providerId: GatewayProviderId;
   readonly wire: ModelProviderWire;
 };
@@ -78,10 +84,7 @@ export const fundedGatewayProviderIds: readonly FundedGatewayProviderId[] = [
   'vertexai',
   'xai',
 ];
-const fundedGatewayProviderIdSet = new Set<string>(fundedGatewayProviderIds);
 export const isGatewayProviderId = (value: string): value is GatewayProviderId => gatewayProviderIds.has(value);
-export const isFundedGatewayProviderId = (value: string): value is FundedGatewayProviderId =>
-  fundedGatewayProviderIdSet.has(value);
 const routes = new Map<string, GatewayModelRoute>(
   Object.values(modelList)
     .flatMap((modelsBySlug) => Object.values(modelsBySlug))
@@ -93,7 +96,12 @@ const routes = new Map<string, GatewayModelRoute>(
       return [
         [
           entry.id,
-          { routeId: entry.id, modelId: entry.model, providerId, wire: providerTargets[providerId].wire },
+          {
+            routeId: modelRouteIdSchema.parse(entry.id),
+            modelId: supplierModelIdSchema.parse(entry.model),
+            providerId,
+            wire: providerTargets[providerId].wire,
+          },
         ] as const,
       ];
     }),
@@ -170,7 +178,8 @@ export const gatewayModelRoutes = (): readonly GatewayModelRoute[] => [...routes
 
 /** Where a self-host helper sends one listed model: a catalog route, or the local Ollama target. */
 export type HelperModelRoute = {
-  readonly modelId: string;
+  /** A catalog model's supplier id, or the name Ollama lists a local model under, whatever its shape. */
+  readonly modelId: Recorded<SupplierModelId>;
   readonly providerId: ProviderTargetId;
   readonly wire: ModelProviderWire;
 };
@@ -184,7 +193,11 @@ export type HelperModelRoute = {
  */
 export const helperModelRoute = (model: Pick<Model, 'id' | 'model' | 'provider'>): HelperModelRoute | undefined => {
   if (model.provider.id === 'ollama') {
-    return { modelId: model.model, providerId: 'ollama', wire: providerTargets.ollama.wire };
+    return {
+      modelId: recordedBillingId(supplierModelIdSchema, model.model),
+      providerId: 'ollama',
+      wire: providerTargets.ollama.wire,
+    };
   }
   const route = routes.get(model.id);
   return route === undefined ? undefined : { modelId: route.modelId, providerId: route.providerId, wire: route.wire };
@@ -200,8 +213,8 @@ export const helperModelRoute = (model: Pick<Model, 'id' | 'model' | 'provider'>
 export const upstreamModelId = (route: Pick<HelperModelRoute, 'modelId' | 'providerId'>): string =>
   route.providerId === 'vertexai' ? `google/${route.modelId}` : route.modelId;
 
-export const resolveGatewayModelRoute = (routeId: string, wire: ModelProviderWire): GatewayModelRoute => {
-  const route = routes.get(routeId);
+export const resolveGatewayModelRoute = (model: string, wire: ModelProviderWire): GatewayModelRoute => {
+  const route = routes.get(model);
   if (!route || route.wire !== wire) {
     throw new BadRequestException('Model route is unavailable for this provider wire');
   }

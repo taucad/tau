@@ -16,6 +16,9 @@ import { projectRun } from '@taucad/agent-observability/projection';
 import { encodeEvidence, evidenceFixture, privateMarker } from '#testing/evidence.fixture.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { chatIdSchema } from '@taucad/agent-host/wire';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 /** The cloud host's own project: the one its evidence names. */
 const hostProject = generateProjectId();
@@ -101,7 +104,7 @@ describe('EvidenceIngressService', () => {
     const { service } = createService();
     const evidence = await evidenceFixture({ principal: 'user-a', plane: 'content' });
 
-    await expect(service.admit('user-a', encodeEvidence(evidence))).resolves.toEqual(receipt);
+    await expect(service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(evidence))).resolves.toEqual(receipt);
 
     const input = admitted.mock.calls[0]![0];
     expect(input).toMatchObject({
@@ -161,7 +164,7 @@ describe('EvidenceIngressService', () => {
   ])('refuses $name before any database work, without echoing it', async ({ body, status, code }) => {
     const { service, purposes } = createService();
 
-    const answer = await refusal(service.admit('user-a', await body()));
+    const answer = await refusal(service.admit(exampleId(userIdSchema, 'user-a'), await body()));
 
     expect(answer).toMatchObject({ status, body: { code } });
     expect(JSON.stringify(answer)).not.toContain(privateMarker);
@@ -174,9 +177,11 @@ describe('EvidenceIngressService', () => {
     { name: 'another uploader', overrides: { project: hostProject, uploader: 'device-b' } },
   ])('refuses a cloud host reporting for $name before any database work', async ({ overrides }) => {
     const { service, purposes } = createService();
-    const host = { deviceId: 'device-a', projectId: hostProject };
+    const host = { deviceId: exampleId(pairedDeviceIdSchema, 'device-a'), projectId: hostProject };
 
-    const answer = await refusal(service.admit('user-a', encodeEvidence(await evidenceFixture(overrides)), host));
+    const answer = await refusal(
+      service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture(overrides)), host),
+    );
 
     expect(answer).toMatchObject({ status: 403, body: { code: 'EVIDENCE_SCOPE' } });
     expect(purposes.getAdmissionAuthority).not.toHaveBeenCalled();
@@ -230,7 +235,7 @@ describe('EvidenceIngressService', () => {
 
     for (const item of evidence) {
       // oxlint-disable-next-line no-await-in-loop -- one admission at a time, in row order
-      await service.admit('user-a', encodeEvidence(item));
+      await service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(item));
     }
 
     expect(admitted.mock.calls.map(([input]) => input.allowed)).toEqual([
@@ -243,10 +248,14 @@ describe('EvidenceIngressService', () => {
     const { service, purposes } = createService();
 
     await expect(
-      service.admit('user-a', encodeEvidence(await evidenceFixture({ project: hostProject })), {
-        deviceId: 'device-a',
-        projectId: hostProject,
-      }),
+      service.admit(
+        exampleId(userIdSchema, 'user-a'),
+        encodeEvidence(await evidenceFixture({ project: hostProject })),
+        {
+          deviceId: exampleId(pairedDeviceIdSchema, 'device-a'),
+          projectId: hostProject,
+        },
+      ),
     ).resolves.toEqual(receipt);
     expect(purposes.getAdmissionAuthority).toHaveBeenCalledWith('user-a', hostProject);
   });
@@ -254,7 +263,9 @@ describe('EvidenceIngressService', () => {
   it('refuses every admission while no payload key is configured', async () => {
     const { service } = createService({ key: false });
 
-    expect(await refusal(service.admit('user-a', encodeEvidence(await evidenceFixture())))).toMatchObject({
+    expect(
+      await refusal(service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture()))),
+    ).toMatchObject({
       status: 503,
       body: { code: 'EVIDENCE_UNAVAILABLE' },
     });
@@ -264,7 +275,9 @@ describe('EvidenceIngressService', () => {
     admitted.mockResolvedValue({ kind: 'receipt', receipt: { ...receipt, duplicate: true }, superseded: true });
     const { service, metrics } = createService();
 
-    await expect(service.admit('user-a', encodeEvidence(await evidenceFixture()))).resolves.toEqual({
+    await expect(
+      service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture())),
+    ).resolves.toEqual({
       ...receipt,
       duplicate: true,
     });
@@ -281,12 +294,12 @@ describe('EvidenceIngressService', () => {
     const stale = createService({ epoch: 'epoch-b' });
     const evidence = encodeEvidence(await evidenceFixture());
 
-    expect(await refusal(withdrawn.service.admit('user-a', evidence))).toMatchObject({
+    expect(await refusal(withdrawn.service.admit(exampleId(userIdSchema, 'user-a'), evidence))).toMatchObject({
       status: 403,
       body: { code: 'EVIDENCE_PURPOSE' },
     });
     expect(admitted.mock.calls[0]![0].allowed).toEqual({ replay: false, admit: false });
-    expect(await refusal(stale.service.admit('user-a', evidence))).toMatchObject({
+    expect(await refusal(stale.service.admit(exampleId(userIdSchema, 'user-a'), evidence))).toMatchObject({
       status: 409,
       body: { code: 'EVIDENCE_POLICY_STALE' },
     });
@@ -308,7 +321,10 @@ describe('EvidenceIngressService', () => {
   ])('admits a rating under the feedback purpose alone: $allowed', async ({ allowed, admit }) => {
     const { service, metrics } = createService({ allowed });
 
-    await service.admit('user-a', encodeEvidence(await evidenceFixture({ plane: 'feedback' })));
+    await service.admit(
+      exampleId(userIdSchema, 'user-a'),
+      encodeEvidence(await evidenceFixture({ plane: 'feedback' })),
+    );
 
     expect(admitted.mock.calls[0]![0].allowed).toEqual({ replay: admit, admit });
     expect(metrics.agentEvidenceAdmissions.add).toHaveBeenCalledExactlyOnceWith(
@@ -326,7 +342,7 @@ describe('EvidenceIngressService', () => {
     admitted.mockResolvedValue({ kind: 'receipt', receipt: answer });
     const { service, metrics } = createService();
 
-    await service.admit('user-a', encodeEvidence(await evidenceFixture()));
+    await service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture()));
 
     expect(metrics.agentEvidenceAdmissions.add).toHaveBeenCalledExactlyOnceWith(1, {
       'tau.agent_evidence.authority': 'host',
@@ -343,7 +359,9 @@ describe('EvidenceIngressService', () => {
     admitted.mockResolvedValue({ kind });
     const { service, metrics } = createService();
 
-    expect(await refusal(service.admit('user-a', encodeEvidence(await evidenceFixture())))).toMatchObject({
+    expect(
+      await refusal(service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture()))),
+    ).toMatchObject({
       status,
       body: { code },
     });
@@ -358,7 +376,9 @@ describe('EvidenceIngressService', () => {
     admitted.mockRejectedValue(Object.assign(new Error(`insert failed: ${privateMarker}`), { code: '23505' }));
     const { service, metrics } = createService();
 
-    const answer = await refusal(service.admit('user-a', encodeEvidence(await evidenceFixture({ plane: 'content' }))));
+    const answer = await refusal(
+      service.admit(exampleId(userIdSchema, 'user-a'), encodeEvidence(await evidenceFixture({ plane: 'content' }))),
+    );
 
     expect(metrics.agentEvidenceAdmissions.add).toHaveBeenCalledExactlyOnceWith(1, {
       'tau.agent_evidence.authority': 'host',
@@ -384,11 +404,13 @@ describe('EvidenceIngressService', () => {
     const { service } = createService();
     const body = encodeEvidence(await evidenceFixture());
 
-    const inFlight = Array.from({ length: evidenceConcurrencyPerPrincipal }, async () => service.admit('user-a', body));
+    const inFlight = Array.from({ length: evidenceConcurrencyPerPrincipal }, async () =>
+      service.admit(exampleId(userIdSchema, 'user-a'), body),
+    );
     await vi.waitFor(() => {
       expect(pending).toHaveLength(evidenceConcurrencyPerPrincipal);
     });
-    expect(await refusal(service.admit('user-a', body))).toMatchObject({
+    expect(await refusal(service.admit(exampleId(userIdSchema, 'user-a'), body))).toMatchObject({
       status: 429,
       body: { code: 'EVIDENCE_BUSY' },
     });
@@ -397,6 +419,6 @@ describe('EvidenceIngressService', () => {
     }
     await Promise.all(inFlight);
     admitted.mockResolvedValue({ kind: 'receipt', receipt });
-    await expect(service.admit('user-a', body)).resolves.toEqual(receipt);
+    await expect(service.admit(exampleId(userIdSchema, 'user-a'), body)).resolves.toEqual(receipt);
   });
 });

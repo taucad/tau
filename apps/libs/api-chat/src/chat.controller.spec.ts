@@ -10,6 +10,7 @@ import type { ChatService } from '#chat.service.js';
 import { ChatMessagesValidationPipe } from '#chat.dto.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 /** Nest's own `METHOD_METADATA` key: `@nestjs/common/constants` is not an exported subpath of the installed package. */
 const methodMetadataKey = 'method';
@@ -59,7 +60,7 @@ const fastifyRequest = (): FastifyRequest => {
 const streamResult = () =>
   ({
     state: 'streaming',
-    operationId: 'operation',
+    operationId: creditOperationIdSchema.parse('operation'),
     response: new Response(
       new ReadableStream({
         start(controller) {

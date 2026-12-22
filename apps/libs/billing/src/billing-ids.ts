@@ -27,10 +27,6 @@ export const billingSubjectIdSchema: IdSchema<BillingSubjectId> = idSchema(
   opaqueIdFormat({ noun: 'billing subject id', maxLength: 128, alphabet: 'any' }).regex(financialIdPattern),
 );
 
-// One model call's hold and its resolution. The agent host records it in a chat's log, so its kind lives below both.
-export { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
-export type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
-
 /**
  * One credit ledger transaction (`billing.credit_transaction.id`): a resolution, a grant, a reversal or a correction.
  * A receipt names its base transaction and each correction's.

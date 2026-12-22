@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { userIdSchema } from '@taucad/types/user-id';
 import { maxCreditAtoms } from '#credit-atoms.js';
-import { billingSubjectIdSchema, creditOperationIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { billingSubjectIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
 
 const maxAtomDigits = maxCreditAtoms.toString().length;
 const minCreditAtoms = -9_223_372_036_854_775_808n;

@@ -19,6 +19,8 @@ const baseConfig: UserConfig = {
     'src/parameter-request-id.ts',
     'src/record-device-id.ts',
     'src/host-device-id.ts',
+    'src/credit-operation-id.ts',
+    'src/host-session-id.ts',
     'src/paired-device-id.ts',
     'src/operation-id.ts',
     'src/measurement-id.ts',

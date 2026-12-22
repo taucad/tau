@@ -48,6 +48,8 @@
     "./parameter-request-id": "./src/parameter-request-id.ts",
     "./record-device-id": "./src/record-device-id.ts",
     "./host-device-id": "./src/host-device-id.ts",
+    "./credit-operation-id": "./src/credit-operation-id.ts",
+    "./host-session-id": "./src/host-session-id.ts",
     "./paired-device-id": "./src/paired-device-id.ts",
     "./operation-id": "./src/operation-id.ts",
     "./measurement-id": "./src/measurement-id.ts",
@@ -139,6 +141,16 @@
         "types": "./dist/host-device-id.d.mts",
         "import": "./dist/host-device-id.mjs",
         "default": "./dist/host-device-id.mjs"
+      },
+      "./credit-operation-id": {
+        "types": "./dist/credit-operation-id.d.mts",
+        "import": "./dist/credit-operation-id.mjs",
+        "default": "./dist/credit-operation-id.mjs"
+      },
+      "./host-session-id": {
+        "types": "./dist/host-session-id.d.mts",
+        "import": "./dist/host-session-id.mjs",
+        "default": "./dist/host-session-id.mjs"
       },
       "./paired-device-id": {
         "types": "./dist/paired-device-id.d.mts",

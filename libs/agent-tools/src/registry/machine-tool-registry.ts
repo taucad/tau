@@ -15,6 +15,7 @@ import {
   hostActorIdSchema,
   checkMachineAction,
   fffProcessOf,
+  generateMachineOperationId,
   isSimulatedMachine,
   machineActionIntent,
   machineIdSchema,
@@ -659,7 +660,9 @@ const machineAction = async (
 const stopMachine = async (client: MachineClient, invocation: HostToolInvocation): Promise<ActionReport> => {
   const { machineId } = inputs.stop_machine.parse(invocation.input);
   const entry = await resolveMachine(client, machineId, invocation.signal);
-  const operationId = machineOperationIdSchema.parse(invocation.toolCallId);
+  /* A stop is never held back for its name: a host's tool call id may be longer than an operation id, and stopping twice
+   * is safe, so such a stop goes under a fresh id. */
+  const operationId = machineOperationIdSchema.safeParse(invocation.toolCallId).data ?? generateMachineOperationId();
   const receipt: MachineReceipt<'stop'> = await client.stop({
     machineId: entry.machineId,
     operationId,
@@ -988,7 +991,8 @@ const requestJob = async (
    * that job is settled, not a new plan. */
   const approvalKey = `job:${entry.machineId}:${sourceOf(parsed)}`;
   const prior = await invocation.approve?.recall?.(approvalKey);
-  const priorJobId = machineJobIdSchema.safeParse(prior?.payload['jobId']).data;
+  /* A named job that cannot be read is an error, never a second plan. */
+  const priorJobId = machineJobIdSchema.optional().parse(prior?.payload['jobId']);
   if (prior !== undefined && priorJobId !== undefined) {
     const job = await findJob(client, { jobId: priorJobId, machineId: entry.machineId }, signal);
     if (job.state !== 'awaiting-approval') {
@@ -1263,11 +1267,12 @@ export const createMachineToolRegistry = (
  */
 const answerJobApproval = async (client: MachineClient, answer: HostToolApprovalAnswer): Promise<void> => {
   const { toolName: name, payload, resolution } = answer;
-  const jobId = machineJobIdSchema.safeParse(payload['jobId']).data;
-  const machineId = machineIdSchema.safeParse(payload['machineId']).data;
-  if (name !== toolName.requestJob || payload['kind'] !== 'job' || jobId === undefined) {
+  if (name !== toolName.requestJob || payload['kind'] !== 'job' || payload['jobId'] === undefined) {
     return;
   }
+  /* A named job or machine that cannot be read is an error the host sees, never an answer that is dropped. */
+  const jobId = machineJobIdSchema.parse(payload['jobId']);
+  const machineId = machineIdSchema.optional().parse(payload['machineId']);
   /* Nobody waits on the hand-over. */
   const { signal } = new AbortController();
   await settleApproval(client, {

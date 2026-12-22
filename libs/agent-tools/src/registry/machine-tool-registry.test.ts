@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { createTauAgentHost } from '@taucad/agent-host';
+import type { ToolCallId } from '@taucad/agent-host/wire';
 import type { HostToolApprovalAnswer, HostToolInvocation, InterruptResolution, JsonValue } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
 import { ResourceQueue } from '@taucad/filesystem';
@@ -338,7 +339,12 @@ const planPrint = vi.fn<MachinePrintPlanner>(async () => ({
 
 const run = async (
   client: MachineClient,
-  call: { readonly toolName: string; readonly input: JsonValue; readonly approve?: HostToolInvocation['approve'] },
+  call: Readonly<{
+    toolName: string;
+    input: JsonValue;
+    approve?: HostToolInvocation['approve'];
+    toolCallId?: ToolCallId;
+  }>,
 ) =>
   createMachineToolRegistry(client, {
     planPrint,
@@ -1187,6 +1193,18 @@ describe('machine tool registry', () => {
       });
     });
 
+    it('stops under a fresh id when the tool call id is too long to be an operation id', async () => {
+      const fixture = fixtureClient();
+      const toolCallId = toolCallIdSchema.parse('x'.repeat(257));
+
+      const result = await run(fixture.client, { toolName: 'stop_machine', input: {}, toolCallId });
+
+      expect(fixture.stop).toHaveBeenCalledOnce();
+      const { operationId } = fixture.stop.mock.calls[0]![0];
+      expect(machineOperationIdSchema.safeParse(operationId).success).toBe(true);
+      expect(result.content).toMatchObject({ status: 'done', operationId });
+    });
+
     it('says whether the beam goes off on a machine that declares it', async () => {
       const entry = fixtureEntry();
       const { capabilities } = entry.descriptor;
@@ -1347,6 +1365,43 @@ describe('machine tool registry', () => {
         expect(result.content).toMatchObject({ job: { state: 'withdrawn' }, approval: outcome });
         expect(fixture.resolveJob).not.toHaveBeenCalled();
         expect(fixture.withdrawJob.mock.calls[0]![0]).not.toHaveProperty('signal');
+      },
+    );
+
+    it('fails rather than planning a second job when the job it asked about cannot be read back', async () => {
+      const fixture = fixtureClient();
+      const approve = Object.assign(approveWith('approved'), {
+        recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
+          payload: { kind: 'job', jobId: 'x'.repeat(257), machineId: 'machine-1' },
+          resolution: { interruptId: 'interrupt-1', outcome: 'approved' },
+        })),
+      });
+
+      const result = await run(fixture.client, {
+        toolName: 'request_job',
+        input: { targetFile: 'main.ts' },
+        approve,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(fixture.requestJob).not.toHaveBeenCalled();
+    });
+
+    it.each([{ jobId: 'x'.repeat(257) }, { jobId: 'job-1', machineId: '' }])(
+      'reports an answer whose ids it cannot read instead of dropping it: %j',
+      async (ids) => {
+        const fixture = fixtureClient();
+        const registry = createMachineToolRegistry(fixture.client, { planPrint, machineSettings: emptySettings });
+
+        await expect(
+          registry.answerApproval?.({
+            toolCallId: toolCallIdSchema.parse('call-1'),
+            toolName: 'request_job',
+            payload: { kind: 'job', ...ids },
+            resolution: { interruptId: 'interrupt-1', outcome: 'denied' },
+          }),
+        ).rejects.toThrow();
+        expect(fixture.resolveJob).not.toHaveBeenCalled();
       },
     );
 

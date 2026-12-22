@@ -12,14 +12,7 @@ export type {
   JobSubmitOutcome,
   JobValidationIssue,
 } from '#jobs/job-contract.js';
-export {
-  hostAuthorityIdSchema,
-  hostInstanceIdSchema,
-  hostJobAttemptIdSchema,
-  hostJobCommandIdSchema,
-  hostJobIdSchema,
-  hostWorkspaceIdSchema,
-} from '#host/host-ids.js';
+export { hostJobAttemptIdSchema, hostJobCommandIdSchema, hostJobIdSchema } from '#host/host-ids.js';
 export type {
   HostAuthorityId,
   HostInstanceId,

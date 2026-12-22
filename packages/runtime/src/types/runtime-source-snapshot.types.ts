@@ -1,4 +1,4 @@
-import type { KernelProviderId, KernelResult } from '#types/runtime.types.js';
+import type { KernelProviderName, KernelResult } from '#types/runtime.types.js';
 
 /** Semantic ownership of one file selected by a runtime source snapshot. @public */
 export type RuntimeSourceSnapshotFileRole = 'entry' | 'kernel-dependency' | 'middleware-dependency' | 'additional';
@@ -16,7 +16,7 @@ export type RuntimeSourceSnapshotData = {
   readonly entryPath: string;
   readonly files: readonly RuntimeSourceSnapshotFile[];
   readonly unresolvedPaths: readonly string[];
-  readonly kernelId: KernelProviderId;
+  readonly kernelId: KernelProviderName;
 };
 
 /** Result of collecting a runtime source closure without computing geometry. @public */

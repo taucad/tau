@@ -178,9 +178,13 @@ const jobsOf = (connected: Connected) => {
   return connected.session.jobs;
 };
 
-const start = async (connected: Connected, path: string): Promise<MachineCommandReceipt> =>
+const start = async (
+  connected: Connected,
+  path: string,
+  operationId = `start-${path}`,
+): Promise<MachineCommandReceipt> =>
   jobsOf(connected).start({
-    operationId: machineOperationIdSchema.parse(`start-${path}`),
+    operationId: machineOperationIdSchema.parse(operationId),
     expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
     artifact: artifact(path),
     configuration: submission,
@@ -400,6 +404,17 @@ describe('grbl session against the virtual controller', () => {
     await start(connected, 'bad.gcode');
     const report = await connected.until((current) => current.run?.paused?.by === 'machine');
     expect(report.alerts.map((alert) => [alert.code, alert.blocks])).toContainEqual(['error:20', 'run']);
+  });
+
+  it('refuses a start whose id is too long to name a run, before anything is sent', async () => {
+    const connected = await connect('G0 X1');
+    await home(connected);
+    expect(await start(connected, 'sign.gcode', 'x'.repeat(256))).toMatchObject({
+      status: 'rejected',
+      code: 'MACHINE_ACTION_PARAMETERS_INVALID',
+    });
+    const report = await connected.report();
+    expect(report.run).toBeUndefined();
   });
 
   it('runs the demonstration program end to end without overflowing the serial buffer', async () => {

@@ -571,6 +571,20 @@ describe('carvera simulator through the real session', () => {
     expect(start).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_INTERLOCK' });
   });
 
+  it('should refuse a start whose id is too long to name a run, before anything is sent', async () => {
+    const machine = await connect();
+    await machine.waitFor(ready, 'the boot homing');
+    const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
+    const start = await machine.jobs.start({
+      ...machine.job(machineOperationIdSchema.parse('x'.repeat(256)), plain),
+      remoteName: prepared.remoteName,
+      providerData: prepared.providerData,
+    });
+    expect(start).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_PARAMETERS_INVALID' });
+    const report = await machine.session.getSnapshot({ signal: new AbortController().signal });
+    expect(report.run).toBeUndefined();
+  });
+
   it('should keep a stored run as Tau’s across a dropped link', { timeout: 60_000 }, async () => {
     const machine = await connect(createCarveraSimulator({ speed: 25, tickInterval: 10, runDuration: 600_000 }));
     await machine.waitFor(ready, 'the boot homing');

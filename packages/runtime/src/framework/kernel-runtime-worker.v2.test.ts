@@ -7,7 +7,7 @@ import { createKernelSuccess } from '#kernels/kernel-helpers.js';
 import { KernelRuntimeWorker } from '#framework/kernel-runtime-worker.js';
 import { sourceRevisionFileDigest } from '#framework/kernel-worker.js';
 import { defineKernelV2 } from '#types/runtime-kernel-v2.types.js';
-import type { TessellationReport } from '#types/runtime-kernel-v2.types.js';
+import type { Artifact, TessellationReport } from '#types/runtime-kernel-v2.types.js';
 import { defineMiddlewareV2 } from '#middleware/runtime-middleware-v2.js';
 import { defineRuntime } from '#worker/runtime-definition.js';
 import { defineTranscoder } from '#types/runtime-transcoder.types.js';
@@ -2547,5 +2547,120 @@ describe('effective tessellation on the render span', () => {
 
     expect(detail).toBeDefined();
     expect(Object.keys(detail ?? {}).filter((key) => key.startsWith('tessellation.'))).toEqual([]);
+  });
+});
+
+describe('artifact digest', () => {
+  const renderedArtifact = async (
+    digest: unknown,
+    transform?: (artifact: Artifact) => Artifact,
+  ): Promise<Record<string, unknown>> => {
+    const kernel = defineKernelV2({
+      id: 'digest-render',
+      extensions: ['circuit'] as const,
+      name: 'Digest render kernel',
+      version: '1.0.0',
+      views: { model: { title: 'Model', mimeType: 'model/gltf-binary' } },
+      exports: {},
+      async initialize() {
+        return {};
+      },
+      async resolve({ entryPath }) {
+        return { resolved: [entryPath], unresolved: [] };
+      },
+      async describe() {
+        return createKernelSuccess({ parameters });
+      },
+      async evaluate() {
+        return { handle: {}, views: ['model'] as const, exports: [] as const };
+      },
+      async render() {
+        // A kernel outside the type checker may return anything here.
+        return { content: new Uint8Array([1, 2, 3]), digest: digest as string };
+      },
+    })();
+    await seedTestFileSystem({ 'model.circuit': 'board' });
+    const middleware = transform
+      ? [
+          defineMiddlewareV2({
+            id: 'digest-middleware',
+            name: 'Digest middleware',
+            version: '1.0.0',
+            async wrapRender(input, handler) {
+              const result = await handler(input);
+              return result.success ? { ...result, data: transform(result.data) } : result;
+            },
+          })(),
+        ]
+      : [];
+    const worker = new KernelRuntimeWorker({
+      runtime: defineRuntime({ kernels: [kernel], middleware }),
+    });
+    await initializeWorkerForTesting(worker);
+    const rendered: Array<Parameters<NonNullable<KernelRuntimeWorker['onRendered']>>[0]> = [];
+    worker.onRendered = (event) => {
+      rendered.push(event);
+    };
+    try {
+      worker.handleOpenDocument({
+        documentId: 'doc',
+        intent: 0,
+        file: createGeometryFile('model.circuit'),
+        parameters: {},
+        watch: false,
+      });
+      worker.handleOpenView({
+        documentId: 'doc',
+        subscriptionId: 'view',
+        requestId: 'request',
+        view: 'model',
+      });
+      await vi.waitFor(() => {
+        expect(rendered).toHaveLength(1);
+      });
+      const [event] = rendered;
+      if (!event?.success) {
+        throw new Error(JSON.stringify(event?.issues));
+      }
+      return { ...event.artifact };
+    } finally {
+      await worker.cleanup();
+    }
+  };
+
+  it('should deliver the digest a kernel gave its content', async () => {
+    expect(await renderedArtifact('board-1')).toMatchObject({
+      digest: 'board-1',
+    });
+  });
+
+  it.each([undefined, '', 'has space', 'x'.repeat(129), 7])('should treat %j as no digest', async (digest) => {
+    expect(await renderedArtifact(digest)).not.toHaveProperty('digest');
+  });
+
+  it('should keep the digest through a middleware that leaves the content alone', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      units: { length: 'm' },
+    }));
+    expect(artifact).toMatchObject({ digest: 'board-1' });
+  });
+
+  it('should drop a digest that a middleware carried over to other content', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      content: new Uint8Array([9]),
+    }));
+    expect(artifact).toMatchObject({ content: new Uint8Array([9]) });
+    expect(artifact).not.toHaveProperty('digest');
+  });
+
+  it('should keep a digest that a middleware gave its own content', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      content: new Uint8Array([9]),
+      digest: 'other',
+    }));
+    expect(artifact).toMatchObject({ digest: 'other' });
   });
 });

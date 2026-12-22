@@ -32,6 +32,7 @@ import type {
 } from '@taucad/cache-core';
 import { validateComputeEntry } from '#cache/compute-store-records.js';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
+import { createResidentArtifacts, residentArtifactBytes } from '#cache/resident-artifacts.js';
 import type {
   ComputeAnnounceResult,
   ComputeAnnouncement,
@@ -471,7 +472,9 @@ const adaptSession = (options: {
       (entry.requiredContent?.length ?? 0) !== 0 ||
       entry.mediaType !== 'application/octet-stream' ||
       (await digestAction({ action: entry.action })) !== digest ||
-      (await digestContent({ bytes: entry.bytes })) !== input.digest ||
+      // The tier trusts its writer, so a leaf headed there is verified here. Without a tier the
+      // leaf goes straight to `readCache`, which verifies it before decoding.
+      (tier !== undefined && (await digestContent({ bytes: entry.bytes })) !== input.digest) ||
       !(await isCurrent(input.generation))
     ) {
       return undefined;
@@ -883,10 +886,12 @@ export const createComputeCapabilityHost = (input: {
    * publication is a caller too, until it settles, so the store adapter can still accept it.
    */
   const publications = new Map<ActionDigest, PublicationSource>();
+  const residents = createResidentArtifacts(residentArtifactBytes(memoryConstrained));
   const releasePublication = (digest: ActionDigest): void => {
     const source = publications.get(digest);
     if (source && --source.callers === 0) {
       publications.delete(digest);
+      residents.withdraw(digest);
     }
   };
 
@@ -1110,6 +1115,9 @@ export const createComputeCapabilityHost = (input: {
     entry.startedAt ??= Date.now();
     try {
       const outcome = await entry.task.run({ signal: controller.signal });
+      if (outcome.status === 'stored') {
+        residents.admit(entry.task.actionDigest, outcome.contentDigest);
+      }
       settleDeferred(entry, outcome.status, outcome.status === 'skipped' ? outcome.reason : undefined);
       if (outcome.status === 'stored') {
         // oxlint-disable-next-line unicorn/no-useless-spread -- settleDeferred mutates the queue.
@@ -1630,8 +1638,21 @@ export const createComputeCapabilityHost = (input: {
             });
           }
           try {
-            await publishBeforeLookup(digest);
+            // A required evaluation still needs the store's own pin and barrier.
+            const isShareable = evaluation.policy === 'best-effort';
+            let resident = isShareable ? residents.get(digest, generation) : undefined;
+            if (!resident) {
+              await publishBeforeLookup(digest);
+              // Publishing first may be what admitted it.
+              resident = isShareable ? residents.get(digest, generation) : undefined;
+            }
             const evaluationSignal = evaluation.signal ?? signal;
+            if (resident) {
+              evaluationSignal.throwIfAborted();
+              // The action names its codec, so the held value is of this evaluation's own type.
+              const value = resident.value as Awaited<ReturnType<typeof evaluation.compute>>;
+              return { source: 'cache', value, actionDigest: digest, contentDigest: resident.contentDigest };
+            }
             operations.set(evaluationSignal, operationId);
             if (hold === undefined) {
               holds.delete(evaluationSignal);
@@ -1643,7 +1664,7 @@ export const createComputeCapabilityHost = (input: {
             } else {
               edits.set(evaluationSignal, publication);
             }
-            return await service.evaluate({
+            const result = await service.evaluate({
               ...evaluation,
               compute: async (computeInput) => {
                 const value = await evaluation.compute(computeInput);
@@ -1661,6 +1682,7 @@ export const createComputeCapabilityHost = (input: {
                   edits.set(evaluationSignal, publication);
                 }
                 estimates.set(digest, estimateHeldBytes(value) + (publication?.charge?.() ?? 0));
+                residents.propose(digest, { value, generation });
                 return value;
               },
               codec: {
@@ -1678,6 +1700,11 @@ export const createComputeCapabilityHost = (input: {
               },
               signal: evaluationSignal,
             });
+            if (result.source === 'cache') {
+              residents.propose(digest, { value: result.value, generation });
+              residents.admit(digest, result.contentDigest);
+            }
+            return result;
           } finally {
             estimates.delete(digest);
             releasePublication(digest);
@@ -1702,6 +1729,7 @@ export const createComputeCapabilityHost = (input: {
       for (const scope of [...scopes]) {
         settleOnce(scope, emptySettlement('abandoned', 'disposed'));
       }
+      residents.clear();
       if (sessionPromise) {
         const session = await sessionPromise;
         await session.close();

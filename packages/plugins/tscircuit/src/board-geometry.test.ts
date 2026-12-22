@@ -417,10 +417,13 @@ describe('buildPresentationBoard', () => {
       const ridgeTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
       const vertices = verticesOf(document, 'top-silkscreen');
       // Every vertex is on the mask under it (a wall's foot) or one ink thickness above it (the ink's face).
+      // The ink is built apart from the mask, and the levels of both are simplified: the two agree to a tenth of a
+      // micrometre, a hundredth of the ink's thickness.
+      const near = 1e-4;
       const above = vertices.map((vertex) => vertex.h - maskHeightAt(document, vertex));
-      expect(above.every((gap) => Math.abs(gap) < 1e-6 || Math.abs(gap - silkscreenThickness) < 1e-6)).toBe(true);
+      expect(above.every((gap) => Math.abs(gap) < near || Math.abs(gap - silkscreenThickness) < near)).toBe(true);
       // The ink climbs the bevel: some of its face lies between the laminate mask and the ridge top.
-      const face = vertices.filter((_, index) => Math.abs(above[index]! - silkscreenThickness) < 1e-6);
+      const face = vertices.filter((_, index) => Math.abs(above[index]! - silkscreenThickness) < near);
       expect(
         face.some(({ h }) => h > laminateTop + silkscreenThickness + 1e-4 && h < ridgeTop + silkscreenThickness - 1e-4),
       ).toBe(true);

@@ -218,6 +218,7 @@ export default defineConfig({
     'board-checks': 'src/engine/board-checks.ts',
     'view-inputs': 'src/engine/view-inputs.ts',
     'assemble-board': 'src/engine/assemble-board.ts',
+    'board-units': 'src/engine/board-units.ts',
     'part-source': 'src/engine/part-source.ts',
   },
   outDir: 'dist/engine',

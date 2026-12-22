@@ -32,9 +32,9 @@ vi.mock('#board-geometry.js', async (importOriginal) => {
   const original = await importOriginal<typeof BoardGeometry>();
   return {
     ...original,
-    buildPresentationBoard: async (...input: Parameters<typeof original.buildPresentationBoard>) => {
+    boardSurfacesOf: async (...input: Parameters<typeof original.boardSurfacesOf>) => {
       runs.board++;
-      return original.buildPresentationBoard(...input);
+      return original.boardSurfacesOf(...input);
     },
   };
 });
@@ -96,12 +96,13 @@ type DividerProps = {
   pcbRotation?: number;
   name?: string;
   footprint?: string;
+  solderMaskColor?: string;
 };
 
 const divider = (props: DividerProps = {}) =>
   element(
     'board',
-    { width: '20mm', height: '12mm' },
+    { width: '20mm', height: '12mm', ...(props.solderMaskColor ? { solderMaskColor: props.solderMaskColor } : {}) },
     element('resistor', {
       name: props.name ?? 'R1',
       resistance: props.resistance ?? '1k',
@@ -370,6 +371,10 @@ describe('rendering the board again', () => {
     expect(await work({ pcbX: -4 })).toMatchObject({ converter: 0, board: 1 });
     expect(await work({ footprint: '0805' })).toMatchObject({ converter: 1, board: 1 });
     expect(await work({ pcbRotation: 90 })).toMatchObject({ converter: 1, board: 1 });
+    // A colour is a matter of materials.
+    const blue = await work({ solderMaskColor: 'blue' });
+    expect(blue).toMatchObject({ converter: 0, board: 0 });
+    expect(blue.content).not.toEqual(first.content);
     expect(await work({})).toEqual({ content: first.content, converter: 0, board: 0 });
   });
 
@@ -403,7 +408,7 @@ describe('rendering the board again', () => {
     const first = await shown({});
     expect([...first.keys()].toSorted()).toEqual(['component:board', 'component:c1', 'component:r1', 'root']);
     const digests = [...first.values()].flat();
-    expect(digests.every((digest) => /^(?:board|edges|shape)\/[\da-f]{64}\/\d+$/u.test(digest))).toBe(true);
+    expect(digests.every((digest) => /^(?:edges|shape|surface)\/[\da-f]{64}\/\d+$/u.test(digest))).toBe(true);
     expect(new Set(digests).size).toBe(digests.length);
 
     const moved = await shown({ pcbX: -4 });

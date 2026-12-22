@@ -88,6 +88,7 @@ type Circuit = {
   readonly vias: readonly Via[];
   readonly label: string;
   readonly hasPour: boolean;
+  readonly mask: 'green' | 'blue';
   /** The size of the box the project's own model draws, in millimetres. */
   readonly modelWidth: number;
 };
@@ -110,10 +111,10 @@ const partElement = ({ name, kind, footprint, value, x, y, rotation, layer, hasM
     ...(hasModel ? { cadModel: { objUrl: `./${modelPath}` } } : {}),
   });
 
-const boardOf = ({ width, height, parts, tracks, vias, label, hasPour }: Circuit) =>
+const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask }: Circuit) =>
   React.createElement(
     'board',
-    { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: true },
+    { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: true, solderMaskColor: mask },
     ...parts.map((part) => partElement(part)),
     ...tracks.map(({ from, to, width: thickness, path }) =>
       React.createElement('trace', {
@@ -172,6 +173,7 @@ const start: Circuit = {
   ],
   label: 'REV A',
   hasPour: false,
+  mask: 'green',
   modelWidth: 1,
 };
 
@@ -260,6 +262,7 @@ const edits: Record<string, (circuit: Circuit, random: Random) => Circuit> = {
   }),
   'the label': (circuit, { other }) => ({ ...circuit, label: other(['REV A', 'REV B', 'TAU'], circuit.label) }),
   'the pour': (circuit) => ({ ...circuit, hasPour: !circuit.hasPour }),
+  'the mask’s colour': (circuit) => ({ ...circuit, mask: circuit.mask === 'green' ? 'blue' : 'green' }),
   'the project model': (circuit) => ({ ...circuit, modelWidth: circuit.modelWidth === 1 ? 2 : 1 }),
 };
 

@@ -257,7 +257,8 @@ const triangulatePiece = (
  *   there stands right behind the visible surface, and the viewer's slope-scaled depth bias, which pushes a grazing
  *   face back further than one facing the camera, lets it show through along the seam as a jagged line. The skirt then
  *   runs only along the open edges of the bands and the apron together. `levels`: the unclipped outlines the rings
- *   were clipped from, for ring membership.
+ *   were clipped from, for ring membership. `seams`: contours along which another surface goes on, so the edges on them
+ *   are not open.
  * @returns The bands' topology.
  */
 export const ringBands = (
@@ -267,7 +268,14 @@ export const ringBands = (
     cut,
     apron,
     levels,
-  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; levels?: readonly CrossSection[] } = {},
+    seams,
+  }: {
+    flatTop?: boolean;
+    cut?: CrossSection;
+    apron?: CrossSection;
+    levels?: readonly CrossSection[];
+    seams?: readonly SimplePolygon[];
+  } = {},
 ): RingBands => {
   const xy: number[] = [];
   const ringOf: number[] = [];
@@ -388,6 +396,7 @@ export const ringBands = (
         return twin < 0 ? plateau.get(gx, gy) : twin;
       },
       cutRim: cut && !cut.isEmpty() ? cut.toPolygons() : undefined,
+      seams,
     },
     apron,
   );
@@ -398,6 +407,9 @@ export const ringBands = (
  * millimetres: over a boolean's rounding and a dropped nearly collinear vertex, under any gap that could show.
  */
 const seamTolerance = 5e-4;
+
+/** How far from a seam ({@link ringBands} `seams`) an edge on it may lie, millimetres: rounding to 1 nm at both ends. */
+const seamReach = 5e-6;
 
 /**
  * Which open edges no opposite open edge overlaps ({@link withSkirt}): an edge is matched when its midpoint lies on an
@@ -468,6 +480,7 @@ const withSkirt = (
     direction,
     twinOf,
     cutRim,
+    seams,
   }: {
     xy: number[];
     ring: number[];
@@ -478,12 +491,19 @@ const withSkirt = (
     /** The band vertex at a point ({@link gridOf} coordinates), or `-1`. */
     twinOf: (gx: number, gy: number) => number;
     cutRim?: SimplePolygon[];
+    /** Where another surface goes on ({@link ringBands}). */
+    seams?: readonly SimplePolygon[];
   },
   apron: CrossSection | undefined,
 ): RingBands => {
   const skirt: number[] = [];
   const skirtBand: number[] = [];
   const onCutRim = cutRim ? nearContours(cutRim, 1e-6) : undefined;
+  const onSeam = seams ? nearContours(seams, seamReach) : undefined;
+  const midpoint = (list: readonly number[], index: number): Vec2 => {
+    const [from, to] = [list[index]! * 2, list[index + 1]! * 2];
+    return [(xy[from]! + xy[to]!) / 2, (xy[from + 1]! + xy[to + 1]!) / 2];
+  };
   const bandCount = ringOf.length;
   // The apron: level, with its own vertices (a crease at the seam, an upward normal across it), each at the
   // coordinates of the band vertex with its key, so both surfaces share the seam's positions bit for bit.
@@ -559,10 +579,9 @@ const withSkirt = (
   openEdges(apronTriangles, apronOpen);
   const unmatched = overlapUnmatched(xy, [bandOpen, apronOpen]);
   for (let index = 0; index + 1 < bandOpen.length; index += 2) {
-    const [from, to] = [bandOpen[index]!, bandOpen[index + 1]!];
-    const [x, y] = [(xy[from * 2]! + xy[to * 2]!) / 2, (xy[from * 2 + 1]! + xy[to * 2 + 1]!) / 2];
-    if (unmatched[0]![index / 2] && !onCutRim?.(x, y)) {
-      skirt.push(from, to);
+    const [x, y] = midpoint(bandOpen, index);
+    if (unmatched[0]![index / 2] && !onCutRim?.(x, y) && !onSeam?.(x, y)) {
+      skirt.push(bandOpen[index]!, bandOpen[index + 1]!);
       skirtBand.push(band[owners[index / 2]!]!);
     }
   }
@@ -579,7 +598,12 @@ const withSkirt = (
   if (!apron) {
     return topology;
   }
-  const apronSkirt = apronOpen.filter((_, index) => unmatched[1]![Math.floor(index / 2)]);
+  const apronSkirt: number[] = [];
+  for (let index = 0; index + 1 < apronOpen.length; index += 2) {
+    if (unmatched[1]![index / 2] && !onSeam?.(...midpoint(apronOpen, index))) {
+      apronSkirt.push(apronOpen[index]!, apronOpen[index + 1]!);
+    }
+  }
   return {
     ...topology,
     apron: Uint8Array.from({ length: ringOf.length }, (_, index) => (index < bandCount ? 0 : 1)),
@@ -900,7 +924,7 @@ const splitApron = (
 /**
  * A terrace as a relief: the bands between its rings, each vertex at its ring's height.
  * @param terrace - The terrace.
- * @param options - `flatTop`, `cut` and `apron` as {@link ringBands} takes them; `base`, the height a skirt wall around
+ * @param options - `flatTop`, `cut`, `apron` and `seams` as {@link ringBands} takes them; `base`, the height a skirt wall around
  *   the open edges drops to.
  * @returns The relief; for a profile terrace with a `seam` past its first level, the part inside its outline as
  *   `relief` and the part outside as `fillet`, which shade as one surface; and the apron's (level at the outer ring's
@@ -913,10 +937,17 @@ const terraceRelief = (
     cut,
     apron,
     base,
-  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number } = {},
+    seams,
+  }: {
+    flatTop?: boolean;
+    cut?: CrossSection;
+    apron?: CrossSection;
+    base?: number;
+    seams?: readonly SimplePolygon[];
+  } = {},
 ): { relief: Relief; fillet?: Relief; apron?: Relief } => {
   const { rings, heights: ringHeights, levels, outline, seam = 0, heightAt } = terrace;
-  const bands = ringBands(rings, { flatTop, cut, apron, levels });
+  const bands = ringBands(rings, { flatTop, cut, apron, levels, seams });
   let ringContours: ContourIndex[] | undefined;
   let outlineContours: ContourIndex | undefined;
   const heights = new Float64Array(bands.ring.length);
@@ -1487,6 +1518,47 @@ const maskProfile =
   };
 
 /**
+ * The width of the narrowest trace on a side, which bounds how far inside a copper outline the mask rounds over.
+ *
+ * @param elements - The circuit JSON.
+ * @param side - The side.
+ * @returns The width, millimetres; infinite without a trace on the side.
+ */
+export const narrowestTrace = (elements: ReadonlyArray<{ type: string }>, side: 'top' | 'bottom'): number => {
+  let narrowest = Number.POSITIVE_INFINITY;
+  for (const element of elements as ReadonlyArray<Record<string, unknown>>) {
+    const route: unknown = element['route'];
+    if (element['type'] === 'pcb_trace' && Array.isArray(route)) {
+      for (const point of route as Array<Record<string, unknown>>) {
+        const { width } = point;
+        if (point['route_type'] === 'wire' && point['layer'] === side) {
+          narrowest = Math.min(narrowest, typeof width === 'number' && width > 0 ? width : 0.15);
+        }
+      }
+    }
+  }
+  return narrowest;
+};
+
+/**
+ * How far inside a copper outline the mask's round over the knee ends.
+ *
+ * @param narrowest - The narrowest trace's width, millimetres ({@link narrowestTrace}).
+ * @returns The distance, millimetres.
+ */
+export const kneeRoundOf = (narrowest: number): number => Math.min(maskKneeRound, maskKneeShare * narrowest);
+
+/** The mask's profile across a copper outline: the offsets of its levels and its height at each. */
+const ridgeProfile = ({ foot, knee, top, round }: { foot: number; knee: number; top: number; round: number }) => ({
+  offsets: [
+    ...maskFilletSteps.map((share) => share * maskFilletWidth),
+    0,
+    ...maskKneeSteps.map((share) => -share * round),
+  ],
+  heightAt: maskProfile({ foot, knee, top, fillet: maskFilletWidth, round }),
+});
+
+/**
  * Append one side's mask, measured from the copper's outline ({@link maskProfile}): level over the laminate, rising in
  * a fillet to the knee at the copper's outline and over it to the ridge top, as liquid photoimageable mask levels
  * around a conductor, and sunk into a dimple over each tented drill ({@link dimpleTerrace}). Its tone changes on the
@@ -1500,10 +1572,10 @@ const maskProfile =
  * @param node - The board node the primitives join.
  * @param area - Everything the side's mask covers, tented drills included (the caller keeps ownership).
  * @param mask - The side, the board's half thickness, the mask's heights above the core face over laminate (`foot`),
- *   at the copper's knee (`knee`) and over copper (`top`), the circuit JSON (whose narrowest trace on the side bounds
- *   the knee's round), the copper and tented drills before the mask openings cut them (the outline the profile is
- *   measured from), the tented drills with the material of the mask over them, and the materials over copper and
- *   over laminate.
+ *   at the copper's knee (`knee`) and over copper (`top`), how far inside the copper the round over the knee ends
+ *   (`round`, {@link kneeRoundOf}), the copper and tented drills before the mask openings cut them (the outline the profile is
+ *   measured from), the tented drills with the material of the mask over them, the materials over copper, over laminate
+ *   and of the underside, and the contours the mask goes on across (`seams`, {@link addLevelMask}), if any.
  * @returns The mask's surface, for {@link addDrapedLayer}; free it with {@link freeMaskSurface}.
  */
 // oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
@@ -1517,37 +1589,19 @@ export const addMaskBevel = (
     foot: number;
     knee: number;
     top: number;
-    elements: ReadonlyArray<{ type: string }>;
+    round: number;
     copper: CrossSection;
     material: Material;
     laminate: Material;
+    underside: Material;
+    seams?: readonly SimplePolygon[];
     tents?: { region: CrossSection; material: Material };
   },
 ): MaskSurface => {
-  const { side, half, foot, knee, top, elements, copper, material, laminate, tents } = mask;
+  const { side, half, foot, knee, top, round, copper, material, laminate, underside: below, tents, seams } = mask;
   const place = { side, half, offset: 0 } as const;
-  let narrowest = Number.POSITIVE_INFINITY;
-  for (const element of elements as ReadonlyArray<Record<string, unknown>>) {
-    const route: unknown = element['route'];
-    if (element['type'] === 'pcb_trace' && Array.isArray(route)) {
-      for (const point of route as Array<Record<string, unknown>>) {
-        const { width } = point;
-        if (point['route_type'] === 'wire' && point['layer'] === side) {
-          narrowest = Math.min(narrowest, typeof width === 'number' && width > 0 ? width : 0.15);
-        }
-      }
-    }
-  }
   const terraces: Terrace[] = [];
-  const round = Math.min(maskKneeRound, maskKneeShare * narrowest);
-  const ridge = profileTerrace(copper, area, {
-    offsets: [
-      ...maskFilletSteps.map((share) => share * maskFilletWidth),
-      0,
-      ...maskKneeSteps.map((share) => -share * round),
-    ],
-    heightAt: maskProfile({ foot, knee, top, fillet: maskFilletWidth, round }),
-  });
+  const ridge = profileTerrace(copper, area, ridgeProfile({ foot, knee, top, round }));
   // Over a tented drill the mask sinks below the core face into the hole, where no laminate is under it.
   const footprint = tents && !tents.region.isEmpty() ? area.subtract(tents.region) : area;
   const floor = terraceOf(footprint, [0], [foot * maskUndersideLift]);
@@ -1570,6 +1624,7 @@ export const addMaskBevel = (
         cut: dimples ? tents?.region : undefined,
         apron: flat.isEmpty() ? undefined : flat,
         base: 0,
+        seams,
       });
       addRelief(document, node, `${side}-mask-copper`, [surface.relief], { ...place, material });
       const level = [surface.apron, surface.fillet].filter((relief) => relief !== undefined);
@@ -1588,7 +1643,7 @@ export const addMaskBevel = (
     // No copper under the mask: the mask is level everywhere.
     const level = terraceOf(area, [0], [foot]);
     try {
-      addRelief(document, node, `${side}-mask`, [terraceRelief(level, { base: 0 }).relief], {
+      addRelief(document, node, `${side}-mask`, [terraceRelief(level, { base: 0, seams }).relief], {
         ...place,
         material: laminate,
       });
@@ -1596,8 +1651,69 @@ export const addMaskBevel = (
       freeTerrace(level);
     }
   }
-  addRelief(document, node, `${side}-mask-underside`, [underside], { ...place, material: laminate });
+  addRelief(document, node, `${side}-mask-underside`, [underside], { ...place, material: below });
   return { foot, terraces };
+};
+
+/**
+ * The mask's surface around some copper, for ink that is built apart from the mask it lies on: what
+ * {@link addMaskBevel} returns, with nothing drawn. The copper is only what is near the ink, so its outline is cut where
+ * the mask's own runs on, and the levels simplify otherwise there: the two surfaces agree to within
+ * {@link levelSimplify}.
+ *
+ * @param area - The mask's region (the caller keeps ownership).
+ * @param mask - The mask's heights, the round of its knee, the copper it rises over and the tented drills in it.
+ * @returns The surface; free it with {@link freeMaskSurface}.
+ */
+export const maskSurfaceOver = (
+  area: CrossSection,
+  mask: { foot: number; knee: number; top: number; round: number; copper: CrossSection; tents: CrossSection },
+): MaskSurface => {
+  const { foot, knee, top, round, copper, tents } = mask;
+  const ridge = profileTerrace(copper, area, ridgeProfile({ foot, knee, top, round }));
+  if (!ridge) {
+    return { foot, terraces: [] };
+  }
+  const dimples = dimpleTerrace(tents, top);
+  terraceRelief(ridge, { flatTop: true, cut: dimples ? tents : undefined });
+  if (dimples) {
+    terraceRelief(dimples, { flatTop: true });
+  }
+  return { foot, terraces: dimples ? [ridge, dimples] : [ridge] };
+};
+
+/**
+ * Append the level mask over bare laminate and its underside, as {@link addMaskBevel} draws them away from any copper.
+ *
+ * @param document - The glTF document.
+ * @param node - The board node the primitives join.
+ * @param area - The laminate it covers (the caller keeps ownership).
+ * @param mask - The side, the board's half thickness, the mask's height over laminate, the materials of its top and its
+ *   underside, and the contours along which the mask goes on (`seams`), where it has no wall.
+ */
+// oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its materials.
+export const addLevelMask = (
+  document: Document,
+  node: Node,
+  area: CrossSection,
+  mask: {
+    side: 'top' | 'bottom';
+    half: number;
+    foot: number;
+    laminate: Material;
+    underside: Material;
+    seams: readonly SimplePolygon[];
+  },
+): void => {
+  const { side, half, foot, laminate, underside, seams } = mask;
+  const place = { side, half, offset: 0 } as const;
+  const bands = ringBands([area], { seams });
+  const levelAt = (height: number): Float64Array => new Float64Array(bands.ring.length).fill(height);
+  addRelief(document, node, `${side}-mask`, [reliefOf(bands, levelAt(foot), 0)], { ...place, material: laminate });
+  addRelief(document, node, `${side}-mask-underside`, [reliefOf(bands, levelAt(foot * maskUndersideLift))], {
+    ...place,
+    material: underside,
+  });
 };
 
 /**

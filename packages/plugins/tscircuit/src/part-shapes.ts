@@ -19,7 +19,8 @@ import { isRecordObject } from '@taucad/runtime/kernel';
 
 import { compactGeometry } from '#compact-geometry.js';
 import type { PartAlignment } from '#engine/alignment.js';
-import type { KeyedPiece, Piece, PlacedPiece, VertexData } from '#engine/assemble-board.js';
+import type { BoardSurface } from '#engine/board-units.js';
+import type { KeyedPiece, Piece, PiecePrimitive, PlacedPiece, VertexData } from '#engine/assemble-board.js';
 import type { PartMarking } from '#engine/markings.js';
 import type { Point, ShapeSource } from '#engine/part-source.js';
 import { modelReferenceOf, normalizeModelUrl } from '#model-resolver.js';
@@ -158,23 +159,138 @@ export const pieceEdges = async (units: UnitCache, { key, piece }: KeyedPiece): 
   return { key: edges.key, piece: edges.value };
 };
 
-/**
- * The presentation board of a circuit, in the scene's Y-up millimetres.
- *
- * @param circuitJson - The settled circuit, as far as the board reads it.
- * @returns The board, one primitive for each material and side; empty for a circuit without a board.
- */
-export const boardPiece = async (circuitJson: readonly ResolverElement[]): Promise<Piece> => {
-  const { buildPresentationBoard } = await import('#board-geometry.js');
-  const document = new Document();
-  const board = await buildPresentationBoard(document, [...circuitJson]);
-  if (!board) {
-    return nothingDrawn;
+/** A `pcb_board` field that says a colour, which is a matter of the board's materials alone. */
+const boardColorField = /color/u;
+
+/** The surfaces of a board, each with the material and the electrical role a colour change gives it. */
+type BoardStyle = { readonly primitives: readonly PiecePrimitive[]; readonly byteLength: number };
+
+/** What the surfaces of a board are made of, held apart from them: a colour changes a few bytes and no geometry. */
+const boardStyleOf = async (
+  units: UnitCache,
+  board: ResolverElement,
+  surfaces: ReadonlyArray<Pick<BoardSurface, 'surface' | 'side'>>,
+): Promise<BoardStyle> => {
+  const colors = Object.entries(board).filter(([name]) => boardColorField.test(name));
+  const { value } = await units.unit(
+    'board-style',
+    [colors, surfaces.map(({ surface, side }) => [surface, side])],
+    async () => {
+      const { boardStyles } = await import('#board-geometry.js');
+      const document = new Document();
+      const styleOf = await boardStyles(document, board);
+      const mesh = document.createMesh();
+      const point = document
+        .createAccessor()
+        .setType('VEC3')
+        .setArray(new Float32Array(9))
+        .setBuffer(document.createBuffer());
+      for (const surface of surfaces) {
+        const { material, extras } = styleOf(surface);
+        mesh.addPrimitive(
+          document.createPrimitive().setMaterial(material).setExtras(extras).setAttribute('POSITION', point),
+        );
+      }
+      document.createScene().addChild(document.createNode().setMesh(mesh));
+      const [placed] = await piecesOfDocument(document);
+      return placed!.piece;
+    },
+  );
+  return value;
+};
+
+const vertexWidths = new Map<string, number>([
+  ['SCALAR', 1],
+  ['VEC2', 2],
+  ['VEC3', 3],
+]);
+
+/** A typed array as an accessor stores it. */
+const vertexDataOf = (type: string, array: BoardSurface['indices'] | BoardSurface['positions']): VertexData => {
+  let componentType = 5126;
+  if (!(array instanceof Float32Array)) {
+    componentType = array instanceof Uint16Array ? 5123 : 5125;
   }
-  document.createScene().addChild(board);
-  compactGeometry(document);
-  const [placed] = await piecesOfDocument(document);
-  return placed?.piece ?? nothingDrawn;
+  return {
+    bytes: new Uint8Array(array.buffer, array.byteOffset, array.byteLength),
+    componentType,
+    type,
+    count: array.length / vertexWidths.get(type)!,
+  };
+};
+
+/** A board's surfaces, as the file stores them. */
+type BoardBody = {
+  readonly surfaces: ReadonlyArray<
+    Pick<BoardSurface, 'key' | 'surface' | 'side'> & Pick<PiecePrimitive, 'attributes' | 'indices'>
+  >;
+  readonly byteLength: number;
+};
+
+/**
+ * The presentation boards of a circuit, in the scene's Y-up millimetres.
+ *
+ * @param units - The units held.
+ * @param circuitJson - The settled circuit, as far as the board reads it.
+ * @param options - Whether the board has feature edges, and what stops the work when the request is cancelled.
+ * @returns A piece for each material and side, keyed by its geometry; none for a circuit without a board.
+ */
+export const boardPieces = async (
+  units: UnitCache,
+  circuitJson: readonly ResolverElement[],
+  { includeEdges, signal }: { includeEdges: boolean; signal: AbortSignal },
+): Promise<KeyedPiece[]> => {
+  const boards = circuitJson.filter(({ type }) => type === 'pcb_board');
+  const plain = circuitJson.map((element) =>
+    element.type === 'pcb_board'
+      ? Object.fromEntries(Object.entries(element).filter(([name]) => !boardColorField.test(name)))
+      : element,
+  );
+  const pieces: KeyedPiece[] = [];
+  /* oxlint-disable no-await-in-loop -- The boards share one engine on one thread. */
+  for (const [index, board] of boards.entries()) {
+    const { value: body } = await units.unit('board', [index, plain], async (): Promise<BoardBody> => {
+      const { boardSurfacesOf } = await import('#board-geometry.js');
+      const built = await boardSurfacesOf(circuitJson, board, { units, signal });
+      const surfaces = built.map(({ key, surface, side, positions, normals, coordinates, indices }) => ({
+        key,
+        surface,
+        side,
+        attributes: Object.fromEntries([
+          ['POSITION', { ...vertexDataOf('VEC3', positions), ...boundsOf(positions) }],
+          ['NORMAL', vertexDataOf('VEC3', normals)],
+          ...(coordinates ? [['TEXCOORD_0', vertexDataOf('VEC2', coordinates)] as const] : []),
+        ]),
+        indices: vertexDataOf('SCALAR', indices),
+      }));
+      return {
+        surfaces,
+        byteLength: surfaces
+          .flatMap(({ attributes, indices }) => [...Object.values(attributes), indices])
+          .reduce((total, { bytes }) => total + bytes.byteLength, 0),
+      };
+    });
+    const { primitives: styles } = await boardStyleOf(units, board, body.surfaces);
+    for (const [at, { key, attributes, indices }] of body.surfaces.entries()) {
+      const { material, extras } = styles[at]!;
+      const primitive: PiecePrimitive = {
+        mode: 4,
+        attributes,
+        ...(indices ? { indices } : {}),
+        ...(material ? { material } : {}),
+        ...(extras ? { extras } : {}),
+      };
+      pieces.push({ key, piece: { primitives: [primitive], byteLength: 0 } });
+    }
+    // The board's core (its outline and holes) gets feature edges; copper, mask, finish and silkscreen get none, as
+    // their outlines would be most of the lines and read as noise.
+    const core = includeEdges ? body.surfaces.findIndex(({ surface }) => surface === 'core') : -1;
+    if (core !== -1) {
+      pieces.push(await pieceEdges(units, pieces.at(core - body.surfaces.length)!));
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+  return pieces;
 };
 
 // =============================================================================

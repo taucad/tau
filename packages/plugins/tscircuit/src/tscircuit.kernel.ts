@@ -46,7 +46,6 @@ import {
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
-import type { KeyedPiece } from '#engine/assemble-board.js';
 import type { CircuitStage } from '#engine/view-inputs.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
 import {
@@ -1060,27 +1059,6 @@ const partsOf = async (
   }
 };
 
-/** The board itself (its core, copper, mask and silkscreen) in Y-up millimetres, or nothing for a circuit without one. */
-const boardPieceOf = async (
-  circuitJson: CircuitElement[],
-  { context, includeEdges }: { context: TscircuitContext; includeEdges: boolean },
-): Promise<KeyedPiece[]> => {
-  const stages = stagesOf(context);
-  const { elements, digest } = await stageInputOf(stages, 'board', circuitJson);
-  const { boardPiece, pieceEdges } = await import('#part-shapes.js');
-  const { key, value } = await stages.units.unit('board', digest, async () => boardPiece(elements));
-  if (value.primitives.length === 0) {
-    return [];
-  }
-  const board = { key, piece: value };
-  // The board's core (its outline and holes) gets feature edges; copper, mask, finish and silkscreen get none, as their
-  // outlines would be most of the lines and read as noise.
-  const core = value.primitives.filter(({ material }) => material?.json['name'] === 'pcb-core');
-  return includeEdges
-    ? [board, await pieceEdges(stages.units, { key, piece: { primitives: core, byteLength: 0 } })]
-    : [board];
-};
-
 // One GLB path for render and export (charter D6, D8): the units a request shows, where its circuit puts them, under one
 // node carrying the requested convention.
 const circuitJsonToGlb = async (
@@ -1100,10 +1078,12 @@ const circuitJsonToGlb = async (
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const { bodies, markings, issues } = await partsOf(circuitJson, { context, runtime });
   runtime.signal.throwIfAborted();
-  const board = await boardPieceOf(circuitJson, { context, includeEdges });
+  const { boardPieces, pieceEdges } = await import('#part-shapes.js');
+  const stages = stagesOf(context);
+  const { units } = stages;
+  const { elements } = await stageInputOf(stages, 'board', circuitJson);
+  const board = await boardPieces(units, elements, { includeEdges, signal: runtime.signal });
   runtime.signal.throwIfAborted();
-  const { pieceEdges } = await import('#part-shapes.js');
-  const { units } = stagesOf(context);
   const { assembleGlb } = await import('#engine/assemble-board.js');
   const { boardMetadataOf, componentIdsOf, boardComponentId, glbMetadataIssues } =
     await import('#engine/electrical-model.js');
@@ -1488,7 +1468,8 @@ export const tscircuitKernel = defineKernel({
   // leave out the vertices no triangle uses; the triangles are unchanged. A handle lacks the arranged and wired
   // schematic, and says what to settle it from; footprints load in step, so a circuit is numbered alike every time.
   // 1.24.13: each distinct part is modelled once and placed, so an edit builds what it changed; parts of one kind share
-  // a mesh, every primitive names its geometry (`extras.tau.digest`) and every node says what it is (`extras.tau.id`).
+  // a mesh, every primitive names its geometry (`extras.tau.digest`) and every node says what it is (`extras.tau.id`). The
+  // board is put together from pieces, so its mask has more, smaller triangles on level laminate, on the same surface.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

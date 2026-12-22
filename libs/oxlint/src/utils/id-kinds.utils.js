@@ -75,13 +75,14 @@ const isWithinReach = (kind, file) => !kind.project.startsWith('apps/') || file?
  */
 const importOf = ({ name, kind, file, as }) => {
   const imported = as === 'schema' ? (kind.schema ?? name) : name;
+  const specifier = as === 'schema' && kind.schema !== undefined ? (kind.schemaImport ?? kind.import) : kind.import;
   const isLocal = file?.startsWith(`${kind.project}/`) === true;
   if (!isWithinReach(kind, file)) {
     return `\`${imported}\`, which only apps can import from \`${kind.project}\`: move the kind to the lowest project that names it`;
   }
-  return kind.import === undefined || isLocal
+  return specifier === undefined || specifier === false || isLocal
     ? `\`${imported}\` (\`${kind.file}\`)`
-    : `\`${imported}\` (\`import ${as === 'schema' ? '' : 'type '}{ ${imported} } from '${kind.import}'\`)`;
+    : `\`${imported}\` (\`import ${as === 'schema' ? '' : 'type '}{ ${imported} } from '${specifier}'\`)`;
 };
 
 /**
@@ -118,12 +119,9 @@ export const adviceFor = ({ name, kindName, file, as }) => {
   const choose = as === 'schema' ? 'Use the schema of the kind' : 'Type it with the kind';
   const list = `if it is not an id, list it in ${EXEMPTIONS} with its class${as === 'schema' ? ' and `fields: true`' : ''}`;
 
-  const kind = kindOf(kindName);
-  if (kindName !== undefined && kind !== undefined) {
-    return `${verb} ${importOf({ name: kindName, kind, file, as })}.${aboutOf(kind)} If this names something else, give it its own kind.`;
-  }
-
-  const ending = kindName === undefined ? undefined : kindEnding(kindName);
+  // One name can mean two entities (`tabId`: a filesystem tab or a browser pane's), so even the kind of the very name is
+  // offered, never asserted.
+  const ending = kindName === undefined || kindOf(kindName) !== undefined ? kindName : kindEnding(kindName);
   const endingKind = kindOf(ending);
   if (ending !== undefined && endingKind !== undefined) {
     return `If it is a \`${ending}\`, ${verb.toLowerCase()} ${importOf({ name: ending, kind: endingKind, file, as })}.${aboutOf(endingKind)} Otherwise give it its own kind, or, ${list}.`;

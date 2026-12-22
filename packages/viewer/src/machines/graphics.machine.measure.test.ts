@@ -196,7 +196,11 @@ describe('graphics machine measure', () => {
         },
       });
       actor.send({ type: 'poseRevisionObserved', revision: 2 });
-      actor.send({ type: 'resolveMeasurementRecord', id: 'pending', patch: { status: 'current', distance: 1 } });
+      actor.send({
+        type: 'resolveMeasurementRecord',
+        id: measurementIdSchema.parse('pending'),
+        patch: { status: 'current', distance: 1 },
+      });
       expect(actor.getSnapshot().context.measurements[0]).toMatchObject({ status: 'out-of-date', distance: 0 });
       const { measurements } = actor.getSnapshot().context;
       actor.send({ type: 'poseRevisionObserved', revision: 3 });

@@ -99,7 +99,7 @@ export function MeasurementList({ onEmptied }: Readonly<{ onEmptied: () => void 
     graphicsRef.send({ type: 'setHoveredMeasurement', payload: id });
   };
 
-  const remove = (id: string, event: React.MouseEvent<HTMLButtonElement>): void => {
+  const remove = (id: MeasurementId, event: React.MouseEvent<HTMLButtonElement>): void => {
     const row = event.currentTarget.closest('li');
     const done = row?.closest('[data-tool-bar]')?.querySelector<HTMLButtonElement>('[aria-label="Done with measure"]');
     const neighbour = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>(

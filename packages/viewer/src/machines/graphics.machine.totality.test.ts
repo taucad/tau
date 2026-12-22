@@ -218,14 +218,14 @@ const samples: Samples = {
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
-  resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],
+  resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: measurementIdSchema.parse('missing'), patch: {} }],
   cancelCurrentMeasurement: [{ type: 'cancelCurrentMeasurement' }],
-  clearMeasurement: [{ type: 'clearMeasurement', payload: 'missing' }],
+  clearMeasurement: [{ type: 'clearMeasurement', payload: measurementIdSchema.parse('missing') }],
   clearAllMeasurements: [{ type: 'clearAllMeasurements' }],
   clearUnpinnedMeasurements: [{ type: 'clearUnpinnedMeasurements' }],
   setHoveredMeasurement: [{ type: 'setHoveredMeasurement', payload: undefined }],
-  setMeasurementName: [{ type: 'setMeasurementName', id: 'missing', name: 'n' }],
-  toggleMeasurementPinned: [{ type: 'toggleMeasurementPinned', id: 'missing' }],
+  setMeasurementName: [{ type: 'setMeasurementName', id: measurementIdSchema.parse('missing'), name: 'n' }],
+  toggleMeasurementPinned: [{ type: 'toggleMeasurementPinned', id: measurementIdSchema.parse('missing') }],
   viewerShortcutPressed: [
     {
       type: 'viewerShortcutPressed',

@@ -14,17 +14,18 @@ const advice = (name, kindName, { file = library, as = 'type' } = {}) => adviceF
 describe('adviceFor', () => {
   it('should name the kind, what to import and what it is', () => {
     expect(advice('chatId', 'ChatId')).toBe(
-      "Type it `ChatId` (`import type { ChatId } from '@taucad/project-core/chat-id'`). " +
-        `${kindOf('ChatId')?.summary ?? 'no summary'} If this names something else, give it its own kind.`,
+      "If it is a `ChatId`, type it `ChatId` (`import type { ChatId } from '@taucad/project-core/chat-id'`). " +
+        `${kindOf('ChatId')?.summary ?? 'no summary'} Otherwise give it its own kind, or, if it is not an id, list it in ` +
+        '`libs/oxlint/src/utils/branded-id-exemptions.js` with its class.',
     );
     expect(advice('chatId', 'ChatId', { as: 'schema' })).toContain(
-      "Use `chatIdSchema` (`import { chatIdSchema } from '@taucad/project-core/chat-id'`).",
+      "use `chatIdSchema` (`import { chatIdSchema } from '@taucad/project-core/chat-id'`).",
     );
   });
 
   it('should name the file of a kind in the same project', () => {
     expect(advice('chatId', 'ChatId', { file: 'packages/core/project/src/x.ts' })).toContain(
-      'Type it `ChatId` (`packages/core/project/src/chat-id.ts`).',
+      'type it `ChatId` (`packages/core/project/src/chat-id.ts`).',
     );
   });
 
@@ -32,7 +33,7 @@ describe('adviceFor', () => {
     expect(advice('agentHostSessionId', 'AgentHostSessionId')).toContain(
       'move the kind to the lowest project that names it',
     );
-    expect(advice('agentHostSessionId', 'AgentHostSessionId', { file: app })).toContain('Type it `AgentHostSessionId`');
+    expect(advice('agentHostSessionId', 'AgentHostSessionId', { file: app })).toContain('type it `AgentHostSessionId`');
   });
 
   it('should offer the kind a longer name ends in, without claiming it is one', () => {
@@ -63,6 +64,12 @@ describe('parseAdviceFor', () => {
     );
     expect(parseAdviceFor('ChatId', library, true)).toContain(
       "Make one with `exampleId(chatIdSchema, 'a')` from `@taucad/ids/testing`",
+    );
+  });
+
+  it('should name the file of a schema its package does not export', () => {
+    expect(parseAdviceFor('EntryIdentity', library, false)).toBe(
+      ' Parse it with `entryIdentitySchema` (`packages/filesystem/src/backend/node/entry-identity.ts`).',
     );
   });
 

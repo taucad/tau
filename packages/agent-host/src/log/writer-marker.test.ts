@@ -12,9 +12,7 @@ import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import { isProviderMarker } from '#log/writer-marker.js';
 import { createNodeEventLog } from '#node.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
-import { agentWorkerIdSchema } from '#wire/ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 const logPath = '.tau/chats/chat/events.jsonl';
 const lockPath = `${logPath}.lock`;
@@ -64,7 +62,7 @@ const open = async (files: Map<string, Uint8Array<ArrayBuffer>>, mtimes: Map<str
   };
   return chatStoreBinding(
     createBrowserChatStore({
-      projectId: exampleId(projectIdSchema, 'project'),
+      scopeId: chatScopeIdSchema.parse('project'),
       tabId: agentWorkerIdSchema.parse('tab'),
       build: 'build',
       log: { kind: 'provider', fileSystem },

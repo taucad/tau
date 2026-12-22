@@ -11,7 +11,7 @@ import { createActor } from 'xstate';
 import type { AnyEventObject, AnyMachineSnapshot } from 'xstate';
 
 import { idPrefix } from '@taucad/ids';
-import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { checkActionCorrespondence, machineActions, specOperators } from '@taucad/formal/drift';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors, validated } from '@taucad/xstate-testing/inspect';

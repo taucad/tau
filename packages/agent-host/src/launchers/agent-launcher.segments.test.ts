@@ -47,9 +47,7 @@ import {
 } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 import type { RunId } from '@taucad/project-core/chat-history-id';
-import { interruptIdSchema, agentWorkerIdSchema } from '#wire/ids.js';
-import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { interruptIdSchema, agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -2497,7 +2495,7 @@ describe('a chat continued on a second device', () => {
     };
     const store = (fileSystem: MemoryFileSystem, tabId: string): ChatStore =>
       createBrowserChatStore({
-        projectId: exampleId(projectIdSchema, 'project-1'),
+        scopeId: chatScopeIdSchema.parse('project-1'),
         tabId: agentWorkerIdSchema.parse(tabId),
         build: 'build-1',
         log: { kind: 'provider', fileSystem },

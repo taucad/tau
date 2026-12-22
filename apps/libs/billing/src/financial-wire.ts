@@ -1,7 +1,16 @@
 import { z } from 'zod';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { userIdSchema } from '@taucad/types/user-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import { maxCreditAtoms } from '#credit-atoms.js';
-import { billingSubjectIdSchema, creditOperationIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
+import {
+  billingRateIdSchema,
+  billingSubjectIdSchema,
+  creditTransactionIdSchema,
+  meterContractIdSchema,
+  policyActivationIdSchema,
+  supplierModelIdSchema,
+} from '#billing-ids.js';
 
 const maxAtomDigits = maxCreditAtoms.toString().length;
 const minCreditAtoms = -9_223_372_036_854_775_808n;
@@ -19,21 +28,6 @@ export const financialIdentitySchema = z
   .min(1)
   .max(128)
   .regex(/^[A-Za-z0-9._:-]+$/u);
-/**
- * A supplier's own model id, as billing records it on an operation and reports it back.
- *
- * It is not a financial identity: meter, rate, SKU and route identities derive from the catalog
- * route id and stay in `financialIdentitySchema`. Suppliers namespace some ids (Together's
- * `moonshotai/Kimi-K3.1-Pro`), so this admits `/`-separated non-empty segments of the identity
- * class, a strict superset that keeps every id recorded before it valid.
- *
- * @public
- */
-export const supplierModelIdSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)*$/u);
 /** Canonical signed 64-bit integer string used by credit-atom wires. @public */
 export const signedIntegerStringSchema = boundedInteger(true, maxAtomDigits).refine((value) => {
   if (value.length > maxAtomDigits + 1 || !signedPattern.test(value)) {
@@ -203,7 +197,7 @@ export const wireMeterItemSchema = z
     unit: z.literal('token'),
     rate: z
       .object({
-        rateId: financialIdentitySchema,
+        rateId: billingRateIdSchema,
         numeratorCreditAtoms: rationalUnsignedIntegerStringSchema,
         denominatorUnits: positiveRationalIntegerStringSchema,
       })
@@ -305,8 +299,8 @@ const receiptCore = {
   baseTransactionId: creditTransactionIdSchema,
   terminalRevision: positiveAtomIntegerStringSchema,
   policyVersion: financialIdentitySchema,
-  activationId: financialIdentitySchema,
-  meterContractId: financialIdentitySchema,
+  activationId: policyActivationIdSchema,
+  meterContractId: meterContractIdSchema,
   category: z.literal('llm'),
   model: historicalModelSchema,
   activity: wireUsageActivitySchema,
@@ -704,8 +698,8 @@ export const wireModelEstimatesSchema = z
       .array(
         z
           .object({
-            routeId: financialIdentitySchema,
-            modelId: z.string().min(1).max(128),
+            routeId: financialIdentitySchema.pipe(modelRouteIdSchema),
+            modelId: supplierModelIdSchema,
             typicalHoldAtoms: unsignedIntegerStringSchema,
             minimumHoldAtoms: unsignedIntegerStringSchema,
             tier: z.enum(['base', 'long_context']),

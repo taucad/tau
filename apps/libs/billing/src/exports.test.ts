@@ -18,9 +18,11 @@ describe('package exports', () => {
       './hooks/use-model-estimates': './src/hooks/use-model-estimates.ts',
       './hooks/use-usage-snapshot': './src/hooks/use-usage-snapshot.ts',
       './training-consent': './src/training-consent.ts',
+      './ledger-ids': './src/ledger-ids.ts',
       './plan-catalog': './src/tau-plan-catalog.ts',
       './kernel-tier-requirements': './src/kernel-tier-requirements.ts',
       './billing-ids': './src/billing-ids.ts',
+      './recorded-billing-id': './src/recorded-billing-id.ts',
       './stripe-ids': './src/stripe-ids.ts',
       './testing/billing-ids.fixture': './src/testing/billing-ids.fixture.ts',
     });

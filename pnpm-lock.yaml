@@ -8454,6 +8454,9 @@ importers:
       nanoid:
         specifier: 'catalog:'
         version: 5.1.16
+      uint8array-extras:
+        specifier: 'catalog:'
+        version: 1.6.0
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*

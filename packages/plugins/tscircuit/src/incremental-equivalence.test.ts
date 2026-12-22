@@ -26,6 +26,8 @@ const cache = vi.hoisted(() => ({
   isEvicted: (): boolean => false,
   /** The key an entry is held under, which must tell every two different entries apart. */
   keyOf: (key: string): string => key,
+  /** The kinds of the entries that were computed. */
+  built: [] as string[],
 }));
 vi.mock('#stage-cache.js', async (importOriginal) => {
   const original = await importOriginal<typeof StageCacheModule>();
@@ -38,6 +40,7 @@ vi.mock('#stage-cache.js', async (importOriginal) => {
       return cache.isEvicted() ? undefined : super.get(cache.keyOf(key));
     }
     public override async set(key: string, compute: () => Promise<Value>) {
+      cache.built.push(key.split('/')[0]!);
       return super.set(cache.keyOf(key), compute);
     }
     public override forget(key: string, value: Value) {
@@ -91,6 +94,8 @@ type Circuit = {
   readonly label: string;
   readonly hasPour: boolean;
   readonly mask: 'green' | 'blue';
+  /** The width of a mask opening over bare laminate, in millimetres; none when 0. */
+  readonly opening: number;
   /** Whether the engine routes what the tracks leave open. */
   readonly isRouted?: boolean;
   /** The size of the box the project's own model draws, in millimetres. */
@@ -127,7 +132,7 @@ const partElement = ({
     ...(hasModel ? { cadModel: { objUrl: `./${modelPath}` } } : {}),
   });
 
-const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, isRouted }: Circuit) =>
+const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, opening, isRouted }: Circuit) =>
   React.createElement(
     'board',
     { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: !isRouted, solderMaskColor: mask },
@@ -151,6 +156,18 @@ const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, isR
       }),
     ),
     React.createElement('silkscreentext', { text: label, pcbX: 0, pcbY: height / 2 - 1, fontSize: 0.8 }),
+    ...(opening > 0
+      ? [
+          React.createElement('pcbsoldermaskopening', {
+            shape: 'rect',
+            layer: 'top',
+            pcbX: -9,
+            pcbY: -6,
+            width: opening,
+            height: 1.5,
+          }),
+        ]
+      : []),
     ...(hasPour ? [React.createElement('copperpour', { connectsTo: 'net.GND', layer: 'bottom' })] : []),
   );
 
@@ -190,6 +207,7 @@ const start: Circuit = {
   label: 'REV A',
   hasPour: false,
   mask: 'green',
+  opening: 0,
   modelWidth: 1,
 };
 
@@ -283,6 +301,7 @@ const edits: Record<string, (circuit: Circuit, random: Random) => Circuit> = {
   'the label': (circuit, { other }) => ({ ...circuit, label: other(['REV A', 'REV B', 'TAU'], circuit.label) }),
   'the pour': (circuit) => ({ ...circuit, hasPour: !circuit.hasPour }),
   'the mask’s colour': (circuit) => ({ ...circuit, mask: circuit.mask === 'green' ? 'blue' : 'green' }),
+  'a mask opening': (circuit, { other }) => ({ ...circuit, opening: other([0, 0.1, 0.2, 1.2, 4], circuit.opening) }),
   'the project model': (circuit) => ({ ...circuit, modelWidth: circuit.modelWidth === 1 ? 2 : 1 }),
 };
 
@@ -508,6 +527,60 @@ describe('a kernel that has followed a circuit through edits', () => {
       expect(wrong).toEqual([]);
       // Every other edit is one a board or a schematic that is not rebuilt would show.
       expect(unseen).toEqual(['nothing']);
+    },
+    walkTimeout,
+  );
+
+  it(
+    'should build no geometry for another mask colour, and give the bytes of a full build',
+    async () => {
+      const opened: Circuit = { ...start, opening: 1.2 };
+      const context = await freshContext(opened);
+      await resultsOf(context, opened);
+      const blue: Circuit = { ...opened, mask: 'blue' };
+      cache.built.length = 0;
+      const incremental = await resultsOf(context, blue);
+      const built = new Set(cache.built);
+      // The drawings and the finished files show the colour; of the board's units only its materials do.
+      const geometry = [
+        'board',
+        'laminate',
+        'laminate-face',
+        'cluster',
+        'field',
+        'bore',
+        'silkscreen',
+        'edges',
+        'shape',
+      ];
+      expect(geometry.filter((kind) => built.has(kind))).toEqual([]);
+      expect(built.has('board-style')).toBe(true);
+      expect(differences(incremental, await freshResults(blue))).toEqual([]);
+    },
+    walkTimeout,
+  );
+
+  it(
+    'should give the bytes of a full build when a mask opening changes its width class',
+    async () => {
+      const context = await freshContext(start);
+      await resultsOf(context, start);
+      const wrong: string[] = [];
+      const built: Record<string, number> = {};
+      // A clearance, then each wider class, one after the other and back.
+      for (const opening of [0.1, 0.5, 1.2, 4, 0.1, 0]) {
+        const circuit: Circuit = { ...start, opening };
+        cache.built.length = 0;
+        const incremental = await resultsOf(context, circuit);
+        built[String(opening)] ??= cache.built.filter((kind) => kind === 'laminate-face').length;
+        expect(cache.built).not.toContain('laminate');
+        wrong.push(
+          ...differences(incremental, await freshResults(circuit)).map((result) => `${String(opening)}: ${result}`),
+        );
+      }
+      expect(wrong).toEqual([]);
+      // A clearance is part of the whole face; a wider opening is cut out of its own side's.
+      expect(built).toEqual({ '0.1': 0, '0.5': 1, '1.2': 1, '4': 1, '0': 0 });
     },
     walkTimeout,
   );

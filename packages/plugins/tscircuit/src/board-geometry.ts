@@ -17,6 +17,7 @@ import { Document } from '@gltf-transform/core';
 import type { Extension, Material, Node } from '@gltf-transform/core';
 import {
   laminateColor,
+  laminateInOpening,
   maskOverCopper,
   maskOverHole,
   maskThicknessOverCopper,
@@ -39,10 +40,10 @@ import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2
 import { allExtensions } from '@taucad/geometry-core';
 import { sha256String } from '@taucad/runtime/kernel';
 
-import type { Rgb } from '#board-colors.js';
+import type { BoardColors, Rgb } from '#board-colors.js';
 import { boardColorsOf } from '#board-colors.js';
 import { compactGeometry } from '#compact-geometry.js';
-import type { BoardHeights, BoardSurface } from '#engine/board-units.js';
+import type { BoardHeights, BoardSurface, BoardTools } from '#engine/board-units.js';
 import { UnitCache } from '#unit-cache.js';
 
 // =============================================================================
@@ -78,18 +79,10 @@ const coreStyle: { color: Rgb; roughness: number } = {
 };
 
 /**
- * The laminate's moulded top and bottom faces, as linear reflectance, matte. An estimate (tier E), not a measurement:
- * glass cloth in an index-matched epoxy scatters weakly, so a 1.6 mm sheet over a dark back returns roughly a fifth of
- * the light, less in the blue; photographed boards show the 50 µm mask clearance around a pad as a thin dark outline,
- * not the routed edge's pale cream. Replace it with a reading of bare laminate over black and over white.
- *
- * The routed edge keeps {@link coreStyle}, which the mask's layer model also still reads as its backing
- * (`laminateColor`): until that model reads this face's reflectance, the drawn face and the mask's backing disagree.
+ * The roughness of the laminate's moulded top and bottom faces, matte. Their colour is derived per opening width
+ * ({@link laminateInOpening}); the routed edge keeps {@link coreStyle}.
  */
-const laminateFaceStyle: { linear: [number, number, number]; roughness: number } = {
-  linear: [0.24, 0.22, 0.1],
-  roughness: 0.7,
-};
+const laminateFaceRoughness = 0.7;
 
 /** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
 const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -967,7 +960,6 @@ const boardLayerColors = (board: Element) => {
 
 type LayerMaterials = {
   core: Material;
-  laminateFace: Material;
   finish: Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
@@ -1049,11 +1041,6 @@ const createMaterials = (
   const finish = finishColors[options.finish ?? 'enig'];
   return {
     core: make('pcb-core', coreStyle.color, coreStyle.roughness),
-    laminateFace: document
-      .createMaterial('pcb-laminate-face')
-      .setBaseColorFactor([...laminateFaceStyle.linear, 1])
-      .setRoughnessFactor(laminateFaceStyle.roughness)
-      .setMetallicFactor(0),
     finish: make(finishMaterialName, finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', colors.maskColor),
@@ -1093,25 +1080,15 @@ export const boardFinishStyle = (
 };
 
 /**
- * Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive, or, with `faces`,
- * as two (`split`): its walls in `material` and its top and bottom faces in `split`'s, divided by triangle normal.
+ * Extrude the laminate and append it to `node`'s mesh, each part flat-shaded in the material given for it, divided by
+ * triangle normal: its walls, its top face and its bottom face. A part given none is left out.
  */
-// oxlint-disable-next-line eslint/max-params -- one slab is a region, a height span and a material, read as a row per layer.
-const addSlab = (
-  document: Document,
-  node: Node,
-  name: string,
-  region: CrossSection,
-  z0: number,
-  z1: number,
-  material: Material,
-  split?: { name: string; material: Material },
-): void => {
-  if (region.isEmpty() || z1 <= z0) {
+const addLaminate: BoardTools['addLaminate'] = ({ document, node }, area, { half, walls, top, bottom }) => {
+  if (area.isEmpty() || half <= 0) {
     return;
   }
-  const extruded = region.extrude(z1 - z0);
-  const solid = consume(() => extruded.translate([0, 0, z0]), extruded);
+  const extruded = area.extrude(2 * half);
+  const solid = consume(() => extruded.translate([0, 0, -half]), extruded);
   const mesh = solid.getMesh();
   solid.delete();
   const { numProp, vertProperties, triVerts } = mesh;
@@ -1121,7 +1098,7 @@ const addSlab = (
   }
   const positions = new Float32Array(triangleCount * 9);
   // Each triangle's area-weighted normal, in the converter's scene frame, and that normal at unit length.
-  const faces = new Float64Array(triangleCount * 3);
+  const areas = new Float64Array(triangleCount * 3);
   const units = new Float64Array(triangleCount * 3);
   // The triangles at each vertex: those of vertex v are `touching[starts[v]]` up to `touching[starts[v + 1]]`.
   const starts = new Int32Array(vertProperties.length / numProp + 1);
@@ -1140,9 +1117,9 @@ const addSlab = (
     const [vx, vy, vz] = [xyz[6]! - xyz[0]!, xyz[7]! - xyz[1]!, xyz[8]! - xyz[2]!];
     const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const length = Math.hypot(x, y, z) || 1;
-    faces[tri * 3] = x;
-    faces[tri * 3 + 1] = y;
-    faces[tri * 3 + 2] = z;
+    areas[tri * 3] = x;
+    areas[tri * 3 + 1] = y;
+    areas[tri * 3 + 2] = z;
     units[tri * 3] = x / length;
     units[tri * 3 + 1] = y / length;
     units[tri * 3 + 2] = z / length;
@@ -1168,9 +1145,9 @@ const addSlab = (
       const cosine =
         units[other]! * units[own]! + units[other + 1]! * units[own + 1]! + units[other + 2]! * units[own + 2]!;
       if (cosine >= creaseCosine) {
-        x += faces[other]!;
-        y += faces[other + 1]!;
-        z += faces[other + 2]!;
+        x += areas[other]!;
+        y += areas[other + 1]!;
+        z += areas[other + 2]!;
       }
     }
     const length = Math.hypot(x, y, z);
@@ -1184,16 +1161,19 @@ const addSlab = (
     target = document.createMesh('pcb');
     node.setMesh(target);
   }
-  // A face of the slab's top or bottom looks along the board's normal (scene Y); a wall across it.
-  const isFace = (tri: number): boolean => Math.abs(units[tri * 3 + 1]!) > 0.5;
-  const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = split
-    ? [
-        { name, material, keep: (tri) => !isFace(tri) },
-        { name: split.name, material: split.material, keep: isFace },
-      ]
-    : [{ name, material, keep: () => true }];
-  for (const part of parts) {
-    const kept = Array.from({ length: triangleCount }, (_, tri) => tri).filter((tri) => part.keep(tri));
+  // The top face looks along the board's normal (scene Y), the bottom face against it and a wall across it.
+  const partOf = (tri: number): Material | undefined => {
+    const up = units[tri * 3 + 1]!;
+    if (Math.abs(up) <= 0.5) {
+      return walls;
+    }
+    return up > 0 ? top : bottom;
+  };
+  for (const material of new Set([walls, top, bottom])) {
+    if (!material) {
+      continue;
+    }
+    const kept = Array.from({ length: triangleCount }, (_, tri) => tri).filter((tri) => partOf(tri) === material);
     if (kept.length === 0) {
       continue;
     }
@@ -1206,15 +1186,9 @@ const addSlab = (
     };
     const primitive = document
       .createPrimitive()
-      .setMaterial(part.material)
-      .setAttribute(
-        'POSITION',
-        document.createAccessor(`${part.name}-position`).setType('VEC3').setArray(pick(positions)).setBuffer(buffer),
-      )
-      .setAttribute(
-        'NORMAL',
-        document.createAccessor(`${part.name}-normal`).setType('VEC3').setArray(pick(normals)).setBuffer(buffer),
-      );
+      .setMaterial(material)
+      .setAttribute('POSITION', document.createAccessor().setType('VEC3').setArray(pick(positions)).setBuffer(buffer))
+      .setAttribute('NORMAL', document.createAccessor().setType('VEC3').setArray(pick(normals)).setBuffer(buffer));
     target.addPrimitive(primitive);
   }
 };
@@ -1266,11 +1240,7 @@ export const boardSurfacesOf = async (
         manifold,
         createDocument: () => new Document(),
         compact: compactGeometry,
-        // The laminate's routed edge and drilled walls, and its moulded faces in their own material: one extrusion,
-        // split by triangle normal, so nothing is added or coplanar.
-        addLaminate({ document, node }, area, { half, walls, faces }) {
-          addSlab(document, node, 'core', area, -half, half, walls, { name: 'laminate-face', material: faces });
-        },
+        addLaminate,
         unit: async (kind, inputs, build) => units.unit(kind, inputs, build),
         digest: sha256String,
         signal,
@@ -1297,6 +1267,39 @@ export const boardSurfacesOf = async (
   }
 };
 
+type SurfaceIdentity = Pick<BoardSurface, 'surface' | 'side' | 'opening'>;
+
+/**
+ * The laminate's colour on one side of a board, as linear reflectance, where it shows through an opening. A face with
+ * no bare laminate at all is hidden everywhere, and takes the colour of a pad's usual clearance.
+ */
+const laminateFaceColor = (colors: BoardColors, side: Side | undefined, opening: SurfaceIdentity['opening']): Rgb =>
+  laminateInOpening(side === 'bottom' ? colors.bottomMaskColor : colors.maskColor, opening?.width ?? maskExpansion);
+
+/**
+ * The surfaces a file of a board has. Where both faces of the laminate show through pad and hole clearances only, the
+ * geometry holds them joined as well as apart, and which of the two is drawn is a matter of colour: joined, as one
+ * primitive, where the masks of both sides make them one colour.
+ *
+ * @param surfaces - The board's surfaces.
+ * @param board - The `pcb_board`, which says its colours.
+ * @returns The surfaces to draw, in order.
+ * @public
+ */
+export const drawnSurfaces = <Surface extends SurfaceIdentity>(
+  surfaces: readonly Surface[],
+  board: { type: string },
+): Surface[] => {
+  const joined = surfaces.find(({ surface, side }) => surface === 'laminateFace' && side === undefined);
+  if (!joined) {
+    return [...surfaces];
+  }
+  const colors = boardColorsOf(board);
+  const bottom = laminateFaceColor(colors, 'bottom', joined.opening);
+  const isOneColor = laminateFaceColor(colors, 'top', joined.opening).every((value, index) => value === bottom[index]);
+  return surfaces.filter(({ surface, side }) => surface !== 'laminateFace' || (side === undefined) === isOneColor);
+};
+
 /** What a surface of the board is, for a reader of the file. @public */
 export type BoardSurfaceStyle = {
   readonly material: Material;
@@ -1320,19 +1323,29 @@ export const boardStyles = async (
   document: Document,
   board: { type: string },
   options: BoardPresentationOptions = {},
-): Promise<(surface: Pick<BoardSurface, 'surface' | 'side'>) => BoardSurfaceStyle> => {
+): Promise<(surface: SurfaceIdentity) => BoardSurfaceStyle> => {
   const { barrelMaterial } = await import('#engine/bore-wall.js');
-  const materials = createMaterials(document, boardLayerColors(board as Element), options);
+  const colors = boardLayerColors(board as Element);
+  const materials = createMaterials(document, colors, options);
   let plating: Material | undefined;
-  return ({ surface, side }) => {
+  return ({ surface, side, opening }) => {
     const extras = (role: 'core' | 'barrel' | 'finish' | 'mask' | 'silkscreen'): Record<string, string> => ({
       tauElectricalRole: role,
       ...(side === undefined ? {} : { tauElectricalSide: side }),
     });
     switch (surface) {
-      case 'core':
+      case 'core': {
+        return { material: materials.core, extras: extras('core') };
+      }
       case 'laminateFace': {
-        return { material: materials[surface], extras: extras('core') };
+        const name = ['pcb-laminate-face', side, openingName(opening)].filter(Boolean).join('-');
+        const material = document
+          .createMaterial(name)
+          .setBaseColorFactor([...laminateFaceColor(colors, side, opening), 1])
+          .setRoughnessFactor(laminateFaceRoughness)
+          .setMetallicFactor(0);
+        // The laminate is one body, whichever side of it shows.
+        return { material, extras: { tauElectricalRole: 'core' } };
       }
       case 'barrel': {
         plating ??= barrelMaterial(document, materials.finish);
@@ -1355,6 +1368,10 @@ export const boardStyles = async (
     }
   };
 };
+
+/** What tells the wider openings of a side apart in a name; nothing for its clearances. */
+const openingName = (opening: SurfaceIdentity['opening']): string | undefined =>
+  opening && opening.order > 0 ? `open-${String(opening.order)}` : undefined;
 
 /** What each surface's accessors are called, after its side. */
 const surfaceNames: Readonly<Record<BoardSurface['surface'], string>> = {
@@ -1401,11 +1418,10 @@ export const buildPresentationBoard = async (
     const surfaces = await boardSurfacesOf(circuitJson, board, options);
     // oxlint-disable-next-line no-await-in-loop -- As above.
     const styleOf = await boardStyles(document, board, options);
-    for (const surface of surfaces) {
-      const { positions, normals, coordinates, indices } = surface;
+    for (const surface of drawnSurfaces(surfaces, board)) {
+      const { positions, normals, coordinates, indices, side, opening } = surface;
       const { material, extras } = styleOf(surface);
-      const name =
-        surface.side === undefined ? surfaceNames[surface.surface] : `${surface.side}-${surfaceNames[surface.surface]}`;
+      const name = [side, surfaceNames[surface.surface], openingName(opening)].filter(Boolean).join('-');
       const primitive = document
         .createPrimitive()
         .setMaterial(material)

@@ -79,6 +79,7 @@ import {
   parseStackTrace,
   registerKernelModule,
   resolveSourcePath,
+  sha256Bytes,
   sha256String,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -103,7 +104,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.13+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.14+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1514,6 +1515,8 @@ export const tscircuitKernel = defineKernel({
   // board is put together from pieces, so its mask has more, smaller triangles on level laminate, on the same surface.
   // A schematic is drawn again only after an edit that reaches it, and a board is routed again only when what is to be
   // routed has changed.
+  // 1.24.14: bare laminate in a mask opening has the colour of the light the mask around it lets in, by the opening's
+  // width; wider openings than a pad's clearance are laminate faces of their own.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

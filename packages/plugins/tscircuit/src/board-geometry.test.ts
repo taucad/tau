@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 
+import { solderMaskPresets } from '#board-colors.js';
 import { boardFinishStyle, buildPresentationBoard } from '#board-geometry.js';
 import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
@@ -16,7 +17,7 @@ import {
   boreOcclusionTexels,
   boreVisibility,
 } from '#engine/bore-occlusion.js';
-import { maskThicknessOverKnee } from '#engine/mask-optics.js';
+import { laminateInOpening, maskThicknessOverKnee } from '#engine/mask-optics.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
 const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
@@ -947,6 +948,76 @@ describe('buildPresentationBoard', () => {
     expect(linearLuminance(srgbOf(document, 'pcb-laminate-face'))).toBeLessThan(
       linearLuminance(srgbOf(document, 'pcb-core')) / 2,
     );
+  });
+
+  describe('bare laminate in mask openings', () => {
+    const green = solderMaskPresets['green']!;
+    const opening = { type: 'pcb_soldermask_opening', shape: 'rect', layer: 'top', x: -5, y: 0, width: 6, height: 4 };
+    const build = async (elements: typeof circuitJson, board = {}): Promise<Document> => {
+      const document = new Document();
+      await buildPresentationBoard(document, [{ ...circuitJson[0]!, ...board }, ...elements]);
+      return document;
+    };
+    const linearOf = (document: Document, name: string): number[] =>
+      materialNamed(document, name)!.getBaseColorFactor().slice(0, 3);
+    const laminateNames = (document: Document): string[] =>
+      layerNames(document).filter((name) => name.includes('laminate-face'));
+
+    it('should colour both faces from the clearance and the mask, as one primitive with nothing baked on', async () => {
+      const document = await build([viaAt(3, 0)]);
+
+      expect(laminateNames(document)).toEqual(['laminate-face']);
+      expect(linearOf(document, 'pcb-laminate-face')).toEqual([...laminateInOpening(green, 0.05)]);
+      expect(materialNamed(document, 'pcb-laminate-face')!.getOcclusionTexture()).toBeNull();
+      expect(planArea(document, 'laminate-face', 1)).toBeCloseTo(planArea(document, 'laminate-face', -1), 6);
+    });
+
+    it('should give each side the colour its own mask lets through', async () => {
+      const document = await build([viaAt(3, 0)], { bottom_solder_mask_color: 'white' });
+
+      expect(laminateNames(document)).toEqual(['top-laminate-face', 'bottom-laminate-face']);
+      expect(linearOf(document, 'pcb-laminate-face-top')).toEqual([...laminateInOpening(green, 0.05)]);
+      expect(linearOf(document, 'pcb-laminate-face-bottom')).toEqual([
+        ...laminateInOpening(solderMaskPresets['white']!, 0.05),
+      ]);
+      expect(planArea(document, 'top-laminate-face', -1)).toBe(0);
+      expect(planArea(document, 'bottom-laminate-face', 1)).toBe(0);
+    });
+
+    it('should draw a wide opening as a face of its own beside the clearances, covering the board once', async () => {
+      const document = await build([viaAt(3, 0), opening]);
+
+      expect(laminateNames(document)).toEqual([
+        'top-laminate-face-open-1',
+        'top-laminate-face',
+        'bottom-laminate-face',
+      ]);
+      // Twice the area over the perimeter: 2 · 24 / 20 mm.
+      expect(linearOf(document, 'pcb-laminate-face-top-open-1')).toEqual([...laminateInOpening(green, 2.4)]);
+      expect(linearOf(document, 'pcb-laminate-face-top')).toEqual([...laminateInOpening(green, 0.05)]);
+      expect(planArea(document, 'top-laminate-face-open-1', 1)).toBeCloseTo(24, 4);
+      expect(covers(document, 'top-laminate-face', { x: -5, y: 0 })).toBe(false);
+      expect(planArea(document, 'top-laminate-face', 1) + 24).toBeCloseTo(
+        planArea(document, 'bottom-laminate-face', -1),
+        4,
+      );
+    });
+
+    it('should not count the edge of the board as a border of a bare strip along it', async () => {
+      // A 1 mm strip bare along the whole 20 mm side has mask on one side only, as half of a 2 mm one has.
+      const document = await build([{ ...opening, x: 0, y: 4.5, width: 20, height: 1 }]);
+
+      expect(linearOf(document, 'pcb-laminate-face-top-open-1')).toEqual([...laminateInOpening(green, 2)]);
+    });
+
+    it('should show open laminate on a side with no mask at all', async () => {
+      const document = await build([{ ...opening, x: 0, width: 20, height: 10 }]);
+
+      for (const [index, value] of linearOf(document, 'pcb-laminate-face-top-open-1').entries()) {
+        expect(value).toBeCloseTo([0.24, 0.22, 0.1][index]!, 12);
+      }
+      expect(laminateNames(document)).not.toContain('top-laminate-face');
+    });
   });
 
   it('should leave a drill too narrow for the plating open rather than plug it', async () => {

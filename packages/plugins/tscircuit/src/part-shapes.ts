@@ -162,40 +162,50 @@ export const pieceEdges = async (units: UnitCache, { key, piece }: KeyedPiece): 
 /** A `pcb_board` field that says a colour, which is a matter of the board's materials alone. */
 const boardColorField = /color/u;
 
-/** The surfaces of a board, each with the material and the electrical role a colour change gives it. */
-type BoardStyle = { readonly primitives: readonly PiecePrimitive[]; readonly byteLength: number };
+/** The surfaces a file of a board has, each with the material and the electrical role a colour change gives it. */
+type BoardStyle = {
+  /** Of each surface to draw: its place among the board's surfaces. */
+  readonly places: readonly number[];
+  readonly primitives: readonly PiecePrimitive[];
+  readonly byteLength: number;
+};
 
 /** What the surfaces of a board are made of, held apart from them: a colour changes a few bytes and no geometry. */
 const boardStyleOf = async (
   units: UnitCache,
   board: ResolverElement,
-  surfaces: ReadonlyArray<Pick<BoardSurface, 'surface' | 'side'>>,
+  surfaces: ReadonlyArray<Pick<BoardSurface, 'surface' | 'side' | 'opening'>>,
 ): Promise<BoardStyle> => {
   const colors = Object.entries(board).filter(([name]) => boardColorField.test(name));
-  const { value } = await units.unit(
-    'board-style',
-    [colors, surfaces.map(({ surface, side }) => [surface, side])],
-    async () => {
-      const { boardStyles } = await import('#board-geometry.js');
-      const document = new Document();
-      const styleOf = await boardStyles(document, board);
-      const mesh = document.createMesh();
-      const point = document
-        .createAccessor()
-        .setType('VEC3')
-        .setArray(new Float32Array(9))
-        .setBuffer(document.createBuffer());
-      for (const surface of surfaces) {
-        const { material, extras } = styleOf(surface);
-        mesh.addPrimitive(
-          document.createPrimitive().setMaterial(material).setExtras(extras).setAttribute('POSITION', point),
-        );
-      }
-      document.createScene().addChild(document.createNode().setMesh(mesh));
-      const [placed] = await piecesOfDocument(document);
-      return placed!.piece;
-    },
-  );
+  const identities = surfaces.map(({ surface, side, opening }, place) => ({ surface, side, opening, place }));
+  // An unbounded opening's width is no JSON number.
+  const inputs = identities.map(({ surface, side, opening }) => [
+    surface,
+    side,
+    opening?.order,
+    String(opening?.width),
+  ]);
+  const { value } = await units.unit('board-style', [colors, inputs], async (): Promise<BoardStyle> => {
+    const { boardStyles, drawnSurfaces } = await import('#board-geometry.js');
+    const document = new Document();
+    const styleOf = await boardStyles(document, board);
+    const drawn = drawnSurfaces(identities, board);
+    const mesh = document.createMesh();
+    const point = document
+      .createAccessor()
+      .setType('VEC3')
+      .setArray(new Float32Array(9))
+      .setBuffer(document.createBuffer());
+    for (const surface of drawn) {
+      const { material, extras } = styleOf(surface);
+      mesh.addPrimitive(
+        document.createPrimitive().setMaterial(material).setExtras(extras).setAttribute('POSITION', point),
+      );
+    }
+    document.createScene().addChild(document.createNode().setMesh(mesh));
+    const [placed] = await piecesOfDocument(document);
+    return { places: drawn.map(({ place }) => place), ...placed!.piece };
+  });
   return value;
 };
 
@@ -222,7 +232,7 @@ const vertexDataOf = (type: string, array: BoardSurface['indices'] | BoardSurfac
 /** A board's surfaces, as the file stores them. */
 type BoardBody = {
   readonly surfaces: ReadonlyArray<
-    Pick<BoardSurface, 'key' | 'surface' | 'side'> & Pick<PiecePrimitive, 'attributes' | 'indices'>
+    Pick<BoardSurface, 'key' | 'surface' | 'side' | 'opening'> & Pick<PiecePrimitive, 'attributes' | 'indices'>
   >;
   readonly byteLength: number;
 };
@@ -252,10 +262,11 @@ export const boardPieces = async (
     const { value: body } = await units.unit('board', [index, plain], async (): Promise<BoardBody> => {
       const { boardSurfacesOf } = await import('#board-geometry.js');
       const built = await boardSurfacesOf(circuitJson, board, { units, signal });
-      const surfaces = built.map(({ key, surface, side, positions, normals, coordinates, indices }) => ({
+      const surfaces = built.map(({ key, surface, side, opening, positions, normals, coordinates, indices }) => ({
         key,
         surface,
         side,
+        ...(opening ? { opening } : {}),
         attributes: Object.fromEntries([
           ['POSITION', { ...vertexDataOf('VEC3', positions), ...boundsOf(positions) }],
           ['NORMAL', vertexDataOf('VEC3', normals)],
@@ -270,8 +281,10 @@ export const boardPieces = async (
           .reduce((total, { bytes }) => total + bytes.byteLength, 0),
       };
     });
-    const { primitives: styles } = await boardStyleOf(units, board, body.surfaces);
-    for (const [at, { key, attributes, indices }] of body.surfaces.entries()) {
+    const { places, primitives: styles } = await boardStyleOf(units, board, body.surfaces);
+    let core: KeyedPiece | undefined;
+    for (const [at, place] of places.entries()) {
+      const { key, surface, attributes, indices } = body.surfaces[place]!;
       const { material, extras } = styles[at]!;
       const primitive: PiecePrimitive = {
         mode: 4,
@@ -280,13 +293,14 @@ export const boardPieces = async (
         ...(material ? { material } : {}),
         ...(extras ? { extras } : {}),
       };
-      pieces.push({ key, piece: { primitives: [primitive], byteLength: 0 } });
+      const piece = { key, piece: { primitives: [primitive], byteLength: 0 } };
+      pieces.push(piece);
+      core = surface === 'core' ? piece : core;
     }
     // The board's core (its outline and holes) gets feature edges; copper, mask, finish and silkscreen get none, as
     // their outlines would be most of the lines and read as noise.
-    const core = includeEdges ? body.surfaces.findIndex(({ surface }) => surface === 'core') : -1;
-    if (core !== -1) {
-      pieces.push(await pieceEdges(units, pieces.at(core - body.surfaces.length)!));
+    if (includeEdges && core) {
+      pieces.push(await pieceEdges(units, core));
     }
   }
   /* oxlint-enable no-await-in-loop */

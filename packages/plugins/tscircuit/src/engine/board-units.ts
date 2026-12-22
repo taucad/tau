@@ -262,7 +262,22 @@ type PieceMesh = {
 /** What a piece draws, by surface. */
 type Piece = { readonly meshes: Readonly<Record<string, PieceMesh>>; readonly byteLength: number };
 
-type ClusterPiece = Piece & { readonly rim: readonly Outline[]; readonly rimPoints: readonly Outline[] };
+/** The bare laminate of one class of opening in a cluster. */
+type BareLaminate = {
+  /** Square millimetres. */
+  readonly area: number;
+  /** Millimetres: its whole border for clearances, and what mask or copper borders of a wider opening. */
+  readonly border: number;
+  /** The outlines of a wider opening's laminate. */
+  readonly outlines: readonly Outline[];
+};
+
+type ClusterPiece = Piece & {
+  readonly rim: readonly Outline[];
+  readonly rimPoints: readonly Outline[];
+  /** By the class of the opening ({@link openingWidths}). */
+  readonly bare: ReadonlyMap<number, BareLaminate>;
+};
 
 /** What the board's pieces are built with, which this module leaves to its caller so that it holds no copy of it. */
 export type BoardTools = {
@@ -270,11 +285,11 @@ export type BoardTools = {
   readonly createDocument: () => Document;
   /** Stores equal vertices once. */
   readonly compact: (document: Document) => void;
-  /** The laminate: its walls in one material and its faces in another. */
+  /** The laminate: its walls, its top face and its bottom face, each when it has a material. */
   readonly addLaminate: (
     into: { readonly document: Document; readonly node: Node },
     area: CrossSection,
-    laminate: { readonly half: number; readonly walls: Material; readonly faces: Material },
+    laminate: { readonly half: number; readonly walls?: Material; readonly top?: Material; readonly bottom?: Material },
   ) => void;
   readonly unit: <Value extends { readonly byteLength: number }>(
     kind: string,
@@ -446,11 +461,83 @@ const clusterRegions = (sections: Sections, input: Omit<ClusterInput, 'side' | '
     copper,
     copperUnion,
     raised: own(copper.add(tents)),
+    board,
+    openings,
     exposed: own(copper.intersect(openings)),
     barrels: own(sections.of(input.barrels).intersect(board)),
     maskArea: own(own(board.add(tents)).subtract(openings)),
     reach: { raised: own(copperUnion.add(tentUnion)), open: own(openings.add(sections.of(input.drills))) },
   };
+};
+
+/**
+ * The widest bare laminate, millimetres, of each class of opening that shares one colour: pad and hole clearances,
+ * then wider openings. Within a class the laminate's colour changes little with the width; anything wider is a last
+ * class.
+ */
+const openingWidths = [0.15, 0.6, 3] as const;
+
+const perimeterOf = (region: CrossSection): number => {
+  let total = 0;
+  for (const ring of region.toPolygons()) {
+    let [previousX, previousY] = ring.at(-1)!;
+    for (const [x, y] of ring) {
+      total += Math.hypot(x - previousX, y - previousY);
+      [previousX, previousY] = [x, y];
+    }
+  }
+  return total;
+};
+
+/**
+ * A cluster's laminate under neither mask nor copper, by the class of its openings. A connected bare region's width is
+ * twice its area over its perimeter: a pad's clearance, however the pad is shaped. In the wider classes only the
+ * perimeter along mask or copper counts, since at the board's edge or a hole nothing covers the laminate. An opening
+ * lies within one cluster, so nothing outside the cluster is part of its width.
+ */
+const bareLaminateOf = (
+  sections: Sections,
+  { board, openings, exposed }: Pick<ReturnType<typeof clusterRegions>, 'board' | 'openings' | 'exposed'>,
+): Map<number, BareLaminate> => {
+  const classes = new Map<number, CrossSection[]>();
+  const bare = sections.own(sections.own(openings.intersect(board)).subtract(exposed));
+  for (const part of sections.piecesOf(bare)) {
+    const width = (2 * part.area()) / perimeterOf(part);
+    const index = openingWidths.filter((limit) => width > limit).length;
+    classes.set(index, [...(classes.get(index) ?? []), part]);
+  }
+  return new Map(
+    [...classes].map(([index, parts]): [number, BareLaminate] => {
+      if (index === 0) {
+        const total = (measure: (part: CrossSection) => number): number =>
+          parts.reduce((sum, part) => sum + measure(part), 0);
+        return [index, { area: total((part) => part.area()), border: total(perimeterOf), outlines: [] }];
+      }
+      const region = sections.union(parts);
+      const rest = sections.own(board.subtract(region));
+      // What the region shares with the rest of the board is in both perimeters and not in the board's.
+      const border = (perimeterOf(region) + perimeterOf(rest) - perimeterOf(board)) / 2;
+      return [index, { area: region.area(), border, outlines: outlinesOf(region) }];
+    }),
+  );
+};
+
+/** The name of the surface of a cluster that is the laminate in its openings of one class. */
+const openLaminate = (index: number): string => `openLaminate${String(index)}`;
+
+/**
+ * The width of all bare laminate of one class, to a hundredth of a millimetre: finer than masks register. Infinite
+ * where nothing borders it, and none where there is none.
+ */
+const widthOf = (bare: readonly BareLaminate[]): number | undefined => {
+  const [area, border] = [
+    bare.reduce((total, part) => total + part.area, 0),
+    bare.reduce((total, part) => total + part.border, 0),
+  ];
+  if (area <= 0) {
+    return undefined;
+  }
+  return border < 1e-6 ? Number.POSITIVE_INFINITY : Math.round((200 * area) / border) / 100;
 };
 
 const contoursIn = (outlines: readonly Outline[]): SimplePolygon[] =>
@@ -469,7 +556,9 @@ const buildCluster = async (tools: BoardTools, heights: BoardHeights, input: Clu
     const rim = outlinesOf(sections.own(reachOf(sections, regions.reach, rimReach).simplify(rimReach.tolerance)));
     const window = sections.of(rim);
     const rimPoints = input.outline ? outlinesOf(sections.own(window.intersect(outline))) : rim;
-    const piece = drawn(tools, [...rimPoints, ...input.drills], (document, node, material) => {
+    const bare = bareLaminateOf(sections, regions);
+    const seams = [...rimPoints, ...input.drills, ...[...bare.values()].flatMap(({ outlines }) => outlines)];
+    const piece = drawn(tools, seams, (document, node, material) => {
       // The finish's edge rounds over from the pad's own outline, drills filled, so it stays level up to a drill's
       // wall, where the bore wall's knee continues it, and square where an opening cuts across a trace. It stops at
       // the drill wall with no wall of its own: the knee covers the plating ring.
@@ -505,8 +594,11 @@ const buildCluster = async (tools: BoardTools, heights: BoardHeights, input: Clu
           seams: contoursIn(rim),
         }),
       );
+      for (const [index, { outlines }] of bare) {
+        tools.addLaminate({ document, node }, sections.of(outlines), { half, [side]: material(openLaminate(index)) });
+      }
     });
-    return { ...piece, rim, rimPoints };
+    return { ...piece, rim, rimPoints, bare };
   });
 
 /** Numbers the features of one side by the cluster they belong to. */
@@ -657,6 +749,13 @@ export type BoardSurfaceName =
 export type BoardSurface = {
   readonly surface: BoardSurfaceName;
   readonly side: Side | undefined;
+  /**
+   * For the laminate's face, the openings it shows through: their place among its side's classes of opening, 0 for
+   * pad and hole clearances, and their width, millimetres, when any laminate is bare in them. Mask or copper hides the
+   * rest of the face, which is one with the clearances. The width is no part of {@link key}: it says how the laminate
+   * looks and moves no triangle.
+   */
+  readonly opening?: { readonly order: number; readonly width: number | undefined };
   /** The digest of the pieces it is put together from: equal for equal triangles. */
   readonly key: string;
   readonly positions: Float32Array<ArrayBuffer>;
@@ -670,13 +769,23 @@ type PlacedPiece = { readonly key: string; readonly anchor: Origin; readonly pie
 /** Puts a surface together from the pieces that have it. */
 const surfaceOf = async (
   { digest }: BoardTools,
-  { surface, side }: Pick<BoardSurface, 'surface' | 'side'>,
+  {
+    surface,
+    side,
+    opening,
+    names = [surface],
+  }: Pick<BoardSurface, 'surface' | 'side' | 'opening'> & {
+    /** What the pieces call it; its own name when omitted. */
+    readonly names?: readonly string[];
+  },
   pieces: readonly PlacedPiece[],
 ): Promise<BoardSurface | undefined> => {
-  const parts = pieces.flatMap(({ key, anchor, piece }) => {
-    const mesh = piece.meshes[surface];
-    return mesh ? [{ key, anchor, mesh }] : [];
-  });
+  const parts = pieces.flatMap(({ key, anchor, piece }) =>
+    names.flatMap((name) => {
+      const mesh = piece.meshes[name];
+      return mesh ? [{ key, anchor, mesh }] : [];
+    }),
+  );
   if (parts.length === 0) {
     return undefined;
   }
@@ -709,8 +818,17 @@ const surfaceOf = async (
     vertexBase += count;
     indexBase += mesh.indices.length;
   }
-  const key = await digest(JSON.stringify([surface, side, parts.map((part) => [part.key, ...part.anchor])]));
-  return { surface, side, key: `surface/${key}`, positions, normals, coordinates, indices };
+  const key = await digest(JSON.stringify([names, side, parts.map((part) => [part.key, ...part.anchor])]));
+  return {
+    surface,
+    side,
+    ...(opening ? { opening } : {}),
+    key: `surface/${key}`,
+    positions,
+    normals,
+    coordinates,
+    indices,
+  };
 };
 
 const noAnchor: Origin = [0, 0];
@@ -808,6 +926,68 @@ const inkPieces = async (
   return pieces;
 };
 
+/** A piece's outlines, as the board sees them. */
+const placed = (outlines: readonly Outline[], [x, y]: Origin): Outline[] => outlinesFrom(outlines, [-x, -y]);
+
+/**
+ * The laminate's moulded faces, divided by how wide the openings are that they show through, which is what their colour
+ * depends on besides the mask's. The clearances of both sides share one width: they differ by less than the colour
+ * shows. A wider opening is a face of its own, which its cluster draws, cut out of the rest of its side. Where no side
+ * has one, the two faces are given joined as well as apart, for a file to draw one or the other.
+ */
+const laminateFaces = async (
+  tools: BoardTools,
+  {
+    half,
+    edge,
+    drills,
+    body,
+    clad,
+  }: {
+    half: number;
+    edge: readonly Outline[];
+    drills: readonly Outline[];
+    /** The whole laminate. */
+    body: PlacedPiece;
+    clad: ReadonlyArray<{ side: Side; pieces: ReadonlyArray<PlacedPiece & { readonly piece: ClusterPiece }> }>;
+  },
+): Promise<Array<BoardSurface | undefined>> => {
+  const bareIn = (pieces: (typeof clad)[number]['pieces'], index: number): BareLaminate[] =>
+    pieces.flatMap(({ piece }) => piece.bare.get(index) ?? []);
+  const opening = { order: 0, width: widthOf(clad.flatMap(({ pieces }) => bareIn(pieces, 0))) };
+  const surface = 'laminateFace';
+  const surfaces: Array<BoardSurface | undefined> = [];
+  /* oxlint-disable no-await-in-loop -- One engine on one thread. */
+  if (clad.every(({ pieces }) => pieces.every(({ piece }) => [...piece.bare.keys()].every((index) => index === 0)))) {
+    surfaces.push(await surfaceOf(tools, { surface, side: undefined, opening, names: ['top', 'bottom'] }, [body]));
+  }
+  for (const { side, pieces } of clad) {
+    const present = openingWidths.map((_, index) => index + 1).filter((index) => bareIn(pieces, index).length > 0);
+    for (const [at, index] of present.entries()) {
+      const wide = { order: at + 1, width: widthOf(bareIn(pieces, index)) };
+      surfaces.push(await surfaceOf(tools, { surface, side, opening: wide, names: [openLaminate(index)] }, pieces));
+    }
+    let rest = body;
+    if (present.length > 0) {
+      const open = pieces.flatMap(({ anchor, piece }) =>
+        [...piece.bare.values()].flatMap(({ outlines }) => placed(outlines, anchor)),
+      );
+      const { key, value } = await tools.unit('laminate-face', [side, half, edge, drills, open], async () =>
+        withSections(tools.manifold, (own) => {
+          const area = own.own(own.of(edge).subtract(own.own(own.of(drills).add(own.of(open)))));
+          return drawn(tools, [...edge, ...drills, ...open], (document, node, material) => {
+            tools.addLaminate({ document, node }, area, { half, [side]: material(side) });
+          });
+        }),
+      );
+      rest = { key, anchor: noAnchor, piece: value };
+    }
+    surfaces.push(await surfaceOf(tools, { surface, side, opening, names: [side] }, [rest]));
+  }
+  /* oxlint-enable no-await-in-loop */
+  return surfaces;
+};
+
 /**
  * Builds a board's surfaces, piece by piece.
  *
@@ -847,7 +1027,8 @@ export const boardSurfaces = async (
           tools.addLaminate({ document, node }, area, {
             half,
             walls: material('core'),
-            faces: material('laminateFace'),
+            top: material('top'),
+            bottom: material('bottom'),
           });
         });
       }),
@@ -909,17 +1090,8 @@ export const boardSurfaces = async (
       bores.push({ key, anchor, piece: value });
     }
 
-    const surfaces: Array<BoardSurface | undefined> = [];
-    for (const surface of ['core', 'laminateFace'] as const) {
-      surfaces.push(
-        await surfaceOf(tools, { surface, side: undefined }, [
-          { key: laminate.key, anchor: noAnchor, piece: laminate.value },
-        ]),
-      );
-    }
-    surfaces.push(await surfaceOf(tools, { surface: 'barrel', side: undefined }, bores));
-
-    for (const { side, round, silk, features: all, clusters } of sides) {
+    const clad: Array<{ side: Side; pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> }> = [];
+    for (const { side, round, clusters } of sides) {
       const place = { side, half, round };
       const pieces: Array<PlacedPiece & { readonly piece: ClusterPiece }> = [];
       for (const { anchor, features, outline: window } of clusters) {
@@ -928,14 +1100,25 @@ export const boardSurfaces = async (
         const { key, value } = await tools.unit('cluster', input, async () => buildCluster(tools, heights, input));
         pieces.push({ key, anchor, piece: value });
       }
+      clad.push({ side, pieces });
+    }
+
+    const body = { key: laminate.key, anchor: noAnchor, piece: laminate.value };
+    const surfaces: Array<BoardSurface | undefined> = [
+      await surfaceOf(tools, { surface: 'core', side: undefined }, [body]),
+      ...(await laminateFaces(tools, { half, edge, drills, body, clad })),
+      await surfaceOf(tools, { surface: 'barrel', side: undefined }, bores),
+    ];
+
+    for (const [index, { side, round, silk, features: all }] of sides.entries()) {
+      const place = { side, half, round };
+      const { pieces } = clad[index]!;
       tools.signal?.throwIfAborted();
       const field = await tools.unit(
         'field',
         [side, half, edge, pieces.map(({ key, anchor }) => [key, ...anchor])],
         async () =>
           withSections(tools.manifold, (own) => {
-            const placed = (outlines: readonly Outline[], [x, y]: Origin): Outline[] =>
-              outlinesFrom(outlines, [-x, -y]);
             const rims = pieces.flatMap(({ anchor, piece }) => placed(piece.rim, anchor));
             const points = pieces.flatMap(({ anchor, piece }) => placed(piece.rimPoints, anchor));
             const area = own.own(own.of(edge).subtract(own.of(rims)));

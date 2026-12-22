@@ -153,6 +153,10 @@ describe('building a board piece by piece', () => {
     { name: 'a via exposed on one side', edit: { 3: { ...via(0, 3), tented_on_top: false } } },
     { name: 'a via drilled wider', edit: { 3: { ...via(0, 3), hole_diameter: 0.4 } } },
     { name: 'a narrower trace elsewhere', edit: { 7: thinTrace } },
+    {
+      name: 'a mask opening of its own',
+      edit: { 7: { type: 'pcb_soldermask_opening', shape: 'rect', layer: 'top', x: -8, y: -5, width: 1, height: 1 } },
+    },
     { name: 'copper under the ink', edit: { 7: trace([-5, 0.5], [-5, 2]) } },
   ])('should give what building from nothing gives after $name', async ({ edit }) => {
     const build = builder();
@@ -161,6 +165,47 @@ describe('building a board piece by piece', () => {
     const edited = elements.map((element, index) => (Reflect.get(edit, index) as Element | undefined) ?? element);
     const [incremental, whole] = [await build(edited), await builder()(edited)];
     expect(incremental.surfaces).toEqual(whole.surfaces);
+  });
+
+  it('should tell the openings of a side apart by width, and leave a clearance’s geometry as it was', async () => {
+    const build = builder();
+    const opening = (width: number): Element => ({
+      type: 'pcb_soldermask_opening',
+      shape: 'rect',
+      layer: 'top',
+      x: 6,
+      y: -4,
+      width,
+      height: 2,
+    });
+    const faces = ({ surfaces }: { surfaces: readonly BoardSurface[] }) =>
+      surfaces
+        .filter(({ surface }) => surface === 'laminateFace')
+        .map(({ side, opening: seen }) => [side, seen?.order, seen?.width]);
+    const plain = await build([pad(-6, 0)]);
+    // Both sides joined, for one colour, and apart, for two.
+    expect(faces(plain)).toEqual([
+      [undefined, 0, 0.05],
+      ['top', 0, 0.05],
+      ['bottom', 0, 0.05],
+    ]);
+
+    const opened = await build([pad(-6, 0), opening(0.5), { ...opening(4), y: 4 }]);
+    expect(opened.built).toEqual({ cluster: 2, field: 1, 'laminate-face': 1 });
+    expect(faces(opened)).toEqual([
+      ['top', 1, 0.4],
+      ['top', 2, 1.33],
+      ['top', 0, 0.05],
+      ['bottom', 0, 0.05],
+    ]);
+
+    // Another clearance’s width is another colour and the same triangles.
+    const wider = await build([pad(-6, 0), { ...pad(-4, 0), soldermask_margin: 0.07 }]);
+    const [before, after] = [plain, wider].map(({ surfaces }) =>
+      surfaces.find(({ surface, side }) => surface === 'laminateFace' && side === 'top'),
+    );
+    expect(after!.opening!.width).toBe(0.06);
+    expect(after!.key).toBe(before!.key);
   });
 
   it('should follow the board’s edge and thickness', async () => {

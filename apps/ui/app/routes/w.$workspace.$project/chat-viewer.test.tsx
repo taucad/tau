@@ -7,6 +7,7 @@ import type { RefObject } from 'react';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { canDrawFieldView } from '#lib/field-view-support.js';
 import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
@@ -2305,6 +2306,9 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
   };
 
   beforeEach(() => {
+    /* The page's one WebGPU probe holds a timeout. Started here, on the real clock, it is never among the fake timers
+       these tests count, whichever of them mounts the first viewer. */
+    canDrawFieldView();
     vi.useFakeTimers({ now: 1_000_000 });
     mockGeometryUnits = new Map();
     mockFileTree = new Map();

@@ -727,14 +727,14 @@
     },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e:kernel-pack-store"],
+      "dependsOn": [],
       "metadata": {
         "description": "The shadow rows of this project (testing policy § 16.6): suites on probation for this project's test:e2e:queue. main-e2e.yml (ring 1) runs each one as its own non-gating row after every push to main whenever this project is affected, and e2e-nightly.yml does not run them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4. They open no chat, so they capture no chat log."
       }
     },
     "test:e2e:queue": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e", "test:e2e:attachment-image-engines"],
+      "dependsOn": ["test:e2e", "test:e2e:attachment-image-engines", "test:e2e:kernel-pack-store"],
       "metadata": {
         "description": "The ui end-to-end suites admitted to the merge queue (ci.yml lane e2e-queue, CI decomposition blueprint DC-23/DC-24): each runs as its own row whenever ui is affected, and e2e-nightly.yml leaves it out."
       }

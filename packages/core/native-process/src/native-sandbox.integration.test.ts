@@ -39,6 +39,7 @@ import {
   runInNativeSandbox,
   startNativeWorker,
 } from '#index.js';
+import type { NativeRequestId } from '#index.js';
 import { linuxChildrenTree } from '@taucad/sandbox';
 
 const writeRuleBlocks = /\((allow|deny) file-write\*\n((?:\s+\((?:subpath|literal) "[^"]*"\)\n)+)/g;
@@ -191,7 +192,7 @@ describe.skipIf(!sandboxAvailable && (process.env['CI'] === undefined || !sandbo
         resources: [],
         protocolVersion: 1,
         parseReady: () => undefined,
-        parseResponse: (value) => value as { readonly requestId: string; readonly result: unknown },
+        parseResponse: (value) => value as { readonly requestId: NativeRequestId; readonly result: unknown },
         requestTimeout: 30_000,
         maxArtifactBytes: 1024,
         logger: createMockLogger(),
@@ -259,7 +260,7 @@ describe.skipIf(!sandboxAvailable && (process.env['CI'] === undefined || !sandbo
         resources: [],
         protocolVersion: 1,
         parseReady: () => undefined,
-        parseResponse: (value) => value as { readonly requestId: string; readonly result: unknown },
+        parseResponse: (value) => value as { readonly requestId: NativeRequestId; readonly result: unknown },
         requestTimeout: 30_000,
         maxArtifactBytes: 1024,
         logger: createMockLogger(),
@@ -500,7 +501,7 @@ describe.runIf(!sandboxShips)('native sandbox without a backend', () => {
       resources: [],
       protocolVersion: 1,
       parseReady: () => undefined,
-      parseResponse: (value) => value as { readonly requestId: string; readonly result: unknown },
+      parseResponse: (value) => value as { readonly requestId: NativeRequestId; readonly result: unknown },
       requestTimeout: 30_000,
       maxArtifactBytes: 1024,
       logger: createMockLogger(),

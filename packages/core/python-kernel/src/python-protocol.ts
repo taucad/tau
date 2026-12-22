@@ -1,3 +1,4 @@
+import { nativeRequestIdSchema } from '@taucad/native-process-core/request-id';
 import { z } from 'zod';
 
 /**
@@ -47,7 +48,7 @@ export const pythonReadySchema = z.object({
  */
 export const pythonResponseSchema = z.object({
   protocolVersion: z.literal(pythonProtocolVersion),
-  requestId: z.string(),
+  requestId: nativeRequestIdSchema,
   result: z.unknown().optional(),
   error: z.object({ issues: z.array(pythonIssueSchema).min(1) }).optional(),
 });

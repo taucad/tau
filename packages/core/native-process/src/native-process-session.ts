@@ -17,6 +17,8 @@ import {
   sampleLinuxResident,
   spawnInNativeSandbox,
 } from '@taucad/sandbox';
+import { nativeRequestIdSchema } from '#native-request-id.js';
+import type { NativeRequestId } from '#native-request-id.js';
 
 const maxProtocolLineBytes = 1_048_576;
 const maxStderrBytes = 65_536;
@@ -40,8 +42,8 @@ export type NativeArtifact = {
 
 /** Validated response normalized by a language plugin. @public */
 export type NativeProtocolResponse<Issue> =
-  | { readonly requestId: string; readonly result: unknown }
-  | { readonly requestId: string; readonly issues: readonly Issue[] };
+  | { readonly requestId: NativeRequestId; readonly result: unknown }
+  | { readonly requestId: NativeRequestId; readonly issues: readonly Issue[] };
 
 /** Validation and synchronous delivery hooks for request-scoped native events. @public */
 export type NativeProcessEventSubscription<Event> = {
@@ -116,7 +118,7 @@ type PendingRequest = {
 };
 
 type NativeProtocolEventFrame = {
-  readonly requestId: string;
+  readonly requestId: NativeRequestId;
   readonly sequence: number;
   readonly event: unknown;
 };
@@ -131,13 +133,14 @@ const isPromiseLike = (value: unknown): boolean =>
   value !== null &&
   typeof Reflect.get(value, 'then') === 'function';
 
+const isNativeRequestId = (value: unknown): value is NativeRequestId => nativeRequestIdSchema.safeParse(value).success;
+
 const parseEventFrame = (value: Record<string, unknown>, protocolVersion: number): NativeProtocolEventFrame => {
   const { protocolVersion: receivedProtocolVersion, type, requestId, sequence, event } = value;
   if (
     receivedProtocolVersion !== protocolVersion ||
     type !== 'event' ||
-    typeof requestId !== 'string' ||
-    requestId.length === 0 ||
+    !isNativeRequestId(requestId) ||
     !Number.isSafeInteger(sequence) ||
     (sequence as number) <= 0 ||
     !Object.hasOwn(value, 'event')
@@ -614,7 +617,7 @@ export class NativeProcessSession<Issue> {
   private stdoutBytes = 0;
   private stderr = '';
   private decoder = new StringDecoder('utf8');
-  private readonly pending = new Map<string, PendingRequest>();
+  private readonly pending = new Map<NativeRequestId, PendingRequest>();
   private queue = Promise.resolve();
   private queueDepth = 0;
   private requestSequence = 0;
@@ -907,7 +910,7 @@ export class NativeProcessSession<Issue> {
     if (!child?.stdin.writable) {
       throw new Error(`${this.options.sessionName} is not writable.`);
     }
-    const requestId = `${String(this.generation)}:${String(++this.requestSequence)}`;
+    const requestId = nativeRequestIdSchema.parse(`${String(this.generation)}:${String(++this.requestSequence)}`);
     return new Promise<Result>((resolve, reject) => {
       const requestTimer =
         this.options.requestTimeout > 0

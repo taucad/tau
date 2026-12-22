@@ -263,6 +263,9 @@ const coarseTier = 'the viewer’s coarse render tier; nanoraster renders the fu
 const groundPort =
   'a ground algorithm constant nanoraster’s port fixes (ground.rs, ground_bake.rs, scene_output.wgsl, golden fixture)';
 
+const keyLightGap =
+  'the viewer’s world-fixed key light and the shadows it casts; nanoraster has no counterpart yet, so captures keep the full studio';
+
 /**
  * Every profile value no capture reads. A value nanoraster fixes rather than takes as an option names that value, and
  * the test holds the two equal, so a profile change that nanoraster would not follow fails here.
@@ -311,6 +314,20 @@ const viewerOnlyLeaves: Readonly<Record<string, ViewerOnlyLeaf>> = {
   'ground.grazingFade.shadow.1': { reason: groundPort, nanoraster: 0.2 },
   'ground.grazingFade.light.0': { reason: groundPort, nanoraster: 0.08 },
   'ground.grazingFade.light.1': { reason: groundPort, nanoraster: 0.5 },
+  'lighting.key.azimuthDegrees': { reason: keyLightGap },
+  'lighting.key.elevationDegrees': { reason: keyLightGap },
+  'lighting.key.coneDegrees': { reason: keyLightGap },
+  'lighting.key.intensity': { reason: keyLightGap },
+  'lighting.key.environment': { reason: keyLightGap },
+  'lighting.key.samples': { reason: keyLightGap },
+  'lighting.key.tile.full': { reason: keyLightGap },
+  'lighting.key.tile.coarse': { reason: keyLightGap },
+  'lighting.key.taps.full': { reason: keyLightGap },
+  'lighting.key.taps.coarse': { reason: keyLightGap },
+  'lighting.key.bias': { reason: keyLightGap },
+  'lighting.key.soft': { reason: keyLightGap },
+  'lighting.key.wallOffset': { reason: keyLightGap },
+  'lighting.key.filter': { reason: keyLightGap },
 };
 
 type Leaf = Readonly<{ path: string; value: unknown }>;

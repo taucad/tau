@@ -213,6 +213,36 @@ export const viewerRenderProfile = {
       targetUpSkew: 0,
       targetDistance: 2,
     },
+    /**
+     * The world-fixed key light: a soft light above the part, the only one that casts the part's shadows onto itself.
+     * While it shines it replaces the headlamp, the environment drops to `environment` of its level, and `intensity` gives
+     * an upward face back what that takes: open surfaces keep their exposure and a full shadow keeps about half of it,
+     * before ambient occlusion. It needs the shadow bake, so it shines only while shadows are on and never on a software
+     * rasterizer, where the studio stays at its full level. Tau Brain
+     * `research/viewer-board-self-shadow-visibility-audit.md`.
+     */
+    key: {
+      /** Where the light stands, in degrees about up from the floor's first axis: to the left of the default view. */
+      azimuthDegrees: 165,
+      elevationDegrees: 50,
+      /** The light's half angle, which sets how fast penumbrae widen with height. */
+      coneDegrees: 10,
+      /** Directional intensity (Three.js units). */
+      intensity: 5.8,
+      /** The environment's share of its own level while the key shines. */
+      environment: 0.55,
+      /** Light samples, one atlas tile each, `tile` texels square, read `1 + taps` times each. */
+      samples: 12,
+      tile: { full: 1024, coarse: 512 },
+      taps: { full: 4, coarse: 2 },
+      /** A surface shades what lies between `bias` and `bias + soft` texels under it, ramping from none to all. */
+      bias: 0.5,
+      soft: 1,
+      /** How far a vertical face reads off its own surface, in texels; an upward face reads where it is. */
+      wallOffset: 1,
+      /** The penumbra filter's radius, in spacings between neighbouring samples. */
+      filter: 1,
+    },
     /** Environment cubemap resolution in pixels, by device class. */
     environmentResolution: {
       default: 512,

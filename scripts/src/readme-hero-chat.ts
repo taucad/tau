@@ -657,7 +657,7 @@ const record: ChatRecord = {
   recencyAt: endedAtMs,
   activeExecution: { kind: 'tau', model: modelId, effort: heroEffort },
   activeKernel: 'replicad',
-  ...(checkoutId === 'checkout-live' ? {} : { checkoutId }),
+  ...(values.checkout === 'checkout-live' ? {} : { checkoutId }),
 };
 await writeFile(join(chatDirectory, 'chat.json'), serializeChatRecord(record));
 

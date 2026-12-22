@@ -1,9 +1,9 @@
 ---
 runtime: minor
-runtime-testing: patch
-grbl: patch
-bambu: patch
-carvera: patch
+runtime-testing: minor
+grbl: minor
+bambu: minor
+carvera: minor
 ---
 
 `@taucad/runtime` names its machine, host and runtime protocol ids by their id kinds. Each kind is a string to read; a value gets its kind by parsing with the schema of the same name, and no id changes on the wire or on disk.

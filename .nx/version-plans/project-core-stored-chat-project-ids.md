@@ -1,6 +1,6 @@
 ---
 project-core: minor
-revisions: patch
+revisions: minor
 ---
 
 `@taucad/project-core` names the ids a stored chat record carries. A record is written back whole on every save, so an id its kind refuses is kept as the text an earlier build wrote, under a legacy kind that equals no current id:

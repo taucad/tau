@@ -42,11 +42,20 @@ export const pythonReadySchema = z.object({
   pythonVersion: z.string(),
 });
 
+/* Written out, because the inferred type names `IdSchema` from a private library, which this package's declarations
+ * cannot import. */
+type PythonResponseShape = {
+  protocolVersion: z.ZodLiteral<typeof pythonProtocolVersion>;
+  requestId: typeof nativeRequestIdSchema;
+  result: z.ZodOptional<z.ZodUnknown>;
+  error: z.ZodOptional<z.ZodObject<{ issues: z.ZodArray<typeof pythonIssueSchema> }>>;
+};
+
 /**
  * One response frame: exactly one of `result` and `error` is present, which the session checks.
  * @public
  */
-export const pythonResponseSchema = z.object({
+export const pythonResponseSchema: z.ZodObject<PythonResponseShape> = z.object({
   protocolVersion: z.literal(pythonProtocolVersion),
   requestId: nativeRequestIdSchema,
   result: z.unknown().optional(),

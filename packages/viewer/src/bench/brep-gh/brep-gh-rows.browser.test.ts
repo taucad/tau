@@ -34,6 +34,8 @@ export type WorkBounds = Readonly<{
   restMilliseconds: number;
   /** The most bands of a frame. */
   bands: number;
+  /** A submission that has not answered after this long is hung: the device is given up as lost. */
+  hungMilliseconds: number;
 }>;
 
 /** The bounds of a hardware session. */
@@ -49,6 +51,8 @@ export const hardwareBounds: WorkBounds = {
   burstMilliseconds: 250,
   restMilliseconds: 50,
   bands: 64,
+  // Ten times the longest submission allowed.
+  hungMilliseconds: 10_000,
 };
 
 /** The dry run's: every row is drawn whatever a software adapter takes for it. */
@@ -58,6 +62,7 @@ export const dryBounds: WorkBounds = {
   frameMilliseconds: Infinity,
   unsplitMilliseconds: Infinity,
   rowMilliseconds: Infinity,
+  hungMilliseconds: 300_000,
 };
 
 /** Waits, letting the browser and the rest of the machine use the GPU. */

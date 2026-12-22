@@ -71,19 +71,11 @@ export const boxTriangles = (): number[] => {
   return out;
 };
 
-/** The render module: analytic proxies, Newton proxies, mesh baseline, crossing counts, cap resolve, hierarchy trace and evaluated grids. */
-export const renderWgsl = /* wgsl */ `
-struct Cam {
-  viewProj: mat4x4f,
-  eye: vec4f,
-  right: vec4f,    // xyz, w = tan(half horizontal fov)
-  up: vec4f,       // xyz, w = tan(half vertical fov)
-  fwd: vec4f,
-  viewport: vec4f, // width, height, near, far
-}
-@group(0) @binding(0) var<uniform> cam: Cam;
-@group(0) @binding(1) var<storage, read> W: array<u32>;
-@group(0) @binding(2) var<storage, read> XF: array<mat4x4f>; // per part: model, inverse model (rigid)
+/**
+ * The section and its cap counters, for the bench's own programs and the shipped ones under a cut (H4): half-space
+ * pieces, the removed span of a ray and the counters' layout. Text for a module that declares `cam` and `INF`.
+ */
+export const sectionWgsl = /* wgsl */ `
 // Section: hdr = (piece count, epsilon, parts, cap on), first/second half-space per piece as (normal, constant);
 // a point is removed when some piece holds it in both half-spaces by more than epsilon (section-clip.ts semantics).
 struct Sec { hdr: vec4f, first: array<vec4f, 8>, second: array<vec4f, 8> }
@@ -99,10 +91,6 @@ fn removedW(p: vec3f) -> bool {
   }
   return false;
 }
-var<private> gM: mat4x4f;
-// kept test for a part-space point (gM = the part's model matrix, set by the fragment entry)
-fn keptP(p: vec3f) -> bool { return !removedW((gM * vec4f(p, 1.0)).xyz); }
-
 // Removed span of piece 0 along a world ray: (lo, hi, which half-space ends it: 0 first, 1 second). Empty: lo >= hi.
 fn spanH(h: vec4f, o: vec3f, d: vec3f) -> vec2f {
   let a = dot(h.xyz, o) - h.w;
@@ -127,6 +115,26 @@ fn cutOf(o: vec3f, d: vec3f) -> Cut {
   return c;
 }
 fn pixIndex(pos: vec2f) -> u32 { return u32(pos.y) * u32(cam.viewport.x) + u32(pos.x); }
+`;
+
+/** The render module: analytic proxies, Newton proxies, mesh baseline, crossing counts, cap resolve, hierarchy trace and evaluated grids. */
+export const renderWgsl = /* wgsl */ `
+struct Cam {
+  viewProj: mat4x4f,
+  eye: vec4f,
+  right: vec4f,    // xyz, w = tan(half horizontal fov)
+  up: vec4f,       // xyz, w = tan(half vertical fov)
+  fwd: vec4f,
+  viewport: vec4f, // width, height, near, far
+}
+@group(0) @binding(0) var<uniform> cam: Cam;
+@group(0) @binding(1) var<storage, read> W: array<u32>;
+@group(0) @binding(2) var<storage, read> XF: array<mat4x4f>; // per part: model, inverse model (rigid)
+${sectionWgsl}
+var<private> gM: mat4x4f;
+// kept test for a part-space point (gM = the part's model matrix, set by the fragment entry)
+fn keptP(p: vec3f) -> bool { return !removedW((gM * vec4f(p, 1.0)).xyz); }
+
 fn idOf(part: u32, ordinal: u32) -> u32 { return ((part << 16u) | ordinal) + 1u; }
 
 const PI: f32 = 3.14159265;

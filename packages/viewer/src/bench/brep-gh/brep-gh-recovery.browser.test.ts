@@ -1,6 +1,6 @@
 /**
  * Hardware bench kit (W20): the run itself under what stopped it on 2026-12-22, on SwiftShader's WebGPU. A lost
- * device, a run cut off in a row and resumed, stages run apart, and a spent budget each end in one file with every
+ * device, a hung submission, a run cut off in a row and resumed, stages run apart, and a spent budget each end in one file with every
  * row once; a frame in bands is the frame; and the shipped programs draw the mesh's faces.
  * `pnpm nx run viewer:bench:brep-gh:recovery`.
  */
@@ -15,7 +15,7 @@ import {
   runBrepGhBench,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchOptions, BenchResults, BenchStore, FrameRow } from '#bench/brep-gh/brep-gh-run.browser.test.js';
-import { hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import { dryBounds, hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
@@ -56,7 +56,7 @@ const savedIn = (store: { files: Map<string, string> }): BenchResults => {
 };
 
 const rowIds = (results: BenchResults): string[] =>
-  [...results.h1, ...results.h3].map((row) => `${row.fixture} ${row.technique} x${row.scale}`);
+  [...results.gate, ...results.h3].map((row) => `${row.fixture} ${row.run} ${row.view} ${row.technique} x${row.scale}`);
 
 describe('Bench recovery', () => {
   it(
@@ -79,7 +79,7 @@ describe('Bench recovery', () => {
       expect(lost.map((row) => `${row.technique} x${row.scale}`)).toEqual(['proxy+grid8 x1']);
       // The rows after it are measured on the fresh device, and none of its creations counts against A3.
       expect(results.h3.filter((row) => row.technique === 'proxy+grid32' && row.outcome === 'measured')).toHaveLength(
-        2,
+        1,
       );
       expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] });
       expect(savedIn(store)).toEqual(results);
@@ -90,6 +90,61 @@ describe('Bench recovery', () => {
       expect(resultsFileName(again)).toBe([...store.files.keys()][0]);
       expect(rowIds(again)).toEqual(before);
       expect(again.sessions[1]!.rows).toBe(0);
+    },
+  );
+
+  it('should treat a hung submission as a lost device and go on', { timeout: 240_000 }, async () => {
+    const store = memoryStore();
+    const results = await runBrepGhBench(
+      optionsOf(store, {
+        only: ['H3'],
+        fixtures: ['bottle'],
+        bounds: { ...dryBounds, hungMilliseconds: 20_000 },
+        onRow: (row, host) => {
+          if (row === 'H3 bottle proxy+grid8 x1') {
+            host.hang();
+          }
+        },
+      }),
+    );
+
+    expect(results.losses).toMatchObject([
+      { row: 'H3 bottle proxy+grid8 x1', reason: 'hung', message: 'the GPU did not answer a submission in 20 s' },
+    ]);
+    expect(results.h3.map((row) => [row.technique, row.outcome])).toEqual([
+      ['proxy+grid8', 'device-lost'],
+      ['proxy+grid16', 'measured'],
+      ['proxy+grid32', 'measured'],
+    ]);
+    expect(results.a3.uncapturedErrors).toEqual([]);
+    expect(savedIn(store)).toEqual(results);
+  });
+
+  it(
+    'should draw a table that lost the device no more in either run, and leave it open',
+    { timeout: 240_000 },
+    async () => {
+      const results = await runBrepGhBench(
+        optionsOf(memoryStore(), {
+          only: ['GH2'],
+          fixtures: ['ibeam', 'hollow-box'],
+          onRow: (row, host) => {
+            if (row === 'GH2 run 1 ibeam shipped+grids x1') {
+              host.loseDevice();
+            }
+          },
+        }),
+      );
+
+      const shipped = (fixture: string): FrameRow[] =>
+        results.gate.filter((row) => row.fixture === fixture && row.technique === 'shipped+grids');
+      expect(shipped('ibeam').map((row) => row.outcome)).toEqual(['device-lost']);
+      expect(shipped('hollow-box').map((row) => [row.run, row.view, row.scale])).toEqual(
+        [1, 2].flatMap((run) => ['framed', 'half'].flatMap((view) => [1, 0.71].map((scale) => [run, view, scale]))),
+      );
+      expect(shipped('hollow-box').every((row) => (row.staticCost?.faces ?? 0) > 0)).toBe(true);
+      expect(results.tables.find((table) => table.fixture === 'ibeam')?.standing).toBe('open');
+      expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] });
     },
   );
 
@@ -115,12 +170,12 @@ describe('Bench recovery', () => {
 
   it('should resume a run cut off in a row, and leave out a row that never ends', { timeout: 240_000 }, async () => {
     const store = memoryStore();
-    const cut = 'H1 ibeam shipped+grids x1';
+    const cut = 'GH2 run 1 ibeam shipped+grids x1';
     const started: string[] = [];
     const run = async (isCut: boolean): Promise<BenchResults> =>
       runBrepGhBench(
         optionsOf(store, {
-          only: ['H1'],
+          only: ['GH2'],
           fixtures: ['ibeam'],
           onRow: (row) => {
             started.push(row);
@@ -134,7 +189,7 @@ describe('Bench recovery', () => {
     await expect(run(true)).rejects.toThrow('killed');
     const afterCut = savedIn(store);
     expect(afterCut.starts).toEqual({ [cut]: 1 });
-    expect(rowIds(afterCut)).toEqual(['ibeam mesh x1']);
+    expect(rowIds(afterCut)).toEqual([]);
 
     started.length = 0;
     await expect(run(true)).rejects.toThrow('killed');
@@ -142,15 +197,10 @@ describe('Bench recovery', () => {
     expect(started).toEqual([cut]);
 
     const results = await run(false);
-    expect(started).not.toContain('H1 ibeam mesh x1');
     expect(results.skipped.map((entry) => entry.measurement)).toContain(cut);
-    expect(rowIds(results)).toEqual([
-      'ibeam mesh x1',
-      'ibeam shipped+grids x1',
-      'ibeam proxy+newton x1',
-      'ibeam proxy+newton x0.5',
-    ]);
-    expect(results.h1.find((row) => row.technique === 'shipped+grids')!.outcome).toBe('cut-off');
+    // A table that may take the machine down is not drawn again in either run.
+    expect(rowIds(results)).toEqual(['ibeam 1 framed shipped+grids x1']);
+    expect(results.gate[0]!.outcome).toBe('cut-off');
     expect(results.starts).toEqual({});
     expect(results.lines.declaredAt).toBe(afterCut.lines.declaredAt);
     expect(results.sessions).toHaveLength(3);
@@ -158,11 +208,11 @@ describe('Bench recovery', () => {
 
   it('should read stages run apart as one run', { timeout: 240_000 }, async () => {
     const apart = memoryStore();
-    for (const only of ['H7', 'H1', 'H6']) {
+    for (const only of ['H7', 'GH2', 'H6']) {
       await runBrepGhBench(optionsOf(apart, { only: [only], fixtures: ['hollow-box'] }));
     }
     const together = memoryStore();
-    await runBrepGhBench(optionsOf(together, { only: ['H1', 'H6', 'H7'], fixtures: ['hollow-box'] }));
+    await runBrepGhBench(optionsOf(together, { only: ['GH2', 'H6', 'H7'], fixtures: ['hollow-box'] }));
 
     const [pieces, whole] = [savedIn(apart), savedIn(together)];
     expect([...apart.files.keys()]).toEqual([...together.files.keys()]);
@@ -179,14 +229,14 @@ describe('Bench recovery', () => {
   it('should stop at its budget before the next row and go on when run again', { timeout: 240_000 }, async () => {
     const store = memoryStore();
     const run = async (budgetMinutes: number): Promise<BenchResults> =>
-      runBrepGhBench(optionsOf(store, { only: ['H1'], fixtures: ['ibeam'], budgetMinutes }));
+      runBrepGhBench(optionsOf(store, { only: ['GH2'], fixtures: ['ibeam'], budgetMinutes }));
 
     const spent = await run(1e-9);
     expect(spent.sessions[0]!.stopped).toContain('time budget');
-    expect(spent.h1).toEqual([]);
+    expect(spent.gate).toEqual([]);
     expect(spent.starts).toEqual({});
     const resumed = await run(10);
-    expect(resumed.pending).not.toContain('H1 ibeam');
+    expect(resumed.pending).not.toContain('GH2 run 1 ibeam');
   });
 });
 
@@ -205,22 +255,26 @@ describe('Bounded frames and the shipped programs', () => {
         results.h3.filter((row) => row.scale === 1).map((row): [string, FrameRow] => [row.technique, row]),
       );
     };
-    // On SwiftShader a Newton frame of this size takes some hundreds of milliseconds, whatever its pixels.
-    const banded = await run({ submissionMilliseconds: 100, frameMilliseconds: 1e6, unsplitMilliseconds: 1e6 });
+    // Bounds as shares of this machine's own time: how fast it is, and what else runs on it, do not matter.
+    const whole = await run(dryBounds);
+    const milliseconds = whole.get('proxy+newton')!.milliseconds.median!;
+    expect(whole.get('proxy+newton')!.method).toBe('whole-frame');
+    const submissionMilliseconds = milliseconds / 3;
+    const banded = await run({ submissionMilliseconds, frameMilliseconds: 1e6, unsplitMilliseconds: 1e6 });
     const newton = banded.get('proxy+newton')!;
     expect(newton.method).toBe('bands');
     expect(newton.submissionsPerFrame).toBeGreaterThan(1);
     expect(newton.p95LowerBound).toBeGreaterThan(0);
-    expect(banded.get('mesh')!.method).toBe('whole-frame');
 
-    const tight = await run({ submissionMilliseconds: 100, frameMilliseconds: 150, unsplitMilliseconds: 150 });
+    const most = milliseconds / 2;
+    const tight = await run({ submissionMilliseconds, frameMilliseconds: most, unsplitMilliseconds: most });
     expect(tight.get('proxy+newton')).toMatchObject({
       outcome: 'predicted-too-long',
       method: 'not-timed',
       frames: 0,
       milliseconds: { count: 0 },
     });
-    expect(tight.get('proxy+newton')!.predictedMilliseconds).toBeGreaterThan(150);
+    expect(tight.get('proxy+newton')!.predictedMilliseconds).toBeGreaterThan(most);
   });
 
   it('should draw the same pixels in bands as in one submission', { timeout: 240_000 }, async () => {
@@ -247,11 +301,12 @@ describe('Bounded frames and the shipped programs', () => {
         expect(bands.rgba).toEqual(whole.rgba);
       }
       host.setSection([{ first: [1, 0, 0, 0] }]);
-      const technique = techniques[0]!;
-      await host.frame('table', view, { technique, caps: true });
-      const whole = await host.readback(view);
-      await host.frame('table', view, { technique, caps: true, bands: 5 });
-      expect(await host.readback(view)).toEqual(whole);
+      for (const technique of [techniques[0]!, techniques[2]!]) {
+        await host.frame('table', view, { technique, caps: true });
+        const whole = await host.readback(view);
+        await host.frame('table', view, { technique, caps: true, bands: 5 });
+        expect(await host.readback(view)).toEqual(whole);
+      }
       expect(host.errors()).toEqual([]);
     } finally {
       host.destroy();
@@ -262,7 +317,7 @@ describe('Bounded frames and the shipped programs', () => {
     const host = await createBenchHost({ measureCached: false });
     try {
       const interior: Record<string, number> = {};
-      for (const fixture of new Set([...benchFixtures.h1, ...benchFixtures.h3])) {
+      for (const fixture of benchFixtures.gate) {
         const { packed } = await host.loadTable(await committedFixtures.table(fixture));
         await host.loadShipped(await committedFixtures.table(fixture));
         await host.loadMesh(meshBaselineOf(await committedFixtures.glb(fixture)));

@@ -13,7 +13,7 @@
 // oxlint-disable no-await-in-loop -- The bench draws one frame after another; each waits for the GPU's last.
 
 import { atan2ProbeWgsl, lineWgsl, renderWgsl, shadeWgsl, tileWgsl } from '#bench/brep-gh/brep-gh-wgsl.browser.test.js';
-import { pause } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import { hardwareBounds, pause } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { packTable, tableSceneData } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import type { PackedTable } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import { createShippedPrograms } from '#bench/brep-gh/brep-gh-shipped.browser.test.js';
@@ -59,6 +59,8 @@ export const countedCreations = [
 
 /** A camera: azimuth and elevation in degrees around the model's bounds, and the drawing size. */
 export type BenchView = {
+  /** The eye's distance from the model's centre, as a share of the one that frames the whole model; 1 unless given. */
+  distance?: number;
   azimuth: number;
   elevation: number;
   width: number;
@@ -146,6 +148,8 @@ export type Readback = {
   width: number;
   height: number;
   distance: Float32Array;
+  /** The drawn normal; on a grid's pixels of a `check` frame, the drawn point from the eye. Three a pixel. */
+  drawn: Float32Array;
   id: Uint32Array;
   rgba: Uint8ClampedArray;
 };
@@ -196,6 +200,8 @@ export type BenchHost = {
        * passes' load and store in each, so it is never less work than the frame in one submission.
        */
       bands?: number;
+      /** For H7, on the `shipped` technique: the grids write {@link Readback.drawn} in place of the normal. */
+      check?: boolean;
       /** Draw the frame's first row of pixels alone, unshaded: what any band costs before its fragments. */
       sliver?: boolean;
     },
@@ -209,6 +215,8 @@ export type BenchHost = {
   readonly destroy: () => void;
   /** Lose the device on purpose (the kit's own recovery check). */
   readonly loseDevice: () => void;
+  /** Never answer the next wait for the GPU, as a hung submission does (the kit's own recovery check). */
+  readonly hang: () => void;
 };
 
 const nextPowerOfTwo = (value: number): number => 2 ** Math.ceil(Math.log2(Math.max(value, 1)));
@@ -231,7 +239,7 @@ export const cameraOf = (
   const radius = 0.5 * Math.hypot(bounds[3]! - bounds[0]!, bounds[4]! - bounds[1]!, bounds[5]! - bounds[2]!);
   const tanY = Math.tan((30 * Math.PI) / 180 / 2);
   const tanX = tanY * (view.width / view.height);
-  const distance = (radius / Math.sin(Math.atan(Math.min(tanX, tanY)))) * 1.02;
+  const distance = (radius / Math.sin(Math.atan(Math.min(tanX, tanY)))) * 1.02 * (view.distance ?? 1);
   const azimuth = (view.azimuth * Math.PI) / 180;
   const elevation = (view.elevation * Math.PI) / 180;
   const direction = [
@@ -661,6 +669,8 @@ export const createBenchHost = async (
     powerPreference?: GpuPowerPreference;
     /** False on a host made after a device loss or on a resumed run, whose H5 is already measured: one device, not two. */
     measureCached?: boolean;
+    /** How long a submission may take to answer before the device is given up as lost. */
+    hungMilliseconds?: number;
   } = {},
 ): Promise<BenchHost> => {
   const gpu = navigatorGpu();
@@ -700,10 +710,32 @@ export const createBenchHost = async (
   let isDestroyed = false;
   const watchLoss = async (): Promise<DeviceLostError> => {
     const { reason, message } = await device.lost;
-    lost = new DeviceLostError(reason, message);
+    lost ??= new DeviceLostError(reason, message);
     return lost;
   };
   const loss = watchLoss();
+  const hungMilliseconds = options.hungMilliseconds ?? hardwareBounds.hungMilliseconds;
+  let isHanging = false;
+  /**
+   * Waits for the GPU to answer: work done, or a buffer mapped. A submission can hang with no device loss, and its
+   * promise then never settles, so after a while the device is destroyed and the wait fails as a lost device does.
+   */
+  const answered = async (answer: Promise<undefined>): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hung = new Promise<'hung'>((resolve) => {
+      timer = setTimeout(resolve, hungMilliseconds, 'hung');
+    });
+    // A race of the timer alone is a wait nothing answers.
+    const first = await Promise.race(isHanging ? [hung] : [answer, hung]).finally(() => {
+      clearTimeout(timer);
+    });
+    if (first === 'hung') {
+      lost ??= new DeviceLostError('hung', `the GPU did not answer a submission in ${hungMilliseconds / 1000} s`);
+      device.destroy();
+      throw lost;
+    }
+  };
+  const idle = async (): Promise<void> => answered(device.queue.onSubmittedWorkDone());
   device.addEventListener('uncapturederror', (event) => {
     // What a lost device reports follows from the loss, which is recorded as itself.
     if (!lost) {
@@ -755,7 +787,7 @@ export const createBenchHost = async (
   }
   const shipped = await createShippedPrograms(
     device,
-    { color: gbufferTargets, depth: depthWrite },
+    { color: gbufferTargets, depth: depthWrite, countDepth: depthAlways, count: created.pipelines.layouts.count },
     {
       maxStorageBufferBindingSize: requiredLimits.maxStorageBufferBindingSize,
       maxBufferSize: requiredLimits.maxBufferSize,
@@ -1054,22 +1086,27 @@ export const createBenchHost = async (
     sortPass.end();
   };
 
-  const drawTable = (pass: GpuRenderPassEncoder, technique: TableTechnique, counting: boolean): void => {
+  const drawTable = (
+    pass: GpuRenderPassEncoder,
+    technique: TableTechnique,
+    which: 'draw' | 'check' | 'count',
+  ): void => {
     if (!table) {
       throw new Error('No table loaded');
     }
-    if (counting) {
-      // Crossing counts always use the per-face proxies: the hierarchy trace keeps the nearest hit only.
+    if (technique.analytic === 'shipped') {
+      const plain = section.length > 0 ? 'cut' : 'plain';
+      shipped.draw(pass, which === 'draw' ? plain : which);
+      return;
+    }
+    if (which === 'count') {
+      // Crossing counts of the bench's own programs always use the per-face proxies: the hierarchy trace keeps the nearest hit only.
       pass.setPipeline(pipelines.analyticCount);
       pass.draw(36, table.faces);
       if (table.proxies > 0) {
         pass.setPipeline(pipelines.newtonCount);
         pass.draw(36, table.proxies);
       }
-      return;
-    }
-    if (technique.analytic === 'shipped') {
-      shipped.draw(pass);
       return;
     }
     if (technique.analytic === 'hierarchy') {
@@ -1111,9 +1148,17 @@ export const createBenchHost = async (
       technique,
       caps,
       edges,
+      check,
       band,
       bands,
-    }: { technique: TableTechnique; caps: boolean; edges: boolean; band: number; bands: number },
+    }: {
+      technique: TableTechnique;
+      caps: boolean;
+      edges: boolean;
+      check: boolean;
+      band: number;
+      bands: number;
+    },
   ): GpuCommandBuffer => {
     const encoder = device.createCommandEncoder();
     // Each submission of a frame in bands is timed from its first pass to its last; the last band also shades.
@@ -1166,7 +1211,7 @@ export const createBenchHost = async (
     clip(gbufferPass);
     gbufferPass.setBindGroup(0, bindGroup());
     if (which === 'table') {
-      drawTable(gbufferPass, technique, false);
+      drawTable(gbufferPass, technique, check ? 'check' : 'draw');
     } else {
       drawMesh(gbufferPass, false);
     }
@@ -1187,7 +1232,7 @@ export const createBenchHost = async (
       countPass.setBindGroup(0, bindGroup());
       countPass.setBindGroup(1, countBindGroup);
       if (which === 'table') {
-        drawTable(countPass, technique, true);
+        drawTable(countPass, technique, 'count');
       } else {
         drawMesh(countPass, true);
       }
@@ -1272,11 +1317,11 @@ export const createBenchHost = async (
   const submitTimed = async (commands: GpuCommandBuffer): Promise<FrameTiming> => {
     const started = performance.now();
     device.queue.submit([commands]);
-    await device.queue.onSubmittedWorkDone();
+    await idle();
     const submittedMilliseconds = performance.now() - started;
     let gpuMilliseconds: number | undefined;
     if (querySet) {
-      await queryRead.mapAsync(mapMode.read);
+      await answered(queryRead.mapAsync(mapMode.read));
       const [begin, end] = new BigUint64Array(queryRead.getMappedRange());
       queryRead.unmap();
       // A driver may report 0 or a reversed pair for a disjoint interval: that sample is not a time.
@@ -1299,7 +1344,7 @@ export const createBenchHost = async (
     const encoder = device.createCommandEncoder();
     encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [current.width, current.height]);
     device.queue.submit([encoder.finish()]);
-    await buffer.mapAsync(mapMode.read);
+    await answered(buffer.mapAsync(mapMode.read));
     const mapped = new Uint8Array(buffer.getMappedRange());
     const rowBytes = current.width * bytesPerPixel;
     const packed = new Uint8Array(rowBytes * current.height);
@@ -1362,12 +1407,12 @@ export const createBenchHost = async (
       const scene = tableSceneData(packed);
       scenes.set('table', sceneBuffers(scene, scenes.get('table')));
       shadeBindGroups.clear();
-      await device.queue.onSubmittedWorkDone();
+      await idle();
       return { packed, uploadMilliseconds: performance.now() - started };
     },
     async loadShipped(bytes) {
-      const packed = shipped.load(bytes, cameraBuffer);
-      await device.queue.onSubmittedWorkDone();
+      const packed = shipped.load(bytes, cameraBuffer, sectionBuffer);
+      await idle();
       return packed;
     },
     async loadMesh(baseline) {
@@ -1399,7 +1444,7 @@ export const createBenchHost = async (
       }
       scenes.set('mesh', sceneBuffers(baseline, scenes.get('mesh')));
       shadeBindGroups.clear();
-      await device.queue.onSubmittedWorkDone();
+      await idle();
       return { uploadMilliseconds: performance.now() - started };
     },
     setSection(pieces) {
@@ -1438,6 +1483,7 @@ export const createBenchHost = async (
             },
             caps,
             edges: frameOptions.edges ?? false,
+            check: frameOptions.check ?? false,
             band,
             bands,
           }),
@@ -1462,13 +1508,16 @@ export const createBenchHost = async (
       const current = getTargets(view.width, view.height);
       const gbuffer = new Float32Array(await readBuffer(current.gbuffer, 16, current));
       const distance = new Float32Array(current.width * current.height);
+      const drawn = new Float32Array(distance.length * 3);
       for (let index = 0; index < distance.length; index += 1) {
         distance[index] = gbuffer[index * 4]!;
+        drawn.set(gbuffer.subarray(index * 4 + 1, index * 4 + 4), index * 3);
       }
       return {
         width: current.width,
         height: current.height,
         distance,
+        drawn,
         id: new Uint32Array(await readBuffer(current.id, 4, current)),
         rgba: new Uint8ClampedArray(await readBuffer(current.shaded, 4, current)),
       };
@@ -1476,7 +1525,7 @@ export const createBenchHost = async (
     async writeWords(first, words) {
       const started = performance.now();
       device.queue.writeBuffer(wordBuffer!, first * 4, words as Uint32Array<ArrayBuffer>);
-      await device.queue.onSubmittedWorkDone();
+      await idle();
       return performance.now() - started;
     },
     async probeAtan2(pairs) {
@@ -1508,7 +1557,7 @@ export const createBenchHost = async (
       pass.end();
       encoder.copyBufferToBuffer(output, 0, read, 0, pairs.length * 8);
       device.queue.submit([encoder.finish()]);
-      await read.mapAsync(mapMode.read);
+      await answered(read.mapAsync(mapMode.read));
       const values = Float32Array.from(new Float32Array(read.getMappedRange()));
       read.unmap();
       for (const buffer of [input, output, read]) {
@@ -1532,7 +1581,7 @@ export const createBenchHost = async (
       const copy = device.createCommandEncoder();
       copy.copyBufferToBuffer(tileBuffer!, 16, read, 0, countBytes);
       device.queue.submit([copy.finish()]);
-      await read.mapAsync(mapMode.read);
+      await answered(read.mapAsync(mapMode.read));
       const counts = Uint32Array.from(new Uint32Array(read.getMappedRange()));
       read.unmap();
       read.destroy();
@@ -1566,6 +1615,9 @@ export const createBenchHost = async (
     },
     loseDevice() {
       device.destroy();
+    },
+    hang() {
+      isHanging = true;
     },
   };
   return {

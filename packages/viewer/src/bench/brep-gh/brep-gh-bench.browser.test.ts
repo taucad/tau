@@ -1,6 +1,6 @@
 /**
- * Hardware bench kit (W20), the one command: runs Gate GH's H1 to H7 from the committed tables and GLBs into one
- * results file in `out/reports/benchmarks/brep-gh/`, saved after every row. Run again, it goes on from there. The operator's session runs it with
+ * Hardware bench kit (W20), the one command: runs Gate GH's re-measure GH-2 (two runs) and H2 to H7 from the committed tables and GLBs into
+ * one results file in `out/reports/benchmarks/brep-gh/`, saved after every row. Run again, it goes on from there. The operator's session runs it with
  * `TAU_E2E_WEBGPU_PROFILE=hardware` and a device class (`BREP_GH_CLASS`, HC1 to HC4); the software profile is the dry
  * run on SwiftShader (HC5), which also checks that the kit still reproduces S6's and S7's counts (A1, A3, A4). See
  * `run-sheet.md` beside this file.
@@ -16,6 +16,7 @@ import type {} from '#bench/brep-gh/brep-gh.vitest.browser.config.js';
 import type { BenchOpening } from '#bench/brep-gh/brep-gh-machine.js';
 import {
   benchResultsSchema,
+  gateLines,
   h7Notes,
   h7Problems,
   parseDeviceClass,
@@ -42,7 +43,7 @@ const only = inject('brepGhOnly');
 const fixtures = inject('brepGhFixtures');
 
 describe('BRep hardware bench (Gate GH)', () => {
-  it('should run H1 to H7 into one results file', { timeout: 6 * 60 * 60 * 1000 }, async () => {
+  it('should run GH-2 and H2 to H7 into one results file', { timeout: 6 * 60 * 60 * 1000 }, async () => {
     // Before any GPU work: a run with no class (or a misspelt one) has no frame line to read.
     const deviceClass = parseDeviceClass(inject('brepGhClass') || undefined, profile);
     const selected = only ? only.split(',') : undefined;
@@ -62,6 +63,7 @@ describe('BRep hardware bench (Gate GH)', () => {
       only: selected,
       fixtures: fixtures ? fixtures.split(',') : undefined,
       newton: inject('brepGhNewton'),
+      hierarchy: inject('brepGhHierarchy'),
       budgetMinutes: inject('brepGhBudgetMinutes'),
       commit: inject('brepGhCommit'),
       warnings: opening.warnings,
@@ -76,6 +78,9 @@ describe('BRep hardware bench (Gate GH)', () => {
       await commands.brepGhClose();
     });
     const { pending, verdict } = results;
+    for (const line of gateLines(results)) {
+      await commands.brepGhProgress(line);
+    }
     await commands.brepGhProgress(
       `${pending.length === 0 ? 'complete' : `${pending.length} steps of a whole session left (${pending.slice(0, 4).join(', ')}${pending.length > 4 ? ', …' : ''})`}. Verdict so far: ${verdict.outcome}`,
     );

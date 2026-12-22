@@ -10,9 +10,10 @@ import {
   benchFixtures,
   benchProtocolVersion,
   compareViews,
+  gateTables,
   h7Notes,
+  isAtDepthJump,
   h7Problems,
-  knownA1Defects,
   parseDeviceClass,
   pixelAgreement,
   resultsFileName,
@@ -218,6 +219,28 @@ describe('A2 CPU intersection from the ray origin', () => {
   });
 });
 
+describe('A2 beside a silhouette', () => {
+  it("should find a depth jump inside one face, and not that face's slope", () => {
+    const view = { azimuth: 0, elevation: 0, width: size, height: size, bounds: [-10, -10, -10, 10, 10, 10] };
+    const frame = (depthAt: (x: number) => number): Parameters<typeof isAtDepthJump>[0] => ({
+      width: size,
+      height: size,
+      distance: Float32Array.from({ length: size * size }, (_, index) => depthAt(index % size)),
+    });
+    const jumping = frame((x) => (x < 16 ? 60 : 80));
+
+    expect([14, 15, 16, 17].map((x) => isAtDepthJump(jumping, view, at(x, 16)))).toEqual([false, true, true, false]);
+    expect(
+      isAtDepthJump(
+        frame((x) => 60 + x),
+        view,
+        at(16, 16),
+      ),
+    ).toBe(false);
+    expect(isAtDepthJump(jumping, view, at(0, 16))).toBe(false);
+  });
+});
+
 describe('A1 coincident faces', () => {
   const view = { azimuth: 35, elevation: 28, width: size, height: size, bounds: [-10, -10, -1, 10, 10, 1] };
   const tableOf = (second: Frame): DecodedTable =>
@@ -236,10 +259,11 @@ describe('A1 coincident faces', () => {
     const table = Uint32Array.from(mesh);
     table[at(16, 16)] = 2;
     const distance = new Float32Array(size * size);
+    const drawn = new Float32Array(size * size * 3);
     const rgba = new Uint8ClampedArray(size * size * 4);
     return {
-      table: { width: size, height: size, id: table, distance, rgba },
-      mesh: { width: size, height: size, id: mesh, distance, rgba },
+      table: { width: size, height: size, id: table, distance, drawn, rgba },
+      mesh: { width: size, height: size, id: mesh, distance, drawn, rgba },
     };
   };
 
@@ -271,7 +295,8 @@ const stats = (p95: number): FrameRow['milliseconds'] => ({
 
 const frameRow = (fixture: string, [technique, scale]: [string, number], p95: number): FrameRow => ({
   fixture,
-  view: 'v1',
+  view: 'framed',
+  run: 1,
   technique,
   scale,
   size: { width: 2560 * scale, height: 1440 * scale },
@@ -303,6 +328,7 @@ const goodRow = (fixture: string, view = 'v1'): BenchResults['h7']['rows'][numbe
     missed: 0,
     unsupported: 0,
     maxMillimetres: 1e-4,
+    silhouette: { checked: 0, maxMillimetres: 0 },
   },
 });
 
@@ -323,21 +349,44 @@ const atan2Probes = [
   expected: Math.atan2(y!, x!),
 }));
 
-/** H1 of every analytic fixture: one time a rung. */
-const h1Rows = (byScale: Record<number, number>, technique = 'proxy+newton'): FrameRow[] =>
-  benchFixtures.h1.flatMap((fixture) =>
-    Object.entries(byScale).map(([scale, p95]) => frameRow(fixture, [technique, Number(scale)], p95)),
+const cost = { curvesInFullestBand: 12, faces: 30, draws: 30, gridTriangles: 0 };
+
+const halfHeld: Readonly<Record<number, number>> = { 1: 10 };
+
+/** GH-2's rows of one table: its framed and half-distance p95, a rung each, the same in both runs. */
+const gateRows = (
+  fixture: string,
+  framed: Record<number, number>,
+  half: Record<number, number> = halfHeld,
+): FrameRow[] =>
+  [1, 2].flatMap((run) =>
+    Object.entries({ framed, half }).flatMap(([view, rungs]) =>
+      Object.entries(rungs).map(([scale, p95]) => ({
+        ...frameRow(fixture, ['shipped+grids', Number(scale)], p95),
+        run,
+        view: view as FrameRow['view'],
+        staticCost: cost,
+      })),
+    ),
   );
 
-/** A passing HC1 run: H7 clean on every view, H1 at 10 ms on every analytic rung, no H3 or H6 rows. */
+/** GH-2 with every table at 10 ms but those given. */
+const gate = (others: Record<string, FrameRow[]> = {}): FrameRow[] =>
+  benchFixtures.gate.flatMap((fixture) => others[fixture] ?? gateRows(fixture, { 1: 10 }));
+
+/** GH-2 where no table holds a line, at these framed times. */
+const slowGate = (framed: Record<number, number>): FrameRow[] =>
+  benchFixtures.gate.flatMap((fixture) => gateRows(fixture, framed, { 1: 90, 0.71: 80 }));
+
+/** A passing HC2 run: H7 clean on every view, GH-2 at 10 ms on every table, nothing else measured. */
 const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   schema: 'tau.brep-gh-bench',
-  version: 4,
+  version: 5,
   createdAt: '2026-12-17T00:00:00.000Z',
   measuredFrom: '2026-12-17T00:00:00.001Z',
   source: { commit: '0123456789abcdef0123456789abcdef01234567' },
   profile: 'hardware',
-  deviceClass: 'HC1',
+  deviceClass: 'HC2',
   userAgent: 'test',
   softwareAdapter: false,
   adapter: {
@@ -367,7 +416,8 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   losses: [],
   workload: [],
   lines: { declaredAt: '2026-12-17T00:00:00.000Z', entries: [] },
-  h1: [frameRow('hollow-box', ['mesh', 1], 1), ...h1Rows({ 1: 10 })],
+  gate: gate(),
+  tables: [],
   h2: [],
   tiles: [],
   h3: [],
@@ -384,7 +434,7 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   h6: [],
   h7: { rows: benchFixtures.h7.flatMap((fixture) => [goodRow(fixture), goodRow(fixture, 'v2')]), atan2: atan2Probes },
   a3: { modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] },
-  verdict: { deviceClass: 'HC1', outcome: 'pending', reasons: [] },
+  verdict: { deviceClass: 'HC2', outcome: 'pending', reasons: [] },
   skipped: [],
   ...overrides,
 });
@@ -404,8 +454,6 @@ const h6Row = (step: number, mesh: number): BenchResults['h6'][number] => ({
   stepMilliseconds: stats(step),
   meshUploadAndFrameMilliseconds: stats(mesh),
 });
-
-const slowH1 = h1Rows({ 1: 90, 0.71: 80, 0.5: 70, 0.35: 60 });
 
 const grids = (fixture: string, p95: number): FrameRow[] =>
   [8, 16, 32].map((cells) => frameRow(fixture, [`proxy+grid${cells}`, 1], p95));
@@ -447,102 +495,130 @@ describe('H7 completeness', () => {
       "bottle v1: 37 interior pixels (2 pick samples) are the mesh's deviation, confirmed by the CPU",
     ]);
   });
-
-  it('should list a known table defect up to its recorded count, and fail one pixel more or another view', () => {
-    const known = knownA1Defects[0]!;
-    const row = (view: string, pixels: number): BenchResults['h7']['rows'][number] => ({
-      ...goodRow(known.fixture),
-      view,
-      interiorMismatch: { tableOnly: 0, meshOnly: 0, otherFace: pixels },
-      interiorAttribution: { tableFrame: pixels, meshDeviation: 0 },
-    });
-    const atCount = results({
-      h7: { rows: [row(known.view, known.pixels)], atan2: atan2Probes },
-    });
-
-    expect(h7Problems(atCount)).toEqual([]);
-    expect(h7Notes(atCount)).toHaveLength(1);
-    expect(h7Notes(atCount)[0]).toContain('A1 known defect');
-    expect(
-      h7Problems(
-        results({
-          h7: { rows: [row(known.view, known.pixels + 1)], atan2: atan2Probes },
-        }),
-      ),
-    ).toHaveLength(1);
-    expect(
-      h7Problems(
-        results({
-          h7: { rows: [row('v2', known.pixels)], atan2: atan2Probes },
-        }),
-      ),
-    ).toHaveLength(1);
-  });
 });
 
-describe('Verdict (Gate GH criteria)', () => {
-  it('should read the table view default only with the H6 edit comparison settled', () => {
-    expect(verdictOf(results()).outcome).toBe(
-      'table view default, subject to the H6 edit comparison (not measured by the kit)',
-    );
-    expect(verdictOf(results({ h6: [h6Row(2, 3)] })).outcome).toBe('table view default');
-    expect(verdictOf(results({ h6: [h6Row(4, 3)] })).outcome).toBe(
-      'table view default, subject to the H6 edit comparison (unresolved by the kit)',
-    );
+const outcomeOf = (overrides: Partial<BenchResults>): string => verdictOf(results(overrides)).outcome;
+
+describe('Verdict (Gate GH, GH-2)', () => {
+  it('should give every table the table view where all hold both lines in both runs', () => {
+    expect(outcomeOf({})).toBe('table view default for every measured table (D39)');
+    // Rung 0.71 is enough at half the distance, and only there.
+    const close = gate({ 'v8-engine': gateRows('v8-engine', { 1: 16.7 }, { 1: 30, 0.71: 16.7 }) });
+    expect(outcomeOf({ gate: close })).toBe('table view default for every measured table (D39)');
   });
 
-  it('should apply the H6 edit comparison to FA', () => {
-    const h1 = h1Rows({ 1: 40 });
-
-    expect(verdictOf(results({ h1, h6: [h6Row(2, 3)] })).outcome).toBe('FA: mesh at rest, table for edits');
-    expect(verdictOf(results({ h1, h6: [h6Row(3, 3)] })).outcome).toBe(
-      'FA: mesh at rest, table for edits, subject to the H6 edit comparison (unresolved by the kit)',
+  it('should decide a table each: one miss, in one view or one run, keeps that table out', () => {
+    const framed = gateRows('v8-engine', { 1: 17, 0.71: 9 });
+    const half = gateRows('heat-exchanger', { 1: 10 }, { 1: 30, 0.71: 17 });
+    const once = gateRows('wavy-vase', { 1: 10 }).map((row) =>
+      row.run === 2 && row.view === 'framed' ? { ...row, milliseconds: stats(18) } : row,
     );
+    const run = results({ gate: gate({ 'v8-engine': framed, 'heat-exchanger': half, 'wavy-vase': once }) });
+
+    expect(gateTables(run).filter(({ standing }) => standing !== 'holds')).toHaveLength(3);
+    expect(verdictOf(run).outcome).toBe(
+      'table view default for each table within a budget (D39): 11 of 14 hold both lines in both runs; the budget must not admit wavy-vase, v8-engine, heat-exchanger',
+    );
+    expect(verdictOf(run).reasons).toContain(
+      'v8-engine: misses; framed p95 17.0 / 17.0 ms, half distance 10.0 / 10.0 ms; 12 curves in the fullest band, 30 faces (30 drawn), 0 grid triangles',
+    );
+    expect(verdictOf(run).reasons.join('\n')).toContain('H3 misses');
   });
 
-  it('should read FB only when H1 fails and every H3 fixture has a grid within the class line at full size', () => {
-    const within = [...grids('bottle', 12), ...grids('helical-gear', 16)];
-    const oneFits = [...grids('wavy-vase', 40), frameRow('wavy-vase', ['proxy+grid4', 1], 15)];
+  it('should read only the shipped programs', () => {
+    const newton = benchFixtures.gate.map((fixture) => frameRow(fixture, ['proxy+newton', 1], 500));
 
-    expect(verdictOf(results({ h1: slowH1, h3: [...within, ...grids('wavy-vase', 15)] })).outcome).toBe(
-      'FB: table-driven patches',
-    );
-    expect(verdictOf(results({ h1: slowH1, h3: [...within, ...oneFits] })).outcome).toBe('FB: table-driven patches');
-    expect(verdictOf(results({ h1: slowH1, h3: [...within, ...grids('wavy-vase', 40)] })).outcome).toBe(
-      'FC: mesh only',
-    );
+    expect(outcomeOf({ gate: [...newton, ...gate()] })).toBe('table view default for every measured table (D39)');
+    expect(outcomeOf({ gate: newton })).toContain('incomplete: GH-2 not settled');
   });
 
-  it('should call what nothing measured incomplete, never a miss', () => {
-    const lowRung = frameRow('wavy-vase', ['proxy+grid16', 0.35], 12);
-    const partGrids = [...grids('bottle', 12), ...grids('helical-gear', 16), lowRung];
-    const lost: FrameRow = { ...frameRow('lego', ['proxy+newton', 1], 0), outcome: 'device-lost', frames: 0 };
-    const withLoss = [...h1Rows({ 1: 10 }).filter((row) => row.fixture !== 'lego'), lost];
+  it('should call what nothing measured incomplete, never a miss and never FC', () => {
+    const lost: FrameRow = { ...frameRow('lego', ['shipped+grids', 1], 0), outcome: 'device-lost', frames: 0 };
+    const oneRun = gateRows('lego', { 1: 10 }).filter((row) => row.run === 1);
+    const notHalf = gateRows('lego', { 1: 10 }, { 1: 30 });
 
-    expect(verdictOf(results({ h1: slowH1, h3: [] })).outcome).toBe(
-      'incomplete: H1 misses both lines and H3 is not settled (FB or FC)',
-    );
-    expect(verdictOf(results({ h1: slowH1, h3: partGrids })).reasons.join('\n')).toContain('(open: wavy-vase)');
-    expect(verdictOf(results({ h1: [] })).outcome).toBe('incomplete: H1 not settled at full size');
-    expect(verdictOf(results({ h1: withLoss })).outcome).toBe('incomplete: H1 not settled at full size');
-    expect(verdictOf(results({ h7: { rows: [goodRow('lego')], atan2: atan2Probes } })).outcome).toBe(
+    expect(outcomeOf({ gate: [] })).toContain('incomplete: GH-2 not settled (open: wavy-vase, step-planetary-gearbox');
+    for (const rows of [[], [lost], oneRun, notHalf]) {
+      expect(outcomeOf({ gate: gate({ lego: rows }) })).toBe('incomplete: GH-2 not settled (open: lego)');
+      expect(outcomeOf({ gate: [...slowGate({ 1: 90 }).filter((row) => row.fixture !== 'lego'), ...rows] })).toBe(
+        'incomplete: GH-2 not settled (open: lego)',
+      );
+    }
+    expect(outcomeOf({ h7: { rows: [goodRow('lego')], atan2: atan2Probes } })).toBe(
       'incomplete: H7 not measured on every view',
     );
   });
 
-  it('should settle a miss by one fixture whatever another leaves open', () => {
-    const h1 = slowH1.filter((row) => row.fixture !== 'lego');
-    const h3 = benchFixtures.h3.flatMap((fixture) => grids(fixture, 12));
+  it('should settle a table by one miss whatever its other rows leave open', () => {
+    const rows = gateRows('lego', { 1: 20 }).filter((row) => row.run === 1 && row.view === 'framed');
 
-    expect(verdictOf(results({ h1, h3 })).outcome).toBe('FB: table-driven patches');
+    expect(outcomeOf({ gate: gate({ lego: rows }) })).toContain('the budget must not admit lego');
+  });
+
+  it('should go on to FA, FB and FC only where no table holds and every row is measured', () => {
+    const slow = slowGate({ 1: 90, 0.71: 80, 0.5: 70, 0.35: 60 });
+    const coarse = benchFixtures.h3.flatMap((fixture) => grids(fixture, 12));
+
+    expect(outcomeOf({ gate: slowGate({ 1: 90, 0.71: 40 }), h6: [h6Row(2, 3)] })).toBe(
+      'FA: mesh at rest, table for edits',
+    );
+    expect(outcomeOf({ gate: slowGate({ 1: 40 }), h6: [h6Row(3, 3)] })).toBe(
+      'FA: mesh at rest, table for edits, subject to the H6 edit comparison (unresolved by the kit)',
+    );
+    expect(outcomeOf({ gate: slowGate({ 1: 90 }) })).toBe(
+      'incomplete: no table holds GH-2, and the governor rungs are not settled (FA, FB or FC)',
+    );
+    expect(outcomeOf({ gate: slow })).toBe(
+      'incomplete: no table holds GH-2 or the governor line, and H3 is not settled (FB or FC)',
+    );
+    expect(outcomeOf({ gate: slow, h3: coarse })).toBe('FB: table-driven patches');
+    expect(outcomeOf({ gate: slow, h3: coarse.map((row) => ({ ...row, milliseconds: stats(40) })) })).toBe(
+      'FC: mesh only',
+    );
+  });
+
+  it('should read H2 by the majority of the fixtures, on tiles, without Newton rows', () => {
+    const h2 = (tilesBelow: number): FrameRow[] =>
+      benchFixtures.h1.flatMap((fixture, index) => [
+        frameRow(fixture, ['tiles+grid16', 1], index < tilesBelow ? 5 : 15),
+        frameRow(fixture, ['proxy+grid16', 1], 10),
+        frameRow(fixture, ['proxy+newton', 1], 1),
+      ]);
+    const reasons = (rows: FrameRow[]): string => verdictOf(results({ h2: rows })).reasons.join('\n');
+
+    expect(reasons(h2(6))).toContain('H2 holds: tiles are below the proxies on 6 of 11 fixtures (11 settled)');
+    expect(reasons(h2(5))).toContain('H2 misses: tiles are below the proxies on 5 of 11 fixtures (11 settled)');
+    expect(reasons(h2(5).slice(0, 15))).toContain(
+      'H2 does not settle: tiles are below the proxies on 5 of 11 fixtures (5 settled)',
+    );
+    expect(reasons([])).toContain('H2: not measured');
+  });
+
+  it('should decide H4 a table each, by the worst of its cuts', () => {
+    const cut = (fixture: string, label: string, p95: number): BenchResults['h4'][number] => ({
+      fixture,
+      cut: label,
+      plain: frameRow(fixture, ['shipped+grids', 1], 5),
+      withCaps: frameRow(fixture, ['shipped+grids+caps', 1], p95),
+      meshWithCaps: frameRow(fixture, ['mesh+caps', 1], 1),
+      capPixels: { table: 1, mesh: 1, differ: 0 },
+    });
+    const h4 = benchFixtures.h4
+      .filter(({ fixture }) => fixture !== 'helical-gear')
+      .map(({ fixture, cut: axis, label }) => cut(fixture, label, fixture === 'six-axis-arm' && axis === 'z' ? 20 : 9));
+    const { reasons } = verdictOf(results({ h4 }));
+
+    expect(reasons).toContain('H4 gridfinity-box: caps every frame (p95 9.0, 9.0 ms)');
+    expect(reasons).toContain('H4 six-axis-arm: caps at rest only (p95 9.0, 20.0 ms)');
+    expect(reasons).toContain('H4 helical-gear: not settled');
   });
 
   it('should read a row that stopped early by its lower bound', () => {
-    const stopped = { ...frameRow('lego', ['proxy+newton', 1], 90), outcome: 'stopped-past-line' } as const;
+    const stopped = { ...frameRow('lego', ['shipped+grids', 1], 90), outcome: 'stopped-past-line' } as const;
 
     expect(againstLine({ ...stopped, p95LowerBound: 80 }, 50)).toBe('misses');
     expect(againstLine({ ...stopped, p95LowerBound: 40 }, 50)).toBe('open');
-    expect(againstLine(frameRow('lego', ['proxy+newton', 1], 50), 50)).toBe('holds');
+    expect(againstLine(frameRow('lego', ['shipped+grids', 1], 50), 50)).toBe('holds');
   });
 
   it('should read a row in bands without the vertex work its bands repeat', () => {
@@ -552,16 +628,7 @@ describe('Verdict (Gate GH criteria)', () => {
     expect(againstLine({ ...banded, repeatedMilliseconds: 100, p95LowerBound: 300 }, 50)).toBe('misses');
   });
 
-  it('should read H1 from its declared technique and report the shipped one beside it', () => {
-    const verdict = verdictOf(results({ h1: [...slowH1, ...h1Rows({ 1: 5 }, 'shipped+grids')] }));
-
-    expect(verdict.outcome).not.toContain('table view default');
-    expect(verdict.reasons.join('\n')).toContain(
-      'the shipped technique at full size holds the class line on every analytic rung',
-    );
-  });
-
-  it('should block the class on a wrong atan2 or an unmeasured A2, and refuse an invalid run', () => {
+  it('should block the class on a wrong atan2, not on an unmeasured A2, and refuse an invalid run', () => {
     const wrongAtan2 = atan2Probes.map((probe, index) => (index === 6 ? { ...probe, own: -probe.expected } : probe));
     const unchecked = {
       ...goodRow('wavy-vase'),
@@ -572,7 +639,7 @@ describe('Verdict (Gate GH criteria)', () => {
       'FC: mesh only (H7 failed: the class is blocked)',
     );
     expect(verdictOf(results({ h7: { rows: [unchecked], atan2: atan2Probes } })).outcome).toBe(
-      'FC: mesh only (H7 failed: the class is blocked)',
+      'incomplete: H7 not measured on every view',
     );
     expect(verdictOf(results({ h7: { rows: [], atan2: [] } })).outcome).toBe('incomplete: H7 not measured');
     expect(
@@ -728,8 +795,8 @@ describe('Results file', () => {
   it('should name one file for equal commit, adapter, browser and protocol, and another for any change', () => {
     const name = resultsFileName(results());
 
-    expect(name).toMatch(/^brep-gh-hardware-HC1-0123456789ab-p2-[\da-f]{8}\.json$/u);
-    expect(resultsFileName(results({ h1: [], display: {} }))).toBe(name);
+    expect(name).toMatch(/^brep-gh-hardware-HC2-0123456789ab-p3-[\da-f]{8}\.json$/u);
+    expect(resultsFileName(results({ gate: [], display: {} }))).toBe(name);
     expect(resultsFileName(results({ source: { commit: 'f'.repeat(40) } }))).not.toBe(name);
     expect(resultsFileName(results({ source: { commit: `${'0'.repeat(40)}-dirty-12345678` } }))).toContain('-dirty-');
     expect(resultsFileName(results({ userAgent: 'other' }))).not.toBe(name);

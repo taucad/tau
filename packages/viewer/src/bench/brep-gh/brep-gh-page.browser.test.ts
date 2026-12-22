@@ -4,6 +4,7 @@
  * browser's storage after every row, so a reload goes on from there, and downloads the file at the end.
  */
 import {
+  gateLines,
   h7Notes,
   h7Problems,
   parseDeviceClass,
@@ -70,11 +71,12 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       deviceClass,
       size,
       displayIntervalMilliseconds: await measureDisplayInterval(),
-      // `?only=H1,H7&fixtures=hollow-box` narrows a run, as BREP_GH_ONLY and BREP_GH_FIXTURES do.
+      // `?only=GH2,H7&fixtures=hollow-box` narrows a run, as BREP_GH_ONLY and BREP_GH_FIXTURES do.
       only: listParameter('only'),
       fixtures: listParameter('fixtures'),
       newton: new URLSearchParams(globalThis.location.search).get('newton') === '1',
-      budgetMinutes: Number(new URLSearchParams(globalThis.location.search).get('budget') ?? 30),
+      hierarchy: new URLSearchParams(globalThis.location.search).get('hierarchy') === '1',
+      budgetMinutes: Number(new URLSearchParams(globalThis.location.search).get('budget') ?? 20),
       commit,
       store,
       source: committedFixtures,
@@ -93,6 +95,9 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       download.download = resultsFileName(results);
       download.hidden = false;
       download.click();
+    }
+    if (log) {
+      log.textContent += `${gateLines(results).join('\n')}\n`;
     }
     // The page has no Vitest around it: it shows the checks the command asserts.
     const problems = [...runProblems(results), ...(results.h7.rows.length > 0 ? h7Problems(results) : [])];

@@ -18,6 +18,7 @@ import type { Document, Material, Mesh, Node, Primitive } from '@gltf-transform/
 import { KHRMaterialsIOR, KHRMaterialsTransmission, KHRMaterialsVolume } from '@gltf-transform/extensions';
 import { linearToSrgb, srgbToLinear } from '@taucad/geometry-core';
 
+import { roundedSlab } from '#chip-mesh.js';
 import type { BandColor } from '#resistor-bands.js';
 import { paintColorBands } from '#resistor-bands.js';
 import { weldSmoothSeams } from '#smooth-seams.js';
@@ -161,7 +162,7 @@ const paletteFinishes: Readonly<Record<KicadColorName, Finish>> = {
   'resistor black body': dielectric([0.07, 0.07, 0.075], 0.7),
   'grey body': dielectric(kicadPalette['grey body'], 0.6),
   'dark grey body': dielectric(kicadPalette['dark grey body'], 0.5),
-  'brown body': dielectric([0.6, 0.47, 0.35], 0.75),
+  'brown body': dielectric([0.5, 0.425, 0.325], 0.55),
   'light brown body': dielectric([0.85, 0.72, 0.52], 0.55),
   'blue body': dielectric(kicadPalette['blue body'], 0.45),
   'green body': dielectric([0.2, 0.55, 0.32], 0.45),
@@ -274,8 +275,8 @@ export type MaterialOverride = { readonly color: Rgb; readonly finish: FinishNam
 
 /**
  * Which of a part's materials is its LED lens: `body` recolours the material of that KiCad colour as the lens (a
- * THT LED's dome); `cap` keeps the lower half of that material as the package and turns its upper half into a lens
- * (an SMD LED, which KiCad models as a plain white block); `window` reads that material as the floor of a PLCC cup,
+ * THT LED's dome, a chip LED's moulded lens); `cap` keeps the lower half of that material as the package and turns its upper half into a lens
+ * (a generic LED body, a plain white block); `window` reads that material as the floor of a PLCC cup,
  * where the dies sit on the lead frame, and fills the cup above it with clear epoxy (a 5050 RGB LED's window).
  *
  * @public
@@ -579,76 +580,26 @@ const addLensCap = (
   const clampedAccessor = document.createAccessor().setType('VEC3').setArray(clamped);
   const packageBuffer = position.getBuffer();
   primitive.setAttribute('POSITION', packageBuffer ? clampedAccessor.setBuffer(packageBuffer) : clampedAccessor);
-  // The cap: a box over the package's footprint, a hair above the split so the faces do not fight.
-  const inset = 0.02 * Math.min(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]);
-  const [x0, x1] = [bounds.min[0] + inset, bounds.max[0] - inset];
-  const [z0, z1] = [bounds.min[2] + inset, bounds.max[2] - inset];
-  const [y0, y1] = up > 0 ? [split + 1e-3, top] : [top, split - 1e-3];
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const indices: number[] = [];
-  const quad = (corners: number[][], normal: number[]): void => {
-    const start = positions.length / 3;
-    for (const corner of corners) {
-      positions.push(...corner);
-      normals.push(...normal);
-    }
-    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
-  };
-  quad(
-    [
-      [x0, y1, z0],
-      [x0, y1, z1],
-      [x1, y1, z1],
-      [x1, y1, z0],
-    ],
-    [0, 1, 0],
-  );
-  quad(
-    [
-      [x0, y0, z0],
-      [x1, y0, z0],
-      [x1, y0, z1],
-      [x0, y0, z1],
-    ],
-    [0, -1, 0],
-  );
-  quad(
-    [
-      [x0, y0, z1],
-      [x1, y0, z1],
-      [x1, y1, z1],
-      [x0, y1, z1],
-    ],
-    [0, 0, 1],
-  );
-  quad(
-    [
-      [x1, y0, z0],
-      [x0, y0, z0],
-      [x0, y1, z0],
-      [x1, y1, z0],
-    ],
-    [0, 0, -1],
-  );
-  quad(
-    [
-      [x1, y0, z1],
-      [x1, y0, z0],
-      [x1, y1, z0],
-      [x1, y1, z1],
-    ],
-    [1, 0, 0],
-  );
-  quad(
-    [
-      [x0, y0, z0],
-      [x0, y0, z1],
-      [x0, y1, z1],
-      [x0, y1, z0],
-    ],
-    [-1, 0, 0],
-  );
+  // The cap: a rounded lens over the package's footprint, a hair above the split so the faces do not fight.
+  const [sizeX, sizeZ] = [bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]];
+  const inset = 0.02 * Math.min(sizeX, sizeZ);
+  const height = Math.abs(top - split);
+  const round = Math.min(0.12 * Math.min(sizeX, sizeZ), height / 2);
+  const slab = roundedSlab({
+    length: sizeX - 2 * inset,
+    width: sizeZ - 2 * inset,
+    base: 1e-3,
+    top: height,
+    corner: round / 2,
+    roll: { inset: round, drop: round },
+  });
+  // The slab stands along z: turn it to stand along the package's own up.
+  const turned = (values: readonly number[], [x, y, z]: readonly [number, number, number]): Float32Array<ArrayBuffer> =>
+    Float32Array.from(values, (_, index) => {
+      const start = index - (index % 3);
+      return [values[start]! + x, up * values[start + 2]! + y, -up * values[start + 1]! + z][index % 3]!;
+    });
+  const centre = [(bounds.min[0] + bounds.max[0]) / 2, split, (bounds.min[2] + bounds.max[2]) / 2] as const;
   const buffer = document.getRoot().listBuffers()[0];
   const accessor = (type: 'VEC3' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => {
     const created = document.createAccessor().setType(type).setArray(array);
@@ -656,9 +607,9 @@ const addLensCap = (
   };
   return document
     .createPrimitive()
-    .setAttribute('POSITION', accessor('VEC3', new Float32Array(positions)))
-    .setAttribute('NORMAL', accessor('VEC3', new Float32Array(normals)))
-    .setIndices(accessor('SCALAR', new Uint16Array(indices)))
+    .setAttribute('POSITION', accessor('VEC3', turned(slab.positions, centre)))
+    .setAttribute('NORMAL', accessor('VEC3', turned(slab.normals, [0, 0, 0])))
+    .setIndices(accessor('SCALAR', new Uint16Array(slab.indices)))
     .setMaterial(lens);
 };
 

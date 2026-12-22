@@ -9,7 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { PaneWaitSkeleton, ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import type { ProjectWaitShape } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import {
@@ -329,7 +329,7 @@ describe('the covering sheet header’s status', () => {
  * a pane a person opens after the reveal, or a later wait, counts from its own start.
  */
 /** An open that began at navigation start and is not revealed yet. */
-const openAtNavigation: OpenWait = { startedAt: 0, isRevealed: false };
+const openAtNavigation: OpenWait = { startedAt: 0, isRevealed: false, record: createOpenWaitRecord() };
 
 describe('a pane’s wait on the open’s clock', () => {
   beforeEach(() => {
@@ -350,7 +350,10 @@ describe('a pane’s wait on the open’s clock', () => {
 
   it('draws a chunk’s bars at once when it mounts 2 s into the open, before the reveal', () => {
     mocks.now = 2000;
-    renderInOpen({ startedAt: 0, isRevealed: false }, <PaneWaitSkeleton shape='fields' label='Parameters' />);
+    renderInOpen(
+      { startedAt: 0, isRevealed: false, record: createOpenWaitRecord() },
+      <PaneWaitSkeleton shape='fields' label='Parameters' />,
+    );
 
     expect(screen.getByRole('group', { name: 'Parameters' })).toHaveAttribute('aria-busy', 'true');
     expect(delay()).toBe('-1700ms');
@@ -360,7 +363,7 @@ describe('a pane’s wait on the open’s clock', () => {
     mocks.now = 1500;
     mocks.model = 'downloading';
     renderInOpen(
-      { startedAt: 500, isRevealed: false },
+      { startedAt: 500, isRevealed: false, record: createOpenWaitRecord() },
       <ProjectWaitSkeleton state='downloading' shape='tree' label='Files' />,
     );
 
@@ -368,20 +371,25 @@ describe('a pane’s wait on the open’s clock', () => {
   });
 
   /* A client navigation's click keeps the page's user activation for a few seconds, so a pane whose code arrives just
-   * after the reveal looks like a gesture's: until the open's slow mark it is still the open's, and its bars do not
-   * blink out for 300 ms after the frame's. */
-  it('keeps the open’s clock for a pane that mounts after the reveal, before the open’s slow mark', () => {
+   * after the reveal looks like a gesture's: until the open is over it is still the open's, and its bars do not blink out
+   * for 300 ms after the frame's, however long the open takes. */
+  it('keeps the open’s clock for a pane that mounts after the reveal, 20 s into an open that still runs', () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, userActivation: { isActive: true } });
-    mocks.now = 2500;
-    renderInOpen({ startedAt: 500, isRevealed: true }, <PaneWaitSkeleton shape='fields' label='Parameters' />);
+    mocks.now = 20_500;
+    renderInOpen(
+      { startedAt: 500, isRevealed: true, record: createOpenWaitRecord() },
+      <PaneWaitSkeleton shape='fields' label='Parameters' />,
+    );
 
-    expect(delay()).toBe('-1700ms');
+    expect(delay()).toBe('-19700ms');
   });
 
-  it('times a pane opened after the open’s slow mark from its own start', () => {
+  it('times a pane opened after the open is over from its own start', () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, userActivation: { isActive: true } });
-    mocks.now = 60_000;
-    renderInOpen({ startedAt: 0, isRevealed: true }, <PaneWaitSkeleton shape='tree' label='Files' />);
+    mocks.now = 2000;
+    const record = createOpenWaitRecord();
+    record.settle();
+    renderInOpen({ startedAt: 0, isRevealed: true, record }, <PaneWaitSkeleton shape='tree' label='Files' />);
 
     expect(delay()).toBe('300ms');
   });

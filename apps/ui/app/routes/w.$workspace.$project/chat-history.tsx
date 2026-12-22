@@ -213,7 +213,7 @@ const startTranscriptWait = (
   const startedAt = clock.now();
   /* A lane that mounts loading during a later project open is part of that open (`isInOpen`): its wait counts from
    * the open's start, as the frame's bars it takes over did. */
-  if (isFirst && open !== undefined && isInOpen(open, { startedAt })) {
+  if (isFirst && open !== undefined && isInOpen(open)) {
     return { startedAt: open.startedAt, isGesture: false };
   }
   return { startedAt, isGesture };
@@ -222,7 +222,7 @@ const startTranscriptWait = (
 /**
  * When the chat's current transcript wait started (loading states UX blueprint, § Chat lane; one clock per wait, never
  * per mount): a lane that mounts loading during the document's own open counts from navigation start, so its
- * indicator shows 1,000 ms after it whenever the lane mounted; every later wait (a chat switch, a reload of the log)
+ * indicator shows 300 ms after it whenever the lane mounted; every later wait (a chat switch, a reload of the log)
  * counts from now. Read in render with React's "information from previous renders" pattern: no effect, no timer.
  *
  * @param active - Whether the transcript is loading now.

@@ -575,7 +575,9 @@ describe('a code load that fails once on the build the server still runs (FP9, F
     void live.failNext(runtimeWorkerScript, { count: 3 });
 
     await page.goto(`${live.origin}${sharedModel}`, { waitUntil: 'commit' });
-    await page.getByRole('main').waitFor({ timeout: 30_000 });
+    /* The workbench, not the opening screen before it: the server draws that one, and a press on it before the page's
+     * script runs is no work the page could know of. */
+    await page.locator('main:not([aria-busy="true"])').waitFor({ timeout: 30_000 });
     // The page was worked on, so the page's own recovery offers the reload instead of taking it.
     await page.mouse.click(1, 1);
 

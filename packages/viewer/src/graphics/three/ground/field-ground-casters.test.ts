@@ -23,6 +23,8 @@ const createSource = () => {
         });
       });
     },
+    bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }),
+    drawKeyTile: () => undefined,
   };
   const flush = async (): Promise<void> => {
     for (const resolve of pending.splice(0)) {

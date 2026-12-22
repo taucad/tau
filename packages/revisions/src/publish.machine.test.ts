@@ -89,11 +89,11 @@ const pending = <Output, Input>(): AsyncActorLogic<Output, Input> =>
   });
 
 /** A stub that takes its slot's failure edge (I29). */
-const failing = <Output, Input>(message: string): AsyncActorLogic<Output, Input> =>
+const failing = <Output, Input>(failure: string | Error): AsyncActorLogic<Output, Input> =>
   createAsyncLogic<Output, Input>({
     run: async () => {
       await Promise.resolve();
-      throw new Error(message);
+      throw typeof failure === 'string' ? new Error(failure) : failure;
     },
   });
 
@@ -264,6 +264,20 @@ describe('publishMachine', () => {
     expect(actor.getSnapshot().matches('error')).toBe(true);
     expect(selectPublishFacet(actor.getSnapshot()).error).toBe('graph unreadable');
     expect(emitted).toContainEqual({ type: 'toast.error', requestId: 'pub-1', message: 'graph unreadable' });
+    actor.stop();
+  });
+
+  it('2b: never shows the engine’s own words for a fault', async () => {
+    const { actor, emitted } = start({
+      listVersions: failing(new RangeError('Maximum call stack size exceeded')),
+    });
+
+    actor.send({ type: 'publish', requestId: 'pub-1' });
+    await settle();
+
+    const message = 'Couldn’t publish this version. Try again.';
+    expect(selectPublishFacet(actor.getSnapshot()).error).toBe(message);
+    expect(emitted).toContainEqual({ type: 'toast.error', requestId: 'pub-1', message });
     actor.stop();
   });
 

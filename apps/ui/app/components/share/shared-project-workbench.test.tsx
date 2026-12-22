@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
+import type { OpenWait } from '#hooks/use-wait-start.js';
 import { SharedProjectHydrator, SharedProjectWorkbench } from '#components/share/shared-project-workbench.js';
 import { killMemory, modelKeyOf } from '#lib/kill-memory.js';
 import { readBuildId } from '#lib/build-identity.js';
@@ -106,6 +109,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
   ViewerDockview: () => null,
+  ViewerFrame: () => null,
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({
@@ -187,7 +191,7 @@ describe('SharedProjectHydrator', () => {
       </SharedProjectHydrator>,
     );
 
-    expect(screen.getByRole('main', { name: 'Opening shared files' })).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: 'Opening shared project' })).toBeInTheDocument();
     await waitFor(() => {
       expect(fileManager.listDirectory).toHaveBeenCalledWith('');
     });
@@ -215,6 +219,9 @@ describe('SharedProjectHydrator', () => {
     expect(fileManager.unmount).toHaveBeenCalledWith('/previews/shared-test');
   });
 });
+
+/** The page's open, counted from the link. */
+const pageOpen: OpenWait = { startedAt: 0, isRevealed: true, record: createOpenWaitRecord() };
 
 const renderWorkbench = (viewedPublication: ParsedPublication = publication): ReturnType<typeof render> =>
   render(
@@ -288,6 +295,38 @@ describe('SharedProjectWorkbench', () => {
     await waitFor(() => {
       expect(projectProvider).toHaveBeenCalled();
     });
+  });
+
+  it('should count the open from the link, or from the press that let the model run', async () => {
+    const clock = { at: 2000, now: () => clock.at };
+    const renderAt = (viewerRole: ParsedPublication['viewerRole']): ReturnType<typeof render> =>
+      render(
+        <WaitClockProvider clock={clock}>
+          <openWaitContext.Provider value={pageOpen}>
+            <MemoryRouter>
+              <SharedProjectWorkbench
+                projectId='shared-test'
+                publication={{ ...publication, viewerRole }}
+                hydratedFiles={sharedFiles}
+              />
+            </MemoryRouter>
+          </openWaitContext.Provider>
+        </WaitClockProvider>,
+      );
+    const revealDelay = (): string | undefined =>
+      document
+        .querySelector<HTMLElement>('[data-slot=wait-indicator-body]')
+        ?.style.getPropertyValue('--wait-reveal-delay');
+
+    const owned = renderAt('owner');
+    expect(screen.getByRole('main', { name: 'Opening shared project' })).toBeInTheDocument();
+    expect(revealDelay()).toBe('-1700ms');
+    owned.unmount();
+
+    renderAt('public');
+    clock.at = 9000;
+    await userEvent.click(screen.getByRole('button', { name: 'Run this model' }));
+    expect(revealDelay()).toBe('300ms');
   });
 
   it("should open its panes from the phone shell's bottom bar on phones, with no Workbench button", async () => {

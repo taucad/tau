@@ -57,7 +57,13 @@ import {
   fixtureRun,
   fixtureTimestamp,
 } from '#registry/machine.fixture.js';
-import { chatIdSchema, generateRunId, messageIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  generateRunId,
+  messageIdSchema,
+  toolCallIdSchema,
+  interruptIdSchema,
+} from '@taucad/agent-host/wire';
 import {
   hostActorIdSchema,
   hostInstanceIdSchema,
@@ -350,7 +356,7 @@ const run = async (
 const approveWith = (outcome: InterruptResolution['outcome'], before?: () => void) =>
   vi.fn<NonNullable<HostToolInvocation['approve']>>(async () => {
     before?.();
-    return { interruptId: 'interrupt-1', outcome };
+    return { interruptId: interruptIdSchema.parse('interrupt-1'), outcome };
   });
 
 /** Every machine that runs jobs asks a person to confirm its work area is clear, which only the Print pane takes. */
@@ -893,7 +899,7 @@ describe('machine tool registry', () => {
       const approve = Object.assign(approveWith('approved'), {
         recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
           payload: { kind: 'machine-action', intent },
-          resolution: { interruptId: 'interrupt-1', outcome: 'approved' },
+          resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'approved' },
         })),
       });
 
@@ -916,7 +922,7 @@ describe('machine tool registry', () => {
         recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
           /* Written by an older registry: no capability revision or run. */
           payload: { kind: 'machine-action', intent: { machineId: 'machine-1', operationId: 'call-asked' } },
-          resolution: { interruptId: 'interrupt-1', outcome: 'approved' },
+          resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'approved' },
         })),
       });
 
@@ -983,7 +989,7 @@ describe('machine tool registry', () => {
       const approve = Object.assign(approveWith('approved'), {
         recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
           payload: { kind: 'machine-action' },
-          resolution: { interruptId: 'interrupt-1', outcome: 'denied' },
+          resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'denied' },
         })),
       });
 
@@ -1004,7 +1010,7 @@ describe('machine tool registry', () => {
       const approve = Object.assign(approveWith('approved'), {
         recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
           payload: { kind: 'machine-action' },
-          resolution: { interruptId: 'interrupt-1', outcome: 'cancelled' },
+          resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'cancelled' },
         })),
       });
 
@@ -1389,7 +1395,7 @@ describe('machine tool registry', () => {
       const answer: HostToolApprovalAnswer = {
         toolName: 'request_job',
         payload: { kind: 'job', jobId: 'call-1', machineId: 'machine-1' },
-        resolution: { interruptId: 'interrupt-1', outcome: 'cancelled' },
+        resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'cancelled' },
       };
 
       await registry.answerApproval?.(answer);
@@ -1758,7 +1764,7 @@ describe('request_job slicer options through the chat registry', () => {
     await host.registry.answerApproval?.({
       toolName: 'request_job',
       payload: { kind: 'job', jobId: 'call-answered' },
-      resolution: { interruptId: 'interrupt-1', outcome: 'cancelled' },
+      resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'cancelled' },
     });
 
     expect(host.machines.jobs.get('call-answered')?.state).toBe('withdrawn');

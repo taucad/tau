@@ -54,8 +54,8 @@ import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { desktopChatObserver, desktopHostBuild } from '#services-host-evidence.js';
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
-import { chatIdSchema } from '@taucad/agent-host/wire';
-import type { GatewayHostLabels } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, GatewayHostLabels } from '@taucad/agent-host/wire';
 import {
   acpModelProbeTimeout,
   completeMachineBinding,
@@ -63,6 +63,7 @@ import {
   createNodeMachineRuntime,
   createProjectHostActor,
   defaultMachineProviders,
+  hostReleaseIdSchema,
   keyedResource,
   localMachineFacet,
   machineAgentGrants,
@@ -75,14 +76,15 @@ import {
 import type {
   AcpAdapter,
   HostMcpEndpoint,
-  RevisionEngineFailure,
-  MachineHostIdentity,
   HostPreparableKernel,
   HostPrepareKernel,
+  HostReleaseId,
+  MachineHostIdentity,
   MachineSecretStore,
   ProjectHost,
   ProjectHostActor,
   ProjectHostOptions,
+  RevisionEngineFailure,
 } from '@taucad/host';
 import {
   admissionRefusalReporter,
@@ -373,7 +375,7 @@ export type ServicesHostOptions = {
     fetch?: typeof globalThis.fetch;
   }>;
   /** Reply to main once one project launcher has fully stopped. */
-  readonly agentHostReleased?: (requestId: string, error?: string) => void;
+  readonly agentHostReleased?: (requestId: HostReleaseId, error?: string) => void;
   /**
    * Reply to main with the open host's answer to one rating it relayed (chat reconnect D11): `held` once that host's
    * feedback reporter settled it, else `pending`. `request` is the broker's correlation token for that one question: a
@@ -1455,8 +1457,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       ...(shell === undefined
         ? {}
         : {
-            shell: (checkouts, chatOfRun) =>
-              shell.forProject(
+            shell: (checkouts, chatOfStoredRun) => {
+              /* The shell names a run as text; the host's log names it as a stored run id. */
+              const chatOfRun = (runId: string): ChatId | undefined => chatOfStoredRun(storedRunIdSchema.parse(runId));
+              return shell.forProject(
                 workspaceRoot,
                 checkouts,
                 permissions === undefined
@@ -1473,7 +1477,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                           output,
                         }),
                     },
-              ),
+              );
+            },
           }),
       /* The adapters main resolved, with the `tau` MCP server on this utility's
        * own loopback listener (V7); the port is known once the socket binds. */
@@ -1692,7 +1697,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       await actor.settled();
       return;
     }
-    const requestId = `shutdown-${randomUUID()}`;
+    const requestId = hostReleaseIdSchema.parse(`shutdown-${randomUUID()}`);
     const failure = await new Promise<string | undefined>((resolve) => {
       shutdowns.set(requestId, resolve);
       actor.send({ type: 'shutdown', requestId });
@@ -1999,10 +2004,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'agent-host-release': {
-        const { attachmentGeneration, requestId, workspaceRoot: root } = frame;
-        if (typeof requestId !== 'string' || typeof root !== 'string') {
+        const { attachmentGeneration, workspaceRoot: root } = frame;
+        const release = hostReleaseIdSchema.safeParse(frame['requestId']);
+        if (!release.success || typeof root !== 'string') {
           return;
         }
+        const requestId = release.data;
         /* The root's actor answers through `released`: it drains the host, or
          * answers a release of an older generation as stale (I31). */
         const actor = projectHosts.get(canonicalPath(root));

@@ -92,7 +92,8 @@ const candidatesOf = function* (seed: string): Generator<string> {
 };
 
 /**
- * A well-formed, deterministic id of any kind for a test. One seed always gives one id, and two seeds give two.
+ * A well-formed, deterministic id of any kind for a test. One seed always gives one id, and two
+ * readable names give two.
  *
  * The seed itself when the kind accepts it (`'chat-1'` is a chat id), otherwise the seed laid into the shape the kind
  * has: a prefixed id, a digest, a git object id, a UUID or a decimal number. A readable seed stays readable:
@@ -105,7 +106,16 @@ const candidatesOf = function* (seed: string): Generator<string> {
  *
  * @example <caption>Two runs of one project</caption>
  * ```typescript
+ * import { idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+ * import type { Id, IdSchema } from '@taucad/ids';
  * import { exampleId } from '@taucad/ids/testing';
+ *
+ * type ProjectId = Id<'ProjectId'>;
+ * const projectIdSchema: IdSchema<ProjectId> = idSchema(
+ *   prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
+ * );
+ * type RunId = Id<'RunId'>;
+ * const runIdSchema: IdSchema<RunId> = idSchema(prefixedIdFormat({ prefix: idPrefix.run, noun: 'run id' }));
  *
  * const projectId = exampleId(projectIdSchema, 'a');
  * const first = exampleId(runIdSchema, 'run-1');

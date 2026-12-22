@@ -21,8 +21,13 @@ import { z } from 'zod';
  *
  * @example <caption>A stored id an earlier build may have written in another shape</caption>
  * ```typescript
- * import { readStored } from '@taucad/ids';
+ * import { idPrefix, idSchema, prefixedIdFormat, readStored } from '@taucad/ids';
+ * import type { Id, IdSchema } from '@taucad/ids';
  *
+ * type ProjectId = Id<'ProjectId'>;
+ * const projectIdSchema: IdSchema<ProjectId> = idSchema(
+ *   prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
+ * );
  * const projectId = readStored(projectIdSchema, localStorage.getItem('last-project'));
  * ```
  *
@@ -61,19 +66,29 @@ export type SetAsideRow = {
  * Reads stored rows one at a time: each that parses, and each that does not set aside alone. The read never fails whole,
  * so one older row cannot hide the others.
  *
+ * The rows are a view: a plain `z.object` drops the fields it does not name, so never write a parsed row back.
+ *
  * @param rowSchema - One row's schema. Give a field the row can do without {@link absentIfRefused}.
- * @param values - The stored rows, unchecked.
+ * @param values - The stored rows, unchecked. A store that may hold no list is the caller's to check first.
  * @returns The parsed rows in their stored order, and the rows set aside.
  *
  * @example <caption>List what reads, and say how much did not</caption>
  * ```typescript
- * import { absentIfRefused, readStoredRows, warnSetAsideOnce } from '@taucad/ids';
+ * import { absentIfRefused, idPrefix, idSchema, prefixedIdFormat, readStoredRows, warnSetAsideOnce } from '@taucad/ids';
+ * import type { Id, IdSchema } from '@taucad/ids';
+ * import { z } from 'zod';
  *
+ * type ProjectId = Id<'ProjectId'>;
+ * const projectIdSchema: IdSchema<ProjectId> = idSchema(
+ *   prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
+ * );
+ * type RunId = Id<'RunId'>;
+ * const runIdSchema: IdSchema<RunId> = idSchema(prefixedIdFormat({ prefix: idPrefix.run, noun: 'run id' }));
  * const jobRowSchema = z.object({
  *   projectId: projectIdSchema,
  *   runId: absentIfRefused(runIdSchema, warnSetAsideOnce("[jobs] a job row's run id is not one, so it is set aside")),
  * });
- * const { rows, setAside } = readStoredRows(jobRowSchema, stored);
+ * const { rows, setAside } = readStoredRows(jobRowSchema, JSON.parse(localStorage.getItem('jobs') ?? '[]'));
  * ```
  *
  * @public
@@ -124,6 +139,21 @@ export const absentIfRefused = <T>(
 const warnedLimit = 256;
 
 /**
+ * A text that tells one refused value from another. A store can hold values JSON cannot write (IndexedDB keeps a BigInt
+ * and a cycle); those share one key per type, so the read they are part of still answers.
+ *
+ * @param value - The refused value.
+ * @returns The key.
+ */
+const keyOf = (value: unknown): string => {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return typeof value;
+  }
+};
+
+/**
  * An `onSetAside` that warns once per refused value, since a store is read again and again. Make it once, at module
  * scope, for each field it names. The message names the field, never the value: a stored value may be private.
  *
@@ -135,7 +165,7 @@ const warnedLimit = 256;
 export const warnSetAsideOnce = (message: string): ((value: unknown) => void) => {
   const warned = new Set<string>();
   return (value) => {
-    const key = JSON.stringify(value);
+    const key = keyOf(value);
     if (warned.has(key)) {
       return;
     }

@@ -166,6 +166,34 @@ describe('evaluating a circuit with a board', () => {
     expect(svg.content).toContain('sch-trace');
   });
 
+  it('should draw the schematic again only after an edit that reaches it', async () => {
+    const context = await definition.initialize(
+      { parts: 'local' },
+      runtimeOf(() => divider()),
+    );
+    /** The schematic of a circuit, and how often its code ran for it. */
+    const drawn = async (props: DividerProps) => {
+      const runtime = runtimeOf(() => divider(props));
+      const { handle } = await definition.evaluate(input, runtime, context);
+      const { content } = await definition.render!(
+        { view: 'schematic', instance: undefined, handle, options: {} },
+        runtime,
+        context,
+      );
+      return { content, runs: vi.mocked(runtime.execute).mock.calls.length };
+    };
+    const first = await drawn({});
+    expect(first.runs).toBe(2);
+    expect(await drawn({ pcbX: -4 })).toEqual({ ...first, runs: 1 });
+    expect(await drawn({ pcbRotation: 90, solderMaskColor: 'blue' })).toEqual({ ...first, runs: 1 });
+    for (const edit of [{ resistance: '2k' }, { schX: 3 }, { name: 'R2' }]) {
+      // oxlint-disable-next-line no-await-in-loop -- One edit after another.
+      const changed = await drawn(edit);
+      expect(changed.runs).toBe(2);
+      expect(changed.content).not.toEqual(first.content);
+    }
+  });
+
   it('should settle a circuit without a board, or with its own check, whole', async () => {
     const boardless = runtimeOf(() =>
       element(

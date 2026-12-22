@@ -25,7 +25,7 @@ import type { AnyCircuitElement } from 'circuit-json';
 import type { ComponentType } from 'react';
 import { z } from 'zod';
 
-import { joinHalves, limitPhases, settleTogether } from '#circuit-phases.js';
+import { joinHalves, limitPhases, schematicInputOf, schematicOf, settleTogether } from '#circuit-phases.js';
 import type { PartAppearance } from '#presentation-materials.js';
 import type { PartsServices, PlacedBody, PlacedParts } from '#part-shapes.js';
 import { StageCache } from '#stage-cache.js';
@@ -272,6 +272,8 @@ type CircuitSource = {
   readonly entryPath: string;
   readonly code: string;
   readonly parameters: Record<string, unknown>;
+  /** The digest of all its schematic is drawn from, when that can be told: circuits that share it share a schematic. */
+  readonly schematic?: string | undefined;
 };
 
 type TscircuitContext = {
@@ -300,6 +302,8 @@ type RenderedCircuit = {
   ignoredProps?: ReadonlyMap<string, number>;
   /** Whether the half outside `scope` was left out. */
   isLimited?: boolean;
+  /** All the schematic is drawn from (`schematicInputOf`), of a board half. */
+  schematicInput?: string | undefined;
 };
 
 type CircuitComponent = ComponentType<Record<string, unknown>>;
@@ -907,6 +911,32 @@ const modelStore = ({ acquire, runtime }: ModelSources): AssetStore =>
  */
 const unitBudget = 192 * 1024 * 1024;
 
+/** The routed boards a kernel holds, each a few hundred kilobytes of JSON. */
+const routingBudget = 16 * 1024 * 1024;
+
+/**
+ * Core's memory of routed boards. Core names each result by its own version, the solver and everything it was given to
+ * route, so an edit that leaves the copper alone takes the routes it had. The solvers may also ask for solutions of
+ * parts of a problem, which they fit to the one at hand: those are refused, as a board routed with one's help could
+ * differ from the same board routed from nothing.
+ */
+const routingMemory = () => {
+  const routed = new StageCache<{ readonly text: string; readonly byteLength: number }>(routingBudget);
+  const isWhole = (key: string): boolean => key.startsWith('routes:');
+  // Async functions, by which the solvers know not to ask in the middle of a step.
+  return {
+    async getItem(key: string) {
+      const held = isWhole(key) ? await routed.get(key) : undefined;
+      return held?.text ?? null;
+    },
+    async setItem(key: string, text: string): Promise<void> {
+      if (isWhole(key)) {
+        await routed.set(key, async () => ({ text, byteLength: 2 * text.length }));
+      }
+    },
+  };
+};
+
 /** What every unit is built with: a change of any of these is a change of geometry. */
 const environment = `${kernelVersion} ${corePackage.version} ${converterVersion}`;
 
@@ -1246,6 +1276,8 @@ const isCircuitSource = (value: unknown): value is CircuitSource =>
   typeof value['code'] === 'string' &&
   isRecordObject(value['parameters']);
 
+type SchematicHalf = { readonly elements: CircuitElement[]; readonly byteLength: number };
+
 // The circuits joined with their schematics, as long as their handles live.
 const wholeCircuits = new WeakMap<TscircuitNativeHandle, Promise<CircuitElement[]>>();
 
@@ -1268,7 +1300,17 @@ const wholeCircuit = async (
         const settled = await settleCircuit(source, { runtime, context, scope, sourceMap: undefined });
         return canonicalModelReferences(settled.circuitJson);
       };
-      return joinHalves(circuitJson, await settle('schematic')) ?? settle('all');
+      // An edit that only places something on the board leaves the schematic as it was, whichever handle drew it.
+      const schematic = async (): Promise<SchematicHalf> => {
+        const elements = schematicOf(await settle('schematic'));
+        return { elements, byteLength: 2 * JSON.stringify(elements).length };
+      };
+      const { units } = stagesOf(context);
+      const { value: half } =
+        source.schematic === undefined
+          ? { value: await schematic() }
+          : await units.unit('schematic', source.schematic, schematic);
+      return joinHalves(circuitJson, half.elements) ?? settle('all');
     })();
     wholeCircuits.set(handle, whole);
   }
@@ -1470,6 +1512,8 @@ export const tscircuitKernel = defineKernel({
   // 1.24.13: each distinct part is modelled once and placed, so an edit builds what it changed; parts of one kind share
   // a mesh, every primitive names its geometry (`extras.tau.digest`) and every node says what it is (`extras.tau.id`). The
   // board is put together from pieces, so its mask has more, smaller triangles on level laminate, on the same surface.
+  // A schematic is drawn again only after an edit that reaches it, and a board is routed again only when what is to be
+  // routed has changed.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -1583,6 +1627,7 @@ export const tscircuitKernel = defineKernel({
       package: propsPackage,
     });
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
+    const localCacheEngine = routingMemory();
     return {
       acquire: options.parts !== 'local',
       async renderCircuit(module, parameters, { readProjectFile, store, scope }) {
@@ -1603,6 +1648,7 @@ export const tscircuitKernel = defineKernel({
           platform: {
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
+            localCacheEngine,
             footprintLibraryMap: {
               kicad: async (name: string) => inStep(async () => resolveKicadFootprint(name, store)),
             },
@@ -1634,11 +1680,15 @@ export const tscircuitKernel = defineKernel({
         }
         // Blueprint R6: report every prop the engine's schemas dropped, after settling, as core no longer warns.
         const ignoredProps = countIgnoredProps(components);
+        const circuitJson = circuit.getCircuitJson();
+        const hasHalf = isLimited?.() ?? false;
         return {
-          circuitJson: circuit.getCircuitJson(),
+          circuitJson,
           authoredSheets,
           ignoredProps,
-          isLimited: isLimited?.() ?? false,
+          isLimited: hasHalf,
+          schematicInput:
+            hasHalf && scope === 'board' ? schematicInputOf(circuit.firstChild ?? undefined, circuitJson) : undefined,
         };
       },
     };
@@ -1721,13 +1771,18 @@ export const tscircuitKernel = defineKernel({
       sourceMap: bundleResult.sourceMap,
     });
     runtime.signal.throwIfAborted();
-    const { authoredSheets, ignoredProps, networkIssues, isLimited } = rendered;
+    const { authoredSheets, ignoredProps, networkIssues, isLimited, schematicInput } = rendered;
 
     // Canonical model references (R14): core appends the host's origin to tscircuit CDN URLs, so the same source
     // would give a different handle, export and cache key per host.
     const circuitJson = canonicalModelReferences(rendered.circuitJson);
     const sheets = sheetsOf(circuitJson, authoredSheets);
-    const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map, ...(isLimited ? { source } : {}) };
+    const schematic = schematicInput === undefined ? undefined : await sha256String(schematicInput);
+    const handle: TscircuitNativeHandle = {
+      circuitJson,
+      sheets: sheets.map,
+      ...(isLimited ? { source: { ...source, ...(schematic === undefined ? {} : { schematic }) } } : {}),
+    };
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
     // Without a board, a circuit offers its schematic and, with parts, its breadboard.

@@ -12,6 +12,9 @@ import type { RenderPhase, RootCircuit } from '@tscircuit/core';
 
 type CircuitElement = { type: string };
 
+const isSchematic = ({ type }: CircuitElement): boolean => type.startsWith('schematic_');
+const isDiagnostic = ({ type }: CircuitElement): boolean => type.endsWith('_error') || type.endsWith('_warning');
+
 /** Arranging, wiring and labelling the schematic. */
 const schematicPhases: ReadonlySet<RenderPhase> = new Set<RenderPhase>([
   'SchematicLayout',
@@ -81,6 +84,114 @@ export const limitPhases = (
 };
 
 /**
+ * The props that place a part, a trace or an edge on the board and do nothing else: no phase before the board's reads
+ * them. Every other prop, known or not, is taken to shape the schematic.
+ */
+const boardOnlyProps: ReadonlySet<string> = new Set([
+  'pcbX',
+  'pcbY',
+  'pcbRotation',
+  'pcbOffsetX',
+  'pcbOffsetY',
+  'pcbPath',
+  'pcbLeftEdgeX',
+  'pcbRightEdgeX',
+  'pcbTopEdgeY',
+  'pcbBottomEdgeY',
+  'shouldBeOnEdgeOfBoard',
+  'pcbMarginTop',
+  'pcbMarginRight',
+  'pcbMarginBottom',
+  'pcbMarginLeft',
+  'pcbMarginX',
+  'pcbMarginY',
+]);
+/** Those of a board, whose size and outline the schematic does not know. */
+const boardShapeProps: ReadonlySet<string> = new Set(['width', 'height', 'outline', 'solderMaskColor']);
+
+/** Thrown for a prop whose value cannot be told from another by its data. */
+class OpaqueValueError extends Error {}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+/** How deep a prop's value may go; a deeper one, or one that holds itself, is not read. */
+const deepestValue = 32;
+
+/** A prop's value as JSON data that is equal for equal values alone. */
+const dataOf = (value: unknown, depth = 0): unknown => {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : { number: String(value) };
+  }
+  if (value === undefined) {
+    return { undefined: true };
+  }
+  if (depth < deepestValue && Array.isArray(value)) {
+    return value.map((entry) => dataOf(entry, depth + 1));
+  }
+  if (depth < deepestValue && isPlainObject(value)) {
+    // An element (`footprint`, `symbol`) is its type and props; a component of the author's is code.
+    const entries = '$$typeof' in value ? { type: value['type'], props: value['props'] } : value;
+    return Object.entries(entries).map(([name, entry]) => [name, dataOf(entry, depth + 1)]);
+  }
+  throw new OpaqueValueError();
+};
+
+type CircuitComponent = Pick<NonNullable<RootCircuit['firstChild']>, 'componentName' | 'props' | 'children'>;
+
+/**
+ * All that arranging and wiring a circuit's schematic reads: its parts, ports and connections, and its components with
+ * their props, but for those that only place something on the board. Two circuits that read alike here have one
+ * schematic, so a part that was moved on the board need not have its schematic drawn again.
+ *
+ * @param root - The settled circuit's root component.
+ * @param circuitJson - The circuit JSON of its board half.
+ * @returns The input as text, or `undefined` for a circuit that carries a value no text tells apart, such as a function.
+ */
+export const schematicInputOf = (
+  root: CircuitComponent | undefined,
+  circuitJson: readonly CircuitElement[],
+): string | undefined => {
+  const describe = ({ componentName, props, children }: CircuitComponent, isPlaced: boolean): unknown => {
+    // What a footprint holds is placed in the part, whose pins the schematic may take from there.
+    const inFootprint = !isPlaced || componentName === 'Footprint';
+    const own = Object.entries(props as Record<string, unknown>).filter(
+      ([name]) =>
+        name !== 'children' &&
+        (inFootprint || !(boardOnlyProps.has(name) || (componentName === 'Board' && boardShapeProps.has(name)))),
+    );
+    return [
+      componentName,
+      own.map(([name, value]) => [name, dataOf(value)]),
+      children.map((child) => describe(child as CircuitComponent, !inFootprint)),
+    ];
+  };
+  try {
+    return JSON.stringify([
+      root && describe(root, true),
+      circuitJson.filter((element) => element.type.startsWith('source_') && !isDiagnostic(element)),
+    ]);
+  } catch (error) {
+    if (error instanceof OpaqueValueError) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/** What {@link joinHalves} reads of a schematic half, which is all of it that need be held. */
+export const schematicOf = (half: readonly CircuitElement[]): CircuitElement[] =>
+  half.filter((element) => element.type.startsWith('source_') || isSchematic(element));
+
+/**
  * Makes loads that are under way together settle together, in the order they were asked for. Core numbers a part's
  * ports, pads and warnings when its footprint arrives, so footprints that arrive as the host reads them would number
  * the same circuit differently on every evaluation, and its two halves differently from each other.
@@ -112,9 +223,6 @@ export const settleTogether = (): (<T>(load: () => Promise<T>) => Promise<T>) =>
     return loading;
   };
 };
-
-const isSchematic = ({ type }: CircuitElement): boolean => type.startsWith('schematic_');
-const isDiagnostic = ({ type }: CircuitElement): boolean => type.endsWith('_error') || type.endsWith('_warning');
 
 /**
  * The elements by type and id: core numbers each type's elements in the order it makes them. Those of a type without

@@ -72,6 +72,8 @@ type Part = {
   readonly rotation: number;
   readonly layer: 'top' | 'bottom';
   readonly hasModel?: boolean;
+  /** Its place in the schematic, when the engine does not choose it. */
+  readonly schX?: number;
 };
 type Track = {
   readonly from: string;
@@ -89,13 +91,26 @@ type Circuit = {
   readonly label: string;
   readonly hasPour: boolean;
   readonly mask: 'green' | 'blue';
+  /** Whether the engine routes what the tracks leave open. */
+  readonly isRouted?: boolean;
   /** The size of the box the project's own model draws, in millimetres. */
   readonly modelWidth: number;
 };
 
 const modelPath = 'models/part.obj';
 
-const partElement = ({ name, kind, footprint, value, x, y, rotation, layer, hasModel }: Part): React.ReactElement =>
+const partElement = ({
+  name,
+  kind,
+  footprint,
+  value,
+  x,
+  y,
+  rotation,
+  layer,
+  hasModel,
+  schX,
+}: Part): React.ReactElement =>
   React.createElement(kind, {
     name,
     footprint,
@@ -108,13 +123,14 @@ const partElement = ({ name, kind, footprint, value, x, y, rotation, layer, hasM
     ...(kind === 'led' ? { color: value > 500 ? 'red' : 'green' } : {}),
     ...(kind === 'pinheader' ? { pinCount: 3 } : {}),
     ...(kind === 'chip' ? { manufacturerPartNumber: `TAU${String(value)}` } : {}),
+    ...(schX === undefined ? {} : { schX, schY: 0 }),
     ...(hasModel ? { cadModel: { objUrl: `./${modelPath}` } } : {}),
   });
 
-const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask }: Circuit) =>
+const boardOf = ({ width, height, parts, tracks, vias, label, hasPour, mask, isRouted }: Circuit) =>
   React.createElement(
     'board',
-    { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: true, solderMaskColor: mask },
+    { width: `${String(width)}mm`, height: `${String(height)}mm`, routingDisabled: !isRouted, solderMaskColor: mask },
     ...parts.map((part) => partElement(part)),
     ...tracks.map(({ from, to, width: thickness, path }) =>
       React.createElement('trace', {
@@ -210,6 +226,10 @@ const edits: Record<string, (circuit: Circuit, random: Random) => Circuit> = {
   'a part moved': (circuit, { pick, step }) => {
     const part = pick(circuit.parts);
     return { ...circuit, parts: replaced(circuit.parts, part, { x: part.x + step(1), y: part.y + step(1) }) };
+  },
+  'a part moved in the schematic': (circuit, { pick, step }) => {
+    const part = pick(circuit.parts);
+    return { ...circuit, parts: replaced(circuit.parts, part, { schX: (part.schX ?? 0) + step(3) }) };
   },
   'a part turned': (circuit, { pick, other }) => {
     const part = pick(circuit.parts);
@@ -480,13 +500,32 @@ describe('a kernel that has followed a circuit through edits', () => {
         const incremental = await resultsOf(context, circuit);
         const full = await freshResults(circuit);
         wrong.push(...differences(incremental, full).map((result) => `${name}: ${result}`));
-        if (!differences(before, full).includes('board')) {
+        const seen = differences(before, full);
+        if (!seen.includes('board') && !seen.includes('schematic')) {
           unseen.push(name);
         }
       }
       expect(wrong).toEqual([]);
-      // Every other edit is one a board that is not rebuilt would show.
+      // Every other edit is one a board or a schematic that is not rebuilt would show.
       expect(unseen).toEqual(['nothing']);
+    },
+    walkTimeout,
+  );
+
+  it(
+    'should give the bytes of a full build for a board the engine routes',
+    async () => {
+      const random = randomOf(5);
+      const routed: Circuit = { ...start, isRouted: true, tracks: [], vias: [], parts: start.parts.slice(0, 4) };
+      const context = await freshContext(routed);
+      await resultsOf(context, routed);
+      const wrong: string[] = [];
+      for (const name of ['a value', 'a part moved', 'nothing']) {
+        const circuit = edits[name]!(routed, random);
+        const incremental = await resultsOf(context, circuit);
+        wrong.push(...differences(incremental, await freshResults(circuit)).map((result) => `${name}: ${result}`));
+      }
+      expect(wrong).toEqual([]);
     },
     walkTimeout,
   );

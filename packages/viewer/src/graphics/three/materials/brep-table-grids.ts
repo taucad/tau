@@ -15,8 +15,9 @@ import type { FaceTable } from '@taucad/brep-table-core';
 import { brepGridCells, brepGridLevels } from '#graphics/three/materials/brep-table-wgsl.js';
 
 /**
- * The chord a grid is chosen for, in millimetres: the largest same-parameter error it may leave. It is
- * `1e-4 × the part's box diagonal`, held between {@link brepGridChordFloor} and {@link brepGridChordCeiling}.
+ * The chord a grid is chosen for, in millimetres of the scene: the largest same-parameter error it may leave. It is
+ * `1e-4 × the part's box diagonal` at the largest scale it is drawn at, held between {@link brepGridChordFloor} and
+ * {@link brepGridChordCeiling}.
  */
 export const brepGridChordFraction = 1e-4;
 
@@ -26,8 +27,9 @@ export const brepGridChordFloor = 1e-3;
 /**
  * The largest chord a grid is chosen for, in millimetres, whatever the part's size. The depth error along a ray is about
  * the chord over the sine of the angle between the ray and the surface, so 0.005 mm keeps it within A2's 0.05 mm for
- * every ray more than 5.7° off the surface. No fixed grid holds a line for a ray along the surface: pixels at a
- * silhouette, less than 4° off it, are measured up to 0.23 mm out.
+ * every ray more than 5.7° off the surface. No fixed grid holds a line along the ray at a silhouette (rays less than 4°
+ * off the surface are measured up to 0.23 mm out), so A2 leaves those pixels out (PA-4 § 3). The distance to the surface
+ * is within the chord at every angle.
  */
 export const brepGridChordCeiling = 5e-3;
 
@@ -612,6 +614,9 @@ export function brepGridSplit(
   return splitFor(finishSteps(faceBends(surfaces, floats, offset, isRefined)), chord);
 }
 
+/** One drawn instance: its part, and the scale its transform draws the part at. */
+export type BrepDrawnInstance = Readonly<{ part: number; scale: number }>;
+
 /** The grid of one Bézier-set face of a part. */
 export type BrepFaceGrid = Readonly<{
   patches: number;
@@ -634,12 +639,15 @@ export type BrepGridPlan = Readonly<{
   triangles: number;
   /** Bézier-set faces of drawn parts that miss their chord because their split is at {@link brepGridMaxSplit}. */
   cappedFaces: number;
-  /** The largest bound of the same-parameter error any grid leaves, in millimetres. */
+  /** The largest bound of the same-parameter error any grid leaves, in millimetres of the scene. */
   error: number;
 }>;
 
-/** The chord of a part, from the diagonal of its face boxes. */
-const chordOf = (boxes: Float32Array): number => {
+/**
+ * The chord of a part in its own millimetres, from the diagonal of its face boxes and the largest scale it is drawn at:
+ * the chord of the drawn size, over the scale. That chord falls as the scale grows, so it holds every instance's.
+ */
+const chordOf = (boxes: Float32Array, scale: number): number => {
   const low = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
   const high = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (let face = 0; face * 6 < boxes.length; face++) {
@@ -648,11 +656,12 @@ const chordOf = (boxes: Float32Array): number => {
       high[axis] = Math.max(high[axis]!, boxes[face * 6 + 3 + axis]!);
     }
   }
-  const diagonal = Math.hypot(high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!);
-  return Math.min(
+  const diagonal = scale * Math.hypot(high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!);
+  const chord = Math.min(
     brepGridChordCeiling,
     Math.max(brepGridChordFloor, brepGridChordFraction * (Number.isFinite(diagonal) ? diagonal : 0)),
   );
+  return chord / scale;
 };
 
 const levelOf = ([u, v]: readonly [number, number]): number =>
@@ -688,16 +697,17 @@ const polesOf = (table: FaceTable, parts: Iterable<number>): number => {
  * themselves, so a host can refuse a table over its budget first.
  *
  * @param table - A validated table.
- * @param drawnParts - The part of each drawn instance, one entry an instance.
+ * @param drawn - The drawn instances.
  * @returns The plan, after its steps.
  */
 export function* brepGridPlanSteps(
   table: FaceTable,
-  drawnParts: readonly number[],
+  drawn: readonly BrepDrawnInstance[],
 ): Generator<void, BrepGridPlan, void> {
-  const uses = new Map<number, number>();
-  for (const part of drawnParts) {
-    uses.set(part, (uses.get(part) ?? 0) + 1);
+  const uses = new Map<number, Readonly<{ instances: number; scale: number }>>();
+  for (const { part, scale } of drawn) {
+    const use = uses.get(part);
+    uses.set(part, { instances: (use?.instances ?? 0) + 1, scale: Math.max(use?.scale ?? 0, scale) });
   }
   const parts = new Map<number, BrepFaceGrid[]>();
   const levels = brepGridLevels.map(() => 0);
@@ -705,10 +715,10 @@ export function* brepGridPlanSteps(
   let triangles = 0;
   let cappedFaces = 0;
   let error = 0;
-  for (const [part, instances] of uses) {
+  for (const [part, { instances, scale }] of uses) {
     const surfaces = table.words(part, 'surfaces');
     const floats = table.floats(part, 'surfaces');
-    const chord = chordOf(table.floats(part, 'faceBoxes'));
+    const chord = chordOf(table.floats(part, 'faceBoxes'), scale);
     const grids: BrepFaceGrid[] = [];
     for (const offset of freeformRecords(table, part)) {
       const patches = surfaces[offset + 15]!;
@@ -719,7 +729,7 @@ export function* brepGridPlanSteps(
       levels[level]! += count;
       triangles += 2 * count * cells[0] * cells[1];
       cappedFaces += split.error > chord ? 1 : 0;
-      error = Math.max(error, split.error);
+      error = Math.max(error, split.error * scale);
       grids.push({ patches, level, su, sv });
     }
     parts.set(part, grids);
@@ -732,9 +742,9 @@ export function* brepGridPlanSteps(
  * {@link brepGridPlanSteps} at once.
  *
  * @param table - A validated table.
- * @param drawnParts - The part of each drawn instance, one entry an instance.
+ * @param drawn - The drawn instances.
  * @returns The plan.
  * @public
  */
-export const planBrepGrids = (table: FaceTable, drawnParts: readonly number[]): BrepGridPlan =>
-  finishSteps(brepGridPlanSteps(table, drawnParts));
+export const planBrepGrids = (table: FaceTable, drawn: readonly BrepDrawnInstance[]): BrepGridPlan =>
+  finishSteps(brepGridPlanSteps(table, drawn));

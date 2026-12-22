@@ -25,7 +25,7 @@ import {
   finishSteps,
   planBrepGrids,
 } from '#graphics/three/materials/brep-table-grids.js';
-import type { BrepGridPlan } from '#graphics/three/materials/brep-table-grids.js';
+import type { BrepDrawnInstance, BrepGridPlan } from '#graphics/three/materials/brep-table-grids.js';
 import {
   brepHostDrawWords,
   brepHostGridWords,
@@ -82,12 +82,13 @@ const operandInstance = 2;
 
 /**
  * Why a table is not presented. `code` is `BREP_TABLE_INVALID` for a table that fails validation, or the host code
- * itself for a valid table the host does not present (PA-2, question 4). `detail` is the first issue's code either way.
+ * itself for a valid table the host does not present (PA-2, question 4), and `detail` is the first issue's code either
+ * way. `BREP_TABLE_LOAD_FAILED` is a load in slices that threw, such as on a failed allocation: it has no issues.
  *
  * @public
  */
 export type BrepTableRefusal = Readonly<{
-  code: 'BREP_TABLE_INVALID' | BrepTableHostCode;
+  code: 'BREP_TABLE_INVALID' | 'BREP_TABLE_LOAD_FAILED' | BrepTableHostCode;
   detail: string;
   message: string;
   issues: readonly BrepTableIssue[];
@@ -113,7 +114,10 @@ export type BrepTablePackCounts = Readonly<{
   gridTriangles: number;
   /** Bézier-set faces drawn over their chord, because their patches are split as finely as the grids go. */
   gridCappedFaces: number;
-  /** The largest bound of the distance a grid leaves between a triangle and the surface at one parameter, in millimetres. */
+  /**
+   * The largest bound of the distance a grid leaves between a triangle and the surface at one parameter, in millimetres of
+   * the scene (an instance's scale included).
+   */
   gridError: number;
   /**
    * Faces of kinds this program set does not draw yet (8 and 9: W37), on drawn instances. `loadBrepTable` refuses
@@ -334,19 +338,28 @@ const invertTransform = (c: Float32Array): number[] => {
   return [...[0, 1, 2].flatMap((column) => [0, 1, 2].map((row) => inverse[row]![column]!)), ...translation];
 };
 
-/** Each drawn instance's part: every instance that is neither hidden nor an operand. */
-export const drawnPartsOf = (table: FaceTable): number[] => {
+/**
+ * Every instance that is neither hidden nor an operand: its part, and the scale of its transform. The contract allows
+ * rigid and similarity transforms only (face-table-v1.md § 7.1), whose axes all have the length of the scale.
+ */
+export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
   const words = table.words(-1, 'instances');
+  const floats = table.floats(-1, 'instances');
   return table.header.instances.flatMap((_, instance) => {
     const at = instance * recordWords.instance;
-    return (words[at + 1]! & (hiddenInstance | operandInstance)) === 0 ? [words[at]!] : [];
+    if ((words[at + 1]! & (hiddenInstance | operandInstance)) !== 0) {
+      return [];
+    }
+    const axis = (index: number): number =>
+      Math.hypot(floats[at + 4 + index * 3]!, floats[at + 5 + index * 3]!, floats[at + 6 + index * 3]!);
+    return [{ part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
   });
 };
 
 /** Words of the host block, from counts alone. */
-const hostWordsOf = (table: FaceTable, drawnParts: readonly number[], plan: BrepGridPlan): number =>
+const hostWordsOf = (table: FaceTable, drawn: readonly BrepDrawnInstance[], plan: BrepGridPlan): number =>
   brepHostHeaderWords +
-  drawnParts.reduce((sum, part) => sum + table.header.parts[part]!.counts.faces, 0) * brepHostDrawWords +
+  drawn.reduce((sum, { part }) => sum + table.header.parts[part]!.counts.faces, 0) * brepHostDrawWords +
   table.header.instances.length * brepHostTransformWords +
   plan.grids * brepHostGridWords;
 
@@ -454,7 +467,7 @@ export function* brepHostSteps(
     return first;
   });
   let draw = analyticDraws;
-  for (const part of drawnPartsOf(table)) {
+  for (const { part } of drawnInstancesOf(table)) {
     for (const { patches, level, su, sv } of plan.parts.get(part) ?? []) {
       const run = Math.max(1, Math.floor(gridsPerStep / (su * sv)));
       for (let first = 0; first < patches; first += run) {
@@ -510,7 +523,7 @@ function* wordsSteps(
  */
 export function packBrepTable(
   table: FaceTable,
-  plan: BrepGridPlan = planBrepGrids(table, drawnPartsOf(table)),
+  plan: BrepGridPlan = planBrepGrids(table, drawnInstancesOf(table)),
 ): BrepTablePack {
   return {
     table,
@@ -581,9 +594,9 @@ function* loadSteps(
     });
   }
   // The grids are counted from the control nets before the host block that holds them is allocated.
-  const drawnParts = drawnPartsOf(table);
+  const drawn = drawnInstancesOf(table);
   yield;
-  const plan = yield* brepGridPlanSteps(table, drawnParts);
+  const plan = yield* brepGridPlanSteps(table, drawn);
   if (plan.triangles > brepGridMaxTriangles) {
     return done({
       refusal: refuse([
@@ -593,7 +606,7 @@ function* loadSteps(
       ]),
     });
   }
-  const hostBytes = brepHostCapacity(hostWordsOf(table, drawnParts, plan)) * 4;
+  const hostBytes = brepHostCapacity(hostWordsOf(table, drawn, plan)) * 4;
   if (hostBytes > budget) {
     return done({
       refusal: refuse([overBudget(`the host block binds ${hostBytes} bytes; the host binds at most ${budget}`)]),
@@ -645,7 +658,8 @@ const browserClock: BrepTableSliceClock = {
  * the grids of a table of many thousand patches take longer than a frame the first time, while the browser still
  * compiles the code that chooses them. A table that fits one slice is loaded before this returns.
  *
- * The read and the validation are one step, whatever they take.
+ * The read and the validation are one step, whatever they take. A load that throws reports a refusal: a later slice runs
+ * on a timer, where no error boundary would see it.
  *
  * @param bytes - The artifact's content.
  * @param options - The host's budget.
@@ -662,12 +676,28 @@ export function loadBrepTableInSlices(
   clock: BrepTableSliceClock = browserClock,
 ): () => void {
   const steps = loadSteps(bytes, options);
+  const started = clock.now();
   let cancel = (): void => undefined;
   const slice = (): void => {
     const end = clock.now() + brepTableSliceMilliseconds;
-    let step = steps.next();
-    while (step.done !== true && clock.now() < end) {
+    let step: IteratorResult<void, BrepTableLoad>;
+    try {
       step = steps.next();
+      while (step.done !== true && clock.now() < end) {
+        step = steps.next();
+      }
+    } catch (error) {
+      console.error('The BRep table could not be loaded', error);
+      const message = error instanceof Error ? error.message : String(error);
+      const code = 'BREP_TABLE_LOAD_FAILED';
+      step = {
+        done: true,
+        value: {
+          ok: false,
+          refusal: { code, detail: code, message: `loading it failed: ${message}`, issues: [] },
+          loadMilliseconds: clock.now() - started,
+        },
+      };
     }
     if (step.done === true) {
       onLoad(step.value);

@@ -2,13 +2,8 @@
  * The BRep table presenter's frame governor (BRep WGSL blueprint, "Beside the field presenter", Guards row): the field
  * presenter's governor state machine (`governFieldFrame`, reused as the blueprint's shared-asset table asks), with rungs
  * of its own. A table runs no project code, so there is no consent gate and no quarantine by content: a rung lowers the
- * presenter's render resolution and names the technique freeform (kind 7) faces are drawn with. The host applies a
- * rung's scale to the scene pass; no rung changes a shader, a pipeline or what an analytic face's root is.
- *
- * D22 rules Newton at rest and evaluated grids while interacting, provisionally until the hardware gate GH (H3). The
- * presenter carries the evaluated-grid program only (W41), so every rung names `grid` and
- * {@link brepTableFreeformAtRest} is `grid`. When GH rules Newton at rest, that constant and the first rung change to
- * `newton` and the presenter draws the same draws and patches with its Newton set; nothing else here moves.
+ * presenter's render resolution. The host applies a rung's scale to the scene pass; no rung changes a shader, a
+ * pipeline, what an analytic face's root is, or the evaluated grids freeform (kind 7) faces are drawn with.
  */
 
 import { governFieldFrame, initialFieldGovernor } from '#graphics/three/materials/field-guards.js';
@@ -22,20 +17,7 @@ import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 export type BrepTableRung = Readonly<{
   /** The render resolution per side, as a share of the canvas's. */
   resolutionScale: number;
-  /**
-   * How freeform faces are drawn: `grid` (evaluated grids, the only freeform program today) or `newton` (bounded Newton
-   * in per-patch proxies, D22's technique at rest once GH confirms it; not built).
-   */
-  freeform: 'newton' | 'grid';
 }>;
-
-/**
- * The freeform technique at rest until the hardware gate GH rules on H3: evaluated grids (the presenter's one freeform
- * program). D22 recommends Newton there; switching is this constant and the first rung.
- *
- * @public
- */
-export const brepTableFreeformAtRest: BrepTableRung['freeform'] = 'grid';
 
 /**
  * The rungs, from rest down. As many as the field governor's, so its state machine steps them unchanged.
@@ -43,9 +25,9 @@ export const brepTableFreeformAtRest: BrepTableRung['freeform'] = 'grid';
  * @public
  */
 export const brepTableRungs: readonly BrepTableRung[] = [
-  { resolutionScale: 1, freeform: brepTableFreeformAtRest },
-  { resolutionScale: 0.75, freeform: 'grid' },
-  { resolutionScale: 0.5, freeform: 'grid' },
+  { resolutionScale: 1 },
+  { resolutionScale: 0.75 },
+  { resolutionScale: 0.5 },
 ];
 
 /**

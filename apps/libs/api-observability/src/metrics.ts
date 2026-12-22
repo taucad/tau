@@ -212,6 +212,11 @@ export class MetricsService {
     },
   );
 
+  public readonly shareCardRequestsTotal = this.apiMeter.createCounter(TauMetrics.shareCardRequestsTotal.name, {
+    description: TauMetrics.shareCardRequestsTotal.description,
+    unit: TauMetrics.shareCardRequestsTotal.unit,
+  });
+
   // Object storage
   public readonly storageOperationDuration = this.apiMeter.createHistogram(TauMetrics.storageOperationDuration.name, {
     description: TauMetrics.storageOperationDuration.description,

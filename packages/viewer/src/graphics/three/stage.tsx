@@ -5,6 +5,7 @@ import { flushSync } from '@react-three/fiber';
 import { createThreeRenderMatrix } from '@taucad/three/spatial';
 import { Lights } from '#graphics/three/react/lights.jsx';
 import { GroundShadow } from '#graphics/three/react/ground-shadow.jsx';
+import { useKeyLight } from '#graphics/three/react/use-key-light.js';
 import type { SectionCut } from '#graphics/section-cuts.js';
 import { SectionClippingGroup } from '#graphics/three/react/section-clipping-group.jsx';
 import { useLiveSectionCutSet, useSectionPieces, useSectionStripes } from '#graphics/three/use-section-view.js';
@@ -120,6 +121,7 @@ export function Stage({
   }, []);
   useRenderFrameRetarget(retargetScene);
 
+  const keyLight = useKeyLight(enableShadows, upDirection);
   const { geometryRadius } = useGeometryBounds(innerRef, outer, stageOptions);
 
   return (
@@ -138,9 +140,9 @@ export function Stage({
         isLightsOn={isLightsOn}
         sceneRadius={geometryRadius > 0 ? geometryRadius / renderFrame.metersPerRenderUnit : 0}
         upDirection={upDirection}
+        keyLight={keyLight}
       />
-      {/* After the lights, so the ground occlusion it adds runs after theirs. */}
-      <GroundShadow modelRef={innerRef} isEnabled={enableShadows} />
+      <GroundShadow modelRef={innerRef} isEnabled={enableShadows} keyLight={keyLight} />
     </group>
   );
 }

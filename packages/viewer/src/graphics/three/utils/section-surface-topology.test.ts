@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GeometryComponentManifest } from '@taucad/types';
 import { setModelComponentOwner } from '#graphics/three/utils/model-component-owner.js';
+import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import * as bvhCache from '#graphics/three/utils/bvh-cache.js';
 import { clearRendererSpans, rendererSpans } from '#lib/renderer-telemetry.js';
 import { censusSectionSurfaceClosure } from '#graphics/three/utils/section-surface-closure.js';
@@ -230,6 +231,15 @@ describe('section surface closure', () => {
   it('does not treat fat-line edge overlays as section surfaces', () => {
     const root = new THREE.Group();
     root.add(new LineSegments2());
+
+    expect(collectSectionSurfaceSources(root)).toEqual([]);
+  });
+
+  it('does not treat the proxy box of a field as a section surface', () => {
+    const root = new THREE.Group();
+    const box = new THREE.Mesh(cubeGeometry(), new THREE.MeshBasicMaterial());
+    box.userData[sceneTag.fieldPresentation] = true;
+    root.add(box);
 
     expect(collectSectionSurfaceSources(root)).toEqual([]);
   });

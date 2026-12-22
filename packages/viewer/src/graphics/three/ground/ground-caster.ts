@@ -6,13 +6,12 @@
  */
 
 import { InstancedBufferGeometry, Matrix4, Vector3 } from 'three';
-import type { BufferGeometry, InstancedMesh, Mesh, Object3D } from 'three';
+import type { BufferGeometry, InstancedMesh, Mesh, MeshPhysicalMaterial, Object3D } from 'three';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import type { GroundBasis } from '#graphics/three/ground/ground-frame.js';
 
 /** Triangles above which the caster is simplified before baking (Tau Brain viewer-ground-shadow-blueprint.md). */
 export const groundCasterTriangleBudget = 16_000;
-/** The simplifier's error bound, relative to the caster's extent. */
 
 /**
  * Merged caster triangles in world units.
@@ -79,6 +78,25 @@ const castsShadow = (mesh: Mesh): boolean => {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   return materials.some(
     (material) => material.visible && material.colorWrite && (!material.transparent || material.opacity >= 0.5),
+  );
+};
+
+/**
+ * Whether a mesh stops light. A lens, a window or a clear cover lets it through, so it must not shade what stands inside
+ * it; the floor's soft shadow still counts it as part of the silhouette.
+ *
+ * @param mesh - A caster mesh.
+ * @returns Whether any of its materials is opaque.
+ * @public
+ */
+export const blocksLight = (mesh: Mesh): boolean => {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return materials.some(
+    (material) =>
+      material.visible &&
+      material.colorWrite &&
+      !material.transparent &&
+      !(material as Partial<MeshPhysicalMaterial>).transmission,
   );
 };
 

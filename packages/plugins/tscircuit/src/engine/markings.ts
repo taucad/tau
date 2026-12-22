@@ -20,6 +20,8 @@
  * - **Pin-1 dot:** in the face corner nearest pin 1, when text is drawn or the part is an IC package (five pads or
  *   more), unless the model already marks pin 1 (KiCad models carry a dimple; authored and generic bodies do not).
  *   Diodes get none: their polarity mark is the cathode band.
+ * - **Chip resistors:** the value code ({@link resistorCode}) on the printed film of a KiCad chip resistor, 0603 and
+ *   larger as they are sold; smaller ones are blank. No dot, as a resistor has no polarity.
  * - **Look:** thin slabs ({@link inkThickness}) of matte ink on the face, drawn with the silkscreen's stroke font: light
  *   grey on dark epoxy, dark grey on a light or metal top (a module's shield).
  *
@@ -63,6 +65,13 @@ const markedKinds = new Set(['simple_chip', 'simple_op_amp', 'simple_transistor'
 
 /** Part kinds whose polarity mark is the body's cathode band, not a pin-1 dot. */
 const bandedKinds = new Set(['simple_diode']);
+
+/** The KiCad library of chip resistors, whose printed film carries the value code. */
+const codedLibrary = 'Resistor_SMD';
+/** Millimetres: the narrowest film a value code is printed on (an 0603's is 0.7, an 0402's 0.44, sold blank). */
+const minCodedFilm = 0.6;
+/** A value code's largest cap height per unit of the film's width. */
+const codeCapRatio = 0.5;
 
 /** KiCad libraries of parts with no marking face: connectors, switches, terminal blocks and jumpers. */
 const unmarkedLibrary = /^(?:Connector|Button_Switch|TerminalBlock|Jumper)/u;
@@ -218,6 +227,34 @@ export const textSettings = (text: string): string[][] => {
   return settings;
 };
 
+/**
+ * The value code printed on a chip resistor: two significant figures and a power of ten (`103` is 10 kΩ), or three
+ * figures where the value needs them (`1022` is 10.2 kΩ), with `R` for a decimal point (`4R7`) and `0` for a jumper.
+ *
+ * @param ohms - The resistance.
+ * @returns The code, or `undefined` for a value no code of up to four characters states.
+ */
+export const resistorCode = (ohms: number): string | undefined => {
+  if (ohms === 0) {
+    return '0';
+  }
+  if (!Number.isFinite(ohms) || ohms < 0) {
+    return undefined;
+  }
+  const isShort = Math.abs(Number(ohms.toPrecision(2)) - ohms) <= 1e-6 * ohms;
+  const figures = isShort ? 2 : 3;
+  const [mantissa = '', power = '0'] = ohms.toExponential(figures - 1).split('e');
+  const digits = mantissa.replace('.', '');
+  const exponent = Number(power) - (figures - 1);
+  if (exponent >= 0) {
+    return exponent <= 9 ? `${digits}${exponent}` : undefined;
+  }
+  const padded = digits.padStart(-exponent, '0');
+  // `R001`, not `R0010`: a milliohm value drops the zero no code has room for.
+  const code = `${padded.slice(0, exponent)}R${padded.slice(exponent)}`.replace(/^(R\d{3})0$/u, '$1');
+  return code.length <= 4 ? code : undefined;
+};
+
 const characterClass = (char: string): 'letter' | 'digit' | 'other' =>
   /\p{L}/u.test(char) ? 'letter' : /\p{Nd}/u.test(char) ? 'digit' : 'other';
 
@@ -264,7 +301,7 @@ type ModelMesh = {
   readonly materials: Array<Material | undefined>;
 };
 
-const modelMeshOf = (node: GltfNode): ModelMesh => {
+const modelMeshOf = (node: GltfNode, isIncluded?: (material: Material | undefined) => boolean): ModelMesh => {
   const positions: number[] = [];
   const triangles: number[] = [];
   const materials: Array<Material | undefined> = [];
@@ -272,7 +309,8 @@ const modelMeshOf = (node: GltfNode): ModelMesh => {
     const m = current.getWorldMatrix();
     for (const primitive of current.getMesh()?.listPrimitives() ?? []) {
       const array = primitive.getAttribute('POSITION')?.getArray();
-      if (!array || primitive.getMode() !== 4) {
+      const material = primitive.getMaterial() ?? undefined;
+      if (!array || primitive.getMode() !== 4 || isIncluded?.(material) === false) {
         continue;
       }
       const base = positions.length / 3;
@@ -289,7 +327,7 @@ const modelMeshOf = (node: GltfNode): ModelMesh => {
         for (let corner = 0; corner < 3; corner++) {
           triangles.push(base + (indices ? indices[index + corner]! : index + corner));
         }
-        materials.push(primitive.getMaterial() ?? undefined);
+        materials.push(material);
       }
     }
     for (const child of current.listChildren()) {
@@ -610,6 +648,7 @@ export type MarkingSkip =
   | 'no-model'
   | NoTopFace
   | 'model-printed'
+  | 'no-code'
   | 'nothing-fits';
 
 /** What the plan decided for one part, for reports and tests. */
@@ -797,7 +836,12 @@ export const planPartMarkings = (
     const source = sources.get(stringOf(cad, 'source_component_id'));
     const pcb = pcbComponents.get(stringOf(cad, 'pcb_component_id'));
     const part = stringOf(source, 'name') ?? node.getName();
-    if (!cad || !source || !markedKinds.has(stringOf(source, 'ftype') ?? '')) {
+    if (!cad || !source) {
+      continue;
+    }
+    const library = modelLibrary(authoredCads.get(stringOf(cad, 'cad_component_id')), cad) ?? '';
+    const isCoded = stringOf(source, 'ftype') === 'simple_resistor' && library === codedLibrary;
+    if (!isCoded && !markedKinds.has(stringOf(source, 'ftype') ?? '')) {
       continue;
     }
     const decide = (decision: MarkingSkip | MarkingPlan): void => {
@@ -807,14 +851,29 @@ export const planPartMarkings = (
           : { part, component: stringOf(pcb, 'pcb_component_id'), marked: decision },
       );
     };
-    if (unmarkedLibrary.test(modelLibrary(authoredCads.get(stringOf(cad, 'cad_component_id')), cad) ?? '')) {
+    if (unmarkedLibrary.test(library)) {
       decide('connector-or-switch');
       continue;
     }
     const up: 1 | -1 = stringOf(pcb, 'layer') === 'bottom' ? -1 : 1;
-    const face = topFaceOf(modelMeshOf(node), up);
+    const rotation = numberOf(pcb, 'rotation') ?? 0;
+    // A chip resistor's code is printed on its film, the dark part of its top between the metal ends.
+    const face = topFaceOf(
+      modelMeshOf(node, isCoded ? (material) => materialInk(material) === 'light' : undefined),
+      up,
+    );
     if (typeof face === 'string') {
       decide(face);
+      continue;
+    }
+    if (isCoded) {
+      const width = 2 * Math.min(face.rect.halfU, face.rect.halfV);
+      const text = width < minCodedFilm ? undefined : resistorCode(numberOf(source, 'resistance') ?? Number.NaN);
+      decide(
+        text === undefined
+          ? 'no-code'
+          : (planFace(face, { part, up, rotation, text, cap: codeCapRatio * width }) ?? 'nothing-fits'),
+      );
       continue;
     }
     // A model that prints its own part number (as EasyEDA models do) needs no second one over it.
@@ -833,7 +892,7 @@ export const planPartMarkings = (
       planFace(face, {
         part,
         up,
-        rotation: numberOf(pcb, 'rotation') ?? 0,
+        rotation,
         pin,
         ...markingSubject(source, cad, pads),
       }) ?? 'nothing-fits',
@@ -862,16 +921,19 @@ const planFace = (
     rotation,
     pin,
     text,
-    dotWithText,
-    dotAlways,
+    cap,
+    dotWithText = false,
+    dotAlways = false,
   }: {
     part: string;
     up: 1 | -1;
     rotation: number;
-    pin: Vec2 | undefined;
+    pin?: Vec2 | undefined;
     text: string;
-    dotWithText: boolean;
-    dotAlways: boolean;
+    /** The largest cap height, where the part's kind sets its own. */
+    cap?: number;
+    dotWithText?: boolean;
+    dotAlways?: boolean;
   },
 ): MarkingPlan | undefined => {
   const { rect, clear } = face;
@@ -912,7 +974,7 @@ const planFace = (
   const side: Vec2 = pinOffset
     ? [dot2(pinOffset, reading) > 0 ? 1 : -1, dot2(pinOffset, upward) < 0 ? -1 : 1]
     : [-1, 1];
-  const capLimit = Math.min(maxCap, maxCapRatio * short);
+  const capLimit = cap ?? Math.min(maxCap, maxCapRatio * short);
   const dotFits = pin !== undefined && diameter <= Math.min(width, height);
   const fitted =
     text === ''

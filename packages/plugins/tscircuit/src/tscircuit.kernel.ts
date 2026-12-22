@@ -107,7 +107,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.9+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.10+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1789,6 +1789,8 @@ export const tscircuitKernel = defineKernel({
   // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   // 1.24.9: two-terminal chip parts have Tau's own rounded bodies, capacitor ceramic is a neutral tan, a generic LED's
   // lens is rounded, and chip resistors of 0603 and larger carry their value code (the `markings` option).
+  // 1.24.10: a tapered trace (a teardrop) is drawn to its curve on the board and in the Gerber export, a free-standing
+  // via on the trace's net takes one, and the board opens the mask at a `pcbsoldermaskopening`.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

@@ -9050,6 +9050,9 @@ importers:
       '@taucad/ids':
         specifier: workspace:*
         version: link:../../libs/ids
+      '@taucad/nx':
+        specifier: workspace:*
+        version: link:../../tools/nx
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../runtime

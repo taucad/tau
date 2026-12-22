@@ -29,8 +29,12 @@ describe('adviceFor', () => {
   });
 
   it("should never tell a package to import an app's kind", () => {
-    expect(advice('operationId', 'OperationId')).toContain('move the kind to the lowest project that names it');
-    expect(advice('operationId', 'OperationId', { file: app })).toContain('import type { OperationId }');
+    expect(advice('agentHostSessionId', 'AgentHostSessionId')).toContain(
+      'move the kind to the lowest project that names it',
+    );
+    expect(advice('agentHostSessionId', 'AgentHostSessionId', { file: app })).toContain(
+      'import type { AgentHostSessionId }',
+    );
   });
 
   it('should offer the kind a longer name ends in, without claiming it is one', () => {

@@ -102,9 +102,14 @@
     "limit": "0.6 kB"
   },
   {
-    "name": "parameter-request-id closure (file-only; dependencies excluded): the parameter request id kind and the bundled @taucad/ids files it loads. 464 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
-    "path": ["dist/parameter-request-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
-    "limit": "0.6 kB"
+    "name": "parameter-request-id closure (file-only; dependencies excluded): the parameter request id kind and the bundled @taucad/ids files it loads, minting included. 732 B brotli on Linux, 2026-12-22, from a clean build (GI2)",
+    "path": [
+      "dist/parameter-request-id.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs",
+      "dist/libs/ids/src/random-uuid.mjs"
+    ],
+    "limit": "0.8 kB"
   },
   {
     "name": "record-device-id closure (file-only; dependencies excluded): the record device id kind and the bundled @taucad/ids files it loads. 506 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
@@ -133,9 +138,15 @@
     "limit": "1.2 kB"
   },
   {
-    "name": "measurement-id closure (file-only; dependencies excluded): the measurement id kind and the bundled @taucad/ids files it loads. 464 B brotli on Linux, 2026-12-22, from a clean build (GI2)",
-    "path": ["dist/measurement-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
-    "limit": "0.6 kB"
+    "name": "measurement-id closure (file-only; dependencies excluded): the measurement id kind and the bundled @taucad/ids files it loads, minting included. 1029 B brotli on Linux, 2026-12-22, from a clean build (GI2)",
+    "path": [
+      "dist/measurement-id.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs",
+      "dist/libs/ids/src/id-prefix.mjs",
+      "dist/libs/ids/src/id-mint.mjs"
+    ],
+    "limit": "1.2 kB"
   },
   {
     "name": "placement-request-id closure (file-only; dependencies excluded): the placement request id kind and the bundled @taucad/ids files it loads, minting included. 1,008 B brotli on Linux, 2026-12-21, from a clean build (GI2)",

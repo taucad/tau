@@ -64,6 +64,7 @@
   "devDependencies": {
     "@taucad/camera": "workspace:*",
     "@taucad/ids": "workspace:*",
+    "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "zod": "catalog:"
   },

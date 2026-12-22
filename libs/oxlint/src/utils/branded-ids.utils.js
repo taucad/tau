@@ -380,7 +380,8 @@ export const referenceName = (node) => {
 /**
  * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
  * `…IdsSchema` or `…DigestSchema`, or a `z.union` of such references (a value that is one of several kinds, such as a
- * stored name that is a current id or the legacy id an earlier build wrote).
+ * stored name that is a current id or the legacy id an earlier build wrote). A member may be a closed set instead: an id,
+ * or a fixed word that stands for none.
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
@@ -395,7 +396,9 @@ export const isKindSchemaReference = (node, bindings) => {
       members.elements.length > 0 &&
       members.elements.every(
         (/** @type {any} */ member) =>
-          member !== null && member.type !== 'SpreadElement' && isKindSchemaReference(member, bindings),
+          member !== null &&
+          member.type !== 'SpreadElement' &&
+          (isKindSchemaReference(member, bindings) || isClosedSetSchema(member, bindings)),
       ) &&
       !boundsOtherThanAnArray(node, bindings)
     );

@@ -29,24 +29,169 @@
 /** @type {readonly IdExemption[]} */
 export const idExemptions = [
   {
-    class: 'author-chosen',
-    names: ['migrationId'],
-    paths: ['apps/libs/api-git-core/src/routing/'],
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/api/app/api/github/github-gist.controller.ts', 'apps/api/app/api/github/github-gist.service.ts'],
+    fields: true,
     reason:
-      'An operator types it to name one storage migration. The route table stores it as the label of whoever holds a ' +
-      'freeze and compares it as text; no authority mints it.',
+      "GitHub's name for one gist, off its answer or a share link. One request reads the gist back from GitHub, and " +
+      'Tau neither stores the name nor keys on it.',
   },
   {
     class: 'third-party-payload',
-    names: ['versionId'],
+    names: ['repositoryId', 'installationId'],
+    paths: ['apps/api/app/api/github/github.controller.ts'],
+    reason:
+      "GitHub's number for a repository or an installation, as the request's path spells it. The handler reads the " +
+      'number out of it before anything else, and only the number goes on. It is not a `ProjectRepositoryId`.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['clientId'],
+    paths: ['apps/api/app/api/github/github.service.ts'],
+    reason: "The OAuth client GitHub registered for Tau, from the server's configuration, sent only to GitHub.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['apps/api/app/api/jobs/jobs.dto.ts'],
+    fields: true,
+    reason:
+      "A worker's operator names the provider that made an artifact. The record keeps the name as text, and no " +
+      'authority mints it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['apps/api/app/api/jobs/jobs.dto.ts'],
+    fields: true,
+    reason: "A codec's name in its definition, recorded with its version.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['apps/api/app/api/test-api/test-api.dto.ts'],
+    fields: true,
+    reason: "A sample body of the endpoint that proves the API's request validation. It names nothing.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
     paths: [
-      'apps/libs/api-git-mirror/src/maintenance/restore-copy.ts',
+      'apps/libs/api-billing/src/billable-model-evidence.ts',
+      'apps/libs/api-billing/src/billable-model-invocation.types.ts',
+      'apps/libs/api-billing/src/billable-model-qualification.ts',
+      'apps/libs/api-billing/src/credit-ledger.service.ts',
+      'apps/libs/api-billing/src/credit-ledger.types.ts',
+      'apps/libs/api-billing/src/turn-step-telemetry.ts',
+      'apps/libs/billing/src/financial-wire.ts',
+    ],
+    fields: true,
+    reason:
+      "The model catalog's name for a supplier (`anthropic`), kept as text on a charge so an old charge still reads " +
+      'after the catalog drops the supplier. No authority mints it, and a closed set would refuse that charge.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['reviewActorId'],
+    paths: [
+      'apps/libs/api-billing/src/billing-cash-reconciliation.service.ts',
+      'apps/libs/api-billing/src/billing-lifecycle.command.ts',
+      'apps/libs/api-billing/src/billing-stripe-source-operations.ts',
+    ],
+    fields: true,
+    reason:
+      'An operator types who reviewed a case, and the case records it as its actor. It need not be a Tau account, so ' +
+      'it is not a `UserId`, and nothing looks anything up by it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['debugId'],
+    paths: ['apps/libs/api-chat/src/utils/compaction-errors.ts'],
+    reason:
+      "Morph's name for one failed request, off its error, put in the log and the message so its support can find it.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['requestID'],
+    paths: ['apps/libs/api-chat/src/utils/error-normalizer.ts'],
+    fields: true,
+    reason: "The supplier SDK's name for one failed request, off its error object. It is only read out of the error.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['accessKeyId'],
+    paths: [
       'apps/libs/api-git-mirror/src/mirror/destination.ts',
-      'apps/libs/api-git-mirror/src/mirror/transfer.ts',
+      'apps/libs/api-object-storage/src/object-storage.service.ts',
+      'apps/r2-audit/src/log.ts',
+      'apps/r2-audit/src/poll.ts',
+      'apps/r2-audit/src/writers.ts',
     ],
     reason:
-      "The object store mints it for one version of one key, in its own shape. The mirror hands it back to the store's " +
-      'API and never reads it.',
+      "The object store's name for one credential, from the configuration or an access log. It is the public half of " +
+      "a key pair, handed to the store's client or written in an audit line.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['apps/libs/api-hosts/src/hosts.dto.ts'],
+    fields: true,
+    reason:
+      "An external agent's name in its catalog, and the names the agent gives its models and options. The relay " +
+      'passes the list through and reads none of them.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/libs/api-llm-gateway/src/billable-model-request.ts'],
+    fields: true,
+    reason:
+      "The model provider's name for a tool call or an output item, in a request body that mirrors that provider's " +
+      'own wire. The gateway sends it on as it came.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['requestId'],
+    paths: ['apps/libs/api-llm-gateway/src/direct-model-invocation.service.ts'],
+    reason:
+      "The supplier's name for one request, off its response header, written in one log line. A charge records it as " +
+      'a `SupplierRequestId`.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['projectId', 'privateKeyId'],
+    paths: ['apps/libs/api-llm-gateway/src/providers/provider-gateway.ts'],
+    reason:
+      "Fields of a Google service account's credentials: the Google Cloud project and its key. It is not a Tau " +
+      '`ProjectId`.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['accountId'],
+    paths: [
+      'apps/libs/api-object-storage/src/storage-accounting/accounting-tasks.ts',
+      'apps/libs/api-object-storage/src/storage-accounting/r2-analytics.ts',
+      'apps/r2-audit/src/poll.ts',
+    ],
+    reason:
+      "Tau's own account at Cloudflare, from the configuration, put in the address of a Cloudflare request. It is not " +
+      'a `StorageAccountId`.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['objectId'],
+    paths: ['apps/libs/api-projects/src/publications/publication-materializer.ts'],
+    reason:
+      "Git's name for a blob in one temporary checkout, or the label of the thumbnail generated in the same run. The " +
+      'run hands it back to git and drops it, so it is not the `GitObjectId` a store keeps.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['tokenId'],
+    paths: ['apps/r2-audit/src/environment.ts'],
+    reason:
+      "The access keys an operator lists as expected writers, compared as text with the audit log's `accessKeyId`.",
   },
   {
     class: 'author-chosen',

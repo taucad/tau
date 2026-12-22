@@ -47,6 +47,10 @@ describe('branded-id-field', () => {
           name: 'a numeric key',
         },
         {
+          code: 'const githubNumber = z.number().int().positive();\nz.object({ hostId: githubNumber, rowIds: z.array(githubNumber) })',
+          name: 'a numeric key named by its own constant',
+        },
+        {
           code: 'z.object({ runId: absentIfRefused(runIdSchema, warn), chatId: absentIfRefused(chatIdSchema, warn).nullable() })',
           name: 'a stored field read as absent when its kind refuses it',
         },
@@ -73,6 +77,10 @@ describe('branded-id-field', () => {
         {
           code: 'z.object({ runId: z.union([runIdSchema, legacyRunIdSchema]).optional() })',
           name: 'a union of kinds',
+        },
+        {
+          code: "z.object({ revisionId: z.union([revisionIdSchema, z.literal('')]) })",
+          name: 'a kind, or a fixed word that stands for none',
         },
         {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",

@@ -28,8 +28,8 @@ export function registerMeshoptDecoder(loader: GLTFLoader): GLTFLoader {
     // The loader waits for this before it reads the first buffer view.
     async beforeRoot(): Promise<void> {
       if (usesMeshoptCompression(parser.json as GltfExtensionNames)) {
-        const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
-        parser.options.meshoptDecoder = MeshoptDecoder;
+        const meshopt = await import('three/addons/libs/meshopt_decoder.module.js');
+        parser.options.meshoptDecoder = meshopt.MeshoptDecoder;
       }
     },
   }));

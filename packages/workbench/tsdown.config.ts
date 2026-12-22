@@ -9,9 +9,10 @@ const baseConfig: UserConfig = {
   clean: ['dist'],
   dts: { eager: true },
   minify: true,
-  hooks: {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- tsdown's hook API uses colon-delimited names.
-    'build:done': async ({ options }) => assembleBundledDeclarations(process.cwd(), options.outDir, 'workbench'),
+  hooks(hooks) {
+    hooks.hook('build:done', async ({ options }) =>
+      assembleBundledDeclarations(process.cwd(), options.outDir, 'workbench'),
+    );
   },
   tsconfig: 'tsconfig.build.json',
   unbundle: true,

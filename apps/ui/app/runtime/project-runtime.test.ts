@@ -1308,8 +1308,7 @@ describe('the render timeout', () => {
     preferenceStore.update(name, 30_000);
     const send = vi.fn();
     const child = createActor(createRenderTimeoutLogic(), {
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only takes events.
-      input: { project: { send } as unknown as ActorRefFrom<typeof projectMachine> },
+      input: { project: mock<ActorRefFrom<typeof projectMachine>>({ send }) },
     });
     child.start();
     expect(send.mock.calls).toEqual([[{ type: 'setOperationTimeout', operationTimeout: 30_000 }]]);
@@ -1323,8 +1322,7 @@ describe('the render timeout', () => {
   it('sends the default when nothing is stored, or what is stored is not offered', () => {
     const send = vi.fn();
     const child = createActor(createRenderTimeoutLogic(), {
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in that only takes events.
-      input: { project: { send } as unknown as ActorRefFrom<typeof projectMachine> },
+      input: { project: mock<ActorRefFrom<typeof projectMachine>>({ send }) },
     });
     child.start();
     preferenceStore.update(name, 'soon');

@@ -25,7 +25,7 @@ import type { ShellExecutionHolds } from '@taucad/shell-service';
 import { jsonValueSchema } from '@taucad/agent-host';
 import type { JsonValue } from '@taucad/agent-host';
 import { generatePlacementRequestId } from '@taucad/agent-host/wire';
-import type { AgentChannelRevisionEvent } from '@taucad/agent-host/wire';
+import type { AgentChannelRevisionEvent, Stored } from '@taucad/agent-host/wire';
 import type { FileMode } from '@taucad/filesystem';
 import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
@@ -143,6 +143,7 @@ import type { RevisionEngineFailure } from '#revision-engine-failures.js';
 import type { HostRevisionActorResolver } from '#revision-actor.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import type { PublicationId } from '@taucad/project-core/publication-id';
 
 /*
  * The project's id as the identity record names it, read as the cloud project it addresses (route-key cloud identity
@@ -193,8 +194,8 @@ export type TurnCheckout = {
   readonly cwd: string;
   /** Whether that directory is the project itself or a linked checkout. */
   readonly mode: 'direct' | 'candidate';
-  /** Revision the turn's tree descends from; empty on an unborn branch. */
-  readonly baseRevisionId: string;
+  /** Revision the turn's tree descends from; absent on an unborn branch. */
+  readonly baseRevisionId?: Stored<RevisionId> | undefined;
   /** The run's revision execution holds, which the project host adds for the shell (I7). */
   readonly executions?: ShellExecutionHolds | undefined;
 };
@@ -1013,7 +1014,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       options.checkouts?.set(placement.runId, {
         cwd: placement.checkout.kind === 'live' ? options.workspaceRoot : placement.checkout.root,
         mode: placement.checkout.kind === 'live' ? 'direct' : 'candidate',
-        baseRevisionId: placement.baseRevisionId ?? '',
+        baseRevisionId: placement.baseRevisionId,
       });
     },
   });
@@ -2425,7 +2426,7 @@ export type RevisionPublishOutcome =
       tag: string;
       /** The version's name, as History shows it. */
       name: string;
-      publicationId: string;
+      publicationId: PublicationId;
       /** The project's cloud link, the same across publishes. */
       url: string;
       /** Who can open that link now. */
@@ -2496,7 +2497,7 @@ export type ProjectRevisionVerbs = {
    * entry, because a terminal verb does not outlive the window (K1).
    */
   tag(
-    input: Omit<CreateRevisionTagInput, 'revisionId' | 'actor'> & { readonly revisionId: string },
+    input: Omit<CreateRevisionTagInput, 'revisionId' | 'actor'> & { readonly revisionId: RevisionId },
   ): Promise<RevisionTagOutcome>;
   /**
    * Record the live files as a revision and back it up: the pane's *Save* (C16).
@@ -2555,7 +2556,7 @@ export type ProjectRevisionVerbs = {
 export const openProjectRevisions = async (
   options: Readonly<{
     workspaceRoot: string;
-    projectId?: string | undefined;
+    projectId?: ProjectId | undefined;
     port?: RevisionPort | undefined;
     gitExecutable?: string | undefined;
     /**
@@ -2574,7 +2575,7 @@ export const openProjectRevisions = async (
     /** In-memory credential for one exact third-party Git repository. */
     remoteCredential?: (() => NativeGitRemoteCredential | undefined) | undefined;
     /** The Tau Hosted Remote this project pushes a publication to (A40). */
-    remoteUrl?: ((projectId: string) => string | undefined) | undefined;
+    remoteUrl?: ((projectId: ProjectId) => string | undefined) | undefined;
     /** Creates or re-points the publication row. Only a signed-in host has it. */
     publishPublication?: ((input: PublishPublicationActorInput) => Promise<PublishPublicationActorOutput>) | undefined;
   }> &

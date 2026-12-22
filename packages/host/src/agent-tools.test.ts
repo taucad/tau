@@ -41,6 +41,7 @@ import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from
 import { fakeDocument, fakeRuntime, glb, webpFile } from '#agent-tools-runtime.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
+import { storedRunIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 
 const roots: string[] = [];
 
@@ -777,7 +778,7 @@ describe('createHostToolRegistry', () => {
     await registry.answerApproval?.({
       toolName: 'request_job',
       payload: { kind: 'job', jobId: 'call-1', machineId: 'machine-1' },
-      resolution: { interruptId: 'interrupt-1', outcome: 'cancelled' },
+      resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'cancelled' },
     });
     expect(withdrawJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ jobId: 'call-1' }));
   });
@@ -807,7 +808,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-1'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
-      runId: 'mcp:project',
+      runId: storedRunIdSchema.parse('mcp:project'),
       signal: new AbortController().signal,
     });
     expect(requested).toMatchObject({ isError: false, content: { job: { state: 'awaiting-approval' } } });
@@ -820,7 +821,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-2'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
-      runId: 'mcp:unnamed',
+      runId: storedRunIdSchema.parse('mcp:unnamed'),
       signal: new AbortController().signal,
     });
     expect(refused).toMatchObject({
@@ -833,7 +834,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-3'),
       toolName: 'list_machines',
       input: {},
-      runId: 'mcp:unnamed',
+      runId: storedRunIdSchema.parse('mcp:unnamed'),
       signal: new AbortController().signal,
     });
     expect(projectIdOf.mock.calls.map(([root]) => root)).toEqual([project, unnamed]);
@@ -1016,7 +1017,7 @@ describe('createHostToolRegistry', () => {
           toolCallId: testToolCallId(`call-${runId}`),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
-          runId,
+          runId: storedRunIdSchema.parse(runId),
           signal: new AbortController().signal,
         });
 
@@ -1053,7 +1054,7 @@ describe('createHostToolRegistry', () => {
         toolCallId: testToolCallId('candidate-read'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         signal: new AbortController().signal,
       });
       const { 0: candidateOptions } = built.mock.calls.at(-1) ?? [];

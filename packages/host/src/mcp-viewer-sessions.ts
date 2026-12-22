@@ -17,7 +17,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import type { TauMcpViewerFailure } from '@taucad/mcp';
+import type { TauMcpViewerFailure, ViewerCaptureId, ViewerModelId } from '@taucad/mcp';
 import { tauViewerAcceptedViewFields } from '@taucad/mcp/viewer-protocol';
 import type {
   TauViewerCaptureReplyInput,
@@ -29,6 +29,7 @@ import type {
   TauViewerSyncResult,
   TauViewerViewState,
 } from '@taucad/mcp/viewer-protocol';
+import { viewerCaptureIdSchema } from '@taucad/mcp';
 
 /** Timing knobs; tests shorten them. */
 export type McpViewerSessionsOptions = Readonly<{
@@ -85,9 +86,9 @@ export type McpViewerSessions = Readonly<{
   /** A `pose_model` command for the pages of `scope`: each page showing its model applies it once. */
   posed(command: Omit<TauViewerPoseCommand, 'sequence'>, scope?: string): void;
   /** How many live pages of `scope` show a model. */
-  viewers(modelId: string, scope?: string): number;
+  viewers(modelId: ViewerModelId, scope?: string): number;
   /** The freshest view a live page of `scope` reports for a model. */
-  viewOf(modelId: string, scope?: string): TauViewerViewState | undefined;
+  viewOf(modelId: ViewerModelId, scope?: string): TauViewerViewState | undefined;
   /** Answer every held sync and fail every pending capture. */
   close(): void;
 }>;
@@ -98,9 +99,9 @@ type Page = {
   scope?: string;
   lastSeen: number;
   /** Capture requests this page has not answered, oldest first. */
-  captures: string[];
+  captures: ViewerCaptureId[];
   /** Captures a sync already handed the page; they no longer cut a held sync short while the page works on them. */
-  delivered: Set<string>;
+  delivered: Set<ViewerCaptureId>;
   /** The last pose command a sync handed the page. */
   posed: number;
   wake?: () => void;
@@ -144,7 +145,7 @@ export const createMcpViewerSessions = (options: McpViewerSessionsOptions = {}):
   const captureTimeout = options.captureTimeout ?? 20_000;
   const now = options.now ?? Date.now;
   const pages = new Map<string, Page>();
-  const captures = new Map<string, PendingCapture>();
+  const captures = new Map<ViewerCaptureId, PendingCapture>();
   let version = 0;
   /** The model shown last in each scope; the `undefined` key is the process scope. */
   const latestByScope = new Map<string | undefined, Latest>();
@@ -352,7 +353,7 @@ export const createMcpViewerSessions = (options: McpViewerSessionsOptions = {}):
       if (input.capture !== true) {
         return { view: page.view };
       }
-      const requestId = randomUUID();
+      const requestId = viewerCaptureIdSchema.parse(randomUUID());
       const outcome = await new Promise<CaptureOutcome>((resolve) => {
         const settle = (value: CaptureOutcome): void => {
           clearTimeout(timer);

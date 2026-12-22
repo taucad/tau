@@ -35,7 +35,7 @@ export type GrokQuestionResponse =
  * @param context - Record identity and clock.
  * @returns The shared question record.
  */
-export const askOfGrok = (request: GrokQuestionRequest, context: { askId: string; now: number }): Ask => ({
+export const askOfGrok = (request: GrokQuestionRequest, context: { askId: Ask['id']; now: number }): Ask => ({
   id: context.askId,
   callId: request.toolCallId,
   askedAt: new Date(context.now).toISOString(),

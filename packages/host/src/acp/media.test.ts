@@ -25,6 +25,7 @@ import { createAcpMediaStore, runtimeTranscodePort, saveChatAttachment } from '#
 import type { AgentMediaTranscoder } from '#acp/media.js';
 import { createTurnProjection } from '#acp/session.js';
 import { testChatId } from '#wire-ids.fixture.js';
+import { storedRunIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 
 /** A real 1×1 PNG, so the stored file is an image a viewer can open. */
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -55,7 +56,7 @@ const record = async (
       append: async (events) => {
         appended.push(...(await moveMedia(events)));
       },
-      approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
       publishLive: async () => undefined,
       signal: new AbortController().signal,
     },
@@ -73,7 +74,7 @@ const record = async (
           leaderEpoch: 'test',
           sequence,
           recordedAt: new Date(0).toISOString(),
-          runId: 'run',
+          runId: storedRunIdSchema.parse('run'),
         }) satisfies AgentLogEvent,
     ),
   );

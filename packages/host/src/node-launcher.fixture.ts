@@ -8,6 +8,9 @@ import type { ModelTransport, ToolRegistry, TurnPlacementFact, TurnPlacementPort
 import { createAgentLauncher } from '@taucad/agent-host/launcher';
 import type { AgentLauncher, AgentLauncherOptions, CredentialState } from '@taucad/agent-host/launcher';
 import { createNodeChatStore } from '@taucad/agent-host/node';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /** Options for {@link createNodeLauncher}. */
 export type NodeLauncherFixtureOptions = Omit<AgentLauncherOptions, 'chats' | 'modelTransport' | 'credential'> &
@@ -35,7 +38,7 @@ const livePlacement = (root: string, tools: ToolRegistry): TurnPlacementPort => 
     admit: async ({ requestId, checkoutId }) => ({
       requestId,
       status: 'applied',
-      placement: { checkoutId: checkoutId ?? 'live', mode: 'direct', root, tools },
+      placement: { checkoutId: checkoutId ?? checkoutIdSchema.parse('live'), mode: 'direct', root, tools },
     }),
     complete: async ({ requestId, key }) => {
       facts.push({
@@ -47,7 +50,7 @@ const livePlacement = (root: string, tools: ToolRegistry): TurnPlacementPort => 
           attempt: key.attempt,
           turnId: key.turnId,
           chatId: key.chatId,
-          projectId: 'project-1',
+          projectId: exampleId(projectIdSchema, 'project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [key.runId],

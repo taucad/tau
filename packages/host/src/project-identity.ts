@@ -267,7 +267,7 @@ const remoteProjectId = async (root: string): Promise<string | undefined> => {
 /** Inputs for explicit native admission; bootstrap permits an intentionally empty served directory. */
 export type NodeProjectIdentityInput = Readonly<{
   workspaceRoot: string;
-  projectId?: string;
+  projectId?: ProjectId;
   bootstrap?: boolean;
   filesystem?: Pick<NodeFsProviderClient, 'writeFileChecked'>;
 }>;

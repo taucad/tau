@@ -79,6 +79,8 @@ import type { RuntimeChildHandle, RuntimeChildNativeKernels } from '#runtime-chi
 import { createTauIdentityReader } from '#telemetry.js';
 import type { ReportingConsent } from '#telemetry.js';
 import { hostActorIdSchema } from '@taucad/runtime/host';
+import type { HostSessionId } from '@taucad/project-core/host-session-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Milliseconds. */
 const socketOpenTimeout = 15_000;
@@ -118,7 +120,7 @@ export type HostDaemonEvent =
   | { readonly type: 'control'; readonly state: 'connecting' | 'connected' | 'disconnected' }
   | {
       readonly type: 'session';
-      readonly sessionId: string;
+      readonly sessionId: HostSessionId;
       readonly state: 'connecting' | 'connected' | 'disconnected';
       readonly code?: HostSessionCloseCode;
     }
@@ -373,7 +375,7 @@ export type HostDaemonOptions = {
    * image carries; every other `tau serve` leaves it out.
    */
   readonly observeChats?: (
-    projectId: string,
+    projectId: ProjectId,
     read: Parameters<NonNullable<ProjectHostOptions['observeChats']>>[0],
     sources: Parameters<NonNullable<ProjectHostOptions['observeChats']>>[1],
   ) => ReturnType<NonNullable<ProjectHostOptions['observeChats']>>;
@@ -577,7 +579,7 @@ const assertRelayRoute = (route: string, relayUrl: URL): URL => {
   return url;
 };
 
-const localRoute = (childUrl: URL, route: 'runtime' | 'fs' | 'agent', sessionId: string): URL => {
+const localRoute = (childUrl: URL, route: 'runtime' | 'fs' | 'agent', sessionId: HostSessionId): URL => {
   const base = new URL(childUrl);
   if (!base.pathname.endsWith('/')) {
     base.pathname += '/';

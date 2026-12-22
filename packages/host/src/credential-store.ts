@@ -5,13 +5,19 @@ import { dirname, join } from 'node:path';
 
 import { defaultDependencyStore as storeDependencyRoot } from '@taucad/native-process-core/store';
 import { z } from 'zod';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { absentIfRefused, warnSetAsideOnce } from '@taucad/ids';
 
 const credentialSchema = z.object({
   v: z.literal(1),
-  deviceId: z.string().min(1),
+  deviceId: pairedDeviceIdSchema,
   credential: z.string().min(32),
   /* The paired account, when the API named it; a credential written before it did has none. */
-  accountId: z.string().min(1).optional(),
+  accountId: absentIfRefused(
+    userIdSchema,
+    warnSetAsideOnce('[host] the stored pairing names an account id this build does not read, so it is set aside'),
+  ),
 });
 
 /** Durable device credential stored only by the daemon parent. @public */

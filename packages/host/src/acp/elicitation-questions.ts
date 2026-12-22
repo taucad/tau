@@ -152,7 +152,7 @@ const enumOptionsOf = (property: Record<string, unknown>): Option[] | undefined 
  */
 export const askOfElicitation = (
   request: CreateElicitationRequest,
-  context: { readonly agentId: string; readonly askId: string; readonly now: number },
+  context: { readonly agentId: string; readonly askId: Ask['id']; readonly now: number },
 ): ElicitationAsk | undefined => {
   if (request.mode !== 'form' || !('requestedSchema' in request) || !isRecord(request.requestedSchema)) {
     return undefined;

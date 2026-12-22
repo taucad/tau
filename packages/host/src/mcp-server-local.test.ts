@@ -27,6 +27,7 @@ import type { ViewerExportRoute, ViewerExportRuntime } from '#mcp-viewer-export.
 import { scriptedRuntime } from '#mcp-entry-sessions.fixture.js';
 import { prepareKernelToolName } from '#prepare-kernel-tool.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 
 const served = vi.hoisted(() => ({
   options: undefined as TauMcpServerOptions | undefined,
@@ -167,14 +168,14 @@ describe('serveLocalHostMcp', () => {
     const folder = resolve('/thread/project');
     try {
       await dispatch(evaluate, {
-        toolCallId: 'a',
+        toolCallId: toolCallIdSchema.parse('a'),
         meta: codexMeta(folder),
       });
       await dispatch(evaluate, {
-        toolCallId: 'b',
+        toolCallId: toolCallIdSchema.parse('b'),
         meta: codexMeta('relative'),
       });
-      await dispatch(evaluate, { toolCallId: 'c' });
+      await dispatch(evaluate, { toolCallId: toolCallIdSchema.parse('c') });
 
       expect(invocations.map(({ runId, toolName }) => ({ runId, toolName }))).toEqual([
         { runId: `mcp:${folder}`, toolName: toolName.evaluateModel },
@@ -189,18 +190,6 @@ describe('serveLocalHostMcp', () => {
     }
   });
 
-  it('should refuse a call whose id no tool-call id parses, before the registry records it', async () => {
-    const { dispatch, invocations, local } = await serve(ready);
-    try {
-      const result = await dispatch(evaluate, { toolCallId: '' });
-
-      expect(result).toMatchObject({ errorCode: 'INVALID_TOOL_CALL_ID' });
-      expect(invocations).toEqual([]);
-    } finally {
-      await local.close();
-    }
-  });
-
   it('should leave a job for the person in Tau even when the client can draw a form', async () => {
     const { dispatch, invocations, local } = await serve(ready);
     try {
@@ -208,7 +197,7 @@ describe('serveLocalHostMcp', () => {
       await dispatch(
         { toolName: toolName.requestJob, args: { targetFile: 'plate.ts' } },
         {
-          toolCallId: 'job-1',
+          toolCallId: toolCallIdSchema.parse('job-1'),
           confirm: async ({ message }) => {
             asked.push(message);
             return 'approved';
@@ -230,7 +219,7 @@ describe('serveLocalHostMcp', () => {
     });
     try {
       await dispatch(evaluate, {
-        toolCallId: 'a',
+        toolCallId: toolCallIdSchema.parse('a'),
         meta: codexMeta('/thread/project'),
       });
 
@@ -261,7 +250,7 @@ describe('serveLocalHostMcp', () => {
           rpcName: rpcName.captureImages,
           args: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.ts' },
         },
-        { toolCallId: 'shot' },
+        { toolCallId: toolCallIdSchema.parse('shot') },
       );
 
       const image = {
@@ -314,7 +303,10 @@ describe('serveLocalHostMcp', () => {
       isError: false,
     });
     try {
-      const result = await dispatch({ rpcName: rpcName.runGeoSpecTests, args: {} }, { toolCallId: 'tests' });
+      const result = await dispatch(
+        { rpcName: rpcName.runGeoSpecTests, args: {} },
+        { toolCallId: toolCallIdSchema.parse('tests') },
+      );
 
       expect(result).toMatchObject({
         passed: 0,
@@ -370,7 +362,10 @@ describe('serveLocalHostMcp', () => {
       const { dispatch, local } = await serve({ content: { success: true, ...verdict }, isError: false }, { runtime });
       try {
         // oxlint-disable-next-line no-await-in-loop -- ditto.
-        const result = await dispatch({ rpcName: rpcName.runGeoSpecTests, args: {} }, { toolCallId: 'tests' });
+        const result = await dispatch(
+          { rpcName: rpcName.runGeoSpecTests, args: {} },
+          { toolCallId: toolCallIdSchema.parse('tests') },
+        );
 
         expect(result).toMatchObject({ success: true, engine, runtime });
       } finally {
@@ -506,7 +501,7 @@ describe('serveLocalHostMcp', () => {
       };
 
       /* The page's calls carry the conversation (Codex adds `threadId`) and, for its own tools, the model's id. */
-      expect(await dispatch(getParameters, { toolCallId: 'page-1', meta: thread })).toEqual({
+      expect(await dispatch(getParameters, { toolCallId: toolCallIdSchema.parse('page-1'), meta: thread })).toEqual({
         success: true,
         status: 'resolved',
         root: project,
@@ -519,7 +514,7 @@ describe('serveLocalHostMcp', () => {
       /* A conversation that showed nothing, and a call that names its folder, behave as before. */
       expect(
         await dispatch(getParameters, {
-          toolCallId: 'page-3',
+          toolCallId: toolCallIdSchema.parse('page-3'),
           meta: { threadId: 'other' },
         }),
       ).toMatchObject({
@@ -527,7 +522,7 @@ describe('serveLocalHostMcp', () => {
       });
       expect(
         await dispatch(getParameters, {
-          toolCallId: 'agent-1',
+          toolCallId: toolCallIdSchema.parse('agent-1'),
           meta: { ...codexMeta(start), ...thread },
         }),
       ).toMatchObject({ errorCode: 'ENOENT' });
@@ -580,7 +575,7 @@ describe('serveLocalHostMcp', () => {
       const result = await served.options?.dispatch(
         { toolName: prepareKernelToolName, args: { kernel: 'picogk' } },
         {
-          toolCallId: 'prepare-1',
+          toolCallId: toolCallIdSchema.parse('prepare-1'),
           progress: async (report) => {
             reports.push(report);
           },

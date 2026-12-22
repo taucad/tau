@@ -55,5 +55,5 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 ## Project notes
 
 - The engine and upstream's TypeScript client come from `@taucad/solidcraft-wasm`, built and published by [`taucad/solidcraft-wasm`](https://github.com/taucad/solidcraft-wasm). Change the engine, its patches or the upstream pin there, publish, then raise the catalog version here. Tau builds no part of it.
-- That build holds every command of the engine, beyond the ones upstream's client sends. `engine.commands` lists them. Never remove one there to save size.
+- That build holds every command upstream's client can send and every file format. It leaves out only what serves SolidCraft's own window. `engine.commands` lists what it holds.
 - A design handle is the list of engine commands that builds it, so a snapshot is plain data and any engine instance can rebuild it.

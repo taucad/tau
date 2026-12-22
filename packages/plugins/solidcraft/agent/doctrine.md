@@ -42,8 +42,9 @@ export default function MotorMount({ thickness: t, size }: ParamValues<typeof pa
 - Booleans: `<union>`/`<group>`, `<difference>` (first child minus the rest), `<intersection>`. Placement: `<translate by>`, `<rotate x y z>` or `<rotate axis angle>`.
 - Finishing: `<fillet radius edges>`, `<chamfer distance edges>` around one solid. Selectors: `edges.top()`, `.bottom()`, `.vertical()`, `.parallel('x')`, `.perpendicular('z')`, `.circles()`, `.radius(r)`, `.within(min, max)`, combined with `.and`, `.or`, `.not`.
 - `<hole at d|size="M3" depth counterbore={{ d, depth }} countersink={{ d, angle }}>` drills down from a top face, or up from the bottom face; through all when `depth` is left out.
+- `<native id command params>` and `<op id command ...>` run any other command SolidCraft Code allows, in order: `component.create`, `sketch.spline.fit_point`, `solid.loft`, `solid.sweep`, `sheet.*`, `surface.*`. Prefer an element where one exists. A wrong field fails with the fields the command takes.
 - `<linearPattern count dx dy dz count2 step2>` and `<polarPattern count angle axis radius>` repeat their children; `seed="<hole id>"` repeats an earlier hole.
 
 ## Limits
 
-`<linkedDesign>` and most `<native>` commands fail here. 2D shapes take no `rotate` or `mirror`, a pattern cannot repeat a pattern except a `<linearPattern>` directly inside another, and patterns take no `center` or `startAngle`. The message names the element. Exports are STEP, STL, GLB and glTF.
+`<linkedDesign>` fails here: it needs a saved SolidCraft file, which Tau cannot give it yet. 2D shapes take no `rotate` or `mirror`, a pattern cannot repeat a pattern except a `<linearPattern>` directly inside another, and patterns take no `center` or `startAngle`. The message names the element. Exports are STEP, STL, OpenUSD (USDZ), GLB and glTF.

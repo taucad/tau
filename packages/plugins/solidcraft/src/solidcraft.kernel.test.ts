@@ -238,6 +238,42 @@ describe('solidcraft kernel', () => {
     expect(text).toContain("'mount'");
   });
 
+  it('exports OpenUSD with each part, and goes on modelling', async () => {
+    const { document } = await render({ 'mount.tsx': motorMount }, 'mount.tsx');
+    const exported = await document.export('usdz');
+    if (!exported.success) {
+      throw new Error(exported.issues.map((issue) => issue.message).join('\n'));
+    }
+    // A USDZ is an uncompressed zip, so the part's name can be read from its bytes.
+    const text = Buffer.from(exported.files[0].bytes).toString('latin1');
+    expect(text.startsWith('PK')).toBe(true);
+    expect(text).toContain('mount');
+    expect(await exportVolume(document)).toBeGreaterThan(0);
+  });
+
+  it('runs engine commands beyond the elements: a grip lofted between two splines', async () => {
+    const grip = `/** @jsxImportSource solidcraft */
+      import { defineParams, model } from 'solidcraft';
+      export const params = defineParams({ rise: { type: 'number', default: 36, unit: 'mm' } });
+      export default model(params, ({ rise }) => (
+        <part id="grip" name="Grip">
+          <op id="foot" command="sketch.create" name="Foot" z={0} />
+          <op id="footCurve" command="sketch.spline.fit_point" points={[[24,0],[0,16],[-24,0],[0,-16]]} />
+          <op id="endFoot" command="sketch.finish" />
+          <op id="rim" command="sketch.create" name="Rim" z={rise} />
+          <op id="rimCurve" command="sketch.spline.fit_point" points={[[15,0],[0,10],[-15,0],[0,-10]]} />
+          <op id="endRim" command="sketch.finish" />
+          <op id="skin" command="solid.loft" name="Grip loft" sections={['foot', 'rim']} />
+        </part>
+      ));`;
+    const { document, rendering } = await render({ 'grip.tsx': grip }, 'grip.tsx');
+    assertRenderingSuccess(rendering);
+    const volume = await exportVolume(document);
+    // Between the prisms over its smaller and larger ends.
+    expect(volume).toBeGreaterThan(36 * 400);
+    expect(volume).toBeLessThan(36 * 1400);
+  });
+
   it('exports each document its own design when two share the engine', async () => {
     const shared = client({ 'mount.tsx': motorMount, 'plate.tsx': plate });
     const mount = shared.open({ source: { path: 'mount.tsx' } });

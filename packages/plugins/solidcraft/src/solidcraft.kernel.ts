@@ -168,6 +168,13 @@ export const solidcraftKernel = defineKernel({
     },
     stl: { title: 'STL', mimeType: 'model/stl', extension: 'stl', optionsSchema: solidcraftStlSchema },
     step: { title: 'STEP', mimeType: 'application/step', extension: 'step' },
+    // The engine's own OpenUSD: each body's exact surfaces beside its mesh, with its look.
+    usdz: {
+      title: 'OpenUSD',
+      mimeType: 'model/vnd.usdz+zip',
+      extension: 'usdz',
+      optionsSchema: solidcraftMeshSchema,
+    },
   },
   // Engine calls are synchronous; the kernel checks the signal between commands.
   cancellation: 'cooperative',
@@ -295,6 +302,14 @@ export const solidcraftKernel = defineKernel({
       case 'step': {
         const content = engine.export(handle, { command: 'file.export_step', params: { path: 'model.step' } });
         return { files: [createExportFile('step', 'model', content)] as const };
+      }
+
+      case 'usdz': {
+        const content = engine.export(handle, {
+          command: 'file.export',
+          params: { path: 'model.usdz', format: 'usd', quality: input.options.quality },
+        });
+        return { files: [createExportFile('usdz', 'model', content)] as const };
       }
 
       default: {

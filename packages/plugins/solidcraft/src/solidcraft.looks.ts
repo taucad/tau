@@ -35,7 +35,7 @@ export function metalLook(body: string, material: string | undefined): Record<st
       bodies: [body],
       name: look.name,
       color: [...look.color],
-      // oxlint-disable-next-line typescript/naming-convention -- the engine's parameter name.
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the engine's parameter name.
       pbr: { metallic: 1, roughness: look.roughness, dielectric_ior: 1.5 },
     }
   );

@@ -33,6 +33,8 @@ import { createCsharpLanguageAssets } from '../csharp-language-assets.vite-plugi
 import { createOpenscadLanguageAssets } from '../openscad-language-assets.vite-plugin';
 // oxlint-disable-next-line eslint/no-restricted-imports, import/extensions -- Shared config-load integrity plugin.
 import { createAssetIntegrity } from '../asset-integrity.vite-plugin';
+// oxlint-disable-next-line eslint/no-restricted-imports, import/extensions -- Vite configuration runs outside the app alias resolver.
+import { createServedSolidcraftEngine } from '../served-solidcraft-engine.vite-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mtAssets = createGeoSpecMtAssets(process.env['GEOSPEC_MT_STAGED_PACKAGE_ROOT']);
@@ -131,6 +133,7 @@ export default defineConfig({
     csharpAssets.plugin,
     openscadLanguage.plugin,
     cadmpegEnginesManifest,
+    createServedSolidcraftEngine(),
     /* A `tau serve` bundle is the one adaptive app: its API's deployment answer decides what it shows (W12). */
     createUiSourceAliasPlugin({ emitModuleGraph: true }),
     createAssetIntegrity({ receipt: true }),
@@ -142,7 +145,11 @@ export default defineConfig({
   ],
   worker: {
     // https://vite.dev/config/worker-options.html#worker-plugins
-    plugins: () => [createUiSourceAliasPlugin({ emitModuleGraph: true }), createAssetIntegrity({ receipt: false })],
+    plugins: () => [
+      createServedSolidcraftEngine(),
+      createUiSourceAliasPlugin({ emitModuleGraph: true }),
+      createAssetIntegrity({ receipt: false }),
+    ],
   },
   // The same browser stubs as the web and desktop builds (`@resvg/resvg-js`).
   resolve: { alias: [...uiResolveAlias] },

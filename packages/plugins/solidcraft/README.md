@@ -11,12 +11,13 @@ SolidCraft Code (TSX) kernel plugin for Tau (beta)
 Runs [SolidCraft Code](https://github.com/tangency-labs/solidcraft/tree/main/typescript) parts, the TSX authoring
 language of the SolidCraft CAD app, inside Tau. A `.tsx` file that imports `solidcraft` is rendered, upstream's own
 TypeScript client compiles its element tree to engine commands, and SolidCraft's modelling engine, built to
-WebAssembly, runs them. Each `<part>` becomes one body with its PBR material, and the parts export as STEP, STL and GLB.
+WebAssembly, runs them. Each `<part>` becomes one body with its PBR material, and the parts export as STEP, STL, OpenUSD (USDZ) and GLB.
 
 The beta covers what upstream's client compiles: `box`, `cylinder`, `cone`, `sphere`, `torus`, `extrude`, `revolve` and
 `loft` of 2D shapes, booleans, `translate` and `rotate`, `fillet` and `chamfer` with edge selectors, `hole` (diameter,
-screw size, counterbore, countersink), linear and polar patterns, and several parts in an `<assembly>`. Linked designs
-and `<native>` engine commands beyond those are not available.
+screw size, counterbore, countersink), linear and polar patterns, and several parts in an `<assembly>`. `<native>` and
+`<op>` run any other command upstream's client allows, such as splines, sweeps, sheet metal, surfaces, components and
+joints. Linked designs are not available: they need a saved SolidCraft file.
 
 ```tsx
 import { defineParams, edges, type ParamValues } from 'solidcraft';

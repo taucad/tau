@@ -292,6 +292,7 @@ describe('SectionHandles', () => {
   afterEach(() => {
     cleanup();
     harness?.actor.stop();
+    harness?.surface.remove();
     harness?.canvas.parentElement?.remove();
     vi.restoreAllMocks();
   });
@@ -317,6 +318,25 @@ describe('SectionHandles', () => {
     expect(isHoverSuppressed(harness)).toBe(false);
     expect(harness.controls.enabled).toBe(true);
     expect(harness.toolEvents).toEqual([]);
+  });
+
+  it('should drag from a press on a wrapper between the event source and the canvas', () => {
+    harness = mountHandles();
+    const { canvas } = harness;
+    // As `CadViewer` mounts it: R3F's own box lets presses through, so they land on the wrapper that holds it.
+    const wrapper = document.createElement('div');
+    canvas.replaceWith(wrapper);
+    wrapper.append(canvas);
+
+    harness.pointer('pointermove', { x: 400, y: 300, buttons: 0, target: wrapper });
+    harness.runFrame();
+    expect(harness.surface.classList.contains('cursor-grab')).toBe(true);
+
+    harness.pointer('pointerdown', { x: 400, y: 300, target: wrapper });
+    harness.pointer('pointermove', { x: 400, y: 250, target: wrapper });
+    harness.pointer('pointerup', { x: 400, y: 250, target: wrapper });
+    const [moved] = harness.cuts();
+    expect(moved?.kind === 'plane' ? moved.offset : Number.NaN).toBeGreaterThan(0.05);
   });
 
   it('should own a handle press through an event source covering the canvas, whatever listens there first or later', () => {

@@ -13,7 +13,9 @@ import {
   pixelAgreement,
   runBrepGhBench,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
-import type { BenchOptions, BenchResults, BenchStore } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import type { BenchOptions, BenchResults, BenchStore, FrameRow } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import { hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
@@ -186,6 +188,38 @@ describe('Bench recovery', () => {
 });
 
 describe('Bounded frames and the shipped programs', () => {
+  it('should band, stop or leave out what a hardware session would, and say so', { timeout: 240_000 }, async () => {
+    const run = async (bounds: Partial<WorkBounds>): Promise<Map<string, FrameRow>> => {
+      const results = await runBrepGhBench(
+        optionsOf(memoryStore(), {
+          only: ['H3'],
+          fixtures: ['bottle'],
+          newton: true,
+          bounds: { ...hardwareBounds, ...bounds },
+        }),
+      );
+      return new Map(
+        results.h3.filter((row) => row.scale === 1).map((row): [string, FrameRow] => [row.technique, row]),
+      );
+    };
+    // On SwiftShader a Newton frame of this size takes some hundreds of milliseconds, whatever its pixels.
+    const banded = await run({ submissionMilliseconds: 100, frameMilliseconds: 1e6, unsplitMilliseconds: 1e6 });
+    const newton = banded.get('proxy+newton')!;
+    expect(newton.method).toBe('bands');
+    expect(newton.submissionsPerFrame).toBeGreaterThan(1);
+    expect(newton.p95LowerBound).toBeGreaterThan(0);
+    expect(banded.get('mesh')!.method).toBe('whole-frame');
+
+    const tight = await run({ submissionMilliseconds: 100, frameMilliseconds: 150, unsplitMilliseconds: 150 });
+    expect(tight.get('proxy+newton')).toMatchObject({
+      outcome: 'predicted-too-long',
+      method: 'not-timed',
+      frames: 0,
+      milliseconds: { count: 0 },
+    });
+    expect(tight.get('proxy+newton')!.predictedMilliseconds).toBeGreaterThan(150);
+  });
+
   it('should draw the same pixels in bands as in one submission', { timeout: 240_000 }, async () => {
     const host = await createBenchHost({ measureCached: false });
     try {

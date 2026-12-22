@@ -545,6 +545,13 @@ describe('Verdict (Gate GH criteria)', () => {
     expect(againstLine(frameRow('lego', ['proxy+newton', 1], 50), 50)).toBe('holds');
   });
 
+  it('should read a row in bands without the vertex work its bands repeat', () => {
+    const banded = { ...frameRow('lego', ['shipped+grids', 1], 400), method: 'bands' } as const;
+
+    expect(againstLine({ ...banded, repeatedMilliseconds: 380, p95LowerBound: 20 }, 50)).toBe('open');
+    expect(againstLine({ ...banded, repeatedMilliseconds: 100, p95LowerBound: 300 }, 50)).toBe('misses');
+  });
+
   it('should read H1 from its declared technique and report the shipped one beside it', () => {
     const verdict = verdictOf(results({ h1: [...slowH1, ...h1Rows({ 1: 5 }, 'shipped+grids')] }));
 
@@ -655,9 +662,12 @@ describe('Rows', () => {
       drawn.length = 0;
       return planFrame(
         1000,
-        async (scale, bands) => {
-          drawn.push([scale, bands]);
-          return timing(base + perPixel * 1000 * scale * scale);
+        {
+          frame: async (scale, bands) => {
+            drawn.push([scale, bands]);
+            return timing(bands * base + perPixel * 1000 * scale * scale);
+          },
+          sliver: async () => timing(base),
         },
         hardwareBounds,
       );
@@ -669,9 +679,12 @@ describe('Rows', () => {
     const long = await plan(2);
     expect(long.kind === 'draw' ? long.bands : 0).toBeGreaterThanOrEqual(16);
     expect(drawn.at(-1)![1]).toBeGreaterThan(1);
+    // Vertex work is most of it: bands would repeat it, so the frame is drawn whole, or not at all.
+    expect(await plan(0.1, 600)).toMatchObject({ kind: 'draw', bands: 1 });
+    expect(await plan(0.1, 1200)).toMatchObject({ kind: 'skip' });
     const skipped = await plan(40);
     expect(skipped).toMatchObject({ kind: 'skip', lowerBoundMilliseconds: 2500 });
-    expect(drawn.map(([scale]) => scale)).toEqual([0.125, 0.25]);
+    expect(drawn.map(([scale]) => scale)).toEqual([0.125, 0.125, 0.25]);
   });
 });
 

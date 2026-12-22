@@ -161,7 +161,7 @@ export const readMachine = (directory: string): MachineReading => {
 export const sourceCommit = (root: string): string => {
   const git = (...parameters: string[]): string =>
     execFileSync('git', parameters, { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 });
-  const paths = ['packages/viewer/src', 'packages/core/brep-table/src'];
+  const paths = ['packages/viewer/src', 'packages/core/brep-table/src', ':!*.md'];
   const commit = git('rev-parse', 'HEAD').trim();
   const digest = createHash('sha256');
   const changes = git('diff', 'HEAD', '--', ...paths);

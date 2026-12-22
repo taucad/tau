@@ -196,6 +196,8 @@ export type BenchHost = {
        * passes' load and store in each, so it is never less work than the frame in one submission.
        */
       bands?: number;
+      /** Draw the frame's first row of pixels alone, unshaded: what any band costs before its fragments. */
+      sliver?: boolean;
     },
   ) => Promise<FrameTiming>;
   readonly readback: (view: BenchView) => Promise<Readback>;
@@ -1417,14 +1419,17 @@ export const createBenchHost = async (
       if (caps) {
         ensureCounts(view.width, view.height);
       }
-      const bands = Math.max(1, Math.min(frameOptions.bands ?? 1, view.height));
+      // A sliver is the first of as many bands as there are rows.
+      const sliver = frameOptions.sliver ?? false;
+      const bands = sliver ? view.height : Math.max(1, Math.min(frameOptions.bands ?? 1, view.height));
+      const drawn = sliver ? 1 : bands;
       const total = {
         gpuMilliseconds: 0 as number | undefined,
         submittedMilliseconds: 0,
         longestSubmissionMilliseconds: 0,
-        submissions: bands,
+        submissions: drawn,
       };
-      for (let band = 0; band < bands; band += 1) {
+      for (let band = 0; band < drawn; band += 1) {
         const timed = await submitTimed(
           encodeFrame(which, current, {
             technique: frameOptions.technique ?? {
@@ -1446,7 +1451,7 @@ export const createBenchHost = async (
           total.longestSubmissionMilliseconds,
           timed.submittedMilliseconds,
         );
-        if (band < bands - 1) {
+        if (band < drawn - 1) {
           // Another program's frame gets in between two bands; the wait is in no band's time.
           await pause(0);
         }

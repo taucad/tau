@@ -204,11 +204,13 @@ const frameRowSchema = z.object({
   /**
    * How `milliseconds` was measured. `whole-frame`: the frame in one submission. `bands`: the frame as
    * `submissionsPerFrame` horizontal bands, one submission each, summed; the vertex work and each pass's load and store
-   * repeat in every band, so the sum is at or above the whole frame's time. `not-timed`: no frame of this size.
+   * repeat in every band, so the sum is at or above the whole frame's time, by about `repeatedMilliseconds`. `not-timed`: no frame of this size.
    */
   method: z.enum(['whole-frame', 'bands', 'not-timed']),
   submissionsPerFrame: z.number().int(),
   longestSubmissionMilliseconds: z.number().optional(),
+  /** For `bands`: what the bands of a frame repeat, from a measured submission of one row of its pixels. */
+  repeatedMilliseconds: z.number().optional(),
   /**
    * `measured`: every planned frame. `stopped-past-line`: no further frame could bring p95 under 1.5 times the
    * governor line. `stopped-row-time`: the row's time bound. `predicted-too-long`: smaller frames put a full one over
@@ -224,8 +226,8 @@ const frameRowSchema = z.object({
     'cut-off',
   ]),
   /**
-   * For a row that is not `measured`: what the p95 of all planned frames cannot be below. From the measured frames'
-   * order statistics, or, for `predicted-too-long`, the time of the largest smaller frame drawn.
+   * For a row in bands or not `measured`: what the p95 of all planned frames, each in one submission, is not below.
+   * From the measured frames' order statistics, less `repeatedMilliseconds`, or, for `predicted-too-long`, the time of the largest smaller frame drawn.
    */
   p95LowerBound: z.number().optional(),
   predictedMilliseconds: z.number().optional(),
@@ -1266,35 +1268,29 @@ const measureWith = async (
     height: Math.max(1, Math.round(base.height * scale)),
     bounds: loadedBounds,
   });
+  /** For a frame that has to be drawn whatever it takes: still in bands. */
+  const unbounded: WorkBounds = { ...bounds, frameMilliseconds: Infinity, unsplitMilliseconds: Infinity };
   type FrameChoice = { technique?: TableTechnique; caps?: boolean };
   /** Climbs to a table frame's size and says how to draw it. */
-  const planOf = async (view: BenchView, choice: FrameChoice, limits: WorkBounds): Promise<FramePlan> =>
-    planFrame(
+  const planOf = async (view: BenchView, choice: FrameChoice, limits: WorkBounds): Promise<FramePlan> => {
+    const at = (scale: number): BenchView => ({
+      ...view,
+      width: Math.max(1, Math.round(view.width * scale)),
+      height: Math.max(1, Math.round(view.height * scale)),
+    });
+    return planFrame(
       view.width * view.height,
-      async (scale, bands) =>
-        run.host.frame('table', viewOf(view.bounds, scale, view), {
-          ...choice,
-          bands,
-        }),
+      {
+        frame: async (scale, bands) => run.host.frame('table', at(scale), { ...choice, bands }),
+        sliver: async (scale) => run.host.frame('table', at(scale), { ...choice, sliver: true }),
+      },
       limits,
     );
+  };
   /** Draws one frame for its pixels, in bands where it is long: a correctness frame is never left out for its time. */
   const checkFrame = async (view: BenchView, choice: FrameChoice = {}): Promise<Readback> => {
-    const small = await planFrame(
-      view.width * view.height,
-      async (scale, bands) =>
-        run.host.frame(
-          'table',
-          {
-            ...view,
-            width: Math.max(1, Math.round(view.width * scale)),
-            height: Math.max(1, Math.round(view.height * scale)),
-          },
-          { ...choice, bands },
-        ),
-      { ...bounds, frameMilliseconds: Infinity },
-    );
-    await run.host.frame('table', view, { ...choice, bands: small.kind === 'draw' ? small.bands : bounds.bands });
+    const plan = await planOf(view, choice, unbounded);
+    await run.host.frame('table', view, { ...choice, bands: plan.kind === 'draw' ? plan.bands : 1 });
     return run.host.readback(view);
   };
   const meshFrame = async (view: BenchView, caps = false): Promise<Readback> => {
@@ -1330,7 +1326,7 @@ const measureWith = async (
     const view = viewOf(loaded.bounds, scale);
     const plan: FramePlan =
       which === 'mesh'
-        ? { kind: 'draw', bands: 1, predictedMilliseconds: 0 }
+        ? { kind: 'draw', bands: 1, predictedMilliseconds: 0, fixedMilliseconds: 0 }
         : await planOf(view, { technique, caps }, bounds);
     if (plan.kind === 'skip') {
       const skipped = emptyRow(fixture, rowOptions, {
@@ -1344,16 +1340,27 @@ const measureWith = async (
       return skipped;
     }
     let { bands } = plan;
+    let drawn = 0;
+    const repeatedMilliseconds = (): number => (bands - 1) * plan.fixedMilliseconds;
     const sampled = await sampleRow(
       async (warming) => {
         const timed = await run.host.frame(which, view, { technique, caps, bands });
         // The climb's guess was short: more bands, while no frame is measured yet.
-        if (warming && timed.longestSubmissionMilliseconds > 2 * bounds.submissionMilliseconds) {
+        // Not after the first, which also pays for first use; never the mesh, whose frames are short.
+        const isSettled = drawn > 0;
+        drawn += 1;
+        if (
+          which === 'table' &&
+          warming &&
+          isSettled &&
+          timed.longestSubmissionMilliseconds > 2 * bounds.submissionMilliseconds &&
+          plan.fixedMilliseconds < bounds.submissionMilliseconds / 2
+        ) {
           bands = Math.min(bounds.bands, bands * 2);
         }
         return timed;
       },
-      { warmupFrames, frames, line: governorLine, bounds },
+      { warmupFrames, frames, line: governorLine, bounds, repeatedMilliseconds },
     );
     const { timing, milliseconds } = rowMilliseconds(sampled.samples);
     const outcomes = { 'past-line': 'stopped-past-line', 'row-time': 'stopped-row-time' } as const;
@@ -1368,7 +1375,10 @@ const measureWith = async (
       timing,
       milliseconds: statsOf(milliseconds),
       submittedMilliseconds: statsOf(sampled.samples.map((sample) => sample.submittedMilliseconds)),
-      ...(sampled.stopped ? { p95LowerBound: p95LowerBound(milliseconds, frames) } : {}),
+      ...(bands > 1 ? { repeatedMilliseconds: repeatedMilliseconds() } : {}),
+      ...(sampled.stopped !== undefined || bands > 1
+        ? { p95LowerBound: Math.max(0, (p95LowerBound(milliseconds, frames) ?? 0) - repeatedMilliseconds()) }
+        : {}),
     };
     const how = bands > 1 ? `, ${bands} bands` : '';
     const stop = sampled.stopped ? `, stopped after ${measured.frames} frames` : '';
@@ -1571,8 +1581,8 @@ const measureWith = async (
       );
     }
     const view = viewOf(loadedBounds);
-    const plan = await planOf(view, {}, { ...bounds, frameMilliseconds: Infinity });
-    const bands = plan.kind === 'draw' ? plan.bands : bounds.bands;
+    const plan = await planOf(view, {}, unbounded);
+    const bands = plan.kind === 'draw' ? plan.bands : 1;
     const first = Math.min(...outputs.map((output) => output.word));
     const last = Math.max(...outputs.map((output) => output.word));
     const block = new Float32Array(packed.words.slice(first, last + 1).buffer);
@@ -1963,18 +1973,20 @@ export const runProblems = (results: Pick<BenchResults, 'a3'>): string[] => {
 type Standing = 'holds' | 'misses' | 'open';
 
 /**
- * A row against a line. A row that stopped early, or was predicted too long to time, misses a line its lower bound is
- * over; a lost device or a row cut off settles nothing.
+ * A row against a line. A row in bands, that stopped early, or that was predicted too long to time, misses a line its
+ * lower bound is over; a lost device or a row cut off settles nothing.
  *
  * @param row - The row.
  * @param line - Milliseconds.
  * @returns Its standing.
  */
 export const againstLine = (row: FrameRow, line: number): Standing => {
-  if (row.outcome === 'measured') {
-    return (row.milliseconds.p95 ?? Infinity) <= line ? 'holds' : 'misses';
+  const p95 = row.outcome === 'measured' ? row.milliseconds.p95 : undefined;
+  if (p95 !== undefined && p95 <= line) {
+    return 'holds';
   }
-  return row.p95LowerBound !== undefined && row.p95LowerBound > line ? 'misses' : 'open';
+  const bound = row.p95LowerBound ?? p95;
+  return bound !== undefined && bound > line ? 'misses' : 'open';
 };
 
 /** A row that may be missing, against a line the class may not have. */

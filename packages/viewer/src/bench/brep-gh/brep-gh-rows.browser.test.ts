@@ -15,6 +15,11 @@ export type WorkBounds = Readonly<{
   submissionMilliseconds: number;
   /** A frame predicted to take longer than this, even in bands, is not timed: its row records a lower bound. */
   frameMilliseconds: number;
+  /**
+   * The longest submission allowed where bands do not help, because the vertex work, which every band repeats, is most
+   * of the frame. A frame over it is not timed.
+   */
+  unsplitMilliseconds: number;
   /** A row stops after this long, when it has {@link WorkBounds.minimumFrames}. */
   rowMilliseconds: number;
   /** Warm-up frames stop after this long, when there were {@link WorkBounds.minimumWarmupFrames}. */
@@ -35,6 +40,7 @@ export type WorkBounds = Readonly<{
 export const hardwareBounds: WorkBounds = {
   submissionMilliseconds: 250,
   frameMilliseconds: 5000,
+  unsplitMilliseconds: 1000,
   rowMilliseconds: 30_000,
   warmupMilliseconds: 1000,
   minimumWarmupFrames: 3,
@@ -50,6 +56,7 @@ export const dryBounds: WorkBounds = {
   ...hardwareBounds,
   submissionMilliseconds: 4000,
   frameMilliseconds: Infinity,
+  unsplitMilliseconds: Infinity,
   rowMilliseconds: Infinity,
 };
 
@@ -76,7 +83,13 @@ export const p95LowerBound = (samples: readonly number[], planned: number): numb
 
 /** What the climb decided for a row. */
 export type FramePlan =
-  | Readonly<{ kind: 'draw'; bands: number; predictedMilliseconds: number }>
+  | Readonly<{
+      kind: 'draw';
+      bands: number;
+      predictedMilliseconds: number;
+      /** What each band costs before its fragments (vertex work, load and store), so what bands repeat. */
+      fixedMilliseconds: number;
+    }>
   | Readonly<{
       kind: 'skip';
       predictedMilliseconds: number;
@@ -88,18 +101,20 @@ type Point = Readonly<{ pixels: number; milliseconds: number }>;
 
 /**
  * The time to expect of a frame of `pixels`, from smaller ones: the line through the last two with half as much again
- * on its slope, and never more than cost in proportion to the pixels.
+ * on its slope, and never more than fragment work in proportion to the pixels.
  *
  * @param points - Smaller frames, by size.
  * @param pixels - The frame's pixels.
+ * @param fixed - The part known not to grow with the pixels.
  * @returns Milliseconds; 0 when nothing smaller was drawn.
  */
-export const predictFrame = (points: readonly Point[], pixels: number): number => {
+export const predictFrame = (points: readonly Point[], pixels: number, fixed = 0): number => {
   const last = points.at(-1);
   if (!last) {
     return 0;
   }
-  const proportional = last.milliseconds * (pixels / last.pixels);
+  const still = Math.min(fixed, last.milliseconds);
+  const proportional = still + (last.milliseconds - still) * (pixels / last.pixels);
   const before = points.at(-2);
   if (!before) {
     return proportional;
@@ -112,44 +127,75 @@ export const predictFrame = (points: readonly Point[], pixels: number): number =
 export const climbScales = [0.125, 0.25, 0.5] as const;
 
 /**
- * Bands that keep each submission within the bound, twice as many as an even split: a model fills the middle bands.
+ * Bands that keep each submission within the bound, twice as many as an even split of the fragment work: a model fills
+ * the middle bands. One where the fixed part leaves no room for it: bands would only repeat that part.
  *
  * @param milliseconds - The frame's expected time.
+ * @param fixed - The part each band repeats.
  * @param bounds - The run's bounds.
  * @returns The bands.
  */
-export const bandsFor = (milliseconds: number, bounds: WorkBounds): number =>
-  milliseconds <= bounds.submissionMilliseconds
+export const bandsFor = (milliseconds: number, fixed: number, bounds: WorkBounds): number => {
+  const room = bounds.submissionMilliseconds - fixed;
+  return milliseconds <= bounds.submissionMilliseconds || room < bounds.submissionMilliseconds / 2
     ? 1
-    : Math.min(bounds.bands, Math.ceil((2 * milliseconds) / bounds.submissionMilliseconds));
+    : Math.min(bounds.bands, Math.ceil((2 * (milliseconds - fixed)) / room));
+};
+
+/** How a climb draws: a frame at a fraction of its sides, in bands, or one row of its pixels alone. */
+export type ClimbDraw = Readonly<{
+  frame: (scale: number, bands: number) => Promise<FrameTiming>;
+  /** One submission of the frame clipped to its first row of pixels: what every band costs before its fragments. */
+  sliver: (scale: number) => Promise<FrameTiming>;
+}>;
 
 /**
  * Climbs to a frame's size and decides how to draw it.
  *
  * @param pixels - The full frame's pixels.
- * @param draw - Draws the frame at a fraction of its sides, in bands.
+ * @param draw - Draws the smaller frames.
  * @param bounds - The run's bounds.
  * @returns How to draw the full frame, or why not to.
  */
-export const planFrame = async (
-  pixels: number,
-  draw: (scale: number, bands: number) => Promise<FrameTiming>,
-  bounds: WorkBounds,
-): Promise<FramePlan> => {
+export const planFrame = async (pixels: number, draw: ClimbDraw, bounds: WorkBounds): Promise<FramePlan> => {
   const points: Point[] = [];
+  let fixed: number | undefined;
+  type Choice = { predicted: number; bands: number; isTooLong: boolean };
+  const choose = async (size: number, drawnScale: number): Promise<Choice> => {
+    let predicted = predictFrame(points, size, fixed);
+    if (predicted > bounds.submissionMilliseconds && fixed === undefined) {
+      const timed = await draw.sliver(drawnScale);
+      fixed = timed.gpuMilliseconds ?? timed.submittedMilliseconds;
+      predicted = predictFrame(points, size, fixed);
+    }
+    const bands = bandsFor(predicted, fixed ?? 0, bounds);
+    const isTooLong = predicted > (bands === 1 ? bounds.unsplitMilliseconds : bounds.frameMilliseconds);
+    return { predicted, bands, isTooLong };
+  };
+  let drawnScale: number = climbScales[0];
   for (const scale of climbScales) {
     const size = pixels * scale * scale;
-    const predicted = predictFrame(points, size);
-    if (predicted > bounds.frameMilliseconds) {
+    const { bands, isTooLong } = await choose(size, drawnScale);
+    if (isTooLong) {
       break;
     }
-    const { submittedMilliseconds } = await draw(scale, bandsFor(predicted, bounds));
-    points.push({ pixels: size, milliseconds: submittedMilliseconds });
+    if (points.length === 0) {
+      // A program's first frame also pays for what the driver makes on first use: that is no frame's time.
+      await draw.frame(scale, bands);
+    }
+    const timed = await draw.frame(scale, bands);
+    drawnScale = scale;
+    // A frame in bands stands for the whole one without the part its bands repeat.
+    const milliseconds = Math.max(
+      timed.longestSubmissionMilliseconds,
+      timed.submittedMilliseconds - (bands - 1) * (fixed ?? 0),
+    );
+    points.push({ pixels: size, milliseconds });
   }
-  const predictedMilliseconds = predictFrame(points, pixels);
-  return predictedMilliseconds > bounds.frameMilliseconds
-    ? { kind: 'skip', predictedMilliseconds, lowerBoundMilliseconds: points.at(-1)!.milliseconds }
-    : { kind: 'draw', bands: bandsFor(predictedMilliseconds, bounds), predictedMilliseconds };
+  const { predicted, bands, isTooLong } = await choose(pixels, drawnScale);
+  return isTooLong
+    ? { kind: 'skip', predictedMilliseconds: predicted, lowerBoundMilliseconds: points.at(-1)!.milliseconds }
+    : { kind: 'draw', bands, predictedMilliseconds: predicted, fixedMilliseconds: fixed ?? 0 };
 };
 
 /** Why a row has fewer frames than planned. */
@@ -186,6 +232,8 @@ export const sampleRow = async (
     frames: number;
     line: number | undefined;
     bounds: WorkBounds;
+    /** Of each frame's time, what its bands repeat: taken off before a row is called past its line. */
+    repeatedMilliseconds?: () => number;
     now?: () => number;
     rest?: (milliseconds: number) => Promise<void>;
   }>,
@@ -220,7 +268,8 @@ export const sampleRow = async (
       continue;
     }
     const bound = p95LowerBound(rowMilliseconds(samples).milliseconds, frames);
-    if (line !== undefined && bound !== undefined && bound > line * bounds.clearlyPast) {
+    const repeated = options.repeatedMilliseconds?.() ?? 0;
+    if (line !== undefined && bound !== undefined && bound - repeated > line * bounds.clearlyPast) {
       return { samples, warmupFrames, stopped: 'past-line' };
     }
     if (now() - measuring > bounds.rowMilliseconds) {

@@ -1,5 +1,5 @@
 import { testChatId } from '#services/agent-ids.fixture.js';
-import { act, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,18 @@ beforeEach(() => {
 });
 
 describe('Home early input', () => {
+  it('should focus the input on a press in its box that is not on a control', () => {
+    render(
+      <ChatEarlyInput isHostReady={false} bar={() => <div>Bar</div>}>
+        {() => <div>Rich editor</div>}
+      </ChatEarlyInput>,
+    );
+
+    fireEvent.mouseDown(screen.getByText('Bar'));
+
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   it.each([
     { text: 'Build 🛠\na < b @part', edited: true, focused: true },
     { text: '', edited: true, focused: true },

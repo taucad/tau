@@ -145,6 +145,11 @@
     "reason": "holds the library budget's per-call rows to the unit costs the filesystem cost test measures"
   },
   {
+    "file": "apps/libs/share-card/src/wordmark.test.ts",
+    "target": "apps/ui/public/wordmark.svg",
+    "reason": "reads a static asset from another app's public directory"
+  },
+  {
     "file": "apps/ui/app/runtime/attachment-transcode-sources.test.ts",
     "target": "packages/plugins/heif/src/fixtures/small.heic",
     "reason": "test fixture read from another project: the heif package owns the HEIC fixtures its parity tests share"

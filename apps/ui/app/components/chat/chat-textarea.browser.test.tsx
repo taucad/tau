@@ -911,6 +911,98 @@ describe('phone composer (D14, D18)', () => {
   });
 });
 
+describe('a press anywhere in the box that is not on a control', () => {
+  beforeEach(async () => {
+    dictationAvailable = true;
+    await commands.composerPointer(false);
+    await page.viewport(600, 720);
+  });
+
+  /** Points across the whole box, 1px inside its border included, that hit no control. */
+  const freePoints = (box: HTMLElement): Array<{ x: number; y: number }> => {
+    const { width, height } = box.getBoundingClientRect();
+    const steps = (length: number, count: number): number[] =>
+      Array.from({ length: count }, (_, index) => 2 + ((length - 4) * index) / (count - 1));
+    const { left, top } = box.getBoundingClientRect();
+    return steps(height, 7)
+      .flatMap((y) => steps(width, 9).map((x) => ({ x, y })))
+      .filter(({ x, y }) => {
+        const hit = document.elementFromPoint(left + x, top + y);
+        /* The rounded corners' outsides are not the box. */
+        return hit !== null && box.contains(hit) && hit.closest('button') === null;
+      });
+  };
+
+  it.each([
+    { name: 'empty', props: {} },
+    { name: 'draft', props: { inputText: 'Build a bracket\nWith two holes' } },
+    { name: 'attachments', props: { attachments: [image, pdf] } },
+    { name: 'edit', props: { mode: 'edit', inputText: 'Build a bracket' } },
+  ] satisfies Array<{ name: string; props: Partial<ComposerProps> }>)(
+    'should focus the text with $name',
+    async ({ props }) => {
+      const { containerReference } = renderComposer(props);
+      const editor = await screen.findByRole('textbox');
+      await screen.findByRole('button', { name: 'Dictate' });
+      const box = containerReference.current!;
+      const points = freePoints(box);
+      const { height } = box.getBoundingClientRect();
+      /* The top padding, the bottom padding and the bar's gap are all among them. */
+      expect(points.some(({ y }) => y < 12)).toBe(true);
+      expect(points.some(({ y }) => y > height - 8)).toBe(true);
+
+      /* A click's position counts from inside the border; the points count from the border's edge. */
+      for (const position of points) {
+        editor.blur();
+        expect(editor).not.toHaveFocus();
+        // oxlint-disable-next-line no-await-in-loop -- One pointer: each press follows the last.
+        await page
+          .elementLocator(box)
+          .click({ position: { x: position.x - box.clientLeft, y: position.y - box.clientTop } });
+        // oxlint-disable-next-line no-await-in-loop -- As above.
+        await expect
+          .poll(() => document.activeElement, { message: `press at ${position.x},${position.y}` })
+          .toBe(editor);
+      }
+    },
+  );
+
+  it('should keep focus and the caret in text already being typed', async () => {
+    const { containerReference } = renderComposer({ inputText: 'Build a bracket' });
+    const editor = await screen.findByRole('textbox');
+    await expect.poll(() => editor.textContent).toBe('Build a bracket');
+    await page.elementLocator(editor).click({ position: { x: 1, y: 8 } });
+    await expect.element(page.elementLocator(editor)).toHaveFocus();
+    const { anchorOffset } = getSelection()!;
+    const onBlur = vi.fn();
+    editor.addEventListener('blur', onBlur);
+
+    await page.elementLocator(containerReference.current!).click({ position: { x: 300, y: 4 } });
+
+    expect(anchorOffset).toBe(0);
+    expect(getSelection()!.anchorOffset).toBe(0);
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
+  it('should leave a press on a control to the control', async () => {
+    renderComposer({});
+    const editor = await screen.findByRole('textbox');
+
+    await page.getByRole('button', { name: 'Haiku 5.5' }).click();
+
+    expect(editor).not.toHaveFocus();
+  });
+
+  it('should leave the box its focus while the text is locked, so Escape still reaches it', async () => {
+    const { containerReference } = renderComposer({ isSubmitting: true, inputText: 'Build a bracket' });
+    await screen.findByRole('textbox');
+
+    await page.elementLocator(containerReference.current!).click({ position: { x: 300, y: 4 } });
+
+    expect(containerReference.current).toHaveFocus();
+  });
+});
+
 describe('desktop composer stays as it was', () => {
   it('keeps the full bar, 28px targets with no touch ring, and its keyboard hints', async () => {
     await commands.composerPointer(false);

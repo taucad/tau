@@ -32,6 +32,7 @@ import {
 import type { StudioLightingSettings } from '#graphics/three/utils/lights.utils.js';
 import { isViewportWebGpu } from '#graphics/three/viewport-cad-renderer.js';
 import { useRenderTier } from '#graphics/three/use-render-tier.js';
+import type { KeyLight } from '#graphics/three/ground/ground-self-shadow.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
 
 /** The studio intensities the "lights on" presentation replaces; its floor pool belongs to the ground. */
@@ -47,15 +48,18 @@ type LightsProperties = {
   readonly isLightsOn?: boolean;
   readonly sceneRadius?: number;
   readonly upDirection?: UpDirection;
+  /** The world-fixed key light, which carries part of the studio's light while it shines. */
+  readonly keyLight?: KeyLight;
 };
 
-/** Camera-relative PBR lighting with owned environment reflections. */
+/** Camera-relative PBR lighting with owned environment reflections, and the world-fixed key light when there is one. */
 export function Lights({
   settings,
   enableMatcap = false,
   isLightsOn = false,
   sceneRadius = 0,
   upDirection = 'z',
+  keyLight,
 }: LightsProperties): React.JSX.Element {
   const { camera, scene, gl, invalidate } = useThree();
   const lighting = {
@@ -109,12 +113,14 @@ export function Lights({
 
   // Per-frame updates delegated to the shared camera-relative lighting utility.
   useFrame(() => {
+    const level = (environmentIntensity * themeIntensityScale) / defaultStudioLighting.environmentIntensity;
     applyLightingForCamera({
       scene,
       camera,
       headlamp: cameraLightReference.current ?? undefined,
       ambient: ambientReference.current ?? undefined,
       config,
+      studio: keyLight?.apply(camera, level),
     });
   });
 
@@ -144,6 +150,8 @@ export function Lights({
 
       {/* Key direction stays upper-right in view space. */}
       <directionalLight ref={cameraLightReference} intensity={headlampBaseIntensity} color='white' />
+
+      {keyLight ? <primitive object={keyLight.light} /> : null}
 
       {showEnvironment && lighting.environment === 'softbox' ? softboxEnvironment : null}
       {showEnvironment && lighting.environment === 'white' ? whiteEnvironment : null}

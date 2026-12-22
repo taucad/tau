@@ -39,7 +39,7 @@ Before editing, verify current model facts from official/current sources:
 - Tool/function calling, structured output or JSON mode, and streaming support.
 - Reasoning controls and whether Tau's transport can pass them through.
 - The provider's migration guide from the predecessor: rejected parameters, new stop reasons and changed streaming. pi-ai's `mapStopReason` throws on a stop reason it does not know, so check the pinned version when the provider adds one that Tau's requests can trigger.
-- Data-retention requirements, and whether the organization behind Tau's key meets them (Opus 5.6 and Fable 5.2 need 30-day retention and answer 400 under zero data retention).
+- Data-retention requirements, and whether the organization behind Tau's key meets them (Opus 5.6 and Fable 5.2 need 30-day retention and answer 400 under zero data retention unless Anthropic has authorized the organization).
 - Whether an existing gateway provider already represents the billing and runtime identity.
 
 ## Provider Decision

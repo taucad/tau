@@ -10,6 +10,10 @@
  * cone has a tile; the bake shears the caster along the sample onto the floor plane and keeps the highest surface that
  * lands on each texel. A point is lit by a sample when nothing on its ray towards the sample stands higher than it.
  * The average over samples is an area light's visibility, so penumbrae widen with the height of what casts them.
+ *
+ * The atlas must hold the surface that is drawn, and nothing that merely resembles it: a point is compared with its own
+ * stored height, so wherever a stand-in rises above the drawn surface it shades it falsely. Meshes are rasterized from
+ * their own triangles and fields march themselves; the shadow shows only while the atlas matches both.
  * Tau Brain `research/viewer-board-self-shadow-visibility-audit.md`.
  *
  * @module
@@ -58,11 +62,16 @@ import {
   vec4,
 } from 'three/tsl';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import { groundElevationFade, keyLightDirection, keyLightShears } from '#graphics/three/ground/ground-frame.js';
-import type { GroundBasis, GroundFrame } from '#graphics/three/ground/ground-frame.js';
+import {
+  groundElevationFade,
+  keyLightDirection,
+  keyLightShears,
+  widenKeyExtent,
+} from '#graphics/three/ground/ground-frame.js';
+import type { GroundBasis, GroundFrame, KeyExtent } from '#graphics/three/ground/ground-frame.js';
 import type { StudioShare } from '#graphics/three/utils/lights.utils.js';
 import { litSurface } from '#graphics/three/materials/hit-surface.node.js';
-import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
+import type { FieldGroundCaster, SurfaceCaster } from '#graphics/three/ground/ground-caster.js';
 import { cameraElevationSine, groundPoint } from '#graphics/three/ground/ground-shadow-bake.js';
 
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- TSL fluent builder is typed loosely in @types/three. */
@@ -198,7 +207,22 @@ const visibilityNode = (
   })();
 };
 
-type Bake = Readonly<{ caster: GroundCaster; frame: GroundFrame; basis: GroundBasis }>;
+/**
+ * The drawn surfaces that cast the key light's shadow.
+ *
+ * @public
+ */
+export type KeyLightSurfaces = Readonly<{ meshes: SurfaceCaster; fields?: readonly FieldGroundCaster[] }>;
+
+type Bake = Readonly<{ surfaces: KeyLightSurfaces; frame: GroundFrame; basis: GroundBasis }>;
+
+/** A bake under way or finished: the tiles drawn so far, and the shape each field had when it began. */
+type BakeState = {
+  readonly surfaces: KeyLightSurfaces;
+  readonly basis: GroundBasis;
+  readonly revisions: readonly number[];
+  drawn: number;
+};
 
 /** Draws one sample's tile: the caster sheared onto the floor, the highest surface winning the depth test. */
 const createHeightMaterial = (atlas: AtlasUniforms, shear: Node<'vec2'>, reversed: Node<'float'>): NodeMaterial => {
@@ -274,6 +298,7 @@ export class KeyLight {
   readonly #height: ReturnType<typeof createPass>;
   readonly #copy: ReturnType<typeof createPass>;
   readonly #center = new Vector3();
+  #bake: BakeState | undefined;
 
   public constructor(tier: SelfShadowTier) {
     this.#tile = key.tile[tier];
@@ -305,12 +330,40 @@ export class KeyLight {
   }
 
   /**
-   * Show the shadow, or leave the key unshadowed while the bake no longer matches the model that is drawn.
+   * Create the atlas on the GPU as the render target it will be. Three otherwise makes it a plain texture on the first
+   * frame the light shines and replaces it on the first bake, whose frame still reads the destroyed one and is lost.
    *
-   * @param isShown - Whether the shadow shows.
+   * @param renderer - The canvas renderer the light shines in.
+   */
+  public initialize(renderer: WebGPURenderer): void {
+    renderer.initRenderTarget(this.#target);
+  }
+
+  /** Whether a bake has tiles left to draw. */
+  public get isBaking(): boolean {
+    return this.#bake !== undefined && this.#bake.drawn < samples && this.#isCurrent(this.#bake);
+  }
+
+  /**
+   * Show the shadow, or leave the key unshadowed while the bake no longer matches the model that is drawn. Call it every
+   * frame: a bake that is unfinished, or whose fields have changed shape since, never shows.
+   *
+   * @param isShown - Whether the shadow may show.
    */
   public showShadow(isShown: boolean): void {
-    this.#shadow.value = isShown ? 1 : 0;
+    const bake = this.#bake;
+    this.#shadow.value = isShown && bake?.drawn === samples && this.#isCurrent(bake) ? 1 : 0;
+  }
+
+  /** Whether the shadow shows: what the last {@link KeyLight.showShadow} decided. */
+  public get isShadowShown(): boolean {
+    return this.#shadow.value === 1;
+  }
+
+  /** Forget the bake: the key shines unshadowed until the next one. */
+  public dropBake(): void {
+    this.#bake = undefined;
+    this.#shadow.value = 0;
   }
 
   /**
@@ -345,24 +398,57 @@ export class KeyLight {
   }
 
   /**
-   * Bake the shadow atlas for a caster on its floor.
+   * Bake the shadow atlas for the drawn surfaces on their floor, all tiles at once.
    *
    * @param renderer - The canvas renderer. Its render target, MRT and clear state are restored.
-   * @param input - The caster in world units, the part's ground frame and the floor basis.
+   * @param input - The surfaces in world units, the part's ground frame and the floor basis.
    */
-  public bake(renderer: WebGPURenderer, { caster, frame, basis }: Bake): void {
-    if (caster.triangles > 0) {
-      this.#setCaster(caster);
+  public bake(renderer: WebGPURenderer, input: Bake): void {
+    this.beginBake(input);
+    this.continueBake(renderer, samples);
+  }
+
+  /**
+   * Start a bake whose tiles {@link KeyLight.continueBake} draws, so that a field, which marches every texel, can spread
+   * its cost over frames.
+   *
+   * @param input - The surfaces in world units, the part's ground frame and the floor basis.
+   */
+  public beginBake({ surfaces, frame, basis }: Bake): void {
+    const { meshes, fields = [] } = surfaces;
+    if (meshes.triangles > 0) {
+      this.#setMeshes(meshes);
     }
+    const extent = widenKeyExtent(
+      frame,
+      basis,
+      fields.map((field) => field.bounds()),
+    );
     const atlas = this.#atlas;
     atlas.across.value.set(...basis.across);
     atlas.along.value.set(...basis.along);
     atlas.up.value.set(...basis.up);
     atlas.floor.value = frame.floor;
     atlas.below.value = 0.01 * frame.diagonal;
-    atlas.range.value = frame.height + 0.02 * frame.diagonal;
+    atlas.range.value = extent.height + 0.02 * frame.diagonal;
     this.#center.copy(groundPoint(basis, frame.center, frame.floor));
-    this.#fit(frame);
+    this.#fit(extent);
+    this.#bake = { surfaces, basis, revisions: fields.map((field) => field.revision()), drawn: 0 };
+    this.#shadow.value = 0;
+  }
+
+  /**
+   * Draw the next tiles of the bake, if it has any left and its fields still have the shape it began with.
+   *
+   * @param renderer - The canvas renderer. Its render target, MRT and clear state are restored.
+   * @param count - The most tiles to draw.
+   * @returns Whether tiles are left to draw.
+   */
+  public continueBake(renderer: WebGPURenderer, count: number): boolean {
+    const bake = this.#bake;
+    if (bake === undefined || !this.isBaking) {
+      return false;
+    }
     this.#reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
 
     const previousTarget = renderer.getRenderTarget();
@@ -374,18 +460,9 @@ export class KeyLight {
       renderer.setMRT(null);
       renderer.autoClear = false;
       renderer.setClearColor(0x00_00_00, 0);
-      renderer.setRenderTarget(this.#target);
-      renderer.clear(true, false, false);
-      if (caster.triangles > 0) {
-        for (const [index, shear] of shearVectors.entries()) {
-          this.#shear.value.copy(shear);
-          this.#slot.value.set(index % columns, Math.floor(index / columns));
-          renderer.setRenderTarget(this.#scratch);
-          renderer.clear(true, true, false);
-          renderer.render(this.#height.scene, this.#camera);
-          renderer.setRenderTarget(this.#target);
-          renderer.render(this.#copy.scene, this.#camera);
-        }
+      const end = Math.min(samples, bake.drawn + count);
+      for (; bake.drawn < end; bake.drawn++) {
+        this.#drawTile(renderer, bake, bake.drawn);
       }
     } finally {
       renderer.setRenderTarget(previousTarget);
@@ -393,6 +470,7 @@ export class KeyLight {
       renderer.autoClear = previousAutoClear;
       renderer.setClearColor(previousClearColor, previousClearAlpha);
     }
+    return bake.drawn < samples;
   }
 
   /** Release every GPU resource. */
@@ -406,8 +484,40 @@ export class KeyLight {
     this.light.dispose();
   }
 
+  /** Whether every field still has the shape the bake began with. */
+  #isCurrent({ surfaces, revisions }: BakeState): boolean {
+    return (surfaces.fields ?? []).every((field, index) => field.revision() === revisions[index]);
+  }
+
+  /** Draw one sample's tile, the highest of every surface winning the depth test, and copy it into the atlas. */
+  #drawTile(renderer: WebGPURenderer, { surfaces, basis }: BakeState, index: number): void {
+    const shear = shearVectors[index]!;
+    const atlas = this.#atlas;
+    this.#shear.value.copy(shear);
+    this.#slot.value.set(index % columns, Math.floor(index / columns));
+    renderer.setRenderTarget(this.#scratch);
+    renderer.clear(true, true, false);
+    if (surfaces.meshes.triangles > 0) {
+      renderer.render(this.#height.scene, this.#camera);
+    }
+    for (const field of surfaces.fields ?? []) {
+      field.drawKeyTile(renderer, {
+        basis,
+        shear: [shear.x, shear.y],
+        corner: [atlas.corner.value.x, atlas.corner.value.y],
+        size: [atlas.size.value.x, atlas.size.value.y],
+        texels: this.#tile,
+        floor: atlas.floor.value,
+        below: atlas.below.value,
+        range: atlas.range.value,
+      });
+    }
+    renderer.setRenderTarget(this.#target);
+    renderer.render(this.#copy.scene, this.#camera);
+  }
+
   /** Fit the tiles' rectangle to where the samples project the part: its footprint, slid away from the light. */
-  #fit(frame: GroundFrame): void {
+  #fit(frame: KeyExtent): void {
     const low = [0, 0];
     const high = [0, 0];
     for (const shear of shearVectors) {
@@ -426,7 +536,7 @@ export class KeyLight {
     atlas.texel.value = Math.max(...sides) / this.#tile;
   }
 
-  #setCaster(caster: GroundCaster): void {
+  #setMeshes(caster: SurfaceCaster): void {
     const { mesh } = this.#height;
     mesh.geometry.dispose();
     mesh.geometry = new BufferGeometry();

@@ -4,9 +4,9 @@ import type { Matrix4 } from 'three';
 import { NodeMaterial, QuadMesh } from 'three/webgpu';
 import type { Node, Renderer, UniformNode } from 'three/webgpu';
 import { float, floor, screenCoordinate, step, uniform, vec2, vec4 } from 'three/tsl';
-import { createHeightfieldCaster } from '#graphics/three/ground/ground-caster.js';
+import { createHeightfieldCaster, groundCasterBounds } from '#graphics/three/ground/ground-caster.js';
 import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
-import type { GroundBasis } from '#graphics/three/ground/ground-frame.js';
+import type { GroundBasis, GroundBounds } from '#graphics/three/ground/ground-frame.js';
 import type { FieldPixelRay } from '#graphics/three/materials/field-frame.js';
 
 /**
@@ -41,6 +41,11 @@ export type FieldGroundTrace = Readonly<{
    * into a caster in world units.
    */
   trace: (renderer: Renderer, basis: GroundBasis) => Promise<GroundCaster | undefined>;
+  /**
+   * The world bounds of what the last trace found, a cell wider, since the surface runs on past the outermost cell
+   * centres; `undefined` until a trace found something. Declared bounds are often several times the solid.
+   */
+  measured: () => GroundBounds | undefined;
   /** Ground trace passes drawn since the trace was created. Diagnostics and tests. */
   traces: () => number;
   /** The trace target, for diagnostics and tests. */
@@ -112,6 +117,7 @@ export function createFieldGroundTrace(
   quad.name = 'TauFieldGround';
 
   let traceCount = 0;
+  let measured: GroundBounds | undefined;
   const clearColor = Object.assign(new Color(), { a: 1 }) as unknown as Parameters<Renderer['getClearColor']>[0];
   const corner = new Vector3();
 
@@ -218,11 +224,23 @@ export function createFieldGroundTrace(
       top,
       bottom,
     });
-    return caster.triangles > 0 ? caster : undefined;
+    if (caster.triangles === 0) {
+      return undefined;
+    }
+    const found = groundCasterBounds(caster);
+    const cell = Math.max(...step);
+    const [minX, minY, minZ] = found.min;
+    const [maxX, maxY, maxZ] = found.max;
+    measured = {
+      min: [minX - cell, minY - cell, minZ - cell],
+      max: [maxX + cell, maxY + cell, maxZ + cell],
+    };
+    return caster;
   };
 
   return {
     trace,
+    measured: () => measured,
     traces: () => traceCount,
     target,
     dispose() {

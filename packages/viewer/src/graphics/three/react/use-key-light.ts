@@ -17,10 +17,14 @@ import { isViewportWebGpu } from '#graphics/three/viewport-cad-renderer.js';
 export const useKeyLight = (isEnabled: boolean, upDirection: GroundUpAxis): KeyLight | undefined => {
   const { gl } = useThree();
   const { selfShadow } = useRenderTier().features;
-  const keyLight = useMemo(
-    () => (isEnabled && isViewportWebGpu(gl) && selfShadow !== 'off' ? new KeyLight(selfShadow) : undefined),
-    [gl, isEnabled, selfShadow],
-  );
+  const keyLight = useMemo(() => {
+    if (!isEnabled || !isViewportWebGpu(gl) || selfShadow === 'off') {
+      return undefined;
+    }
+    const light = new KeyLight(selfShadow);
+    light.initialize(gl);
+    return light;
+  }, [gl, isEnabled, selfShadow]);
   useLayoutEffect(
     () => () => {
       keyLight?.dispose();

@@ -1243,8 +1243,8 @@ describe('one build, from its request to its default view', () => {
       view: 'model',
       artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array() },
       hash: evaluationId,
-      requestId: evaluationId,
-      evaluationId,
+      requestId: runtimeRequestIdSchema.parse(evaluationId),
+      evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
       transient: false,
       issues: [],
     }) satisfies Rendering;

@@ -48,7 +48,7 @@ export const customerBindingIdSchema: IdSchema<CustomerBindingId> = idSchema(led
 
 /** The tie between a credit account and the user who owns it (`billing.billing_owner_binding.id`). @public */
 export type OwnerBindingId = Id<'OwnerBindingId'>;
-/** Validates and brands a owner binding id: 1 to 128 letters, digits and `. _ : -`. @public */
+/** Validates and brands an owner binding id: 1 to 128 letters, digits and `. _ : -`. @public */
 export const ownerBindingIdSchema: IdSchema<OwnerBindingId> = idSchema(ledgerIdFormat);
 
 /** One request to Stripe that may be sent at most once (`billing.billing_provider_leg.id`). @public */

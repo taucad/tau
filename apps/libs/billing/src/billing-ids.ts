@@ -76,7 +76,7 @@ export const reloadConsentIdSchema: IdSchema<ReloadConsentId> = idSchema(billing
 
 /** One closing of a credit account (`billing.billing_account_closure.id`). @public */
 export type AccountClosureId = Id<'AccountClosureId'>;
-/** Validates and brands a account closure id: 1 to 128 letters, digits and `. _ : -`. @public */
+/** Validates and brands an account closure id: 1 to 128 letters, digits and `. _ : -`. @public */
 export const accountClosureIdSchema: IdSchema<AccountClosureId> = idSchema(billingIdFormat);
 
 /**

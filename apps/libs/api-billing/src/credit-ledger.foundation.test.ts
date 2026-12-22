@@ -2268,7 +2268,7 @@ it('should deny only the SKU whose meter contract this replica retired', async (
   const retiredContract = `retired-meter-${suffix}`;
   const retiredSku = `retired-sku-${suffix}`;
   const retiredRateId = `retired-rate-${suffix}`;
-  ledgerMeterContracts.push(retiredContract);
+  ledgerMeterContracts.push(exampleId(meterContractIdSchema, retiredContract));
   qualifiedMeterContracts.set(exampleId(meterContractIdSchema, retiredContract), new Set(['uncached_input:']));
   const base = fixture.canonicalPolicy;
   await publishFixturePolicy(fixture, {
@@ -2348,7 +2348,7 @@ it('should settle a long-context downgrade from a pinned policy naming a route t
   const suffix = randomUUID();
   const longContextSku = `${fixture.sku}:long-context`;
   const retiredContract = `settle-retired-meter-${suffix}`;
-  ledgerMeterContracts.push(retiredContract);
+  ledgerMeterContracts.push(exampleId(meterContractIdSchema, retiredContract));
   qualifiedMeterContracts.set(exampleId(meterContractIdSchema, retiredContract), new Set(['uncached_input:']));
   const base = fixture.canonicalPolicy;
   const rate = (

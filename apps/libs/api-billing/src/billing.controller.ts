@@ -29,6 +29,7 @@ import {
   Query,
   UsePipes,
 } from '@nestjs/common';
+import type { PipeTransform } from '@nestjs/common';
 import type {
   WireEntitlements,
   WireAutoReloadConsent,
@@ -43,6 +44,9 @@ import { serializeEntitlements } from '@taucad/billing';
 import type { AuthCaller, AuthClientKind, AuthUser } from '@taucad/api-auth';
 import { AuthClient, Caller, RequireWebSession, UseAuth, User, webSessionRequired } from '@taucad/api-auth';
 import type { PaymentActionId } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 import { BillingService } from '#billing.service.js';
 import { BillingEstimatesService } from '#billing-estimates.service.js';
@@ -57,6 +61,11 @@ import { BillingUsageService } from '#billing-usage.service.js';
  */
 const withoutReloadSetupLink = (action: WirePaymentAction): WirePaymentAction =>
   action.purpose === 'reload_setup' ? { ...action, redirectUrl: null } : action;
+
+/** The operation a receipt route names. It refuses nothing itself: the usage service answers a malformed one with a 400. */
+const operationIdPipe = {
+  transform: (value: string): Recorded<CreditOperationId> => recordedBillingId(creditOperationIdSchema, value),
+} satisfies PipeTransform<string, Recorded<CreditOperationId>>;
 
 @UseAuth()
 @Controller({ path: 'billing', version: '1' })
@@ -110,7 +119,7 @@ export class BillingController {
   @Header('Cache-Control', 'private, no-store')
   public async getOperationReceipt(
     @User() user: AuthUser,
-    @Param('operationId') operationId: CreditOperationId,
+    @Param('operationId', operationIdPipe) operationId: Recorded<CreditOperationId>,
     @Query() rawQuery: unknown,
   ): Promise<WireOperationReceipt> {
     return this.usageService.getOperationReceipt({ authUserId: user.id, operationId, rawQuery });

@@ -1,6 +1,6 @@
 /*
  * A parameter drag through the table view (W43): the real component, loader, presenter and preview in a real React Three
- * Fiber root that draws only when asked. The renderer is a stub, and the count of frames asked for is the root's own.
+ * Fiber root that draws when the test says so. The renderer is a stub, and the frames asked for are counted.
  */
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -56,7 +56,7 @@ const createStage = async ({ isStrict = false } = {}) => {
   const root = createRoot(canvas);
   await act(async () => {
     await root.configure({
-      frameloop: 'demand',
+      frameloop: 'never',
       size: { width: 80, height: 60, top: 0, left: 0 },
       gl: {
         // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.

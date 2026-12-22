@@ -150,6 +150,18 @@ const STORED_FIELD_FUNCTION = 'absentIfRefused';
 /** `z.` functions that wrap the schema they take. */
 const WRAPPER_FUNCTIONS = new Set(['array', 'optional', 'nullable', 'nullish', 'readonly']);
 
+/**
+ * Whether a call wraps the schema it takes as its first argument: `z.array(x)` or `absentIfRefused(x, …)`.
+ *
+ * @param {any} node
+ * @param {string | undefined} zodName - The Zod function the call makes, if it makes one.
+ * @returns {boolean}
+ */
+const isWrapperCall = (node, zodName) =>
+  zodName === undefined
+    ? node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === STORED_FIELD_FUNCTION
+    : WRAPPER_FUNCTIONS.has(zodName);
+
 /** `z.` functions that make a closed set. */
 const CLOSED_SET_FUNCTIONS = new Set(['enum', 'literal', 'nativeEnum']);
 
@@ -279,11 +291,7 @@ export const unwrapSchema = (node, bindings) => {
   let current = stripTypeWrappers(node);
   for (;;) {
     const zodName = zodFunctionName(current, bindings);
-    const isStoredField =
-      current.type === 'CallExpression' &&
-      current.callee.type === 'Identifier' &&
-      current.callee.name === STORED_FIELD_FUNCTION;
-    if (isStoredField || (zodName !== undefined && WRAPPER_FUNCTIONS.has(zodName))) {
+    if (isWrapperCall(current, zodName)) {
       const [inner] = current.arguments;
       if (inner === undefined || inner.type === 'SpreadElement') {
         return current;
@@ -352,15 +360,51 @@ const NUMERIC_FUNCTIONS = new Set([
   'bigint',
 ]);
 
+/** Methods that check a number, or name it, and leave it one. */
+const NUMERIC_METHODS = new Set([
+  'int',
+  'safe',
+  'finite',
+  'positive',
+  'negative',
+  'nonnegative',
+  'nonpositive',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'multipleOf',
+  'step',
+  'refine',
+  'superRefine',
+]);
+
 /**
  * Whether `node`, unwrapped, is a numeric schema built in place: `z.number()`, `z.int().positive()`, `z.array(z.bigint())`.
+ * One with any other method (`.transform(String)`, `.or(z.string())`, `.pipe(…)`) may hold text, so it is not.
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
  * @returns {boolean}
  */
-export const isNumericSchema = (node, bindings) =>
-  NUMERIC_FUNCTIONS.has(zodRootName(unwrapSchema(node, bindings), bindings) ?? '');
+export const isNumericSchema = (node, bindings) => {
+  let current = unwrapSchema(node, bindings);
+  for (;;) {
+    const name = zodFunctionName(current, bindings);
+    if (name !== undefined) {
+      return NUMERIC_FUNCTIONS.has(name);
+    }
+    const isNumericMethod =
+      current.type === 'CallExpression' &&
+      current.callee.type === 'MemberExpression' &&
+      !current.callee.computed &&
+      NUMERIC_METHODS.has(current.callee.property.name);
+    if (!isNumericMethod) {
+      return false;
+    }
+    current = unwrapSchema(current.callee.object, bindings);
+  }
+};
 
 /**
  * The name an identifier or non-computed member reference ends in.
@@ -462,7 +506,7 @@ const boundsOtherThanAnArray = (node, bindings) => {
   let current = stripTypeWrappers(node);
   for (;;) {
     const zodName = zodFunctionName(current, bindings);
-    if (zodName !== undefined && WRAPPER_FUNCTIONS.has(zodName)) {
+    if (isWrapperCall(current, zodName)) {
       const [inner] = current.arguments;
       if (inner === undefined || inner.type === 'SpreadElement') {
         return false;

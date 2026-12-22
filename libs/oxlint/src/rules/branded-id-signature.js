@@ -46,7 +46,8 @@ const COLLECTIONS = new Set(['Array', 'ReadonlyArray', 'Set', 'ReadonlySet', 'Re
  *
  * @param {any} type - A type annotation node.
  * @param {ReadonlyMap<string, any>} aliases - This file's type aliases without parameters, by name.
- * @param {ReadonlySet<string>} [seen] - The aliases already being read, so one that names itself ends.
+ * @param {Set<string>} [seen] - The aliases already read. A plain one ends the search, so any met again is not plain or
+ *   is still being read: each is read once, and one that names itself ends.
  * @returns {boolean}
  */
 const isPlainStringType = (type, aliases, seen = new Set()) => {
@@ -72,7 +73,11 @@ const isPlainStringType = (type, aliases, seen = new Set()) => {
       }
       const { name } = type.typeName;
       if (aliases.has(name)) {
-        return !seen.has(name) && isPlainStringType(aliases.get(name), aliases, new Set([...seen, name]));
+        if (seen.has(name)) {
+          return false;
+        }
+        seen.add(name);
+        return isPlainStringType(aliases.get(name), aliases, seen);
       }
       return (
         name === 'String' ||
@@ -216,7 +221,10 @@ export const createSignatureListener = (context, only) => {
   /** Every type reference by name, kept to find the local types an exported signature reaches. */
   /** @type {any[]} */
   const typeReferences = [];
-  /** Every type alias of the file without parameters, by name, to read one of `string` as `string`. */
+  /**
+   * The module's own type aliases without parameters, by name, to read one of `string` as `string`. One inside a function
+   * is out of an exported signature's reach and may share a name with a module's.
+   */
   const aliases = new Map();
   /** Local type aliases and interfaces by name. */
   const localTypes = new Map();
@@ -429,7 +437,8 @@ export const createSignatureListener = (context, only) => {
       }
     },
     TSTypeAliasDeclaration(/** @type {any} */ node) {
-      if (node.typeParameters === undefined || node.typeParameters === null) {
+      const scope = node.parent?.type === 'ExportNamedDeclaration' ? node.parent.parent : node.parent;
+      if (scope?.type === 'Program' && (node.typeParameters === undefined || node.typeParameters === null)) {
         aliases.set(node.id.name, node.typeAnnotation);
       }
       if (node.parent?.type !== 'ExportNamedDeclaration') {

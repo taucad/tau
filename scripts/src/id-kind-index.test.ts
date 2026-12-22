@@ -87,6 +87,22 @@ export type Generic = RunId<string>;`,
     ).toBeUndefined();
   });
 
+  it("should say where a kind's schema is exported when that is not where its type is", () => {
+    const schema = 'const runIdSchema: IdSchema<RunId> = idSchema(format);';
+    const runId = (declaration: string, files: Readonly<Record<string, string>> = {}) =>
+      indexOf({
+        'packages/a/package.json': manifest('@taucad/a', { '.': './src/index.ts', './wire': './src/wire.ts' }),
+        'packages/a/src/run-id.ts': `export type RunId = Id<'RunId'>;\n${declaration}`,
+        'packages/a/src/index.ts': "export type { RunId } from '#run-id.js';",
+        ...files,
+      })['RunId'];
+    const wire = { 'packages/a/src/wire.ts': "export { runIdSchema } from '#run-id.js';" };
+
+    expect(runId(`export ${schema}`, wire)).toMatchObject({ import: '@taucad/a', schemaImport: '@taucad/a/wire' });
+    expect(runId(`export ${schema}`)).toMatchObject({ import: '@taucad/a', schemaImport: false });
+    expect(runId(schema, wire)).toMatchObject({ schema: 'runIdSchema', schemaImport: false });
+  });
+
   it('should find no kinds in a workspace without one, and skip a file it cannot read', () => {
     expect(indexOf({ 'packages/a/src/x.ts': 'export type A = B;' })).toEqual({});
     expect(indexKinds(['gone.ts'], () => undefined).size).toBe(0);

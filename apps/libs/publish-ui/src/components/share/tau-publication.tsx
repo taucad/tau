@@ -227,7 +227,8 @@ export const PublicationInteractiveSurface = ({
   readonly sourceLabel?: string;
   readonly managementActions?: React.ReactNode;
 }): React.JSX.Element => {
-  const { sharedProjectWorkbench: SharedProjectWorkbench } = usePublicationViewerServices();
+  const { openingScreen: OpeningScreen, sharedProjectWorkbench: SharedProjectWorkbench } =
+    usePublicationViewerServices();
   const [filesRecord, setFilesRecord] = useState<Record<string, { content: Uint8Array<ArrayBuffer> }> | undefined>(
     hydratedFiles,
   );
@@ -279,29 +280,12 @@ export const PublicationInteractiveSurface = ({
   }
 
   if (!filesRecord) {
-    return (
-      <div className='flex size-full flex-col items-center justify-center gap-2 text-muted-foreground'>
-        <Loader className='size-8' />
-        <span className='text-sm'>Loading sources…</span>
-      </div>
-    );
+    return <OpeningScreen />;
   }
 
   return (
-    <ClientOnly
-      fallback={
-        <div className='flex h-dvh items-center justify-center bg-background'>
-          <Loader className='size-8' />
-        </div>
-      }
-    >
-      <Suspense
-        fallback={
-          <div className='flex h-dvh items-center justify-center bg-background'>
-            <Loader className='size-8' />
-          </div>
-        }
-      >
+    <ClientOnly fallback={<OpeningScreen />}>
+      <Suspense fallback={<OpeningScreen />}>
         <SharedProjectWorkbench
           shouldTrackView={shouldTrackView}
           projectId={data.manifest.projectId}

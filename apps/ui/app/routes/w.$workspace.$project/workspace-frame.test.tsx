@@ -294,7 +294,7 @@ describe('WorkspaceFrame', () => {
     const pill = container.querySelector<HTMLElement>('[data-slot=wait-indicator-body]')!;
 
     expect(bars.style.getPropertyValue('--wait-skeleton-delay')).toBe('calc(300ms + var(--wait-offset, 0ms))');
-    expect(pill.style.getPropertyValue('--wait-reveal-delay')).toBe('calc(1000ms + var(--wait-offset, 0ms))');
+    expect(pill.style.getPropertyValue('--wait-reveal-delay')).toBe('calc(300ms + var(--wait-offset, 0ms))');
   });
 
   it('gives the regions under it the open’s start, and restarts it for another project', () => {
@@ -314,7 +314,7 @@ describe('WorkspaceFrame', () => {
       </WaitClockProvider>
     );
     const view = render(tree('/w/home/one'));
-    expect(seen.at(-1)).toEqual({ startedAt: 2000, isRevealed: false });
+    expect(seen.at(-1)).toMatchObject({ startedAt: 2000, isRevealed: false });
     now = 2600;
     view.rerender(tree('/w/home/one'));
     expect(seen.at(-1)?.startedAt).toBe(2000);

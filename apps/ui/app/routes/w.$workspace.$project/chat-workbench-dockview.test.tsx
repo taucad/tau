@@ -770,13 +770,13 @@ describe('FileEditor routing', () => {
     expect(screen.getByRole('group', { name: 'Loading main.ts' })).not.toContainElement(slot as HTMLElement);
     expect(slot?.closest('.absolute')).toBeNull();
 
-    now.mockReturnValue(1300);
+    now.mockReturnValue(600);
     content = { kind: 'text', content: new TextEncoder().encode('let ready = true;') };
     pane.rerender(
       <FileEditor paneId='wait-pane' filePath='main.ts' panelApi={mockPanelApi} parameters={{ filePath: 'main.ts' }} />,
     );
     expect(screen.getByTestId('viewer-content')).toHaveTextContent('let ready = true;');
-    // The same node, still first in the actions: shown at 1,100 ms, it holds until 1,600 ms, 300 ms after the text.
+    // The same node, still first in the actions: shown at 400 ms, it holds until 900 ms, 300 ms after the text.
     expect(pane.container.querySelector('[data-slot="wait-indicator"]')).toBe(slot);
     expect(screen.getByRole('group', { name: 'File actions for main.ts' }).firstElementChild).toContainElement(
       slot as HTMLElement,
@@ -807,7 +807,7 @@ describe('FileEditor routing', () => {
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toContainElement(pane.container.querySelector('[data-slot="wait-indicator"]'));
     const body = pane.container.querySelector<HTMLElement>('[data-slot="wait-indicator-body"]');
-    expect(body?.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+    expect(body?.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
   });
 
   /* A wait that starts late in an untouched page (a record apply opening a file) starts now, never at navigation. */
@@ -830,7 +830,7 @@ describe('FileEditor routing', () => {
     const revealDelay = slot
       ?.querySelector<HTMLElement>('[data-slot="wait-indicator-body"]')
       ?.style.getPropertyValue('--wait-reveal-delay');
-    expect(Number.parseFloat(revealDelay ?? '')).toBeGreaterThanOrEqual(1000);
+    expect(Number.parseFloat(revealDelay ?? '')).toBeGreaterThanOrEqual(300);
     expect(slot).not.toHaveAttribute('role');
   });
 

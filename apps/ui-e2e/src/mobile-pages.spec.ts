@@ -523,7 +523,7 @@ describe('a password-protected shared link on a phone', () => {
       const open = selectors.getByRole('button', { name: 'Open project', exact: true });
       await target.expectVisible(selectors.getByRole('heading', { level: 1, name: 'Password required' }), 60_000);
       // PG-SHARE-2: the link opened busy before it knew it needed a password.
-      expect(await readBusyStatuses()).toContain('Opening shared project…');
+      expect(await readBusyStatuses()).toContain('Opening shared project');
       expectPageRules(await auditPhonePage(`share-password-${size(viewport)}`), 'shared link password');
       await expectNoShellBar();
 

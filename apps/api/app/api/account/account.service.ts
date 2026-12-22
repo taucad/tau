@@ -4,6 +4,8 @@ import { desktopClientId } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { oauthAccessToken, oauthRefreshToken } from '@taucad/api-database/schema';
 import { Span } from '@taucad/api-observability';
+import type { UserId } from '@taucad/types/user-id';
+import type { AuthSessionId } from '@taucad/api-auth';
 
 /** Days after the first sign-in at which a desktop sign-in ends however often it refreshes (ruling D3=B, P1). */
 const desktopSignInDays = 90;
@@ -35,7 +37,7 @@ export class AccountService {
    * @returns Newest activity first.
    */
   @Span()
-  public async listDesktopSignIns(userId: string): Promise<DesktopSignIn[]> {
+  public async listDesktopSignIns(userId: UserId): Promise<DesktopSignIn[]> {
     const signedInAt = sql<Date>`min(${oauthRefreshToken.createdAt})`;
     const lastActiveAt = sql<Date>`max(${oauthRefreshToken.createdAt})`;
     const rows = await this.databaseService.database
@@ -82,7 +84,7 @@ export class AccountService {
    * @returns `false` when the account has no such sign-in.
    */
   @Span()
-  public async revokeDesktopSignIn(userId: string, signInId: string): Promise<boolean> {
+  public async revokeDesktopSignIn(userId: UserId, signInId: AuthSessionId): Promise<boolean> {
     const family = and(
       eq(oauthRefreshToken.userId, userId),
       eq(oauthRefreshToken.clientId, desktopClientId),

@@ -17,6 +17,8 @@ import type { ModelInvocationIntent, ModelProviderWire } from '@taucad/api-llm-g
 import type { Environment } from '@taucad/api-core';
 import type { Model, ProviderId } from '@taucad/chat/model-catalog';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /**
  * Live acceptance for the self-host helper path (Tau Cloud off).
@@ -292,7 +294,7 @@ describe.skipIf(!enabled)('self-host helper path (live)', () => {
     );
     const narrowed = {
       getModels: async () => offered,
-      getOtelProviderName: (modelId: string) => models.getOtelProviderName(modelId),
+      getOtelProviderName: (modelId: string) => models.getOtelProviderName(exampleId(modelRouteIdSchema, modelId)),
     } as unknown as ModelService;
     // The service's own selection order.
     const model =

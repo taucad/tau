@@ -18,11 +18,12 @@ import type { Manifest } from '@taucad/api-git-core/store/manifest';
 import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -193,7 +194,7 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
     projectId: projectIdOf('cat'),
     ownerId: testUserId('user_owner'),
     role: 'owner',
-    callerId: 'user_owner',
+    callerId: exampleId(gitCallerIdSchema, 'user_owner'),
     remainingBytes: 1024,
     storageLimitBytes: 1024,
   };

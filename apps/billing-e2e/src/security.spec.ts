@@ -193,7 +193,7 @@ describe('security', () => {
         expect(
           conflicts.every(
             ({ code, action }) =>
-              (code === 'action_already_pending' && ids.has(action?.actionId ?? '')) ||
+              (code === 'action_already_pending' && action !== undefined && ids.has(action.actionId)) ||
               code === 'customer_creation_outcome_unknown',
           ),
         ).toBe(true);

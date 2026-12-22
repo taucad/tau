@@ -13,6 +13,7 @@ import {
   jobAttemptIdSchema,
   jobIdSchema,
   jobRunnerIdSchema,
+  jobOrchestratorRunIdSchema,
 } from '@taucad/jobs';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import type { Environment } from '@taucad/api-core';
@@ -26,12 +27,15 @@ import {
 } from '@taucad/api-database/schema';
 import { DatabaseService } from '@taucad/api-database';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
+import { userIdSchema } from '@taucad/types/user-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
 import type { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import { jobArtifactStorageKey } from '#api/jobs/job-artifacts.js';
 import { JobsService } from '#api/jobs/jobs.service.js';
 
 const runIntegration = process.env['TAU_JOBS_INTEGRATION'] === '1';
-const ownerId = `jobs-integration-${randomUUID()}`;
+const ownerId = testUserId(`jobs-integration-${randomUUID()}`);
 
 const createDefinition = (storageKey = 'inputs/fixture.json'): JobDefinition => ({
   type: 'conformance.echo',
@@ -129,7 +133,11 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     const workflowRunId = `workflow-${randomUUID()}`;
     await jobs.reportDispatch({
       claim,
-      outcome: { dispatched: true, orchestratorRunId: workflowRunId, deduplicated: false },
+      outcome: {
+        dispatched: true,
+        orchestratorRunId: exampleId(jobOrchestratorRunIdSchema, workflowRunId),
+        deduplicated: false,
+      },
     });
 
     const identity = {
@@ -141,23 +149,35 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     };
     await expect(
       jobs.registerRunner({
-        ownerId,
+        ownerId: exampleId(userIdSchema, ownerId),
         runnerId: identity.runnerId,
         capabilities: { os: 'linux' },
         slots: 1,
       }),
     ).resolves.toEqual({ accepted: true });
-    await expect(jobs.startAttempt({ ...identity, workflowRunId, definitionDigest })).resolves.toEqual({
+    await expect(
+      jobs.startAttempt({
+        ...identity,
+        workflowRunId: exampleId(jobOrchestratorRunIdSchema, workflowRunId),
+        definitionDigest,
+      }),
+    ).resolves.toEqual({
       accepted: true,
     });
-    await expect(jobs.startAttempt({ ...identity, workflowRunId, definitionDigest })).resolves.toEqual({
+    await expect(
+      jobs.startAttempt({
+        ...identity,
+        workflowRunId: exampleId(jobOrchestratorRunIdSchema, workflowRunId),
+        definitionDigest,
+      }),
+    ).resolves.toEqual({
       accepted: true,
     });
     await expect(
       jobs.startAttempt({
         ...identity,
         runnerId: jobRunnerIdSchema.parse('runner-conflict'),
-        workflowRunId,
+        workflowRunId: exampleId(jobOrchestratorRunIdSchema, workflowRunId),
         definitionDigest,
       }),
     ).resolves.toEqual({ accepted: false, reason: 'attempt-conflict' });
@@ -176,7 +196,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       mediaType: 'application/json',
       role: 'result',
       logicalPath: 'result.json',
-      storageKey: jobArtifactStorageKey(ownerId, artifactDigest),
+      storageKey: jobArtifactStorageKey(exampleId(userIdSchema, ownerId), artifactDigest),
       provenance: {
         jobId,
         attemptId: identity.attemptId,
@@ -200,7 +220,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       }),
     ).resolves.toEqual({ accepted: false, reason: 'attempt-not-active' });
 
-    const snapshot = await jobs.get({ ownerId, jobId });
+    const snapshot = await jobs.get({ ownerId: exampleId(userIdSchema, ownerId), jobId });
     expect(snapshot).toMatchObject({ state: 'completed', currentAttempt: 1, artifacts: [artifact] });
     const events = await databaseService.database
       .select({ sequence: durableStreamEvent.sequence, type: durableStreamEvent.type })
@@ -222,7 +242,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
   it('cancels a queued job without dispatching it', async () => {
     const definition = createDefinition();
     const submission = await jobs.submit({
-      ownerId,
+      ownerId: exampleId(userIdSchema, ownerId),
       projectId: generateProjectId(),
       idempotencyKey: randomUUID(),
       definition,
@@ -230,8 +250,12 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     });
     const jobId = jobIdSchema.parse(submission.job['jobId']);
 
-    await expect(jobs.requestCancellation({ ownerId, jobId, reason: 'integration-test' })).resolves.toBe('accepted');
-    await expect(jobs.get({ ownerId, jobId })).resolves.toMatchObject({ state: 'cancelled' });
+    await expect(
+      jobs.requestCancellation({ ownerId: exampleId(userIdSchema, ownerId), jobId, reason: 'integration-test' }),
+    ).resolves.toBe('accepted');
+    await expect(jobs.get({ ownerId: exampleId(userIdSchema, ownerId), jobId })).resolves.toMatchObject({
+      state: 'cancelled',
+    });
     await expect(jobs.claimDispatch()).resolves.toBeUndefined();
   });
 
@@ -276,7 +300,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       const legacyJobId = await insertLegacyJob({ state: 'queued', minutesAgo: 1 });
       const definition = createDefinition();
       const submission = await jobs.submit({
-        ownerId,
+        ownerId: exampleId(userIdSchema, ownerId),
         projectId: generateProjectId(),
         idempotencyKey: randomUUID(),
         definition,
@@ -308,7 +332,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       const legacyJobId = await insertLegacyJob({ state: 'cancel_requested', minutesAgo: 2 });
       const definition = createDefinition();
       const submission = await jobs.submit({
-        ownerId,
+        ownerId: exampleId(userIdSchema, ownerId),
         projectId: generateProjectId(),
         idempotencyKey: randomUUID(),
         definition,

@@ -32,6 +32,9 @@ import { generateProjectId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { generateProjectShareId, generatePublicationId } from '@taucad/project-core/publication-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
 
 /** Real transactions and independent pooled connections; all data lives in a disposable database. */
 describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publication deletion lifecycle', () => {
@@ -147,7 +150,12 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
     });
   };
   const release = async (fixture: Fixture) =>
-    releaseDeletedProjectPublicationReferences({ database, storage, projectId: fixture.projectId, at: purgeAfter });
+    releaseDeletedProjectPublicationReferences({
+      database,
+      storage,
+      projectId: exampleId(projectRepositoryIdSchema, fixture.projectId),
+      at: purgeAfter,
+    });
   const refcount = async (digest: string) => {
     const row = await database.query.blobRef.findFirst({ where: eq(schema.blobRef.sha256, digest) });
     return row?.refcount;
@@ -353,7 +361,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
     const attempt = releaseDeletedProjectPublicationReferences({
       database,
       storage,
-      projectId: fixture.projectId,
+      projectId: exampleId(projectRepositoryIdSchema, fixture.projectId),
       at: state === 'pending' ? purgeAfter : new Date(purgeAfter.getTime() - 1),
     });
     await expect(attempt).rejects.toThrow('requires a completed deletion past its retention deadline');
@@ -395,7 +403,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
         releaseDeletedProjectPublicationReferences({
           database,
           storage: reader,
-          projectId: fixture.projectId,
+          projectId: exampleId(projectRepositoryIdSchema, fixture.projectId),
           at: purgeAfter,
         }),
       ).rejects.toBeInstanceOf(Error);
@@ -427,7 +435,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
       const attempt = releaseDeletedProjectPublicationReferences({
         database,
         storage: reader,
-        projectId: fixture.projectId,
+        projectId: exampleId(projectRepositoryIdSchema, fixture.projectId),
         at: purgeAfter,
       });
       const rejected = expect(attempt).rejects.toMatchObject({ name: 'AbortError' });
@@ -647,7 +655,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
         projectId: fixture.projectId,
         projectName: 'Disposable',
         tag: 'v1',
-        revisionId: 'a'.repeat(40),
+        revisionId: exampleId(revisionIdSchema, 'a'.repeat(40)),
         entryPath: 'main.ts',
         visibility: 'public',
       },

@@ -68,7 +68,7 @@ import type { FaceTable } from '@taucad/brep-table-core';
 import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
-import { brepTrimSlotsOver, rebuildBrepTrimIndex } from '#graphics/three/materials/brep-table-trims.js';
+import { brepTrimSlotFinder, rebuildBrepTrimIndex } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimSlot } from '#graphics/three/materials/brep-table-trims.js';
 import {
   brepGridLevels,
@@ -166,7 +166,8 @@ export type BrepTablePresenter = Readonly<{
   /**
    * Write words of the `surface` block (a parameter step, then its derived boxes, T5): the host copy and one update
    * range. Creates no shader, pipeline, buffer or bind group. A face whose trims the write changes is walked whole, which
-   * draws it right but slowly, until {@link BrepTablePresenter.indexTrims}.
+   * draws it right but slowly, until {@link BrepTablePresenter.indexTrims}. Values only: a write that moves a loop to
+   * other curves, or a curve to other poles, changes the table's structure and needs {@link BrepTablePresenter.replace}.
    *
    * @param start - The first word, from the block's start.
    * @param values - The words.
@@ -625,20 +626,23 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   };
   /** Where the host block names a face's index, relative to the trim directory: 0 while its trims are newer. */
   const trimWordOf = (slot: BrepTrimSlot): number => current.host[7]! + slot.globalFace;
+  let slotsOver = brepTrimSlotFinder(current.trims);
   const markStale = (start: number, values: Uint32Array): void => {
-    // Only the words that change count: a write may cover a face's trims with the values they have.
+    // Only the words that change count: a write may cover a face's trims with the values they have. They are compared with
+    // the uploaded ones, the presenter's own: the caller may have edited the pack's words in place and pass a view of them.
+    const drawn = wordsAttribute.array as Uint32Array;
     let first = 0;
     let end = values.length;
-    while (first < end && values[first] === current.words[start + first]) {
+    while (first < end && values[first] === drawn[start + first]) {
       first += 1;
     }
-    while (end > first && values[end - 1] === current.words[start + end - 1]) {
+    while (end > first && values[end - 1] === drawn[start + end - 1]) {
       end -= 1;
     }
     if (first === end) {
       return;
     }
-    for (const slot of brepTrimSlotsOver(current.trims, start + first, start + end)) {
+    for (const slot of slotsOver(start + first, start + end)) {
       if (current.host[trimWordOf(slot)] !== 0) {
         writeHost(trimWordOf(slot), Uint32Array.of(0));
       }
@@ -678,6 +682,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     writeHost,
     replace: (next) => {
       current = next;
+      slotsOver = brepTrimSlotFinder(next.trims);
       if (next.wordCount <= wordsAttribute.count) {
         writeRange(wordsAttribute, 0, next.words.subarray(0, next.wordCount));
       } else {

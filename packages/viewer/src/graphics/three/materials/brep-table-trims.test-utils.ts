@@ -8,9 +8,13 @@ import {
   brepTrimIndexCountShift,
   brepTrimIndexHeaderWords,
   brepTrimBezierSegments,
+  brepTrimEdgeRounding,
 } from '#graphics/three/materials/brep-table-wgsl.js';
 
 const f = Math.fround;
+const tau = f(2 * Math.PI);
+/** `tb_turn`: an angle within a half turn of 0. WGSL rounds halves to even, which only picks the sign of a half turn. */
+export const turned = (angle: number): number => f(angle - f(tau * Math.round(f(angle / tau))));
 type Point = readonly [number, number];
 
 /** What the walks read: the `surface` block, the host block with its trim directory, and the device's trigonometry. */
@@ -45,6 +49,25 @@ export const trimFaceOf = (words: Uint32Array, part: number, face: number): Face
     curves: words[at + 6]!,
     poles: words[at + 7]!,
   };
+};
+
+/**
+ * Where `tb_trim` tests a face's parameter: off the edge of the face's parameter box by its rounding, or undefined for a
+ * point the box rejects.
+ */
+// oxlint-disable-next-line max-params -- The block, a face of it and the point.
+export const heldInBox = (words: Uint32Array, part: number, face: number, point: Point): Point | undefined => {
+  const record = words[16 + 16 * part + 1]! + face * 16;
+  const box = new Float32Array(words.buffer, words.byteOffset, words.length).subarray(record + 7, record + 11);
+  const held = [0, 1].map((axis) => {
+    const [low, high] = [box[axis * 2]!, box[axis * 2 + 1]!];
+    const edge = Math.min(f(brepTrimEdgeRounding * Math.max(Math.abs(low), Math.abs(high))), f(0.25 * f(high - low)));
+    const slack = Math.max(f(1e-5 * Math.max(1, f(high - low))), edge);
+    return point[axis]! < f(low - slack) || point[axis]! > f(high + slack)
+      ? Number.NaN
+      : Math.min(Math.max(point[axis]!, f(low + edge)), f(high - edge));
+  });
+  return held.some((value) => Number.isNaN(value)) ? undefined : [held[0]!, held[1]!];
 };
 
 /** What a walk answers: whether the point is inside the face, and how many curves it tested. */
@@ -85,7 +108,10 @@ export const trimWalker = ({
       number,
     ];
     const dv = f(uv[1] - cv);
-    if (Math.abs(dv) > r || uv[0] > f(cu + r)) {
+    if (uv[1] < Math.min(f(cv - r), start[1], end[1]) || uv[1] > Math.max(f(cv + r), start[1], end[1])) {
+      return 0;
+    }
+    if (uv[0] > f(cu + r)) {
       return 0;
     }
     const dx = f(Math.sqrt(Math.max(f(f(r * r) - f(dv * dv)), 0)));
@@ -103,10 +129,10 @@ export const trimWalker = ({
     for (let piece = 0; piece < 4; piece++) {
       const isLast = next >= f(span - f(1e-5));
       const s1 = isLast ? span : next;
-      const angle = f(a0 + f(d * s1));
+      const angle = turned(f(a0 + f(d * s1)));
       const pe: Point = isLast ? end : [f(cu + f(r * f(cos(angle)))), f(cv + f(r * f(sin(angle))))];
       if (ps[1] > uv[1] !== pe[1] > uv[1]) {
-        const middle = f(a0 + f(f(d * 0.5) * f(s0 + s1)));
+        const middle = turned(f(a0 + f(f(d * 0.5) * f(s0 + s1))));
         const x = f(cu + (f(cos(middle)) >= 0 ? dx : -dx));
         n += x > uv[0] ? 1 : 0;
       }
@@ -147,7 +173,7 @@ export const trimWalker = ({
   const crossBezier = (at: number, poles: number, uv: Point, start: Point, end: Point): number => {
     const degree = degreeOf(at);
     const first = poles + words[at + 1]! * 3;
-    const hull = Array.from({ length: degree + 1 }, (_, i) => poleAt(first + i * 3));
+    const hull = [start, end, ...Array.from({ length: degree + 1 }, (_, i) => poleAt(first + i * 3))];
     const vs = hull.map((point) => point[1]);
     if (uv[1] < Math.min(...vs) || uv[1] > Math.max(...vs) || uv[0] > Math.max(...hull.map((point) => point[0]))) {
       return 0;
@@ -168,7 +194,7 @@ export const trimWalker = ({
       return [floats[at + 3]!, floats[at + 4]!];
     }
     if (kind === 1) {
-      const angle = f(floats[at + 4]! + floats[at + 5]!);
+      const angle = turned(f(floats[at + 4]! + floats[at + 5]!));
       return [
         f(floats[at + 1]! + f(floats[at + 3]! * f(cos(angle)))),
         f(floats[at + 2]! + f(floats[at + 3]! * f(sin(angle)))),

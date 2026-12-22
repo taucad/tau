@@ -32,7 +32,10 @@ const brepTrimIndexMaxBands = 1024;
 /** The most words of an index for each of its face's curves (a curve is 8 words of the table). */
 export const brepTrimIndexWordsPerCurve = 16;
 
-/** What WGSL allows `sin` to be off by (2⁻¹¹), with room for the angle's own rounding, as a share of an arc's radius. */
+/**
+ * What WGSL allows `sin` to be off by within a half turn of 0 (2⁻¹¹; the shader's `tb_turn` brings every angle there),
+ * with room for the angle's own rounding, as a share of an arc's radius.
+ */
 const arcError = 2 ** -10;
 
 /** The `f32` rounding of the coordinates and of the shader's sums over them, as a share of the largest `v`. */
@@ -404,15 +407,44 @@ export function* brepTrimPlanSteps(
 }
 
 /**
- * The faces whose index a write of the `surface` block makes stale.
+ * Finds the faces whose index a write of the `surface` block makes stale, without a look at every face: a drag writes a
+ * range a face, and a table has hundreds.
  *
  * @param slots - The indexed faces.
- * @param start - The first word written.
- * @param end - The word after the last.
- * @returns Their slots.
+ * @returns The slots built from any word of a range `[start, end)`, each once.
  */
-export const brepTrimSlotsOver = (slots: readonly BrepTrimSlot[], start: number, end: number): BrepTrimSlot[] =>
-  slots.filter(({ sources }) => Object.values(sources).some(([from, to]) => start < to && from < end));
+export const brepTrimSlotFinder = (
+  slots: readonly BrepTrimSlot[],
+): ((start: number, end: number) => BrepTrimSlot[]) => {
+  const ranges = slots
+    .flatMap((slot) => Object.values(slot.sources).map(([from, to]) => ({ from, to, slot })))
+    .filter(({ from, to }) => from < to)
+    .toSorted((a, b) => a.from - b.from);
+  // Where the ranges up to each one end at the latest: it never decreases, so the first that can reach a word is found
+  // by halving.
+  const reach: number[] = [];
+  for (const { to } of ranges) {
+    reach.push(Math.max(to, reach.at(-1) ?? 0));
+  }
+  return (start, end) => {
+    let [low, high] = [0, ranges.length];
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (reach[middle]! > start) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    const found = new Set<BrepTrimSlot>();
+    for (let nth = low; nth < ranges.length && ranges[nth]!.from < end; nth++) {
+      if (ranges[nth]!.to > start) {
+        found.add(ranges[nth]!.slot);
+      }
+    }
+    return [...found];
+  };
+};
 
 /**
  * Rebuilds one face's index from the written words, in the words its slot has.

@@ -135,6 +135,34 @@ describe('createBrepTablePresenter', () => {
     presenter.dispose();
   });
 
+  it('should index again a face whose trims were edited in place in the pack, and written as a view of it', () => {
+    const pack = loaded('tables/hollow-box.tft1.gz');
+    const presenter = createBrepTablePresenter(pack);
+    const { slot, word, judge } = trimsOf(pack);
+    const [curves, curvesEnd] = slot.sources.curves;
+    const [boxes, boxesEnd] = slot.sources.loopBoxes;
+    const floats = new Float32Array(pack.words.buffer);
+    for (let at = curves; at < curvesEnd; at += 8) {
+      floats[at + 2]! *= 0.9;
+      if (pack.words[at] === 0) {
+        floats[at + 4]! *= 0.9;
+      }
+    }
+    for (let at = boxes; at < boxesEnd; at += 4) {
+      floats[at + 2] = floats[at + 2]! * 0.9 - 1;
+      floats[at + 3] = floats[at + 3]! * 0.9 + 1;
+    }
+    presenter.writeWords(curves, pack.words.subarray(curves, curvesEnd));
+    presenter.writeWords(boxes, pack.words.subarray(boxes, boxesEnd));
+
+    expect(word()).toBe(0);
+    presenter.indexTrims();
+
+    expect(word()).toBe(slot.offset);
+    expect(judge().wrong).toBe(0);
+    presenter.dispose();
+  });
+
   it('should index an edit whose curves need more words than the index had in wider bands, inside its slot', () => {
     const load = loadBrepTable(new Uint8Array(polygonTable(200, 1).bytes));
     if (!load.ok) {

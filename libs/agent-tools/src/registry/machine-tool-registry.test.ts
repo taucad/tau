@@ -1395,7 +1395,6 @@ describe('machine tool registry', () => {
 
         await expect(
           registry.answerApproval?.({
-            toolCallId: toolCallIdSchema.parse('call-1'),
             toolName: 'request_job',
             payload: { kind: 'job', ...ids },
             resolution: { interruptId: 'interrupt-1', outcome: 'denied' },

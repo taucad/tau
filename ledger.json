@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-22T00:38:24.122Z",
+  "updatedAt": "2026-12-22T00:45:56.661Z",
   "ingested": [
-    {
-      "run": 47946552817,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3425",
-      "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-      "at": "2026-12-08T00:45:48Z",
-      "conclusion": "success",
-      "artifacts": 49,
-      "counted": 27723,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 47949211319,
       "attempt": 1,
@@ -52,19 +39,6 @@
       "artifacts": 51,
       "counted": 27774,
       "replayed": 4686,
-      "rejected": 0
-    },
-    {
-      "run": 47953949417,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3423",
-      "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-      "at": "2026-12-08T00:42:26Z",
-      "conclusion": "cancelled",
-      "artifacts": 40,
-      "counted": 1242,
-      "replayed": 17100,
       "rejected": 0
     },
     {
@@ -21747,6 +21721,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50937124726,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3936",
+      "sha": "40ae7f27a76977526ac4226bde25ddb45c83702c",
+      "at": "2026-12-22T00:45:37Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -71507,20 +71494,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "12941044383241752805",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 117,
-          "variantExecution": 117,
-          "error": "Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Send', exact: true }) resolved to 2 elements:",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -71531,20 +71504,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 118,
           "variantExecution": 118,
-          "error": "Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Send', exact: true }) resolved to 2 elements:",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "3696253191471098743",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 119,
-          "variantExecution": 119,
           "error": "Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Send', exact: true }) resolved to 2 elements:",
           "shadow": true
         },
@@ -74722,20 +74681,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "7709933344284610428",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 79,
-          "variantExecution": 79,
-          "error": "AssertionError: expected 'none' to contain 'linear-gradient(to right'",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -74746,20 +74691,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 80,
           "variantExecution": 80,
-          "error": "AssertionError: expected 'none' to contain 'linear-gradient(to right'",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "5847622775482137895",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 81,
-          "variantExecution": 81,
           "error": "AssertionError: expected 'none' to contain 'linear-gradient(to right'",
           "shadow": true
         },
@@ -82847,20 +82778,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "9091922124195803190",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 20,
-          "variantExecution": 20,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -82871,20 +82788,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 21,
           "variantExecution": 21,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10937297765089953717",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 22,
-          "variantExecution": 22,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -84580,20 +84483,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "12052159653419307111",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 195,
-          "variantExecution": 195,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -84604,20 +84493,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 196,
           "variantExecution": 196,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "13621362470065225783",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 197,
-          "variantExecution": 197,
           "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
           "shadow": true
         },
@@ -86050,20 +85925,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "12052159653419307111",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 143,
-          "variantExecution": 143,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -86074,20 +85935,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 144,
           "variantExecution": 144,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "13621362470065225783",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 145,
-          "variantExecution": 145,
           "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
           "shadow": true
         },
@@ -88594,20 +88441,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 266,
-          "variantExecution": 266,
-          "error": "AssertionError: expected { 'Parameters pane': { …(2) }, …(1) } to deeply equal {}",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -89905,20 +89738,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 266,
-          "variantExecution": 266,
-          "error": "AssertionError: expected { 'Parameters pane': { …(2) }, …(1) } to deeply equal {}",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -91173,20 +90992,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 64,
-          "variantExecution": 64,
-          "error": "AssertionError: expected { 'AR recovery alert': { …(2) } } to deeply equal {}",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -91565,20 +91370,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 264,
           "variantExecution": 264,
-          "error": "AssertionError: Files in All: focus is not covered: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 265,
-          "variantExecution": 265,
           "error": "AssertionError: Files in All: focus is not covered: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -92922,20 +92713,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 266,
-          "variantExecution": 266,
-          "error": "AssertionError: Drawer height: focus is not covered: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -94186,20 +93963,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 25,
           "variantExecution": 25,
-          "error": "AssertionError: expected [ …(2) ] to deeply equal []",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 26,
-          "variantExecution": 26,
           "error": "AssertionError: expected [ …(2) ] to deeply equal []",
           "shadow": true
         },
@@ -95557,20 +95320,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 262,
           "variantExecution": 262,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 263,
-          "variantExecution": 263,
           "error": "AssertionError: expected null to be 'page' // Object.is equality",
           "shadow": true
         },
@@ -96984,20 +96733,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 47,
-          "variantExecution": 47,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -98171,20 +97906,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 237,
-          "variantExecution": 237,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -99329,20 +99050,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 47,
-          "variantExecution": 47,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -100483,20 +100190,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 46,
           "variantExecution": 46,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 47,
-          "variantExecution": 47,
           "error": "AssertionError: expected null to be 'page' // Object.is equality",
           "shadow": true
         },
@@ -102116,20 +101809,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 45,
-          "variantExecution": 45,
-          "error": "AssertionError: Parameters's header strip: expected { covered: [ '' ], …(1) } to deeply equal { covered: [], blankIsGrabber: true }",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -103284,20 +102963,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 51,
           "variantExecution": 51,
-          "error": "AssertionError: expected { parameterFields: 1, …(4) } to match object { undersized: [], shortFields: [] }",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10212226895751485670",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 52,
-          "variantExecution": 52,
           "error": "AssertionError: expected { parameterFields: 1, …(4) } to match object { undersized: [], shortFields: [] }",
           "shadow": true
         },
@@ -104508,20 +104173,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 82,
-          "variantExecution": 82,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -105662,20 +105313,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 81,
           "variantExecution": 81,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 82,
-          "variantExecution": 82,
           "error": "AssertionError: expected null to be 'page' // Object.is equality",
           "shadow": true
         },
@@ -107175,20 +106812,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 264,
-          "variantExecution": 264,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -108358,20 +107981,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 263,
           "variantExecution": 263,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 264,
-          "variantExecution": 264,
           "error": "AssertionError: expected null to be 'page' // Object.is equality",
           "shadow": true
         },
@@ -109591,20 +109200,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 264,
-          "variantExecution": 264,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -110802,20 +110397,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 262,
           "variantExecution": 262,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "14960786671009331885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 263,
-          "variantExecution": 263,
           "error": "AssertionError: expected null to be 'page' // Object.is equality",
           "shadow": true
         },
@@ -122497,20 +122078,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "3874279987490172288",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 75,
-          "variantExecution": 75,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -122521,20 +122088,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 76,
           "variantExecution": 76,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "16048697178476030865",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 77,
-          "variantExecution": 77,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -124218,20 +123771,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "3874279987490172288",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 75,
-          "variantExecution": 75,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -124242,20 +123781,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 76,
           "variantExecution": 76,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "16048697178476030865",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 77,
-          "variantExecution": 77,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -128586,20 +128111,6 @@
       ],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "4019528480530676467",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 272,
-          "variantExecution": 272,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -128610,20 +128121,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 273,
           "variantExecution": 273,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "3536081276675834584",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 274,
-          "variantExecution": 274,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -131699,20 +131196,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "9091922124195803190",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 2,
-          "variantExecution": 2,
-          "error": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -131723,20 +131206,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 3,
           "variantExecution": 3,
-          "error": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10937297765089953717",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 4,
-          "variantExecution": 4,
           "error": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]",
           "shadow": true
         },
@@ -145921,20 +145390,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "2763386558553130554",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 410,
-          "variantExecution": 410,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -147467,20 +146922,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 413,
           "variantExecution": 413,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "2763386558553130554",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 414,
-          "variantExecution": 414,
           "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
           "shadow": true
         },
@@ -149259,20 +148700,6 @@
           "shadow": true
         },
         {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "2763386558553130554",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 226,
-          "variantExecution": 226,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
           "run": 47950028402,
           "attempt": 1,
           "at": "2026-12-08T01:09:14Z",
@@ -150959,20 +150386,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 241,
           "variantExecution": 241,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "2763386558553130554",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 242,
-          "variantExecution": 242,
           "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
           "shadow": true
         },
@@ -157049,20 +156462,6 @@
       ],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "9091922124195803190",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 166,
-          "variantExecution": 166,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -157073,20 +156472,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 167,
           "variantExecution": 167,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10937297765089953717",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 168,
-          "variantExecution": 168,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
         },
@@ -161782,20 +161167,6 @@
       ],
       "openFailures": [
         {
-          "run": 47953949417,
-          "attempt": 1,
-          "at": "2026-12-08T00:42:26Z",
-          "hash": "9091922124195803190",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "1bb1eea5fd6c1b6f40aff291af16e1c03a7c64c2",
-          "lineage": "pr-3423",
-          "base": "907a7228edffc5799bf5e7fe8b8ddedd99ff7a2e",
-          "execution": 492,
-          "variantExecution": 492,
-          "error": "AssertionError: expected 'sgenoud/models file-tree e2e' to contain '1 issue'",
-          "shadow": true
-        },
-        {
           "run": 47949211319,
           "attempt": 1,
           "at": "2026-12-08T01:04:20Z",
@@ -161806,20 +161177,6 @@
           "base": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
           "execution": 493,
           "variantExecution": 493,
-          "error": "AssertionError: expected 'sgenoud/models file-tree e2e' to contain '1 issue'",
-          "shadow": true
-        },
-        {
-          "run": 47946552817,
-          "attempt": 1,
-          "at": "2026-12-08T00:45:48Z",
-          "hash": "10937297765089953717",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "c63fa98b32902c6106e78e395a50a8e02c2653ee",
-          "lineage": "pr-3425",
-          "base": "44336e07af03e6cff439311cde19feebb68bcda4",
-          "execution": 494,
-          "variantExecution": 494,
           "error": "AssertionError: expected 'sgenoud/models file-tree e2e' to contain '1 issue'",
           "shadow": true
         },
@@ -194041,7 +193398,6 @@
     }
   },
   "shadowTimedRuns": [
-    49389039521,
     49389856454,
     49390116711,
     49391538890,
@@ -194440,7 +193796,8 @@
     50929544065,
     50932252562,
     50932740480,
-    50932884026
+    50932884026,
+    50937124726
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {

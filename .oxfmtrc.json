@@ -47,6 +47,8 @@
     // Written by packages/plugins/tscircuit/tsdown.engine.ts on every build with each vendored
     // package's LICENSE text verbatim; the committed bytes must equal the generator's output.
     "/packages/plugins/tscircuit/THIRD_PARTY_LICENSES.md",
+    // Written by scripts/src/check-id-kinds.ts, one line a kind; the check compares its exact bytes.
+    "/libs/oxlint/src/id-kinds.gen.js",
     // Vendored upstream sources; PROVENANCE.json pins each file's sha256 to its original bytes.
     "/packages/plugins/picogk/dotnet/fixtures/**",
     // The PL7 service worker as shipped before FP1, bundled output kept verbatim for the boot suite.

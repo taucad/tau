@@ -443,33 +443,30 @@ const directionCone = (
   const columns = degrees[0] + 1;
   const step = isAlongU ? 1 : columns;
   const [countU, countV] = isAlongU ? [degrees[0], degrees[1] + 1] : [columns, degrees[1]];
-  const difference = (i: number, j: number): [number, number] => {
-    const at = i + j * columns;
-    return [node.x[at + step]! - node.x[at]!, node.y[at + step]! - node.y[at]!];
-  };
-  const middle: [number, number] = [0, 0];
-  let longest = 0;
+  let [sumX, sumY, longest] = [0, 0, 0];
   for (let j = 0; j < countV; j++) {
-    for (let i = 0; i < countU; i++) {
-      const [x, y] = difference(i, j);
-      middle[0] += x;
-      middle[1] += y;
-      longest = Math.max(longest, Math.hypot(x, y));
+    for (let at = j * columns; at < j * columns + countU; at++) {
+      const x = node.x[at + step]! - node.x[at]!;
+      const y = node.y[at + step]! - node.y[at]!;
+      sumX += x;
+      sumY += y;
+      longest = Math.max(longest, x * x + y * y);
     }
   }
   let low = 0;
   let high = 0;
   for (let j = 0; j < countV; j++) {
-    for (let i = 0; i < countU; i++) {
-      const [x, y] = difference(i, j);
-      const along = middle[0] * x + middle[1] * y;
+    for (let at = j * columns; at < j * columns + countU; at++) {
+      const x = node.x[at + step]! - node.x[at]!;
+      const y = node.y[at + step]! - node.y[at]!;
+      const along = sumX * x + sumY * y;
       // A zero difference has no direction: a collapsed edge is never one to one.
-      const angle = along > 0 ? Math.atan2(middle[0] * y - middle[1] * x, along) : Number.NaN;
+      const angle = along > 0 ? Math.atan2(sumX * y - sumY * x, along) : Number.NaN;
       low = Math.min(low, angle);
       high = Math.max(high, angle);
     }
   }
-  return { middle, low, high, longest: longest * degrees[isAlongU ? 0 : 1] };
+  return { middle: [sumX, sumY], low, high, longest: Math.sqrt(longest) * degrees[isAlongU ? 0 : 1] };
 };
 
 /**
@@ -490,28 +487,31 @@ const solveNet = (
   for (let iteration = 0; iteration < 20; iteration++) {
     const [basisU, basisV] = [bernstein(degreeU, s), bernstein(degreeV, r)];
     const [lowerU, lowerV] = [bernstein(degreeU - 1, s), bernstein(degreeV - 1, r)];
-    const value = [0, 0];
-    const alongS = [0, 0];
-    const alongR = [0, 0];
-    for (let j = 0; j <= degreeV; j++) {
-      for (let i = 0; i <= degreeU; i++) {
-        const at = i + j * (degreeU + 1);
-        const [bu, bv] = [basisU[i]!, basisV[j]!];
-        const du = degreeU * ((lowerU[i - 1] ?? 0) - (lowerU[i] ?? 0));
-        const dv = degreeV * ((lowerV[j - 1] ?? 0) - (lowerV[j] ?? 0));
-        for (const [axis, net] of [node.x, node.y].entries()) {
-          value[axis]! += bu * bv * net[at]!;
-          alongS[axis]! += du * bv * net[at]!;
-          alongR[axis]! += bu * dv * net[at]!;
-        }
+    let [x, y, xs, ys, xr, yr] = [0, 0, 0, 0, 0, 0];
+    for (let j = 0, at = 0; j <= degreeV; j++) {
+      // One row's value and derivative along `u`, then the row's own basis values.
+      let [rowX, rowY, rowXs, rowYs] = [0, 0, 0, 0];
+      for (let i = 0; i <= degreeU; i++, at++) {
+        const derivative = (i > 0 ? lowerU[i - 1]! : 0) - (i < degreeU ? lowerU[i]! : 0);
+        rowX += basisU[i]! * node.x[at]!;
+        rowY += basisU[i]! * node.y[at]!;
+        rowXs += derivative * node.x[at]!;
+        rowYs += derivative * node.y[at]!;
       }
+      const derivative = (j > 0 ? lowerV[j - 1]! : 0) - (j < degreeV ? lowerV[j]! : 0);
+      x += basisV[j]! * rowX;
+      y += basisV[j]! * rowY;
+      xs += degreeU * basisV[j]! * rowXs;
+      ys += degreeU * basisV[j]! * rowYs;
+      xr += degreeV * derivative * rowX;
+      yr += degreeV * derivative * rowY;
     }
-    if (Math.hypot(value[0]!, value[1]!) <= tolerance) {
+    if (Math.hypot(x, y) <= tolerance) {
       return [s, r];
     }
-    const jacobian = alongS[0]! * alongR[1]! - alongS[1]! * alongR[0]!;
-    s -= (value[0]! * alongR[1]! - value[1]! * alongR[0]!) / jacobian;
-    r -= (alongS[0]! * value[1]! - alongS[1]! * value[0]!) / jacobian;
+    const jacobian = xs * yr - ys * xr;
+    s -= (x * yr - y * xr) / jacobian;
+    r -= (xs * y - ys * x) / jacobian;
     if (!(s > -1 && s < 2 && r > -1 && r < 2)) {
       return undefined;
     }
@@ -526,7 +526,7 @@ const solveNet = (
  * one to one across the ray, so it holds at most one, which Newton's method finds. Any other sub-patch is halved. No step
  * starts from a sampled seed, so a ribbon narrower than the sag of its own curve loses no crossing.
  */
-// oxlint-disable-next-line max-params -- The patch, the ray and where its crossings go.
+// oxlint-disable-next-line max-params, complexity -- The patch, the ray and where its crossings go; one search loop.
 const intersectPatch = (
   degrees: readonly [number, number],
   patch: BezierPatch,

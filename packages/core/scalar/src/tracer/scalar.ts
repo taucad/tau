@@ -152,11 +152,6 @@ export class Scalar {
     fields.owner.nodeCreated();
   }
 
-  #escape(category: ScalarEscapeCategory, detail: string): number {
-    this.#node.owner.escape(this.#node, category, detail);
-    return this.#node.value;
-  }
-
   public valueOf(): number {
     return this.#escape('coercion', 'valueOf');
   }
@@ -189,6 +184,11 @@ export class Scalar {
   // eslint-disable-next-line @typescript-eslint/naming-convention -- the name JSON.stringify calls.
   public toJSON(): number {
     return this.#escape('json', 'toJSON');
+  }
+
+  #escape(category: ScalarEscapeCategory, detail: string): number {
+    this.#node.owner.escape(this.#node, category, detail);
+    return this.#node.value;
   }
 }
 

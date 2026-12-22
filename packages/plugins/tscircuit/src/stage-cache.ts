@@ -49,6 +49,22 @@ export class StageCache<Value extends { readonly byteLength: number }> {
     }
   }
 
+  /**
+   * The stage under a key, computed when none is held. One that another request computes may be cancelled or fail with
+   * that request: this one then computes for itself.
+   */
+  public async reuse(key: string, compute: () => Promise<Value>): Promise<Value> {
+    const held = this.get(key);
+    if (held) {
+      try {
+        return await held;
+      } catch {
+        return this.set(key, compute);
+      }
+    }
+    return this.set(key, compute);
+  }
+
   /** Drops a settled stage, unless another has taken its key. */
   public forget(key: string, value: Value): void {
     if (this.#entries.get(key)?.settled === value) {

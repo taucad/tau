@@ -56,6 +56,7 @@ import {
 } from '#model-resolver.js';
 import type { ResolverElement } from '#model-resolver.js';
 import type * as GenericBodyEngine from '#engine/generic-body.js';
+import type { CircuitStage } from '#engine/view-inputs.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
 import {
   assetHosts,
@@ -1754,26 +1755,84 @@ const areInputsCurrent = async (inputs: readonly ConversionInput[], sources: Mod
 /** The presented boards a kernel holds: three of the densest board measured, without limit on small ones. */
 const presentedBoardBudget = 128 * 1024 * 1024;
 
-type PresentedBoards = {
-  readonly stages: StageCache<PresentedBoard>;
-  /** The key of each settled circuit, as long as its evaluation lives. */
-  readonly keys: WeakMap<CircuitElement[], Promise<string>>;
+/** The drawings a kernel holds: about ten of the densest board measured. */
+const drawingBudget = 16 * 1024 * 1024;
+
+/** A view's SVG before anything that changes with the values and the diagnostics, and the issues of drawing it. */
+type Drawing = { readonly svg: string; readonly issues: KernelIssue[]; readonly byteLength: number };
+
+type ContextStages = {
+  readonly boards: StageCache<PresentedBoard>;
   /** The boards known to be current for an evaluation. */
-  readonly checked: WeakMap<CircuitElement[], WeakSet<PresentedBoard>>;
+  readonly checkedBoards: WeakMap<CircuitElement[], WeakSet<PresentedBoard>>;
+  readonly drawings: StageCache<Drawing>;
+  /** What each stage reads of a settled circuit, and its key, as long as the evaluation lives. */
+  readonly inputs: WeakMap<CircuitElement[], Map<CircuitStage, Promise<StageInput>>>;
 };
 
-// Each kernel context's boards go with it.
-const presentedBoards = new WeakMap<TscircuitContext, PresentedBoards>();
+/** What a stage reads of a circuit, and its digest: equal for circuits the stage cannot tell apart. */
+type StageInput = { readonly elements: CircuitElement[]; readonly digest: string };
 
-// A presented board depends on the circuit's content alone, so an edit that leaves the board as it was (a comment, the
-// schematic, a parameter nothing reads) finds it under the same key. The schematic is not on the board, and the
-// diagnostics, whose text numbers each render, reach it only with its electrical document, which `dressBoard` writes.
-const boardKeyOf = async (circuitJson: CircuitElement[]): Promise<string> =>
-  sha256String(
-    JSON.stringify(
-      circuitJson.filter(({ type }) => !type.startsWith('schematic_') && !/_(?:error|warning)$/u.test(type)),
-    ),
-  );
+// Each kernel context's stages go with it.
+const contextStages = new WeakMap<TscircuitContext, ContextStages>();
+
+const stagesOf = (context: TscircuitContext): ContextStages => {
+  const stages = contextStages.get(context) ?? {
+    boards: new StageCache<PresentedBoard>(presentedBoardBudget),
+    checkedBoards: new WeakMap(),
+    drawings: new StageCache<Drawing>(drawingBudget),
+    inputs: new WeakMap(),
+  };
+  contextStages.set(context, stages);
+  return stages;
+};
+
+// A stage depends on what it reads of the circuit's content alone (`engine/view-inputs.ts`), so an edit that leaves
+// that as it was (a comment, the schematic, a capacitor's value, a parameter nothing reads) finds the stage under the
+// same key. The diagnostics, whose text numbers each render, and the values reach a view only with its electrical
+// document, which is written anew.
+const stageInputOf = async (
+  { inputs }: ContextStages,
+  stage: CircuitStage,
+  circuitJson: CircuitElement[],
+): Promise<StageInput> => {
+  const known = inputs.get(circuitJson) ?? new Map<CircuitStage, Promise<StageInput>>();
+  inputs.set(circuitJson, known);
+  let input = known.get(stage);
+  if (!input) {
+    input = (async () => {
+      const { stageInput } = await import('#engine/view-inputs.js');
+      const elements = stageInput(stage, circuitJson);
+      return { elements, digest: await sha256String(JSON.stringify(elements)) };
+    })();
+    known.set(stage, input);
+  }
+  return input;
+};
+
+/** A view's drawing of what it reads of a circuit, from the context's memory when it holds it. */
+const drawingOf = async (
+  circuitJson: CircuitElement[],
+  {
+    context,
+    stage,
+    options,
+    draw,
+  }: {
+    context: TscircuitContext;
+    stage: Exclude<CircuitStage, 'board'>;
+    options: Readonly<Record<string, unknown>>;
+    draw: (elements: CircuitElement[]) => Promise<Omit<Drawing, 'byteLength'>>;
+  },
+): Promise<Drawing> => {
+  const stages = stagesOf(context);
+  const { elements, digest } = await stageInputOf(stages, stage, circuitJson);
+  return stages.drawings.reuse(`${stage}/${digest}/${JSON.stringify(options)}`, async () => {
+    // A converter may sort the array it is given.
+    const { svg, issues } = await draw([...elements]);
+    return { svg, issues, byteLength: 2 * svg.length };
+  });
+};
 
 /**
  * The presented board of a circuit, from the context's memory when it holds it. A conversion in which a download
@@ -1784,19 +1843,13 @@ const presentedBoardOf = async (
   circuitJson: CircuitElement[],
   { context, runtime, includeEdges }: { context: TscircuitContext; runtime: KernelServices; includeEdges: boolean },
 ): Promise<PresentedBoard> => {
-  const boards = presentedBoards.get(context) ?? {
-    stages: new StageCache<PresentedBoard>(presentedBoardBudget),
-    keys: new WeakMap(),
-    checked: new WeakMap(),
-  };
-  presentedBoards.set(context, boards);
-  const key = boards.keys.get(circuitJson) ?? boardKeyOf(circuitJson);
-  boards.keys.set(circuitJson, key);
-  const stage = await key;
-  const checked = boards.checked.get(circuitJson) ?? new WeakSet();
-  boards.checked.set(circuitJson, checked);
+  const stages = stagesOf(context);
+  const { boards, checkedBoards } = stages;
+  const { elements, digest } = await stageInputOf(stages, 'board', circuitJson);
+  const checked = checkedBoards.get(circuitJson) ?? new WeakSet();
+  checkedBoards.set(circuitJson, checked);
   const sources: ModelSources = { acquire: context.acquire, runtime };
-  const held = boards.stages.get(stage);
+  const held = boards.get(digest);
   let presented: PresentedBoard | undefined;
   if (held) {
     // Another request's conversion may be cancelled or fail with it: this one then converts for itself.
@@ -1807,12 +1860,12 @@ const presentedBoardOf = async (
   }
   if (!presented || (includeEdges && !presented.hasEdges)) {
     const base = presented;
-    const next = await boards.stages.set(stage, async () =>
-      base ? withEdges(base) : presentCircuit(circuitJson, { sources, includeEdges }),
+    const next = await boards.set(digest, async () =>
+      base ? withEdges(base) : presentCircuit(elements, { sources, includeEdges }),
     );
     presented = next;
     if (hasDownloadFailure(next)) {
-      boards.stages.forget(stage, next);
+      boards.forget(digest, next);
     }
   }
   checked.add(presented);
@@ -2454,21 +2507,38 @@ export const tscircuitKernel = defineKernel({
       }
       case 'pcb': {
         const { renderPcbView, withElectricalDocument } = await import('#engine/pcb-view.js');
-        // The same document as the board GLB's, from the same handle and producer (charter I5).
-        const { content, issues } = withElectricalDocument(renderPcbView(circuitJson, request.options), {
-          circuitJson,
-          producer,
+        const { svg } = await drawingOf(circuitJson, {
+          context,
+          stage: 'pcb',
+          options: request.options,
+          draw: async (elements) => ({ svg: renderPcbView(elements, request.options), issues: [] }),
         });
+        // The same document as the board GLB's, from the same handle and producer (charter I5).
+        const { content, issues } = withElectricalDocument(svg, { circuitJson, producer });
         return { content: withViewBox(content), issues };
       }
       case 'assembly': {
         const { renderAssemblyView } = await import('#engine/assembly-view.js');
-        return { content: withViewBox(renderAssemblyView(circuitJson, request.options)) };
+        const { svg } = await drawingOf(circuitJson, {
+          context,
+          stage: 'assembly',
+          options: request.options,
+          draw: async (elements) => ({ svg: withViewBox(renderAssemblyView(elements, request.options)), issues: [] }),
+        });
+        return { content: svg };
       }
       case 'breadboard': {
         const { renderBreadboardView } = await import('#engine/breadboard-view.js');
-        const view = renderBreadboardView(circuitJson, request.options);
-        return { content: view.svg, issues: breadboardIssues(view) };
+        const { svg, issues } = await drawingOf(circuitJson, {
+          context,
+          stage: 'breadboard',
+          options: request.options,
+          async draw(elements) {
+            const view = renderBreadboardView(elements, request.options);
+            return { svg: view.svg, issues: breadboardIssues(view) };
+          },
+        });
+        return { content: svg, issues };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {

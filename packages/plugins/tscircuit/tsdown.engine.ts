@@ -216,6 +216,7 @@ export default defineConfig({
     'electrical-model': 'src/engine/electrical-model.ts',
     'circuit-issues': 'src/engine/circuit-issues.ts',
     'board-checks': 'src/engine/board-checks.ts',
+    'view-inputs': 'src/engine/view-inputs.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

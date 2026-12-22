@@ -11,12 +11,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as BoardGeometry from '#board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
+import type * as PcbView from '#engine/pcb-view.js';
 import { React } from '#engine/react.js';
 import { boxObject } from '#fixtures/project-models.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
 // Counts the costly stages of a board render.
-const runs = vi.hoisted(() => ({ converter: 0, board: 0 }));
+const runs = vi.hoisted(() => ({ converter: 0, board: 0, pcb: 0 }));
 vi.mock('#engine/gltf.js', async (importOriginal) => {
   const original = await importOriginal<typeof GltfEngine>();
   return {
@@ -37,6 +38,16 @@ vi.mock('#board-geometry.js', async (importOriginal) => {
     },
   };
 });
+vi.mock('#engine/pcb-view.js', async (importOriginal) => {
+  const original = await importOriginal<typeof PcbView>();
+  return {
+    ...original,
+    renderPcbView: (...input: Parameters<typeof original.renderPcbView>) => {
+      runs.pcb++;
+      return original.renderPcbView(...input);
+    },
+  };
+});
 
 type Element = { type: string };
 type Props = Record<string, unknown>;
@@ -53,6 +64,7 @@ beforeAll(async () => {
 beforeEach(() => {
   runs.converter = 0;
   runs.board = 0;
+  runs.pcb = 0;
 });
 
 /** A runtime whose every bundle executes to the given board component. */
@@ -73,7 +85,7 @@ const runtimeOf = (component: () => React.ReactNode, files: Record<string, Uint8
 
 const input = { entryPath: 'main.tsx', parameters: {}, options: {} };
 
-const divider = (props: { resistance?: string; schX?: number; model?: string } = {}) =>
+const divider = (props: { resistance?: string; capacitance?: string; schX?: number; model?: string } = {}) =>
   element(
     'board',
     { width: '20mm', height: '12mm' },
@@ -85,7 +97,7 @@ const divider = (props: { resistance?: string; schX?: number; model?: string } =
       ...(props.schX === undefined ? {} : { schX: props.schX }),
       ...(props.model === undefined ? {} : { cadModel: { objUrl: props.model } }),
     }),
-    element('capacitor', { name: 'C1', capacitance: '100nF', footprint: '0402', pcbX: 5 }),
+    element('capacitor', { name: 'C1', capacitance: props.capacitance ?? '100nF', footprint: '0402', pcbX: 5 }),
     element('trace', { from: '.R1 > .pin2', to: '.C1 > .pin1' }),
     element('trace', { from: '.C1 > .pin2', to: 'net.GND' }),
   );
@@ -243,7 +255,7 @@ describe('rendering the board again', () => {
       context,
     );
     expect(exported.files[0].bytes.byteLength).toBeGreaterThan(0);
-    expect(runs).toEqual({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: 1, board: 1 });
     expect(again.content).toEqual(first.content);
 
     // A finish is the pads' colour and gloss, and nothing else.
@@ -273,11 +285,33 @@ describe('rendering the board again', () => {
     const first = await render(() => divider());
     // The part's place in the schematic is not on the board.
     const moved = await render(() => divider({ schX: 3 }));
-    expect(runs).toEqual({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: 1, board: 1 });
     expect(moved.content).toEqual(first.content);
 
     await render(() => divider({ resistance: '2k' }));
-    expect(runs).toEqual({ converter: 2, board: 2 });
+    expect(runs).toMatchObject({ converter: 2, board: 2 });
+  });
+
+  it('should show a changed value without building the board or drawing the copper again', async () => {
+    const context = await definition.initialize(
+      { parts: 'local' },
+      runtimeOf(() => divider()),
+    );
+    const render = async (component: () => React.ReactNode) => {
+      const runtime = runtimeOf(component);
+      const { handle } = await definition.evaluate(input, runtime, context);
+      return {
+        board: await definition.render!({ view: 'board', handle, options: {} }, runtime, context),
+        pcb: await definition.render!({ view: 'pcb', handle, options: {} }, runtime, context),
+      };
+    };
+    const first = await render(() => divider());
+    const changed = await render(() => divider({ capacitance: '10nF' }));
+    expect(runs).toEqual({ converter: 1, board: 1, pcb: 1 });
+    // Both views carry the new value for their readers.
+    expect(changed.pcb.content).not.toEqual(first.pcb.content);
+    expect(changed.pcb.content).toContain('10nF');
+    expect(changed.board.content).not.toEqual(first.board.content);
   });
 
   it('should convert again when a project model the same circuit names has changed', async () => {
@@ -292,9 +326,9 @@ describe('rendering the board again', () => {
     };
     await render();
     await render();
-    expect(runs).toEqual({ converter: 1, board: 1 });
+    expect(runs).toMatchObject({ converter: 1, board: 1 });
     files['models/part.obj'] = model(2);
     await render();
-    expect(runs).toEqual({ converter: 2, board: 2 });
+    expect(runs).toMatchObject({ converter: 2, board: 2 });
   });
 });

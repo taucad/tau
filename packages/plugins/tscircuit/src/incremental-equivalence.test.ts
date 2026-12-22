@@ -13,6 +13,7 @@ import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { React } from '#engine/react.js';
+import type * as ViewInputs from '#engine/view-inputs.js';
 import { boxObject } from '#fixtures/project-models.js';
 import type * as StageCacheModule from '#stage-cache.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
@@ -44,6 +45,17 @@ vi.mock('#stage-cache.js', async (importOriginal) => {
     }
   }
   return { ...original, StageCache: TestedCache };
+});
+
+// Whether a stage is given only what it declares to read of the circuit.
+const reads = vi.hoisted(() => ({ areDeclared: true }));
+vi.mock('#engine/view-inputs.js', async (importOriginal) => {
+  const original = await importOriginal<typeof ViewInputs>();
+  return {
+    ...original,
+    stageInput: (...[stage, circuitJson]: Parameters<typeof original.stageInput>) =>
+      reads.areDeclared ? original.stageInput(stage, circuitJson) : [...circuitJson],
+  };
 });
 
 // =============================================================================
@@ -94,6 +106,7 @@ const partElement = ({ name, kind, footprint, value, x, y, rotation, layer, hasM
     ...(kind === 'capacitor' ? { capacitance: `${String(value)}pF` } : {}),
     ...(kind === 'led' ? { color: value > 500 ? 'red' : 'green' } : {}),
     ...(kind === 'pinheader' ? { pinCount: 3 } : {}),
+    ...(kind === 'chip' ? { manufacturerPartNumber: `TAU${String(value)}` } : {}),
     ...(hasModel ? { cadModel: { objUrl: `./${modelPath}` } } : {}),
   });
 
@@ -372,6 +385,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   Object.assign(cache, shippedCache);
+  reads.areDeclared = true;
 });
 
 /** What a kernel that never saw another circuit gives, whose caches behave as shipped. */
@@ -474,6 +488,26 @@ describe('a kernel that has followed a circuit through edits', () => {
         await outcome;
       };
       expect(await walk(11, steps, cancelled)).toEqual([]);
+    },
+    walkTimeout,
+  );
+
+  it(
+    'should show all of a circuit that its views and exports would show with everything in reach',
+    async () => {
+      const random = randomOf(3);
+      const circuits = [start];
+      for (const name of ['a value', 'the pour', 'a part on the other side', 'a part turned']) {
+        circuits.push(edits[name]!(circuits.at(-1)!, random));
+      }
+      const wrong: string[] = [];
+      for (const circuit of circuits) {
+        reads.areDeclared = true;
+        const declared = await freshResults(circuit);
+        reads.areDeclared = false;
+        wrong.push(...differences(declared, await freshResults(circuit)));
+      }
+      expect(wrong).toEqual([]);
     },
     walkTimeout,
   );

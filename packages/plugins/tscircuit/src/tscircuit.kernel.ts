@@ -2477,7 +2477,7 @@ export const tscircuitKernel = defineKernel({
           context,
           runtime,
         });
-        return { content, issues };
+        return { content, digest: `sha256:${await sha256Bytes(content)}`, issues };
       }
     }
   },

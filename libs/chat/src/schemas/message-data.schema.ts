@@ -1,5 +1,6 @@
 // oxlint-disable-next-line eslint-plugin-import/no-named-as-default -- standard zod default import
 import z from 'zod';
+import { absentIfRefused, warnSetAsideOnce } from '@taucad/ids';
 import { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
@@ -19,6 +20,9 @@ export type BillingInvocationStatus = z.infer<typeof billingInvocationStatusSche
  * The charge belongs to the account-scoped operation named by `operationId` and
  * is read from its authoritative receipt, so no credit or currency amount is
  * carried — or computed — here.
+ *
+ * A stored message is read with this schema, and a part that does not parse refuses the whole list, so an id in an
+ * earlier shape reads as absent.
  * @public
  */
 export const usageDataSchema = z.object({
@@ -52,9 +56,15 @@ export const usageDataSchema = z.object({
     })
     .optional(),
   /** Funded Tau operation whose receipt is the only source of this turn's credits. */
-  operationId: creditOperationIdSchema.optional(),
+  operationId: absentIfRefused(
+    creditOperationIdSchema,
+    warnSetAsideOnce("[chat] a usage part's operation id is not one, so it is set aside"),
+  ),
   /** The invocation attempt the operation was bound to; a support reference. */
-  attemptId: modelAttemptIdSchema.optional(),
+  attemptId: absentIfRefused(
+    modelAttemptIdSchema,
+    warnSetAsideOnce("[chat] a usage part's attempt id is not one, so it is set aside"),
+  ),
   /** Dispatch status recorded at bind time; the receipt supersedes it. */
   billingStatus: billingInvocationStatusSchema.optional(),
 });
@@ -157,7 +167,11 @@ export const contextUsageDataSchema = z.object({
   totalInputTokens: z.number(),
   contextWindow: z.number(),
   percentUsed: z.number(),
-  modelId: modelRouteIdSchema,
+  /** Absent when an earlier build stored a name that is not a route's. */
+  modelId: absentIfRefused(
+    modelRouteIdSchema,
+    warnSetAsideOnce("[chat] a context usage part's model id is not one, so it is set aside"),
+  ),
   budgetKind: contextBudgetKindSchema.optional(),
   triggerReason: contextCompactionTriggerReasonSchema.optional(),
   triggerThreshold: z.number().optional(),

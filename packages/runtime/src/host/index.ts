@@ -20,6 +20,24 @@ export type {
   IssueHostSessionInput,
 } from '#host/host-admission.js';
 export type { RuntimeHostDefinition, RuntimeHostDefinitionInput } from '#host/host-definition.js';
+export {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  hostJobAttemptIdSchema,
+  hostJobCommandIdSchema,
+  hostJobIdSchema,
+  hostWorkspaceIdSchema,
+} from '#host/host-ids.js';
+export type {
+  HostActorId,
+  HostAuthorityId,
+  HostInstanceId,
+  HostJobAttemptId,
+  HostJobCommandId,
+  HostJobId,
+  HostWorkspaceId,
+} from '#host/host-ids.js';
 export { parseHostManifest } from '#host/host-manifest.js';
 export type {
   AdmittedHostManifestV2,

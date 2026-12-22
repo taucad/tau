@@ -57,7 +57,12 @@ A job moves through `MachineJobState` values from `preparing` and `awaiting-appr
 Each effect is a `MachineOperation` of one `MachineOperationKind`, with one state from `planned` through `sending` to `accepted`, `rejected` or `confirming`; `attention` asks a person to look when no proof arrives. A `MachineOperationReceipt` is `accepted`, `rejected` or `unknown`. Nothing is resent: `reconcileOperation` takes `MachineReconcileOperationInput` and reads what happened.
 
 ```ts
-import { checkMachineAction, machineActionIntent } from '@taucad/runtime/machine';
+import {
+  checkMachineAction,
+  generateMachineOperationId,
+  hostActorIdSchema,
+  machineActionIntent,
+} from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryEntry } from '@taucad/runtime/machine';
 
 export const turnOnLight = async (client: MachineClient, entry: MachineDirectoryEntry): Promise<string> => {
@@ -74,18 +79,39 @@ export const turnOnLight = async (client: MachineClient, entry: MachineDirectory
   }
   const receipt = await client.applyAction(
     machineActionIntent(entry, check.descriptor, {
-      operationId: crypto.randomUUID(),
+      operationId: generateMachineOperationId(),
       parameters: { on: true },
-      requestedBy: { kind: 'user', id: 'local', label: 'You' },
+      requestedBy: { kind: 'user', id: hostActorIdSchema.parse('local'), label: 'You' },
     }),
   );
   return receipt.status; // 'accepted', 'rejected' or 'unknown'
 };
 ```
 
+## Ids
+
+Each id is a kind of its own, so a job's id never passes where an operation's belongs. A client gets ids from the directory, a report or a receipt; `generateMachineOperationId` and `generateMachineJobId` mint new ones. Parse an id that arrives as text with its schema.
+
+| Kind                                | Names                                                             | Schema                                          |
+| ----------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------- |
+| `MachineId`                         | A bound machine on this computer                                  | `machineIdSchema`                               |
+| `MachinePhysicalId`                 | The machine as it names itself, such as a serial number           | `machinePhysicalIdSchema`                       |
+| `MachineCandidateId`                | A discovered machine that is not bound yet                        | `machineCandidateIdSchema`                      |
+| `MachineCeremonyId`                 | A binding that waits for a person at the host                     | `machineCeremonyIdSchema`                       |
+| `MachineOperationId`                | One physical effect                                               | `machineOperationIdSchema`                      |
+| `MachineJobId`                      | One request to run a program                                      | `machineJobIdSchema`                            |
+| `MachinePreparationId`              | One prepared program that waits for approval                      | `machinePreparationIdSchema`                    |
+| `MachineRunId`                      | A run, as the machine names it                                    | `machineRunIdSchema`                            |
+| `MachineTransferId`                 | A file transfer, as the provider names it                         | `machineTransferIdSchema`                       |
+| `MachineActivityId`                 | An activity the machine reports                                   | `machineActivityIdSchema`                       |
+| `HostActorId`                       | The person or agent who asks                                      | `hostActorIdSchema`                             |
+| `HostInstanceId`, `HostAuthorityId` | The host that serves the machine, and the authority it acts under | `hostInstanceIdSchema`, `hostAuthorityIdSchema` |
+
+A provider parses what its machine reports: a serial with `machinePhysicalIdSchema`, a run with `machineRunIdSchema`. Every kind holds 1 to 256 characters.
+
 ## Saved machine settings
 
-Import persistence helpers from `@taucad/runtime/machine/settings`. A `MachineTypeId` identifies a namespaced machine type; `machineTypeIdSchema` rejects unsafe path spellings. `machineSettingsPath({ typeId })` returns `.tau/machines/settings/<typeId>.json` within the project. These files contain preferences, not credentials or permission to operate hardware.
+Import persistence helpers from `@taucad/runtime/machine/settings`. A `MachineTypeId` identifies a namespaced machine type; `machineTypeSchema` rejects unsafe path spellings. `machineSettingsPath({ typeId })` returns `.tau/machines/settings/<typeId>.json` within the project. These files contain preferences, not credentials or permission to operate hardware.
 
 `MachineSettingsRecord` stores version `1`, the machine type, an active `MachineProfileId`, and named profiles. Each `MachineSettingsProfile` maps configuration IDs to `SavedMachineConfiguration` blocks with an exact source version and sparse JSON values. Inactive and unknown blocks remain preserved.
 

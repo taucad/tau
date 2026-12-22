@@ -23,6 +23,8 @@ The `/plugin` type `ExpandPluginJobs` preserves the job provider tuple when a ru
 
 Execution receives `JobProviderExecuteInput` and fenced `JobProviderAttemptServices`: a rooted workspace, abort signal, attempt identity, progress/log methods, artifact publication, and conditional checkpoint publication. `JobProgressUpdate` and `JobLogEntry` are bounded observations, not lifecycle authority. `publishArtifact` returns an immutable `JobPublishedArtifact`; checkpoint-capable providers pass `JobCheckpointPublication` and may resume with `JobProviderResumeContext`.
 
+A host names a submitted job by `HostJobId`, one execution of it by `HostJobAttemptId` and one accepted command by `HostJobCommandId`; `HostWorkspaceId` names the admission scope it runs in and `HostActorId` who asked. Parse one that arrives as text with its schema: `hostJobIdSchema`, `hostJobAttemptIdSchema`, `hostJobCommandIdSchema`, `hostWorkspaceIdSchema` or `hostActorIdSchema`.
+
 ## Provider extensions
 
 `defineJobQuery` preserves the correlated schemas and handler type of a read-only `JobQueryDefinition`. `defineJobCommand` does the same for a stateful `JobCommandDefinition`. Their serializable `JobExtensionDescriptor` and `JobCommandDescriptor` advertise names and schemas. A command declares `JobCommandReplayPolicy`: `replay-safe`, `reconcile-required`, or `non-replayable`. Choose a policy that matches what the provider can prove after a crash; a retry cannot invent success.

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { electronRuntimeRequestIdSchema } from '#electron/electron-runtime-ids.js';
 
 type IpcRelayListener = (event: { ports: readonly unknown[] }, payload: unknown) => void;
 
@@ -73,8 +74,11 @@ describe('Electron preload bridge', () => {
     send.mockClear();
 
     const bridge = exposeElectronRuntime();
-    bridge.requestRuntimePort('request-1', { definition: 'debug', projectRoot: '/projects/a' });
-    bridge.requestRuntimePort('request-2');
+    bridge.requestRuntimePort(electronRuntimeRequestIdSchema.parse('request-1'), {
+      definition: 'debug',
+      projectRoot: '/projects/a',
+    });
+    bridge.requestRuntimePort(electronRuntimeRequestIdSchema.parse('request-2'));
 
     expect(send.mock.calls).toEqual([
       [

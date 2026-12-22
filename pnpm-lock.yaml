@@ -6929,6 +6929,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../filesystem
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/nx':
         specifier: workspace:*
         version: link:../../../tools/nx

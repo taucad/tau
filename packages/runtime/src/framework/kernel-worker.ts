@@ -187,6 +187,19 @@ import { isNotFoundError } from '#filesystem/filesystem-errors.js';
 import { loadWasmBinary } from '#framework/wasm-loader.js';
 import { realmResources } from '#framework/realm-resources.js';
 import { isRecordObject, portableKernelModuleCode, releaseKernelModuleScope } from '#kernels/kernel-module-helpers.js';
+import type {
+  RuntimeDocumentId,
+  RuntimeEvaluationId,
+  RuntimeOperationId,
+  RuntimeRequestId,
+  RuntimeSubscriptionId,
+} from '#types/runtime-ids.js';
+import {
+  evaluateOperationId,
+  renderOperationId,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+} from '#types/runtime-ids.js';
 
 type FileSystemProxy = WorkerFileSystemProxy;
 
@@ -207,7 +220,7 @@ type DocumentUpdateInput = RuntimeDocumentProtocol['notifies']['update']['args']
 type ViewOpenInput = RuntimeDocumentProtocol['notifies']['openView']['args'];
 type ViewUpdateInput = RuntimeDocumentProtocol['notifies']['updateView']['args'];
 type DocumentRecord = {
-  readonly id: string;
+  readonly id: RuntimeDocumentId;
   file: RuntimeFileLocator;
   intent: number;
   parameters: Record<string, unknown>;
@@ -231,7 +244,7 @@ type CommittedAdmission = {
   evaluation?: DocumentEvaluation;
 };
 type DocumentEvaluation = {
-  readonly id: string;
+  readonly id: RuntimeEvaluationId;
   readonly intent: number;
   readonly transient: boolean;
   readonly result: Evaluation;
@@ -254,8 +267,8 @@ type ProjectionRelease = {
 };
 type ViewRecord = {
   readonly document: DocumentRecord;
-  readonly id: string;
-  requestId: string;
+  readonly id: RuntimeSubscriptionId;
+  requestId: RuntimeRequestId;
   view?: string;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Null explicitly clears an instance on view update.
   instance?: string | null;
@@ -618,7 +631,8 @@ export type ResolvedMiddleware = {
  * @param evaluationId - The frame's evaluation.
  * @returns The hold token.
  */
-const transientHold = (documentId: string, evaluationId: string): string => `${documentId}:${evaluationId}`;
+const transientHold = (documentId: RuntimeDocumentId, evaluationId: RuntimeEvaluationId): string =>
+  `${documentId}:${evaluationId}`;
 
 /**
  * Base class for kernel workers providing lifecycle, middleware, bundler, and caching infrastructure.
@@ -662,7 +676,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   public onRendering?: (event: RuntimeDocumentProtocol['notifies']['rendering']['args']) => void;
   public onRendered?: (
     event: {
-      readonly subscriptionId: string;
+      readonly subscriptionId: RuntimeSubscriptionId;
       readonly intent: number;
     } & Rendering,
   ) => void;
@@ -1062,7 +1076,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     options?: Options;
     config?: unknown;
     /** The client's id for this initialize attempt, carried by the `kernel.bootstrap` root as `operation.id`. */
-    operationId?: string;
+    operationId?: RuntimeOperationId;
   }): Promise<void> {
     this.onLog = input.callbacks.onLog;
     const defaultOptions: Record<string, unknown> = {};
@@ -1166,7 +1180,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    *
    * @param operationId - The operation whose reply was posted, when the caller knows it.
    */
-  public afterTerminalReply(operationId?: string): void {
+  public afterTerminalReply(operationId?: RuntimeOperationId): void {
     let end: number | undefined;
     try {
       end = this.observer.afterTerminalReply(operationId, (notify) => {
@@ -1306,7 +1320,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }
 
   /** Close one document and its subscriptions before any queued result can publish. */
-  public handleCloseDocument(input: { readonly documentId: string }): void {
+  public handleCloseDocument(input: { readonly documentId: RuntimeDocumentId }): void {
     const record = this.documents.get(input.documentId);
     if (!record) {
       return;
@@ -1479,7 +1493,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }
 
   /** Stop one view's projections while leaving the document live. */
-  public handleCloseView(input: { readonly subscriptionId: string }): void {
+  public handleCloseView(input: { readonly subscriptionId: RuntimeSubscriptionId }): void {
     const view = this.documentViews.get(input.subscriptionId);
     if (!view) {
       return;
@@ -1492,7 +1506,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }
 
   /** Abort one request-owned waiter or queued operation. */
-  public handleOperationAbort(input: { readonly operationId: string; readonly reason: number }): void {
+  public handleOperationAbort(input: { readonly operationId: RuntimeOperationId; readonly reason: number }): void {
     this.documentOperations.get(input.operationId)?.abort(input.reason);
   }
 
@@ -1531,7 +1545,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       signal,
       {
         operation: 'describe',
-        operationId: input.operationId ?? `describe:${String(this.operationSequence + 1)}`,
+        operationId:
+          input.operationId ?? runtimeOperationIdSchema.parse(`describe:${String(this.operationSequence + 1)}`),
         attributes: { file: joinRelativePath(input.file.path, input.file.filename) },
       },
     );
@@ -1786,8 +1801,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       document.evaluationController?.abort(abortReasonEnum.superseded);
     }
     this.documentEvaluationSequence = nextDocumentAbortSequence(this.documentEvaluationSequence);
-    const evaluationId = String(this.documentEvaluationSequence);
-    const operationId = `evaluate:${document.id}:${evaluationId}`;
+    const evaluationId = runtimeEvaluationIdSchema.parse(String(this.documentEvaluationSequence));
+    const operationId = evaluateOperationId(document.id, evaluationId);
     const admissionAlias = `${document.id}:${intent}`;
     const controller = new AbortController();
     document.evaluationController = controller;
@@ -2186,7 +2201,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   private scheduleDocumentView(view: ViewRecord, evaluation: DocumentEvaluation): void {
     const { document } = view;
     const { requestId } = view;
-    const operationId = `render:${view.id}:${evaluation.id}:${requestId}`;
+    const operationId = renderOperationId({ subscriptionId: view.id, evaluationId: evaluation.id, requestId });
     const controller = new AbortController();
     this.documentOperations.set(operationId, controller);
     this.documentOperations.set(requestId, controller);
@@ -2500,7 +2515,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   private isCurrentViewRequest(
     view: ViewRecord,
     evaluation: DocumentEvaluation,
-    requestId: string,
+    requestId: RuntimeRequestId,
     controller: AbortController,
   ): boolean {
     return (
@@ -3558,7 +3573,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       signal,
       {
         operation: 'transcode',
-        operationId: request.operationId ?? `transcode:${String(this.operationSequence + 1)}`,
+        operationId:
+          request.operationId ?? runtimeOperationIdSchema.parse(`transcode:${String(this.operationSequence + 1)}`),
         attributes: { from: request.from, to: request.to },
       },
     );
@@ -8332,7 +8348,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
   private createComputeRuntime(
     signal: AbortSignal,
-    operationId: string = randomUuid(),
+    computeOperationId: string = randomUuid(),
     publication?: DeferredPublicationFacet,
   ): KernelComputeCapability {
     this.computeHost ??= createComputeCapabilityHost({
@@ -8370,12 +8386,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       },
     });
     const capability = this.observeComputeReuse(
-      this.computeHost.capability(signal, operationId, {
+      this.computeHost.capability(signal, computeOperationId, {
         ...(this.activeOperationHold === undefined ? {} : { hold: this.activeOperationHold }),
         ...(publication === undefined ? {} : { publication }),
       }),
     );
-    const release = this.projectionReleases.get(operationId);
+    const release = this.projectionReleases.get(computeOperationId);
     if (capability.status === 'off' || !release) {
       return capability;
     }
@@ -8434,10 +8450,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
   /**
    * Follow one mesh phase's compute outcome so its projection can release the bytes (WP6 follow-up).
-   * @param operationId - The compute operation its middleware evaluate under.
+   * @param computeOperationId - The compute operation its middleware evaluate under.
    */
-  private trackProjectionRelease(operationId: string): void {
-    this.projectionReleases.set(operationId, {});
+  private trackProjectionRelease(computeOperationId: string): void {
+    this.projectionReleases.set(computeOperationId, {});
     while (this.projectionReleases.size > maxProjectionReleases) {
       const oldest = this.projectionReleases.keys().next().value;
       if (oldest === undefined) {
@@ -8451,37 +8467,37 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    * Keep a fresh projection only while it is the sole holder of its mesh. When the compute cache
    * served it, or will hold it once its deferred publication stores, a later view of the same
    * options is a cache hit, so the projection's whole copy of the bytes buys about one lookup.
-   * @param operationId - The compute operation of the mesh phase that made the projection.
+   * @param computeOperationId - The compute operation of the mesh phase that made the projection.
    * @param bound - The evaluation's projection map, the view slot, and the entry just stored there.
    */
-  private bindProjectionRelease(operationId: string, bound: NonNullable<ProjectionRelease['bound']>): void {
-    const release = this.projectionReleases.get(operationId);
+  private bindProjectionRelease(computeOperationId: string, bound: NonNullable<ProjectionRelease['bound']>): void {
+    const release = this.projectionReleases.get(computeOperationId);
     if (!release) {
       return;
     }
     if (release.first === 'held') {
-      this.projectionReleases.delete(operationId);
+      this.projectionReleases.delete(computeOperationId);
       bound.projections.delete(bound.slot);
     } else if (typeof release.first === 'object') {
       release.bound = bound;
     } else {
       // No reuse ran (compute off or no caching middleware), or it will not hold the mesh: keep it.
-      this.projectionReleases.delete(operationId);
+      this.projectionReleases.delete(computeOperationId);
     }
   }
 
   /**
    * A deferred publication settled: release its projection when the cache now holds the mesh.
-   * @param operationId - The compute operation that scheduled it.
+   * @param computeOperationId - The compute operation that scheduled it.
    * @param actionDigest - The published action.
    * @param held - Whether the cache holds the action now (stored, or a duplicate of a stored one).
    */
-  private settleProjectionRelease(operationId: string, actionDigest: ActionDigest, held: boolean): void {
-    const release = this.projectionReleases.get(operationId);
+  private settleProjectionRelease(computeOperationId: string, actionDigest: ActionDigest, held: boolean): void {
+    const release = this.projectionReleases.get(computeOperationId);
     if (typeof release?.first !== 'object' || release.first.deferred !== actionDigest) {
       return;
     }
-    this.projectionReleases.delete(operationId);
+    this.projectionReleases.delete(computeOperationId);
     const { bound } = release;
     // A newer projection may have replaced it; that one has its own release.
     if (held && bound && bound.projections.get(bound.slot) === bound.projection) {

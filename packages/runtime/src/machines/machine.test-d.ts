@@ -7,6 +7,8 @@ import type { MachineProviderDefinition, MachineSession, MachineTransportTrust }
 import { machineManifestDefinitionFixture } from '#machines/machine-manifest.fixture.js';
 import type { MachineAlert } from '#machines/machine-observation.js';
 import type { MachineApplyActionInput, MachineClient } from '#machines/machine-client.js';
+import { machineIdSchema, machineOperationIdSchema } from '#machines/machine-ids.js';
+import { hostActorIdSchema } from '#host/host-ids.js';
 
 type Binding = Readonly<{ serial: string }>;
 type Submission = Readonly<{ copies: number }>;
@@ -75,13 +77,13 @@ declare const machines: MachineClient;
 
 describe('machine client types', () => {
   const intent = {
-    machineId: 'machine-1',
+    machineId: machineIdSchema.parse('machine-1'),
     componentId: 'filament',
     capabilityRevision: 'revision-1',
-    operationId: 'read-1',
+    operationId: machineOperationIdSchema.parse('read-1'),
     version: 1,
     expectedRunId: null,
-    requestedBy: { kind: 'user', id: 'user-1', label: 'Operator' },
+    requestedBy: { kind: 'user', id: hostActorIdSchema.parse('user-1'), label: 'Operator' },
   } satisfies Partial<MachineApplyActionInput>;
 
   it("should type a provider's own action parameters when the caller names its extensions", () => {

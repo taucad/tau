@@ -25,6 +25,10 @@ import type {
   MachineReport,
   MachineSnapshot,
 } from '#machines/machine-observation.js';
+import type { MachineId } from '#machines/machine-ids.js';
+import { machineIdSchema, machinePhysicalIdSchema } from '#machines/machine-ids.js';
+import type { HostAuthorityId, HostInstanceId } from '#host/host-ids.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema } from '#host/host-ids.js';
 
 const identity = z
   .string()
@@ -45,7 +49,13 @@ const capabilitiesSchema = machineManifestSchema
     qualifications: true,
   })
   .extend({ revision: identity, incarnation: identity });
-const descriptorShape = { id: identity, name: identity, vendor: identity, model: identity, firmware: identity };
+const descriptorShape = {
+  id: machinePhysicalIdSchema,
+  name: identity,
+  vendor: identity,
+  model: identity,
+  firmware: identity,
+};
 const descriptorSchema = z.strictObject({ ...descriptorShape, capabilities: capabilitiesSchema });
 const providerDescriptorSchema = z.strictObject({
   ...descriptorShape,
@@ -63,7 +73,7 @@ const observationSchema = z.discriminatedUnion('type', [
 ]);
 const snapshotSchema = machineReportSchema.extend({ operations: z.array(machineOperationSchema).max(64) });
 const entrySchema = z.strictObject({
-  machineId: identity,
+  machineId: machineIdSchema,
   name: identity,
   providerId: identity,
   descriptor: descriptorSchema,
@@ -72,13 +82,13 @@ const entrySchema = z.strictObject({
   testing: z.boolean().optional(),
 });
 const scope = {
-  hostId: identity,
-  authorityId: identity,
+  hostId: hostInstanceIdSchema,
+  authorityId: hostAuthorityIdSchema,
 };
 const eventScope = { ...scope, revision: count.min(1) };
 const observedSchema = z.strictObject({
   type: z.literal('observed'),
-  machineId: identity,
+  machineId: machineIdSchema,
   observedAt: instant,
   components: componentObservationsSchema,
 });
@@ -91,7 +101,7 @@ const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...eventScope,
     type: z.literal('machine-directory-removed'),
-    machineId: identity,
+    machineId: machineIdSchema,
   }),
 ]);
 const cursorSchema = z.strictObject({
@@ -116,8 +126,8 @@ const queueKey = 'machine-directory';
 
 /** One served directory change. Changes live in memory only; the store keeps each machine's last-known identity. @internal */
 export type MachineDirectoryEvent = Readonly<{
-  hostId: string;
-  authorityId: string;
+  hostId: HostInstanceId;
+  authorityId: HostAuthorityId;
   revision: number;
 }> &
   (
@@ -125,7 +135,7 @@ export type MachineDirectoryEvent = Readonly<{
         type: 'machine-directory-upserted';
         entry: MachineDirectoryEntry;
       }>
-    | Readonly<{ type: 'machine-directory-removed'; machineId: string }>
+    | Readonly<{ type: 'machine-directory-removed'; machineId: MachineId }>
   );
 /**
  * Host-selected identity and a validated observation. `name` is the display name the person gave the printer.
@@ -134,7 +144,7 @@ export type MachineDirectoryEvent = Readonly<{
  * @public
  */
 export type MachineDirectoryEntry = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   name: string;
   providerId: string;
   descriptor: MachineDescriptor;
@@ -166,7 +176,7 @@ export type MachineDirectoryFrame =
     }>
   | Readonly<{
       type: 'observed';
-      machineId: string;
+      machineId: MachineId;
       observedAt: string;
       components: readonly ComponentObservation[];
     }>
@@ -177,7 +187,7 @@ export type MachineDirectoryFrame =
     }>;
 /** Host-local transfer of one already-connected session. @internal */
 export type AttachMachineDirectorySessionInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   name: string;
   providerId: string;
   session: Pick<MachineSession, 'getDescriptor' | 'getSnapshot' | 'observe' | 'close'>;
@@ -200,7 +210,7 @@ export type MachineDirectoryWatchInput = Readonly<{
 /** Host-owned live directory; the store it borrows through `persist` keeps only each machine's last-known identity. @internal */
 export type MachineDirectory = Readonly<{
   attach(input: AttachMachineDirectorySessionInput): Promise<void>;
-  remove(input: Readonly<{ machineId: string }>): Promise<void>;
+  remove(input: Readonly<{ machineId: MachineId }>): Promise<void>;
   snapshot(): Promise<MachineDirectorySnapshot>;
   watch(input: MachineDirectoryWatchInput): AsyncIterable<MachineDirectoryFrame>;
   /**
@@ -212,7 +222,7 @@ export type MachineDirectory = Readonly<{
 }>;
 /** The host's own part of one machine's entry. @internal */
 export type MachineDirectoryUpdate = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   operations?: readonly MachineOperation[];
   testing?: boolean;
   /**
@@ -223,8 +233,8 @@ export type MachineDirectoryUpdate = Readonly<{
 }>;
 /** The authority owns storage and the commit topic. @internal */
 export type CreateMachineDirectoryInput = Readonly<{
-  hostId: string;
-  authorityId: string;
+  hostId: HostInstanceId;
+  authorityId: HostAuthorityId;
   /** Each bound machine's last-known entry, served stale until a session reports. */
   recovered: readonly MachineDirectoryEntry[];
   /** Emitted after every served change to wake watchers; the authority disposes it. */
@@ -367,7 +377,7 @@ const hostAlertPrefix = 'tau.';
 
 type DirectoryChange =
   | Readonly<{ type: 'machine-directory-upserted'; entry: MachineDirectoryEntry }>
-  | Readonly<{ type: 'machine-directory-removed'; machineId: string }>;
+  | Readonly<{ type: 'machine-directory-removed'; machineId: MachineId }>;
 type ServedChange = Readonly<{ sequence: number; event: MachineDirectoryEvent }>;
 type HostPart = Readonly<{
   operations: readonly MachineOperation[];
@@ -395,28 +405,28 @@ type OwnedSession = {
  * @returns Directory with client-independent device lifetime.
  */
 export const createMachineDirectory = (input: CreateMachineDirectoryInput): MachineDirectory => {
-  const hostId = identity.parse(input.hostId);
-  const authorityId = identity.parse(input.authorityId);
+  const hostId = hostInstanceIdSchema.parse(input.hostId);
+  const authorityId = hostAuthorityIdSchema.parse(input.authorityId);
   // Live history is never stored, so every open mints the epoch that scopes its cursors.
   const generation = randomUuid();
   /** What reads and watches serve: every bound machine with its latest observation. */
-  const entries = new Map<string, MachineDirectoryEntry>();
+  const entries = new Map<MachineId, MachineDirectoryEntry>();
   /** The identity the store last remembered for each machine: what a restart shows. */
-  const persisted = new Map<string, string>();
+  const persisted = new Map<MachineId, string>();
   /** The last `maximumLag` served changes, for watchers resuming inside this generation. */
   const recent: ServedChange[] = [];
-  const sessions = new Map<string, OwnedSession>();
+  const sessions = new Map<MachineId, OwnedSession>();
   /** What the host adds to each machine's entry, kept across its sessions. */
-  const hostParts = new Map<string, HostPart>();
+  const hostParts = new Map<MachineId, HostPart>();
   /**
    * Per machine, the delta version at which each component group (and, under '', the report time) last moved without
    * an event. Watchers read the current values of what moved since their last frame; nothing here is replayed.
    */
-  const deltas = new Map<string, Map<string, number>>();
+  const deltas = new Map<MachineId, Map<string, number>>();
   let deltaVersion = 0;
   /** Per machine, the descriptor and `lastingKey` of the entry the last event served. */
-  const served = new Map<string, Readonly<{ descriptor: MachineDescriptor; key: string }>>();
-  const latestOf = (machineId: string): ReadonlySet<string> => sessions.get(machineId)?.latest ?? noGroups;
+  const served = new Map<MachineId, Readonly<{ descriptor: MachineDescriptor; key: string }>>();
+  const latestOf = (machineId: MachineId): ReadonlySet<string> => sessions.get(machineId)?.latest ?? noGroups;
   const queue = new ResourceQueue();
   let position = 0;
   let revision = 0;
@@ -544,7 +554,7 @@ export const createMachineDirectory = (input: CreateMachineDirectoryInput): Mach
         },
       ];
     });
-  const markStale = (machineId: string): void => {
+  const markStale = (machineId: MachineId): void => {
     const entry = entries.get(machineId);
     if (entry?.freshness === 'current') {
       apply({ type: 'machine-directory-upserted', entry: { ...entry, freshness: 'stale' } });
@@ -705,7 +715,7 @@ export const createMachineDirectory = (input: CreateMachineDirectoryInput): Mach
   return {
     async attach(attachment) {
       assertOpen();
-      const machineId = identity.parse(attachment.machineId);
+      const machineId = machineIdSchema.parse(attachment.machineId);
       const name = identity.parse(attachment.name);
       const providerId = identity.parse(attachment.providerId);
       const previous = sessions.get(machineId);
@@ -799,7 +809,7 @@ export const createMachineDirectory = (input: CreateMachineDirectoryInput): Mach
       }
     },
     async remove({ machineId }) {
-      identity.parse(machineId);
+      machineIdSchema.parse(machineId);
       const owned = sessions.get(machineId);
       if (owned) {
         owned.abort.abort();

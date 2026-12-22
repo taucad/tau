@@ -24,6 +24,7 @@ import type {
   RuntimeTransport,
   WorkerOperationFacts,
 } from '#types/runtime-observation.types.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
 
 /** Why the session settled an attempt, as each settle site knows it. @internal */
 export type SettleReason =
@@ -42,7 +43,7 @@ export type SettleReason =
 /** One attempt the session is observing. Facts known later (the kernel, the operation id) are filled in. @internal */
 export type ObservedAttempt = {
   readonly operation: RuntimeOperation;
-  operationId: string;
+  operationId: RuntimeOperationId;
   readonly started: number;
   /** Whether the worker was asked to compute facts for this attempt. */
   observing: boolean;
@@ -356,7 +357,7 @@ export class ClientOperationObserver {
   public begin(
     input: Readonly<{
       operation: RuntimeOperation;
-      operationId: string;
+      operationId: RuntimeOperationId;
       observing?: boolean;
       kernel?: string;
       format?: string;
@@ -403,7 +404,7 @@ export class ClientOperationObserver {
    * @param operationId - The operation.
    * @param facts - Its facts.
    */
-  public receiveFacts(operationId: string, facts: WorkerOperationFacts): void {
+  public receiveFacts(operationId: RuntimeOperationId, facts: WorkerOperationFacts): void {
     let waiting = this.#first;
     if (waiting?.settled.operationId === operationId) {
       this.#first = undefined;
@@ -433,7 +434,7 @@ export class ClientOperationObserver {
    *
    * @param operationId - The operation.
    */
-  public terminal(operationId: string): void {
+  public terminal(operationId: RuntimeOperationId): void {
     const settled = this.#settled.get(operationId);
     if (settled === undefined) {
       return;

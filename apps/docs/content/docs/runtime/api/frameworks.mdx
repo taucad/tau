@@ -128,7 +128,7 @@ const provideClientOptions = createElectronClientOptions();
 const client = createRuntimeClient({ ...(await provideClientOptions()), operationTimeout: 60_000 });
 ```
 
-`requestElectronRuntimePort()`, `getElectronRuntimeBridge()`, `awaitElectronRuntimePort()`, and the bridge types are escape hatches for alternate globals or host adapters, as are the wire pieces `electronRuntimeChannel`, `electronUtilityTransport` (`ElectronUtilityTransportOptions`), `electronUtilityClient`, `electronUtilityClientDescribe`, and `electronUtilityHost` (`ElectronUtilityHostOptions`). Application code should not handle opaque host IDs or call `releaseRuntimeHost()` directly.
+`requestElectronRuntimePort()`, `getElectronRuntimeBridge()`, `awaitElectronRuntimePort()`, and the bridge types are escape hatches for alternate globals or host adapters, as are the wire pieces `electronRuntimeChannel`, `electronUtilityTransport` (`ElectronUtilityTransportOptions`), `electronUtilityClient`, `electronUtilityClientDescribe`, and `electronUtilityHost` (`ElectronUtilityHostOptions`). Application code should not handle opaque host IDs or call `releaseRuntimeHost()` directly. A host adapter that receives those ids as text parses them: `electronRuntimeHostIdSchema` for an `ElectronRuntimeHostId`, `electronRuntimeRequestIdSchema` for the `ElectronRuntimeRequestId` that matches a port to its request.
 
 ## Browser-worker transport
 

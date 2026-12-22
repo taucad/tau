@@ -13,6 +13,7 @@ import type { GeoSpecNativeRunnerOptions } from 'geospec/runner/native';
 import type { GeoSpecRunner } from 'geospec/runner/worker';
 import type { TauExporterClient } from '@taucad/agent-tools/geospec';
 import type { HostRuntimeClient } from '#agent-tools.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 const native = vi.hoisted(() => {
   const close = vi.fn();
@@ -157,7 +158,7 @@ describe('native host GeoSpec composition', () => {
     document.export.mockResolvedValue({
       success: true,
       exportId: 'glb',
-      evaluationId: 'evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
       files: [{ name: 'widget.glb', mimeType: 'model/gltf-binary', bytes: new Uint8Array([1]) }],
       issues: [],
       sourceRevision,
@@ -502,7 +503,7 @@ describe('native host GeoSpec composition', () => {
         const evaluated: UpdateOutcome = {
           superseded: false,
           evaluation: {
-            id: 'evaluation',
+            id: runtimeEvaluationIdSchema.parse('evaluation'),
             success: true,
             transient: false,
             views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
@@ -514,8 +515,8 @@ describe('native host GeoSpec composition', () => {
           superseded: false,
           rendering: {
             success: true,
-            requestId: 'rendering',
-            evaluationId: 'evaluation',
+            requestId: runtimeRequestIdSchema.parse('rendering'),
+            evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
             transient: false,
             view: 'model',
             artifact: { mimeType: 'model/gltf-binary', content },

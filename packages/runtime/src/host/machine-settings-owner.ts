@@ -17,6 +17,7 @@ import {
 import type { MachineSettingsRecord, MachineTypeId, SettingsDefinition, SettingsSchema } from '#machines/settings.js';
 
 import type { MachineSettingsSnapshot, MachineSettingsEdit, MachineSettingsSave } from '@taucad/types';
+import type { MachineSettingsEditId } from '@taucad/types/machine-settings-edit-id';
 
 type SettingsFileSystem = Pick<RootedFileSystem, 'readFileStream' | 'writeFileChecked'> &
   Pick<ComposedView, 'watch' | 'watchChangeSets'>;
@@ -277,7 +278,7 @@ export class MachineSettingsOwner {
    * @param operationId - The captured save operation.
    * @returns Its terminal outcome or an explicit unresolved settlement.
    */
-  public async settlement(operationId: string): Promise<MachineSettingsSave> {
+  public async settlement(operationId: MachineSettingsEditId): Promise<MachineSettingsSave> {
     const operation = this.#operations.get(operationId);
     if (!operation) {
       return {

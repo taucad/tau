@@ -2,8 +2,20 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { computeRunIdSchema, generateComputeRunId } from '#cache/compute-run-id.js';
 import type { ComputeRunId } from '#cache/compute-run-id.js';
-import { generateLogId, logIdSchema, runtimeLogBatchArgsSchema } from '#types/runtime-wire-common.schemas.js';
-import type { LogId } from '#types/runtime-wire-common.schemas.js';
+import { runtimeLogBatchArgsSchema } from '#types/runtime-wire-common.schemas.js';
+import {
+  evaluateOperationId,
+  generateLogId,
+  generateRuntimeOperationId,
+  logIdSchema,
+  renderOperationId,
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type { LogId } from '#types/runtime-ids.js';
 
 describe('runtime-owned id kinds', () => {
   it('mints log ids that are log_ and 21 letters or digits', () => {
@@ -33,6 +45,31 @@ describe('runtime-owned id kinds', () => {
       '0b9f4c1e-5d1a-4e7a-9c2b-3f6d8e1a2b3c',
     );
     expect(computeRunIdSchema.safeParse('run-1').success).toBe(false);
+  });
+
+  it('reads every token an earlier client or worker sent, and refuses an empty one', () => {
+    for (const token of [
+      '1',
+      '0b9f4c1e-5d1a-4e7a-9c2b-3f6d8e1a2b3c',
+      'describe:3',
+      'render:view::request',
+      'x'.repeat(900),
+    ]) {
+      expect(runtimeOperationIdSchema.parse(token)).toBe(token);
+      expect(runtimeEvaluationIdSchema.parse(token)).toBe(token);
+    }
+    expect(runtimeOperationIdSchema.safeParse('').success).toBe(false);
+  });
+
+  it('derives the operation a client and its worker both name, in the wire form every build has used', () => {
+    const documentId = runtimeDocumentIdSchema.parse('doc');
+    const subscriptionId = runtimeSubscriptionIdSchema.parse('view');
+    const requestId = runtimeRequestIdSchema.parse('request');
+    const evaluationId = runtimeEvaluationIdSchema.parse('7');
+    expect(evaluateOperationId(documentId, evaluationId)).toBe('evaluate:doc:7');
+    expect(renderOperationId({ subscriptionId, evaluationId, requestId })).toBe('render:view:7:request');
+    expect(renderOperationId({ subscriptionId, evaluationId: undefined, requestId })).toBe('render:view::request');
+    expect(generateRuntimeOperationId('describe')).toMatch(/^describe:[\da-f-]{36}$/u);
   });
 
   it('keeps the kinds apart from each other and from plain text', () => {

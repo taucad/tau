@@ -14,6 +14,8 @@ import type {
   MachineSettingsEdit,
 } from '@taucad/types';
 import { serializeMachineSettings } from '@taucad/runtime/machine/settings';
+import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
+import type { MachineSettingsEditId } from '@taucad/types/machine-settings-edit-id';
 import { randomUuid } from '@taucad/utils/id';
 
 export type SettingsProjection = Readonly<{
@@ -24,7 +26,7 @@ export type SettingsProjection = Readonly<{
   observation?: Pick<ObservationSnapshot<never>, 'status' | 'error'>;
   failure?: Readonly<{
     profileId: string;
-    operationId: string;
+    operationId: MachineSettingsEditId;
     revision: number;
     result: Exclude<MachineSettingsSave, { status: 'saved' }>;
   }>;
@@ -146,7 +148,7 @@ export class MachineSettingsStore {
       if (JSON.stringify(base) === JSON.stringify(next) && entry.state.file.status !== 'absent') {
         return;
       }
-      const operationId = randomUuid();
+      const operationId = machineSettingsEditIdSchema.parse(randomUuid());
       const revision = ++entry.revision;
       const profileId = base.activeProfile;
       const create = entry.state.file.status === 'absent' && entry.state.pending === 0;

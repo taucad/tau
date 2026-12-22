@@ -20,6 +20,13 @@ import type {
 } from '#machines/machine-actions.js';
 import type { MachineOperation } from '#machines/machine-jobs.js';
 import { machineActionSafetySchema, machineRemedySchema } from '#machines/machine-manifest.js';
+import type { MachineActivityId, MachineJobId, MachineOperationId, MachineRunId } from '#machines/machine-ids.js';
+import {
+  machineActivityIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+} from '#machines/machine-ids.js';
 
 // oxlint-disable-next-line typescript/no-restricted-types -- JSON has null.
 type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
@@ -57,9 +64,9 @@ export type MachineRunProgress = Readonly<{
 /** The run in progress or just ended. @public */
 export type MachineRun = Readonly<{
   /** The machine's id for the run, or the host's when the machine has none (a streamed run). */
-  runId: string;
+  runId: MachineRunId;
   /** The Tau job that started it, when the start is proven; absent for a run started at the machine. */
-  jobId?: string;
+  jobId?: MachineJobId;
   origin: 'tau' | 'external';
   /** `streamed`: this host is feeding the program and must stay connected until the run ends. */
   delivery: 'stored' | 'streamed';
@@ -224,13 +231,13 @@ export type MachineActivityStep = Readonly<{
  * @public
  */
 export type MachineActivity = Readonly<{
-  activityId: string;
+  activityId: MachineActivityId;
   componentId: string;
   kind: string;
   label: string;
   /** The run that caused it, such as a tool change in the middle of a program. */
-  runId?: string;
-  operationId?: string;
+  runId?: MachineRunId;
+  operationId?: MachineOperationId;
   state: 'in-progress' | 'needs-person' | 'succeeded' | 'failed' | 'unknown';
   steps: readonly MachineActivityStep[];
   /** 0 to 1. */
@@ -512,12 +519,12 @@ const promptSchema = z.strictObject({
 });
 
 const activitySchema = z.strictObject({
-  activityId: identity,
+  activityId: machineActivityIdSchema,
   componentId: identity,
   kind: identity,
   label: text,
-  runId: identity.optional(),
-  operationId: identity.optional(),
+  runId: machineRunIdSchema.optional(),
+  operationId: machineOperationIdSchema.optional(),
   state: z.enum(['in-progress', 'needs-person', 'succeeded', 'failed', 'unknown']),
   steps: z
     .array(
@@ -556,8 +563,8 @@ const checkSchema = z.strictObject({
 });
 
 const runSchema = z.strictObject({
-  runId: identity,
-  jobId: identity.optional(),
+  runId: machineRunIdSchema,
+  jobId: machineJobIdSchema.optional(),
   origin: z.enum(['tau', 'external']),
   delivery: z.enum(['stored', 'streamed']),
   state: z.enum(['starting', 'running', 'paused', 'finishing', 'completed', 'cancelled', 'failed', 'unknown']),

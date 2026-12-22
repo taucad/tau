@@ -43,6 +43,7 @@ vi.mock('@taucad/ui/components/client-only', () => ({ ClientOnly: () => null }))
 const sharedProjectWorkbench = vi.fn(() => null);
 const viewerServices: PublicationViewerServices = {
   sharedProjectWorkbench,
+  openingScreen: () => null,
   workerGate: () => null,
   errorPage: () => null,
   useAuthLinks: () => ({ magicLink: '/auth/magic-link', signUp: '/auth/sign-up', signOut: '/auth/sign-out' }),

@@ -108,6 +108,57 @@ export type GroundFrame = Readonly<{
  */
 export type GroundBounds = Readonly<{ min: Vector; max: Vector }>;
 
+/** The extent of bounds along the basis' axes, in `across`, `along`, `up` order. */
+const projectBounds = (bounds: GroundBounds, basis: GroundBasis): Readonly<{ low: Vector; high: Vector }> => {
+  const low: [number, number, number] = [Infinity, Infinity, Infinity];
+  const high: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let corner = 0; corner < 8; corner++) {
+    const point: Vector = [
+      corner % 2 === 1 ? bounds.max[0] : bounds.min[0],
+      Math.floor(corner / 2) % 2 === 1 ? bounds.max[1] : bounds.min[1],
+      corner >= 4 ? bounds.max[2] : bounds.min[2],
+    ];
+    const projected = [dot(point, basis.across), dot(point, basis.along), dot(point, basis.up)] as const;
+    for (let axis = 0; axis < 3; axis++) {
+      low[axis] = Math.min(low[axis]!, projected[axis]!);
+      high[axis] = Math.max(high[axis]!, projected[axis]!);
+    }
+  }
+  return { low, high };
+};
+
+/** The part of a {@link GroundFrame} the key light's atlas is fitted to. @public */
+export type KeyExtent = Pick<GroundFrame, 'center' | 'halfExtents' | 'height'>;
+
+/**
+ * What the key light's atlas must hold: the frame, widened to bounds the frame was not measured from. A field's frame
+ * comes from a coarse sample of it, which stops short of its outline and its peaks.
+ *
+ * @param frame - The part's ground frame.
+ * @param basis - The floor basis.
+ * @param bounds - World bounds to include.
+ * @returns The extent.
+ * @public
+ */
+export const widenKeyExtent = (frame: GroundFrame, basis: GroundBasis, bounds: readonly GroundBounds[]): KeyExtent => {
+  const low = frame.center.map((center, axis) => center - frame.halfExtents[axis]!);
+  const high = frame.center.map((center, axis) => center + frame.halfExtents[axis]!);
+  let { height } = frame;
+  for (const each of bounds) {
+    const projected = projectBounds(each, basis);
+    for (const axis of [0, 1]) {
+      low[axis] = Math.min(low[axis]!, projected.low[axis]!);
+      high[axis] = Math.max(high[axis]!, projected.high[axis]!);
+    }
+    height = Math.max(height, projected.high[2] - frame.floor);
+  }
+  return {
+    center: [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2],
+    halfExtents: [(high[0]! - low[0]!) / 2, (high[1]! - low[1]!) / 2],
+    height,
+  };
+};
+
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -149,20 +200,7 @@ export const resolveGroundFrame = ({
   tier: GroundShadowTier;
   hasKey?: boolean;
 }>): GroundFrame | undefined => {
-  const low: [number, number, number] = [Infinity, Infinity, Infinity];
-  const high: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let corner = 0; corner < 8; corner++) {
-    const point: Vector = [
-      corner % 2 === 1 ? bounds.max[0] : bounds.min[0],
-      Math.floor(corner / 2) % 2 === 1 ? bounds.max[1] : bounds.min[1],
-      corner >= 4 ? bounds.max[2] : bounds.min[2],
-    ];
-    const projected = [dot(point, basis.across), dot(point, basis.along), dot(point, basis.up)] as const;
-    for (let axis = 0; axis < 3; axis++) {
-      low[axis] = Math.min(low[axis]!, projected[axis]!);
-      high[axis] = Math.max(high[axis]!, projected[axis]!);
-    }
-  }
+  const { low, high } = projectBounds(bounds, basis);
   const size = [high[0] - low[0], high[1] - low[1], high[2] - low[2]] as const;
   if (!size.every((value) => Number.isFinite(value) && value >= 0)) {
     return undefined;

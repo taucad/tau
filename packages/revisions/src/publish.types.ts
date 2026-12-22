@@ -11,6 +11,11 @@ export type PublishPublicationActorInput = Readonly<{
   /** The version's tag, `v<number>`: what follows `refs/tags/` (B6). */
   tag: string;
   revisionId: RevisionId;
+  /**
+   * The project's generated `thumbnail.webp`, when the open files are the revision being published. No revision holds
+   * it, so it travels with the request.
+   */
+  thumbnail?: Uint8Array<ArrayBuffer>;
 }> &
   Pick<PublishDraft, 'projectName' | 'entryPath' | 'description' | 'visibility' | 'defaultVisibility'>;
 

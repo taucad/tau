@@ -1,5 +1,5 @@
 diff --git a/dist/chunk-RKH7BH7N.js b/dist/chunk-RKH7BH7N.js
-index 6ee31a7dbc511833453e3bee1b72889c03c767c8..fb60229d0422efdced104be1df4c928564392230 100644
+index 6ee31a7dbc511833453e3bee1b72889c03c767c8..e727b6dfa15060c0ab8a493bf9f237f3c286517d 100644
 --- a/dist/chunk-RKH7BH7N.js
 +++ b/dist/chunk-RKH7BH7N.js
 @@ -320,7 +320,7 @@ var getLayerCount = (circuitJson) => {
@@ -11,3 +11,69 @@ index 6ee31a7dbc511833453e3bee1b72889c03c767c8..fb60229d0422efdced104be1df4c9285
    if (innerLayerMatch) {
      const innerLayerNumber = Number(innerLayerMatch[1]);
      if (innerLayerNumber >= 1 && innerLayerNumber <= layerCount - 2) {
+@@ -1622,6 +1622,38 @@ var getSilkscreenShapeStroke = (element) => {
+ import stableStringify from "fast-json-stable-stringify";
+ 
+ // src/gerber/convert-soup-to-gerber-commands/getAllTraceWidths.ts
++var isTaperedWire = (point) => point.route_type === "wire" && typeof point.start_width === "number" && typeof point.end_width === "number" && point.width_interpolation_mode !== void 0;
++var getWireTaperOutline = (wire, to) => {
++  const { start_width: startWidth, end_width: endWidth } = wire;
++  const direction = Math.atan2(to.y - wire.y, to.x - wire.x);
++  const delta = Math.abs(endWidth - startWidth);
++  const steps = wire.width_interpolation_mode === "linear" ? 1 : Math.max(24, Math.ceil(Math.sqrt(delta / 8e-3)));
++  const right = [];
++  const left = [];
++  for (let step = 0; step <= steps; step++) {
++    const along = step / steps;
++    const towardWide = startWidth <= endWidth ? along : 1 - along;
++    const share = wire.width_interpolation_mode === "linear" ? towardWide : towardWide * towardWide;
++    const radius = (Math.min(startWidth, endWidth) + delta * share) / 2;
++    const x = wire.x + (to.x - wire.x) * along;
++    const y = wire.y + (to.y - wire.y) * along;
++    right.push({ x: x + radius * Math.sin(direction), y: y - radius * Math.cos(direction) });
++    left.unshift({ x: x - radius * Math.sin(direction), y: y + radius * Math.cos(direction) });
++  }
++  const cap = (center, radius, start) => {
++    const capSteps = Math.max(8, Math.ceil(Math.PI / (2 * Math.acos(1 - Math.min(1, 1e-3 / radius)))));
++    return Array.from({ length: capSteps - 1 }, (_, index) => {
++      const angle = start + Math.PI * (index + 1) / capSteps;
++      return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
++    });
++  };
++  return [
++    ...right,
++    ...cap(to, endWidth / 2, direction - Math.PI / 2),
++    ...left,
++    ...cap(wire, startWidth / 2, direction + Math.PI / 2)
++  ];
++};
+ function getAllTraceWidths(soup) {
+   const pcb_traces = soup.filter(
+     (elm) => elm.type === "pcb_trace"
+@@ -2316,6 +2348,10 @@ function getAllApertureTemplateConfigsForLayer({
+           addConfigIfNew(getApertureConfigFromOuterDiameter(point));
+         }
+       }
++      if (isCopperLayer && elm.route.some((point) => isTaperedWire(point) && point.layer === layer)) {
++        apertureFunction = "Conductor";
++        addConfigIfNew(REGION_APERTURE_CONFIG);
++      }
+     } else if (elm.type === "pcb_silkscreen_path") {
+       if (!isFabricationLayer)
+         addConfigIfNew(getApertureConfigFromPcbSilkscreenPath(elm));
+@@ -3990,6 +4026,15 @@ var convertCircuitJsonToGerberCommands = (circuitJson, opts = {}) => {
+               if (!bPoint) continue;
+               if (a.x === bPoint.x && a.y === bPoint.y) continue;
+               const glayer = glayers[getGerberLayerName(layer, "copper")];
++              if (isTaperedWire(a)) {
++                addClosedRegionFromPoints({
++                  target: glayer,
++                  apertureSource: glayer,
++                  points: getWireTaperOutline(a, bPoint),
++                  apertureFunction: "Conductor"
++                });
++                continue;
++              }
+               glayer.push(
+                 ...gerberBuilder().add("select_aperture", {
+                   aperture_number: findApertureNumber(glayer, {

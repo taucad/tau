@@ -37,14 +37,17 @@ const importsPackageContract = (specifier: string): boolean =>
   specifier === '#github-repository-id.js';
 
 /*
- * The one module a machine may call at runtime. I20/AC22 is about host
+ * The leaf modules a machine may call at runtime. I20/AC22 is about host
  * coupling — a filesystem, git, React or DOM import on one host's side of the
  * seam — and `refusal-markers.ts` imports nothing at all: it is a string the
  * server prints and a predicate over it, so both the transport classifier and
  * the scheduler can file the same refusal the same way without either
- * importing the other. The row below pins the premise.
+ * importing the other. `programming-fault.ts` is the same kind of leaf: a
+ * predicate over the engine's own error classes, shared by the machine that
+ * words a failure and the effects that log it. The row below pins the premise.
  */
-const importsRefusalMarkers = (specifier: string): boolean => specifier === '#refusal-markers.js';
+const importsRuntimeLeaf = (specifier: string): boolean =>
+  specifier === '#refusal-markers.js' || specifier === '#programming-fault.js';
 
 /*
  * The machines' shared `schemas` helpers. `machine-schemas.ts` imports nothing
@@ -108,7 +111,7 @@ describe('revision machine import boundary', () => {
         (entry) =>
           !importsXstate(entry.specifier) &&
           !importsSiblingMachine(entry.specifier) &&
-          !importsRefusalMarkers(entry.specifier) &&
+          !importsRuntimeLeaf(entry.specifier) &&
           !importsMachineSchemas(entry.specifier) &&
           !(importsPackageContract(entry.specifier) && entry.typeOnly) &&
           !(importsMachineTypes(entry.specifier) && entry.typeOnly),
@@ -145,11 +148,14 @@ describe('revision machine import boundary', () => {
     expect(unguarded).toEqual([]);
   });
 
-  it('keeps the one runtime-importable module import-free, which is why it is allowed', () => {
-    const leaf = readFileSync(join(sourceDirectory, 'refusal-markers.ts'), 'utf8');
+  it.each(['refusal-markers.ts', 'programming-fault.ts'])(
+    'keeps the runtime-importable %s import-free, which is why it is allowed',
+    (name) => {
+      const leaf = readFileSync(join(sourceDirectory, name), 'utf8');
 
-    expect(leaf).not.toMatch(/^import\s/mu);
-  });
+      expect(leaf).not.toMatch(/^import\s/mu);
+    },
+  );
 
   it('keeps the schema helpers to type-only XState imports, which is why they are allowed', () => {
     const helpers = readFileSync(join(sourceDirectory, 'machine-schemas.ts'), 'utf8');

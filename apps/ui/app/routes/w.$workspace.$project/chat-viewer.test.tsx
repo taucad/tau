@@ -8,6 +8,9 @@ import type { RefObject } from 'react';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { canDrawFieldView } from '#lib/field-view-support.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
+import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
@@ -65,7 +68,10 @@ const subscribeGraphics = (listener: () => void): (() => void) => {
     mockGraphicsListeners.delete(listener);
   };
 };
-const mockGltfPresentation: { presentedKey: string | undefined } = { presentedKey: undefined };
+const mockGltfPresentation: { presentedKey: string | undefined; phase: string } = {
+  presentedKey: undefined,
+  phase: 'presented',
+};
 const presentPreviewSource = (artifact: Artifact, key: string): void => {
   mockGraphicsProjection = { artifact, artifactKey: key };
   mockGltfPresentation.presentedKey = key;
@@ -282,7 +288,9 @@ function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typ
         activeKernelId: undefined,
         capabilities: undefined,
         fieldPreview: options.fieldPreview,
+        gpuIssues: [],
       },
+      matches: (state: string) => state === 'rendering' && tags.has('cad-loading'),
       hasTag: (tag: string) => tags.has(tag as 'cad-loading' | 'cad-runtime-error'),
     })),
     send: vi.fn(),
@@ -1542,7 +1550,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
-    const overlay = screen.getByTestId('chat-viewer-status').parentElement!;
+    const overlay = screen.getByTestId('chat-viewer-status').closest('[data-slot="viewer-status"]')!;
     expect(overlay).toHaveClass('absolute', 'top-1/2', '-translate-y-1/2');
   });
 
@@ -1552,7 +1560,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
-    const overlay = screen.getByTestId('chat-viewer-status').parentElement!;
+    const overlay = screen.getByTestId('chat-viewer-status').closest('[data-slot="viewer-status"]')!;
     expect(overlay).toHaveClass('absolute', 'top-[clamp(5rem,16%,8rem)]');
     expect(overlay).not.toHaveClass('top-1/2');
   });
@@ -1943,6 +1951,14 @@ const publishSyncStatus = (next: typeof mockSyncStatus): void => {
   });
 };
 
+/** The percentage the stage's pill begins its current step at. */
+const pillPercent = (): number =>
+  Number(
+    document
+      .querySelector<HTMLElement>('[data-slot="wait-indicator-percent"] > span')
+      ?.style.getPropertyValue('--wait-progress-first'),
+  );
+
 describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U20, P-j)', () => {
   const checking = {
     sync: { state: 'backedUp' },
@@ -1999,7 +2015,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
     expect(screen.queryByRole('region', { name: 'Preparing model' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /reopen renderer/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('cad-viewer-canvas-region')).toHaveAttribute('aria-busy', 'true');
-    /* The pill's words are laid out from the wait's start and revealed by CSS from 1,000 ms (UI Policy § 6). The open
+    /* The pill's words are laid out from the wait's start and revealed by CSS from 300 ms (UI Policy § 6). The open
        waits for this first check, so the pill says the open's one label (Progressive Loading Policy rule 18). */
     expect(document.querySelector('[data-slot="wait-indicator-body"]')).toHaveTextContent('Opening project…');
     /* The open waits for it, so the route's announcement speaks for it: the pill is seen, not announced. */
@@ -2062,7 +2078,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
 
     const pill = document.querySelector('[data-slot="wait-indicator-body"]');
     expect(pill).toHaveTextContent('Downloading model files…');
-    expect(pill).toHaveTextContent('25%');
+    expect(pillPercent()).toBe(25);
     /* A wait after the open is its own group: the route's announcement is quiet, so the pill says it (rule 22). */
     expect(document.querySelector('[data-slot="wait-indicator"]')).toHaveAttribute('role', 'status');
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
@@ -2260,13 +2276,15 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
   /* The wait clock reads the faked `Date`, so the pill's start and the caption's and slow marks share one timeline. */
   const fakeClock = { now: (): number => Date.now() };
 
-  const renderOpen = (): ReturnType<typeof render> =>
+  const renderOpen = (open?: OpenWait): ReturnType<typeof render> =>
     render(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />, {
       wrapper: ({ children }) => (
         <WaitClockProvider clock={fakeClock}>
           <MemoryRouter>
             <KeyboardProvider>
-              <TooltipProvider>{children}</TooltipProvider>
+              <TooltipProvider>
+                <openWaitContext.Provider value={open}>{children}</openWaitContext.Provider>
+              </TooltipProvider>
             </KeyboardProvider>
           </MemoryRouter>
         </WaitClockProvider>
@@ -2289,6 +2307,9 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
   };
 
   beforeEach(() => {
+    /* The page's one WebGPU probe holds a timeout. Started here, on the real clock, it is never among the fake timers
+       these tests count, whichever of them mounts the first viewer. */
+    canDrawFieldView();
     vi.useFakeTimers({ now: 1_000_000 });
     mockGeometryUnits = new Map();
     mockFileTree = new Map();
@@ -2317,8 +2338,8 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     const stage = screen.getByTestId('chat-viewer-layout');
     expect(stage).toHaveAttribute('data-slot', 'viewer-stage');
     expect(pill()).toHaveTextContent('Opening project…');
-    /* The pill is timed by the ladder: a fresh open reveals it 1,000 ms in (UI Policy § 6). */
-    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
+    /* The pill is timed by the ladder: a fresh open reveals it 300 ms in (UI Policy § 6). */
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 300ms');
     expect(screen.getByTestId('cad-viewer-canvas-region')).toHaveAttribute('aria-busy', 'true');
 
     /* One label for the whole open (Progressive Loading Policy rules 18 and 19): no step, device or transport words. */
@@ -2381,22 +2402,22 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     expect(caption()?.textContent).toBe('');
   });
 
-  it('should show the download numbers by CSS once the open passes 3 s, with no timer', () => {
+  it('should show the download numbers by CSS once the open passes 1 s, with no timer', () => {
     mockSyncStatus = downloadingWithNumbers;
     renderOpen();
     expect(pill()).toHaveTextContent('Opening project…');
-    expect(pill()).toHaveTextContent('64%');
+    expect(pillPercent()).toBe(29);
     /* The words are laid out from the start and revealed by `wait-detail` at the ladder's detail mark. */
     expect(captionText()).toHaveTextContent('189 of 295 files, 44.8 MB of 70.0 MB');
     expect(captionText()).toHaveClass('wait-detail');
-    expect(detailDelay(captionText())).toBe('3000ms');
+    expect(detailDelay(captionText())).toBe('1000ms');
     expect(vi.getTimerCount()).toBe(0);
 
     /* Time passing re-renders nothing: the same element keeps its delay, which CSS counts down. */
     const text = captionText();
     advance(5000);
     expect(captionText()).toBe(text);
-    expect(detailDelay(captionText())).toBe('3000ms');
+    expect(detailDelay(captionText())).toBe('1000ms');
   });
 
   it('should start the stage’s own clock when it mounts part way through the open', () => {
@@ -2415,8 +2436,8 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     /* A wait the open bore is the open's: it says the open's one label. */
     expect(pill()).toHaveTextContent('Opening project…');
     expect(captionText()).toHaveTextContent('189 of 295 files, 44.8 MB of 70.0 MB');
-    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
-    expect(detailDelay(captionText())).toBe('3000ms');
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 300ms');
+    expect(detailDelay(captionText())).toBe('1000ms');
   });
 
   it('should offer the slow words and "Try again" only after 10 s in which the download made no progress', () => {
@@ -2427,7 +2448,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     publishSyncStatus(downloadingWithNumbers);
     /* The pill keeps its element and its own clock through the step: it does not restart. */
     expect(pill()).toBe(body);
-    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 300ms');
     /* The download's start is progress: the slow mark is 10 s from it, not from the open's start. */
     expect(slowDelay(pill())).toBe('10000ms');
     const label = document.querySelector('[data-slot="wait-indicator-label"]');
@@ -2435,7 +2456,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     expect(label).toMatchTextContent(/^Opening project…$/u);
     expect(label).toHaveClass('wait-until-slow');
     expect(slowWords).toHaveTextContent('Still opening project…');
-    expect(slowWords).toHaveClass('wait-after-slow');
+    expect(slowWords).toHaveClass('wait-widen-slow');
 
     /* The caption's numbers give way, and what to do appears, at the same mark. */
     expect(captionText()?.firstElementChild).toHaveClass('wait-until-slow');
@@ -2478,17 +2499,18 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
   it('should never show a percentage lower than one it showed under the same label', () => {
     mockSyncStatus = downloadingWithNumbers;
     renderOpen();
-    expect(pill()).toHaveTextContent('64%');
+    /* 64% of the bytes, inside the 10 to 40 the download has of the whole open. */
+    expect(pillPercent()).toBe(29);
 
     /* Bytes arrive for the same transfer: the percentage moves on. */
     publishSyncStatus({
       ...downloadingWithNumbers,
       largeObjects: { ...downloadingWithNumbers.largeObjects, bytes: 52.5 * 1024 * 1024 },
     });
-    expect(pill()).toHaveTextContent('75%');
+    expect(pillPercent()).toBe(32);
 
-    /* A new transfer starts its own count (a fill begun again over the remaining files): the percentage would go back,
-       so the pill drops it for the rest of the wait and keeps its one label. The numbers stay true to the transfer. */
+    /* A new transfer starts its own count (a fill begun again over the remaining files): the percentage would go back, so
+       it stands until the new count passes it. The numbers stay true to the transfer. */
     publishSyncStatus({
       ...downloadingWithNumbers,
       largeObjects: {
@@ -2500,7 +2522,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
       },
     });
     expect(document.querySelector('[data-slot="wait-indicator-label"]')).toMatchTextContent(/^Opening project…$/u);
-    expect(pill()).not.toHaveTextContent('%');
+    expect(pillPercent()).toBe(32);
     expect(captionText()).toHaveTextContent('2 of 106 files, 1.0 MB of 17.5 MB');
   });
 
@@ -2519,13 +2541,13 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     mockFileContent = { kind: 'text', text: 'cube();' };
     renderOpen();
     expect(document.querySelector('[data-slot="wait-indicator"]')).not.toBeInTheDocument();
-    expect(caption()).toBeUndefined();
+    expect(caption()).toBeEmptyDOMElement();
   });
 
-  it('should show no pill for an open that lands before 1 s', () => {
+  it('should show no pill for an open that lands before 300 ms', () => {
     mockSyncStatus = opening;
     renderOpen();
-    advance(400);
+    advance(200);
     mockFileTree = new Map([[helperEntryPath, { type: 'file', name: helperEntryPath }]]);
     mockFileContent = { kind: 'text', text: 'cube();' };
     publishSyncStatus(landed);
@@ -2662,13 +2684,15 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
       expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     });
 
-    it('should still show "Initializing viewer…" for a project that never waited while its graphics start', () => {
+    it('should lay out the stage for a project that never waited, with the open’s pill until its graphics start', () => {
       mockSyncStatus = landed;
       mockFileTree = new Map([[helperEntryPath, { type: 'file', name: helperEntryPath }]]);
       mockFileContent = { kind: 'text', text: 'cube();' };
-      renderOpen();
-      expect(screen.getByText('Initializing viewer…')).toBeInTheDocument();
-      expect(screen.queryByTestId('chat-viewer-layout')).not.toBeInTheDocument();
+      renderOpen({ startedAt: Date.now() - 100, isRevealed: true, record: createOpenWaitRecord() });
+      expect(screen.getByTestId('chat-viewer-layout')).toHaveAttribute('data-slot', 'viewer-stage');
+      expect(pill()).toHaveTextContent('Opening project…');
+      /* On the open's clock, 100 ms in. */
+      expect(pill()).toHaveStyle('--wait-reveal-delay: 200ms');
     });
   });
 });

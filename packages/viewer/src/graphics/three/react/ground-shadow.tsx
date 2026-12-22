@@ -21,12 +21,12 @@ import {
   mergeGroundCasters,
   simplifyGroundCaster,
 } from '#graphics/three/ground/ground-caster.js';
-import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
+import type { GroundCaster, SurfaceCaster } from '#graphics/three/ground/ground-caster.js';
 import { FieldGroundCasters } from '#graphics/three/ground/field-ground-casters.js';
 import { cameraElevationSine, GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js';
 import { createGroundComposite } from '#graphics/three/ground/ground-shadow-composite.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
-import type { KeyLight } from '#graphics/three/ground/ground-self-shadow.js';
+import type { KeyLight, KeyLightSurfaces } from '#graphics/three/ground/ground-self-shadow.js';
 import { createGroundLightPool, findPoolLights, readPoolLights } from '#graphics/three/ground/ground-light-pool.js';
 import type { GroundPoolLight, PoolLightSource } from '#graphics/three/ground/ground-light-pool.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
@@ -41,15 +41,18 @@ const selectCurrentRestedPose = (graphics: ReturnType<typeof useGraphics>): numb
   selectRestedPoseRevision(graphics.getSnapshot());
 
 /**
- * Triangles above which the key light's shadow bakes the floor's simplified caster rather than the model's own surfaces,
- * which it draws once per light sample.
+ * Triangles above which the key shines unshadowed: its shadow draws the model's own surfaces once per light sample, and
+ * a simplified copy would shade them falsely wherever it differs.
  */
 const selfShadowTriangleBudget = 2_000_000;
 
+/** Light samples a field marches per frame: at a million rays each, all of them at once would hold up a frame. */
+const fieldTilesPerFrame = 1;
+
 type PendingBake = {
   caster: GroundCaster;
-  /** The surfaces the key light's shadow bakes: the model's own that stop light, unsimplified within its budget. */
-  surfaces: GroundCaster;
+  /** The surfaces the key light's shadow bakes: the drawn ones that stop light, or none past its budget. */
+  surfaces: KeyLightSurfaces | undefined;
   frame: GroundFrame;
   basis: GroundBasis;
 };
@@ -145,9 +148,9 @@ export function GroundShadow({
     /** The rested pose revision the last bake was prepared for. */
     poseRevision: undefined as number | undefined,
     // The meshes' merged caster, collected when the model changes; the fields trace theirs when their shape changes.
-    meshes: undefined as GroundCaster | undefined,
+    meshes: undefined as SurfaceCaster | undefined,
     /** The meshes among them that stop light, merged. */
-    opaque: undefined as GroundCaster | undefined,
+    opaque: undefined as SurfaceCaster | undefined,
     fields: new FieldGroundCasters(),
     /** The model's emitter lights, found when the model or its display changes rather than every frame. */
     poolLights: undefined as { root: Object3D; sources: PoolLightSource[] } | undefined,
@@ -204,7 +207,11 @@ export function GroundShadow({
       return;
     }
     const textures = baker.bake(gl, pending);
-    keyLight?.bake(gl, { caster: pending.surfaces, frame: pending.frame, basis: pending.basis });
+    if (pending.surfaces) {
+      keyLight?.beginBake({ surfaces: pending.surfaces, frame: pending.frame, basis: pending.basis });
+    } else {
+      keyLight?.dropBake();
+    }
     composite.update(pending.frame, pending.basis, textures);
     pool.update(pending.frame, pending.basis);
     occlusion.up_.value.set(...pending.basis.up);
@@ -220,7 +227,7 @@ export function GroundShadow({
   };
 
   /** Resolve the frame of a caster and queue its bake for the next frame. */
-  const prepare = (merged: GroundCaster, opaque: GroundCaster): void => {
+  const prepare = (merged: GroundCaster, opaque: SurfaceCaster): void => {
     const frame =
       merged.triangles > 0
         ? resolveGroundFrame({
@@ -237,12 +244,12 @@ export function GroundShadow({
     }
     const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
     // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
-    const simplify = (full: GroundCaster): GroundCaster =>
-      simplifyGroundCaster(full, { up: basis.up, floor: frame.floor, lockBand });
-    const caster = simplify(merged);
     state.current.pending = {
-      caster,
-      surfaces: opaque.triangles <= selfShadowTriangleBudget ? opaque : opaque === merged ? caster : simplify(opaque),
+      caster: simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand }),
+      surfaces:
+        opaque.triangles <= selfShadowTriangleBudget
+          ? { meshes: opaque, fields: state.current.fields.sources() }
+          : undefined,
       frame,
       basis,
     };
@@ -278,10 +285,10 @@ export function GroundShadow({
       invalidate();
     }
     if (restedPose !== undefined && current.meshes && current.fields.takeChange()) {
-      const join = (meshes: GroundCaster): GroundCaster =>
-        joinGroundCasters(meshes.triangles > 0 ? [meshes, ...current.fields.casters()] : current.fields.casters());
-      if (current.meshes.triangles > 0 || current.fields.casters().length > 0) {
-        prepare(join(current.meshes), join(current.opaque ?? current.meshes));
+      const { meshes } = current;
+      const casters = current.fields.casters();
+      if (meshes.triangles > 0 || casters.length > 0) {
+        prepare(joinGroundCasters(meshes.triangles > 0 ? [meshes, ...casters] : casters), current.opaque ?? meshes);
       } else {
         dropBake();
       }
@@ -309,6 +316,9 @@ export function GroundShadow({
         current.fields.reset(fields);
         if (fields.length === 0) {
           prepare(meshes, current.opaque);
+        } else {
+          // The fields' traces take frames to land; until then the last bake may be another shape's.
+          keyLight?.dropBake();
         }
       } else {
         // Nothing casts yet, or every component is hidden: drop the last bake rather than show it again. The attempt
@@ -329,6 +339,10 @@ export function GroundShadow({
     );
     pool.setFade(isLightsOn ? fade : 0);
     if (keyLight) {
+      const tiles = current.fields.size > 0 ? fieldTilesPerFrame : Number.POSITIVE_INFINITY;
+      if (isViewportWebGpu(gl) && keyLight.continueBake(gl, tiles)) {
+        invalidate();
+      }
       // The bake holds the whole part at its settled pose: while a drag or a clip moves the pose, or a section exposes
       // the inside, it no longer matches what is drawn, and the key shines unshadowed.
       keyLight.showShadow(current.baked && restedPose !== undefined && !isSectionViewActive);

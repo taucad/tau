@@ -8,6 +8,8 @@
  * refuses `+refs/heads/*:refs/remotes/tau/*` — the ordinary fetch refspec.
  */
 
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createRevisionHttpClient } from '#http-client.js';
@@ -1052,6 +1054,68 @@ describe('the Tau Cloud publish and register legs', () => {
       });
     } finally {
       answered.restore();
+    }
+  });
+
+  it('sends the thumbnail as base64, and leaves out one the API would refuse the publish for', async () => {
+    const answered = capture(201, {
+      id: 'pub-1',
+      share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
+    });
+    try {
+      /* Longer than one encoding part, with every byte value. */
+      const picture = Uint8Array.from({ length: 70_000 }, (_, index) => index % 256);
+      await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: picture });
+      await publishOverHttp(
+        'https://api.test',
+        { kind: 'cookie' },
+        { ...draft, thumbnail: new Uint8Array(1024 * 1024 + 1) },
+      );
+
+      const [sent, oversized] = answered.calls.map(
+        (call) => JSON.parse(call.body as string) as { readonly thumbnail?: string },
+      );
+      expect(sent?.thumbnail).toBe(Buffer.from(picture).toString('base64'));
+      expect(oversized).not.toHaveProperty('thumbnail');
+    } finally {
+      answered.restore();
+    }
+  });
+
+  it('publishes without the thumbnail when it cannot be encoded', async () => {
+    const answered = capture(201, {
+      id: 'pub-1',
+      share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
+    });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const encode = vi.spyOn(String, 'fromCodePoint').mockImplementation(() => {
+      throw new RangeError('Maximum call stack size exceeded');
+    });
+    try {
+      await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: new Uint8Array(200_000) });
+
+      expect(JSON.parse(answered.calls[0]?.body as string)).not.toHaveProperty('thumbnail');
+      expect(warned).toHaveBeenCalledOnce();
+    } finally {
+      encode.mockRestore();
+      warned.mockRestore();
+      answered.restore();
+    }
+  });
+
+  /* A browser worker's stack is a fraction of a page's, and that worker is where the app publishes. */
+  it('encodes a full-size thumbnail within the stack of a worker', async () => {
+    const worker = new Worker(
+      `const { parentPort } = require('node:worker_threads');
+       import(${JSON.stringify(import.meta.resolve('uint8array-extras'))}).then(({ uint8ArrayToBase64 }) =>
+         parentPort.postMessage(uint8ArrayToBase64(new Uint8Array(1024 * 1024)).length));`,
+      { eval: true, resourceLimits: { stackSizeMb: 0.5 } },
+    );
+    try {
+      const [length] = (await once(worker, 'message')) as [number];
+      expect(length).toBe(Math.ceil((1024 * 1024) / 3) * 4);
+    } finally {
+      await worker.terminate();
     }
   });
 

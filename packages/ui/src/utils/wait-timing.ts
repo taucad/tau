@@ -4,7 +4,7 @@
  *
  * Times are milliseconds on the page's performance timeline, where 0 is the navigation start. A wait's clock starts at
  * the navigation for a document load and at the gesture for anything later. It is one clock per wait, never per
- * mount: a region that mounts 900 ms into a wait shows its indicator 100 ms later.
+ * mount: a region that mounts 200 ms into a wait shows its indicator 100 ms later.
  */
 
 /**
@@ -24,11 +24,12 @@ export const acknowledgeMilliseconds = 100;
 export const skeletonDelayMilliseconds = 300;
 
 /**
- * No wait indicator appears before this much of the wait has passed. Milliseconds.
+ * No wait indicator appears before this much of the wait has passed: the skeleton mark, so a region's words and its
+ * bars arrive together, and a read that ends before it shows neither. Milliseconds.
  *
  * @public
  */
-export const indicatorDelayMilliseconds = 1000;
+export const indicatorDelayMilliseconds = 300;
 
 /**
  * A measurable wait's detail line (its numbers, such as "189 of 295 files") appears under the indicator once the wait
@@ -36,7 +37,7 @@ export const indicatorDelayMilliseconds = 1000;
  *
  * @public
  */
-export const detailDelayMilliseconds = 3000;
+export const detailDelayMilliseconds = 1000;
 
 /**
  * A shown indicator stays at least this long. It holds the indicator only: content that arrives inside the minimum
@@ -95,11 +96,11 @@ export type WaitPhaseInput = Readonly<{
  *   from when it shows; `slow` from the slow mark, which a hold that starts after the mark keeps.
  * @public
  *
- * @example <caption>Content at 1,100 ms keeps the indicator up to 1,500 ms</caption>
+ * @example <caption>Content at 400 ms keeps the indicator up to 800 ms</caption>
  * ```typescript
  * import { waitPhaseAt } from '@taucad/ui/utils/wait-timing';
  *
- * export const phases = [waitPhaseAt({ elapsed: 1200, settledAt: 1100 }), waitPhaseAt({ elapsed: 1500, settledAt: 1100 })];
+ * export const phases = [waitPhaseAt({ elapsed: 500, settledAt: 400 }), waitPhaseAt({ elapsed: 800, settledAt: 400 })];
  * ```
  */
 export function waitPhaseAt({ elapsed, settledAt, shownAt = indicatorDelayMilliseconds }: WaitPhaseInput): WaitPhase {
@@ -128,7 +129,7 @@ export function waitPhaseAt({ elapsed, settledAt, shownAt = indicatorDelayMillis
  * - `holding`: the wait ended while the indicator was showing; the words stay until `hideDelay`. `isSlow` keeps the
  *   slow words for a hold that starts after the slow mark.
  *
- * A delay is a CSS `<time>`, and may be negative: an indicator mounted 1,200 ms into a wait has a reveal delay of
+ * A delay is a CSS `<time>`, and may be negative: an indicator mounted 500 ms into a wait has a reveal delay of
  * -200ms, so it is already showing.
  *
  * @public
@@ -264,4 +265,110 @@ export function settledTiming({
  */
 export function idleWaitTiming(): WaitIndicatorTiming {
   return idleTiming;
+}
+
+/**
+ * One step of a wait whose own end nobody can measure: the wait was `from` percent done when the step began and is `to`
+ * percent done when it ends. While it runs the percentage climbs from `from`, quickly at first and ever more slowly, and
+ * never reaches `to`, so the number keeps moving without claiming the step is done. A measured step, such as a download
+ * whose size is known, has equal ends: the percentage stands at what was measured.
+ *
+ * @public
+ */
+export type WaitProgressStep = Readonly<{
+  /** The wait's percentage when the step began, a whole number from 0 to 99. */
+  from: number;
+  /** The wait's percentage when the step ends, a whole number of at least `from`. */
+  to: number;
+  /** When the step began, on the performance timeline. Milliseconds. */
+  startedAt: number;
+  /** How long the step takes to climb half its way, about what the step usually takes. Milliseconds. */
+  halfway: number;
+}>;
+
+/** The last percentage a running wait shows: it is done only when its content is there. */
+const lastPercent = 99;
+
+/**
+ * The percentages a step climbs through, and the time since its start at which the climb leaves each one behind.
+ *
+ * @param step - The step.
+ * @returns The first percentage, how many the step has, and when it reaches the one at an index.
+ */
+function climbOf(step: WaitProgressStep): { first: number; count: number; reachedAt: (index: number) => number } {
+  const first = Math.min(Math.max(Math.floor(step.from), 0), lastPercent);
+  const count = Math.max(1, Math.min(Math.ceil(step.to), lastPercent + 1) - first);
+  return { first, count, reachedAt: (index) => (step.halfway * index) / (count - index) };
+}
+
+/**
+ * The percentage a step shows at one moment.
+ *
+ * @param step - The step.
+ * @param now - The time on the performance timeline. Milliseconds.
+ * @returns A whole number from 0 to 99.
+ * @public
+ *
+ * @example <caption>Half the way after `halfway`, and never the end</caption>
+ * ```typescript
+ * import { waitPercentAt } from '@taucad/ui/utils/wait-timing';
+ *
+ * const step = { from: 10, to: 30, startedAt: 0, halfway: 2000 };
+ * export const percentages = [waitPercentAt(step, 0), waitPercentAt(step, 2000), waitPercentAt(step, 600_000)]; // [10, 20, 29]
+ * ```
+ */
+export function waitPercentAt(step: WaitProgressStep, now: number): number {
+  const { first, count } = climbOf(step);
+  const elapsed = Math.max(0, now - step.startedAt);
+  /* The epsilon keeps a percentage from its own mark on, where the division falls a hair short of it. */
+  const climbed = elapsed === 0 ? 0 : Math.floor((count * elapsed) / (elapsed + step.halfway) + 1e-9);
+  return first + Math.min(climbed, count - 1);
+}
+
+/**
+ * How a step's percentage is drawn: a column of percentages behind a one-line window, moved a line at a time by a CSS
+ * transform animation, so it counts on the compositor while a loading page holds the main thread, with no timer.
+ *
+ * @public
+ */
+export type WaitProgressTiming = Readonly<{
+  /** The first percentage the step shows. */
+  first: number;
+  /** The last percentage the step shows, which it keeps until the next step. */
+  last: number;
+  /** When the climb began, measured from now, or from navigation start before hydration; `0ms` for a measured step. */
+  climbDelay: string;
+  /** How long the climb takes to reach `last`; `0ms` for a measured step. */
+  duration: string;
+  /** The climb, as a CSS `linear()` easing that holds each percentage and then steps to the next. */
+  easing: string;
+}>;
+
+/**
+ * The timing of a step's percentage.
+ *
+ * @param step - The step.
+ * @param now - The current time on the performance timeline; omit before hydration, where the climb is measured from
+ *   navigation start through `--wait-offset`, as every mark of {@link waitingTiming} is. Milliseconds.
+ * @returns The percentages the step runs through and the animation that runs them.
+ * @public
+ */
+export function waitProgressTiming(step: WaitProgressStep, now?: number): WaitProgressTiming {
+  const { first, count, reachedAt } = climbOf(step);
+  if (count === 1) {
+    return { first, last: first, climbDelay: '0ms', duration: '0ms', easing: 'linear' };
+  }
+  const duration = reachedAt(count - 1);
+  const marks = Array.from({ length: count }, (_, index) => {
+    const from = (reachedAt(index) / duration) * 100;
+    const to = index === count - 1 ? 100 : (reachedAt(index + 1) / duration) * 100;
+    return `${Number((index / (count - 1)).toFixed(4))} ${Number(from.toFixed(3))}% ${Number(to.toFixed(3))}%`;
+  });
+  return {
+    first,
+    last: first + count - 1,
+    climbDelay: now === undefined ? `calc(${step.startedAt}ms + var(--wait-offset, 0ms))` : `${step.startedAt - now}ms`,
+    duration: `${duration}ms`,
+    easing: `linear(${marks.join(', ')})`,
+  };
 }

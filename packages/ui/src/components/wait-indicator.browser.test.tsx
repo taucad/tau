@@ -40,7 +40,7 @@ const boxOf = (element: Element): readonly number[] => {
   return [x, y, width, height];
 };
 
-const isShown = (element: Element): boolean => getComputedStyle(element).visibility === 'visible';
+const isShown = (element: Element): boolean => element.checkVisibility({ visibilityProperty: true });
 
 function renderAt(time: number, props: WaitIndicatorProps) {
   return render(
@@ -50,12 +50,12 @@ function renderAt(time: number, props: WaitIndicatorProps) {
   );
 }
 
-it('should be hidden at 999 ms and shown from 1,000 ms after the wait started', () => {
+it('should be hidden at 299 ms and shown from 300 ms after the wait started', () => {
   renderAt(0, { active: true, label: 'Loading chat' });
 
-  seek(999);
+  seek(299);
   expect(isShown(find('wait-indicator-body'))).toBe(false);
-  seek(1000 + 150);
+  seek(300 + 150);
   expect(isShown(find('wait-indicator-body'))).toBe(true);
   expect(getComputedStyle(find('wait-indicator-body')).opacity).toBe('1');
 });
@@ -64,24 +64,73 @@ it('should keep its geometry from the start of the wait, so the reveal moves not
   renderAt(0, { active: true, label: 'Loading chat' });
   seek(0);
   const before = boxOf(find('wait-indicator'));
-  seek(1200);
+  seek(500);
   const after = boxOf(find('wait-indicator'));
 
   expect(after).toEqual(before);
 });
 
-it('should swap to the slow words and Retry at 10,000 ms without changing its box', () => {
+it('should be as wide as the words it shows: the label alone until the slow words and Retry at 10,000 ms', () => {
+  const plain = renderAt(0, { active: true, label: 'Loading chat' });
+  const labelBox = boxOf(find('wait-indicator'));
+  plain.unmount();
   renderAt(0, { active: true, label: 'Loading chat', slowLabel: 'Still loading chat', onRetry: () => undefined });
 
   seek(9999);
-  const box = boxOf(find('wait-indicator'));
+  expect(boxOf(find('wait-indicator')), 'hidden words take no room').toEqual(labelBox);
   expect(isShown(find('wait-indicator-label'))).toBe(true);
   expect(isShown(find('wait-indicator-slow'))).toBe(false);
 
   seek(10_001);
   expect(isShown(find('wait-indicator-label'))).toBe(false);
   expect(isShown(find('wait-indicator-slow'))).toBe(true);
-  expect(boxOf(find('wait-indicator'))).toEqual(box);
+  const end = (slot: string): number => find(slot).getBoundingClientRect().right;
+  expect(end('wait-indicator') - end('wait-indicator-slow')).toBeCloseTo(0);
+});
+
+/** The percentage in the indicator's window now, read off the column's position. */
+function shownPercent(): number {
+  const column = find('wait-indicator-percent').firstElementChild!;
+  const line = Number.parseFloat(getComputedStyle(column).lineHeight);
+  /* `linear()` keeps its stops to a millionth, so a line can stand a few thousandths of a pixel off. */
+  const first = Number(getComputedStyle(column).getPropertyValue('--wait-progress-first'));
+  return Number((first - new DOMMatrix(getComputedStyle(column).transform).m42 / line).toFixed(2));
+}
+
+it('should count through a step in whole percentages, half way at its halfway time, short of its end, in one box', () => {
+  renderAt(0, {
+    active: true,
+    label: 'Opening project',
+    progress: { from: 10, to: 30, startedAt: 0, halfway: 1000 },
+  });
+  seek(300);
+  const box = boxOf(find('wait-indicator'));
+  const shown = [0, 500, 999, 1001, 3001, 18_999, 60_000].map((time) => {
+    seek(time);
+    expect(boxOf(find('wait-indicator'))).toEqual(box);
+    return shownPercent();
+  });
+
+  expect(shown).toEqual([10, 16, 19, 20, 25, 28, 29]);
+});
+
+it('should keep counting on the compositor alone: a transform, its duration kept under reduced motion', async () => {
+  onTestFinished(async () => {
+    await commands.emulateReducedMotion(false);
+  });
+  await commands.emulateReducedMotion(true);
+  renderAt(0, {
+    active: true,
+    label: 'Opening project',
+    progress: { from: 10, to: 30, startedAt: 0, halfway: 1000 },
+  });
+  const [climb] = find('wait-indicator-percent').firstElementChild!.getAnimations();
+  expect(climb!.effect!.getTiming().duration).toBe(19_000);
+  expect(
+    (climb!.effect as KeyframeEffect).getKeyframes().map((frame) => Object.keys(frame).includes('transform')),
+  ).toEqual([true, true]);
+  seek(1001);
+  expect(shownPercent()).toBe(20);
 });
 
 it('should keep its words while progress moves, and turn slow only 10,000 ms after the last progress', () => {
@@ -120,15 +169,15 @@ it('should keep its words while progress moves, and turn slow only 10,000 ms aft
 it('should keep the slow words hidden while the indicator itself is still hidden', () => {
   renderAt(0, { active: true, label: 'Loading chat', slowLabel: 'Still loading chat' });
 
-  seek(500);
+  seek(200);
   expect(isShown(find('wait-indicator-label'))).toBe(false);
   expect(isShown(find('wait-indicator-slow'))).toBe(false);
 });
 
-it('should hold the indicator to 1,500 ms when content arrives at 1,100 ms', () => {
+it('should hold the indicator to 800 ms when content arrives at 400 ms', () => {
   const view = renderAt(0, { active: true, label: 'Loading chat' });
   view.rerender(
-    <WaitClockProvider clock={clockAt(1100)}>
+    <WaitClockProvider clock={clockAt(400)}>
       <WaitIndicator active={false} label='Loading chat' />
     </WaitClockProvider>,
   );
@@ -147,9 +196,9 @@ it('should start a new wait hidden when a Retry comes after the indicator served
     </WaitClockProvider>,
   );
 
-  seek(999);
+  seek(299);
   expect(isShown(find('wait-indicator-body'))).toBe(false);
-  seek(1000 + 150);
+  seek(300 + 150);
   expect(isShown(find('wait-indicator-body'))).toBe(true);
   expect(isShown(find('wait-indicator-label'))).toBe(true);
   expect(isShown(find('wait-indicator-slow'))).toBe(false);
@@ -221,10 +270,10 @@ async function effectTime(name: string, body: HTMLElement = find('wait-indicator
 }
 
 it('should count a hold from the timeline its animation runs on when a long task ran the clock ahead of it', () => {
-  /* Shown since 1,100 ms. Content arrives at the end of a 300 ms long task: the performance clock reads 1,400 ms, the
-     document timeline that the hold's animation starts on still reads 1,100 ms. */
-  const before = { now: () => 1100, animationNow: () => 1100 };
-  const after = { now: () => 1400, animationNow: () => 1100 };
+  /* Shown since 400 ms. Content arrives at the end of a 300 ms long task: the performance clock reads 700 ms, the
+     document timeline that the hold's animation starts on still reads 400 ms. */
+  const before = { now: () => 400, animationNow: () => 400 };
+  const after = { now: () => 700, animationNow: () => 400 };
   const view = render(
     <WaitClockProvider clock={before}>
       <WaitIndicator active label='Loading chat' startedAt={0} />
@@ -243,7 +292,7 @@ it('should count a hold from the timeline its animation runs on when a long task
 });
 
 it('should hold an indicator that a long task revealed late 500 ms from the frame it showed in', async () => {
-  const startedAt = performance.now() - 900;
+  const startedAt = performance.now() - 200;
   const view = render(<WaitIndicator active label='Loading chat' startedAt={startedAt} />);
   holdMainThread(300);
   await nextFrame();
@@ -253,8 +302,8 @@ it('should hold an indicator that a long task revealed late 500 ms from the fram
     shownAt = await frameAtOrAfter(revealedAt);
     await nextFrame();
   });
-  /* The reveal was due 1,000 ms into the wait; the long task held it to a later frame. */
-  expect(shownAt - startedAt).toBeGreaterThanOrEqual(1100);
+  /* The reveal was due 300 ms into the wait; the long task held it to a later frame. */
+  expect(shownAt - startedAt).toBeGreaterThanOrEqual(400);
 
   await act(async () => {
     view.rerender(<WaitIndicator active={false} label='Loading chat' startedAt={startedAt} />);
@@ -269,9 +318,9 @@ function Busy({ milliseconds }: { readonly milliseconds: number }): undefined {
   return undefined;
 }
 
-it('should reveal the second of two waits started in one long render 1,000 ms after its start, not early', async () => {
-  /* Both regions' waits start together; a 400 ms render between them runs the performance clock ahead of the document
-     timeline their reveals count from. A delay measured on the performance clock would reveal the second at ~600 ms. */
+it('should reveal the second of two waits started in one long render 300 ms after its start, not early', async () => {
+  /* Both regions' waits start together; a 200 ms render between them runs the performance clock ahead of the document
+     timeline their reveals count from. A delay measured on the performance clock would reveal the second at ~100 ms. */
   await nextFrame();
   await new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -282,7 +331,7 @@ it('should reveal the second of two waits started in one long render 1,000 ms af
       <div data-region='first'>
         <WaitIndicator active label='Loading chat' startedAt={startedAt} />
       </div>
-      <Busy milliseconds={400} />
+      <Busy milliseconds={200} />
       <div data-region='second'>
         <WaitIndicator active label='Loading history' startedAt={startedAt} />
       </div>
@@ -293,9 +342,9 @@ it('should reveal the second of two waits started in one long render 1,000 ms af
   const revealed = (await effectTime('wait-reveal', second)) - startedAt;
   expect(
     revealed,
-    'the second wait revealed before the 1,000 ms ladder: its delay was read off the performance clock',
-  ).toBeGreaterThanOrEqual(999);
-  expect(revealed).toBeLessThan(1034);
+    'the second wait revealed before the 300 ms ladder: its delay was read off the performance clock',
+  ).toBeGreaterThanOrEqual(299);
+  expect(revealed).toBeLessThan(334);
 });
 
 /**
@@ -418,7 +467,7 @@ it('should hold words the server-rendered page revealed for their minimum throug
 
 it('should hold a wait that settled at the end of a long task its reveal fell due in 500 ms from the frame it showed in', async () => {
   /* The reveal falls due 150 ms into a 400 ms task, no frame draws it, and the content arrives at the task's end. */
-  const startedAt = Number(document.timeline.currentTime) - 850;
+  const startedAt = Number(document.timeline.currentTime) - 150;
   const view = render(<WaitIndicator active label='Loading chat' startedAt={startedAt} />);
   await act(async () => {
     await nextFrame();
@@ -451,7 +500,7 @@ it('should hold a wait that settled at the end of a long task its reveal fell du
 it('should not show the words once a wait that no frame revealed has outlasted its minimum', async () => {
   /* The reveal falls due 50 ms into a 700 ms task, and the content arrives at its end: by then the minimum the words
      would have owed is over, so they never show. */
-  const startedAt = Number(document.timeline.currentTime) - 950;
+  const startedAt = Number(document.timeline.currentTime) - 250;
   const view = render(<WaitIndicator active label='Loading chat' startedAt={startedAt} />);
   await act(async () => {
     await nextFrame();
@@ -693,9 +742,9 @@ function seekToStepEnd(element: Element, name: string): Animation {
 }
 
 it('should hide a hold whose step ends a hair short of progress 1', () => {
-  const view = renderAt(900, { active: true, label: 'Loading chat', startedAt: 0 });
+  const view = renderAt(200, { active: true, label: 'Loading chat', startedAt: 0 });
   view.rerender(
-    <WaitClockProvider clock={clockAt(1000)}>
+    <WaitClockProvider clock={clockAt(300)}>
       <WaitIndicator active={false} label='Loading chat' startedAt={0} />
     </WaitClockProvider>,
   );
@@ -738,15 +787,15 @@ describe('a hold that has ended', () => {
           animation.playState === 'running' && animation.effect?.getComputedTiming().iterations === Infinity,
       );
 
-  /** A wait that settles at 1,200 ms, so its indicator holds 300 ms more, in real animation time. */
-  async function settleAt1200(): Promise<void> {
+  /** A wait that settles at 500 ms, so its indicator holds 300 ms more, in real animation time. */
+  async function settleAt500(): Promise<void> {
     const view = render(
-      <WaitClockProvider clock={clockAt(900)}>
+      <WaitClockProvider clock={clockAt(200)}>
         <ViewerStage isWaiting />
       </WaitClockProvider>,
     );
     view.rerender(
-      <WaitClockProvider clock={clockAt(1200)}>
+      <WaitClockProvider clock={clockAt(500)}>
         <ViewerStage isWaiting={false} />
       </WaitClockProvider>,
     );
@@ -762,7 +811,7 @@ describe('a hold that has ended', () => {
   }
 
   it('should leave no infinite animation running and show the viewer status line again', async () => {
-    await settleAt1200();
+    await settleAt500();
 
     expect(find('wait-indicator-body')).toBeNull();
     expect(runningInfinite()).toEqual([]);
@@ -775,7 +824,7 @@ describe('a hold that has ended', () => {
       await commands.emulateReducedMotion(false);
     });
 
-    await settleAt1200();
+    await settleAt500();
 
     expect(find('wait-indicator-body')).toBeNull();
     /* Reduced motion gives every transition 0.01 ms, the default `all` included, so the status line's visibility

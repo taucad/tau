@@ -1116,17 +1116,6 @@
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
-    // Debt: branded-ids GI5
-    {
-      "files": [
-        "apps/api/app/api/repositories/repositories.service.ts",
-        "apps/api/app/api/telemetry/runtime-ingest.service.ts",
-        "apps/libs/api-billing/src/billing-payment-contract.ts",
-        "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
-        "apps/libs/billing/src/financial-wire.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
     // Debt: branded-ids GI6
     {
       "files": [
@@ -1158,11 +1147,6 @@
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/api/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
     // Debt: branded-ids GI7
     {
       "files": ["apps/desktop/**"],
@@ -1170,55 +1154,6 @@
     },
     // Debt: branded-ids GI6
     { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-agent-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-billing/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-chat/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-database/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-email/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-git-core/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-git-mirror/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-hosts/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-llm-gateway/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-projects/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-redis/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/billing/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
     // Debt: branded-ids GI6
     {
       "files": ["apps/libs/billing-ui/**"],
@@ -1252,8 +1187,6 @@
     { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI6
     { "files": ["apps/libs/ui-core/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/r2-audit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI7
     {
       "files": ["apps/ui/**"],

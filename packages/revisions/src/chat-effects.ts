@@ -144,7 +144,7 @@ export const createChatEffects = (
     | undefined
   > => {
     const hostId = deviceId?.();
-    if (hostId === undefined || hostId === '') {
+    if (hostId === undefined) {
       return undefined;
     }
     try {

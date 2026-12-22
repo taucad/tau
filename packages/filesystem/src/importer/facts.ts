@@ -124,7 +124,7 @@ export const parseImportFacts = (bytes: Uint8Array<ArrayBuffer>): ImportFactsRec
   return {
     version: 1,
     operationId,
-    pin: parsed.pin as ImportSourcePin,
+    pin: parsed.pin!,
     at: parsed.at,
     entries: parsed.entries.filter(
       (entry: unknown): entry is RecordedImportEntry =>

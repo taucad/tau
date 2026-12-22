@@ -1,4 +1,3 @@
-import { revisionVersionIdSchema } from '@taucad/revisions';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // @vitest-environment jsdom
 
@@ -15,7 +14,7 @@ import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@tauc
 import { ShareError } from '@taucad/share/provider';
 import type { ShareProvider, ShareProviderContext } from '@taucad/share/provider';
 import { mock } from 'vitest-mock-extended';
-import { revisionBranchName } from '@taucad/revisions';
+import { revisionBranchName, revisionVersionIdSchema } from '@taucad/revisions';
 import type { PublishDraft, RevisionRow, RevisionStatusProjection, RevisionTag } from '@taucad/revisions';
 import {
   ProjectSharePanel,

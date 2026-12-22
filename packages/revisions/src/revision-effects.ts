@@ -6214,7 +6214,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
      * record devices now, cannot tell, so it pulls: a read failure is never taken for no identity. */
     pullsChats: async () => {
       const { syncChats } = await projectSyncPreferences();
-      return syncChats && options.deviceId !== undefined && options.deviceId() !== '';
+      return syncChats && options.deviceId !== undefined;
     },
     checkout: {
       cut: fromAuthorityPromise<CheckoutCutActorOutput, CheckoutCutActorInput>(async ({ input }) => {

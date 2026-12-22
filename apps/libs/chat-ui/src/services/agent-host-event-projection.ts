@@ -26,7 +26,6 @@ import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@
 import { isRecord } from '@taucad/utils/schema';
 import { parseLeasedRunName, turnIdOf } from '@taucad/project-core/chat-history-id';
 import type { LeasedRunName } from '@taucad/project-core/chat-history-id';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
@@ -836,9 +835,8 @@ const settledRunIds = (runIds: readonly string[]): LeasedRunName[] => {
 /** One host-attested turn outcome. @public */
 export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | ProjectedTurnFinalized;
 
-/** A settled turn as the log holds it: its project id is text an earlier build may have written, so it can be absent. */
-export type ProjectedTurnFinalized = Omit<TurnFinalizedEvent, 'projectId'> &
-  Partial<Pick<TurnFinalizedEvent, 'projectId'>>;
+/** A settled turn as the log holds it, without its project id: no card reads it, and a stored one is unparsed text. */
+export type ProjectedTurnFinalized = Omit<TurnFinalizedEvent, 'projectId'>;
 
 /**
  * Read back the turn settlement a *host* attested.
@@ -865,9 +863,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
   }
   switch (event.type) {
     case 'turn.finalized': {
-      /* A stored project, checkout, revision or tree id that is not one drops only that field: the card still shows the
-       * settled turn. No card reads the project id, so its refusal is not worth a warning. */
-      const project = projectIdSchema.safeParse(event.projectId);
+      /* A stored checkout, revision or tree id that is not one drops only that field: the card still shows the settled turn. */
       const checkout = event.checkoutId === undefined ? undefined : checkoutIdSchema.safeParse(event.checkoutId);
       const revision = event.revisionId === undefined ? undefined : revisionIdSchema.safeParse(event.revisionId);
       const tree = event.treeId === undefined ? undefined : treeIdSchema.safeParse(event.treeId);
@@ -886,7 +882,6 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         turnId: event.turnId,
         runId,
         chatId: event.chatId,
-        ...(project.success ? { projectId: project.data } : {}),
         checkoutId: checkout?.success === true ? checkout.data : undefined,
         ...(revision?.success === true ? { revisionId: revision.data } : {}),
         ...(event.branch === undefined ? {} : { branch: event.branch }),

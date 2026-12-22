@@ -1,7 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the project-directory rows.
-import type { OperationId } from '@taucad/project-core/operation-id';
 import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';

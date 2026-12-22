@@ -1059,7 +1059,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('sends the thumbnail as base64, and leaves out one the API would refuse the publish for', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
     });
     try {
@@ -1084,7 +1084,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('publishes without the thumbnail when it cannot be encoded', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
     });
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

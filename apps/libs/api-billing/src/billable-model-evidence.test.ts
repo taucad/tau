@@ -5,6 +5,9 @@ import { isBilledStop } from '#billable-stop-charge.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { DatabaseService } from '@taucad/api-database';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 /* The real 200 stream OpenAI sent on 2026-09-19 with an exhausted organisation balance: no usage, then
  * `error` and `response.failed`. Staging sent the same shape for GPT-6 Luna on 2026-10-09 (FD-12). */
@@ -562,8 +565,8 @@ describe('createBillableModelEvidenceCollector', () => {
     );
     const retain = async (evidence: ReturnType<typeof collector.complete>) =>
       ledger.recordInvocationEvidence({
-        operationId: '23e17cf6-d476-4c6d-a516-870e0d303059',
-        accountId: 'account',
+        operationId: exampleId(creditOperationIdSchema, '23e17cf6-d476-4c6d-a516-870e0d303059'),
+        accountId: exampleId(billingSubjectIdSchema, 'account'),
         requestDigest: `hmac-sha256:${'a'.repeat(64)}`,
         evidence,
       });

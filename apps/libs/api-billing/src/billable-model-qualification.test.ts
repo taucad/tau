@@ -17,6 +17,9 @@ import type {
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { messageIdSchema, modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { isModelListEntryEnabled, LlmGatewayError, modelList } from '@taucad/api-llm-gateway';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const adapter = mock<BillableModelProviderAdapter>();
 const resolver = new CodeOwnedBillableModelQualificationResolver({
@@ -723,10 +726,10 @@ describe('catalog route vocabulary', () => {
 
   it('should fund every enabled catalog row except the named unfunded rows', () => {
     const funded = new Set(billableModelRouteIds);
-    expect(catalogRows.filter((row) => !funded.has(row.id)).map((row) => row.id)).toEqual(
-      Object.keys(unfundedCatalogRows),
-    );
-    for (const row of catalogRows.filter((row) => funded.has(row.id))) {
+    expect(
+      catalogRows.filter((row) => !funded.has(exampleId(modelRouteIdSchema, row.id))).map((row) => row.id),
+    ).toEqual(Object.keys(unfundedCatalogRows));
+    for (const row of catalogRows.filter((row) => funded.has(exampleId(modelRouteIdSchema, row.id)))) {
       expect(qualifyRoute(row.id).normalizedRequest.body).toMatchObject({
         model: row.provider.id === 'vertexai' ? `google/${row.model}` : row.model,
       });
@@ -765,7 +768,7 @@ describe('catalog route vocabulary', () => {
   });
 
   it('should refuse to fund a route no catalog row names', () => {
-    expect(() => supplierIdentityForRoute('openai-not-a-catalog-row')).toThrow(
+    expect(() => supplierIdentityForRoute(exampleId(modelRouteIdSchema, 'openai-not-a-catalog-row'))).toThrow(
       'Funded route openai-not-a-catalog-row has no catalog row',
     );
   });
@@ -899,9 +902,10 @@ describe('CodeOwnedBillableModelQualificationResolver prefix hold', () => {
   it('should ignore a previous step on another model and a step that does not prefix this conversation', () => {
     const previous = previousOf(7, 30_000n);
 
-    expect(resolver.resolve(intent(body(8)), { ...previous, modelId: 'gpt-6-luna' }).invocation.holdBasis).toBe(
-      'bytes',
-    );
+    expect(
+      resolver.resolve(intent(body(8)), { ...previous, modelId: exampleId(supplierModelIdSchema, 'gpt-6-luna') })
+        .invocation.holdBasis,
+    ).toBe('bytes');
     expect(resolver.resolve(intent({ ...body(8), instructions: 'Be thorough.' }), previous).invocation.holdBasis).toBe(
       'bytes',
     );

@@ -1,3 +1,7 @@
+import type { BillingRateId, SupplierModelId } from '@taucad/billing/billing-ids';
+import type { SupplierRequestId } from '@taucad/billing/ledger-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+
 /**
  * Persisted billing column shapes: the JSON the `billing` tables store. They
  * live beside the schema that types its columns; the billing domain re-exports them.
@@ -6,7 +10,7 @@ export type InputCountEvidence = {
   version: 'openai-input-count-v2';
   sourceRevision: string;
   environment: BillingEnvironment;
-  modelId: string;
+  modelId: Recorded<SupplierModelId>;
   createRequestDigest: string;
   countRequestDigest: string;
   inputTokens: string;
@@ -55,6 +59,24 @@ export type InputPrefix = {
   digest: string;
   /** How many conversation items the digest covers. */
   items: number;
+};
+
+/** One rate of the tariff an operation was admitted under, kept so it settles at that price. */
+export type PinnedTariffRate = {
+  rateId: Recorded<BillingRateId>;
+  dimension: string;
+  tier: SupplierValuationRate['tier'];
+  unit: string;
+  numeratorCreditAtoms: string;
+  denominatorUnits: string;
+};
+
+/** What an operation's usage was read from: the supplier's own request, why it ended and the quantities it reported. */
+export type NormalizationEvidence = {
+  version: string;
+  providerRequestId?: Recorded<SupplierRequestId>;
+  terminalReason?: string;
+  fields: Record<string, string>;
 };
 
 export type BillingEnvironment = 'development' | 'staging' | 'prod-us' | 'prod-eu';

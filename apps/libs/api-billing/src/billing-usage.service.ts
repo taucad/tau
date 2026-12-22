@@ -12,7 +12,6 @@ import {
   financialActivityKindSchema,
   financialEnvironmentSchema,
   financialIdentitySchema,
-  supplierModelIdSchema,
   unsignedIntegerStringSchema,
   wireBalanceExplanationSchema,
   wireOperationReceiptBatchSchema,
@@ -32,6 +31,14 @@ import { DatabaseService } from '@taucad/api-database';
 import type { DatabaseType } from '@taucad/api-database';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { OwnerBindingId } from '@taucad/billing/ledger-ids';
+import type { BillingRateId, BillingSubjectId } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { ownerBindingIdSchema } from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 type Tx = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 type QueryDatabase = Pick<DatabaseType, 'transaction'>;
@@ -83,8 +90,8 @@ type CursorPayload = {
   collection: Collection | 'corrections' | 'balance_history';
   environment: string;
   ownerId: UserId;
-  subjectId: string;
-  bindingId: string;
+  subjectId: Recorded<BillingSubjectId>;
+  bindingId: Recorded<OwnerBindingId>;
   snapshotRevision: string;
   asOf: string;
   filterHash: string;
@@ -155,7 +162,7 @@ type EventRow = {
   charged_atoms: string;
   metering_status: string | null;
   pinned_tariff: Array<{
-    rateId: string;
+    rateId: Recorded<BillingRateId>;
     dimension: string;
     tier: string | null;
     unit: string;
@@ -382,7 +389,10 @@ const tokenSummary = (row: EventRow): Record<string, unknown> => {
   };
 };
 
-const eventWire = (row: EventRow, identity: { environment: string; ownerId: UserId; subjectId: string }): unknown => {
+const eventWire = (
+  row: EventRow,
+  identity: { environment: string; ownerId: UserId; subjectId: Recorded<BillingSubjectId> },
+): unknown => {
   const common = {
     schemaVersion: 1,
     ...identity,
@@ -532,7 +542,11 @@ export class BillingUsageService {
         if (cursor) {
           this.verifyCursor(cursor, authority, input.authUserId, environment, request);
         }
-        const identity = { environment, ownerId: input.authUserId, subjectId: authority.account_id };
+        const identity = {
+          environment,
+          ownerId: input.authUserId,
+          subjectId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
+        };
         const totals = await this.readTotals(
           transaction,
           authority.account_id,
@@ -571,7 +585,7 @@ export class BillingUsageService {
         for (const name of collections) {
           response[name] = await this.readCollection(transaction, {
             name,
-            accountId: authority.account_id,
+            accountId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
             snapshotRevision,
             query: request.query,
             bounds,
@@ -580,8 +594,8 @@ export class BillingUsageService {
             cursorContext: {
               environment,
               ownerId: input.authUserId,
-              subjectId: authority.account_id,
-              bindingId: authority.binding_id,
+              subjectId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
+              bindingId: recordedBillingId(ownerBindingIdSchema, authority.binding_id),
               snapshotRevision,
               asOf,
               filterHash: request.filterHash,
@@ -769,8 +783,8 @@ export class BillingUsageService {
                   collection: 'balance_history',
                   environment,
                   ownerId: input.authUserId,
-                  subjectId: authority.account_id,
-                  bindingId: authority.binding_id,
+                  subjectId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
+                  bindingId: recordedBillingId(ownerBindingIdSchema, authority.binding_id),
                   snapshotRevision,
                   asOf,
                   filterHash: balanceHash,
@@ -847,7 +861,7 @@ export class BillingUsageService {
     }
     const { receipt, settlesBy } = await this.readOperationReceipt({
       authUserId: input.authUserId,
-      operationId: resolved.id,
+      operationId: recordedBillingId(creditOperationIdSchema, resolved.id),
       rawQuery: {},
     });
     if (receipt.state !== 'pending') {
@@ -863,7 +877,7 @@ export class BillingUsageService {
   /** Reads one owner-scoped operation and a bounded correction page. */
   public async getOperationReceipt(input: {
     authUserId: UserId;
-    operationId: string;
+    operationId: Recorded<CreditOperationId>;
     rawQuery: unknown;
   }): Promise<WireOperationReceipt> {
     const { receipt } = await this.readOperationReceipt(input);
@@ -890,7 +904,11 @@ export class BillingUsageService {
     const receipts: WireOperationReceipt[] = [];
     for (const operationId of operationIds) {
       // oxlint-disable-next-line no-await-in-loop -- one snapshot at a time bounds the batch's database connections.
-      const { receipt } = await this.readOperationReceipt({ authUserId: input.authUserId, operationId, rawQuery: {} });
+      const { receipt } = await this.readOperationReceipt({
+        authUserId: input.authUserId,
+        operationId: recordedBillingId(creditOperationIdSchema, operationId),
+        rawQuery: {},
+      });
       receipts.push(receipt);
     }
     return wireOperationReceiptBatchSchema.parse({ receipts });
@@ -902,7 +920,7 @@ export class BillingUsageService {
    */
   private async readOperationReceipt(input: {
     authUserId: UserId;
-    operationId: string;
+    operationId: Recorded<CreditOperationId>;
     rawQuery: unknown;
   }): Promise<{ readonly receipt: WireOperationReceipt; readonly settlesBy: string | undefined }> {
     const environment = this.configuredEnvironment();
@@ -991,7 +1009,11 @@ export class BillingUsageService {
           dispatch_state,authorized_atoms::text from billing.credit_operation
           where account_id=${authority.account_id} and environment=${environment} and id=${input.operationId}`,
         );
-        const identity = { environment, ownerId: input.authUserId, subjectId: authority.account_id };
+        const identity = {
+          environment,
+          ownerId: input.authUserId,
+          subjectId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
+        };
         if (operation?.customer_state === 'pending' && operation.admitted_at) {
           if (revision !== authority.revision) {
             return this.unavailableReceipt(
@@ -1071,8 +1093,8 @@ export class BillingUsageService {
                   collection: 'corrections',
                   environment,
                   ownerId: input.authUserId,
-                  subjectId: authority.account_id,
-                  bindingId: authority.binding_id,
+                  subjectId: recordedBillingId(billingSubjectIdSchema, authority.account_id),
+                  bindingId: recordedBillingId(ownerBindingIdSchema, authority.binding_id),
                   snapshotRevision: revision,
                   asOf: correctionCursor?.asOf ?? authority.as_of,
                   filterHash: correctionHash,
@@ -1371,7 +1393,7 @@ export class BillingUsageService {
     transaction: Tx,
     args: {
       name: Collection;
-      accountId: string;
+      accountId: Recorded<BillingSubjectId>;
       snapshotRevision: string;
       query: CanonicalQuery;
       bounds: { from: string | null; to: string | null };
@@ -1379,7 +1401,7 @@ export class BillingUsageService {
       position?: string[];
       cursorContext: Omit<CursorPayload, 'version' | 'collection' | 'position'>;
       secret: string;
-      identity: { environment: string; ownerId: UserId; subjectId: string };
+      identity: { environment: string; ownerId: UserId; subjectId: Recorded<BillingSubjectId> };
     },
   ): Promise<unknown> {
     if (args.name === 'rows') {
@@ -1611,8 +1633,8 @@ export class BillingUsageService {
         collection,
         environment,
         ownerId,
-        subjectId,
-        bindingId,
+        subjectId: recordedBillingId(billingSubjectIdSchema, subjectId),
+        bindingId: recordedBillingId(ownerBindingIdSchema, bindingId),
         snapshotRevision,
         asOf,
         filterHash,

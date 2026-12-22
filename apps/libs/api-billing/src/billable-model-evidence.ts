@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { BillableInvocationEvidenceCollector, BillableProviderWire } from '#billable-model-invocation.types.js';
 import type { NormalizedMeterItem, TerminalEvidence } from '#credit-ledger.types.js';
 import { providerFailureOf } from '@taucad/api-llm-gateway';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { supplierRequestIdSchema } from '@taucad/billing/ledger-ids';
 import {
   estimatedOutputTokensField,
   relayedOutputCharacters,
@@ -327,7 +329,9 @@ export const createBillableModelEvidenceCollector = (
             ...(latest?.reasoning === undefined ? {} : { reasoningTokens: latest.reasoning }),
             normalizationEvidence: {
               version: 'provider-usage-v1',
-              ...(latest?.requestId === undefined ? {} : { providerRequestId: latest.requestId }),
+              ...(latest?.requestId === undefined
+                ? {}
+                : { providerRequestId: recordedBillingId(supplierRequestIdSchema, latest.requestId) }),
               ...(terminalReason === undefined ? {} : { terminalReason }),
               fields: {
                 ...(latest?.input === undefined ? {} : { input: latest.input.toString() }),
@@ -389,7 +393,9 @@ export const createBillableModelEvidenceCollector = (
         ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
         normalizationEvidence: {
           version: 'provider-usage-v1',
-          ...(latest?.requestId === undefined ? {} : { providerRequestId: latest.requestId }),
+          ...(latest?.requestId === undefined
+            ? {}
+            : { providerRequestId: recordedBillingId(supplierRequestIdSchema, latest.requestId) }),
           terminalReason: 'client_abort',
           fields: {
             ...(latest?.input === undefined ? {} : { input: latest.input.toString() }),

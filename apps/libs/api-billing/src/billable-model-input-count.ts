@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { financialEnvironmentSchema } from '@taucad/billing';
 import { safeParseBillableModelRequest } from '@taucad/api-llm-gateway';
 import type { BillingEnvironment, InputCountEvidence } from '@taucad/api-database/schema/billing.types';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const countModels = new Set(['gpt-6.1-terra', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna']);
 const createFields = new Set([
@@ -166,7 +168,7 @@ export const countBillableModelInput = async (input: CountInput): Promise<InputC
     version: 'openai-input-count-v2',
     sourceRevision: capability.sourceRevision,
     environment: input.environment,
-    modelId: parsed.data.model,
+    modelId: recordedBillingId(supplierModelIdSchema, parsed.data.model),
     createRequestDigest: digest(createJson),
     countRequestDigest: digest(countJson),
     inputTokens: String(result.input_tokens),

@@ -36,6 +36,8 @@ import {
 import { createBillableModelInputCounters, createBillableModelProviderAdapters } from '#billable-model-provider.js';
 import { stripeClientKey, stripeReadClientKey } from '#billing.constants.js';
 import type { Environment } from '@taucad/api-core';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 /**
  * Send every funded provider call to a local upstream instead, path preserved.
@@ -227,7 +229,7 @@ const providerUpstreamFetch =
           sourceStripe,
           {
             environment: environment.success ? environment.data : 'development',
-            stripeAccountId: accountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
             livemode: livemode ?? false,
             uiOrigin: config.get('TAU_FRONTEND_URL', { infer: true }),
             portalConfigurationId: config.get('STRIPE_PORTAL_CONFIGURATION_ID', { infer: true }),
@@ -237,7 +239,7 @@ const providerUpstreamFetch =
                 : '',
             collection: resolveBillingCollection({
               environment: environment.success ? environment.data : undefined,
-              stripeAccountId: accountId,
+              stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
               livemode,
               liveCollectionEnabled: config.get('BILLING_LIVE_COLLECTION_ENABLED', { infer: true }),
               monthlyPriceId: config.get('STRIPE_PRICE_ID_PRO_MONTHLY', { infer: true }),

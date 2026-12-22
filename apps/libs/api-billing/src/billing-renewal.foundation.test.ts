@@ -29,6 +29,10 @@ import { createBillingStripeClient } from '#billing-stripe.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripePriceIdSchema, stripeProductIdSchema } from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema, billingSubscriptionIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema, paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -215,17 +219,21 @@ describe('billing renewal native foundation', { concurrent: false }, () => {
       stripe,
       {
         environment: 'development',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         uiOrigin: 'http://127.0.0.1:3000',
         webhookSecret: 'whsec_renewal_native_12345',
-        collection: { kind: 'local_fixture', monthlyPriceId: 'price_new', topupProductId: 'prod_topup' },
+        collection: {
+          kind: 'local_fixture',
+          monthlyPriceId: exampleId(stripePriceIdSchema, 'price_new'),
+          topupProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
+        },
       },
       policy,
       ledger,
       new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
         environment: 'development',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
       }),
       notice,
@@ -522,7 +530,7 @@ async function seedSubscription(): Promise<OwnedSubscription> {
 /** A hosted top-up on the account's bound Customer; preparation writes local rows only. */
 async function prepareTopup(owned: OwnedSubscription) {
   return payments.prepareTopup(owned.userId, {
-    requestId: randomUUID(),
+    requestId: exampleId(paymentRequestIdSchema, randomUUID()),
     returnPath: '/settings/billing',
     amountMinor: '500',
     method: 'checkout',
@@ -540,13 +548,13 @@ async function prepare(owned: OwnedSubscription): Promise<unknown> {
   });
   return payments.prepareRenewalOffer({
     environment: 'development',
-    accountId: owned.accountId,
-    subscriptionId: owned.subscriptionId,
+    accountId: exampleId(billingSubjectIdSchema, owned.accountId),
+    subscriptionId: exampleId(billingSubscriptionIdSchema, owned.subscriptionId),
     policyId: effective.policyId,
     effectivePeriodStart: new Date(boundary * 1000),
     disclosedAt: new Date((boundary - 3600) * 1000),
     disclosureEvidence: { kind: 'local_fixture', receipt: 'disclosure-1' },
-    requestId: randomUUID(),
+    requestId: exampleId(paymentRequestIdSchema, randomUUID()),
   });
 }
 
@@ -628,11 +636,11 @@ async function seedCashCase(accountId: string, kind = 'gross_fee_net_mismatch'):
 function currentOffer(accountId: string): PaymentOfferSnapshot {
   return {
     version: 'payment-offer-v1',
-    policyId: 'historical',
-    offerId: 'pro-old',
+    policyId: exampleId(billingPolicyIdSchema, 'historical'),
+    offerId: exampleId(billingOfferIdSchema, 'pro-old'),
     environment: 'development',
-    accountId,
-    stripeAccountId,
+    accountId: exampleId(billingSubjectIdSchema, accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
     livemode: false,
     currency: 'usd',
     principalMinor: '1800',
@@ -641,7 +649,7 @@ function currentOffer(accountId: string): PaymentOfferSnapshot {
     maximumGrossMinor: '1800',
     creditAtoms: '18000000',
     ceilingCreditAtoms: '36000000',
-    stripePriceId: 'price_old',
+    stripePriceId: exampleId(stripePriceIdSchema, 'price_old'),
     stripeProductId: null,
     quantity: 1,
     term: 'month',

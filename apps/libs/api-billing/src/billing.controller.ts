@@ -42,6 +42,8 @@ import type {
 import { serializeEntitlements } from '@taucad/billing';
 import type { AuthCaller, AuthClientKind, AuthUser } from '@taucad/api-auth';
 import { AuthClient, Caller, RequireWebSession, UseAuth, User, webSessionRequired } from '@taucad/api-auth';
+import type { PaymentActionId } from '@taucad/billing/billing-ids';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 import { BillingService } from '#billing.service.js';
 import { BillingEstimatesService } from '#billing-estimates.service.js';
 import { BillingUsageService } from '#billing-usage.service.js';
@@ -108,7 +110,7 @@ export class BillingController {
   @Header('Cache-Control', 'private, no-store')
   public async getOperationReceipt(
     @User() user: AuthUser,
-    @Param('operationId') operationId: string,
+    @Param('operationId') operationId: CreditOperationId,
     @Query() rawQuery: unknown,
   ): Promise<WireOperationReceipt> {
     return this.usageService.getOperationReceipt({ authUserId: user.id, operationId, rawQuery });
@@ -295,7 +297,11 @@ export class BillingController {
    * Confirm and recover route a reload consent's id to that consent's card setup, which authorizes later off-session
    * charges: standing payment consent, which Tau Desktop does not set up (ruling D1=A). Purchases stay allowed.
    */
-  private async assertNotDesktopReloadSetup(client: AuthClientKind, user: AuthUser, actionId: string): Promise<void> {
+  private async assertNotDesktopReloadSetup(
+    client: AuthClientKind,
+    user: AuthUser,
+    actionId: PaymentActionId,
+  ): Promise<void> {
     if (client === 'desktop' && (await this.paymentsService.isReloadConsentAction(user.id, actionId))) {
       throw webSessionRequired();
     }

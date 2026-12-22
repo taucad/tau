@@ -2233,6 +2233,134 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     expect(txInserts.find((entry) => entry.table === schema.publication)?.payload['manifestKey']).toBe(manifestKey);
   });
 
+  describe('the generated thumbnail', () => {
+    /** The smallest WebP the preview check admits: a lossy keyframe header. */
+    const picture = (width: number): Uint8Array<ArrayBuffer> => {
+      const bytes = Buffer.alloc(30);
+      bytes.write('RIFF');
+      bytes.writeUInt32LE(22, 4);
+      bytes.write('WEBP', 8);
+      bytes.write('VP8 ', 12);
+      bytes.writeUInt32LE(10, 16);
+      bytes.set([0x9d, 0x01, 0x2a], 23);
+      bytes.writeUInt16LE(width, 26);
+      bytes.writeUInt16LE(480, 28);
+      return new Uint8Array(bytes);
+    };
+    const base64 = (bytes: Uint8Array<ArrayBuffer>): string => Buffer.from(bytes).toString('base64');
+
+    /** Publishes over whatever row exists and answers what was written. */
+    const publish = async (args: {
+      readonly thumbnail: string;
+      readonly files?: Map<string, Uint8Array<ArrayBuffer>>;
+      readonly visibility?: 'private' | 'public';
+      readonly heldManifestKey?: string;
+      readonly repositoryPath?: string;
+    }) => {
+      const repositoryPath =
+        args.repositoryPath ?? seedRepository(args.files ?? new Map([['main.ts', encodeUtf8('code')]]));
+      const { databaseService, txInserts } = createPublishDatabase({
+        existingRows: [
+          {
+            id: publicationIdOf('existing'),
+            projectId: projectIdOf('1'),
+            tag: 'v1',
+            manifestKey:
+              args.heldManifestKey ??
+              `publications/${publicationIdOf('existing')}/${seededRevision(repositoryPath)}.json`,
+            visibility: 'public',
+            entryPath: 'main.ts',
+          },
+        ],
+      });
+      const storage = createManifestStorageStub();
+      const service = createTestService(
+        databaseService,
+        storage,
+        createConfigStub(),
+        createRedisStub(),
+        createRateLimiterStub(),
+        createMetricsStub(),
+        createEmailStub(),
+        createBillingStub(),
+        ...leaseDependencies(repositoryPath),
+      );
+      await service.publishFromRevision({
+        ownerId: testUserId('user_1'),
+        request: publishRequest(repositoryPath, {
+          visibility: args.visibility ?? 'public',
+          thumbnail: args.thumbnail,
+        }),
+      });
+      const puts = vi.mocked(storage.putBlob).mock.calls.map(([put]) => put);
+      const manifestPut = puts.find((put) => put.namespace === 'derivatives');
+      return {
+        repositoryPath,
+        row: txInserts.find((entry) => entry.table === schema.publication)?.payload,
+        references: txInserts.filter((entry) => entry.table === schema.blobRef).map((entry) => entry.payload['sha256']),
+        blobs: puts.filter((put) => put.namespace === 'blobs'),
+        files: (JSON.parse(new TextDecoder().decode(manifestPut?.body)) as { files: Record<string, string> }).files,
+      };
+    };
+
+    it.each(['public', 'private'] as const)('is a file of a %s version like any other', async (visibility) => {
+      const sent = picture(640);
+      const sha = sha256HexFromBytes(sent);
+      const { row, references, blobs, files } = await publish({ thumbnail: base64(sent), visibility });
+
+      expect(files['thumbnail.webp']).toBe(`sha256:${sha}`);
+      expect(references).toContain(sha);
+      expect(row?.['thumbnailKey']).toBe(`blobs/${servedBlobKey(sha, 'image/webp')}`);
+      expect(blobs).toContainEqual(
+        expect.objectContaining({ key: servedBlobKey(sha, 'image/webp'), tier: visibility, contentType: 'image/webp' }),
+      );
+    });
+
+    it('makes the same revision a new manifest only when the picture changes', async () => {
+      const first = await publish({ thumbnail: base64(picture(640)) });
+      const heldManifestKey = String(first.row?.['manifestKey']);
+      const again = await publish({
+        thumbnail: base64(picture(640)),
+        heldManifestKey,
+        repositoryPath: first.repositoryPath,
+      });
+      const redrawn = await publish({
+        thumbnail: base64(picture(800)),
+        heldManifestKey,
+        repositoryPath: first.repositoryPath,
+      });
+
+      /* The name a deleted project's retirement accepts (`publication-deletion.ts`). */
+      expect(heldManifestKey).toMatch(/\/[\da-f]{64}\.json$/u);
+      expect(first.references).toHaveLength(2);
+      expect(again.row?.['manifestKey']).toBe(heldManifestKey);
+      expect(again.references).toEqual([]);
+      expect(redrawn.row?.['manifestKey']).not.toBe(heldManifestKey);
+      expect(redrawn.references).toHaveLength(2);
+    });
+
+    it('gives way to a thumbnail the version itself holds', async () => {
+      const own = validWebpSignature();
+      const { files, row, repositoryPath } = await publish({
+        thumbnail: base64(picture(640)),
+        files: new Map([
+          ['main.ts', encodeUtf8('code')],
+          ['thumbnail.webp', own],
+        ]),
+      });
+
+      expect(files['thumbnail.webp']).toBe(`sha256:${sha256HexFromBytes(own)}`);
+      expect(row?.['manifestKey']).toContain(seededRevision(repositoryPath));
+    });
+
+    it('never costs the publish when it is not a preview', async () => {
+      const { files, row } = await publish({ thumbnail: base64(encodeUtf8('not a picture')) });
+
+      expect(files).not.toHaveProperty('thumbnail.webp');
+      expect(row?.['thumbnailKey']).toBe('defaults/thumb.webp');
+    });
+  });
+
   it('should re-point an existing publication rather than creating a second one (AC13)', async () => {
     const existing = {
       id: publicationIdOf('existing'),

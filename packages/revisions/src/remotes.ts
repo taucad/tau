@@ -880,6 +880,18 @@ export const publishFailureMessage = (status: number, code?: string): string => 
   return 'Couldn’t publish this version. Try again.';
 };
 
+/** The largest thumbnail Tau Cloud takes with a publish (`projectPreviewMaximumBytes` on the API). */
+const publishedThumbnailMaximumBytes = 1024 * 1024;
+
+/** Base64 in either host: `btoa` over a binary string, built in parts so no call takes a megabyte of arguments. */
+const base64Of = (bytes: Uint8Array<ArrayBuffer>): string => {
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 0x80_00) {
+    parts.push(String.fromCodePoint(...bytes.subarray(offset, offset + 0x80_00)));
+  }
+  return btoa(parts.join(''));
+};
+
 /**
  * Record one publication on Tau Cloud, from either host (S32, A21, W10.5).
  *
@@ -910,6 +922,12 @@ export const publishOverHttp = async (
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     ...(input.defaultVisibility === undefined ? {} : { defaultVisibility: input.defaultVisibility }),
+    /* One over the ceiling would refuse the whole publish, so it is left out. */
+    ...(input.thumbnail === undefined ||
+    input.thumbnail.length === 0 ||
+    input.thumbnail.length > publishedThumbnailMaximumBytes
+      ? {}
+      : { thumbnail: base64Of(input.thumbnail) }),
   };
   const response = await globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
     method: 'POST',

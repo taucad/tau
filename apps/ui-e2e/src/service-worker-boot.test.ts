@@ -55,6 +55,7 @@ import {
   projectShellUrl,
   readBootState,
   readPreFixWorker,
+  reviseProjectShell,
   startDeployServer,
   waitForControllingWorker,
 } from './support/two-deploys.ts';
@@ -777,13 +778,18 @@ describe('the web app’s service worker on the boot path (PL7 staging stall)', 
       if (manifest === undefined) {
         expect.fail('the prerendered project shell imports no route manifest');
       }
+      const previousShell = same.shells.previous.replaceAll(manifest, previousOnlyManifest);
       const live = await startDeployServer(
         same.builds,
         {
-          shells: { previous: same.shells.previous.replaceAll(manifest, previousOnlyManifest), next: same.shells.next },
-          // The previous deploy's worker names the manifest wherever its build named it.
+          shells: { previous: previousShell, next: same.shells.next },
+          // The previous deploy's worker names the manifest wherever its build named it, and the shell it serves by
+          // that shell's revision, as its build would have.
           workers: {
-            previous: same.workers.scripts.previous.replaceAll(manifest, previousOnlyManifest),
+            previous: reviseProjectShell(
+              same.workers.scripts.previous.replaceAll(manifest, previousOnlyManifest),
+              previousShell,
+            ),
             next: same.workers.scripts.next,
           },
           previousOnly: { [previousOnlyManifest]: readFileSync(join(buildRoot, 'client', manifest.slice(1)), 'utf8') },

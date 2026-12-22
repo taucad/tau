@@ -1,0 +1,246 @@
+{
+  "positive": [
+    {
+      "name": "cube",
+      "description": "Six trimmed planes with edges",
+      "codes": []
+    },
+    {
+      "name": "posed-instance",
+      "description": "Two instances of one cube part; the second turned 90° about z and moved 30 mm along x",
+      "codes": []
+    },
+    {
+      "name": "untrimmed-sphere",
+      "description": "One untrimmed sphere face: no loops, the parameter box is the face",
+      "codes": []
+    },
+    {
+      "name": "ids-incomplete",
+      "description": "A cube whose mesh view skipped face 2: ids.complete false with faceIds and edgeIds",
+      "codes": []
+    },
+    {
+      "name": "booleans-control",
+      "description": "A result cube at rest and a display tree cutting a sphere operand from a cube operand",
+      "codes": []
+    },
+    {
+      "name": "booleans-two-trees",
+      "description": "Two trees with replaces of lengths 1 and 2, header leaves out of instance order with differing provenances (the third signature vector, PA-2)",
+      "codes": []
+    }
+  ],
+  "negative": [
+    {
+      "name": "magic-invalid",
+      "description": "Prefix magic XXXX",
+      "codes": ["TABLE_MAGIC_INVALID"]
+    },
+    {
+      "name": "version-unsupported",
+      "description": "Prefix magic TFT0, the built version 0",
+      "codes": ["TABLE_VERSION_UNSUPPORTED"]
+    },
+    {
+      "name": "header-invalid",
+      "description": "A header key the contract does not define",
+      "codes": ["TABLE_HEADER_INVALID"]
+    },
+    {
+      "name": "section-out-of-range",
+      "description": "The body is 8 bytes short of the last section",
+      "codes": ["TABLE_SECTION_OUT_OF_RANGE"]
+    },
+    {
+      "name": "section-misaligned",
+      "description": "The last section starts 4 bytes past an 8-byte boundary",
+      "codes": ["TABLE_SECTION_MISALIGNED", "TABLE_SECTION_LENGTH"]
+    },
+    {
+      "name": "section-length",
+      "description": "The faces section is 4 bytes shorter than its six records",
+      "codes": ["TABLE_SECTION_LENGTH"]
+    },
+    {
+      "name": "section-missing",
+      "description": "The cube's empty trimPoles section is not listed",
+      "codes": ["TABLE_SECTION_MISSING"]
+    },
+    {
+      "name": "section-padding",
+      "description": "Eight nonzero bytes after the last section",
+      "codes": ["TABLE_SECTION_PADDING"]
+    },
+    {
+      "name": "directory-mismatch",
+      "description": "Word directory word 8 (global faces) is 7 for a table of 6 faces",
+      "codes": ["TABLE_DIRECTORY_MISMATCH"]
+    },
+    {
+      "name": "face-record-invalid",
+      "description": "Face 1 carries ordinal 5",
+      "codes": ["TABLE_FACE_RECORD_INVALID"]
+    },
+    {
+      "name": "reference-out-of-range",
+      "description": "Edge 0 names face 99 of 6",
+      "codes": ["TABLE_REFERENCE_OUT_OF_RANGE"]
+    },
+    {
+      "name": "limit-exceeded",
+      "description": "Edge 0 has 70,000 points (limit 65,536)",
+      "codes": ["TABLE_LIMIT_EXCEEDED"]
+    },
+    {
+      "name": "structure-mismatch",
+      "description": "Loop 0's outer flag is cleared and the signature is not recomputed",
+      "codes": ["TABLE_STRUCTURE_MISMATCH"]
+    },
+    {
+      "name": "loop-empty",
+      "description": "Face 0 has a second loop with no curves",
+      "codes": ["TABLE_LOOP_EMPTY"]
+    },
+    {
+      "name": "loop-open",
+      "description": "Face 0's outer loop lacks its closing line",
+      "codes": ["TABLE_LOOP_OPEN"]
+    },
+    {
+      "name": "internal-edge-loop",
+      "description": "An internal edge of face 0 stored as a loop of one line: refused, never repaired by a host",
+      "codes": ["TABLE_LOOP_OPEN"]
+    },
+    {
+      "name": "curve-degenerate",
+      "description": "A zero-length line in face 0's outer loop",
+      "codes": ["TABLE_CURVE_DEGENERATE"]
+    },
+    {
+      "name": "ids-missing",
+      "description": "ids.complete false without faceIds and edgeIds",
+      "codes": ["TABLE_IDS_MISSING"]
+    },
+    {
+      "name": "ids-invalid",
+      "description": "faceIds entry 0 is −2",
+      "codes": ["TABLE_IDS_INVALID"]
+    },
+    {
+      "name": "frame-invalid",
+      "description": "Face 0's frame is left-handed (z negated)",
+      "codes": ["TABLE_FRAME_INVALID"]
+    },
+    {
+      "name": "mirrored-instance",
+      "description": "The posed instance mirrored (determinant −1)",
+      "codes": ["TABLE_FRAME_INVALID"]
+    },
+    {
+      "name": "derived-invalid",
+      "description": "Face 0's box has min x above max x",
+      "codes": ["TABLE_DERIVED_INVALID"]
+    },
+    {
+      "name": "face-kind-unknown",
+      "description": "Face 5 is kind 11",
+      "codes": ["TABLE_FACE_KIND_UNKNOWN"]
+    },
+    {
+      "name": "face-kind-retired",
+      "description": "Face 5 is kind 5 (extrusion, retired)",
+      "codes": ["TABLE_FACE_KIND_RETIRED"]
+    },
+    {
+      "name": "face-kind-reserved",
+      "description": "Face 5 is kind 10 (helix, reserved)",
+      "codes": ["TABLE_FACE_KIND_RESERVED"]
+    },
+    {
+      "name": "surface-record-invalid",
+      "description": "A sphere of radius −1",
+      "codes": ["TABLE_SURFACE_RECORD_INVALID"]
+    },
+    {
+      "name": "reserved-nonzero",
+      "description": "Face 0 word 13 is 1",
+      "codes": ["TABLE_RESERVED_NONZERO"]
+    },
+    {
+      "name": "offset-base-invalid",
+      "description": "An offsetOf face naming itself",
+      "codes": ["TABLE_OFFSET_BASE_INVALID"]
+    },
+    {
+      "name": "nonfinite",
+      "description": "Edge point 0 has x NaN",
+      "codes": ["TABLE_NONFINITE"]
+    },
+    {
+      "name": "face-no-record",
+      "description": "Face 5 has surface record offset NONE and no record",
+      "codes": ["TABLE_FACE_NO_RECORD"]
+    },
+    {
+      "name": "curve-type-unknown",
+      "description": "The last curve of face 5's loop is type 9",
+      "codes": ["TABLE_CURVE_TYPE_UNKNOWN"]
+    },
+    {
+      "name": "curve-invalid",
+      "description": "Face 0 sets vray without a type 3 curve",
+      "codes": ["TABLE_CURVE_INVALID"]
+    },
+    {
+      "name": "arc-sweep-over-turn",
+      "description": "Face 0 has a hole of one arc swept 4π, two turns (PA-2: |sweep| ≤ fround(2π))",
+      "codes": ["TABLE_CURVE_INVALID"]
+    },
+    {
+      "name": "build-missing",
+      "description": "build.kernel is empty",
+      "codes": ["TABLE_BUILD_MISSING"]
+    },
+    {
+      "name": "tolerance-invalid",
+      "description": "tolerance.surfaceFit is −1",
+      "codes": ["TABLE_TOLERANCE_INVALID"]
+    },
+    {
+      "name": "instance-invalid",
+      "description": "Instance 0 names part 5 of 1",
+      "codes": ["TABLE_INSTANCE_INVALID"]
+    },
+    {
+      "name": "material-invalid",
+      "description": "Part 0 names material 3 of 1",
+      "codes": ["TABLE_MATERIAL_INVALID"]
+    },
+    {
+      "name": "component-invalid",
+      "description": "Part 0 has an empty componentId",
+      "codes": ["TABLE_COMPONENT_INVALID"]
+    },
+    {
+      "name": "boolean-tree-invalid",
+      "description": "The control tree [1, cut, 2] underflows",
+      "codes": ["TABLE_BOOLEAN_TREE_INVALID"]
+    },
+    {
+      "name": "boolean-limit",
+      "description": "One tree fusing 513 sphere operands (limit 512)",
+      "codes": ["TABLE_BOOLEAN_LIMIT"]
+    },
+    {
+      "name": "trim-outside-face",
+      "description": "Face 0's parameter box is [0, 5]² around a [0, 10]² loop",
+      "codes": ["TABLE_TRIM_OUTSIDE_FACE"]
+    },
+    {
+      "name": "untrimmed-with-loops",
+      "description": "Face 0 sets untrimmed and keeps its loop",
+      "codes": ["TABLE_FACE_RECORD_INVALID"]
+    }
+  ]
+}

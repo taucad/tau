@@ -18,6 +18,7 @@ import { relative, resolve, sep } from 'node:path';
 
 import { createNodeClient } from '@taucad/runtime/node';
 import type { KernelIssue } from '@taucad/runtime/kernel';
+import type { DeclaredExport, DeclaredView } from '@taucad/runtime';
 import { defineCommand } from 'citty';
 
 import { parseJsonObject } from '#commands/export.js';
@@ -43,7 +44,16 @@ type DescribedModel = Readonly<{
 /** One issue as the `check` record carries it. */
 export type CheckIssue = Readonly<{ code: string; severity: string; message: string }>;
 
-/** What `tau check --json` prints: the same shape MCP `evaluate_model` answers. */
+/** One view as the `check` record carries it: what the evaluation offers, without its option form. */
+export type CheckView = Pick<DeclaredView, 'id' | 'title' | 'mimeType'>;
+
+/**
+ * One export as the `check` record carries it: its file shape, and the formats it also writes through a transcoder
+ * (`tau export <file> --ext=<targetFormat>`). Every format the model exports is an `extension` or a `targetFormat`.
+ */
+export type CheckExport = DeclaredExport;
+
+/** What `tau check --json` prints: the evaluation's status, issues, parameters, views and exports. */
 export type CheckRecord = Readonly<{
   kind: 'evaluation';
   ok: boolean;
@@ -53,8 +63,8 @@ export type CheckRecord = Readonly<{
   kernel: string | undefined;
   issues: readonly CheckIssue[];
   parameters: unknown;
-  views: readonly string[];
-  exports: readonly string[];
+  views: readonly CheckView[];
+  exports: readonly CheckExport[];
 }>;
 
 /**
@@ -71,6 +81,22 @@ export const checkStatus = (success: boolean, issues: readonly KernelIssue[]): C
   }
   return issues.some((issue) => refusedCodes.has(issue.code)) ? 'refused' : 'error';
 };
+
+/**
+ * One line naming every export and the formats it also writes, e.g. `bom (.csv), glb (.glb; also png, 3mf)`.
+ *
+ * @internal
+ * @param exports - The record's exports.
+ * @returns The exports in offer order, each with its extension and transcoded target formats.
+ */
+export const exportSummary = (exports: CheckRecord['exports']): string =>
+  exports
+    .map(({ id, extension, routes = [] }) =>
+      routes.length === 0
+        ? `${id} (.${extension})`
+        : `${id} (.${extension}; also ${routes.map((route) => route.targetFormat).join(', ')})`,
+    )
+    .join(', ');
 
 const exitFor: Readonly<Record<CheckRecord['status'], number>> = {
   ok: exitCodes.ok,
@@ -218,8 +244,28 @@ export const checkCommand = defineCommand({
         kernel: description?.kernelId,
         issues: issues.map(({ code, severity, message }) => ({ code, severity, message: sanitize(message) })),
         parameters: description?.success === true ? description.parameters : undefined,
-        views: evaluation?.success === true ? evaluation.views.map((view) => view.id) : [],
-        exports: evaluation?.success === true ? evaluation.exports.map((offer) => offer.id) : [],
+        views:
+          evaluation?.success === true
+            ? evaluation.views.map(({ id, title, mimeType }) => ({ id, title, mimeType }))
+            : [],
+        exports:
+          evaluation?.success === true
+            ? evaluation.exports.map(({ id, title, mimeType, extension, routes }) => ({
+                id,
+                title,
+                mimeType,
+                extension,
+                ...(routes === undefined
+                  ? {}
+                  : {
+                      routes: routes.map(({ targetFormat, transcoderId, fidelity }) => ({
+                        targetFormat,
+                        transcoderId,
+                        fidelity,
+                      })),
+                    }),
+              }))
+            : [],
       };
     } finally {
       process.off('SIGINT', onSignal);
@@ -241,6 +287,9 @@ export const checkCommand = defineCommand({
       output.success(
         `${relative(process.cwd(), inputPath) || inputPath} evaluates${record.kernel === undefined ? '' : ` (${record.kernel})`}`,
       );
+      if (record.exports.length > 0) {
+        output.info(`Exports: ${exportSummary(record.exports)}`);
+      }
       return;
     }
     /* Exactly one record on stdout: the evaluation is the result, a refusal included, so the failure is reported

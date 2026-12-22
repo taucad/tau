@@ -18,6 +18,7 @@ import type { Document, Material, Mesh, Node, Primitive } from '@gltf-transform/
 import { KHRMaterialsIOR, KHRMaterialsTransmission, KHRMaterialsVolume } from '@gltf-transform/extensions';
 import { linearToSrgb, srgbToLinear } from '@taucad/geometry-core';
 
+import { roundedSlab } from '#chip-mesh.js';
 import type { BandColor } from '#resistor-bands.js';
 import { paintColorBands } from '#resistor-bands.js';
 import { weldSmoothSeams } from '#smooth-seams.js';
@@ -95,6 +96,14 @@ export type FinishName = KicadColorName | 'glass' | 'lens' | 'leadframe';
 /** The largest sRGB distance at which a decoded colour is a palette entry. @public */
 export const kicadPaletteTolerance = 0.06;
 
+/**
+ * The largest sRGB distance at which a user glTF's colour is taken for a KiCad palette entry: the 8-bit rounding a
+ * KiCad export can add, and no more, so only a colour KiCad wrote, and no authored colour near one, reads as KiCad's.
+ *
+ * @public
+ */
+export const kicadExportTolerance = 0.015;
+
 const dielectric = (color: Rgb, roughness: number): Finish => ({ color, metallic: 0, roughness });
 const metal = (color: Rgb, roughness: number): Finish => ({ color, metallic: 1, roughness });
 // Water-clear epoxy: a polished, fully transmissive lens tinted through its volume. The board shows through the
@@ -114,18 +123,46 @@ const glassFinish = (color: Rgb): Finish => ({
 });
 
 /**
- * The real material behind each KiCad palette entry. Metals use measured F0 colours (tin, gold, copper, bronze,
- * aluminium, nickel); dielectrics keep KiCad's colour unless it is a stand-in (`brown body` is KiCad's dark MLCC
- * brown; fired ceramic is a light tan).
+ * Measured normal-incidence reflectance (F0) of the metals parts are plated with, in linear RGB, the space glTF's
+ * base colour is stored in. Gold, copper, aluminium, silver and iron are the measured values of Hoffman, "Physics and
+ * Math of Shading" (SIGGRAPH 2015), as tabulated in Real-Time Rendering 4th ed., table 9.2. Tin and stainless steel
+ * are not in that table and are estimates: bright tin a little under aluminium, stainless a little over iron.
+ *
+ * They are written linear here and encoded to sRGB once ({@link measuredMetal}): a linear F0 used as an sRGB colour
+ * is decoded a second time, which leaves gold orange and copper dark red, and either reads as paint, not metal.
+ *
+ * @public
+ */
+export const metalReflectance = {
+  gold: [1, 0.766, 0.336],
+  copper: [0.955, 0.638, 0.538],
+  aluminium: [0.913, 0.922, 0.924],
+  silver: [0.972, 0.96, 0.915],
+  iron: [0.562, 0.565, 0.578],
+  brass: [0.91, 0.778, 0.423],
+  tin: [0.74, 0.74, 0.72],
+  stainless: [0.63, 0.62, 0.6],
+} as const satisfies Record<string, Rgb>;
+
+/** A metal of measured linear reflectance, as a finish (whose colours are sRGB). */
+const measuredMetal = (reflectance: Rgb, roughness: number): Finish =>
+  metal([linearToSrgb(reflectance[0]), linearToSrgb(reflectance[1]), linearToSrgb(reflectance[2])], roughness);
+
+/**
+ * The real material behind each KiCad palette entry. Metals use the measured reflectance of the plating the part
+ * really carries ({@link metalReflectance}): `gold pins` is gold flash, `metal grey pins` matte tin over nickel,
+ * `metal silver` the stainless or nickel-plated steel of card-socket shells, switch frames and crystal cans.
+ * Dielectrics keep KiCad's colour unless it is a stand-in (`brown body` is KiCad's dark MLCC brown; fired ceramic is
+ * a light tan).
  */
 const paletteFinishes: Readonly<Record<KicadColorName, Finish>> = {
-  'metal grey pins': metal([0.86, 0.86, 0.84], 0.3),
-  'gold pins': metal([1, 0.82, 0.5], 0.22),
+  'metal grey pins': measuredMetal(metalReflectance.tin, 0.35),
+  'gold pins': measuredMetal(metalReflectance.gold, 0.22),
   'black body': dielectric([0.12, 0.12, 0.12], 0.5),
   'resistor black body': dielectric([0.07, 0.07, 0.075], 0.7),
   'grey body': dielectric(kicadPalette['grey body'], 0.6),
   'dark grey body': dielectric(kicadPalette['dark grey body'], 0.5),
-  'brown body': dielectric([0.6, 0.47, 0.35], 0.75),
+  'brown body': dielectric([0.5, 0.425, 0.325], 0.55),
   'light brown body': dielectric([0.85, 0.72, 0.52], 0.55),
   'blue body': dielectric(kicadPalette['blue body'], 0.45),
   'green body': dielectric([0.2, 0.55, 0.32], 0.45),
@@ -145,26 +182,27 @@ const paletteFinishes: Readonly<Record<KicadColorName, Finish>> = {
   'glass blue': glassFinish(kicadPalette['glass blue']),
   'glass green': glassFinish(kicadPalette['glass green']),
   'glass orange': glassFinish(kicadPalette['glass orange']),
-  'metal grey': metal([0.62, 0.62, 0.62], 0.4),
+  'metal grey': measuredMetal(metalReflectance.iron, 0.4),
   'pcb green': dielectric(kicadPalette['pcb green'], 0.4),
   'pcb blue': dielectric(kicadPalette['pcb blue'], 0.4),
   'pcb black': dielectric([0.13, 0.13, 0.13], 0.45),
-  'metal aluminum': metal([0.91, 0.92, 0.92], 0.35),
-  'metal bronze': metal([0.85, 0.62, 0.38], 0.35),
-  'metal silver': metal([0.95, 0.93, 0.88], 0.25),
-  'metal copper': metal([0.95, 0.64, 0.54], 0.3),
+  'metal aluminum': measuredMetal(metalReflectance.aluminium, 0.35),
+  'metal bronze': measuredMetal(metalReflectance.brass, 0.35),
+  'metal silver': measuredMetal(metalReflectance.stainless, 0.3),
+  'metal copper': measuredMetal(metalReflectance.copper, 0.3),
 };
 
 const distance = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
- * The KiCad palette entry an sRGB colour is, or `undefined` when none lies within {@link kicadPaletteTolerance}.
+ * The KiCad palette entry an sRGB colour is, or `undefined` when none lies within `tolerance` (by default
+ * {@link kicadPaletteTolerance}).
  *
  * @public
  */
-export const matchKicadPalette = (color: Rgb): KicadColorName | undefined => {
+export const matchKicadPalette = (color: Rgb, tolerance = kicadPaletteTolerance): KicadColorName | undefined => {
   let best: KicadColorName | undefined;
-  let bestDistance = kicadPaletteTolerance;
+  let bestDistance = tolerance;
   for (const [name, entry] of Object.entries(kicadPalette) as Array<[KicadColorName, Rgb]>) {
     const candidate = distance(color, entry);
     if (candidate <= bestDistance) {
@@ -185,8 +223,8 @@ export const namedFinish = (name: FinishName, color: Rgb): Finish => {
       return lensFinish(color);
     }
     case 'leadframe': {
-      // A silver lead frame seen through clear encapsulant.
-      return metal([0.82, 0.82, 0.8], 0.15);
+      // A silver-plated lead frame seen through clear encapsulant.
+      return measuredMetal(metalReflectance.silver, 0.15);
     }
     default: {
       return paletteFinishes[name];
@@ -227,7 +265,7 @@ export const authoredFinish = ([r, g, b]: Rgb): Finish => {
 export type ColorSource =
   /** A KiCad model (pack GLB, generic body, online STEP): linear, from KiCad's palette. */
   | 'kicad'
-  /** A user glTF/GLB model: linear, authored. */
+  /** A user glTF/GLB model: linear, authored, or KiCad's palette when it is a KiCad export. */
   | 'linear'
   /** Footprinter jscad bodies, OBJ and STL models and converter defaults: sRGB, authored. */
   | 'srgb';
@@ -237,8 +275,8 @@ export type MaterialOverride = { readonly color: Rgb; readonly finish: FinishNam
 
 /**
  * Which of a part's materials is its LED lens: `body` recolours the material of that KiCad colour as the lens (a
- * THT LED's dome); `cap` keeps the lower half of that material as the package and turns its upper half into a lens
- * (an SMD LED, which KiCad models as a plain white block); `window` reads that material as the floor of a PLCC cup,
+ * THT LED's dome, a chip LED's moulded lens); `cap` keeps the lower half of that material as the package and turns its upper half into a lens
+ * (a generic LED body, a plain white block); `window` reads that material as the floor of a PLCC cup,
  * where the dies sit on the lead frame, and fills the cup above it with clear epoxy (a 5050 RGB LED's window).
  *
  * @public
@@ -319,6 +357,15 @@ export const resolveFinish = (
   const moulded = appearance.moulded && appearance.source !== 'kicad' ? mouldedFinish(color, top) : undefined;
   if (moulded) {
     return moulded;
+  }
+  if (appearance.source === 'linear') {
+    // A user glTF is often a KiCad model exported as is (a pin header, a socket): its colours are KiCad's palette
+    // to the bit, and the palette says what each one is made of, where the colour alone does not (KiCad's gold is too
+    // pale for the authored gold family, so its pins would read as tan plastic).
+    const exported = matchKicadPalette(color, kicadExportTolerance);
+    if (exported) {
+      return { finish: paletteFinishes[exported], rule: exported };
+    }
   }
   if (appearance.source !== 'kicad') {
     return { finish: authoredFinish(color), rule: 'authored' };
@@ -533,76 +580,26 @@ const addLensCap = (
   const clampedAccessor = document.createAccessor().setType('VEC3').setArray(clamped);
   const packageBuffer = position.getBuffer();
   primitive.setAttribute('POSITION', packageBuffer ? clampedAccessor.setBuffer(packageBuffer) : clampedAccessor);
-  // The cap: a box over the package's footprint, a hair above the split so the faces do not fight.
-  const inset = 0.02 * Math.min(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]);
-  const [x0, x1] = [bounds.min[0] + inset, bounds.max[0] - inset];
-  const [z0, z1] = [bounds.min[2] + inset, bounds.max[2] - inset];
-  const [y0, y1] = up > 0 ? [split + 1e-3, top] : [top, split - 1e-3];
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const indices: number[] = [];
-  const quad = (corners: number[][], normal: number[]): void => {
-    const start = positions.length / 3;
-    for (const corner of corners) {
-      positions.push(...corner);
-      normals.push(...normal);
-    }
-    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
-  };
-  quad(
-    [
-      [x0, y1, z0],
-      [x0, y1, z1],
-      [x1, y1, z1],
-      [x1, y1, z0],
-    ],
-    [0, 1, 0],
-  );
-  quad(
-    [
-      [x0, y0, z0],
-      [x1, y0, z0],
-      [x1, y0, z1],
-      [x0, y0, z1],
-    ],
-    [0, -1, 0],
-  );
-  quad(
-    [
-      [x0, y0, z1],
-      [x1, y0, z1],
-      [x1, y1, z1],
-      [x0, y1, z1],
-    ],
-    [0, 0, 1],
-  );
-  quad(
-    [
-      [x1, y0, z0],
-      [x0, y0, z0],
-      [x0, y1, z0],
-      [x1, y1, z0],
-    ],
-    [0, 0, -1],
-  );
-  quad(
-    [
-      [x1, y0, z1],
-      [x1, y0, z0],
-      [x1, y1, z0],
-      [x1, y1, z1],
-    ],
-    [1, 0, 0],
-  );
-  quad(
-    [
-      [x0, y0, z0],
-      [x0, y0, z1],
-      [x0, y1, z1],
-      [x0, y1, z0],
-    ],
-    [-1, 0, 0],
-  );
+  // The cap: a rounded lens over the package's footprint, a hair above the split so the faces do not fight.
+  const [sizeX, sizeZ] = [bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]];
+  const inset = 0.02 * Math.min(sizeX, sizeZ);
+  const height = Math.abs(top - split);
+  const round = Math.min(0.12 * Math.min(sizeX, sizeZ), height / 2);
+  const slab = roundedSlab({
+    length: sizeX - 2 * inset,
+    width: sizeZ - 2 * inset,
+    base: 1e-3,
+    top: height,
+    corner: round / 2,
+    roll: { inset: round, drop: round },
+  });
+  // The slab stands along z: turn it to stand along the package's own up.
+  const turned = (values: readonly number[], [x, y, z]: readonly [number, number, number]): Float32Array<ArrayBuffer> =>
+    Float32Array.from(values, (_, index) => {
+      const start = index - (index % 3);
+      return [values[start]! + x, up * values[start + 2]! + y, -up * values[start + 1]! + z][index % 3]!;
+    });
+  const centre = [(bounds.min[0] + bounds.max[0]) / 2, split, (bounds.min[2] + bounds.max[2]) / 2] as const;
   const buffer = document.getRoot().listBuffers()[0];
   const accessor = (type: 'VEC3' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => {
     const created = document.createAccessor().setType(type).setArray(array);
@@ -610,9 +607,9 @@ const addLensCap = (
   };
   return document
     .createPrimitive()
-    .setAttribute('POSITION', accessor('VEC3', new Float32Array(positions)))
-    .setAttribute('NORMAL', accessor('VEC3', new Float32Array(normals)))
-    .setIndices(accessor('SCALAR', new Uint16Array(indices)))
+    .setAttribute('POSITION', accessor('VEC3', turned(slab.positions, centre)))
+    .setAttribute('NORMAL', accessor('VEC3', turned(slab.normals, [0, 0, 0])))
+    .setIndices(accessor('SCALAR', new Uint16Array(slab.indices)))
     .setMaterial(lens);
 };
 

@@ -18,7 +18,7 @@ import type {
 import type { ParameterManifest } from '@taucad/parameters';
 import { planFieldPreview } from '@taucad/field-core';
 import type { FieldPreviewPlan } from '@taucad/field-core';
-import { asKnownArtifact, isKernelIssueCode, readFieldProgram } from '@taucad/runtime/types';
+import { asKnownArtifact, isGpuPresentedArtifact, isKernelIssueCode, readFieldProgram } from '@taucad/runtime/types';
 import { safeDispose } from '@taucad/utils/dispose';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
@@ -1164,7 +1164,11 @@ const resultSignals = {
       lastProjection: event.rendering,
       // The committed artifact carries the dragged values; a later preview plans against it.
       fieldPreview: undefined,
-      ...(event.rendering.artifact.mimeType === 'model/vnd.tau.field+json' ? {} : { gpuIssues: [] }),
+      // A GPU presenter's issues belong to the kind it draws: a new rendering of that kind keeps them, any other clears.
+      ...(isGpuPresentedArtifact(event.rendering.artifact) &&
+      (!context.rendering?.success || context.rendering.artifact.mimeType === event.rendering.artifact.mimeType)
+        ? {}
+        : { gpuIssues: [] }),
       latestRenderingOutcome: 'success',
       ...(heapBytes === undefined
         ? {}
@@ -1222,6 +1226,19 @@ const resultSignals = {
     },
   }),
 };
+
+/**
+ * Whether the unit's default view has yet to answer for the evaluation in hand: the build is not over until it has. An
+ * evaluation that offers no view (an export-only model), or a unit with no default view, owes none.
+ *
+ * @param context - The unit's context.
+ * @returns `true` while the default view's rendering of this evaluation is on its way.
+ */
+const isDefaultViewOwed = ({ defaultView, evaluation, lastProjection }: CadContext): boolean =>
+  defaultView !== undefined &&
+  evaluation?.success === true &&
+  evaluation.views.length > 0 &&
+  lastProjection?.evaluationId !== evaluation.id;
 
 /** Follow the runtime's own state report, from wherever it is not already. */
 const errorMessageOf = (error: unknown, fallback: string): string =>
@@ -1325,7 +1342,7 @@ export const cadMachine = setup({
     },
     defaultViewChanged: ({ context, event }) =>
       context.document === event.document ? { context: { defaultView: event.view } } : {},
-    documentStatusChanged: ({ event }) => {
+    documentStatusChanged: ({ context, event }) => {
       if (event.status === 'evaluating') {
         return { target: '.rendering.active' };
       }
@@ -1333,7 +1350,9 @@ export const cadMachine = setup({
         return { target: '.error' };
       }
       if (event.status === 'ready') {
-        return { target: '.idle' };
+        /* An evaluated document whose default view has yet to answer for it is still one build: idle between the two
+         * would end a viewer's wait and start another. */
+        return { target: isDefaultViewOwed(context) ? '.rendering.active' : '.idle' };
       }
       return {};
     },
@@ -1765,6 +1784,32 @@ export const cadMachine = setup({
 });
 
 type CadSnapshot = SnapshotFrom<typeof cadMachine>;
+
+/**
+ * What a unit's running build is doing, in the order a build does it: `starting` its runtime, `bundling` the sources,
+ * `evaluating` the model, then `viewing`, rendering the evaluated model's default view.
+ */
+export type CadBuildStep = 'starting' | 'bundling' | 'evaluating' | 'viewing';
+
+/** The runtime's phases before it runs the model's own code. */
+const bundlingPhases: ReadonlySet<string | undefined> = new Set([undefined, 'queued', 'resolvingDeps', 'bundling']);
+
+/**
+ * The step of the build a viewer waits for, or `undefined` when none runs (as {@link selectCadLoadingPhase} says).
+ *
+ * @param snapshot - The unit's snapshot.
+ * @returns The running step.
+ */
+export const selectCadBuildStep = (snapshot: CadSnapshot): CadBuildStep | undefined => {
+  const phase = selectCadLoadingPhase(snapshot);
+  if (phase !== 'rendering') {
+    return phase === undefined ? undefined : 'starting';
+  }
+  if (isDefaultViewOwed(snapshot.context)) {
+    return 'viewing';
+  }
+  return bundlingPhases.has(snapshot.context.renderPhase) ? 'bundling' : 'evaluating';
+};
 
 /** Select the canonical issues for the latest failed CAD result without allocating a derived view model. */
 export const selectCadFailureIssues = (snapshot: CadSnapshot): readonly KernelIssue[] | undefined => {

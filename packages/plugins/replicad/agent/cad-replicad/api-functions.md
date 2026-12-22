@@ -1,6 +1,6 @@
 # replicad — Functions
 
-132 top-level symbols. Signatures are verbatim typescript.
+136 top-level symbols. Signatures are verbatim typescript.
 
 // asDir (function)
 export declare function asDir(direction: Direction): gp_Dir;
@@ -52,6 +52,9 @@ export declare function importSTL(STLBlob: Blob): Promise< AnyShape>;
 // importSTLAsMesh (function)
 export declare function importSTLAsMesh(stlBlob: Blob): Promise<MeshShape>;
 
+// isLibraryObject (function)
+export declare function isLibraryObject(value: unknown): boolean;
+
 // isPoint (function)
 export declare function isPoint(p: unknown): p is Point;
 
@@ -67,6 +70,9 @@ export declare function isWire(shape: AnyShape): shape is Wire;
 // Yields each distinct sub shape of `topo` kind once, in explorer order
 // iterTopo (function)
 export declare function iterTopo<Entity extends TopoEntity>(shape: TopoDS_Shape, topo: Entity): IterableIterator<TopologyMap[Entity]>;
+
+// libraryVersion (function)
+export declare function libraryVersion(value: unknown): number;
 
 // Import a font in the text system
 // Remarks: The font should be in TTF
@@ -129,7 +135,7 @@ export declare function rotate(shape: TopoDS_Shape, angle: number, position?: Po
 export declare function scale(shape: TopoDS_Shape, center: Point, scale: number): TopoDS_Shape;
 
 // Installs an operation cache, or removes it with `undefined`, and returns the one installed before
-// Remarks: Routing is installed on the prototypes of the routed classes when a cache is installed and removed when it is: with no cache, every member is the original function. Replacing one cache with another keeps the routing.
+// Remarks: Routing is installed on the prototypes of the routed classes when a cache is installed and removed when it is: with no cache, every member is the original function. Replacing one cache with another keeps the routing. Whether a cache traces (has `resolve` or `read`) is read when it is installed; replacing a cache with one that differs in this reinstalls the routing.
 // setOperationCache (function)
 export declare function setOperationCache(cache: OperationCache | undefined): OperationCache | undefined;
 
@@ -146,49 +152,29 @@ export declare function addHolesInFace(face: Face, holes: Wire[]): Face;
 // assembleWire (function)
 export declare function assembleWire(listOfEdges: (Edge | Wire)[]): Wire;
 
-// Creates a predicate for a finder's `when` method that selects elements touching an axis-aligned bounding-box extreme of a shape
-// Remarks: An element is selected when its bounding-box minimum or maximum is within `tolerance` of the corresponding bound of `shape`. This means that a side face touching the top of a shape is considered top-most too. Combine this predicate with an orientation filter when only horizontal or vertical elements should be selected. The shape bounds are calculated once when the predicate is created. Element bounds are calculated whenever the predicate is evaluated.
 // atShapeExtremum (function)
-export declare function atShapeExtremum(shape: AnyShape, axis: CartesianAxis, extremum: "min" | "max", tolerance?: number): ShapeExtremumFilter;
-//   shape: Shape whose bounds define the extremum
-//   axis: Cartesian axis along which to compare bounds
-//   extremum: Whether to compare the minimum or maximum bound
-//   tolerance: Maximum difference between bounds
-// Example:
-//   const topEdges = new EdgeFinder()
-//     .when(atShapeExtremum(shape, "Z", "max"))
-//     .parallelTo("XY")
-//     .find(shape);
+export declare function atShapeExtremum(shape: AnyShape, axis: "X" | "Y" | "Z", extremum: "min" | "max", tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // axis2d (function)
 export declare function axis2d(point: Point2D, direction: Point2D): gp_Ax2d;
 
-// Creates a predicate selecting elements touching the shape's minimum Y bound
-// Remarks: "Back" is defined as the negative Y direction.
 // backMost (function)
-export declare function backMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   finder.when(backMost(shape));
+export declare function backMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // basicFaceExtrusion (function)
 export declare function basicFaceExtrusion(face: Face, extrusionVec: Vector): Solid;
 
-// Creates a predicate selecting elements touching the shape's minimum Z bound
 // bottomMost (function)
-export declare function bottomMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   finder.when(bottomMost(shape));
+export declare function bottomMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // cast (function)
 export declare function cast(shape: TopoDS_Shape): AnyShape;
 
-// Combine a set of finder filters (defined with radius) to pass as a filter function
 // combineFinderFilters (function)
 export declare function combineFinderFilters<Type, T, R = number>(filters: {
     filter: Finder<Type, T>;
     radius: R;
 }[]): [(v: Type) => R | null, () => void];
-//   filters: An array of objects containing a filter and its radius
 
 // complexExtrude (function)
 declare function complexExtrude(wire: Wire, center: Point, normal: Point, profileShape: ExtrusionProfile | undefined, shellMode: true): [Shape3D, Wire, Wire];
@@ -295,12 +281,11 @@ declare function drawText(text: string, { startX, startY, fontSize, fontFamily }
 // extrudeFaceUntil (function)
 declare function extrudeFaceUntil(profile: Face, target: Face, extrusionDirection: Point): Shape3D;
 
-// Creates a predicate selecting elements touching the shape's maximum Y bound
-// Remarks: "Front" is defined as the positive Y direction.
+// finderClauseLog (function)
+export declare function finderClauseLog(finder: unknown): readonly FinderClause[] | undefined;
+
 // frontMost (function)
-export declare function frontMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   finder.when(frontMost(shape));
+export declare function frontMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // fuse2D (function)
 export declare function fuse2D(first: Shape2D, second: Shape2D): Blueprint | Blueprints | CompoundBlueprint | null;
@@ -311,9 +296,7 @@ export declare function fuseBlueprints(first: Blueprint, second: Blueprint): nul
 // GCWithObject (function)
 export declare function GCWithObject(obj: any): <Type extends Deletable>(value: Type) => Type;
 
-// DEPRECATED: Values registered here are deleted only after the returned
-function has been garbage collected, which never happens during a
-synchronous model build. Use {@link ocScope}.
+// DEPRECATED: Values registered here are deleted only after the returned function has been garbage collected, which never happens during a synchronous model build. Use {@link ocScope}.
 // GCWithScope (function)
 export declare function GCWithScope(): <Type extends Deletable>(value: Type) => Type;
 
@@ -336,14 +319,10 @@ declare function intersect2D(first: Shape2D, second: Shape2D): Blueprint | Bluep
 // intersectBlueprints (function)
 export declare function intersectBlueprints(first: Blueprint, second: Blueprint): null | Blueprint | Blueprints;
 
-// Creates a predicate selecting elements touching the shape's minimum X bound
 // leftMost (function)
-export declare function leftMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   finder.when(leftMost(shape));
+export declare function leftMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
-// DEPRECATED: Use {@link ocScope}, which also skips values that were already
-deleted and can release a value with `keep`.
+// DEPRECATED: Use {@link ocScope}, which also skips values that were already deleted and can release a value with `keep`.
 // localGC (function)
 export declare function localGC(debug?: boolean): [<T extends Deletable>(v: T) => T, () => void, Set<Deletable> | undefined];
 
@@ -448,26 +427,23 @@ export declare function makeThreePointArc(v1: Point, v2: Point, v3: Point): Edge
 // makeVertex (function)
 export declare function makeVertex(point: Point): Vertex;
 
-// Groups an array of blueprints such that blueprints that correspond to holes in other blueprints are set in a `CompoundBlueprint`
-// Remarks: The current algorithm does not handle cases where blueprints cross each other
 // organiseBlueprints (function)
 export declare function organiseBlueprints(blueprints: Blueprint[]): Blueprints;
 
-// Helper function to compute the inner radius of a polyside (even if a sagitta is defined
 // polysideInnerRadius (function)
 export declare function polysideInnerRadius(outerRadius: number, sidesCount: number, sagitta?: number): number;
 
 // polysidesBlueprint (function)
 export declare function polysidesBlueprint(radius: number, sidesCount: number, sagitta?: number): Blueprint;
 
+// releaseFinderClauseLog (function)
+export declare function releaseFinderClauseLog(finder: unknown): void;
+
 // revolution (function)
 export declare function revolution(face: Face, center?: Point, direction?: Direction, angle?: number): Shape3D;
 
-// Creates a predicate selecting elements touching the shape's maximum X bound
 // rightMost (function)
-export declare function rightMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   finder.when(rightMost(shape));
+export declare function rightMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // roundedRectangleBlueprint (function)
 export declare function roundedRectangleBlueprint(width: number, height: number, r?: number | {
@@ -549,13 +525,8 @@ declare function textBlueprints(text: string, { startX, startY, fontSize, fontFa
     fontFamily?: string | undefined;
 }): Blueprints;
 
-// Creates a predicate selecting elements touching the shape's maximum Z bound
 // topMost (function)
-export declare function topMost(shape: AnyShape, tolerance?: number): ShapeExtremumFilter;
-// Example:
-//   shape.fillet(2, (finder, shape) =>
-//     finder.when(topMost(shape)).parallelTo("XY")
-//   );
+export declare function topMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 // twistExtrude (function)
 declare function twistExtrude(wire: Wire, angleDegrees: number, center: Point, normal: Point, profileShape?: ExtrusionProfile, shellMode?: false): Shape3D;

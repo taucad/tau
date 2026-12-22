@@ -98,6 +98,10 @@ import { resolveSectionViewRaycastClip } from '#graphics/three/use-section-view.
 import { raycastFirstVisibleMeshHit } from '#graphics/three/utils/bvh-raycast.js';
 import type { RaycastClipState } from '#graphics/three/utils/bvh-raycast.js';
 import { useModelGpuPick } from '#graphics/three/react/use-model-gpu-pick.js';
+import { useElectricalBoardPick } from '#graphics/three/react/use-electrical-board-pick.js';
+import { ElectricalEmphasisOverlay } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
+import type { ElectricalPickCandidate } from '#graphics/three/electrical-board-frame.js';
+import { electricalDocument as readElectricalDocument } from '#graphics/metadata/electrical-manifest.js';
 import type { GeometryComponentManifest, GeometryComponentNode, GeometryComponentPrimitiveRef } from '@taucad/types';
 import { createThreeResourceDisposer } from '@taucad/three/resources';
 import { createCanonicalGltfToTauMatrix } from '#graphics/three/gltf-world.js';
@@ -2283,6 +2287,7 @@ export function GltfMesh({
   const resolutionRef = useRef(new Vector2(size.width, size.height));
 
   const lastHoveredComponentIdRef = useRef<string | undefined>(undefined);
+  const lastHoveredFeatureIdRef = useRef<ElectricalPickCandidate['featureId']>(undefined);
   const modelPickableMeshesSceneRef = useRef<Group | undefined>(undefined);
   const modelPickableMeshesRef = useRef<readonly Mesh[]>([]);
   const modelUnitState = useModelInteractionSelector((state) => getModelInteractionUnitState(state.context, unitId));
@@ -2318,6 +2323,14 @@ export function GltfMesh({
   }, [scene]);
 
   const modelPick = useModelGpuPick({ getMeshes: getModelPickableMeshes, sectionClip });
+  // A board's copper resolves through its electrical document (charter W7); parts stay their own meshes.
+  const boardDocument = useMemo(() => readElectricalDocument(componentManifest), [componentManifest]);
+  const boardPick = useElectricalBoardPick({
+    scene,
+    associations: presentation?.parser.associations,
+    document: boardDocument,
+    viewportHeight: size.height,
+  });
 
   useLayoutEffect(() => {
     if (!scene) {
@@ -2679,30 +2692,76 @@ export function GltfMesh({
     lastHoveredComponentIdRef.current = modelVisualState.isViewerHoverSuppressed
       ? undefined
       : modelVisualState.hoveredComponentId;
-  }, [modelVisualState.hoveredComponentId, modelVisualState.isViewerHoverSuppressed]);
+    lastHoveredFeatureIdRef.current = modelVisualState.isViewerHoverSuppressed
+      ? undefined
+      : modelVisualState.hoveredFeatureId;
+  }, [
+    modelVisualState.hoveredComponentId,
+    modelVisualState.hoveredFeatureId,
+    modelVisualState.isViewerHoverSuppressed,
+  ]);
+
+  /** Hands graphics the part, and on a board the pad, trace, via or pour, under the pointer, when either changed. */
+  const sendHover = useCallback(
+    (target: Readonly<{ componentId?: string; featureId?: ElectricalPickCandidate['featureId'] }>) => {
+      const { componentId, featureId } = target;
+      const hoverUpdate = resolveViewerHoverUpdate({
+        isViewerHoverSuppressed: modelVisualState.isViewerHoverSuppressed,
+        previousComponentId: lastHoveredComponentIdRef.current,
+        nextComponentId: componentId,
+      });
+      const featureChanged = !modelVisualState.isViewerHoverSuppressed && featureId !== lastHoveredFeatureIdRef.current;
+      lastHoveredComponentIdRef.current = hoverUpdate.nextCachedComponentId;
+      lastHoveredFeatureIdRef.current = modelVisualState.isViewerHoverSuppressed ? undefined : featureId;
+      if (hoverUpdate.shouldSend || featureChanged) {
+        graphicsActor.send({
+          type: 'setHoveredModelComponent',
+          unitId,
+          componentId,
+          ...(featureId === undefined ? {} : { featureId }),
+          source: 'viewer',
+        });
+      }
+    },
+    [graphicsActor, modelVisualState.isViewerHoverSuppressed, unitId],
+  );
+
+  /**
+   * What a model pointer event is over: the picked part, or on a board's face the copper there as the PCB view names
+   * it (a pad with its part, a trace alone), with every copper candidate under the point for click stepping.
+   */
+  const resolvePointerTarget = useCallback(
+    (
+      event: ThreeEvent<PointerEvent | MouseEvent>,
+    ): Readonly<{
+      componentId?: string;
+      featureId?: ElectricalPickCandidate['featureId'];
+      copper: readonly ElectricalPickCandidate[];
+    }> => {
+      const componentId = getPickedComponentId(event.object, componentManifest);
+      const copper = boardPick.pickAt(event)?.candidates ?? [];
+      const [first] = copper;
+      return first === undefined
+        ? { componentId, copper }
+        : {
+            ...(first.componentId === undefined ? {} : { componentId: first.componentId }),
+            ...(first.featureId === undefined ? {} : { featureId: first.featureId }),
+            copper,
+          };
+    },
+    [boardPick, componentManifest],
+  );
 
   const handlePointerMove = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       if (hasModelHitBlockingSceneUiHit(event.intersections)) {
-        const hoverUpdate = resolveViewerHoverUpdate({
-          isViewerHoverSuppressed: modelVisualState.isViewerHoverSuppressed,
-          previousComponentId: lastHoveredComponentIdRef.current,
-          nextComponentId: undefined,
-        });
-        lastHoveredComponentIdRef.current = hoverUpdate.nextCachedComponentId;
-        if (hoverUpdate.shouldSend) {
-          graphicsActor.send({
-            type: 'setHoveredModelComponent',
-            unitId,
-            componentId: hoverUpdate.componentId,
-            source: 'viewer',
-          });
-        }
+        sendHover({});
         return;
       }
 
       if (modelVisualState.isViewerHoverSuppressed) {
         lastHoveredComponentIdRef.current = undefined;
+        lastHoveredFeatureIdRef.current = undefined;
         return;
       }
 
@@ -2717,41 +2776,18 @@ export function GltfMesh({
 
       event.stopPropagation();
       // The scene's raycast owner already resolved the nearest visible, unclipped surface.
-      const componentId = getPickedComponentId(event.object, componentManifest);
-      const hoverUpdate = resolveViewerHoverUpdate({
-        isViewerHoverSuppressed: modelVisualState.isViewerHoverSuppressed,
-        previousComponentId: lastHoveredComponentIdRef.current,
-        nextComponentId: componentId,
+      const { componentId, featureId } = resolvePointerTarget(event);
+      sendHover({
+        ...(componentId === undefined ? {} : { componentId }),
+        ...(featureId === undefined ? {} : { featureId }),
       });
-      lastHoveredComponentIdRef.current = hoverUpdate.nextCachedComponentId;
-      if (hoverUpdate.shouldSend) {
-        graphicsActor.send({
-          type: 'setHoveredModelComponent',
-          unitId,
-          componentId: hoverUpdate.componentId,
-          source: 'viewer',
-        });
-      }
     },
-    [componentManifest, graphicsActor, modelVisualState.isViewerHoverSuppressed, unitId],
+    [graphicsActor, modelVisualState.isViewerHoverSuppressed, resolvePointerTarget, sendHover],
   );
 
   const handlePointerOut = useCallback(() => {
-    const hoverUpdate = resolveViewerHoverUpdate({
-      isViewerHoverSuppressed: modelVisualState.isViewerHoverSuppressed,
-      previousComponentId: lastHoveredComponentIdRef.current,
-      nextComponentId: undefined,
-    });
-    lastHoveredComponentIdRef.current = hoverUpdate.nextCachedComponentId;
-    if (hoverUpdate.shouldSend) {
-      graphicsActor.send({
-        type: 'setHoveredModelComponent',
-        unitId,
-        componentId: undefined,
-        source: 'viewer',
-      });
-    }
-  }, [graphicsActor, modelVisualState.isViewerHoverSuppressed, unitId]);
+    sendHover({});
+  }, [sendHover]);
 
   const handleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
@@ -2761,9 +2797,12 @@ export function GltfMesh({
         return;
       }
       const graphicsContext = selectPointerContext(graphicsActor);
+      const target = resolvePointerTarget(event);
       const clickAction = resolveModelPointerClickAction({
         intersections: event.intersections,
-        modelComponentId: getPickedComponentId(event.object, componentManifest),
+        // Copper is on the board, so a click on it is a click on a part of the model, whatever it selects.
+        modelComponentId:
+          target.copper.length > 0 ? getPickedComponentId(event.object, componentManifest) : target.componentId,
         suppressNextModelPointerClick: graphicsContext.suppressNextModelPointerClick,
         isModelPointerClickSuppressed: graphicsContext.modelPointerClickSuppressionReasons.length > 0,
       });
@@ -2773,27 +2812,57 @@ export function GltfMesh({
       }
 
       event.stopPropagation();
+      if (clickAction.type === 'toggleComponentSelection' && target.copper.length > 0) {
+        // Copper selects as in the PCB view: its part (or nothing, for a trace) and the feature itself.
+        // A click on the selected copper, with nothing under it left to step to, clears the selection.
+        const [componentId] = modelVisualState.selectedComponentIds;
+        const chosen = boardPick.stepClick(target.copper, {
+          componentId,
+          featureId: modelVisualState.selectedFeatureId,
+        });
+        graphicsActor.send(
+          chosen?.componentId === undefined
+            ? { type: 'clearModelComponentSelection', unitId, source: 'viewer' }
+            : { type: 'selectModelComponent', unitId, componentId: chosen.componentId, source: 'viewer' },
+        );
+        graphicsActor.send({ type: 'selectModelFeature', unitId, featureId: chosen?.featureId, source: 'viewer' });
+        return;
+      }
       for (const dispatchEvent of resolveModelPointerClickDispatches({
         clickAction,
         unitId,
       })) {
         graphicsActor.send(dispatchEvent);
       }
+      // A part or the bare board takes the selection from any board feature.
+      if (clickAction.type === 'toggleComponentSelection' && modelVisualState.selectedFeatureId !== undefined) {
+        graphicsActor.send({ type: 'selectModelFeature', unitId, featureId: undefined, source: 'viewer' });
+      }
     },
-    [componentManifest, graphicsActor, unitId],
+    [
+      boardPick,
+      componentManifest,
+      graphicsActor,
+      modelVisualState.selectedComponentIds,
+      modelVisualState.selectedFeatureId,
+      resolvePointerTarget,
+      unitId,
+    ],
   );
 
   const resolveContextMenuActionFromEvent = useCallback(
     (event: ThreeEvent<MouseEvent | PointerEvent>): ModelContextMenuAction => {
       const graphicsContext = selectPointerContext(graphicsActor);
+      const target = resolvePointerTarget(event);
       return resolveModelContextMenuAction({
         intersections: event.intersections,
-        modelComponentId: getPickedComponentId(event.object, componentManifest),
+        // A pad opens its part's menu; a trace, via or pour has no part, and the board's menu opens.
+        modelComponentId: target.componentId ?? getPickedComponentId(event.object, componentManifest),
         suppressNextModelPointerClick: graphicsContext.suppressNextModelPointerClick,
         isModelPointerClickSuppressed: graphicsContext.modelPointerClickSuppressionReasons.length > 0,
       });
     },
-    [componentManifest, graphicsActor],
+    [componentManifest, graphicsActor, resolvePointerTarget],
   );
 
   const publishSecondaryPointerAction = useCallback(
@@ -2850,6 +2919,7 @@ export function GltfMesh({
 
   const handlePointerMissed = useCallback(() => {
     lastHoveredComponentIdRef.current = undefined;
+    lastHoveredFeatureIdRef.current = undefined;
     if (!modelVisualState.isViewerHoverSuppressed) {
       graphicsActor.send({
         type: 'setHoveredModelComponent',
@@ -2881,6 +2951,29 @@ export function GltfMesh({
     });
   }, [graphicsActor, modelVisualState.isViewerHoverSuppressed, unitId]);
 
+  // The board's inspect state, shared with the unit's other views: a net or feature picked in the PCB view shows here.
+  const boardEmphasisState = useMemo(
+    () => ({
+      highlightedNetIds: modelUnitState.highlightedNetIds ?? [],
+      selectedFeatureId: modelUnitState.selectedFeatureId,
+      hoveredFeatureId: isViewerHoverSuppressed ? undefined : modelUnitState.hoveredFeatureId,
+    }),
+    [
+      isViewerHoverSuppressed,
+      modelUnitState.highlightedNetIds,
+      modelUnitState.hoveredFeatureId,
+      modelUnitState.selectedFeatureId,
+    ],
+  );
+  const boardComponentId = boardPick.frame ? getObjectComponentId(boardPick.frame.node) : undefined;
+  const boardVisible =
+    boardComponentId === undefined ||
+    resolveComponentVisualState({
+      componentId: boardComponentId,
+      hiddenComponentIds: new Set(modelUnitState.hiddenComponentIds),
+      isolatedComponentIds: new Set(modelUnitState.isolatedComponentIds),
+    }).visible;
+
   // The group mounts with the mesh, before any scene: it hands the host over, and the host prepares the scene.
   return (
     <group ref={attachPresentationHost} matrix={assetMatrix} matrixAutoUpdate={false}>
@@ -2893,6 +2986,14 @@ export function GltfMesh({
           onPointerOut={handlePointerOut}
           onClick={handleClick}
           onPointerMissed={handlePointerMissed}
+        />
+      ) : undefined}
+      {boardPick.frame && boardDocument ? (
+        <ElectricalEmphasisOverlay
+          document={boardDocument}
+          frame={boardPick.frame}
+          state={boardEmphasisState}
+          visible={boardVisible}
         />
       ) : undefined}
     </group>

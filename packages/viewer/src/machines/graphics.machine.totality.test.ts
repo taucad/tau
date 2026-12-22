@@ -23,9 +23,11 @@
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
 import { createActor, createAsyncLogic, createCallbackLogic, matchesState, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
 import { getShortestPaths } from 'xstate/graph';
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { GeometryComponentManifest } from '@taucad/types';
 import type { MeasurementAnchor, MeasurementRecord } from '#constants/measurement.types.js';
 import { graphicsEventTypes, graphicsIgnoredEvents, graphicsMachine } from '#machines/graphics.machine.js';
@@ -101,12 +103,14 @@ const samples: Samples = {
   setGridSizeLocked: [{ type: 'setGridSizeLocked', payload: true }],
   setGridUnit: [{ type: 'setGridUnit', payload: { unit: 'in' } }],
   fitView: [{ type: 'fitView' }],
+  frameModelSelection: [{ type: 'frameModelSelection', unitId: 'file:board.tsx' }],
   navigateCamera: [{ type: 'navigateCamera', step: { kind: 'orbit', direction: 'left' } }],
   cameraViewChanged: [
     { type: 'cameraViewChanged', verticalSpan: 1 },
     { type: 'cameraViewChanged', verticalSpan: 0 },
   ],
   poseRevisionObserved: [{ type: 'poseRevisionObserved', revision: 1 }],
+  poseRested: [{ type: 'poseRested', revision: 1 }],
   presentationHostAttached: [
     {
       type: 'presentationHostAttached',
@@ -138,6 +142,16 @@ const samples: Samples = {
   svgBoardChanged: [{ type: 'svgBoardChanged', board: { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } }],
   svgPointerMoved: [{ type: 'svgPointerMoved', pointer: { point: [0.005, -0.008], isOver: true } }],
   setSvgOrigin: [{ type: 'setSvgOrigin', point: [0.005, -0.008] }],
+  svgMeasurePointPlaced: [{ type: 'svgMeasurePointPlaced', point: { point: [0.005, -0.008], snap: 'U1 pin 1' } }],
+  svgMeasurementCleared: [{ type: 'svgMeasurementCleared' }],
+  svgElectricalRead: [{ type: 'svgElectricalRead', content: '<svg/>', electrical: undefined }],
+  svgLayersRead: [{ type: 'svgLayersRead', content: '<svg/>', side: 'top', layers: [] }],
+  setSvgLayerView: [
+    { type: 'setSvgLayerView', view: { hidden: [electricalLayerIdSchema.parse('layer:top')], dim: false } },
+  ],
+  adoptSvgLayerView: [{ type: 'adoptSvgLayerView', view: { hidden: [], dim: false } }],
+  setSvgMarkersShown: [{ type: 'setSvgMarkersShown', isShown: false }],
+  revealSvgMarker: [{ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:0') }],
   kinematicsSceneAttached: [
     { type: 'kinematicsSceneAttached', sceneId: 's', adapter: createCallbackLogic(() => undefined) },
   ],
@@ -201,7 +215,6 @@ const samples: Samples = {
   setMeasurePreviewDistance: [{ type: 'setMeasurePreviewDistance', distance: 1 }],
   setMeasureLockedTarget: [{ type: 'setMeasureLockedTarget', id: 'missing' }],
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
-  measurementPoseChanged: [{ type: 'measurementPoseChanged', revision: 1 }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
   resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],
@@ -261,6 +274,8 @@ const samples: Samples = {
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],
+  selectModelFeature: [{ type: 'selectModelFeature', unitId, featureId: undefined }],
+  setHighlightedModelNets: [{ type: 'setHighlightedModelNets', unitId, netIds: [] }],
   toggleModelComponentSelection: [{ type: 'toggleModelComponentSelection', unitId, componentId: 'root' }],
   selectModelComponent: [{ type: 'selectModelComponent', unitId, componentId: 'root' }],
   clearModelComponentSelection: [{ type: 'clearModelComponentSelection', unitId }],
@@ -580,6 +595,10 @@ describe('graphics machine totality baseline', () => {
       'controlsAttached',
       'sectionInputDetached',
       'svgViewDetached',
+      'svgElectricalRead',
+      'svgLayersRead',
+      'adoptSvgLayerView',
+      'revealSvgMarker',
       'kinematicsSceneDetached',
       'viewportGizmoDetached',
       'adoptSectionView',
@@ -593,7 +612,7 @@ describe('graphics machine totality baseline', () => {
       'fieldPresented',
       'fieldPreviewSampled',
     ];
-    const withSelectSectionCut = [...everywhere.slice(0, 10), 'selectSectionCut', ...everywhere.slice(10)];
+    const withSelectSectionCut = [...everywhere.slice(0, 14), 'selectSectionCut', ...everywhere.slice(14)];
     // While the cuts are being edited, adopting the sampled section is a change (it differs from the edited cuts).
     const whileEditing = everywhere.filter((type) => type !== 'adoptSectionView');
     expect(silent).toEqual([

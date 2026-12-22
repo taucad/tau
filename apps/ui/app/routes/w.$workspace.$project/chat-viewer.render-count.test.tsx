@@ -17,8 +17,11 @@ import type { ActorRefFrom, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { Geometry } from '@taucad/types';
 import type { Artifact, Rendering } from '@taucad/runtime';
+import type { GraphicsContext } from '@taucad/viewer/machines/graphics.machine';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
+import type * as ProjectAvailability from '#hooks/use-project-availability.js';
 import type { cadMachine } from '#machines/cad.machine.js';
+import type * as SyncPlaceholder from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 
 const entryPath = 'main.scad';
 
@@ -50,6 +53,7 @@ const cadLikeMachine = setup({
       rendering: Rendering | undefined;
       units: { length: 'mm' };
       kernelIssues: Map<string, never[]>;
+      gpuIssues: readonly never[];
       kernelClient: undefined;
       latestGeometryOutcome: 'success';
     }>(),
@@ -61,6 +65,7 @@ const cadLikeMachine = setup({
     rendering: renderingFrom(gltf('first')),
     units: { length: 'mm' },
     kernelIssues: new Map(),
+    gpuIssues: [],
     kernelClient: undefined,
     latestGeometryOutcome: 'success',
   },
@@ -84,7 +89,7 @@ const graphicsLikeMachine = setup({
       artifact: Artifact | undefined;
       artifactKey: string | undefined;
       artifactSourceFile?: string;
-      gltfPresentation: { requestedRevision: number };
+      gltfPresentation: { requestedRevision: number; phase: 'presented' };
       enableSurfaces: boolean;
       enableLines: boolean;
       enableGizmo: boolean;
@@ -94,6 +99,8 @@ const graphicsLikeMachine = setup({
       upDirection: 'z';
       /** The section is off: no cut caps are committed. */
       committedSectionCuts: readonly never[];
+      /** The session's display units, which the real graphics context always carries: the hover badge sizes a board trace in them. */
+      displayUnits: GraphicsContext['displayUnits'];
     }>(),
     events: eventSchemas<{ type: 'updateArtifact'; artifact: Artifact; hash: string; sourceFile: string }>(),
   },
@@ -101,7 +108,7 @@ const graphicsLikeMachine = setup({
   context: {
     artifact: undefined,
     artifactKey: undefined,
-    gltfPresentation: { requestedRevision: 0 },
+    gltfPresentation: { requestedRevision: 0, phase: 'presented' },
     enableSurfaces: true,
     enableLines: true,
     enableGizmo: true,
@@ -110,6 +117,7 @@ const graphicsLikeMachine = setup({
     enableMatcap: false,
     upDirection: 'z',
     committedSectionCuts: [],
+    displayUnits: { length: { symbol: 'mm', metersPerUnit: 1e-3, system: 'si' } },
   },
   on: {
     updateArtifact: {
@@ -117,7 +125,7 @@ const graphicsLikeMachine = setup({
         artifact: event.artifact,
         artifactKey: event.hash,
         artifactSourceFile: event.sourceFile,
-        gltfPresentation: { requestedRevision: context.gltfPresentation.requestedRevision + 1 },
+        gltfPresentation: { requestedRevision: context.gltfPresentation.requestedRevision + 1, phase: 'presented' },
       }),
     },
   },
@@ -155,6 +163,16 @@ vi.mock('#workbench-records/view-actions.js', () => ({
     edit: async () => true,
     remove: async () => true,
   }),
+}));
+vi.mock('#hooks/use-project-availability.js', async (loadOriginal) => ({
+  ...(await loadOriginal<typeof ProjectAvailability>()),
+  useModelAvailability: () => 'ready',
+  useFileCheckSlow: () => false,
+}));
+vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', async (loadOriginal) => ({
+  ...(await loadOriginal<typeof SyncPlaceholder>()),
+  useIsOpenBoundWait: () => false,
+  useProjectOpenRetry: () => () => undefined,
 }));
 vi.mock('#hooks/use-revision-status.js', () => ({
   useRevisionStatus: () => undefined,

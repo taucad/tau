@@ -20,7 +20,10 @@ import type { DataTableFilterOption } from '@taucad/ui-kit/components/data-table
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CommunityProjectGrid } from '#components/project-grid.js';
-import { featuredCommunityLocator, galleryProjects } from '#constants/project-examples.js';
+import { cardVersion, communityCardPath, socialMeta } from '@taucad/share-card';
+import { siteOriginOf } from '#lib/site-origin.js';
+import { communityCardLocators, featuredCommunityLocator } from '#constants/community-locators.js';
+import { galleryProjects } from '#constants/project-examples.js';
 import type { BuiltinProjectCardModel } from '#constants/project-examples.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
@@ -38,13 +41,27 @@ export const handle: Handle = {
   actionsScope: 'phone',
 };
 
-export const meta: MetaFunction = () => [
-  { title: 'Community · Tau' },
-  {
-    name: 'description',
-    content: 'Open, preview and remix curated CAD examples built with Tau, filtered by kernel.',
-  },
-];
+/* The pictures on the Community card; its URL changes when one of them does. */
+const cardThumbnails = communityCardLocators.map(
+  (locator) => galleryProjects.find((project) => project.locator === locator)?.thumbnail ?? '',
+);
+
+export const meta: MetaFunction = ({ matches }) => {
+  const origin = siteOriginOf(matches);
+  return socialMeta({
+    documentTitle: 'Community · Tau',
+    title: 'Tau Community',
+    description: 'Open, preview and remix curated CAD examples built with Tau, filtered by kernel.',
+    ...(origin !== undefined && {
+      url: `${origin}/community`,
+      image: {
+        url: `${origin}${communityCardPath}?v=${cardVersion(cardThumbnails.join('|'))}`,
+        alt: 'CAD models from the Tau Community showcase',
+      },
+    }),
+    isIndexable: true,
+  });
+};
 
 const allKernels = 'all';
 
@@ -200,6 +217,7 @@ export default function CadCommunity(): React.JSX.Element {
               controlSize='chrome'
               value={query}
               keyboardShortcut='/'
+              hasFindShortcut
               containerClassName='min-w-0 grow sm:w-72'
               onChange={(event) => {
                 setQuery(event.target.value);

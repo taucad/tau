@@ -1,5 +1,6 @@
 import type { EdgeBatchLayout } from '#graphics/three/utils/gltf-edge-batches.js';
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { BufferAttribute } from 'three';
 import {
   BufferGeometry,
   Float32BufferAttribute,
@@ -10,6 +11,7 @@ import {
   Matrix4,
   Mesh,
   Object3D,
+  StaticDrawUsage,
   Vector2,
 } from 'three';
 import {
@@ -222,6 +224,21 @@ describe('edge occurrence semantics', () => {
     }
     for (const vertex of readPlacementColumns(geometry, 0)) {
       expect(vertex).toEqual(matrix.elements);
+    }
+  });
+  it('should upload placements once per change in one span covering every slot written', () => {
+    const geometry = createEdgePrototypeGeometry(new Float32Array([0, 0, 0, 1, 2, 3]), 4, 'occurrences');
+    try {
+      const column = geometry.getAttribute('tauOccurrence0') as BufferAttribute;
+      expect(column.usage).toBe(StaticDrawUsage);
+      const { version } = column;
+      for (let frame = 0; frame < 1000; frame++) {
+        writeEdgePlacement(geometry, frame % 2 === 0 ? 1 : 3, new Matrix4().makeTranslation(frame, 0, 0));
+      }
+      expect(column.version).toBe(version + 1000);
+      expect(column.updateRanges).toEqual([{ start: 4, count: 12 }]);
+    } finally {
+      geometry.dispose();
     }
   });
   it.each([8191, 8192])('should retain lossless index width for %s unrolled prototype segments', (segments) => {

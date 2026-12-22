@@ -24,6 +24,7 @@ import {
   Mesh,
   OneFactor,
   OrthographicCamera,
+  PerspectiveCamera,
   RenderTarget,
   Scene,
   UnsignedByteType,
@@ -32,7 +33,7 @@ import {
   BufferAttribute,
   BufferGeometry,
 } from 'three';
-import type { Texture } from 'three';
+import type { Camera, Texture } from 'three';
 import { NodeMaterial, QuadMesh } from 'three/webgpu';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { Fn, attribute, dot, float, positionLocal, texture, uniform, uv, varying, vec4 } from 'three/tsl';
@@ -148,6 +149,14 @@ export class GroundShadowBaker {
   readonly #seam: NodeMaterial;
   #casterGeometry: InstancedBufferGeometry | undefined;
   #seamGeometry: BufferGeometry | undefined;
+  /*
+   * One mesh per pass for the baker's life, so every bake reuses its render object. The node renderer keeps a render
+   * object, with its uniform buffers, per mesh and frees it only when the mesh's material is disposed: a mesh made per
+   * bake leaked two uniform buffers and about 140 KB of heap on every bake, and a pose settles (a pause, a seek, each
+   * step of a slider) bake once each.
+   */
+  #casterMesh: Mesh | undefined;
+  #seamMesh: Mesh | undefined;
 
   public constructor() {
     const sample = attribute('groundSample', 'vec3') as unknown as Node<'vec3'>;
@@ -210,7 +219,7 @@ export class GroundShadowBaker {
     renderer: WebGPURenderer,
     { caster, frame, basis }: Readonly<{ caster: GroundCaster; frame: GroundFrame; basis: GroundBasis }>,
   ): GroundShadowTextures {
-    this.#setCaster(caster, frame.samples, frame.coneDegrees);
+    this.#setCaster(caster, frame);
     this.#across.value.copy(toVector3(basis.across));
     this.#along.value.copy(toVector3(basis.along));
     this.#up.value.copy(toVector3(basis.up));
@@ -235,8 +244,7 @@ export class GroundShadowBaker {
       const floorPoint = center.clone().addScaledVector(toVector3(basis.up), frame.floor);
 
       this.#placeCamera({ floorPoint, basis, side: frame.areaSide, diagonal: frame.diagonal, from: 'above' });
-      const mesh = new Mesh(this.#casterGeometry, this.#projection);
-      mesh.frustumCulled = false;
+      const mesh = this.#casterMesh!;
       this.#scene.add(mesh);
       try {
         renderer.setRenderTarget(this.#area.source);
@@ -259,8 +267,7 @@ export class GroundShadowBaker {
         this.#contactNear.value = frame.floor - nearOffset;
         this.#contactRange.value = ground.contact.range * frame.diagonal;
         this.#placeCamera({ floorPoint, basis, side: frame.contactSide, diagonal: frame.diagonal, from: 'below' });
-        const seamMesh = new Mesh(this.#seamGeometry, this.#seam);
-        seamMesh.frustumCulled = false;
+        const seamMesh = this.#seamMesh!;
         this.#scene.add(seamMesh);
         try {
           renderer.setRenderTarget(this.#contact.source);
@@ -299,7 +306,7 @@ export class GroundShadowBaker {
     this.#seamGeometry?.dispose();
   }
 
-  #setCaster(caster: GroundCaster, samples: number, coneDegrees: number): void {
+  #setCaster(caster: GroundCaster, { samples, coneDegrees, hasKey }: GroundFrame): void {
     this.#casterGeometry?.dispose();
     this.#seamGeometry?.dispose();
     const position = new BufferAttribute(caster.positions, 3);
@@ -307,13 +314,21 @@ export class GroundShadowBaker {
     const instanced = new InstancedBufferGeometry();
     instanced.setAttribute('position', position);
     instanced.setIndex(index);
-    instanced.setAttribute('groundSample', new InstancedBufferAttribute(groundSamples(samples, coneDegrees), 3));
+    instanced.setAttribute(
+      'groundSample',
+      new InstancedBufferAttribute(groundSamples(samples, coneDegrees, hasKey), 3),
+    );
     instanced.instanceCount = samples;
     this.#casterGeometry = instanced;
     const plain = new BufferGeometry();
     plain.setAttribute('position', position);
     plain.setIndex(index);
     this.#seamGeometry = plain;
+    // A swapped geometry rebuilds the render object's attributes and keeps its bindings.
+    this.#casterMesh ??= Object.assign(new Mesh(instanced, this.#projection), { frustumCulled: false });
+    this.#casterMesh.geometry = instanced;
+    this.#seamMesh ??= Object.assign(new Mesh(plain, this.#seam), { frustumCulled: false });
+    this.#seamMesh.geometry = plain;
   }
 
   /** An orthographic camera over (or under) the floor quad, `u` along `across` and `v` along `along`. */
@@ -390,3 +405,24 @@ export const groundPoint = (
     .addScaledVector(toVector3(basis.across), across)
     .addScaledVector(toVector3(basis.along), along)
     .addScaledVector(toVector3(basis.up), level);
+
+const scratchDirection = new Vector3();
+
+/**
+ * The sine of a camera's elevation above the floor plane.
+ *
+ * @param camera - The camera.
+ * @param up - The floor's up vector.
+ * @param center - The point on the floor the elevation is measured from.
+ * @returns The sine, positive above the floor.
+ * @public
+ */
+export const cameraElevationSine = (camera: Camera, up: Vector3, center: Vector3): number => {
+  if (camera instanceof PerspectiveCamera) {
+    const toCamera = scratchDirection.setFromMatrixPosition(camera.matrixWorld).sub(center);
+    const length = toCamera.length();
+    return length > 0 ? toCamera.dot(up) / length : 1;
+  }
+  // An orthographic camera looks along its own axis wherever it stands.
+  return -camera.getWorldDirection(scratchDirection).dot(up);
+};

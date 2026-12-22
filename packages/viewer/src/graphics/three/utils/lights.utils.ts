@@ -285,6 +285,15 @@ function writeHeadlampTransform(
 // ── applyLightingForCamera options ──────────────────────────────────────────
 
 /**
+ * How much of the headlamp and the environment shines, 0 to 1, while the world-fixed key light carries the rest.
+ *
+ * @public
+ */
+export type StudioShare = Readonly<{ headlamp: number; environment: number }>;
+
+const fullStudio: StudioShare = { headlamp: 1, environment: 1 };
+
+/**
  * Options for {@link applyLightingForCamera}.
  *
  * @public
@@ -300,6 +309,8 @@ export type ApplyLightingOptions = {
   ambient: THREE.AmbientLight | undefined;
   /** Lighting configuration with base intensities and offsets. */
   config: LightingConfig;
+  /** The studio's share while the world-fixed key light carries the rest; all of it by default. */
+  studio?: StudioShare;
 };
 
 /**
@@ -309,12 +320,19 @@ export type ApplyLightingOptions = {
  * projection. Theme adaptation changes only the configured intensity factors.
  * @public
  */
-export function applyLightingForCamera({ scene, camera, headlamp, ambient, config }: ApplyLightingOptions): void {
+export function applyLightingForCamera({
+  scene,
+  camera,
+  headlamp,
+  ambient,
+  config,
+  studio = fullStudio,
+}: ApplyLightingOptions): void {
   const themeScale = config.themeIntensityScale ?? 1;
   const themeAmbientBoost = config.themeAmbientBoost ?? 1;
 
   // Environment intensity
-  scene.environmentIntensity = config.environmentIntensity * themeScale;
+  scene.environmentIntensity = config.environmentIntensity * themeScale * studio.environment;
 
   // Camera-locked environment rotation
   camera.getWorldQuaternion(scratchCameraWorldQuaternionForLighting);
@@ -333,7 +351,7 @@ export function applyLightingForCamera({ scene, camera, headlamp, ambient, confi
   }
 
   if (headlamp) {
-    headlamp.intensity = config.headlampIntensity * themeScale;
+    headlamp.intensity = config.headlampIntensity * themeScale * studio.headlamp;
 
     writeHeadlampTransform(
       {

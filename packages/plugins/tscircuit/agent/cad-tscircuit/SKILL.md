@@ -14,7 +14,7 @@ description: Guides tscircuit TSX electronics authoring in main.tsx. Use when cr
 5. Wire with `<trace from='.R1 > .pin1' to='.U1 > .VCC' />`, `to='net.GND'`, or `connections` on a part. Selectors name a pin by its label or `pinN`. Prefer named nets for power and ground.
 6. Parameters: export `defaultParameters` (a plain object); Tau passes edited values as props.
 7. Routing is offline. CAD models on `modelcdn.tscircuit.com` are downloaded once into the project's asset store and render with their real bodies (placeholders under the locked acquisition profile until stored); URL footprints and models on other hosts are never fetched, and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render with their real KiCad 3D body (see Real parts); other `kicad:<Library>/<Footprint>` names are downloaded once from `kicad-mod-cache.tscircuit.com` into the store with their STEP model, as tscircuit does (unplaced, with one warning, under the locked profile until stored). Project files load offline: import a model (`import body from './models/part.step'`, also `.glb`, `.gltf`, `.obj`, `.stl`) and pass `cadModel={{ stepUrl: body }}`, or write the path as a string (`objUrl: './models/part.obj'`); an imported `.kicad_mod` works as `footprint`.
-8. Views: `board` (3D GLB, default; layered copper, mask and silkscreen; `finish` option `enig`, `hasl` or `bare`; `markings` (default on) draws part numbers and pin-1 dots on IC and module bodies; edge lines follow the viewer's edge toggle), `schematic` (SVG sheets; `theme` option `light`, `dark` or `engineering`), `pcb` (SVG; `pinNumbers`, and `palette` option `fabrication` or `engineering`). `screenshot.view` selects one, `screenshot.instance` a sheet. Export IDs for `export_model.to`: `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), `circuit` (`json`).
+8. Views: `board` (3D GLB, default; layered copper, mask and silkscreen; `finish` option `enig`, `hasl` or `bare`; `markings` (default on) draws part numbers and pin-1 dots on IC and module bodies; edge lines follow the viewer's edge toggle), `schematic` (SVG sheets; `theme` option `light`, `dark` or `engineering`), `pcb` (SVG; `pinNumbers`, and `palette` option `fabrication` or `engineering`), `assembly` (SVG, boards only; one `side`'s part outlines, pin-1 marks, designators and values), `breadboard` (SVG, any circuit with parts; its through-hole twin wired on a true-size breadboard; `labels` (default on)). `screenshot.view` selects one, `screenshot.instance` a sheet. Export IDs for `export_model.to`: `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), `circuit` (`json`); a board adds `gerber` (`zip`), its Gerber and drill files, and `pnp` (`csv`), its pick-and-place file. Pass the ID, not `csv`. The `board` GLB carries a `TAU_electrical` extension and the `pcb` SVG a `<metadata data-tau-electrical>` block: the board's layers, nets, parts, pads, traces, vias, pours and check markers in board mm, which Tau's viewer uses to name and highlight what is under the pointer.
 
 ## Real parts
 
@@ -352,19 +352,12 @@ PortHints: (string | number)[]
   strokeWidth?: string | number
   stroke?: "none" | "solid" | "dashed"
 
-// JSX element <silkscreentext> with SilkscreenTextProps, required text
-<silkscreentext>: SilkscreenTextProps extends PcbLayoutProps
-  text: string
-  fontSize?: string | number
-  anchorAlignment?: "center" | "top_left" | "top_center" | "top_right" | "center_left" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
-  font?: "tscircuit2024"
-  layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
-  isKnockout?: boolean
-  knockoutPadding?: string | number
-  knockoutPaddingLeft?: string | number
-  knockoutPaddingRight?: string | number
-  knockoutPaddingTop?: string | number
-  knockoutPaddingBottom?: string | number
+// JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
+<silkscreencircle>: SilkscreenCircleProps extends Omit<PcbLayoutProps, "pcbRotation">
+  radius: string | number
+  strokeWidth?: string | number
+  isFilled?: boolean
+  isOutline?: boolean
 ```
 
 ## API reference

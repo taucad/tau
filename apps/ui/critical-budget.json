@@ -17,17 +17,17 @@
         "knownHeavy": {}
       },
       "home": {
-        "brotliBytes": 1367416,
-        "requests": 238,
+        "brotliBytes": 1382147,
+        "requests": 241,
         "largestChunkBrotliBytes": 131798,
         "knownHeavy": {}
       }
     }
   },
   "catalogue": {
-    "files": 2398,
+    "files": 2489,
     "bytes": 208969183,
-    "brotliBytes": 59403622
+    "brotliBytes": 61540609
   },
   "catalogueLimits": {
     "tolerance": 0.03,

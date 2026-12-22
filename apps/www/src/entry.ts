@@ -54,6 +54,49 @@ export const bootEntry = async (): Promise<void> => {
       location.assign('/');
     }
   });
+  // The hero composer's hand-off (`heroIdeaStorageKey` and `heroIdeaTextLimit` in environment.ts; the entry test
+  // holds the literals equal). The form itself navigates to the app, so this works before hydration and the idea
+  // never enters an address; a blank or over-long idea clears the key and the app opens with an empty composer.
+  const heroField = (target: unknown) => {
+    const form = target instanceof Element ? target.closest('form[data-hero-composer]') : null;
+    return form?.querySelector('textarea') ?? undefined;
+  };
+  document.addEventListener('submit', (event) => {
+    const field = heroField(event.target);
+    if (!field) {
+      return;
+    }
+    try {
+      const idea = field.value.trim();
+      if (idea === '' || idea.length > 4000) {
+        sessionStorage.removeItem('tau-hero-idea');
+      } else {
+        sessionStorage.setItem('tau-hero-idea', idea);
+      }
+    } catch {
+      // Blocked storage: the app still opens, with an empty composer.
+    }
+  });
+  // Return sends, as it does in the app's composer; Shift+Return, an open composition and a touch keyboard break lines.
+  document.addEventListener('keydown', (event) => {
+    const field = heroField(event.target);
+    if (
+      !field ||
+      event.target !== field ||
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.isComposing ||
+      matchMedia('(pointer: coarse)').matches
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const form = field.closest('form');
+    form?.requestSubmit(form.querySelector('button[type=submit]'));
+  });
   if (
     !api ||
     location.pathname !== '/' ||

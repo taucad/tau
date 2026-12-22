@@ -112,6 +112,42 @@ it('should mark ACP once choices as once for an adapter with no reviewed persist
   });
 });
 
+it.each([
+  ['offered', {}],
+  ['answered', { answeredBy: 'host-ledger' }],
+] as const)('should claim the project scope the host ledger holds when its grant is %s', (state, marker) => {
+  const claude = { id: 'claude', package: '@agentclientprotocol/claude-agent-acp', version: '0.70.0' };
+  const claudeRequest: RequestPermissionRequest = {
+    sessionId: 'session-1',
+    toolCall: { toolCallId: 'toolu_1', title: 'mcp__tau__screenshot' },
+    options: [
+      { optionId: 'reject', name: 'Deny', kind: 'reject_once' },
+      { optionId: 'allow', name: 'Allow Once', kind: 'allow_once' },
+      { optionId: 'allow_always', name: 'Always Allow', kind: 'allow_always', _meta: { permission: { version: 1 } } },
+    ],
+  };
+  const payload = providerPermissionPayload(claudeRequest, claude, {
+    grant: { state, alwaysOptionId: 'allow_always' },
+  });
+  expect(payload).toMatchObject({
+    providerPermission: {
+      owner: 'provider',
+      persistence: 'host-ledger',
+      ...marker,
+      options: [
+        { optionId: 'reject', requestedScope: 'once' },
+        { optionId: 'allow', requestedScope: 'once' },
+        { optionId: 'allow_always', requestedScope: 'project' },
+      ],
+    },
+  });
+  /* The adapter's change set is read by the host before this point and never reaches the durable record. */
+  expect(JSON.stringify(payload)).not.toContain('_meta');
+  if (state === 'offered') {
+    expect(payload).not.toMatchObject({ providerPermission: { answeredBy: 'host-ledger' } });
+  }
+});
+
 it('should report unsupported persistence only for a reviewed provider request', () => {
   const unsupported = {
     ...request,

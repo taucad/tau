@@ -61,6 +61,23 @@ export const resolveDefaultChoice = (
   return (named ?? concrete[0])?.id ?? current;
 };
 
+/**
+ * The listed value a default alias stands for, when the agent lists one: the row a picker draws in the alias's place.
+ * Choosing that row means "the agent's default", so it stores no model (R10): a chat that never pinned a model follows
+ * the agent's default rather than a concrete id a later rename or withdrawal would break.
+ *
+ * @param choices - The values the agent lists, in its order.
+ * @returns The concrete value behind the alias, or `undefined` when the agent lists no alias.
+ */
+export const defaultTargetOf = (choices: readonly LineupChoice[]): string | undefined => {
+  const alias = choices.find((choice) => isDefaultChoice(choice));
+  if (alias === undefined) {
+    return undefined;
+  }
+  const target = resolveDefaultChoice(choices, alias.id);
+  return target === alias.id ? undefined : target;
+};
+
 type ParsedName = { readonly family: string; readonly version: readonly number[] | undefined };
 
 /** Lower case, with runs of anything but letters and digits as one space: "-Sol" and " Sol" are both `sol`. */

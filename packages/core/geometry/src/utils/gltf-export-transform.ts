@@ -1,14 +1,19 @@
 import { WebIO } from '@gltf-transform/core';
-import type { Document, JSONDocument } from '@gltf-transform/core';
+import type { Document, JSONDocument, mat4 } from '@gltf-transform/core';
 
 import { allExtensions } from '#gltf.extensions.js';
 import { admitMechanism, transformMechanism } from '@taucad/kinematics';
 import { createCoordinateTransform, createScalingTransform, gltfCoordinateTransformMatrix } from '#gltf.transforms.js';
 import { registerTauGltfExtensions } from '#extensions/registry.js';
 import type { TauCadTopologyRoot } from '#extensions/tau-cad-topology.js';
+import type { TauElectricalRoot } from '#extensions/tau-electrical.js';
 import { isJsonObject } from '#extensions/json.js';
 import { embedGltfResources } from '#utils/gltf-embed.js';
-import { kittyCadBoundaryRepresentationExtension, tauCadTopologyExtension } from '@taucad/runtime/types';
+import {
+  kittyCadBoundaryRepresentationExtension,
+  tauCadTopologyExtension,
+  tauElectricalExtension,
+} from '@taucad/runtime/types';
 import type { JSONObject } from '@taucad/runtime/types';
 import type { GeometryOutputTransformOptions } from '#geometry-transform.utils.js';
 
@@ -59,10 +64,32 @@ const preserveTransformedMeshTopology = (document: Document, options: GltfExport
   return true;
 };
 
+/**
+ * Remove `TAU_electrical` and undeclare it.
+ *
+ * @param document - The document to strip.
+ */
+const stripElectrical = (document: Document): void => {
+  const root = document.getRoot();
+  root.setExtension(tauElectricalExtension, null);
+  for (const extension of root.listExtensionsUsed()) {
+    if (extension.extensionName === tauElectricalExtension) {
+      extension.dispose();
+    }
+  }
+};
+
+/**
+ * Strip the component metadata a transformed export cannot keep. `TAU_electrical` goes with `TAU_cad_topology`: its
+ * components are topology components (I2), so it never survives the topology it refers to.
+ *
+ * @param document - The transformed document.
+ */
 const stripTopologyMetadataForTransformedExport = (document: Document): void => {
   const root = document.getRoot();
   root.setExtension(kittyCadBoundaryRepresentationExtension, null);
   root.setExtension(tauCadTopologyExtension, null);
+  stripElectrical(document);
 
   for (const node of root.listNodes()) {
     node.setExtension(kittyCadBoundaryRepresentationExtension, null);
@@ -89,6 +116,55 @@ const stripTopologyMetadataForTransformedExport = (document: Document): void => 
       primitive.setExtras(extras);
     }
   }
+};
+
+const identityMatrix: mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const millimeterScaleMatrix: mat4 = [1000, 0, 0, 0, 0, 1000, 0, 0, 0, 0, 1000, 0, 0, 0, 0, 1];
+
+/**
+ * Multiply two column-major 4×4 matrices.
+ *
+ * @param left - Applied second.
+ * @param right - Applied first.
+ * @returns `left · right`.
+ */
+const multiplyMatrices = (left: mat4, right: mat4): mat4 => {
+  const product: mat4 = [...identityMatrix];
+  for (let index = 0; index < 16; index++) {
+    const column = Math.floor(index / 4);
+    const row = index % 4;
+    let sum = 0;
+    for (let term = 0; term < 4; term++) {
+      sum += left[term * 4 + row]! * right[column * 4 + term]!;
+    }
+    product[index] = sum;
+  }
+  return product;
+};
+
+/**
+ * Keep `TAU_electrical` true to the transformed scene (I6). The rotation and uniform scale an export bakes in map every
+ * node-local frame by the same matrix M (vertices by M, node transforms by M·L·M⁻¹), so a binding B from board
+ * millimetres to a node's local space becomes M·B. A binding that cannot be re-expressed, because its node is gone
+ * or the payload has no board bound, takes the whole extension with it: no export carries a stale board frame.
+ *
+ * @param document - The transformed document.
+ * @param sceneMatrix - The matrix the export applied to every node-local frame.
+ */
+const reexpressElectricalBindings = (document: Document, sceneMatrix: mat4): void => {
+  const root = document.getRoot();
+  const electrical = root.getExtension<TauElectricalRoot>(tauElectricalExtension);
+  if (!electrical) {
+    return;
+  }
+  const bindings = electrical.listBindings();
+  if (bindings.length > 0 && electrical.isBound()) {
+    electrical.setBindings(
+      bindings.map((binding) => ({ ...binding, matrix: multiplyMatrices(sceneMatrix, binding.matrix) })),
+    );
+    return;
+  }
+  stripElectrical(document);
 };
 
 /**
@@ -125,7 +201,17 @@ export async function transformGltfExportBytes(
 
   if (shouldRotate || shouldScale) {
     await document.transform(createCoordinateTransform(shouldRotate), createScalingTransform(shouldScale));
-    if (!options.preserveMeshTopology || !preserveTransformedMeshTopology(document, options)) {
+    if (options.preserveMeshTopology && preserveTransformedMeshTopology(document, options)) {
+      // Electrical metadata travels with the topology it refers to (charter Q4, I2): re-expressed, or stripped when it
+      // cannot be (I6).
+      reexpressElectricalBindings(
+        document,
+        multiplyMatrices(
+          shouldScale ? millimeterScaleMatrix : identityMatrix,
+          shouldRotate ? gltfCoordinateTransformMatrix : identityMatrix,
+        ),
+      );
+    } else {
       stripTopologyMetadataForTransformedExport(document);
     }
   }

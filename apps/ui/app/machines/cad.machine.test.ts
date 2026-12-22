@@ -21,6 +21,8 @@ import { noteWorkerCodeLoadFailure, resetWorkerRealmRecovery } from '#lib/worker
 import {
   cadMachine,
   disposeCadRuntime,
+  isUniformFieldSample,
+  selectCadBuildStep,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
   selectCadFieldPreview,
@@ -1180,6 +1182,28 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.stop();
   });
 
+  it('should clear the field’s GPU issues when another GPU-presented kind replaces it', async () => {
+    const f = await onField();
+    const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
+    f.actor.send({ type: 'gpuIssuesReported', issues: [issue] });
+    const field = sphereRendering(f, 11);
+    if (!field.success) {
+      throw new Error('The sphere rendering succeeds.');
+    }
+    f.runtime.emitRendered({
+      ...field,
+      hash: 'table-1',
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      },
+    });
+    expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
+    // A table never takes the field's uniform lane.
+    expect(isUniformFieldSample(f.actor.getSnapshot().context.rendering, { radius: 12 })).toBe(false);
+    f.actor.stop();
+  });
+
   it('should end a drag that was not committed without rendering the committed values again', async () => {
     const f = await onField();
     f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
@@ -1206,5 +1230,69 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
     f.actor.stop();
+  });
+});
+
+describe('one build, from its request to its default view', () => {
+  const evaluated = (f: ReturnType<typeof fixture>, id: string): Evaluation =>
+    ({ ...f.runtime.evaluation, id, success: true, views: [{ id: 'model' }] }) as unknown as Evaluation;
+  const rendered = (evaluationId: string): Rendering =>
+    ({
+      success: true,
+      view: 'model',
+      artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array() },
+      hash: evaluationId,
+      requestId: evaluationId,
+      evaluationId,
+      transient: false,
+      issues: [],
+    }) satisfies Rendering;
+
+  it('should keep building between an evaluation and the default view that answers for it', async () => {
+    const f = await opened(fixture());
+    const steps: Array<ReturnType<typeof selectCadBuildStep>> = [];
+    const subscription = f.actor.subscribe((snapshot) => {
+      steps.push(selectCadBuildStep(snapshot));
+    });
+    try {
+      f.actor.send({ type: 'documentStatusChanged', status: 'evaluating' });
+      f.actor.send({ type: 'kernelProgress', phase: 'bundling' });
+      f.actor.send({ type: 'kernelProgress', phase: 'evaluate' });
+      f.actor.send({ type: 'documentEvaluated', evaluation: evaluated(f, 'evaluation-2') });
+      f.actor.send({ type: 'documentStatusChanged', status: 'ready' });
+      expect(f.actor.getSnapshot().hasTag('cad-loading')).toBe(true);
+      f.actor.send({ type: 'defaultViewStatusChanged', status: 'rendering' });
+      expect(steps.filter((step, index) => index === 0 || step !== steps[index - 1])).toEqual([
+        'bundling',
+        'evaluating',
+        'viewing',
+      ]);
+
+      f.actor.send({ type: 'defaultRendered', rendering: rendered('evaluation-2') });
+      expect(f.actor.getSnapshot().hasTag('cad-loading')).toBe(true);
+      f.actor.send({ type: 'defaultViewStatusChanged', status: 'ready' });
+      expect(f.actor.getSnapshot().matches('idle')).toBe(true);
+      expect(steps.at(-1)).toBeUndefined();
+    } finally {
+      subscription.unsubscribe();
+      f.actor.stop();
+    }
+  });
+
+  it('should be idle once a document that offers no view is evaluated', async () => {
+    const f = await opened(fixture());
+    try {
+      f.actor.send({ type: 'documentStatusChanged', status: 'evaluating' });
+      f.actor.send({
+        type: 'documentEvaluated',
+        evaluation: { ...evaluated(f, 'evaluation-2'), views: [] } as unknown as Evaluation,
+      });
+      f.actor.send({ type: 'documentStatusChanged', status: 'ready' });
+
+      expect(f.actor.getSnapshot().matches('idle')).toBe(true);
+      expect(selectCadBuildStep(f.actor.getSnapshot())).toBeUndefined();
+    } finally {
+      f.actor.stop();
+    }
   });
 });

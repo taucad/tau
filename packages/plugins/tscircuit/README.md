@@ -6,7 +6,7 @@
 [![license](https://img.shields.io/npm/l/@taucad/tscircuit)](./LICENSE)
 [![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
 
-tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist and circuit JSON exports
+tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist, circuit JSON, Gerber and pick-and-place exports
 
 ## Why @taucad/tscircuit?
 
@@ -34,7 +34,8 @@ const runtime = defineRuntime({ plugins: [esbuild(), tscircuit()] });
 
 A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
 the settled circuit JSON. Its declared views are `board` (GLB, default),
-`schematic` (SVG, one selectable instance per sheet), and `pcb` (SVG, with a `pinNumbers` option):
+`schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option), `assembly` (SVG) and
+`breadboard` (SVG):
 
 ```tsx
 export default () => (
@@ -70,8 +71,8 @@ another host, a VRML-only model, or a model that fails to download or load) rend
 placeholder body inside its courtyard with one `warning` naming the part, the host and the reason; the
 board view never fails because of a model. `data:` URL models load from their own bytes. Tau's
 bundled KiCad pack (about a hundred footprints: passives, LEDs, diodes, SOT/TO packages, SOIC, TSSOP, QFN,
-QFP and DIP ICs, headers, connectors, crystals, switches and modules) gives common parts real 3D bodies
-offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
+QFP and DIP ICs, headers, connectors, crystals, switches and modules; the bodies of chip capacitors, inductors,
+resistors and LEDs are Tau's own) gives common parts real 3D bodies offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
 KiCad model, and `kicad:` footprints in the pack, such as `kicad:Package_SO/SOIC-8_3.9x4.9mm_P1.27mm`, load
 their KiCad footprint and model. Other `kicad:` names load their footprint and STEP model through the
 asset store, as tscircuit's own resolver does; a name that is not one library and one footprint, a footprint
@@ -108,8 +109,36 @@ board's solder mask colour with gold pads, or `engineering`). The `pcb` view dra
 surround, so overhanging parts and non-rectangular outlines read correctly; `side` picks `top` (default) or `bottom`,
 seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
 `courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
-engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
-Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`).
+engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad. Its SVG carries the board's
+`TAU_electrical` document as `<metadata data-tau-electrical="application/json">`, byte for byte the 3D board GLB's,
+declares its side and board on the root (`data-tau-side`, `data-tau-board`) and names each drawn element's layer in that
+document (`data-tau-layer`); renderers ignore all of it, so the picture is unchanged.
+The `assembly` view, offered with a board as `board` and `pcb` are, is the assembly drawing of one side (`side`, `top`
+by default or `bottom`, seen from below and mirrored as the `pcb` view mirrors it): only that side's parts and pads,
+each part's outline and pin-1 mark from circuit-to-svg's assembly drawing, with its designator and its value (the
+schematic's, else the manufacturer part number) over it. It is drawn in the `pcb` view's fabrication colours, on its
+surround and at its declared scale, so the viewer's grid and board readout work as on the `pcb` view; labels take the
+silkscreen colour when it reaches 4.5:1 against the mask, else a darker or lighter ink, haloed in the mask colour.
+The `breadboard` view, offered for any circuit with parts (board or not), builds the circuit's through-hole twin on
+solderless breadboards and draws it from above at true size: a BusBoard BB830 (830 tie points, 165.1 × 54.6 mm), or
+its 400-point half when the circuit fits, stacking more BB830s for a bigger circuit. Each part takes its breadboard form
+whatever its footprint (an 0402 resistor is a quarter-watt axial resistor with its IEC 60062 colour code, a chip of up
+to 40 pins is a DIP straddling the channel, a bigger one sits on a breakout board), every leg goes in a hole on the
+2.54 mm grid (an LED, disc or electrolytic capacitor or crystal is bent over beside its legs, so both legs show in
+their holes), and a jumper wire joins each net's strips and rails (power red, ground black). Wires are routed like
+tidy jumpers: straight runs along rows and columns with rounded bends, around bodies, never over a leg or another
+wire's end, and never along another wire, so two wires only ever cross at right angles. A battery or supply
+stays beside the board and feeds the rails; without one, a ground net and a power net take them by name. The layout
+is read back as a netlist and checked against the circuit's own, so a mismatch (or a part with no breadboard form)
+is reported as an issue rather than drawn as if right. `labels` (on by default) puts each part's designator and value
+beside it and each rail's net at its end. The view declares its scale as the `pcb` view does, so the viewer's grid
+and readout measure the real board.
+Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`). A board also exports
+`gerber` (`zip`): Gerber and Excellon drill files from tscircuit's `circuit-json-to-gerber`, named as KiCad writes them
+with Protel extensions (`board-F_Cu.gtl`, `board-In1_Cu.g1`, `board-F_Silkscreen.gto`, `board-Edge_Cuts.gm1`,
+`board-PTH.drl`, `board-NPTH.drl`, …), and `pnp` (`csv`): the pick-and-place file from `circuit-json-to-pnp-csv`, one
+row per placed part with its position in millimetres, its side and its rotation (counter-clockwise seen from the top,
+for both sides). Two exports write CSV, so on a board select them by ID (`bom`, `pnp`); a bare `csv` is ambiguous.
 An authored schematic sheet with a unique name keeps its selection across reorder; unnamed or
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside
 all sheets produce a warning naming the parts. SVG output is fitted in pixels and carries no
@@ -128,7 +157,8 @@ between letters and digits after four characters, and fits (`AP2112K-3.3TRG1` ca
 cannot draw is not marked, and a model that prints its own text on its top (as EasyEDA models do) gets no second
 marking. A pin-1 dot goes on bodies whose model is generated (KiCad-library and STEP models are
 taken to mark pin 1 themselves), except diodes, whose text keeps off their cathode band; reference designators
-are never drawn on bodies.
+are never drawn on bodies. Chip resistors of 0603 and larger carry their value code instead (`103` for 10 kΩ, `4R7`, `1022`,
+`0` for a jumper); smaller ones are blank, as they are sold.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
 [`@taucad/runtime`](https://www.npmjs.com/package/@taucad/runtime) for the client lifecycle.

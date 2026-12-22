@@ -9,7 +9,7 @@ import { test, expect, vi } from 'vitest';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { ctaPlacements, sanitizeEvent } from '#www/analytics.js';
-import { environmentHref, stagingDesktopNote } from '#www/environment.js';
+import { appHomeMarker, environmentHref, heroIdeaTextLimit, stagingDesktopNote } from '#www/environment.js';
 import { PublishedArticleContent } from '#www/page-components.js';
 import { content as home } from '#app/routes/home.js';
 import { content as product } from '#app/routes/product.js';
@@ -228,10 +228,11 @@ test('should render reviewed articles as escaped text and remove the empty blog 
 
 test('should render download CTAs and every archive before JavaScript', () => {
   const html = renderToStaticMarkup(<MemoryRouter>{home()}</MemoryRouter>);
-  const heroLink = /<a\b[^>]*data-placement="hero"[^>]*>/u.exec(html)?.[0];
+  // The hero's download is a text link to the page, relabelled for the visitor's system after hydration.
+  const heroLink = /<a\b[^>]*data-placement="hero-download"[^>]*>/u.exec(html)?.[0];
   expect(heroLink).toContain('href="/download/"');
   expect(heroLink).toContain('data-host-download="page"');
-  expect(html).toContain('Download Tau');
+  expect(html).toContain('Download the desktop app');
   const agentPrompt = /<div class="agent-prompt-field">.*?<\/div>/u.exec(html)?.[0];
   expect(agentPrompt).toContain('Install the Tau plugin from https://tau.new/llms.txt</code>');
   // The UI edge function names staging's agent page by matching this exact element: one text node, no markers.
@@ -377,6 +378,67 @@ test('should reject Linux ARM hints even when another hint only names Linux', ()
       expect(detectDesktopPlatform(browser)).toBeUndefined();
     }
   }
+});
+
+test('should open the app home from the hero composer without putting the idea in the address', () => {
+  const html = renderToStaticMarkup(<MemoryRouter>{home()}</MemoryRouter>);
+  const form = /<form\b[^>]*data-hero-composer[^>]*>.*?<\/form>/u.exec(html)?.[0] ?? '';
+  expect(form).toMatch(/<form\b[^>]*action="\/"[^>]*method="get"/u);
+  // The submit button is the form's only named control, so the address is exactly `/?app=`: the app's Home.
+  expect(form.match(/\bname="/gu)).toHaveLength(1);
+  const submit = /<button\b[^>]*type="submit"[^>]*>/u.exec(form)?.[0];
+  expect(submit).toContain(`name="${appHomeMarker}"`);
+  expect(submit).toContain('value=""');
+  expect(submit).toContain('data-placement="hero"');
+  const field = /<textarea\b[^>]*>/u.exec(form)?.[0];
+  expect(field).toContain(`maxLength="${heroIdeaTextLimit}"`);
+  expect(field).not.toContain('name=');
+  expect(form).toMatch(/<label\b[^>]*for="hero-idea"/u);
+  // Three starters open bundled examples; the first is the drone the page is about.
+  const starters = [...html.matchAll(/<a\b[^>]*data-placement="hero-starter"[^>]*>/gu)].map(([tag]) => tag);
+  expect(starters).toHaveLength(3);
+  expect(starters[0]).toContain('href="/s/builtin~replicad.wren-85-micro-drone"');
+  expect(/<a\b[^>]*data-placement="project"[^>]*>/u.exec(html)?.[0]).toContain(
+    'href="/s/builtin~replicad.wren-85-micro-drone"',
+  );
+});
+
+test('should keep the homepage to its bands, words and claims', () => {
+  const html = renderToStaticMarkup(<MemoryRouter>{home()}</MemoryRouter>);
+  const bands = html.split(/(?=<section\b)/u).filter((part) => part.startsWith('<section'));
+  expect(bands.length).toBeLessThanOrEqual(6);
+  const words = (markup: string): number =>
+    markup
+      .replaceAll(/<[^>]+>/gu, ' ')
+      .split(/\s+/u)
+      .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  expect(words(html)).toBeLessThanOrEqual(400);
+  for (const band of bands) {
+    expect(words(band)).toBeLessThanOrEqual(90);
+  }
+  const heading = /<h1[^>]*>(?<text>.*?)<\/h1>/u.exec(html)?.groups?.['text'] ?? '';
+  expect(words(heading)).toBeLessThanOrEqual(8);
+  const lead = /<p class="lead">(?<text>.*?)<\/p>/u.exec(html)?.groups?.['text'] ?? '';
+  expect(words(lead)).toBeGreaterThan(0);
+  expect(words(lead)).toBeLessThanOrEqual(25);
+  // Only what ships by default: no verification claim, no disclaimer, and the retired gearbox story is gone.
+  expect(html).not.toMatch(/geospec|inconclusive|verif|coming soon|illustrat/iu);
+  expect(html).not.toMatch(/data-story|hero-gearbox|data-hero-stage/u);
+  // The same primary action, under one label, in the hero and the closing.
+  expect(html.match(/Start designing/gu)?.length).toBeGreaterThanOrEqual(2);
+  // Every drone image declares its size, and each themed family has a dark source.
+  for (const [image] of html.matchAll(/<img\b[^>]*drone-[^>]*>/gu)) {
+    expect(image).toMatch(/width="\d+"/u);
+    expect(image).toMatch(/height="\d+"/u);
+  }
+  expect(html.match(/<source\b[^>]*media="\(prefers-color-scheme: dark\)"/gu)?.length).toBeGreaterThanOrEqual(8);
+});
+
+test('should name GeoSpec on no marketing page outside the legal documents', () => {
+  for (const body of bodies.filter((body) => body !== legal && body !== privacy)) {
+    expect(renderToStaticMarkup(<MemoryRouter>{body()}</MemoryRouter>)).not.toMatch(/geospec/iu);
+  }
+  expect(agentPage({ origin: 'https://tau.new' }).split('## Kernels')[0]).not.toMatch(/geospec/iu);
 });
 
 test('should start every new project from the app home', () => {

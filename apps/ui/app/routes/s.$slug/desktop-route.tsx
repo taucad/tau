@@ -39,7 +39,8 @@ import { CircleAlert, Link2, LogIn } from 'lucide-react';
 import { parseShareSlug } from '@taucad/share/locator';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
-import { Loader } from '@taucad/ui/components/loader';
+import { ShareOpeningScreen, useShareOpen } from '#components/share/share-opening.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
 import { PublicationLockScreen } from '#components/share/publication-lock-screen.js';
 import type { PublicationLockScreenVariant } from '@taucad/publish-ui/components/share/publication-lock-screen';
 import { parsePublicationRecord } from '@taucad/publish-ui/components/share/parsed-publication';
@@ -226,6 +227,7 @@ const goToProjects = (
 export default function DesktopShareRoute(): React.JSX.Element {
   const { slug } = useParams();
   const [outcome, setOutcome] = useState<DesktopShareOutcome>();
+  const open = useShareOpen(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,14 +247,9 @@ export default function DesktopShareRoute(): React.JSX.Element {
 
   if (outcome === undefined) {
     return (
-      <main
-        role='status'
-        aria-busy='true'
-        className='flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-muted-foreground'
-      >
-        <Loader className='size-8' />
-        <p className='text-sm'>Opening shared project…</p>
-      </main>
+      <openWaitContext.Provider value={open}>
+        <ShareOpeningScreen />
+      </openWaitContext.Provider>
     );
   }
 
@@ -263,9 +260,11 @@ export default function DesktopShareRoute(): React.JSX.Element {
     case 'publication': {
       const publication = parsePublicationRecord(outcome.data.publication, outcome.data.viewerRole);
       return publication ? (
-        <SharedWorkerGate>
-          <PublicationInteractiveSurface data={outcome.data} publication={publication} />
-        </SharedWorkerGate>
+        <openWaitContext.Provider value={open}>
+          <SharedWorkerGate placeholder={<ShareOpeningScreen />}>
+            <PublicationInteractiveSurface data={outcome.data} publication={publication} />
+          </SharedWorkerGate>
+        </openWaitContext.Provider>
       ) : (
         <div className='flex h-dvh w-full flex-col bg-background'>
           <PublicationLockScreen variant='serviceUnavailable' />

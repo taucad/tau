@@ -98,6 +98,7 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/settings-ui": "workspace:*",
     "@taucad/share": "workspace:*",
+    "@taucad/share-card": "workspace:*",
     "@taucad/skills": "workspace:*",
     "@taucad/slicer": "workspace:*",
     "@taucad/smlib": "workspace:*",
@@ -156,6 +157,7 @@
   "devDependencies": {
     "@electron/asar": "4.3.0",
     "@fumadocs/tailwind": "catalog:",
+    "@taucad/electrical": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/ids": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",

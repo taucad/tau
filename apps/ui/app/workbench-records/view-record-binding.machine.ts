@@ -72,6 +72,7 @@ import {
   foreignChanges,
   nextRecord,
   ownsCamera,
+  recordLayersOf,
 } from '#workbench-records/view-record-binding-changes.js';
 import type {
   ViewCameraAdoption,
@@ -117,7 +118,7 @@ export type ViewRecordBindingInput = Readonly<{
 }>;
 
 /** The owner fields graphics holds; a change carries the fields that changed. */
-export type ViewOwnerChange = Partial<Pick<ViewOwners, 'measurements'>>;
+export type ViewOwnerChange = Partial<Pick<ViewOwners, 'measurements' | 'layers'>>;
 
 /** The public event alphabet of {@link viewRecordBindingMachine}. */
 export type ViewRecordBindingEvent =
@@ -478,6 +479,9 @@ const adoptedOwner = (owners: ViewOwners, adoption: ViewGraphicsAdoption): ViewO
     }
     case 'adoptSectionView': {
       return { ...owners, section: adoption.section };
+    }
+    case 'adoptSvgLayerView': {
+      return { ...owners, layers: recordLayersOf(adoption.view) };
     }
     default: {
       // Display, grid unit and up direction are seeded from the resolution and never written back.

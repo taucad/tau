@@ -145,6 +145,11 @@
     "reason": "holds the library budget's per-call rows to the unit costs the filesystem cost test measures"
   },
   {
+    "file": "apps/libs/share-card/src/wordmark.test.ts",
+    "target": "apps/ui/public/wordmark.svg",
+    "reason": "reads a static asset from another app's public directory"
+  },
+  {
     "file": "apps/ui/app/runtime/attachment-transcode-sources.test.ts",
     "target": "packages/plugins/heif/src/fixtures/small.heic",
     "reason": "test fixture read from another project: the heif package owns the HEIC fixtures its parity tests share"
@@ -370,11 +375,6 @@
     "reason": "reads build or test output under out/, not a source file"
   },
   {
-    "file": "apps/libs/planetary-gearbox/src/manifest.test.ts",
-    "target": "libs/tau-examples/**",
-    "reason": "reads a Tau example from tau-examples as a fixture or source"
-  },
-  {
     "file": "apps/react-e2e/apps/**",
     "target": "apps/react-e2e/support/*",
     "reason": "framework e2e app imports the shared harness in the parent react-e2e project"
@@ -480,6 +480,11 @@
     "reason": "imports tau-examples source by relative path instead of its package"
   },
   {
+    "file": "apps/ui-e2e/src/service-worker-deploy.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/build/**",
     "reason": "reads another project's build output"
@@ -492,6 +497,11 @@
   {
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/app/lib/route-classes.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/scripts/precache-list.ts",
     "reason": "imports another project's source by relative path instead of its package"
   },
   {
@@ -688,18 +698,6 @@
     "file": "apps/ui/surface-aa.vitest.browser.config.ts",
     "target": "packages/viewer/src/graphics/three/viewer-resize.vitest.browser.config.js",
     "reason": "imports another project's source by relative path instead of its package"
-  },
-  {
-    "file": "apps/www/scripts/export-story-assets.ts",
-    "target": "libs/tau-examples/**",
-    "reason": "reads a Tau example from tau-examples as a fixture or source",
-    "unscheduled": "Run by hand with WWW_RENDER_TOOLS to regenerate the frozen gearbox assets; no Nx target runs it. planetary-gearbox:test (manifest.test.ts) checks the assets against this example and declares it as an input."
-  },
-  {
-    "file": "apps/www/scripts/export-variant-assets.ts",
-    "target": "libs/tau-examples/**",
-    "reason": "reads a Tau example from tau-examples as a fixture or source",
-    "unscheduled": "Run by hand with WWW_RENDER_TOOLS to regenerate the frozen gearbox assets; no Nx target runs it. planetary-gearbox:test (manifest.test.ts) checks the assets against this example and declares it as an input."
   },
   {
     "file": "apps/www/scripts/metal-hero-entry.ts",
@@ -1238,6 +1236,11 @@
     "file": "packages/agent-host/src/log/chat-ledger.differential.test.ts",
     "target": "out/test-results/formal/packages/agent-host/lean",
     "reason": "lists the fresh-differential corpus directory this test writes, to clear the files no other part writes"
+  },
+  {
+    "file": "packages/plugins/replicad/src/tracer/trace.test-utils.ts",
+    "target": "libs/tau-examples/**",
+    "reason": "reads a Tau example from tau-examples as a fixture or source"
   },
   {
     "file": "apps/ui/one-build.test.ts",

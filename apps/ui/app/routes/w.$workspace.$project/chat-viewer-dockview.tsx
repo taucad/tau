@@ -1,4 +1,5 @@
 import {
+  Component,
   memo,
   Suspense,
   useCallback,
@@ -24,6 +25,7 @@ import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
 import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
@@ -67,7 +69,7 @@ import { publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
 import { provideViewerChunk } from '#runtime/project-runtime.session.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
-import { loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import {
@@ -87,9 +89,8 @@ import type {
   ViewSource,
 } from '#workbench-records/viewer-adapter.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
-import { projectOpenCopy } from '#lib/project-open-copy.js';
+import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { Button } from '@taucad/ui/components/button';
 import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
 
@@ -228,7 +229,7 @@ function EmptyDockReport({
  * pill neither leaves nor starts over when the live pane takes the frame's place. A viewer a person opens later shows
  * the box alone. Not live: the route speaks for the open (rule 22).
  */
-function ViewerFrame(): React.JSX.Element {
+export function ViewerFrame(): React.JSX.Element {
   const open = useContext(openWaitContext);
   const { startedAt } = useOpenWaitStart(true);
   const isOpenWait = open !== undefined && startedAt <= open.startedAt;
@@ -236,7 +237,7 @@ function ViewerFrame(): React.JSX.Element {
     <div aria-busy='true' data-slot='viewer-frame' className='relative size-full'>
       {isOpenWait ? (
         <div className='absolute top-1/2 right-2 left-2 mx-auto flex w-fit max-w-full -translate-y-1/2'>
-          <WaitIndicator active variant='pill' live={false} label={projectOpenCopy.label} startedAt={startedAt} />
+          <OpeningPill startedAt={startedAt} />
         </div>
       ) : null}
     </div>
@@ -319,9 +320,11 @@ export function ViewerPanel({
   return isLayoutReady && admission === 'open' ? (
     /* The product tour's Look around tip hangs from this viewer's corner; the first viewer on the page is used. */
     <div ref={attachViewer} className='size-full'>
-      <Suspense fallback={<ViewerFrame />}>
-        <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
-      </Suspense>
+      <ViewerChunkBoundary>
+        <Suspense fallback={<ViewerFrame />}>
+          <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
+        </Suspense>
+      </ViewerChunkBoundary>
     </div>
   ) : (
     <ViewerFrame />
@@ -359,6 +362,33 @@ function ViewerChunkFailed(): React.JSX.Element {
       </Button>
     </PanelEmptyState>
   );
+}
+
+/**
+ * The viewer's chunk failure caught in its own pane (E2c rule 4), when no admission fold reports it: the pane's lazy
+ * import rejects (`lazyCode` keeps the rejection), and without this boundary the failure reached the route's error
+ * page ("Something went wrong") in place of the whole workspace. That is the fill window offline (offline PWA
+ * blueprint revision 6, OW3): the project's open code is stored and the viewer's chunk not yet, so the pane says the
+ * code is not on this device (WP4). The page's recovery already heard of the failure (`loadCode`). Any other error
+ * passes on to the route's boundary.
+ */
+class ViewerChunkBoundary extends Component<{ readonly children: ReactNode }, { readonly failure: unknown }> {
+  public static getDerivedStateFromError(failure: unknown): { readonly failure: unknown } {
+    return { failure };
+  }
+
+  public override state: { readonly failure: unknown } = { failure: undefined };
+
+  public override render(): ReactNode {
+    const { failure } = this.state;
+    if (failure === undefined) {
+      return this.props.children;
+    }
+    if (!isCodeLoadFailure(failure)) {
+      throw failure instanceof Error ? failure : new Error('The viewer pane failed', { cause: failure });
+    }
+    return <ViewerChunkFailed />;
+  }
 }
 
 export function createViewerNewTab({

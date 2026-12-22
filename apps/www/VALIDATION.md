@@ -1,5 +1,20 @@
 # Marketing preview validation
 
+## Slimmer homepage with the drone project — 2026-12-17
+
+The homepage is five bands around the Wren 85 micro drone: the claim “Design hardware by describing it.”, a composer that opens the app's Home with the typed idea, one project in three kernels, three ways to work, what Tau works with and a closing with the price line. The gearbox story, its WebGL scene and its browser suite are removed.
+
+| Check                  | Result                                                                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests             | 140 pass in 11 files                                                                                                                                     |
+| Typecheck and lint     | Pass; three existing warnings                                                                                                                            |
+| `browser-check.ts`     | 80 route/viewport axe audits with zero violations, plus the homepage budgets, the composer hand-off with and without JavaScript, and privacy checks      |
+| Homepage at 1440×900   | 4,089 px tall, 307 words in `<main>`, five bands, at most 76 words in a band; composer ends at 537 px and 175 px of the drone show above the consent bar |
+| Homepage at 390×844    | 5,285 px tall, 295 words; composer ends at 468 px and 164 px of the drone show above the consent bar                                                     |
+| Lighthouse, three runs | Mobile performance 97, 97, 97; desktop 100, 100, 100; accessibility, best practices and SEO 100 in all six                                               |
+
+Node 24.22.3, installed Chrome headless on Linux, local production SSR (`scripts/serve.ts`) with `WWW_LAUNCH=true WWW_ORIGIN=https://tau.new`; lab results, not field data. Not run here: `test-download-browser`, whose pinned Playwright Chromium was not installed on the machine, so `verify-browser.ts` was run directly; Firefox, Safari and real devices.
+
 ## React Router SSR migration — 2026-10-15
 
 [PR #660](https://github.com/taucad/tau/pull/660) converts app, renderer, scripts and tests to strict TypeScript and serves split page modules through Netlify SSR. Production build, typecheck, lint and 16 website tests pass. The shared-domain proxy has 21 passing tests. The complete browser target passes 52 route/viewport/theme audits, navigation/privacy checks and 18 live chapters with graphics lifecycle/fallback checks.

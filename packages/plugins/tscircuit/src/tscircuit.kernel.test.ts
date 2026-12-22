@@ -23,6 +23,7 @@ import {
 } from '@taucad/runtime-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { padSurfaceHeight } from '#board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import { tscircuitDetectPattern, tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -220,7 +221,8 @@ const renderSvgView = async (session: TestSession, id: 'schematic' | 'pcb'): Pro
   return output.content;
 };
 
-type ExportFormat = 'glb' | 'csv' | 'txt' | 'json';
+// `bom` by ID: a board's pick-and-place export also writes CSV.
+type ExportFormat = 'glb' | 'bom' | 'txt' | 'json';
 
 const exportBytes = async (
   session: TestSession,
@@ -872,6 +874,85 @@ describe('TscircuitKernel', () => {
       expect(terminal.max[0]! - terminal.min[0]!).toBeLessThan(11.5);
       expect((terminal.max[0]! + terminal.min[0]!) / 2).toBeCloseTo(10, 0);
     });
+
+    it("drops the converter's own via barrels, which the presentation board draws itself", async () => {
+      // A via in a pad: the converter lines such vias with a "Via Plating" tube of its own.
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="20mm">
+              <inductor
+                name="L1"
+                inductance="10uH"
+                footprint={
+                  <footprint>
+                    <smtpad portHints={['pin1']} shape="rect" width="2mm" height="2mm" pcbX={-3} pcbY={0} />
+                    <smtpad portHints={['pin2']} shape="rect" width="2mm" height="2mm" pcbX={3} pcbY={0} />
+                  </footprint>
+                }
+              />
+              <via pcbX={-3} pcbY={0} holeDiameter="0.3mm" outerDiameter="0.6mm" fromLayer="top" toLayer="bottom" />
+            </board>
+          );
+        `,
+      });
+
+      const glb = expectGlb(await render(client, 'main.tsx'));
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      const names = document
+        .getRoot()
+        .listNodes()
+        .map((node) => node.getName());
+      expect(names).not.toContain('Via Plating');
+      // The board's own bore wall lines the via.
+      const barrel = document
+        .getRoot()
+        .listMaterials()
+        .find((material) => material.getName() === 'pcb-barrel');
+      expect(barrel?.getOcclusionTexture()).toBeTruthy();
+    }, 20_000);
+
+    it('seats each part on its pads, so no body wall shares height with a pad finish wall', async () => {
+      const inline = (name: string, placement: string) => `
+        <inductor
+          name="${name}"
+          inductance="10uH"
+          ${placement}
+          footprint={
+            <footprint>
+              <smtpad portHints={['pin1']} shape="rect" width="2mm" height="3.2mm" pcbX={-3} pcbY={0} />
+              <smtpad portHints={['pin2']} shape="rect" width="2mm" height="3.2mm" pcbX={3} pcbY={0} />
+            </footprint>
+          }
+        />`;
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="40mm" height="30mm">
+              ${inline('L_TOP', 'pcbX={-8}')}
+              ${inline('L_BOT', 'layer="bottom" pcbX={8}')}
+            </board>
+          );
+        `,
+      });
+
+      const glb = expectGlb(await render(client, 'main.tsx'));
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      const nodes = document.getRoot().listNodes();
+      // Y-up metres in the converter's frame: Y is height above the board's mid-plane.
+      const heightsMm = (name: string) => {
+        const node = nodes.find((candidate) => candidate.getName() === name && candidate.getMesh());
+        expect(node, name).toBeDefined();
+        const { min, max } = getBounds(node!);
+        return { min: min[1] * 1000, max: max[1] * 1000 };
+      };
+      // Each generic body is sized from its pads, so its walls are theirs: it starts on the pads' finish surface, where
+      // their walls end, not on the 1.6 mm board's laminate face beside them.
+      expect(heightsMm('L_TOP').min).toBeCloseTo(0.8 + padSurfaceHeight, 5);
+      expect(heightsMm('L_BOT').max).toBeCloseTo(-0.8 - padSurfaceHeight, 5);
+    }, 20_000);
 
     it('requests a kicad: footprint outside the pack from kicad-mod-cache only, and never a model on another host', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -1642,8 +1723,10 @@ describe('TscircuitKernel', () => {
       const lineMeshes = async (content: Uint8Array<ArrayBuffer>) => {
         const document = await io.readBinary(content);
         const root = document.getRoot();
-        // No raster board texture: the board is layer geometry.
-        expect(root.listTextures()).toHaveLength(0);
+        // No raster board texture: the board is layer geometry. Its only image is the plated bores' visibility lookup.
+        const occlusion = new Set(root.listMaterials().map((material) => material.getOcclusionTexture()));
+        expect(root.listTextures().every((texture) => occlusion.has(texture))).toBe(true);
+        expect(root.listMaterials().filter((material) => material.getBaseColorTexture())).toHaveLength(0);
         expect(root.listNodes().some((node) => node.getName() === 'pcb')).toBe(true);
         return root.listMeshes().filter((mesh) => mesh.listPrimitives().some((primitive) => primitive.getMode() === 1));
       };
@@ -1820,7 +1903,7 @@ describe('TscircuitKernel', () => {
   });
 
   describe('exportGeometry', () => {
-    it('should list exactly the glb, csv, txt and json export routes for the kernel', async () => {
+    it('should list exactly the glb, csv, txt, json and zip export routes for the kernel', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
       // Kernel routes join the manifest once the kernel module has loaded.
       expectGlb(await render(client, 'main.tsx'));
@@ -1829,13 +1912,14 @@ describe('TscircuitKernel', () => {
       const routes = client.client.capabilities?.routes ?? [];
       expect(routes.every((route) => route.transcoderId === undefined)).toBe(true);
       const formats = routes.map((route) => route.targetFormat).sort((left, right) => left.localeCompare(right));
-      expect(formats).toEqual(['csv', 'glb', 'json', 'txt']);
+      // One `csv` route serves both the bill of materials and the pick-and-place file, each selected by export ID.
+      expect(formats).toEqual(['csv', 'glb', 'json', 'txt', 'zip']);
     });
 
     it('should export a bill of materials CSV with one row per fixture part', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
 
-      const { name, text } = await exportText(client, 'csv');
+      const { name, text } = await exportText(client, 'bom');
 
       expect(name).toBe('bom.csv');
       // Every fixture cell is quoted and comma-free, so a split per line reads the RFC-4180 rows.
@@ -1925,7 +2009,13 @@ describe('TscircuitKernel', () => {
       if (evaluated.superseded || !evaluated.evaluation.success) {
         throw new Error('The fixture board did not evaluate');
       }
-      expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['board', 'schematic', 'pcb']);
+      expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual([
+        'board',
+        'schematic',
+        'pcb',
+        'assembly',
+        'breadboard',
+      ]);
       expect(evaluated.evaluation.sourceRevision).toBeDefined();
 
       const durations: Record<string, number> = {};

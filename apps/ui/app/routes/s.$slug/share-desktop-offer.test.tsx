@@ -85,9 +85,9 @@ describe('web /s/:slug desktop offer', () => {
     try {
       mountAt('builtin~replicad.birdhouse', { kind: 'portable' });
 
-      const message = await screen.findByText('Opening shared project…');
-      expect(message.closest('main')).toHaveAttribute('role', 'status');
-      expect(message.closest('main')).toHaveAttribute('aria-busy', 'true');
+      const status = await screen.findByRole('status');
+      expect(status).toHaveTextContent('Opening project…');
+      expect(status.closest('main')).toHaveAttribute('aria-busy', 'true');
     } finally {
       shareProvider.pending = false;
     }

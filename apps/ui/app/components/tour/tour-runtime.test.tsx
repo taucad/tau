@@ -129,12 +129,12 @@ describe('the tour on a project page', () => {
 
     const tip = await screen.findByRole(
       'dialog',
-      { name: 'Tour tip 1 of 5: Describe what you want' },
+      { name: 'Tour tip 1 of 4: Describe what you want' },
       { timeout: 15_000 },
     );
     expect(send).toHaveFocus();
     expect(tip).not.toHaveAttribute('aria-modal');
-    expect(screen.getByTestId('tour-announcer')).toHaveTextContent('Tip 1 of 5: Describe what you want.');
+    expect(screen.getByTestId('tour-announcer')).toHaveTextContent('Tip 1 of 4: Describe what you want.');
 
     act(() => {
       paletteItem('tour-focus-tip')?.action?.();
@@ -163,7 +163,7 @@ describe('the tour on a project page', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(telemetry.tourPaused).toHaveBeenCalledWith({ mode: 'guided', step: 'ask' });
     expect(screen.getByTestId('tour-announcer')).toHaveTextContent('Tour paused at tip 1. Resume it from Help.');
-    expect(paletteItem('tour-menu')?.label).toBe('Resume tour (tip 1 of 5)');
+    expect(paletteItem('tour-menu')?.label).toBe('Resume tour (tip 1 of 4)');
   });
 
   it('focuses a replay’s tip and returns focus when it closes, storing nothing', async () => {
@@ -181,7 +181,7 @@ describe('the tour on a project page', () => {
     });
     const tip = await screen.findByRole(
       'dialog',
-      { name: 'Tour tip 1 of 5: Describe what you want' },
+      { name: 'Tour tip 1 of 4: Describe what you want' },
       { timeout: 15_000 },
     );
     expect(tip).toHaveFocus();

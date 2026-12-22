@@ -28,6 +28,14 @@ export type SvgViewBoard = Readonly<{
   isBoardExtent: boolean;
   /** The board point, in metres, under a viewport point given in CSS pixels from the viewport's corner. */
   pointAt: (layout: SvgViewLayout, offset: readonly [number, number]) => readonly [number, number];
+  /**
+   * The transform that shows a board box, `[minX, minY, maxX, maxY]` in millimetres, centred with a margin, or
+   * `undefined` while the viewport has no size.
+   */
+  transformFor?: (
+    layout: SvgViewLayout,
+    rect: readonly [number, number, number, number],
+  ) => SvgViewTransform | undefined;
 }>;
 
 /**
@@ -211,10 +219,16 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
     resizeObserver.observe(container);
     publish(layout);
 
-    // `fit` is the only command.
-    receive(() => {
+    // `fit` fits the drawing; `frameBoard` shows a box of the board ("Show in ‹view›").
+    receive((message) => {
       resuming = undefined;
-      fitDrawing(instance, container);
+      const framed = message.type === 'frameBoard' ? board?.transformFor?.(layout, message.rect) : undefined;
+      if (framed === undefined) {
+        fitDrawing(instance, container);
+      } else {
+        instance.zoom(Math.min(maxScale, Math.max(minScale, framed.scale)), { animate: false });
+        instance.pan(framed.x, framed.y, { animate: false, force: true });
+      }
       followStartPan();
     });
 

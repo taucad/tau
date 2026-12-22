@@ -18,8 +18,9 @@ import {
   acpEnvironmentAllowlist,
   acpEnvironmentPrefixAllowlist,
   externalAgentDescriptors,
+  refreshAcpAgentDiscovery,
 } from '@taucad/host';
-import type { AcpAdapter, AcpAgentDiscovery, AcpAgentProfile } from '@taucad/host';
+import type { AcpAdapter, AcpAgentDiscovery, AcpAgentProfile, AcpModelMisses } from '@taucad/host';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 
 import type { DiagnosticsLog } from '#main/diagnostics.js';
@@ -130,27 +131,6 @@ const merge = (previous: AcpAgentDiscovery, next: AcpAgentDiscovery): AcpAgentDi
 });
 
 /**
- * Take a full re-discovery, keeping for each agent the longer model list of the two answers.
- *
- * ponytail: a shorter list is read as degraded, never as models withdrawn; a withdrawn model stays listed until the
- * app restarts, and the agent refuses it if chosen. Compare model ids if withdrawals ever matter.
- *
- * @param previous - The answer being refreshed.
- * @param next - The full re-discovery.
- * @returns The re-discovery, with each agent's model list no shorter than before.
- */
-const refreshed = (previous: AcpAgentDiscovery, next: AcpAgentDiscovery): AcpAgentDiscovery => ({
-  ...next,
-  agents: next.agents.map((adapter) => {
-    const before = previous.agents.find(({ id }) => id === adapter.id);
-    /* Only the list is kept: the default model and the effort options are the new answer's. */
-    return before && (before.models ?? []).length > (adapter.models ?? []).length
-      ? { ...adapter, models: before.models }
-      : adapter;
-  }),
-});
-
-/**
  * Create the desktop's external-agent discovery.
  *
  * The first {@link ExternalAgentDiscovery.list} runs the full discovery. A
@@ -178,6 +158,8 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
   const environment = options.environment ?? process.env;
   /** The last answer that succeeded; `undefined` until one has. */
   let current: AcpAgentDiscovery | undefined;
+  /** How many refreshes in a row each kept model has been missing from (R11); reset by a listing that names it. */
+  let misses: AcpModelMisses = new Map();
   let descriptors: readonly ExternalAgentDescriptor[] = [];
   /** When the last discovery settled; `undefined` before the first. */
   let settledAt: number | undefined;
@@ -202,7 +184,13 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
           (refusal) => `${refusal.id}: ${refusal.code}: ${refusal.message.slice(0, refusalMessageCharacters)}`,
         ),
       });
-      current = previous ? (isRefresh ? refreshed(previous, answer) : merge(previous, answer)) : answer;
+      if (previous && isRefresh) {
+        /* A shorter list is read as degraded, not withdrawn, until a model has been missing from several refreshes in
+         * a row; then it leaves the picker, so a withdrawn model is not offered forever (R11). */
+        ({ discovery: current, misses } = refreshAcpAgentDiscovery(previous, answer, { misses }));
+      } else {
+        current = previous ? merge(previous, answer) : answer;
+      }
       failed = false;
       if (pins === undefined) {
         isRefreshFailed = false;

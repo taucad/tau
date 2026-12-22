@@ -51,7 +51,13 @@ const cloudSections: readonly SettingsSectionDefinition[] = settingsCatalog;
 const platformSections: readonly SettingsSectionDefinition[] = isDesktopTarget()
   ? cloudSections.map((section) =>
       section.id === 'filesystem'
-        ? { ...section, entries: section.entries.filter((entry) => entry.id !== 'browser-storage') }
+        ? {
+            ...section,
+            /* The desktop app boots from its packaged files, with no service worker to keep Tau offline. */
+            entries: section.entries.filter(
+              (entry) => entry.id !== 'browser-storage' && entry.id !== 'offline-availability',
+            ),
+          }
         : /* The desktop shell has no optional analytics cookies to choose; its analytics switch stands in. */
           section.id === 'data-controls'
           ? { ...section, entries: section.entries.filter((entry) => entry.id !== 'cookie-preferences') }

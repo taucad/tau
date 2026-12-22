@@ -17,9 +17,17 @@ import type { PermissionMode, ShellOutput } from '@taucad/host';
 import { canonicalPath } from '#project-roots.js';
 import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
 
-/** The file's schema version; any other version reads as empty, so every chat is Ask. */
+/**
+ * The file's schema version. Fields are additive across versions: a later version keeps `defaultMode` and `chats` with
+ * the meaning they have here, and a breaking change takes a new file name. So a file a newer build wrote is read for the
+ * fields this build knows, and written back with its version and every field this build does not know, never reset
+ * (R12). A file that does not parse, or names no version this build can read, is kept beside the store under
+ * {@link unreadableSuffix} before the next change replaces it.
+ */
 const storeVersion = 1;
 const storeFile = 'permission-modes.json';
+/** Where an unreadable store is kept when a change replaces it, so a person's modes are never silently discarded. */
+const unreadableSuffix = '.unreadable';
 const logFile = 'permission-log.jsonl';
 /** The log rolls to one previous generation past this size. */
 const logBytes = 4 * 1024 * 1024;
@@ -28,6 +36,10 @@ const logBytes = 4 * 1024 * 1024;
 type StoreState = {
   defaultMode: PermissionMode;
   chats: Map<string, Map<string, PermissionMode>>;
+  /** The version written back: this build's, or a newer build's whose file this one read. */
+  version: number;
+  /** Top-level fields a newer build wrote, written back untouched. */
+  unknown: Record<string, unknown>;
 };
 
 /** One durable log entry. `by: 'person'` is the only writer a mode change has; the model has no path to the store. */
@@ -93,7 +105,7 @@ export type PermissionStoreOptions = Readonly<{
   onError?: ((event: string, message: string) => void) | undefined;
 }>;
 
-const emptyStore = (): StoreState => ({ defaultMode: 'ask', chats: new Map() });
+const emptyStore = (): StoreState => ({ defaultMode: 'ask', chats: new Map(), version: storeVersion, unknown: {} });
 
 const isMode = (value: unknown): value is PermissionMode => value === 'ask' || value === 'bypass';
 
@@ -102,11 +114,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** Parse the file strictly: anything unexpected is dropped, never coerced into Bypass. */
 const parseStore = (text: string): StoreState | undefined => {
   const parsed: unknown = JSON.parse(text);
-  if (!isRecord(parsed) || parsed['version'] !== storeVersion) {
+  const version = isRecord(parsed) ? parsed['version'] : undefined;
+  if (!isRecord(parsed) || typeof version !== 'number' || !Number.isInteger(version) || version < storeVersion) {
     return undefined;
   }
   const { defaultMode, chats } = parsed;
   const store = emptyStore();
+  store.version = version;
+  store.unknown = Object.fromEntries(
+    Object.entries(parsed).filter(([key]) => key !== 'version' && key !== 'defaultMode' && key !== 'chats'),
+  );
   store.defaultMode = isMode(defaultMode) ? defaultMode : 'ask';
   for (const [root, entries] of Object.entries(isRecord(chats) ? chats : {})) {
     const kept = new Map(
@@ -124,7 +141,8 @@ const parseStore = (text: string): StoreState | undefined => {
 const serialise = (store: StoreState): string =>
   `${JSON.stringify(
     {
-      version: storeVersion,
+      ...store.unknown,
+      version: store.version,
       defaultMode: store.defaultMode,
       chats: Object.fromEntries([...store.chats].map(([root, entries]) => [root, Object.fromEntries(entries)])),
     },
@@ -146,6 +164,8 @@ export const createPermissionStore = (options: PermissionStoreOptions): Permissi
   const storePath = join(directory, storeFile);
   const logPath = join(directory, logFile);
   let loaded: Promise<StoreState> | undefined;
+  /** The file on disk could not be read: the next write keeps it under {@link unreadableSuffix} first. */
+  let isUnreadable = false;
   /* One queue for every read-modify-write and log append, so two changes never interleave. */
   let queue: Promise<void> = Promise.resolve();
 
@@ -164,10 +184,23 @@ export const createPermissionStore = (options: PermissionStoreOptions): Permissi
   const load = async (): Promise<StoreState> => {
     loaded ??= (async (): Promise<StoreState> => {
       try {
-        return parseStore(await readFile(storePath, 'utf8')) ?? emptyStore();
+        const store = parseStore(await readFile(storePath, 'utf8'));
+        if (store === undefined) {
+          isUnreadable = true;
+          options.onError?.('permissions.store-unreadable', 'The permission store names no version this build reads.');
+          return emptyStore();
+        }
+        if (store.version > storeVersion) {
+          options.onError?.(
+            'permissions.store-newer-version',
+            `The permission store was written by a newer build (version ${String(store.version)}); its fields are kept.`,
+          );
+        }
+        return store;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          /* A corrupt file reads as empty: every chat Ask, default Ask. The next change replaces it. */
+          /* A corrupt file reads as empty, every chat Ask; the next change keeps it aside before replacing it. */
+          isUnreadable = true;
           options.onError?.('permissions.store-unreadable', error instanceof Error ? error.message : String(error));
         }
         return emptyStore();
@@ -178,6 +211,16 @@ export const createPermissionStore = (options: PermissionStoreOptions): Permissi
 
   const persist = async (store: StoreState): Promise<void> => {
     await mkdir(directory, { recursive: true });
+    if (isUnreadable) {
+      try {
+        await rename(storePath, `${storePath}${unreadableSuffix}`);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
+      }
+      isUnreadable = false;
+    }
     const temporary = `${storePath}.tmp`;
     await writeFile(temporary, serialise(store), { encoding: 'utf8', mode: 0o600 });
     await rename(temporary, storePath);

@@ -28,6 +28,8 @@ export const cookieName = {
   /* CAD */
   // The last selected kernel.
   cadKernel: 'cad-kernel',
+  // How often kinematic playback draws on this device: `native` (every display refresh) or `60`.
+  viewerFrameRate: 'viewer-frame-rate',
 
   /* Chat */
   // The last execution used — any agent, with its model, level and config — carried onto new chats.

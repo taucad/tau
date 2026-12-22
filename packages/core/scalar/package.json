@@ -1,0 +1,76 @@
+{
+  "name": "@taucad/scalar-core",
+  "version": "0.1.0-beta.12",
+  "description": "Traced scalars, the word-program instruction set, the 64-bit evaluator, guards, slots and preview planning",
+  "type": "module",
+  "sideEffects": false,
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/core/scalar"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/core/scalar#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "cad",
+    "parametric",
+    "word-program",
+    "tracing"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./tracer": "./src/tracer/index.ts",
+    "./rewrite": "./src/rewrite/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./tracer": {
+        "types": "./dist/tracer/index.d.mts",
+        "import": "./dist/tracer/index.mjs",
+        "default": "./dist/tracer/index.mjs"
+      },
+      "./rewrite": {
+        "types": "./dist/rewrite/index.d.mts",
+        "import": "./dist/rewrite/index.mjs",
+        "default": "./dist/rewrite/index.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "devDependencies": {
+    "@taucad/field-core": "workspace:*",
+    "fast-check": "catalog:",
+    "rolldown": "catalog:"
+  },
+  "taucad": {
+    "hostTarget": "browser"
+  }
+}

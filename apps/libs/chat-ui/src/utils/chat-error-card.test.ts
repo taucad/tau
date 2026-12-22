@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { refusalOf, refusals } from '@taucad/agent-host/wire';
 import { errorCategory } from '@taucad/types/constants';
-import { cardOf, normalizedErrorCategoryOf, waitLineOf } from '#utils/chat-error-card.js';
+import {
+  cardOf,
+  guidanceOf,
+  normalizedErrorCategoryOf,
+  pageHeadlineOf,
+  recoveryOf,
+  waitLineOf,
+} from '#utils/chat-error-card.js';
 
 describe('cardOf', () => {
   it('takes every known code’s recovery class from the host registry', () => {
@@ -67,5 +74,15 @@ describe('cardOf', () => {
     );
     expect(waitLineOf('PEER_UNRESPONSIVE')).toBeUndefined();
     expect(waitLineOf(undefined)).toBeUndefined();
+  });
+
+  /* R10: an unavailable external model offers a path that works, the agent's own default, not only a picker. */
+  it('should offer the agent default model as the recovery for an unavailable external model', () => {
+    expect(cardOf('EXTERNAL_AGENT_MODEL_UNAVAILABLE', errorCategory.generic).category).toBe('switchModel');
+    expect(recoveryOf('EXTERNAL_AGENT_MODEL_UNAVAILABLE')).toBe('agentDefaultModel');
+    expect(pageHeadlineOf('EXTERNAL_AGENT_MODEL_UNAVAILABLE')).toBe('This agent does not offer this model now');
+    expect(guidanceOf('EXTERNAL_AGENT_MODEL_UNAVAILABLE')).toMatch(/default model/);
+    expect(recoveryOf('INVALID_REQUEST')).toBeUndefined();
+    expect(guidanceOf(undefined)).toBeUndefined();
   });
 });

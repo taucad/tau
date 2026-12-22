@@ -24,6 +24,9 @@ import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { ModelComponentTarget, ModelThumbnailRequest, ModelThumbnails } from '#model/model-source.js';
 import { ComponentRow } from '#model/component-row.jsx';
+import { ModelNetsSection } from '#model/model-nets.jsx';
+import { inspectedElectricalDocument } from '@taucad/viewer/graphics/metadata/electrical-inspect';
+import type { BoardNetId as ElectricalNetId } from '@taucad/viewer/graphics/metadata/electrical-inspect';
 import { ModelComponentPropertiesPageContext } from '#component-menu/component-action-menu.jsx';
 import { getVisibleModelComponents, isPreviewablePart } from '#model/visible-components.js';
 import {
@@ -67,6 +70,12 @@ export type ModelPaneviewPanelParams = {
    */
   isHosted?: boolean;
   onSelectionChange?: (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => void;
+  /** Whether the unit's board holds a selected pad, trace, via or pour or a highlighted net, for the Properties card. */
+  onBoardSelectionChange?: (selection: {
+    readonly unitId: string;
+    readonly entryPath: string;
+    readonly isSelected: boolean;
+  }) => void;
   onPreviewChange?: (change: {
     readonly unitId: string;
     readonly componentId: string;
@@ -83,7 +92,10 @@ export type ModelPaneviewPanelParams = {
  * @internal
  */
 export type ModelPropertiesPanelParams = {
-  selected?: { readonly node: GeometryComponentNode; readonly entryPath: string };
+  /** The selected part, with the unit it is of, so the board's section takes its preview only for the same part. */
+  selected?: { readonly node: GeometryComponentNode; readonly entryPath: string; readonly unitId?: string };
+  /** The unit whose board the section describes, when its manifest carries an electrical document. */
+  board?: { readonly graphicsRef: GraphicsRef; readonly unitId: string; readonly entryPath: string };
   preview?: PartThumbnailState;
   onOpenPreview?: (origin: HTMLElement) => void;
   onRetryPreview?: () => void;
@@ -179,7 +191,10 @@ function LiveComponentTree({
     isolatedComponentIds,
     focusedComponentId,
     opacityByComponentId,
+    selectedFeatureId,
+    highlightedNetIds,
   } = unitState;
+  const electrical = inspectedElectricalDocument(manifest);
   const root = manifest ? manifest.nodesById[manifest.rootId] : undefined;
   const childCount = root?.childIds.length ?? 0;
   const normalizedQuery = params.query.trim().toLowerCase();
@@ -310,6 +325,19 @@ function LiveComponentTree({
     params.onSelectionChange?.(unitId, selectedId ? manifest?.nodesById[selectedId] : undefined, params.entryPath);
   }, [manifest, params.entryPath, params.onSelectionChange, selectedComponentIds, unitId]);
 
+  const isBoardSelected =
+    electrical !== undefined &&
+    (selectedFeatureId !== undefined || (highlightedNetIds?.length ?? 0) > 0 || selectedComponentIds.length > 0);
+  // Every change of the board's selection or highlight reports again, so the latest one takes Properties back from a
+  // selection made since in another unit.
+  const boardSelectionKey = isBoardSelected
+    ? [selectedComponentIds.join('\n'), selectedFeatureId ?? '', (highlightedNetIds ?? []).join('\n')].join('\0')
+    : undefined;
+  const { onBoardSelectionChange } = params;
+  useEffect(() => {
+    onBoardSelectionChange?.({ unitId, entryPath: params.entryPath, isSelected: boardSelectionKey !== undefined });
+  }, [boardSelectionKey, onBoardSelectionChange, params.entryPath, unitId]);
+
   const onSelect = source?.onSelect;
   const reportedSelection = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -385,8 +413,24 @@ function LiveComponentTree({
     [failDecode, graphicsRef, markDecoded, openPartGallery, params.entryPath, previews, retryPreview, unitId],
   );
 
+  const nets =
+    electrical === undefined ? undefined : (
+      <ModelNetsSection
+        document={electrical}
+        graphicsRef={graphicsRef}
+        unitId={unitId}
+        highlightedNetIds={highlightedNetIds ?? []}
+        query={params.query}
+      />
+    );
+
   if (!manifest || !root || childCount === 0) {
-    return <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} />;
+    // A board with nets and copper but no placed parts still lists its nets.
+    return (
+      <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} footer={nets}>
+        {nets === undefined ? undefined : <ExplorerNoPartsState />}
+      </ModelPaneviewPanelSurface>
+    );
   }
 
   const missingParts = params.isHosted ? (
@@ -431,12 +475,21 @@ function LiveComponentTree({
     </Collapsible>
   );
 
+  const footer =
+    nets === undefined ? (
+      missingParts
+    ) : (
+      <>
+        {nets}
+        {missingParts}
+      </>
+    );
   const tree = (
     <ModelPaneviewPanelSurface
       entryPath={params.entryPath}
       isHosted={params.isHosted}
       contentRef={attachScroller}
-      footer={missingParts}
+      footer={footer}
     >
       {normalizedQuery && visibleNodes.length === 0 ? (
         <ExplorerNoMatchesState />
@@ -680,16 +733,86 @@ export function ModelPropertiesPaneviewPanel({
         paneviewAttachedBodyClassName,
       )}
     >
-      <PartPropertiesPanel
-        node={params.selected?.node}
-        entryPath={params.selected?.entryPath}
-        preview={params.preview}
-        onOpenPreview={params.onOpenPreview}
-        onRetryPreview={params.onRetryPreview}
-        onPreviewDecodeError={params.onPreviewDecodeError}
-        onPreviewDecoded={params.onPreviewDecoded}
-      />
+      {params.board === undefined ? (
+        <PartPropertiesPanel
+          node={params.selected?.node}
+          entryPath={params.selected?.entryPath}
+          preview={params.preview}
+          onOpenPreview={params.onOpenPreview}
+          onRetryPreview={params.onRetryPreview}
+          onPreviewDecodeError={params.onPreviewDecodeError}
+          onPreviewDecoded={params.onPreviewDecoded}
+        />
+      ) : (
+        <BoardPropertiesPanel params={params} board={params.board} />
+      )}
     </div>
+  );
+}
+
+/**
+ * The Properties section on a board: the selected part with its Electrical and Pins sections, or the card of the
+ * selected pad, trace, via or pour, or of the one highlighted net. A net in it toggles that net's highlight.
+ *
+ * @param props - The section's params and the board's unit.
+ * @returns The panel.
+ */
+function BoardPropertiesPanel({
+  params,
+  board,
+}: {
+  readonly params: ModelPropertiesPanelParams;
+  readonly board: NonNullable<ModelPropertiesPanelParams['board']>;
+}): React.JSX.Element {
+  const { graphicsRef, unitId } = board;
+  const modelRef = useSelector(
+    graphicsRef,
+    (state) => state.context.modelInteractionRef as ModelInteractionRef | undefined,
+  );
+  const unit = useSelector(modelRef, (state) =>
+    state === undefined ? undefined : getModelInteractionUnitState(state.context, unitId),
+  );
+  const lengthUnit = useSelector(graphicsRef, (state) => state.context.displayUnits.length);
+  const document = inspectedElectricalDocument(unit?.manifest);
+  const highlightedNetIds = unit?.highlightedNetIds;
+  const onToggleNetHighlight = useCallback(
+    (netId: ElectricalNetId) => {
+      graphicsRef.send({
+        type: 'setHighlightedModelNets',
+        unitId,
+        netIds: highlightedNetIds?.includes(netId) ? [] : [netId],
+        source: 'explorer',
+      });
+    },
+    [graphicsRef, highlightedNetIds, unitId],
+  );
+  const selectedId = unit?.selectedComponentIds.at(-1);
+  // The section's part is the board's own selection, so a pad of a part reads with that part.
+  const node = selectedId === undefined ? undefined : unit?.manifest?.nodesById[selectedId];
+  // Path and preview come from the board's own unit: another unit's selection names another file and another part.
+  const isSameSelection =
+    node !== undefined && params.selected?.unitId === unitId && params.selected.node.id === node.id;
+  return (
+    <PartPropertiesPanel
+      node={node}
+      entryPath={board.entryPath}
+      preview={isSameSelection ? params.preview : undefined}
+      onOpenPreview={isSameSelection ? params.onOpenPreview : undefined}
+      onRetryPreview={isSameSelection ? params.onRetryPreview : undefined}
+      onPreviewDecodeError={isSameSelection ? params.onPreviewDecodeError : undefined}
+      onPreviewDecoded={isSameSelection ? params.onPreviewDecoded : undefined}
+      electrical={
+        document === undefined
+          ? undefined
+          : {
+              document,
+              ...(unit?.selectedFeatureId === undefined ? {} : { featureId: unit.selectedFeatureId }),
+              highlightedNetIds: highlightedNetIds ?? [],
+              onToggleNetHighlight,
+              unit: lengthUnit,
+            }
+      }
+    />
   );
 }
 
@@ -945,6 +1068,10 @@ export function ExplorerEmptyState(): React.JSX.Element {
 
 function ExplorerUnavailableState(): React.JSX.Element {
   return <PanelEmptyState icon={Box} title='Open renderer to inspect components' className='min-h-16 break-all' />;
+}
+
+function ExplorerNoPartsState(): React.JSX.Element {
+  return <PanelEmptyState icon={Box} title='No placed parts' className='min-h-16 break-all' />;
 }
 
 function ExplorerNoMatchesState(): React.JSX.Element {

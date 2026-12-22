@@ -8,7 +8,9 @@ import { ArrowLeft, Download, FileCode } from 'lucide-react';
 import { WebglContextTrackerProvider } from '@taucad/viewer/hooks/use-webgl-context-tracker';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { Loader } from '@taucad/ui/components/loader';
+import { useShareOpen } from '#components/share/share-opening.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
+import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { downloadBlob } from '@taucad/utils/file';
 import { zipDownloadCeiling } from '@taucad/ui-core/utils/zip-download.utils';
@@ -66,6 +68,7 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
   const ready = useSelector(projectRef, (state) => state.matches('ready'));
   const error = useSelector(projectRef, (state) => state.context.error);
   const editorUrl = useProjectUrl(project?.id);
+  const open = useShareOpen(true);
   const isMobile = useIsMobile();
   const fileManager = useFileManager();
   const downloadSource = useCallback(() => {
@@ -156,7 +159,7 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
         aria-busy='true'
         className='flex h-full items-center justify-center'
       >
-        <Loader />
+        <OpeningPill startedAt={open.startedAt} />
       </div>
     );
   }
@@ -164,7 +167,9 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
     // The route draws its own bar (`enablePageHeader: false`), so it keeps the shell's inset under the closed
     // sidebar's titlebar controls from `md` up, as the shell gives a headerless page.
     <div className={cn('size-full', desktopTitlebarInset)}>
-      <PreviewWorkbenchLayout renderTopbar={renderTopbar} />
+      <openWaitContext.Provider value={open}>
+        <PreviewWorkbenchLayout renderTopbar={renderTopbar} />
+      </openWaitContext.Provider>
     </div>
   );
 }

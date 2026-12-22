@@ -16,7 +16,8 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
-import { publishable, workspace } from '@taucad/nx';
+import { projects, publishable, workspace } from '@taucad/nx';
+import type { Workspace } from '@taucad/nx';
 
 export type Selector = {
   readonly value: string;
@@ -36,6 +37,8 @@ export type ReleaseScope = {
   readonly versions: Readonly<Record<string, string | undefined>>;
   /** How publish.yml publishes: the whole fixed group, or a hand-picked subset. */
   readonly publishesWholeGroup: boolean;
+  /** Publishable runtime dependencies on private workspace packages. */
+  readonly privateDependencies: readonly string[];
 };
 
 export type VersionPlan = { readonly path: string; readonly text: string };
@@ -101,6 +104,34 @@ export const findGroupVersionMismatches = (versions: Readonly<Record<string, str
     .sort(([, a], [, b]) => b.length - a.length)
     .map(([version, projects]) => `${version} (${projects.sort().join(', ')})`);
   return [`the fixed release group carries ${String(byVersion.size)} versions, not one: ${found.join('; ')}`];
+};
+
+/**
+ * A published package resolves its `dependencies`, `peerDependencies` and `optionalDependencies` from the registry, so
+ * none may name a `private` workspace package: npm consumers would fail to install it, or would install whatever an
+ * outsider published under the unreserved name. A private package is held from npm until its name is reserved
+ * (bootstrap-package); this keeps a release that depends on it from shipping first. Private libraries a publishable
+ * bundles are `devDependencies` and are not affected.
+ * @param workspaceValue - The resolved workspace.
+ * @returns One mismatch per publishable runtime dependency on a private workspace package.
+ */
+export const findPrivateDependencyMismatches = (workspaceValue: Workspace): string[] => {
+  const privatePackages = new Set(
+    workspaceValue.projects.flatMap(({ manifest }) =>
+      manifest?.private === true && manifest.name !== undefined ? [manifest.name] : [],
+    ),
+  );
+  return publishable(workspaceValue).flatMap(({ name, manifest }) =>
+    (['dependencies', 'peerDependencies', 'optionalDependencies'] as const).flatMap((field) =>
+      Object.keys(manifest?.[field] ?? {})
+        .filter((packageName) => privatePackages.has(packageName))
+        .map(
+          (packageName) =>
+            `${name}: ${field} names "${packageName}", which is private and not on npm; reserve and publish it ` +
+            '(bootstrap-package) before a published package depends on it',
+        ),
+    ),
+  );
 };
 
 /** The release group Nx names when nx.json declares `release.projects` without `release.groups`. */
@@ -280,11 +311,15 @@ const collectReleaseScope = async (): Promise<ReleaseScope> => {
     publishable: publishable(resolvedWorkspace).map((project) => project.name),
     // `nx release version --dry-run` proved the private libraries do not belong:
     // versioning them adds telemetry and chat to the train and changes nothing
-    // else, so the upper bound on versioning is the publishable set itself.
-    releaseTrain: publishable(resolvedWorkspace).map((project) => project.name),
+    // else, so the upper bound on versioning is the packages themselves: the
+    // publishable set, plus a `private` package held from npm until its name is
+    // reserved (bootstrap-package), which `nx release publish` skips and which
+    // keeps the group's version so it publishes at it once `private` is dropped.
+    releaseTrain: projects(resolvedWorkspace, { tags: ['type:package'] }).map((project) => project.name),
     versions: Object.fromEntries(
       publishable(resolvedWorkspace).map((project) => [project.name, project.manifest?.version]),
     ),
+    privateDependencies: findPrivateDependencyMismatches(resolvedWorkspace),
     // Every publish line, dry-run included: one `-p` anywhere shrinks the train.
     publishesWholeGroup: publishLines.length > 0 && publishLines.every((line) => !/(?:-p |--projects[= ])/u.test(line)),
   };
@@ -309,6 +344,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [groupVersion] = Object.values(scope.versions);
   const mismatches = [
     ...findReleaseScopeMismatches(scope),
+    ...scope.privateDependencies,
     ...groupVersionMismatches,
     ...findVersionPlanScopeMismatches(plans, scope.releaseTrain, releaseGroups()),
     ...(groupVersionMismatches.length === 0 && groupVersion !== undefined

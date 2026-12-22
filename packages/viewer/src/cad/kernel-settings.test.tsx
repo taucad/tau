@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
-import { KernelSettings, countChangedSettings, kernelSettingsGroups, withSetting } from '#cad/kernel-settings.jsx';
+import {
+  KernelSettings,
+  countChangedSettings,
+  findBoardSideOption,
+  kernelSettingsGroups,
+  withSetting,
+} from '#cad/kernel-settings.jsx';
 
 /** The OCCT render schema's tessellation: a preset or explicit tolerances, never both. */
 const unionSchema = {
@@ -460,5 +466,34 @@ describe('kernel settings inside an object', () => {
     renderMesh({ mesh: { smooth: false } });
 
     expect(screen.getByRole('switch', { name: 'Smooth' })).toHaveAttribute('aria-checked', 'false');
+  });
+});
+
+describe('board side and deprecated options (electronics viewer W9)', () => {
+  const boardSchema = {
+    type: 'object',
+    properties: {
+      palette: { type: 'string', enum: ['fabrication', 'engineering'] },
+      side: { type: 'string', enum: ['top', 'bottom'], 'x-tau-role': 'board-side' },
+      layer: { type: 'string', enum: ['all', 'top'], deprecated: true },
+    },
+  };
+
+  it('finds the board-side option by its role, never by its name', () => {
+    expect(findBoardSideOption(boardSchema, {})).toEqual({
+      key: 'side',
+      values: ['top', 'bottom'],
+      defaultValue: 'top',
+    });
+    expect(findBoardSideOption(boardSchema, { side: 'bottom' })?.defaultValue).toBe('bottom');
+    const unannotated = { type: 'object', properties: { side: { type: 'string', enum: ['top', 'bottom'] } } };
+    expect(findBoardSideOption(unannotated, {})).toBeUndefined();
+  });
+
+  it('offers a deprecated option only while it is set', () => {
+    const labels = (values: Record<string, unknown>) =>
+      kernelSettingsGroups(boardSchema, {}, values).flatMap(({ fields }) => fields.map(({ label }) => label));
+    expect(labels({})).toEqual(['Palette', 'Side']);
+    expect(labels({ layer: 'top' })).toEqual(['Palette', 'Side', 'Layer']);
   });
 });

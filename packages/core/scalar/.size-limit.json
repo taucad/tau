@@ -1,0 +1,7 @@
+[
+  {
+    "name": "scalar-core, every entry",
+    "path": "dist/**/*.mjs",
+    "limit": "16 kB"
+  }
+]

@@ -54,6 +54,8 @@ catalog:
   '@sentry/node': 10.75.0
   '@sentry/react': 10.75.0
   ajv: ^8.20.0
+  # The esbuild plugin's parser for a kernel's source transform (esbuild has no AST API).
+  acorn: 8.19.0
   '@rolldown/browser': 1.2.3
   # ACP client + the two vendor-co-authored registry adapters, exact pins by
   # ruling (charter PH5 / OQ-X1 pin-and-review, quarterly with the X9 review).
@@ -150,6 +152,9 @@ catalog:
   earcut: 3.2.4
   circuit-json-to-gltf: 0.0.169
   circuit-json-to-bom-csv: 0.0.28
+  # Fabrication exports (Gerber and Excellon drill; pick-and-place CSV), bundled into the lazy engine.
+  circuit-json-to-gerber: 0.0.132
+  circuit-json-to-pnp-csv: 0.0.23
   circuit-json-to-readable-netlist: 0.0.17
   circuit-json-to-spice: 0.0.52
   circuit-to-svg: 0.0.463
@@ -261,8 +266,8 @@ catalog:
   oxc-transform-react: 0.148.0
   pdf-parse: 2.4.5
   polygon-clipping: ^0.15.7
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.1
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
   publint: ^0.3.21
   qrcode-terminal: ^0.12.0
   radix-ui: ^1.6.0
@@ -316,7 +321,7 @@ catalog:
   isomorphic-git: 1.38.5
   xstate: 6.0.0-alpha.59
   zod: 4.4.3
-  nanoraster: ^0.13.1
+  nanoraster: ^0.13.2
   # Raster codecs for @taucad/image's raster transcoder. Exact: the golden output hashes
   # (packages/plugins/image/src/raster/fixtures/golden.json) and the pinned WASM SHA-256 values
   # change with any codec release.
@@ -373,7 +378,7 @@ catalog:
   '@better-auth-ui/core': 1.7.29
   '@better-auth-ui/react': 1.7.29
   smol-toml: 1.9.1
-  nanoraster-darwin-arm64: 0.13.1
+  nanoraster-darwin-arm64: 0.13.2
   '@napi-rs/keyring': 2.1.2
   proper-lockfile: 4.1.2
   '@types/proper-lockfile': 4.1.4
@@ -526,6 +531,7 @@ patchedDependencies:
   '@kittycad/lib@2.0.48': tools/pnpm/patches/@kittycad__lib@2.0.48.patch
   vite-plugin-mkcert@2.0.0: tools/pnpm/patches/vite-plugin-mkcert@2.0.0.patch
   zod@4.4.3: tools/pnpm/patches/zod@4.4.3.patch
+  '@agentclientprotocol/claude-agent-acp@0.70.0': tools/pnpm/patches/@agentclientprotocol__claude-agent-acp@0.70.0.patch
   '@agentclientprotocol/codex-acp@1.7.0': tools/pnpm/patches/@agentclientprotocol__codex-acp@1.7.0.patch
   n8ao@1.10.2: tools/pnpm/patches/n8ao@1.10.2.patch
   vaul@1.1.2: tools/pnpm/patches/vaul@1.1.2.patch
@@ -559,6 +565,18 @@ patchedDependencies:
   # outside the root, or a document without one, keeps `document`. On a bump, re-diff the patch and re-run
   # apps/ui/app/components/ui/overlay-scroll-lock.test.tsx.
   react-remove-scroll@2.7.2: tools/pnpm/patches/react-remove-scroll@2.7.2.patch
+  # The Excellon drill writer's layer numbering accepted only `inner1` to `inner6`, so a board with more than eight
+  # copper layers failed to export its drill file; the patch accepts any inner layer the board's `num_layers` holds
+  # (the range check that follows already bounds it). Blind and buried spans are unchanged. On a bump, drop the patch
+  # if upstream accepts `inner7` and up, and re-run the ten-layer case in packages/plugins/tscircuit/src/tscircuit.fabrication.test.ts.
+  # The same patch plots a tapered wire (a `pcbTeardrops` teardrop, `width_interpolation_mode`) as a filled region along
+  # its curve; the exporter drew it at its start width alone. Upstream: tscircuit/circuit-json-to-gerber#301, #302. On a
+  # bump, drop it if upstream plots tapers, and re-run the teardrop case in the same test file.
+  circuit-json-to-gerber@0.0.132: tools/pnpm/patches/circuit-json-to-gerber@0.0.132.patch
+  # `pcbTeardrops` widened a trace only into its own vias and its pads, not into a free-standing `<via>` on the same net
+  # (a fan-out via): the patch adds those as contacts where the trace's point is the via's centre. On a bump, drop it
+  # if upstream does, and re-run the same teardrop case.
+  '@tscircuit/core@0.0.2509': tools/pnpm/patches/@tscircuit__core@0.0.2509.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2
@@ -569,6 +587,8 @@ overrides:
   '@types/node': 'catalog:'
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
+  # One stroke font: circuit-json-to-gerber's ^0.0.25 alphabet has the same glyphs as Tau's 0.0.26 (only the TTF differs).
+  circuit-json-to-gerber>@tscircuit/alphabet: 'catalog:'
   fastify: 'catalog:'
   graphics-debug@0.0.100>react-router-dom: '-'
   graphics-debug@0.0.99>react-router-dom: '-'

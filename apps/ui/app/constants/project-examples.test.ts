@@ -1,12 +1,8 @@
 // @vitest-environment node
+import { communityLocators, featuredCommunityLocator } from '#constants/community-locators.js';
 import { describe, expect, it } from 'vitest';
 import { builtinExamples } from '@taucad/tau-examples/builtin';
-import {
-  communityLocators,
-  featuredCommunityLocator,
-  galleryProjects,
-  sampleProjects,
-} from '#constants/project-examples.js';
+import { galleryProjects, sampleProjects } from '#constants/project-examples.js';
 
 describe('galleryProjects', () => {
   it('should resolve every curated project through the generated thumbnail assets', () => {
@@ -40,6 +36,7 @@ describe('galleryProjects', () => {
   it('should show the first ten curated examples on both landing variants', () => {
     // Both landings render `galleryProjects` with `limit={10}`; a new builtin must not displace these.
     expect(galleryProjects.slice(0, 10).map(({ locator }) => locator)).toEqual([
+      'replicad.wren-85-micro-drone',
       'replicad.kestrel-240-quadcopter',
       'replicad.v8-engine',
       'replicad.bench-vise',
@@ -49,7 +46,6 @@ describe('galleryProjects', () => {
       'replicad.heat-exchanger',
       'replicad.worm-gear-system',
       'replicad.standing-fan',
-      'replicad.spur-gearbox',
     ]);
   });
 });

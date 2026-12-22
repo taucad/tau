@@ -5,6 +5,9 @@ export type {
   BundleResult,
   ExecuteResult,
   KernelBundler,
+  KernelBundleOptions,
+  KernelSourceModule,
+  KernelSourceTransform,
 } from '#types/runtime-bundler-service.types.js';
 export type {
   BundleInput,

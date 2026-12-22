@@ -43,6 +43,10 @@ export const NOT_IDS = new Set([
   'queueId',
   // An agent catalog key (`claude`, `codex`) a person picks from, not an id minted for one entity.
   'agentId',
+  // A key of a kernel's `exports` declaration (`bom`, `pnp`, `gerber`), chosen by the kernel's author: a closed set per
+  // kernel (the runtime types it as the literal union `ExportIds<Kernels>`), like a kernel id, not an id minted for one
+  // entity.
+  'exportId',
 ]);
 
 /** A DOM element id (`labelElementId`): React's `useId` or the author picks it, and it never leaves the page. */

@@ -1,6 +1,6 @@
 {
   "name": "@taucad/workbench-panes",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "description": "Tau workbench panes (parameters, model, motion, export, share, files) shared by the Tau app and the agent plugin viewer",
   "type": "module",
   "sideEffects": [
@@ -366,6 +366,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@taucad/electrical": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/types": "workspace:*",

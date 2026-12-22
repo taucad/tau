@@ -140,6 +140,111 @@
       "kind": "defect",
       "ref": "DRAIN_BOUND knob, DrainSettles: without the bound a turn whose own flush or record never answers stays in finishing while its adapter stays open, so no later turn is lent (launch audit E-1)",
       "fixedBy": "taucad/tau#2815"
+    },
+    "AcpPermissionGrants.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md R1 to R3 safety: NoReaskWhileGranted, GrantOnlyByPerson, PresentedScopeHolds, VendorFileUntracked, OnceGrantsNothing, DeniedNeverRuns, SettlesOnce"
+    },
+    "AcpPermissionGrants.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md RequestSettles and CancelSettles under fairness on the person's answer and CancelSettled; quiescence Quiescent"
+    },
+    "AcpPermissionGrants.ledger-only.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md R2 alone: the ledger keeps every grant while the vendor file stays tracked and distrusted"
+    },
+    "AcpPermissionGrants.today-tracked-file.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoReaskWhileGranted"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 1: capture versions .claude/settings.local.json, the CLI keeps the grant in the child only, and a replaced child asks again (6-state trace)",
+      "fixedBy": "WP1"
+    },
+    "AcpPermissionGrants.today-child-replaced.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoReaskWhileGranted"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 2: with the vendor file ignored a session-scope grant still dies with its adapter child (5-state trace)",
+      "fixedBy": "WP2"
+    },
+    "AcpPermissionGrants.today-scope-unverified.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PresentedScopeHolds"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 3: the card says saving unverified for a grant held by the child or the vendor file (3-state trace)",
+      "fixedBy": "WP2"
+    },
+    "AcpTurnConfig.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md R4 to R8 safety: PromptUnderDecision, DefaultNeverBecomesPick, PickSurvives, PickEqualToDefaultIsKept, CookieHoldsOnlyPicks, NoFalseRefusal, NoLaneSwap, ShownIsEffective"
+    },
+    "AcpTurnConfig.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md TurnResolves and DegradedRecovers under fairness on Open, SetModel and SetMode, at most one transient degraded list; quiescence Quiescent"
+    },
+    "AcpTurnConfig.today-echo-pick.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DefaultNeverBecomesPick"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Findings 5, 6 and 13: a failed turn, the composer echoes the opening default, the next turn sends it and the host records it as the pick (9-state trace)",
+      "fixedBy": "WP4 with WP3"
+    },
+    "AcpTurnConfig.today-new-child-pick.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PickSurvives"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 5 (acp-session.machine.ts:692): an owned chat's turn naming no mode takes the child's current value as the pick (10-state trace)",
+      "fixedBy": "WP3"
+    },
+    "AcpTurnConfig.today-cookie-inherit.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CookieHoldsOnlyPicks"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 6: the composer writes the session's confirmed mode into the cookie that seeds new chats (5-state trace)",
+      "fixedBy": "WP4"
+    },
+    "AcpTurnConfig.today-drift.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PromptUnderDecision"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 4: the CLI leaves auto unreported and the host sets the mode only on a reported difference (10-state trace)",
+      "fixedBy": "WP3 (R6) and WP6 (R7)"
+    },
+    "AcpTurnConfig.today-degraded-list.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoFalseRefusal"
+      },
+      "kind": "defect",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Findings 9 and 10: one degraded list refuses fable[1m] (4-state trace)",
+      "fixedBy": "WP3"
+    },
+    "AcpTurnConfig.naive-fuzzy.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoLaneSwap"
+      },
+      "kind": "witness",
+      "ref": "docs/research/claude-agent-permissions-and-model-resolution.md Finding 12: sending a missing id anyway lets the adapter's fuzzy preference move fable[1m] to fable"
     }
   },
   "graphs": {

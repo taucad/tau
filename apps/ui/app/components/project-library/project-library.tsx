@@ -407,7 +407,7 @@ export function ProjectLibrary({
     setHasCloudFailed(false);
   }
   /* A wait is timed from when this library saw it begin, so one that begins well into the page (a client navigation
-     to Home, a Retry, another account) starts its own 1,000 ms. A wait a Retry started is announced by the
+     to Home, a Retry, another account) starts its own 300 ms. A wait a Retry started is announced by the
      slot's status region; any other by its indicator, once revealed. */
   const [cloudWait, setCloudWait] = useState<CloudWait>();
   if (isAwaitingCloud && cloudWait === undefined) {
@@ -1425,6 +1425,7 @@ function UnifiedProjectList({
           containerClassName='min-w-40 grow basis-40'
           controlSize='chrome'
           isDisabled={isEmpty}
+          hasFindShortcut
         />
         {/* A touch tablet keeps the 32 px outlined Filter and the desktop's 8 px gap: 4 px of reach each way, a 40 px
             tap (Rule 1, Rule 10). */}

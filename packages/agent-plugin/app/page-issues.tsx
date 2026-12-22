@@ -7,8 +7,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { TauViewerIssue } from '@taucad/mcp/viewer-protocol';
 import type { KernelIssue } from '@taucad/runtime/types';
+import type { IssueMarkerId } from '@taucad/viewer/graphics/metadata/issue-marker';
 import { formatViewerIssue, unpreparedKernelOf, ViewerIssues } from '@taucad/workbench-panes/shell/viewer-issues';
 import type { ViewerIssueLocation, ViewerIssuesProps, ViewerNotice } from '@taucad/workbench-panes/shell/viewer-issues';
+import { useOptionalGraphics, useOptionalGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
+import { selectSvgMarkerIds } from '@taucad/viewer/machines/graphics.machine';
 import type { ChatRoute, HostBridge } from '#app/host-bridge.js';
 
 /** The tool that prepares a native kernel; `tau mcp` serves it where it can download. */
@@ -24,6 +27,8 @@ export type PageIssues = Readonly<{
   /** The source the issues are for, when the page knows it: the file Add to chat names and a prepare shows again. */
   sourceFile: string | undefined;
 }>;
+
+const noMarkers: ReadonlySet<IssueMarkerId> = new Set();
 
 /** The issue action's name per Add to chat route, as the page's other chat actions name it. */
 const issueAction: Readonly<Record<ChatRoute, string>> = {
@@ -184,9 +189,21 @@ export function PageViewerIssues({
     [onNotice, openFile],
   );
 
+  // "Show on board": an issue that names a check marker the page's board drawing holds frames and marks it (W6).
+  const graphics = useOptionalGraphics();
+  const markerIds = useOptionalGraphicsSelector(selectSvgMarkerIds, noMarkers);
+  const onShowMarker = useCallback(
+    (markerId: IssueMarkerId) => {
+      graphics?.send({ type: 'revealSvgMarker', markerId });
+    },
+    [graphics],
+  );
+
   return (
     <ViewerIssues
       issues={issues}
+      markerIds={markerIds}
+      onShowMarker={onShowMarker}
       isFailed={source.isFailed && issues.length > 0}
       notices={notices}
       onOpenLocation={onOpenLocation}

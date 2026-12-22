@@ -33,7 +33,7 @@ import { selectVisibleChatErrorEntry } from '#utils/run-auto-resume-plan.js';
 import { useProjectComposerHandOff } from '#components/chat/project-composer-hand-off.js';
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { arriveFirstMessage, useDepartingFirstMessage } from '#lib/departing-first-message.js';
-import { useTourAnchors } from '#components/tour/tour-anchors.js';
+import { useTourAnchor } from '#components/tour/tour-anchors.js';
 import type { ChatTranscriptState } from '#services/chat-session-store.js';
 import { ChatQuestionQueue } from '#components/chat/chat-question-queue.js';
 import { ChatQuestionsProvider } from '#components/chat/chat-questions-context.js';
@@ -213,7 +213,7 @@ const startTranscriptWait = (
   const startedAt = clock.now();
   /* A lane that mounts loading during a later project open is part of that open (`isInOpen`): its wait counts from
    * the open's start, as the frame's bars it takes over did. */
-  if (isFirst && open !== undefined && isInOpen(open, { startedAt })) {
+  if (isFirst && open !== undefined && isInOpen(open)) {
     return { startedAt: open.startedAt, isGesture: false };
   }
   return { startedAt, isGesture };
@@ -222,7 +222,7 @@ const startTranscriptWait = (
 /**
  * When the chat's current transcript wait started (loading states UX blueprint, § Chat lane; one clock per wait, never
  * per mount): a lane that mounts loading during the document's own open counts from navigation start, so its
- * indicator shows 1,000 ms after it whenever the lane mounted; every later wait (a chat switch, a reload of the log)
+ * indicator shows 300 ms after it whenever the lane mounted; every later wait (a chat switch, a reload of the log)
  * counts from now. Read in render with React's "information from previous renders" pattern: no effect, no timer.
  *
  * @param active - Whether the transcript is loading now.
@@ -333,9 +333,8 @@ const ExpandedChatHistory = memo(function ({
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const chatTextareaRef = useRef<ChatTextareaHandle>(null);
   const composerHandOff = useProjectComposerHandOff();
-  /* The product tour points at the composer; the region is also the foot of the chat lane, where a tip about a
-   * transcript row that has scrolled away is placed. */
-  const composerAnchor = useTourAnchors('composer', 'chat-lane');
+  /* The product tour points at the composer. */
+  const composerAnchor = useTourAnchor('composer');
   const focusComposer = useCallback(() => {
     chatTextareaRef.current?.focus();
   }, []);

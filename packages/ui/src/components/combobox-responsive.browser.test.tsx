@@ -343,6 +343,71 @@ describe('ComboBoxResponsive actions', () => {
   });
 });
 
+describe('ComboBoxResponsive pinned rows in a desktop popover', () => {
+  const more = Array.from({ length: 40 }, (_, index) => `More ${String(index + 1).padStart(2, '0')}`);
+
+  function SubViewPicker(): React.JSX.Element {
+    return (
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <ComboBoxResponsive
+          title='Kernels'
+          description='Pick a kernel'
+          groupedItems={[{ name: 'All', items }]}
+          subViews={[
+            { id: 'more', label: 'More kernels', title: 'More kernels', groupedItems: [{ name: 'More', items: more }] },
+          ]}
+          getValue={(item) => item}
+          renderLabel={(item) => item}
+          searchPlaceHolder='Search'
+          onSelect={vi.fn()}
+        >
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>
+    );
+  }
+
+  it('pins the sub-view trigger at the foot of a scrolling level', async () => {
+    await page.viewport(1440, 900);
+    render(<SubViewPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const list = await waitFor(() => document.querySelector<HTMLElement>('[cmdk-list]')!);
+    const trigger = screen
+      .getByRole('option', { name: 'More kernels' })
+      .closest<HTMLElement>('[data-slot=combobox-pinned-rows]')!;
+    expect(Math.round(trigger.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+      Math.round(list.getBoundingClientRect().bottom),
+    );
+    list.scrollTop = list.scrollHeight / 2;
+    await waitFor(() => {
+      expect(Math.round(trigger.getBoundingClientRect().bottom)).toBe(Math.round(list.getBoundingClientRect().bottom));
+    });
+  });
+
+  it('pins Back under the search field while a sub-view scrolls, with the lit row clear of it', async () => {
+    await page.viewport(1440, 900);
+    render(<SubViewPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await userEvent.click(screen.getByRole('option', { name: 'More kernels' }));
+    const list = await waitFor(() => document.querySelector<HTMLElement>('[cmdk-list]')!);
+    const back = screen
+      .getByRole('option', { name: 'Back to Kernels' })
+      .closest<HTMLElement>('[data-slot=combobox-pinned-rows]')!;
+    const search = screen.getByPlaceholderText('Search');
+    // Search, then Back: the same order on every level and in the composer's model picker.
+    expect(back.getBoundingClientRect().top).toBeGreaterThanOrEqual(search.getBoundingClientRect().bottom);
+    list.scrollTop = list.scrollHeight / 2;
+    await waitFor(() => {
+      expect(Math.round(back.getBoundingClientRect().top)).toBe(Math.round(list.getBoundingClientRect().top));
+    });
+    await userEvent.keyboard('{ArrowDown}'.repeat(30));
+    await userEvent.keyboard('{ArrowUp}'.repeat(25));
+    const lit = list.querySelector<HTMLElement>('[cmdk-item][aria-selected=true]')!;
+    expect(lit.textContent).toBe('More 06');
+    expect(lit.getBoundingClientRect().top).toBeGreaterThanOrEqual(back.getBoundingClientRect().bottom - 0.5);
+  });
+});
+
 describe('ComboBoxResponsive sheet reach when a sub-view outgrows 50%', () => {
   const kernels = Array.from({ length: 24 }, (_, index) => ({ value: `kernel-${index}`, title: `Kernel ${index}` }));
   const groups: ComboBoxGroup[] = [

@@ -42,6 +42,7 @@ describe('desktop staging re-cut (staging CD R6)', () => {
     expect(isCut(run(1, { created_at: '2026-11-22T00:00:00Z', minutes: 28 }))).toBe(true);
     expect(isCut(run(2, { created_at: '2026-11-22T00:00:00Z', minutes: 1 }))).toBe(false);
     expect(isCut(run(3, { created_at: '2026-11-22T00:00:00Z', status: 'in_progress' }))).toBe(false);
+    expect(isCut(run(4, { created_at: '2026-11-22T00:00:00Z', minutes: 15, conclusion: 'skipped' }))).toBe(false);
   });
 
   it('should read the released commit from the selection log', () => {

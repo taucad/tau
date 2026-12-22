@@ -59,6 +59,7 @@ export {
   lookupMimeType,
   mimeTypes,
   tauCadTopologyExtension,
+  tauElectricalExtension,
 } from '@taucad/types/constants';
 export { isKernelIssueCode, kernelIssueCodeValues } from '#types/kernel-issue-codes.js';
 export type { KernelIssueCode } from '#types/kernel-issue-codes.js';
@@ -87,14 +88,18 @@ export type {
   MiddlewareRegistration,
   MiddlewareRegistrations,
   RenderCapability,
+  IssueMarkerDetails,
   ResourceLimitDetails,
   RuntimeCapabilities,
   RuntimeCapabilityRegistration,
   SourceRevision,
   TransportCapabilities,
+  DeclaredExport,
+  DeclaredExportRoute,
+  DeclaredView,
 } from '#types/runtime.types.js';
-export { asKnownArtifact, readFieldProgram } from '#types/runtime-artifact.js';
-export type { FieldArtifact, KnownArtifact } from '#types/runtime-artifact.js';
+export { asKnownArtifact, isGpuPresentedArtifact, readFieldProgram } from '#types/runtime-artifact.js';
+export type { BrepTableArtifact, FieldArtifact, GpuPresentedArtifact, KnownArtifact } from '#types/runtime-artifact.js';
 export type * from '#types/runtime-tracer.types.js';
 export type {
   AssetDependency,
@@ -115,6 +120,9 @@ export type {
   ExecuteResult,
   BuiltinModule,
   KernelBundler,
+  KernelBundleOptions,
+  KernelSourceModule,
+  KernelSourceTransform,
 } from '#types/runtime-bundler-service.types.js';
 export type {
   BundlerInitRuntime as BundlerInitServices,

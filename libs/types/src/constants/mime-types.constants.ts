@@ -91,10 +91,13 @@ export const mimeTypes = {
   wrl: 'model/vrml',
   xgl: 'application/x-xgl',
 
-  // Text / data (EDA kernel exports: bill of materials, readable netlist, circuit JSON)
+  // Text / data (EDA kernel exports: bill of materials, readable netlist, circuit JSON, pick and place)
   csv: 'text/csv',
   txt: 'text/plain',
   json: 'application/json',
+
+  // Archives (EDA kernel exports: Gerber and drill fabrication packages)
+  zip: 'application/zip',
 } as const satisfies Record<string, string>;
 
 /**

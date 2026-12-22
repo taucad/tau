@@ -368,7 +368,7 @@ export const resumeModelRoute = async (): Promise<void> => {
 };
 
 /**
- * Choose another model from the error card's *Switch model* picker.
+ * Choose another model from the error card's *Switch model*, which opens the composer's agent and model sheet.
  *
  * The browser-host fixture serves Tau's Anthropic wire only, so the search
  * narrows the catalog to that provider's routes; the first one that is not
@@ -380,11 +380,17 @@ export const resumeModelRoute = async (): Promise<void> => {
  */
 export const switchToAnotherGatewayModel = async (current: string): Promise<void> => {
   await target.click(switchModelAction.last());
+  const modelRow = selectors.getByRole('button', { name: /^Model: .*\. Change$/u });
+  await target.click(modelRow.last());
   const search = selectors.getByPlaceholder('Search models…').last();
   await target.expectVisible(search, 30_000);
   await target.type(search, 'anthropic');
   await target.click(selectors.getByRole('option').filter({ hasNotText: current }).first());
+  // Choosing returns to the sheet on the chosen model; close it back to the card.
   await target.expectHidden(search, 30_000);
+  await target.expectHidden(selectors.getByRole('button', { name: `Model: ${current}. Change` }), 30_000);
+  await target.keyboardPress('Escape');
+  await target.expectHidden(modelRow, 30_000);
 };
 
 /**

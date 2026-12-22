@@ -7,6 +7,9 @@ import { CaptureViewControl } from '#components/geometry/cad/capture-view-contro
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { selectCadOperationTimeout } from '#machines/cad.machine.js';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
+import type { ViewerFrameRateLimit } from '@taucad/viewer/graphics/graphics-settings';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { useCookie } from '#hooks/use-cookie.js';
 
 type ChatViewerControlsProps = Readonly<{
   /** Capture writes to the active chat draft and is unavailable in read-only shared sessions. */
@@ -21,6 +24,8 @@ type ChatViewerControlsProps = Readonly<{
   aboveControls?: React.ReactNode;
   /** The view's commands (`useViewerViewFieldCommands`): per-view controls write the view record through them. */
   viewFields?: ViewerViewFields;
+  /** Flips a PCB picture to its other side through the view's board-side option; absent when it has none. */
+  onFlipBoard?: () => void;
 }>;
 
 /**
@@ -35,9 +40,13 @@ export function ChatViewerControls({
   leading,
   aboveControls,
   viewFields,
+  onFlipBoard,
 }: ChatViewerControlsProps): React.JSX.Element {
   const cadRef = useCad();
   const operationTimeoutValue = useCadSelector(selectCadOperationTimeout, defaultOperationTimeout);
+  // Read here rather than through a shared hook module, which would add a chunk to the project route's first load.
+  const [storedFrameRate, setFrameRate] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
+  const frameRateValue: ViewerFrameRateLimit = storedFrameRate === '60' ? '60' : 'native';
   const setOperationTimeout = useCallback(
     (operationTimeout: number) => {
       cadRef?.send({ type: 'setOperationTimeout', operationTimeout });
@@ -54,9 +63,11 @@ export function ChatViewerControls({
         defaultValue: defaultOperationTimeout,
         onChange: setOperationTimeout,
       }}
+      frameRate={{ value: frameRateValue, onChange: setFrameRate }}
       leading={leading}
       aboveControls={aboveControls}
       viewFields={viewFields}
+      onFlipBoard={onFlipBoard}
       navigationKeys
     />
   );

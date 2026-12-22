@@ -155,7 +155,7 @@ export type RuntimeOperationObservation = Readonly<{
   adaptationsDropped: number;
   /** The first `RESOURCE_LIMIT` issue's details, or the supervisor's `exceeded`, when they have the shared shape. */
   limit: ResourceLimitDetails | undefined;
-  /** Export and transcode: the requested target format, as the caller gave it. */
+  /** Export and transcode: the requested target format, as the caller gave it; an export ID is the extension it writes. */
   format: string | undefined;
   /** Transcode, and a transcoder-routed export: the transcoder id. The worker's own answer wins when it differs. */
   plugin: string | undefined;

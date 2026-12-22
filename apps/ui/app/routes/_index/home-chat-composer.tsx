@@ -2,6 +2,7 @@ import { ChatEarlyInput } from '#components/chat/chat-early-input.js';
 import { ChatComposerStaticBar } from '#components/chat/chat-composer-static-bar.js';
 import { prefetchNewProjectComposer, useNewProjectComposer } from '#components/chat/use-new-project-composer.js';
 import { warmSendOnIntent } from '#lib/warm-next-step.js';
+import { takeMarketingIdea } from '#lib/marketing-idea.js';
 
 /*
  * In a browser, the rich composer's chunk is requested as soon as Home's module evaluates, which is before hydration:
@@ -34,6 +35,9 @@ export const homeComposerEndId = 'home-composer-end';
  * there is something to hand it to, rather than being replaced by a pending boundary. An import
  * `useNewProjectComposer` cannot complete therefore leaves the native input standing with whatever
  * the user has typed, rather than taking the draft down with the chunk.
+ *
+ * An idea typed into the marketing homepage's composer arrives here (`#lib/marketing-idea`): the native input shows
+ * it as an edit and adoption carries it into the draft. It is not sent; the visitor reads it and presses Send.
  */
 export function HomeChatComposer({
   enableAutoFocus = true,
@@ -61,6 +65,7 @@ export function HomeChatComposer({
         <ChatEarlyInput
           isHostReady={Composer !== undefined}
           enableAutoFocus={enableAutoFocus}
+          takeHandedText={takeMarketingIdea}
           bar={({ isEmpty }) => <ChatComposerStaticBar isEmpty={isEmpty} />}
         >
           {(input) =>

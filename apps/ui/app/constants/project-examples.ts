@@ -3,6 +3,7 @@ import type { BuiltinExample } from '@taucad/tau-examples/builtin';
 import type { ProjectManifest } from '@taucad/types';
 import { isKernelId } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
+import { communityLocators } from '#constants/community-locators.js';
 
 export type ProjectFiles = Record<string, { readonly content: Uint8Array<ArrayBuffer> }>;
 
@@ -61,36 +62,6 @@ export const sampleProjects: readonly BuiltinProjectCardModel[] = builtinCatalog
       ]
     : [];
 });
-
-/**
- * The Community showcase, in display order: the strongest builtins only. Starter and
- * toy models stay in `@taucad/tau-examples` and remain reachable by their `/s/builtin~` link.
- */
-export const communityLocators = [
-  'replicad.kestrel-240-quadcopter',
-  'replicad.v8-engine',
-  'replicad.bench-vise',
-  'replicad.turbofan',
-  'openscad.arq5-racing-quadcopter',
-  'replicad.six-axis-arm',
-  'replicad.heat-exchanger',
-  'replicad.worm-gear-system',
-  'replicad.standing-fan',
-  'replicad.spur-gearbox',
-  'replicad.planetary-gear-system',
-  'replicad.wheelbarrow',
-  'replicad.copper-lampshade',
-  'openscad.cyber-chess-set',
-  'jscad.planetary-gear-system',
-  'openscad.dollhouse',
-  'replicad.gridfinity-box',
-  'openscad.fluted-vase',
-  'replicad.cycloidal-gear',
-  'replicad.wavy-vase',
-] as const;
-
-/** The Community example that leads the unfiltered first page, spanning two columns and rows. */
-export const featuredCommunityLocator: (typeof communityLocators)[number] = 'replicad.kestrel-240-quadcopter';
 
 const sampleProjectsByLocator = new Map(sampleProjects.map((project) => [project.locator, project]));
 

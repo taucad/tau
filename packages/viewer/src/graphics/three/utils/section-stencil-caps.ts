@@ -1,7 +1,21 @@
 /* oxlint-disable eslint/no-bitwise -- Stencil references and masks are bit fields. */
 import * as THREE from 'three';
 import type { MeshBasicNodeMaterial, Node, UniformNode } from 'three/webgpu';
-import { clamp, dot, fwidth, max, mix, sRGBTransferEOTF, sRGBTransferOETF, select, uniform, vec3 } from 'three/tsl';
+import {
+  clamp,
+  dFdx,
+  dFdy,
+  dot,
+  length,
+  max,
+  mix,
+  sRGBTransferEOTF,
+  sRGBTransferOETF,
+  select,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isSameSectionHalfSpace, resolveSectionFaces, resolveSectionTrimmingPieces } from '#graphics/section-cuts.js';
 import type { SectionFace, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
@@ -680,7 +694,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
   /**
    * A field's cap on one face: the mesh caps' striped material, trimmed by the other cuts as theirs are, with the field
    * at the plane point as the inside test, its colour there as the tint (mixed toward the part's emphasis) and its zero
-   * contour as the outline (`-d / fwidth(d)` is the distance in pixels to it, inside the cap).
+   * contour as the outline (`-d / |∇d|` is the distance in pixels to it, inside the cap).
    */
   const fieldCapMaterial = (cap: FieldSectionCap, slot: number): FieldCapMaterial => {
     let bySlot = fieldCapMaterials.get(cap);
@@ -700,7 +714,11 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       applySectionCapDepthState(material, 'webgpu');
       const edge = uniform(new THREE.Color());
       const width = uniform(1);
-      const pixels = cap.distance.negate().div(max(fwidth(cap.distance), 1e-12));
+      // The gradient's length, as the mesh caps' outline measures it: `fwidth` would widen a diagonal line by up to √2.
+      // Three types no derivative of a float, so the distance is taken as a vector's x.
+      const distance = vec2(cap.distance, 0);
+      const slope = length(vec2(dFdx(distance).x, dFdy(distance).x));
+      const pixels = cap.distance.negate().div(max(slope, 1e-12));
       // A zero width hides the outline, as it does for meshes; a positive one is filtered over half a pixel.
       const coverage = select(width.greaterThan(0), clamp(width.sub(pixels).add(0.5), 0, 1), 0);
       material.colorNode = mix(material.colorNode as Node<'vec3'>, edge, coverage);

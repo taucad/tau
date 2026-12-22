@@ -113,7 +113,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The field presenter, harness, grazing and trace rows and the field render bench (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
+        "description": "The field presenter, harness, grazing and trace rows, the field render bench and the BRep table presenter's acceptance rows (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
         "browsers": ["chromium"]
       },
       "cache": false,
@@ -121,6 +121,73 @@
         "cwd": "{projectRoot}",
         "command": "vitest run --config src/graphics/three/materials/field.vitest.browser.config.ts",
         "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
+      }
+    },
+    "bench:brep-gh": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "Gate GH's hardware bench (BRep WGSL field rendering blueprint, W20): H1 to H7 from the committed tables and GLBs in src/bench/brep-gh/fixtures on this machine's GPU, writing one results file to out/reports/benchmarks/brep-gh/. Requires BREP_GH_CLASS (HC1 to HC4); refuses to start without it. Operator-run only, never a CI or merge gate; see src/bench/brep-gh/run-sheet.md.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "hardware" }
+      }
+    },
+    "bench:brep-gh:dry": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "The same bench on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software, class HC5): two frames a row at small sizes. Proves the kit and S6's and S7's counts (A1, A3, A4); its times decide nothing.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "software", "BREP_GH_CLASS": "HC5" }
+      }
+    },
+    "bench:brep-gh:checks": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "The bench's own checks alone (planted wrong pixels for A1 and A4, A2's CPU intersection, H7 completeness, the verdict's reading of Gate GH): seconds, no GPU work. Every bench:brep-gh command runs them first.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts src/bench/brep-gh/brep-gh-checks.browser.test.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
+      }
+    },
+    "bench:brep-gh:fixtures": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "Rebuilds the bench's fixtures (one kernel build per ladder rung: the face table and the mesh path's GLB) into out/artifacts/brep-gh-fixtures/. Operator-run only: needs BREP_GH_REPLICAD (a Replicad fork checkout with the native face-table extractor) until the fork release (W22). See src/bench/brep-gh/run-sheet.md."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh-fixtures.vitest.config.ts",
+        "env": { "BREP_GH_GENERATE": "1" }
+      }
+    },
+    "bench:brep-gh:page": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "continuous": true,
+      "metadata": {
+        "description": "Serves the bench as a static page at http://localhost:5199/ for any WebGPU browser (Safari, Firefox, Edge, or a phone through USB port forwarding); the page downloads the results file."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vite src/bench/brep-gh --port 5199 --strictPort"
       }
     },
     "capture:viewer-parity": {

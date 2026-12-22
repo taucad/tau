@@ -34,6 +34,8 @@ type SchemaNode = Readonly<{
   properties?: Readonly<Record<string, SchemaNode>>;
   'x-tau-unit'?: unknown;
   'x-tau-labels'?: unknown;
+  'x-tau-role'?: unknown;
+  deprecated?: unknown;
 }>;
 
 type NumberField = Readonly<{
@@ -319,12 +321,66 @@ const groupsAt = (
 /**
  * The settings a view's option schema offers: its top-level leaves, then each object's leaves under its title (an
  * object inside one is a row that opens its own sub-view, recursively), and each preset-or-explicit choice under its
- * own title.
+ * own title. A top-level option the schema marks `deprecated` is offered only while it is set, so it can be changed
+ * back or reset.
  *
  * @public
  */
-export const kernelSettingsGroups = (schema: unknown, defaults: Record<string, unknown>): KernelSettingsGroup[] =>
-  groupsAt((schema as SchemaNode | undefined)?.properties ?? {}, [], defaults);
+export const kernelSettingsGroups = (
+  schema: unknown,
+  defaults: Record<string, unknown>,
+  values: Record<string, unknown> = {},
+): KernelSettingsGroup[] =>
+  groupsAt(
+    Object.fromEntries(
+      Object.entries((schema as SchemaNode | undefined)?.properties ?? {}).filter(
+        ([key, node]) => node.deprecated !== true || values[key] !== undefined,
+      ),
+    ),
+    [],
+    defaults,
+  );
+
+/** The `x-tau-role` of a view's board-side option (electronics viewer charter D15). */
+const boardSideRole = 'board-side';
+
+/**
+ * A view's board-side option: the top-level string option its schema annotates `x-tau-role: 'board-side'`, with its
+ * two values, the top side first. The viewer bar's Flip sets it without knowing its name.
+ *
+ * @public
+ */
+export type BoardSideOption = Readonly<{
+  key: string;
+  values: readonly [top: string, bottom: string];
+  /** The value the kernel uses while the option is unset. */
+  defaultValue: string;
+}>;
+
+/**
+ * Finds a view's board-side option.
+ *
+ * @param schema - The view's options JSON Schema.
+ * @param defaults - The view's option defaults.
+ * @returns The option, or `undefined` when the view declares none (or one that is not a two-value enum).
+ * @public
+ */
+export const findBoardSideOption = (
+  schema: unknown,
+  defaults: Record<string, unknown>,
+): BoardSideOption | undefined => {
+  for (const [key, node] of Object.entries((schema as SchemaNode | undefined)?.properties ?? {})) {
+    const values = node['x-tau-role'] === boardSideRole ? enumValues(node) : undefined;
+    const [top, bottom] = values ?? [];
+    if (values?.length === 2 && top && bottom) {
+      const fallback = [defaults[key], node.default].find(
+        (value): value is string => value === top.value || value === bottom.value,
+      );
+      return { key, values: [top.value, bottom.value], defaultValue: fallback ?? top.value };
+    }
+  }
+  return undefined;
+};
 
 const readPath = (source: Record<string, unknown>, path: readonly string[]): unknown => {
   let value: unknown = source;

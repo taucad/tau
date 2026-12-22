@@ -5,6 +5,7 @@ import {
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
+  jobProviderIdSchema,
   jobRunnerIdSchema,
   jobOrchestratorRunIdSchema,
 } from '@taucad/jobs';
@@ -134,7 +135,7 @@ export const jobArtifactManifestSchema = z.object({
     attemptId: jobAttemptIdSchema,
     attempt: z.number().int().positive(),
     runnerId: jobRunnerIdSchema,
-    providerId: z.string().min(1),
+    providerId: jobProviderIdSchema,
     providerVersion: z.string().min(1),
     inputDigest: sha256Schema,
   }),

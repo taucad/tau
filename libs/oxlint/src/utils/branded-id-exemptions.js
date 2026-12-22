@@ -53,15 +53,6 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
-    names: ['providerId'],
-    paths: ['apps/api/app/api/jobs/jobs.dto.ts'],
-    fields: true,
-    reason:
-      "A worker's operator names the provider that made an artifact. The record keeps the name as text, and no " +
-      'authority mints it.',
-  },
-  {
-    class: 'author-chosen',
     names: ['id'],
     paths: ['apps/api/app/api/jobs/jobs.dto.ts'],
     fields: true,

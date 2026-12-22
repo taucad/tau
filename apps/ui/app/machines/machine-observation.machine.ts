@@ -11,6 +11,8 @@ import { projectMachineDirectoryFrame } from '#machines/machine-directory-projec
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 
 /** The projection to observe; the host client is injected outside serializable state. */
+/** What the observing driver is told: the machine, or none for the whole directory, and which attempt this is. */
+export type MachineObservationDriverInput = { machineId: MachineId | undefined; generation: number };
 export type MachineObservationMachineInput = { readonly machineId?: MachineId };
 /** Facts projected from the host, never command or physical-run authority. */
 export type MachineObservationMachineContext = {
@@ -60,10 +62,7 @@ export const machineObservationTimeouts = [
     purpose: 'Retry observation, without replaying commands',
   },
 ] as const;
-const machineObservationDriver = createCallbackLogic<
-  EventObject,
-  { machineId: MachineId | undefined; generation: number }
->(() => {
+const machineObservationDriver = createCallbackLogic<EventObject, MachineObservationDriverInput>(() => {
   throw new Error('Machine observation requires a host observation driver.');
 });
 /** Named effect substitution used by the application and the headless harness. */

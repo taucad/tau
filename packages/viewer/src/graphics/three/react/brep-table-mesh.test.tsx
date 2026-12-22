@@ -13,6 +13,7 @@ const slices = vi.hoisted(() => ({
 
 vi.mock('@react-three/fiber', () => {
   const state = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
     gl: { backend: { isWebGPUBackend: true, device: { limits: {} } } },
     invalidate: vi.fn<() => void>(),
   };

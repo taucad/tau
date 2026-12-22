@@ -69,7 +69,8 @@ All commands run from the Tau root.
   left out as `cut-off`.
 - **Run time.** Expect about 15 minutes on an M2 Pro (an estimate from the frame times of 2026-12-22, not a measured
   run) and longer on HC3 and HC4. The run stops at its budget, 30 minutes unless set, before the next row. The order is
-  H7, H1, H3, H6, H4, H2: what blocks or decides the verdict first.
+  H7, H1, H3, H6, H4, H2: what blocks or decides the verdict first. The dry run takes about 25 minutes
+  on four shared cores (its two-frame rows run at 256 x 144).
 
 ## How a row is taken
 
@@ -135,7 +136,7 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
 - **H1s** times the shader text, blocks and grid geometry of `src/graphics/three/materials/brep-table-*`, imported, in the
   bench's own G-buffer and shading passes. Three's lighting is not in the time. Rows are named `shipped+grids`, beside
   H1's declared `proxy+newton`.
-- **`workload`** says what each H1 fixture asks of the analytic programs, counted on the CPU at full size: faces by
+- **`workload`** says what each H1 and H3 fixture asks of the analytic programs, counted on the CPU at full size: faces by
   kind, trim curves by type and in the largest face, proxy-box fragments a pixel (overdraw), the most trim curves one
   test a fragment reads a pixel, and the share of that in the ten costliest faces. `workload.shipped` holds the shipped
   draws and their ids against the mesh frame at 1024 x 768.

@@ -364,7 +364,7 @@ export const benchResultsSchema = z.object({
   starts: z.record(z.string(), z.number().int()),
   /** Rows the GPU device was lost in; each run went on with a fresh device. */
   losses: z.array(z.object({ row: z.string(), at: z.string(), reason: z.string(), message: z.string() })),
-  /** What explains H1's times, a fixture each, at full size on H1's view: counted on the CPU from the table. */
+  /** What explains H1's and H3's times, a fixture each, at full size on their view: counted on the CPU from the table. */
   workload: z.array(
     z.object({
       fixture: z.string(),
@@ -915,7 +915,17 @@ export const resultsFileName = (
   results: Pick<BenchResults, 'profile' | 'deviceClass' | 'source' | 'adapter' | 'userAgent' | 'protocol'>,
 ): string => {
   const commit = results.source.commit.replace(/^([\da-f]{12})[\da-f]*/u, '$1').replaceAll(/[^\w-]/gu, '-');
-  const same = digestOf(JSON.stringify([adapterKey(results.adapter), results.userAgent, results.protocol]));
+  const { size, correctnessSize, warmupFrames, frames, rungs, timing, bounds } = results.protocol;
+  // Listed one by one: a file read back holds its keys in the schema's order, and must keep its name.
+  const measured = [
+    [size.width, size.height, correctnessSize.width, correctnessSize.height],
+    [warmupFrames, frames, ...rungs],
+    timing,
+    Object.keys(bounds)
+      .toSorted()
+      .map((bound) => [bound, bounds[bound]]),
+  ];
+  const same = digestOf(JSON.stringify([adapterKey(results.adapter), results.userAgent, measured]));
   return `brep-gh-${results.profile}-${results.deviceClass}-${commit}-p${results.protocol.version}-${same}.json`;
 };
 
@@ -1435,7 +1445,7 @@ const measureWith = async (
   const tileTechnique: TableTechnique = { analytic: 'tiles', freeform: 'newton' };
   const shipped: TableTechnique = { analytic: 'shipped', freeform: 'grid' };
 
-  /** What explains a fixture's H1 rows: its counts, and that the shipped frame draws the same faces as the mesh. */
+  /** What explains a fixture's frame rows: its counts, and that the shipped frame draws the same faces as the mesh. */
   const workloadRow = async (fixture: string): Promise<void> => {
     const { packed, bounds: loadedBounds } = await loadTable(fixture);
     await loadMesh(fixture);
@@ -1734,6 +1744,7 @@ const measureWith = async (
           .map((fixture) => ({
             id: `H3 ${fixture}`,
             run: async () => {
+              await row(`H3 ${fixture} workload`, async () => workloadRow(fixture));
               await timedRow('H3', results.h3, [fixture, { which: 'mesh', scale: 1 }]);
               await tableRungs('H3', results.h3, [fixture, shipped, true]);
               for (const gridSize of gridRungs) {

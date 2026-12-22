@@ -5,7 +5,7 @@ import { mergeConfig } from 'vitest/config';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Config composition before aliases are installed; not product code.
 import viewer from '../../graphics/three/viewer-resize.vitest.browser.config.js';
 // oxlint-disable-next-line eslint/no-restricted-imports -- As above: the Node side of the bench, before aliases.
-import { benchFiles, sourceCommit } from './brep-gh-machine.js';
+import { benchFiles, commandProcesses, sourceCommit } from './brep-gh-machine.js';
 
 declare module 'vitest' {
   /** The bench's run choices, from the environment (BREP_GH_CLASS, BREP_GH_ONLY, BREP_GH_FIXTURES). */
@@ -40,6 +40,7 @@ const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
 // BREP_GH_FORCE=1 turns the preflight's refusals (disk, memory) into warnings.
 const files = benchFiles(join(repositoryRoot, 'out/reports/benchmarks/brep-gh'), {
   force: process.env['BREP_GH_FORCE'] === '1',
+  command: commandProcesses(),
 });
 /** The time a session may take before it stops with its results saved; the same command then goes on. */
 const defaultBudgetMinutes = 20;

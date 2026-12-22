@@ -36,9 +36,18 @@ export type MachineVerdict = Readonly<{ refusals: string[]; warnings: string[] }
 const gigabyte = 1024 ** 3;
 
 /**
- * The preflight's lines. The run of 2026-12-22 started with 6 GB of disk and swap 97% full, and the machine went down.
+ * The preflight's lines, from the whole command measured on SwiftShader on 2026-12-22, processes and GPU memory together
+ * (the run sheet has the numbers).
+ *
+ * Memory: the command took at most 1.5 GB, both in the whole dry run and with caps at 2560 x 1440; the larger of the two
+ * peaks for each of its processes makes 1.9 GB. So it starts only where 2 GB more in use still leaves the 1 GB and 10%
+ * under which a run stops.
+ *
+ * Disk: it writes under 10 MB. What fills a disk is swap, at worst all of those 2 GB; and a run that started with 6 GB
+ * free and swap 97% full took the machine down (2026-12-22). 8 GB keeps the free space above that whatever is swapped.
  */
 export const machineLines = {
+  benchMemoryBytes: 2 * gigabyte,
   refuseDiskBytes: 8 * gigabyte,
   warnDiskBytes: 15 * gigabyte,
   refuseMemoryBytes: gigabyte,
@@ -55,10 +64,11 @@ const inPercent = (share: number): string => `${Math.round(share * 100)}%`;
  * Reads a machine against the lines.
  *
  * @param reading - Free disk, memory and swap.
+ * @param toTakeBytes - Memory the bench has still to take: all of it before a run, none during one.
  * @returns Refusals and warnings.
  */
 // oxlint-disable-next-line complexity -- One line a reading.
-export const judgeMachine = (reading: MachineReading): MachineVerdict => {
+export const judgeMachine = (reading: MachineReading, toTakeBytes = 0): MachineVerdict => {
   const refusals: string[] = [];
   const warnings: string[] = [];
   const { freeDiskBytes, availableMemoryBytes, availableMemoryShare, swapUsedShare } = reading;
@@ -74,11 +84,11 @@ export const judgeMachine = (reading: MachineReading): MachineVerdict => {
   if (availableMemoryBytes === undefined || availableMemoryShare === undefined) {
     warnings.push('available memory could not be read');
   } else if (
-    availableMemoryBytes < machineLines.refuseMemoryBytes ||
-    availableMemoryShare < machineLines.refuseMemoryShare
+    availableMemoryBytes - toTakeBytes < machineLines.refuseMemoryBytes ||
+    availableMemoryShare * (1 - toTakeBytes / availableMemoryBytes) < machineLines.refuseMemoryShare
   ) {
     refusals.push(
-      `${inGigabytes(availableMemoryBytes)} of memory (${inPercent(availableMemoryShare)}) is available; close other programs first`,
+      `${inGigabytes(availableMemoryBytes)} of memory (${inPercent(availableMemoryShare)}) is available${toTakeBytes > 0 ? ` and the bench takes up to ${inGigabytes(toTakeBytes)}` : ''}; close other programs first`,
     );
   } else if (availableMemoryShare < machineLines.warnMemoryShare) {
     warnings.push(
@@ -204,6 +214,31 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
+/** A process's parent and command line, or undefined for one that is gone or cannot be read. */
+const describeProcess = (pid: number): string | undefined =>
+  attempt(() =>
+    execFileSync('ps', ['-ww', '-o', 'ppid=,command=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000 }),
+  );
+
+/** What the command is made of: `pnpm` and `nx` naming the bench, and the shell in which `nx` starts Vitest. */
+const benchCommand = /^(?:\S*\/)?(?:(?:node|pnpm|nx)\s.*brep-gh|sh -c vitest run .*brep-gh)/su;
+
+/**
+ * The processes of the bench's command above this one. Not what started that command: a shell or a script may end while
+ * the run it left in the background goes on. When one of them is killed outright, nothing passes the end on to the rest, and the run would keep the GPU busy to the
+ * end of its budget with no terminal to stop it from. So the run looks for them at every save.
+ *
+ * @param describe - A process's parent and command line.
+ * @param pid - Where to start.
+ * @returns Their ids, nearest first.
+ */
+export const commandProcesses = (describe = describeProcess, pid = process.ppid): number[] => {
+  const [, parent, command] = /^\s*(\d+)\s+(.*)$/su.exec(describe(pid) ?? '') ?? [];
+  return command !== undefined && benchCommand.test(command)
+    ? [pid, ...commandProcesses(describe, Number(parent))]
+    : [];
+};
+
 /** What opening the bench's folder gives the browser. */
 export type BenchOpening = Readonly<{ refusals: string[]; warnings: string[] }>;
 
@@ -211,7 +246,7 @@ export type BenchOpening = Readonly<{ refusals: string[]; warnings: string[] }>;
 export type BenchFiles = Readonly<{
   open: () => BenchOpening;
   load: (name: string) => string | undefined;
-  /** Saves a results file; the answer names what now asks the run to stop (a disk or memory line). */
+  /** Saves a results file; the answer names what now asks the run to stop (a disk or memory line, a killed command). */
   save: (name: string, text: string) => string[];
   close: () => void;
 }>;
@@ -220,12 +255,17 @@ export type BenchFiles = Readonly<{
  * The bench's results folder, held by one process at a time.
  *
  * @param directory - The folder.
- * @param options - The machine's reader, and whether refusals are only warnings (`BREP_GH_FORCE=1`).
+ * @param options - The machine's reader, whether refusals are only warnings (`BREP_GH_FORCE=1`), and the processes the run
+ *   does not outlive.
  * @returns Its operations.
  */
 export const benchFiles = (
   directory: string,
-  options: Readonly<{ read?: (directory: string) => MachineReading; force?: boolean }> = {},
+  options: Readonly<{
+    read?: (directory: string) => MachineReading;
+    force?: boolean;
+    command?: readonly number[];
+  }> = {},
 ): BenchFiles => {
   const read = options.read ?? readMachine;
   const lock = join(directory, '.running');
@@ -235,8 +275,8 @@ export const benchFiles = (
     }
     return join(directory, name);
   };
-  const judge = (): MachineVerdict => {
-    const verdict = judgeMachine(read(directory));
+  const judge = (toTakeBytes?: number): MachineVerdict => {
+    const verdict = judgeMachine(read(directory), toTakeBytes);
     return options.force
       ? { refusals: [], warnings: [...verdict.warnings, ...verdict.refusals.map((line) => `${line} (forced)`)] }
       : verdict;
@@ -248,7 +288,7 @@ export const benchFiles = (
       if (owner !== undefined && owner !== process.pid && isAlive(owner)) {
         return { refusals: [`another bench run (process ${owner}) is writing results`], warnings: [] };
       }
-      const verdict = judge();
+      const verdict = judge(machineLines.benchMemoryBytes);
       if (verdict.refusals.length === 0) {
         writeFileSync(lock, String(process.pid));
       }
@@ -257,7 +297,8 @@ export const benchFiles = (
     load: (name) => (existsSync(pathOf(name)) ? readFileSync(pathOf(name), 'utf8') : undefined),
     save: (name, text) => {
       writeAtomically(pathOf(name), text);
-      return judge().refusals;
+      const isLeftBehind = options.command?.some((pid) => !isAlive(pid)) ?? false;
+      return [...judge().refusals, ...(isLeftBehind ? ['the command that started the run was killed'] : [])];
     },
     close: () => {
       if (attempt(() => Number(readFileSync(lock, 'utf8'))) === process.pid) {

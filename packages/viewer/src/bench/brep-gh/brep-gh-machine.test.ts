@@ -3,7 +3,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { benchFiles, judgeMachine, readMachine, swapShareOf } from '#bench/brep-gh/brep-gh-machine.js';
+import {
+  benchFiles,
+  commandProcesses,
+  judgeMachine,
+  readMachine,
+  swapShareOf,
+} from '#bench/brep-gh/brep-gh-machine.js';
 import type { MachineReading } from '#bench/brep-gh/brep-gh-machine.js';
 
 const gigabyte = 1024 ** 3;
@@ -38,6 +44,23 @@ describe('Bench preflight', () => {
         swapUsedShare: undefined,
       }),
     ).toEqual({ refusals: [], warnings: ['free disk space could not be read', 'available memory could not be read'] });
+  });
+
+  it('should start only with room for the bench above the line a run stops at', () => {
+    const sixteen = (bytes: number): MachineReading => ({
+      ...healthy,
+      availableMemoryBytes: bytes,
+      availableMemoryShare: bytes / (16 * gigabyte),
+    });
+    const taken = 2 * gigabyte;
+
+    expect(judgeMachine(sixteen(3 * gigabyte), taken).refusals).toEqual([
+      '3.0 GB of memory (19%) is available and the bench takes up to 2.0 GB; close other programs first',
+    ]);
+    expect(judgeMachine(sixteen(3.7 * gigabyte), taken).refusals).toEqual([]);
+    // The same machine during the run, the bench's memory taken.
+    expect(judgeMachine(sixteen(1.7 * gigabyte)).refusals).toEqual([]);
+    expect(judgeMachine(sixteen(1.5 * gigabyte)).refusals).toHaveLength(1);
   });
 
   it('should read swap from macOS and Linux text', () => {
@@ -84,6 +107,29 @@ describe('Bench results folder', () => {
     reading = { ...healthy, freeDiskBytes: gigabyte };
     expect(files.save('a.json', '{}')).toHaveLength(1);
     expect(files.load('a.json')).toBe('{}');
+  });
+
+  it('should ask the run to stop, forced or not, once a process of its command is gone', () => {
+    const command = [process.ppid];
+    const files = benchFiles(directory, { read: () => healthy, force: true, command });
+
+    expect(files.save('a.json', '{}')).toEqual([]);
+    // Above every system's largest process id.
+    command.push(999_999_999);
+    expect(files.save('a.json', '{}')).toEqual(['the command that started the run was killed']);
+    expect(files.load('a.json')).toBe('{}');
+  });
+
+  it('should find the processes of its command, and not a shell or script that names it', () => {
+    const processes = new Map([
+      [40, ' 30 /bin/sh -c vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts\n'],
+      [30, ' 20 node ./node_modules/nx/dist/bin/nx.js run viewer:bench:brep-gh\n'],
+      [20, ' 10 /usr/local/bin/pnpm nx run viewer:bench:brep-gh\n'],
+      [10, '  1 /bin/bash -c pnpm nx run viewer:bench:brep-gh\n'],
+    ]);
+
+    expect(commandProcesses((pid) => processes.get(pid), 40)).toEqual([40, 30, 20]);
+    expect(commandProcesses(() => undefined, 40)).toEqual([]);
   });
 
   it('should turn refusals into warnings only when forced', () => {

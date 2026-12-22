@@ -1,0 +1,347 @@
+/**
+ * One step of a parameter drag on the host's copy of a table (parametric-v0.md § 5): a program's outputs
+ * written as `f32` into table words and instance transforms, the derived boxes of the faces they changed recomputed
+ * (T5), and what a presenter must upload and re-index. No kernel, no guard and no evaluation here: the plan comes
+ * from `@taucad/scalar-core`.
+ */
+
+import type { ScalarPreviewPlan } from '@taucad/scalar-core';
+
+import type { ArtifactOutput } from '#artifact.js';
+import { curveType, faceKind, recordWords } from '#constants.js';
+import { recomputeFaceBoxes } from '#derived.js';
+import { curveHeader } from '#records.js';
+import type { PartWords } from '#records.js';
+import { partWordsOf } from '#table.js';
+import type { FaceTable } from '#table.js';
+
+/**
+ * A run of `surfaceBlock` words to upload.
+ *
+ * @public
+ */
+export type WordRange = Readonly<{
+  /** The first word, from the start of the `surface` block. */
+  start: number;
+  /** A view of the table's own words, not a copy: read it before the next step. */
+  words: Uint32Array<ArrayBuffer>;
+}>;
+
+/**
+ * What one step changed.
+ *
+ * @public
+ */
+export type AppliedOutputs = Readonly<{
+  /**
+   * Ascending, disjoint runs of the `surface` block that hold every changed word: outputs, transforms and derived
+   * boxes. Changed words a few words apart share a run, so a run can hold words that kept their value.
+   */
+  ranges: readonly WordRange[];
+  /** `[part, face]` of every face whose record, trims or parameter box changed, and of every `offsetOf` face on one. */
+  faces: ReadonlyArray<readonly [part: number, face: number]>;
+  /** Instances whose transform changed. */
+  instances: readonly number[];
+}>;
+
+/**
+ * A step's values: the registers of an evaluator of the artifact's program, or the `program` or `anchors` plan that
+ * `planPreview` answered.
+ *
+ * @public
+ */
+export type OutputValues = ArrayLike<number> | Extract<ScalarPreviewPlan, Readonly<{ outputs: Float64Array }>>;
+
+/** Runs this many words apart or fewer are uploaded as one: a curve record. */
+const joinedGap = recordWords.curve;
+
+/** One face some output writes, or that names such a face as its base. */
+type Target = Readonly<{
+  part: number;
+  face: number;
+  words: PartWords;
+  /** `[start, end)` of its box and of its loops' boxes in the block. */
+  boxes: ReadonlyArray<readonly [start: number, end: number]>;
+  /** Indices of the `offsetOf` faces on this one: their boxes follow it (face-table-v1.md § 6). */
+  dependents: number[];
+}>;
+
+/** Where every output goes, worked out once for a table and its outputs. */
+type Layout = Readonly<{
+  /** Output indices in ascending order of the word they write. */
+  order: Uint32Array;
+  /** By position in `order`: the block word, and the target face, or −1 − the instance. */
+  words: Uint32Array;
+  owners: Int32Array;
+  targets: readonly Target[];
+  block: Uint32Array<ArrayBuffer>;
+  floats: Float32Array<ArrayBuffer>;
+  /** The step that last changed each target or instance. */
+  targetSteps: Uint32Array;
+  instanceSteps: Uint32Array;
+  largestRegister: number;
+  /** The steps applied so far. */
+  count: { steps: number };
+}>;
+
+const layouts = new WeakMap<FaceTable, WeakMap<readonly ArtifactOutput[], Layout>>();
+
+/** For each curve, each pole and each surface word of a part: the face that owns it, −1 for none. */
+type Owners = Readonly<Record<'surfaces' | 'curves' | 'trimPoles', Int32Array>>;
+
+const ownersOf = (words: PartWords): Owners => {
+  const owners: Owners = {
+    surfaces: new Int32Array(words.surfaces.length).fill(-1),
+    curves: new Int32Array(words.curves.length).fill(-1),
+    trimPoles: new Int32Array(words.trimPoles.length).fill(-1),
+  };
+  const faceCount = words.faces.length / recordWords.face;
+  for (let face = 0; face < faceCount; face++) {
+    const at = face * recordWords.face;
+    const next = face + 1 < faceCount ? words.faces[at + recordWords.face + 1]! : words.surfaces.length;
+    // Records are contiguous in face order (canonical tiling, § 5.11).
+    owners.surfaces.fill(face, words.faces[at + 1], next);
+    const firstLoop = words.faces[at + 2]!;
+    for (let loop = firstLoop; loop < firstLoop + words.faces[at + 3]!; loop++) {
+      const firstCurve = words.loops[loop * recordWords.loop]!;
+      const endCurve = firstCurve + words.loops[loop * recordWords.loop + 1]!;
+      owners.curves.fill(face, firstCurve * recordWords.curve, endCurve * recordWords.curve);
+      for (let curve = firstCurve; curve < endCurve; curve++) {
+        const { type, degree } = curveHeader(words.curves[curve * recordWords.curve]!);
+        if (type === curveType.bezier) {
+          const pole = words.curves[curve * recordWords.curve + 1]!;
+          owners.trimPoles.fill(face, pole * recordWords.trimPole, (pole + degree + 1) * recordWords.trimPole);
+        }
+      }
+    }
+  }
+  return owners;
+};
+
+const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout => {
+  const block = table.surfaceBlock;
+  const offsetOf = (view: Uint32Array | Float32Array): number => (view.byteOffset - block.byteOffset) / 4;
+  const parts = new Map<number, Readonly<{ words: PartWords; owners: Owners; targetOf: Map<number, number> }>>();
+  const targets: Target[] = [];
+  const partFor = (part: number) => {
+    let entry = parts.get(part);
+    if (!entry) {
+      const words = partWordsOf(table, part);
+      entry = { words, owners: ownersOf(words), targetOf: new Map() };
+      parts.set(part, entry);
+    }
+    return entry;
+  };
+  const targetFor = (part: number, face: number): number => {
+    const { words, targetOf } = partFor(part);
+    const known = targetOf.get(face);
+    if (known !== undefined) {
+      return known;
+    }
+    const index = targets.length;
+    targetOf.set(face, index);
+    const at = face * recordWords.face;
+    const box = offsetOf(words.faceBoxes) + face * recordWords.faceBox;
+    const loop = offsetOf(words.loopBoxes) + words.faces[at + 2]! * recordWords.loopBox;
+    targets.push({
+      part,
+      face,
+      words,
+      boxes: [
+        [box, box + recordWords.faceBox],
+        [loop, loop + words.faces[at + 3]! * recordWords.loopBox],
+      ],
+      dependents: [],
+    });
+    return index;
+  };
+
+  const written = outputs.map((output, index) => {
+    if (output.instance !== undefined) {
+      const at = output.instance * recordWords.instance + 4 + output.component;
+      const view = table.words(-1, 'instances');
+      if (!(output.component >= 0 && output.component < 12 && at < view.length)) {
+        throw new RangeError(`Output ${index} addresses no instance transform component of this table.`);
+      }
+      return { index, word: offsetOf(view) + at, owner: -1 - output.instance };
+    }
+    const view = table.words(output.part, output.section);
+    const { owners } = partFor(output.part);
+    const face =
+      output.section === 'faces' ? Math.floor(output.word / recordWords.face) : owners[output.section][output.word];
+    if (!(output.word < view.length) || face === undefined || face < 0) {
+      throw new RangeError(
+        `Output ${index} addresses no face's word of this table: outputs apply only to the table of their artifact.`,
+      );
+    }
+    return { index, word: offsetOf(view) + output.word, owner: targetFor(output.part, face) };
+  });
+  written.sort((a, b) => a.word - b.word);
+
+  // `offsetOf` faces on a written face. A base is never an `offsetOf` face, so one level is all.
+  for (const [part, { words, targetOf }] of parts) {
+    for (let at = 0; at < words.faces.length; at += recordWords.face) {
+      if (words.faces[at] === faceKind.offsetOf) {
+        const base = targetOf.get(words.surfaces[words.faces[at + 1]! + recordWords.frame]!);
+        if (base !== undefined) {
+          targets[base]!.dependents.push(targetFor(part, at / recordWords.face));
+        }
+      }
+    }
+  }
+  let largestRegister = -1;
+  for (const { reg } of outputs) {
+    largestRegister = Math.max(largestRegister, reg);
+  }
+  return {
+    order: Uint32Array.from(written, ({ index }) => index),
+    words: Uint32Array.from(written, ({ word }) => word),
+    owners: Int32Array.from(written, ({ owner }) => owner),
+    targets,
+    block,
+    floats: new Float32Array(block.buffer, block.byteOffset, block.length),
+    targetSteps: new Uint32Array(targets.length),
+    instanceSteps: new Uint32Array(table.header.instances.length),
+    largestRegister,
+    count: { steps: 0 },
+  };
+};
+
+/** The value of every output, by output index; a register file is read through the outputs. */
+const readerOf = (
+  outputs: readonly ArtifactOutput[],
+  values: OutputValues,
+  { largestRegister }: Layout,
+): ((output: number) => number) => {
+  if ('lane' in values) {
+    if (values.outputs.length !== outputs.length) {
+      throw new RangeError(`The plan holds ${values.outputs.length} outputs; the artifact has ${outputs.length}.`);
+    }
+    return (output) => values.outputs[output]!;
+  }
+  if (values.length <= largestRegister) {
+    throw new RangeError(`The outputs read register ${largestRegister}; ${values.length} registers were given.`);
+  }
+  return (output) => values[outputs[output]!.reg]!;
+};
+
+/**
+ * Write one step of a program into a table, in place: every output whose `f32` differs from the table's word, then the
+ * boxes of the faces those words belong to (T5). Apply it to the artifact's own `table` and nothing else,
+ * and only with values whose guards passed: `planPreview`'s `program` or `anchors` plan.
+ *
+ * Every output is compared, not only the plan's `moved` ones, so a parameter that returned to its base takes its words
+ * back with it. Where each output goes is worked out on the first call for a table and its outputs, so pass the same
+ * two objects at every step; later calls allocate only for what changed.
+ *
+ * The world bounds in `table.header.bounds` are the base build's and do not follow the drag.
+ *
+ * @param table - The artifact's table. Its words, and so its bytes, are written.
+ * @param outputs - The artifact's outputs.
+ * @param registers - The evaluator's registers at the step's values, or the plan that holds the outputs' values.
+ * @returns What changed; empty when nothing did.
+ * @throws {RangeError} When an output's value is not finite as an `f32`, when the values do not belong to these outputs,
+ *   or when an output addresses a word this table does not have. The table is then unchanged.
+ * @public
+ *
+ * @example <caption>One step of a drag</caption>
+ * ```typescript
+ * import { applyOutputs } from '@taucad/brep-table-core';
+ * import type { TracedArtifact } from '@taucad/brep-table-core';
+ * import { planPreview } from '@taucad/scalar-core';
+ *
+ * declare const artifact: TracedArtifact;
+ * declare const presenter: { writeWords(start: number, words: Uint32Array): void; indexTrims(): void };
+ *
+ * const plan = planPreview(artifact, { '/width': 45 });
+ * if (plan.lane === 'program') {
+ *   const { ranges } = applyOutputs(artifact.table, artifact.outputs, plan);
+ *   for (const { start, words } of ranges) {
+ *     presenter.writeWords(start, words);
+ *   }
+ *   presenter.indexTrims();
+ * }
+ * ```
+ */
+export function applyOutputs(
+  table: FaceTable,
+  outputs: readonly ArtifactOutput[],
+  registers: OutputValues,
+): AppliedOutputs {
+  let byOutputs = layouts.get(table);
+  if (!byOutputs) {
+    byOutputs = new WeakMap();
+    layouts.set(table, byOutputs);
+  }
+  let layout = byOutputs.get(outputs);
+  if (!layout) {
+    layout = layoutOf(table, outputs);
+    byOutputs.set(outputs, layout);
+  }
+  const valueOf = readerOf(outputs, registers, layout);
+  for (let output = 0; output < outputs.length; output++) {
+    if (!Number.isFinite(Math.fround(valueOf(output)))) {
+      throw new RangeError(
+        `Output ${output} is ${valueOf(output)}, not a finite f32: the step needs the kernel (I10).`,
+      );
+    }
+  }
+
+  const { order, words, owners, targets, block, floats, targetSteps, instanceSteps, count } = layout;
+  count.steps += 1;
+  const step = count.steps;
+  const runs: Array<[start: number, end: number]> = [];
+  const touched: Target[] = [];
+  const instances: number[] = [];
+  const touch = (index: number): void => {
+    if (targetSteps[index] !== step) {
+      targetSteps[index] = step;
+      touched.push(targets[index]!);
+    }
+  };
+  for (const [position, output] of order.entries()) {
+    const word = words[position]!;
+    const value = Math.fround(valueOf(output));
+    if (floats[word] === value) {
+      continue;
+    }
+    floats[word] = value;
+    const last = runs.at(-1);
+    if (last && word - last[1] <= joinedGap) {
+      last[1] = word + 1;
+    } else {
+      runs.push([word, word + 1]);
+    }
+    const owner = owners[position]!;
+    if (owner >= 0) {
+      touch(owner);
+    } else if (instanceSteps[-1 - owner] !== step) {
+      instanceSteps[-1 - owner] = step;
+      instances.push(-1 - owner);
+    }
+  }
+  // `touched` grows while it is walked: a base brings the faces offset from it.
+  for (const { words: part, face, boxes, dependents } of touched) {
+    for (const dependent of dependents) {
+      touch(dependent);
+    }
+    recomputeFaceBoxes(part, face);
+    for (const [start, end] of boxes) {
+      if (start < end) {
+        runs.push([start, end]);
+      }
+    }
+  }
+
+  runs.sort((a, b) => a[0] - b[0]);
+  const ranges: WordRange[] = [];
+  for (let index = 0; index < runs.length; ) {
+    const [start] = runs[index]!;
+    let end = start;
+    for (; index < runs.length && (end === start || runs[index]![0] - end <= joinedGap); index++) {
+      end = Math.max(end, runs[index]![1]);
+    }
+    ranges.push({ start, words: block.subarray(start, end) });
+  }
+  return { ranges, faces: touched.map(({ part, face }) => [part, face]), instances };
+}

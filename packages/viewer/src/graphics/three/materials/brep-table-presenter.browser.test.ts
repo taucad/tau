@@ -54,6 +54,7 @@ import {
   positionWorld,
   screenCoordinate,
   storage,
+  uint,
   vec3,
   vec4,
   wgsl,
@@ -1596,6 +1597,90 @@ describe('BRep table presenter in the scene pass', () => {
       expect(rig.instrumented.errors).toEqual([]);
       expect(rows.map(({ different }) => different)).toEqual(rows.map(() => 0));
       expect(Math.min(...rows.map(({ drawn }) => drawn))).toBeGreaterThan(0);
+    },
+  );
+
+  /**
+   * The trim test itself on the device, a pixel a point. x: on an edge of the face's parameter box and four steps past
+   * it (bits 0 and 1), against 64 steps inside (bit 2), for the pixel's draw, side and place along the side. y: the
+   * crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
+   * for a face with an arc: the line after it starts where the device's cosine puts the arc's end, up to r × 2⁻¹¹ off the
+   * box's edge.
+   */
+  const trimProbe = /* wgsl */ `fn tau_probe_trims(pixel: vec2f, page: u32) -> vec4f {
+    let index = u32(pixel.y) * ${size}u + u32(pixel.x);
+    let draw = page * ${(size * size) / 32}u + index / 32u;
+    if (draw >= tb_h(0u)) { return vec4f(0.0); }
+    let f = tb_face(draw);
+    let nth = index % 32u;
+    let isUpper = (nth & 1u) != 0u;
+    let isAlongU = (nth & 2u) != 0u;
+    let along = (f32(nth >> 2u) + 0.5) / 8.0;
+    let unit = max(abs(f.box.xz), abs(f.box.yw)) * ${2 ** -24};
+    let edge = select(f.box.xz, f.box.yw, isUpper);
+    let out = select(-unit, unit, isUpper);
+    let middle = mix(f.box.xz, f.box.yw, along);
+    let axis = vec2<bool>(!isAlongU, isAlongU);
+    var bits = 0u;
+    if (tb_trim(f, select(middle, edge, axis))) { bits |= 1u; }
+    if (tb_trim(f, select(middle, edge + 4.0 * out, axis))) { bits |= 2u; }
+    if (tb_trim(f, select(middle, edge - 64.0 * out, axis))) { bits |= 4u; }
+    if (f.loopCount == 0u) { return vec4f(f32(bits), 0.0, 1.0, 0.0); }
+    let lr = f.loops + f.firstLoop * 4u;
+    let first = f.curves + tb_w(lr) * 8u;
+    let count = tb_w(lr + 1u);
+    let left = tb_f(f.loopBoxes + f.firstLoop * 4u) - 1.0;
+    let height = tb_curve_end(first + (nth % count) * 8u, f.poles).y;
+    var crossings = 0u;
+    var judged = 1.0;
+    for (var l = 0u; l < f.loopCount; l++) {
+      let other = f.loops + (f.firstLoop + l) * 4u;
+      for (var c = 0u; c < tb_w(other + 1u); c++) {
+        if ((tb_w(f.curves + (tb_w(other) + c) * 8u) & 255u) == 1u) { judged = 2.0; }
+      }
+    }
+    var start = tb_curve_end(first + (count - 1u) * 8u, f.poles);
+    for (var c = 0u; c < count; c++) {
+      let at = first + c * 8u;
+      let end = tb_curve_end(at, f.poles);
+      crossings += tb_cross_curve(at, f.poles, vec2f(left, height), start, end);
+      start = end;
+    }
+    return vec4f(f32(bits), f32(crossings), judged, 0.0);
+  }`;
+
+  it.each(
+    ['heat-exchanger', 'helical-gear', 'spur-gearbox'].map((name) => ({
+      name,
+      path: `${benchRoot}/${name}.table.bin.gz`,
+    })),
+  )(
+    'should leave no hole on the edges of a parameter box, and cross every loop an even number of times at its joints, on $name',
+    async (fixture) => {
+      const pack = await loadPack(fixture);
+      const counts = { judged: 0, withoutArc: 0, edge: 0, past: 0, odd: 0 };
+      for (let page = 0; page * ((size * size) / 32) < pack.counts.draws; page++) {
+        // oxlint-disable-next-line no-await-in-loop -- One pass after another on one device.
+        const pixels = await probePass(
+          rig,
+          pack,
+          (library, pixel) => wgslFn(trimProbe, [library])({ pixel, page: uint(page) }) as unknown as Node<'vec4'>,
+        );
+        for (let at = 0; at < pixels.length; at += 4) {
+          const [bits, crossings, isJudged] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!];
+          const isInside = bits >= 4;
+          counts.judged += isJudged > 0 ? 1 : 0;
+          counts.withoutArc += isJudged === 1 ? 1 : 0;
+          counts.edge += isJudged === 1 && (bits % 2 === 1) !== isInside ? 1 : 0;
+          counts.past += isJudged === 1 && (Math.floor(bits / 2) % 2 === 1) !== isInside ? 1 : 0;
+          counts.odd += crossings % 2;
+        }
+      }
+      evidence[`trim-probe/${fixture.name}`] = counts;
+
+      expect(rig.instrumented.errors).toEqual([]);
+      expect(counts.withoutArc).toBeGreaterThan(2000);
+      expect(counts).toMatchObject({ judged: pack.counts.draws * 32, edge: 0, past: 0, odd: 0 });
     },
   );
 

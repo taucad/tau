@@ -80,6 +80,13 @@ export const brepTrimBezierSegments = 32;
 export const brepTorusSteps = 160;
 
 /**
+ * How far apart `f32` rounding can put a face's parameter box, a trim along its edge and the parameter of a point drawn
+ * on that edge, as a share of the box's largest coordinate: 8 to 16 units in the last place. On the bench tables a box
+ * and the trim along its edge are a unit apart, and SwiftShader interpolates a grid's parameter up to 6 past the edge.
+ */
+export const brepTrimEdgeRounding = 2 ** -20;
+
+/**
  * The library: storage accessors, the face reader, trims, the analytic intersectors and the entry points the node
  * material calls. It is one `wgsl()` code node; the two blocks are its includes.
  */
@@ -92,6 +99,7 @@ const TB_MAX_LOOPS: u32 = 4096u;
 const TB_MAX_CURVES: u32 = 65536u;
 const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
 const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
+const TB_EDGE_ROUNDING: f32 = ${brepTrimEdgeRounding};
 const TB_MAX_DEGREE: u32 = ${brepBezierMaxDegree}u;
 
 fn tb_w(i: u32) -> u32 { return tau_brep_words.value[i]; }
@@ -189,16 +197,22 @@ fn tb_cross_segment(a: vec2f, b: vec2f, uv: vec2f) -> u32 {
   return 0u;
 }
 
+// An arc's angle within a half turn of 0, where WGSL bounds what sin and cos may be off by (2⁻¹¹): a stored arc may end
+// up to three half turns away.
+fn tb_turn(angle: f32) -> f32 { return angle - TB_TAU * round(angle / TB_TAU); }
+
 // An arc split at its extremes in v into pieces monotone in v; each piece counts by the segment rule on its two ends
 // (half-open in v), so the ends an arc shares with its neighbours count once, as the CPU reference's polylines do. The
-// arc's two ends are the loop's canonical joints (tb_inside_loops), not its own evaluation.
+// arc's two ends are the loop's canonical joints (tb_inside_loops), not its own evaluation: a joint can lie past the
+// circle's extreme in v, and the curve before it is counted to there, so this one is too.
 fn tb_cross_arc(at: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
   let c = vec2f(tb_f(at + 1u), tb_f(at + 2u));
   let r = tb_f(at + 3u);
   let a0 = tb_f(at + 4u);
   let sweep = tb_f(at + 5u);
   let dv = uv.y - c.y;
-  if (abs(dv) > r || uv.x > c.x + r) { return 0u; }
+  if (uv.y < min(c.y - r, min(start.y, end.y)) || uv.y > max(c.y + r, max(start.y, end.y))) { return 0u; }
+  if (uv.x > c.x + r) { return 0u; }
   let dx = sqrt(max(r * r - dv * dv, 0.0));
   let d = select(-1.0, 1.0, sweep >= 0.0);
   let span = abs(sweep);
@@ -212,10 +226,10 @@ fn tb_cross_arc(at: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
   for (var piece = 0u; piece < 4u; piece++) {
     let isLast = next >= span - 1e-5;
     let s1 = select(next, span, isLast);
-    let pe = select(c + r * vec2f(cos(a0 + d * s1), sin(a0 + d * s1)), end, isLast);
+    let pe = select(c + r * vec2f(cos(tb_turn(a0 + d * s1)), sin(tb_turn(a0 + d * s1))), end, isLast);
     if ((ps.y > uv.y) != (pe.y > uv.y)) {
       // A piece keeps one side of the centre: the crossing is there.
-      let x = c.x + select(-dx, dx, cos(a0 + d * 0.5 * (s0 + s1)) >= 0.0);
+      let x = c.x + select(-dx, dx, cos(tb_turn(a0 + d * 0.5 * (s0 + s1))) >= 0.0);
       if (x > uv.x) { n += 1u; }
     }
     if (isLast) { break; }
@@ -245,9 +259,10 @@ fn tb_trim_point(pole: u32, degree: u32, t: f32) -> vec2f {
 fn tb_cross_bezier(at: u32, header: u32, poles: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
   let degree = clamp((header >> 8u) & 15u, 1u, 3u);
   let first = poles + tb_w(at + 1u) * 3u;
-  // The convex hull of the poles (weights are positive): a curve wholly above, below or left of the point adds nothing.
-  var lo = vec2f(TB_INF);
-  var hi = vec2f(-TB_INF);
+  // The convex hull of the poles (weights are positive) and of the joints: a curve wholly above, below or left of the
+  // point adds nothing. The start is the end of the curve before it, which can lie outside the poles' hull.
+  var lo = min(start, end);
+  var hi = max(start, end);
   for (var i = 0u; i <= degree; i++) {
     let q = tb_v3(first + i * 3u);
     let p = q.xy / q.z;
@@ -271,7 +286,7 @@ fn tb_curve_end(at: u32, poles: u32) -> vec2f {
   let kind = header & 255u;
   if (kind == 0u) { return vec2f(tb_f(at + 3u), tb_f(at + 4u)); }
   if (kind == 1u) {
-    let angle = tb_f(at + 4u) + tb_f(at + 5u);
+    let angle = tb_turn(tb_f(at + 4u) + tb_f(at + 5u));
     return vec2f(tb_f(at + 1u), tb_f(at + 2u)) + tb_f(at + 3u) * vec2f(cos(angle), sin(angle));
   }
   let degree = clamp((header >> 8u) & 15u, 1u, 3u);
@@ -356,11 +371,19 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
 }
 
 // The parameter box first (with a float slack), then the loops unless the face is untrimmed.
-fn tb_trim(f: TbFace, uv: vec2f) -> bool {
-  let su = 1.0e-5 * max(1.0, abs(f.box.y - f.box.x));
-  let sv = 1.0e-5 * max(1.0, abs(f.box.w - f.box.z));
-  if (uv.x < f.box.x - su || uv.x > f.box.y + su || uv.y < f.box.z - sv || uv.y > f.box.w + sv) { return false; }
+//
+// The crossings are half-open: a point on the upper edge of the box has no trim beyond it, so it would be outside, and so
+// would one that rounding puts past either edge. But the surface goes on there (a closed face's 0 is its 2π) or ends at a
+// joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, on
+// either side, is judged by the nearest point where the edge's own trims can be told from it.
+fn tb_trim(f: TbFace, point: vec2f) -> bool {
+  let low = f.box.xz;
+  let high = f.box.yw;
+  let edge = min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
+  let slack = max(1.0e-5 * max(vec2f(1.0), high - low), edge);
+  if (any(point < low - slack) || any(point > high + slack)) { return false; }
   if ((f.flags & 8u) != 0u) { return true; }
+  let uv = clamp(point, low + edge, high - edge);
   // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
   let directory = tb_h(7u);
   if (directory != 0u) {

@@ -10,9 +10,10 @@
 
 import { Light, Vector3 } from 'three';
 import { LightingNode } from 'three/webgpu';
-import type { Node, NodeBuilder, Renderer } from 'three/webgpu';
-import { dot, exp, faceDirection, float, mix, normalWorld, positionWorld, uniform } from 'three/tsl';
+import type { NodeBuilder, Renderer } from 'three/webgpu';
+import { dot, exp, float, mix, uniform } from 'three/tsl';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import { litSurface } from '#graphics/three/materials/hit-surface.node.js';
 
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- TSL fluent builder is typed loosely in @types/three. */
 
@@ -52,10 +53,10 @@ class GroundOcclusionNode extends LightingNode {
 
   public override setup(builder: NodeBuilder): undefined {
     const light = this.#light;
-    const height = dot(positionWorld, light.up_).sub(light.floor).max(0);
+    const { position, normal } = litSurface(builder);
+    const height = dot(position, light.up_).sub(light.floor).max(0);
     const near = exp(height.div(light.falloff).negate());
-    const facing = normalWorld.mul(faceDirection as Node<'float'>);
-    const downward = float(0.5).sub(dot(facing, light.up_).mul(0.5)).clamp();
+    const downward = float(0.5).sub(dot(normal, light.up_).mul(0.5)).clamp();
     const factor = float(1).sub(light.strength.mul(near).mul(mix(float(occlusion.upward), float(1), downward)));
     const { context } = builder as unknown as {
       context: {

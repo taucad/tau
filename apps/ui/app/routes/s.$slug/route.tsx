@@ -25,7 +25,9 @@ import PublicationViewRoute, {
   PublicationInteractiveSurface,
   loadPublication as publicationLoader,
 } from '#components/share/tau-publication.js';
-import { publicationMeta } from '@taucad/publish-ui/components/share/tau-publication';
+import { publicationMeta, sharedProjectMeta } from '@taucad/publish-ui/components/share/tau-publication';
+import { builtinCardPath, cardVersion, genericCardImage, socialMeta } from '@taucad/share-card';
+import { siteOriginOf } from '#lib/site-origin.js';
 import type { PublicationRouteLoaderData } from '@taucad/publish-ui/components/share/tau-publication';
 import type { ParsedPublication } from '@taucad/publish-ui/components/share/parsed-publication';
 import { GithubGistManagement } from '@taucad/publish-ui/components/share/github-gist-management';
@@ -44,7 +46,8 @@ type ShareRouteLoaderData =
       readonly builtin?: {
         readonly title: string;
         readonly description: string;
-        readonly thumbnail?: string;
+        /** Its card, from the site's root; absent when it has no thumbnail to make one from. */
+        readonly cardPath?: string;
       };
     };
 
@@ -140,16 +143,13 @@ export const loader = async (arguments_: Route.LoaderArgs): Promise<unknown> => 
       // oxlint-disable-next-line typescript-eslint/only-throw-error -- route loaders use Response for HTTP status control.
       throw new Response('Not found', { status: 404 });
     }
+    const cardPath = example.thumbnailUrl === undefined ? undefined : builtinCardPath(example.locator);
     return {
       kind: 'portable',
       builtin: {
         title: example.manifest.name,
         description: example.manifest.description,
-        ...(example.thumbnailUrl
-          ? {
-              thumbnail: new URL(example.thumbnailUrl, arguments_.url).toString(),
-            }
-          : {}),
+        ...(cardPath !== undefined && { cardPath: `${cardPath}?v=${cardVersion(example.thumbnailUrl)}` }),
       },
     } satisfies ShareRouteLoaderData;
   }
@@ -179,25 +179,30 @@ export const headers = ({ parentHeaders, loaderHeaders, errorHeaders }: Route.He
   return documentHeaders;
 };
 
-export const meta: MetaFunction<typeof loader> = (arguments_) => {
-  const loaderData = arguments_.loaderData as ShareRouteLoaderData | PublicationRouteLoaderData | undefined;
-  if (loaderData && !('kind' in loaderData)) {
-    return publicationMeta(arguments_ as Parameters<typeof publicationMeta>[0]);
+export const meta: MetaFunction<typeof loader> = ({ loaderData, error, matches, location }) => {
+  const shareData = loaderData as ShareRouteLoaderData | PublicationRouteLoaderData | undefined;
+  const origin = siteOriginOf(matches);
+  const url = origin === undefined ? undefined : `${origin}${location.pathname}`;
+  if (shareData === undefined || !('kind' in shareData)) {
+    return publicationMeta({ loaderData: shareData, error, origin, url });
   }
-  if (loaderData?.kind === 'portable' && loaderData.builtin) {
-    return [
-      { title: `${loaderData.builtin.title} · Tau` },
-      { name: 'description', content: loaderData.builtin.description },
-      { property: 'og:title', content: loaderData.builtin.title },
-      { property: 'og:description', content: loaderData.builtin.description },
-      ...(loaderData.builtin.thumbnail ? [{ property: 'og:image', content: loaderData.builtin.thumbnail }] : []),
-    ];
+  if (shareData.kind === 'portable' && shareData.builtin) {
+    const { title, description, cardPath } = shareData.builtin;
+    return socialMeta({
+      documentTitle: `${title} · Tau`,
+      title,
+      description: description === '' ? 'A CAD example from Tau.' : description,
+      url,
+      image:
+        origin === undefined || cardPath === undefined
+          ? genericCardImage(origin)
+          : { url: `${origin}${cardPath}`, alt: `Preview of ${title}` },
+      isIndexable: true,
+    });
   }
-  return [
-    { title: 'Shared Tau project' },
-    { name: 'robots', content: 'noindex, nofollow' },
-    { name: 'referrer', content: 'no-referrer' },
-  ];
+  /* A direct link's project is in the URL's fragment, which the server never sees: a preview that named the address
+     without it would point at a link that cannot open. */
+  return sharedProjectMeta({ origin, url: location.pathname.startsWith('/s/direct') ? undefined : url });
 };
 
 /**

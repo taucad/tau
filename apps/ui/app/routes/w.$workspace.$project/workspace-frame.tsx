@@ -15,6 +15,7 @@ import {
   servedComposerBoxClassName,
   useProjectComposerHandOff,
 } from '#components/chat/project-composer-hand-off.js';
+import { focusTextOnPress } from '#components/chat/composer-press.js';
 import { useHandOffAdopted } from '#components/hand-off/hand-off-store.js';
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { useDepartingFirstMessage } from '#lib/departing-first-message.js';
@@ -328,9 +329,15 @@ function WorkspaceFrameLanes({
             <div className='pointer-events-auto mx-auto mb-2 w-[calc(100%_-_1rem)] max-w-xl shrink-0 max-md:mx-[calc(var(--spacing)*5_+_1px)] max-md:mb-0 max-md:w-auto max-md:max-w-none'>
               <div
                 {...servedComposerBox}
+                onMouseDown={(event) => {
+                  const box = event.currentTarget;
+                  focusTextOnPress(event, () => {
+                    box.querySelector('textarea')?.focus();
+                  });
+                }}
                 className={cn(
                   /* The anchor the phone frame's transcript ends at (`frameTranscriptClassName`). */
-                  'flex min-h-20.5 w-full flex-col rounded-2xl border bg-background shadow-md [anchor-name:--frame-composer] has-[textarea:focus-visible]:focus-outline',
+                  'flex min-h-20.5 w-full cursor-text flex-col rounded-2xl border bg-background shadow-md [anchor-name:--frame-composer] has-[textarea:focus-visible]:focus-outline',
                   /* On a phone at rest (empty and unfocused) the box is the live phone composer's one row, from the
                    * same shared classes. */
                   servedComposerBoxClassName,

@@ -773,6 +773,15 @@ export const TauMetrics = {
     }),
   }),
 
+  shareCardRequestsTotal: defineCounter({
+    name: 'share_card.requests',
+    unit: '{request}',
+    description: 'Link preview card requests by outcome',
+    attributes: z.object({
+      outcome: z.enum(['served', 'revalidated', 'denied', 'not_found', 'error']).optional(),
+    }),
+  }),
+
   // --- Client-reported (ingested via TelemetryController) ---
 
   // Object storage (R2 in the cloud, MinIO locally), measured at the API's one S3 client

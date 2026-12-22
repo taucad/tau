@@ -7,6 +7,9 @@
  * model into `src/assets/kicad/`. GLBs keep KiCad's native frame (Z-up millimetres, footprint
  * origin), which is the frame circuit-json-to-gltf expects for `model_glb_url` and `model_step_url`.
  *
+ * Two-terminal chip parts keep KiCad's footprint and take Tau's own body instead (`src/chip-bodies.ts`); those are
+ * written on every run, without the network.
+ *
  * Entries whose footprint and model are already in `src/assets/kicad/` are kept as they are; pass `--all` to rebuild
  * every entry (after a tessellation change). Every entry, built or kept, must then pass the pack check
  * (`src/kicad-pack-check.ts`): its model, in its own frame, sits on its own footprint's drills and pads. The build fails
@@ -26,13 +29,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
 import type { Material } from '@gltf-transform/core';
 import { dedup, flatten, join, weld } from '@gltf-transform/functions';
+import { srgbToLinear } from '@taucad/geometry-core';
 import occtImportJs from 'occt-import-js';
 import type { OcctImportJs, RgbColor } from 'occt-import-js';
 
+import { chipBody } from '#chip-bodies.js';
+import type { ChipPart } from '#chip-bodies.js';
 import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
 import { packEntryFailure } from '#kicad-pack-check.js';
 import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 import type { KicadPackEntry } from '#kicad-pack.js';
+import { kicadPalette } from '#presentation-materials.js';
 
 /** The least time between two requests to the mirror. Milliseconds. */
 const requestSpacing = 3000;
@@ -143,7 +150,45 @@ const stepToGlb = async (
 };
 
 /**
- * Downloads one entry's footprint and STEP, and writes its footprint JSON and GLB.
+ * Writes one of Tau's own bodies as a GLB, coloured as KiCad's STEP models are: its palette, stored linear.
+ *
+ * @param parts - The body's coloured parts.
+ * @returns The GLB.
+ */
+const chipToGlb = async (parts: readonly ChipPart[]): Promise<Uint8Array<ArrayBuffer>> => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const mesh = document.createMesh();
+  for (const { color, mesh: part } of parts) {
+    const [r, g, b] = kicadPalette[color];
+    const attribute = (values: readonly number[]) =>
+      document.createAccessor().setType('VEC3').setArray(new Float32Array(values)).setBuffer(buffer);
+    mesh.addPrimitive(
+      document
+        .createPrimitive()
+        .setMaterial(
+          document
+            .createMaterial()
+            .setBaseColorFactor([srgbToLinear(r), srgbToLinear(g), srgbToLinear(b), 1])
+            .setMetallicFactor(0)
+            .setRoughnessFactor(0.6),
+        )
+        .setAttribute('POSITION', attribute(part.positions))
+        .setAttribute('NORMAL', attribute(part.normals))
+        .setIndices(
+          document.createAccessor().setType('SCALAR').setArray(new Uint16Array(part.indices)).setBuffer(buffer),
+        ),
+    );
+  }
+  document.createScene().addChild(document.createNode().setMesh(mesh));
+  // Joins the two metal ends, which share a material.
+  await document.transform(dedup(), join());
+  return new NodeIO().setVertexLayout(VertexLayout.SEPARATE).writeBinary(document);
+};
+
+/**
+ * Downloads one entry's footprint and STEP, and writes its footprint JSON and GLB. An entry whose body Tau models needs
+ * no STEP.
  *
  * @param occt - The STEP reader.
  * @param entry - The pack entry to build.
@@ -151,9 +196,12 @@ const stepToGlb = async (
 const buildEntry = async (occt: OcctImportJs, entry: KicadPackEntry): Promise<void> => {
   const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
   const footprint = (await footprintResponse.json()) as unknown[];
+  writeFileSync(entry.footprint, `${JSON.stringify(packFootprintElements(footprint))}\n`);
+  if (chipBody(entry.name)) {
+    return;
+  }
   const stepResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.step`);
   const step = new Uint8Array(await stepResponse.arrayBuffer());
-  writeFileSync(entry.footprint, `${JSON.stringify(packFootprintElements(footprint))}\n`);
   const { glb, triangles } = await stepToGlb(occt, step);
   writeFileSync(entry.model, glb);
   const digest = createHash('sha256').update(glb).digest('hex').slice(0, 12);
@@ -163,10 +211,15 @@ const buildEntry = async (occt: OcctImportJs, entry: KicadPackEntry): Promise<vo
 const occt = await occtImportJs();
 const rebuildAll = process.argv.includes('--all');
 for (const entry of kicadPack) {
-  if (rebuildAll || !existsSync(entry.footprint) || !existsSync(entry.model)) {
+  const chip = chipBody(entry.name);
+  if (rebuildAll || !existsSync(entry.footprint) || (!chip && !existsSync(entry.model))) {
     // One entry at a time keeps requests under the mirror's rate limit and the STEP reader's heap small.
     // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design, see above.
     await buildEntry(occt, entry);
+  }
+  if (chip) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a few milliseconds each.
+    writeFileSync(entry.model, await chipToGlb(chip));
   }
 }
 

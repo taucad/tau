@@ -10,14 +10,23 @@ import { SetupInvite } from '#components/onboarding/setup-invite.js';
 import { useSetupOffer } from '#components/onboarding/use-setup-offer.js';
 import type { Handle } from '#types/matches.types.js';
 import { metaConfig } from '#constants/meta.constants.js';
+import { genericCardImage, socialMeta } from '@taucad/share-card';
+import { siteOriginOf } from '#lib/site-origin.js';
 import { setEntryPreference } from '@taucad/ui-core/lib/entry-preference';
 import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { ServedProjectLanding } from '#components/served-page/served-project-landing.js';
 
-export const meta: MetaFunction = () => [
-  { title: metaConfig.name },
-  { name: 'description', content: metaConfig.description },
-];
+export const meta: MetaFunction = ({ matches }) => {
+  const origin = siteOriginOf(matches);
+  return socialMeta({
+    documentTitle: metaConfig.name,
+    title: metaConfig.name,
+    description: metaConfig.description,
+    ...(origin !== undefined && { url: `${origin}/` }),
+    image: genericCardImage(origin),
+    isIndexable: true,
+  });
+};
 
 export const handle: Handle = {
   enablePageWrapper: true,

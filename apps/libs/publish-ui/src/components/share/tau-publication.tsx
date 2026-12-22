@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useState } from 'react';
-import type { LoaderFunctionArgs, MetaFunction } from 'react-router';
+import type { LoaderFunctionArgs } from 'react-router';
 import { data, isRouteErrorResponse, useLoaderData, useRouteError } from 'react-router';
+import { genericCardImage, socialMeta } from '@taucad/share-card';
+import type { SocialMetaTag } from '@taucad/share-card';
 import { Loader } from '@taucad/ui/components/loader';
 import {
   parsePublicationLockPayload,
@@ -20,6 +22,8 @@ export type PublicationRouteLoaderData = {
     share: string;
     og: string;
     thumbnail: string;
+    /** The link's preview card; only a public link with a thumbnail has one. */
+    card?: string;
   };
   manifest: {
     version: 1;
@@ -129,41 +133,79 @@ export const createPublicationLoader =
     return data(body, { headers: new Headers(viewerHeaders) });
   };
 
-export const publicationMeta: MetaFunction<PublicationLoader> = ({ loaderData }) => {
-  if (!loaderData) {
-    return [];
+/** Where a share page is, as its `meta` knows it; both are absent where the site's origin is unknown. */
+type ShareMetaLocation = Readonly<{ origin: string | undefined; url: string | undefined }>;
+
+type ShareMetaCopy = Readonly<{ title: string; description: string; documentTitle?: string }>;
+
+const sharedProjectCopy: ShareMetaCopy = { title: 'Shared project', description: 'Open this CAD project in Tau.' };
+
+/**
+ * The tags of a link that names no project: its content is the visitor's, private, or not known to the server.
+ *
+ * @param location - The page's origin and address.
+ * @param copy - What to say instead of a project's name.
+ * @returns The page's `meta` entries, with the wordmark-only card.
+ */
+export const sharedProjectMeta = (
+  { origin, url }: ShareMetaLocation,
+  copy: ShareMetaCopy = sharedProjectCopy,
+): SocialMetaTag[] =>
+  socialMeta({
+    documentTitle: `${copy.documentTitle ?? copy.title} · Tau`,
+    title: copy.title,
+    description: copy.description,
+    url,
+    image: genericCardImage(origin),
+    isIndexable: false,
+  });
+
+const privateProjectCopy = { title: 'Private project', description: 'Sign in to Tau to open this project.' } as const;
+const unavailableProjectCopy = {
+  title: 'Project not available',
+  description: 'This share link has been stopped or does not exist.',
+} as const;
+
+/**
+ * The tags of a cloud link. Only a public link names its project: everything else says no more than its status does,
+ * because a preview is read by whoever the link was sent to.
+ *
+ * @param input - The loader's data or what it threw, and where the page is.
+ * @returns The page's `meta` entries.
+ */
+export const publicationMeta = (
+  input: ShareMetaLocation & Readonly<{ loaderData: PublicationRouteLoaderData | undefined; error?: unknown }>,
+): SocialMetaTag[] => {
+  const { loaderData, error } = input;
+  if (loaderData === undefined) {
+    const status = isRouteErrorResponse(error) ? error.status : undefined;
+    if (status === 401 || status === 403) {
+      return sharedProjectMeta(input, privateProjectCopy);
+    }
+    return status === 404 || status === 410
+      ? sharedProjectMeta(input, unavailableProjectCopy)
+      : sharedProjectMeta(input);
   }
 
-  const dataRecord = loaderData as unknown as PublicationRouteLoaderData;
-  const publication = parsePublicationRecord(dataRecord.publication, dataRecord.viewerRole);
+  const publication = parsePublicationRecord(loaderData.publication, loaderData.viewerRole);
   if (!publication) {
-    return [];
+    return sharedProjectMeta(input);
+  }
+  if (publication.visibility !== 'public') {
+    /* The tab is the signed-in viewer's own; the tags are what their share sheet would pass on. */
+    return sharedProjectMeta(input, { ...privateProjectCopy, documentTitle: publication.title });
   }
 
-  const tags: Array<{ title: string } | { name: string; content: string } | { property: string; content: string }> = [
-    { title: publication.title },
-    { property: 'og:title', content: publication.title },
-  ];
-
-  const thumbnail = dataRecord.files['thumbnail.webp'];
-  if (thumbnail) {
-    tags.push(
-      { property: 'og:image', content: thumbnail },
-      { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:image', content: thumbnail },
-    );
-  }
-
-  if (publication.description) {
-    tags.push({ property: 'og:description', content: publication.description });
-  }
-
-  if (publication.visibility === 'private') {
-    tags.push({ name: 'robots', content: 'noindex' });
-    tags.push({ name: 'referrer', content: 'no-referrer' });
-  }
-
-  return tags;
+  const { title, description = '' } = publication;
+  const { card, share } = loaderData.urls;
+  return socialMeta({
+    documentTitle: `${title} · Tau`,
+    title,
+    description: description.trim() === '' ? 'A CAD project shared on Tau.' : description,
+    url: share,
+    image: card === undefined ? genericCardImage(input.origin) : { url: card, alt: `Preview of ${title}` },
+    isIndexable: true,
+  });
 };
 
 export const PublicationInteractiveSurface = ({

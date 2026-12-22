@@ -211,6 +211,7 @@ export type TurnPlacementChannelHandle = Readonly<{
  * ```typescript
  * import { serveTurnPlacementChannel } from '@taucad/agent-host/channel-client';
  * import type { TurnPlacementSession } from '@taucad/agent-host/channel-client';
+ * import { chatScopeIdSchema } from '@taucad/agent-host/wire';
  *
  * declare const port: MessagePort;
  * declare const session: TurnPlacementSession;
@@ -330,7 +331,7 @@ export type TurnPlacementChannel = TurnPlacementPort &
  * ```typescript
  * import { connectTurnPlacementChannel } from '@taucad/agent-host/channel-client';
  * import type { ToolRegistry } from '@taucad/agent-host';
- * import { generatePlacementRequestId } from '@taucad/agent-host/wire';
+ * import { chatScopeIdSchema, generatePlacementRequestId } from '@taucad/agent-host/wire';
  *
  * declare const port: MessagePort;
  * declare const registryOver: (port: MessagePort) => ToolRegistry;

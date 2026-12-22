@@ -10,7 +10,7 @@ carvera: patch
 
 **Machines** (`@taucad/runtime/machine`): `MachineId`, `MachinePhysicalId`, `MachineCandidateId`, `MachineCeremonyId`, `MachineOperationId`, `MachineJobId`, `MachinePreparationId`, `MachineRunId`, `MachineTransferId` and `MachineActivityId`, each with its schema, and `generateMachineOperationId` and `generateMachineJobId` for a caller that needs a fresh one. They hold what the machines channel and store always held, 1 to 256 characters, so every stored binding, job and operation reads as before. `@taucad/runtime/machine/ids` exports the same kinds alone, for code that names a machine without the machines client.
 
-**Machine settings** (`@taucad/runtime/machine/settings`): `MachineProfileId` was a plain string and is now a kind, with `machineProfileIdSchema`: 1 to 64 lower-case letters and digits, in words joined by `-`, which is what the settings file has always taken. Parse a profile id before you pass it as `profileId` or key a record's `profiles` by it.
+**Machine settings** (`@taucad/runtime/machine/settings`): `MachineProfileId` was a plain string and is now a kind, with `machineProfileIdSchema`: 1 to 64 lower-case letters and digits, in words joined by `-`, which is what the settings file has always taken. Parse a profile id before you pass it as `profileId`.
 
 **Hosts** (`@taucad/runtime/host`): `HostInstanceId`, `HostAuthorityId`, `HostWorkspaceId` and `HostActorId`. `@taucad/runtime/machine` exports the first two and `HostActorId` as well. The jobs contract (`@taucad/runtime/job`) adds `HostJobId`, `HostJobAttemptId` and `HostJobCommandId`.
 

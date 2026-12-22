@@ -961,7 +961,10 @@ const takeLeaseLock = async (
  * @example <caption>Read a closed project's chat logs with no writer appending meanwhile</caption>
  * ```typescript
  * import { leaseChatLogs } from '@taucad/agent-host/browser';
+ * import { chatScopeIdSchema } from '@taucad/agent-host/wire';
+ * import type { ChatId } from '@taucad/agent-host/wire';
  *
+ * declare const chatId: ChatId;
  * const lease = await leaseChatLogs({ scopeId: chatScopeIdSchema.parse('my-project'), chatIds: [chatId] });
  * if (lease.status === 'held') {
  *   try {

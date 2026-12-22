@@ -88,7 +88,7 @@ export const idExemptions = [
     paths: ['libs/chat/src/schemas/message-data.schema.ts'],
     fields: true,
     reason:
-      "The AI SDK's id of a stream part, which the SDK alone matches, and the ids an external agent gives its own plan, mode, option and subagent over the agent client protocol. They are shown or replaced whole, and `attemptId` here is the agent's, not a `ModelAttemptId`.",
+      "The AI SDK's id of a stream part, which the SDK alone matches, and the ids an external agent gives its own plan, mode, option and subagent over the agent client protocol. They are shown or replaced whole. The `attemptId` here is a subagent's; the usage part's is a `ModelAttemptId`, which `message-data.schema.test-d.ts` holds it to.",
   },
   {
     class: 'opaque-handle',
@@ -315,7 +315,8 @@ export const idExemptions = [
     paths: ['packages/agent-host/src/wire/admission.schema.ts'],
     fields: true,
     reason:
-      "An external agent's name in the host's own list of agents (`claude`, `codex`), which the list's author chooses.",
+      "An external agent's name in the host's own list of agents (`claude`, `codex`), which the list's author chooses. " +
+      "The file's other `id`, a catalog model's, is a `ModelRouteId`; `admission.schema.test-d.ts` holds it to that.",
   },
   {
     class: 'third-party-payload',
@@ -398,7 +399,6 @@ export const idExemptions = [
       'attemptId',
     ],
     paths: [
-      'packages/host/src/acp/acp-machine-schemas.ts',
       'packages/host/src/acp/elicitation-request.ts',
       'packages/host/src/acp/grok-models.ts',
       'packages/host/src/acp/grok-notifications.ts',
@@ -410,6 +410,15 @@ export const idExemptions = [
     reason:
       "Fields of the agent's own protocol messages, in the agent's shape. Tau parses the ones it keeps (`AcpSessionId`, " +
       '`ToolCallId`, `InterruptId`) where it takes them.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['sessionId', 'elicitationId'],
+    paths: ['packages/host/src/acp/acp-machine-schemas.ts'],
+    fields: true,
+    reason:
+      "The agent's own session and elicitation ids, as its protocol message carried them. The machine parses the ones it " +
+      'keeps where it takes them. A `requestId` in this file is an `AcpRequestId`.',
   },
   {
     class: 'module-local',
@@ -470,8 +479,9 @@ export const idExemptions = [
     paths: ['packages/host/src/revision-actor.ts'],
     fields: true,
     reason:
-      'Whoever made a revision, as its trailer records it: an account id, or the pseudonym of a device nobody signed in ' +
-      'on. It is kept as provenance and never looked up.',
+      "Whoever made a revision, as the page's `setActor` sends it and the trailer records it: a `UserId`, or this " +
+      "device's own `anon:` pseudonym when nobody is signed in. The provenance reader tells the two apart by the " +
+      'prefix, to decide which revisions a person may claim.',
   },
   {
     class: 'opaque-handle',

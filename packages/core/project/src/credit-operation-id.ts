@@ -2,7 +2,7 @@
  * The credit operation id kind (TypeScript policy § 14; branded ids ID7, GI3). One funded model call: the API mints
  * the id when it admits the call, answers it in a response header, and reports it on receipts and usage. The agent host
  * records it in the chat's log beside the call. Declared here because the published agent host names it and cannot
- * depend on the billing library, which re-exports it beside the ledger's other kinds.
+ * depend on the billing library.
  *
  * The API mints a UUID. The format is the one the financial wires have always checked it with.
  */

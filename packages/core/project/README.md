@@ -120,6 +120,10 @@ which parses what it generates.
 
 `@taucad/project-core/model-attempt-id` declares `ModelAttemptId` and `modelAttemptIdSchema`: one attempt at a model call, as the gateway keys it, 1 to 128 letters, digits and `. _ : -`.
 
+`@taucad/project-core/credit-operation-id` declares `CreditOperationId` and `creditOperationIdSchema`: one billed operation, a model call's hold and its resolution, as the model's answer and a chat's log name it, 1 to 128 letters, digits and `. _ : -`.
+
+`@taucad/project-core/host-session-id` declares `HostSessionId` and `hostSessionIdSchema`: one session Tau's API relays between a browser and a paired device. It is opaque: any characters, 1 to 256 of them.
+
 `@taucad/project-core/host-device-id` declares `HostDeviceId` and `hostDeviceIdSchema`: the device an agent host says it runs on, a UUID per browser profile or `<hostname>:<user name>` for a desktop or command-line host. It is opaque: any characters, 1 to 512 of them. Chat segments written before record devices existed are named by it.
 
 `@taucad/project-core/paired-device-id` declares `PairedDeviceId` and `pairedDeviceIdSchema`: one machine a person paired with their account, which the API mints and the host keeps with its credential. It is opaque: any characters, 1 to 256 of them.

@@ -9,4 +9,4 @@ revisions: patch
 - `@taucad/project-core/stored-project-id`: `StoredProjectId` is a `ProjectId` or a `LegacyProjectId`, with `storedProjectIdSchema`.
 - `@taucad/project-core/checkout-id` adds `StoredCheckoutId`, a `CheckoutId` or a `LegacyCheckoutId`, with `storedCheckoutIdSchema`.
 
-No stored id changes, and every one that read before still reads.
+No stored id changes. Two limits are new: none of the three reads a name over 4,096 characters, and a chat name that holds a slash or is a whole `.` or `..` does not read. No build of Tau wrote such a name.

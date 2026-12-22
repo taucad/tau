@@ -48,12 +48,18 @@ export const legacyStoredIdSchema: IdSchema<LegacyStoredId> = idSchema(
  * An id as a stored record carries it: the kind the field names, or the {@link LegacyStoredId} an earlier build wrote
  * there. Parse it with the kind's own schema before giving it to anything that takes the kind alone.
  *
+ * One legacy kind serves every field, so the compiler does not tell a legacy run from a legacy checkout: the field's
+ * name does.
+ *
  * @public
  */
 export type Stored<Kind extends string> = Kind | LegacyStoredId;
 
 /**
  * The run a stored record names: a run id, the legacy run id whose lease still settles, or any other text.
+ *
+ * Work that is no run travels under it too, as text no run id equals: a connected MCP folder's calls
+ * (`mcp:<folder>`) and a runtime warmed before any run asks for it (`prewarm:<uuid>`).
  *
  * @public
  */

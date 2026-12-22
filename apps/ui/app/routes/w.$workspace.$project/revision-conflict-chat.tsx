@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { toast } from '@taucad/ui/components/sonner';
 import { generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { useChats } from '#hooks/use-chats.js';
@@ -59,7 +60,7 @@ export function RevisionConflictChat(): undefined {
       return undefined;
     }
     const seed = async (
-      request: Readonly<{ revisionId: string; checkoutId: string | undefined; paths: readonly string[] }>,
+      request: Readonly<{ revisionId: string; checkoutId: CheckoutId | undefined; paths: readonly string[] }>,
     ): Promise<void> => {
       const message = buildUserMessage({ text: resolutionPrompt(request.revisionId, request.paths) });
       /* The same one-shot startup request *Fix in chat* uses, so the seeded

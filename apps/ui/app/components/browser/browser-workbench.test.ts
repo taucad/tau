@@ -68,7 +68,7 @@ const setup = async (): Promise<{
           break;
         }
         case 'select-tab': {
-          state = { ...state, activeTabId: command.tabId };
+          state = { ...state, activeTabId: browserPaneTabIdSchema.parse(command.tabId) };
           break;
         }
         case 'close-tab': {

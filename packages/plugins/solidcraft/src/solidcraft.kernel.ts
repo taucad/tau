@@ -274,7 +274,7 @@ export const solidcraftKernel = defineKernel({
     return {
       content: engine.export(handle, {
         command: 'file.export',
-        params: { path: 'model.glb', format: 'glb', quality: options.quality },
+        params: { path: 'model.glb', format: 'glb', quality: options.tessellation },
       }),
     };
   },
@@ -285,16 +285,16 @@ export const solidcraftKernel = defineKernel({
       case 'glb': {
         const content = engine.export(handle, {
           command: 'file.export',
-          params: { path: 'model.glb', format: 'glb', quality: input.options.quality },
+          params: { path: 'model.glb', format: 'glb', quality: input.options.tessellation },
         });
         return { files: [createExportFile('glb', 'model.glb', content)] as const };
       }
 
       case 'stl': {
-        const { binary, quality } = input.options;
+        const { binary, tessellation } = input.options;
         const content = engine.export(handle, {
           command: 'file.export_stl',
-          params: { path: 'model.stl', quality, ascii: !binary },
+          params: { path: 'model.stl', quality: tessellation, ascii: !binary },
         });
         return { files: [createExportFile('stl', 'model', content)] as const };
       }
@@ -307,7 +307,7 @@ export const solidcraftKernel = defineKernel({
       case 'usdz': {
         const content = engine.export(handle, {
           command: 'file.export',
-          params: { path: 'model.usdz', format: 'usd', quality: input.options.quality },
+          params: { path: 'model.usdz', format: 'usd', quality: input.options.tessellation },
         });
         return { files: [createExportFile('usdz', 'model', content)] as const };
       }

@@ -6,7 +6,7 @@ import { z } from 'zod';
  * @public
  */
 export const solidcraftMeshSchema = z.object({
-  quality: z
+  tessellation: z
     .enum(['standard', 'fine', 'finest'])
     .default('standard')
     .describe('How closely the mesh follows curved faces'),

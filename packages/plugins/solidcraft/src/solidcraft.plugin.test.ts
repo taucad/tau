@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { plugin, solidcraft } from '#index.js';
+import { solidcraftStlSchema } from '#solidcraft.schemas.js';
 
 describe('@taucad/solidcraft', () => {
   it('binds the mechanical plugin alias to the package-named factory', () => {
@@ -22,6 +23,11 @@ describe('@taucad/solidcraft', () => {
     expect(capabilities.transcoders.map(({ id }) => id)).toEqual([]);
     expect(capabilities.jobs.map(({ id }) => id)).toEqual([]);
     expect(capabilities.machines.map(({ id }) => id)).toEqual([]);
+  });
+
+  it('leaves the option name `quality` to the image transcoders, whose options join the source export options', () => {
+    // The app refuses to render when a GLB option and a GLB-to-image option share a name.
+    expect(Object.keys(solidcraftStlSchema.shape)).toEqual(['tessellation', 'binary']);
   });
 
   it('keeps native, Python, and Node-only payloads out of browser source', () => {

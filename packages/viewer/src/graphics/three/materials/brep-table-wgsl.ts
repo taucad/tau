@@ -15,12 +15,14 @@
  * - `tau_brep_words`: the table's `surface` block, uploaded unchanged; word 0 is the directory's `TWD1`.
  * - `tau_brep_host`: the host block the packer writes (`brep-table-pack.ts`): a 16-word header, then one 4-word draw a
  *   drawn face (instance, part, face, global face; analytic faces first, then Bézier sets), then 24 floats an instance
- *   (the transform and its inverse), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
+ *   (the transform and its inverse), then the trim directory (a word a global face) and the trim indices it points to
+ *   (`brep-table-trims.ts`), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
  */
 
 /**
  * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
- * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset.
+ * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset, 7 the
+ * trim directory's offset (W45a), 0 for a block without trim indices.
  * The grids are stored level by level, in the order of `brepGridLevels`.
  */
 export const brepHostHeaderWords = 16;
@@ -43,6 +45,17 @@ export const brepGridCells = 16;
 export const brepGridLevels: ReadonlyArray<readonly [number, number]> = [1, 2, 4, 8, brepGridCells].flatMap((u) =>
   [1, 2, 4, 8, brepGridCells].map((v) => [u, v] as const),
 );
+
+/**
+ * Words of a face's trim index before its bands: their count, then the low end of `v` and the bands a unit of it (`f32`).
+ * Then a word a band and one more: where the band's groups start, from the index's first word. A group is a word (the
+ * loop's ordinal in the face, the count of its curves at {@link brepTrimIndexCountShift}) and that many curve ordinals in
+ * the loop, ascending.
+ */
+export const brepTrimIndexHeaderWords = 3;
+
+/** Bits of a group word below its curve count: the loop's ordinal in the face (face-table-v1.md allows 4,096). */
+export const brepTrimIndexCountShift = 12;
 
 /** The highest Bézier degree a kind 7 record carries (face-table-v1.md § 6). */
 export const brepBezierMaxDegree = 13;
@@ -266,6 +279,22 @@ fn tb_curve_end(at: u32, poles: u32) -> vec2f {
   return q.xy / q.z;
 }
 
+// Whether the parameter box of a loop (its index in the part) holds the point.
+fn tb_in_loop_box(f: TbFace, li: u32, uv: vec2f) -> bool {
+  let lb = f.loopBoxes + li * 4u;
+  return !(uv.x < tb_f(lb) || uv.x > tb_f(lb + 1u) || uv.y < tb_f(lb + 2u) || uv.y > tb_f(lb + 3u));
+}
+
+// Crossings of the ray +u from uv with the curve at a word, from the joint before it to its own end.
+fn tb_cross_curve(at: u32, poles: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
+  let header = tb_w(at);
+  let kind = header & 255u;
+  if (kind == 0u) { return tb_cross_segment(start, end, uv); }
+  if (kind == 1u) { return tb_cross_arc(at, uv, start, end); }
+  if (kind == 2u) { return tb_cross_bezier(at, header, poles, uv, start, end); }
+  return 0u;
+}
+
 // Even-odd over the face's loops. A loop whose parameter box does not hold the point adds an even count: skipped.
 // Each joint is counted from one value, the previous curve's end (the last curve's for the first): two curves' own f32
 // ends can miss each other by a few steps (an arc's evaluated end against a line's stored end), and a ray whose v falls
@@ -274,27 +303,54 @@ fn tb_inside_loops(f: TbFace, uv: vec2f) -> bool {
   var crossings = 0u;
   for (var l = 0u; l < f.loopCount; l++) {
     let li = f.firstLoop + l;
-    let lb = f.loopBoxes + li * 4u;
-    if (uv.x < tb_f(lb) || uv.x > tb_f(lb + 1u) || uv.y < tb_f(lb + 2u) || uv.y > tb_f(lb + 3u)) { continue; }
+    if (!tb_in_loop_box(f, li, uv)) { continue; }
     let lr = f.loops + li * 4u;
-    let first = tb_w(lr);
+    let first = f.curves + tb_w(lr) * 8u;
     let count = min(tb_w(lr + 1u), TB_MAX_CURVES);
     if (count == 0u) { continue; }
-    var start = tb_curve_end(f.curves + (first + count - 1u) * 8u, f.poles);
+    var start = tb_curve_end(first + (count - 1u) * 8u, f.poles);
     for (var c = 0u; c < count; c++) {
-      let at = f.curves + (first + c) * 8u;
-      let header = tb_w(at);
-      let kind = header & 255u;
+      let at = first + c * 8u;
       let end = tb_curve_end(at, f.poles);
-      if (kind == 0u) {
-        crossings += tb_cross_segment(start, end, uv);
-      } else if (kind == 1u) {
-        crossings += tb_cross_arc(at, uv, start, end);
-      } else if (kind == 2u) {
-        crossings += tb_cross_bezier(at, header, f.poles, uv, start, end);
-      }
+      crossings += tb_cross_curve(at, f.poles, uv, start, end);
       start = end;
     }
+  }
+  return (crossings & 1u) == 1u;
+}
+
+// The same count from the curves the face's trim index (at a word of the host block) lists for the point's band of v, a
+// group a loop. The band never decreases with v, which is all the host that filled it (brep-table-trims.ts) relies on.
+fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
+  let top = f32(tb_h(index) - 1u);
+  let band = u32(clamp(floor((uv.y - tb_hf(index + 1u)) * tb_hf(index + 2u)), 0.0, top));
+  let list = index + ${brepTrimIndexHeaderWords}u + band;
+  var entry = index + tb_h(list);
+  let last = index + tb_h(list + 1u);
+  var crossings = 0u;
+  for (var g = 0u; g < TB_MAX_LOOPS && entry < last; g++) {
+    let group = tb_h(entry);
+    let count = group >> ${brepTrimIndexCountShift}u;
+    let li = f.firstLoop + (group & ${2 ** brepTrimIndexCountShift - 1}u);
+    if (tb_in_loop_box(f, li, uv)) {
+      let lr = f.loops + li * 4u;
+      let first = f.curves + tb_w(lr) * 8u;
+      let curves = tb_w(lr + 1u);
+      // Listed curves are in order, so a run of neighbours shares its joints.
+      var ended = TB_NONE;
+      var end = vec2f(0.0);
+      for (var k = 1u; k <= count; k++) {
+        let c = tb_h(entry + k);
+        let before = select(c, curves, c == 0u) - 1u;
+        var start = end;
+        if (before != ended) { start = tb_curve_end(first + before * 8u, f.poles); }
+        let at = first + c * 8u;
+        end = tb_curve_end(at, f.poles);
+        crossings += tb_cross_curve(at, f.poles, uv, start, end);
+        ended = c;
+      }
+    }
+    entry += count + 1u;
   }
   return (crossings & 1u) == 1u;
 }
@@ -305,6 +361,12 @@ fn tb_trim(f: TbFace, uv: vec2f) -> bool {
   let sv = 1.0e-5 * max(1.0, abs(f.box.w - f.box.z));
   if (uv.x < f.box.x - su || uv.x > f.box.y + su || uv.y < f.box.z - sv || uv.y > f.box.w + sv) { return false; }
   if ((f.flags & 8u) != 0u) { return true; }
+  // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
+  let directory = tb_h(7u);
+  if (directory != 0u) {
+    let index = tb_h(directory + f.global);
+    if (index != 0u) { return tb_inside_index(f, directory + index, uv); }
+  }
   return tb_inside_loops(f, uv);
 }
 

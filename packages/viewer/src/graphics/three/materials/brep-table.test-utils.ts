@@ -1,4 +1,4 @@
-/* Bézier-set tables written for a test: the shapes the committed tables do not have. */
+/* Tables written for a test: the shapes the committed tables do not have. */
 import { faceKind, identityTransform, readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 
@@ -22,15 +22,11 @@ export const bezierRecord = (
   return { words, floats };
 };
 
-/** A table of one part whose faces are untrimmed Bézier sets, each drawing the same record. */
-export const bezierTable = (record: Uint32Array, faceCount: number): FaceTable => {
-  const faces = new Uint32Array(faceCount * 16);
-  const surfaces = new Uint32Array(faceCount * record.length);
-  const one = new Uint32Array(new Float32Array([1]).buffer)[0]!;
-  for (let face = 0; face < faceCount; face++) {
-    faces.set([faceKind.bezierSet, face * record.length, 0, 0, 8, face, 0, 0, one, 0, one], face * 16);
-    surfaces.set(record, face * record.length);
-  }
+/** The table of one part of the given sections, drawn by some instances in one place. */
+const writtenTable = (
+  sections: Parameters<typeof writeFaceTable>[0]['parts'][number]['sections'],
+  instances = 1,
+): FaceTable => {
   const written = writeFaceTable({
     build: {
       kernel: 'test',
@@ -45,17 +41,11 @@ export const bezierTable = (record: Uint32Array, faceCount: number): FaceTable =
         selector: '#part',
         closed: false,
         material: 0,
-        sections: {
-          faces,
-          surfaces,
-          loops: new Uint32Array(0),
-          curves: new Uint32Array(0),
-          trimPoles: new Float32Array(0),
-        },
+        sections,
         tolerance: { surfaceFit: 0, trimApproximation: 0 },
       },
     ],
-    instances: [{ part: 0, transform: identityTransform }],
+    instances: Array.from({ length: instances }, () => ({ part: 0, transform: identityTransform })),
     materials: [
       {
         authored: true,
@@ -74,6 +64,49 @@ export const bezierTable = (record: Uint32Array, faceCount: number): FaceTable =
     throw new Error(JSON.stringify(table.issues[0]));
   }
   return table.value;
+};
+
+/** A table of one part whose faces are untrimmed Bézier sets, each drawing the same record. */
+export const bezierTable = (record: Uint32Array, faceCount: number): FaceTable => {
+  const faces = new Uint32Array(faceCount * 16);
+  const surfaces = new Uint32Array(faceCount * record.length);
+  const one = new Uint32Array(new Float32Array([1]).buffer)[0]!;
+  for (let face = 0; face < faceCount; face++) {
+    faces.set([faceKind.bezierSet, face * record.length, 0, 0, 8, face, 0, 0, one, 0, one], face * 16);
+    surfaces.set(record, face * record.length);
+  }
+  return writtenTable({
+    faces,
+    surfaces,
+    loops: new Uint32Array(0),
+    curves: new Uint32Array(0),
+    trimPoles: new Float32Array(0),
+  });
+};
+
+/** A table of one part, a regular polygon of a plane trimmed by one line a side, drawn by some instances. */
+export const polygonTable = (sides: number, instances: number): FaceTable => {
+  const faces = new Uint32Array(16);
+  faces.set([faceKind.plane, 0, 0, 1, 0, 0, 0]);
+  new Float32Array(faces.buffer).set([-1, 1, -1, 1], 7);
+  const curves = new Uint32Array(sides * 8);
+  const corner = (side: number): [number, number] => [
+    Math.cos((2 * Math.PI * (side % sides)) / sides),
+    Math.sin((2 * Math.PI * (side % sides)) / sides),
+  ];
+  for (let side = 0; side < sides; side++) {
+    new Float32Array(curves.buffer).set([...corner(side), ...corner(side + 1)], side * 8 + 1);
+  }
+  return writtenTable(
+    {
+      faces,
+      surfaces: new Uint32Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]).buffer),
+      loops: Uint32Array.of(0, sides, 0, 0),
+      curves,
+      trimPoles: new Float32Array(0),
+    },
+    instances,
+  );
 };
 
 /** A bent degree (6, 3) patch, the shape of a swept gear flank's, all weights 1. */

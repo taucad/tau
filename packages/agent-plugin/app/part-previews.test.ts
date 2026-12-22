@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToolCallError } from '#app/host-bridge.js';
 import type { HostBridge } from '#app/host-bridge.js';
 import { createPartThumbnails, partThumbnailsToolName } from '#app/part-previews.jsx';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const primitives = [{ nodeIndex: 0, meshIndex: 0, primitiveIndex: 0 }];
 const part = (id: string) => ({ id, primitives });
@@ -29,7 +30,7 @@ describe('createPartThumbnails', () => {
         data: 'AQID',
       })),
     }));
-    const thumbnails = createPartThumbnails(bridgeOf(callTool), 'm1');
+    const thumbnails = createPartThumbnails(bridgeOf(callTool), viewerModelIdSchema.parse('m1'));
 
     thumbnails.request(['a', 'b', 'c', 'd', 'e'].map((id) => part(id)));
     expect(thumbnails.snapshot().get('a')).toEqual({ status: 'pending' });
@@ -45,7 +46,7 @@ describe('createPartThumbnails', () => {
 
   it('asks once per part until a retry', async () => {
     const callTool = vi.fn(async () => ({ thumbnails: [] }));
-    const thumbnails = createPartThumbnails(bridgeOf(callTool), 'm1');
+    const thumbnails = createPartThumbnails(bridgeOf(callTool), viewerModelIdSchema.parse('m1'));
 
     thumbnails.request([part('a')]);
     await settled(thumbnails);
@@ -62,7 +63,7 @@ describe('createPartThumbnails', () => {
     const callTool = vi.fn(async () => {
       throw new ToolCallError('UNKNOWN_TOOL', 'Tool app_part_thumbnails not found');
     });
-    const thumbnails = createPartThumbnails(bridgeOf(callTool), 'm1');
+    const thumbnails = createPartThumbnails(bridgeOf(callTool), viewerModelIdSchema.parse('m1'));
 
     thumbnails.request([part('a'), part('b')]);
     await settled(thumbnails);
@@ -77,7 +78,7 @@ describe('createPartThumbnails', () => {
       .fn<HostBridge['callTool']>()
       .mockResolvedValueOnce({ thumbnails: [{ id: 'a', mimeType: 'image/webp', data: 'AQID' }] })
       .mockRejectedValueOnce(new Error('busy'));
-    const thumbnails = createPartThumbnails(bridgeOf(callTool), 'm1');
+    const thumbnails = createPartThumbnails(bridgeOf(callTool), viewerModelIdSchema.parse('m1'));
 
     thumbnails.request([part('a')]);
     await settled(thumbnails);

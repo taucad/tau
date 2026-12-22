@@ -6,6 +6,8 @@
  * the registry and the chat store the library was built with, with nothing mounted (row L7). Each command's own
  * behaviour is pinned through the hook suites, which call it through `useProjectManager()`.
  */
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
@@ -322,7 +324,14 @@ vi.mock('#runtime/project-library-observations.js', async (importOriginal) => ({
   }),
 }));
 
-const chatOf = (id: string): Chat => ({ id, resourceId: p1, name: id, messages: [], createdAt: 0, updatedAt: 0 });
+const chatOf = (id: string): Chat => ({
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse(p1),
+  name: id,
+  messages: [],
+  createdAt: 0,
+  updatedAt: 0,
+});
 
 /** A root file facade whose chat store holds `chats` for every project. */
 const facadeWith = (chats: readonly Chat[]): ProjectLibraryRootFacade => {
@@ -1023,7 +1032,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     /* What a separation into p2 wrote before its mark was dropped and its tab closed. */
     copy.files.set(`/projects/${minted}/.tau/project.json`, identityOf(p2));
     for (const chat of copy.chats.values()) {
-      copy.chats.set(chat.id, { ...chat, resourceId: p2 });
+      copy.chats.set(chat.id, { ...chat, resourceId: storedProjectIdSchema.parse(p2) });
     }
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
 
@@ -1100,7 +1109,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const copy = separateWith(minted);
     const identityPath = `/projects/${minted}/.tau/project.json`;
     copy.files.set(identityPath, '{ not json');
-    copy.chats.set('c1', { ...copy.chats.get('c1')!, resourceId: p2 });
+    copy.chats.set('c1', { ...copy.chats.get('c1')!, resourceId: storedProjectIdSchema.parse(p2) });
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
     copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
 

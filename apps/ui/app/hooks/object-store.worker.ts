@@ -12,7 +12,6 @@ import type {
   ProjectLibraryState,
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import { generateOperationId } from '@taucad/project-core/operation-id';
 import type {
   PendingCreateProjectOperation,
@@ -129,7 +128,7 @@ const objectStoreWorker = {
   /** Prepare stable replay data before any cross-store project creation writes. */
   async prepareProjectCreation(options: {
     manifest: ProjectManifest;
-    projectId: string;
+    projectId: ProjectId;
     /** The created copy's key, which its library row and layout are stored under (project identity W5). */
     workingCopyId: WorkingCopyId;
     /** Omitted to create the project and no chat at all (review R5). */
@@ -169,7 +168,7 @@ const objectStoreWorker = {
       manifest: project,
       library: {
         workingCopyId: options.workingCopyId,
-        projectId: projectIdSchema.parse(options.projectId),
+        projectId: options.projectId,
         lastActivityAt: timestamp,
       },
       files:
@@ -199,7 +198,7 @@ const objectStoreWorker = {
     sourceProjectId: string;
     /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
     sourceWorkingCopyId: WorkingCopyId;
-    targetProjectId: string;
+    targetProjectId: ProjectId;
     /** The duplicate's key, which its library row and layout are stored under. */
     targetWorkingCopyId: WorkingCopyId;
     targetManifest: ProjectManifest;
@@ -254,7 +253,7 @@ const objectStoreWorker = {
       manifest: newProject,
       library: {
         workingCopyId: options.targetWorkingCopyId,
-        projectId: projectIdSchema.parse(options.targetProjectId),
+        projectId: options.targetProjectId,
         lastActivityAt: timestamp,
       },
       files: seedInitialWorkbenchFiles(options.files, newProject.assets.main?.entryPath),

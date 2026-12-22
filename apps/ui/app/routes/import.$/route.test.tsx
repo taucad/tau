@@ -16,6 +16,7 @@ import ImportRoute from '#routes/import.$/route.js';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import type * as LinkedImportModule from '#lib/github-linked-import.js';
 import type * as ReactRouterModule from 'react-router';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
@@ -157,7 +158,7 @@ vi.mock('#components/github/github-repository-picker.js', () => ({
 const manifest = serializeProjectManifest(
   projectToManifest(
     createProjectFixture({
-      id: existingProjectId,
+      id: routeIdOf(existingProjectId),
       name: 'Part',
       description: '',
       tags: [],

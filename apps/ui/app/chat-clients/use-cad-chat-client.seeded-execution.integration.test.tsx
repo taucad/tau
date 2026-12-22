@@ -31,6 +31,7 @@ import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { testChatId, testMessageId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -166,9 +167,11 @@ const pendingUserMessage: MyUIMessage = {
   metadata: { status: 'pending', createdAt: 1_700_000_000_000 },
 };
 
+const seededProjectId = storedProjectIdSchema.parse('proj_seeded');
+
 const buildSeededRow = (activeExecution: CadAgentExecution | undefined): ChatEntity => ({
   id: chatId,
-  resourceId: 'proj_seeded',
+  resourceId: seededProjectId,
   name: 'Seeded chat',
   messages: [pendingUserMessage],
   ...(activeExecution === undefined ? {} : { activeExecution }),
@@ -205,7 +208,7 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
     queueLock: mutex.run.bind(mutex),
   });
   store.publishProjectHostConnector(
-    row.resourceId,
+    seededProjectId,
     async () =>
       ({
         placement: { hostId: activeExecution?.hostId },
@@ -235,10 +238,10 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   /* The seeded turn is a turn like any other: its owner is the chat's session
    * actor under its project's, and the admission it invokes is the one
    * `ChatTurnHost` publishes below (C3). */
-  const projectSession = createActor(projectSessionMachine, { input: { routeKey: routeKeyFixture(row.resourceId) } });
+  const projectSession = createActor(projectSessionMachine, { input: { routeKey: routeKeyFixture(seededProjectId) } });
   projectSession.start();
   harness.projectSession = projectSession;
-  liveSessions.set(routeKeyFixture(row.resourceId), projectSession);
+  liveSessions.set(routeKeyFixture(seededProjectId), projectSession);
 
   function Client(): React.JSX.Element {
     useCadChatClient();
@@ -246,7 +249,7 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   }
 
   render(
-    <ActiveChatProvider chatId={chatId} projectId={row.resourceId}>
+    <ActiveChatProvider chatId={chatId} projectId={seededProjectId}>
       {/* The chat's one turn host composes the durable command; the view beside it only reads. */}
       <ChatTurnHost />
       <Client />

@@ -797,7 +797,6 @@ export const createManifestObservationLogic = (
         contentService: FileContentService,
       ): Readonly<{ observation: ObservationService<void>; release: () => void }> => {
         const observer = createProjectManifestChangeObserver({
-          projectId,
           onSettled: () => {
             const routeKey = routeIdOf(projectId);
             if (
@@ -1095,7 +1094,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
       }
       const { project, issue, bytes } = await resolveScopedProjectManifest({
         contentService,
-        projectId: input.routeKey,
+        routeKey: input.routeKey,
       });
       loadedManifest = issue === undefined ? { project, bytes } : undefined;
       return { type: 'projectRetrieved', project, ...(issue === undefined ? {} : { issue }) };

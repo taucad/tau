@@ -656,7 +656,7 @@ function CommittedRoute({
 
 const project = (id: string) =>
   createProjectFixture({
-    id,
+    id: routeIdOf(id),
     name: id,
     description: '',
     tags: [],
@@ -1541,7 +1541,13 @@ const listed = (id: string, workspaceSlug: string, projectSlug: string): ListedP
 
 const readyAt = (id: string, entryPath: string): ProjectRouteAccess => ({
   status: 'ready',
-  project: createProjectFixture({ id, name: id, description: '', tags: [], assets: { main: { entryPath } } }),
+  project: createProjectFixture({
+    id: routeIdOf(id),
+    name: id,
+    description: '',
+    tags: [],
+    assets: { main: { entryPath } },
+  }),
 });
 
 /** Render the gate and let its first access answer land inside `act`. */

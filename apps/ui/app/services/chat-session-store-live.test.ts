@@ -6,6 +6,8 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { lifecycleRow, logRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testTurnId } from '#services/agent-ids.fixture.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const visible = (messages: readonly MyUIMessage[]): Array<{ id: string; text: string }> =>
   messages.map((message) => ({
@@ -22,8 +24,8 @@ const createStore = (
   };
   store.setDependencies({
     getChat: async () => ({
-      id: 'chat',
-      resourceId: 'project',
+      id: chatNameSchema.parse('chat'),
+      resourceId: storedProjectIdSchema.parse('project'),
       name: '',
       messages: [],
       createdAt: 0,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import { cn } from '@taucad/ui/utils/cn';
+import { focusTextOnPress } from '#components/chat/composer-press.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { buildDraftMessage } from '@taucad/chat-ui/hooks/draft.machine';
 import { markPageUsed } from '#components/onboarding/home-interaction.js';
@@ -184,6 +185,11 @@ export function ChatEarlyInput({
       <div
         className={cn(chatComposerFrameClassName, 'rounded-2xl has-[textarea:focus-visible]:focus-outline', className)}
         suppressHydrationWarning
+        onMouseDown={(event) => {
+          focusTextOnPress(event, () => {
+            inputRef.current?.focus();
+          });
+        }}
         {...earlyInputBox}
       >
         {/* Says a queued send's cancellation aloud (the send itself is shown by Send's pending state); the served recorder writes it. */}

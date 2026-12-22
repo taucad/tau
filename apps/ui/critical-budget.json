@@ -17,8 +17,8 @@
         "knownHeavy": {}
       },
       "home": {
-        "brotliBytes": 1367416,
-        "requests": 238,
+        "brotliBytes": 1382147,
+        "requests": 241,
         "largestChunkBrotliBytes": 131798,
         "knownHeavy": {}
       }

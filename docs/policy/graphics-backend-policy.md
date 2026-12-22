@@ -3,7 +3,7 @@ title: 'Graphics Backend Policy'
 description: 'Dual WebGL/WebGPU Three.js rendering, portable shaders, resource ownership, interaction, backend evidence, and kernel mesh resolution'
 status: active
 created: '2026-05-07'
-updated: '2026-12-17'
+updated: '2026-12-22'
 related:
   - docs/policy/compatibility-policy.md
   - docs/research/viewer-webgpu-selector-removal.md
@@ -79,6 +79,8 @@ The native WebGPU viewport enables reversed floating-point depth. Node WebGL2 us
 Register `reversedDepthTransparentSort` so transparent objects remain back-to-front under reversed clip-space Z.
 
 GLTF lines retain their geometric depth. Resolve coplanar separation on the owning triangle material with bounded polygon offset; never pull a line toward the camera in view, clip, or depth space. Size the slope term to half the drawn edge stroke in device pixels, plus half a pixel where the depth is evaluated at fragment centres: the off-spine fragments of a coplanar edge need nothing more, and any larger margin shows hidden edges that end on a face boundary as ticks past its contour. On WebGL the shader term is the whole separation; leave the rasterizer offset at zero, because the orthographic log-depth path writes `gl_FragCoord.z`, which can already carry it.
+
+A shadow a model casts on itself compares the caster with the drawn surface texel by texel, so bake it from the drawn surface alone: a mesh's own triangles, or a traced presenter's own march. A simplified or sampled caster serves only shadows that fall on something else and are blurred wider than its error, such as the floor's. When the drawn surface is too costly to bake, or has changed since the bake, show no self-shadow. `KeyLight.bake` takes only `SurfaceCaster` meshes and fields that draw themselves.
 
 ### 6. Separate base capability from exact diagnostics
 

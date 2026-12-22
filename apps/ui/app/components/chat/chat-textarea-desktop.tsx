@@ -28,6 +28,7 @@ import type { AcpSessionData, CadAgentExecution } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { FileEntry } from '@taucad/types';
 import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
+import { focusTextOnPress } from '#components/chat/composer-press.js';
 import { ChatAgentSheet } from '#components/chat/chat-agent-sheet.js';
 import { useComposerPermission } from '#components/chat/chat-mode-selector.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -960,11 +961,18 @@ export const ChatTextareaDesktop = memo(function ({
     editorRef.current.chain().focus().insertContent('@').run();
   }, []);
 
-  const handleEditorAreaClick = useCallback((event: React.MouseEvent) => {
-    const target = event.target as HTMLElement;
-    if (!target.closest('.tiptap')) {
-      editorRef.current?.commands.focus('end');
+  const handleBoxPress = useCallback((event: React.MouseEvent<HTMLElement>): void => {
+    const currentEditor = editorRef.current;
+    /* While the editor is locked the box itself takes focus, so Escape still cancels a queued send. */
+    if (!currentEditor?.isEditable) {
+      return;
     }
+    focusTextOnPress(event, () => {
+      /* A press beside text being typed keeps the caret where it is. */
+      if (!currentEditor.isFocused) {
+        currentEditor.commands.focus('end');
+      }
+    });
   }, []);
 
   const dictationActive = dictation.phase !== 'idle';
@@ -1053,9 +1061,10 @@ export const ChatTextareaDesktop = memo(function ({
         )}
         data-collapsed={isCollapsed ? '' : undefined}
         data-queued-send={isQueuedSendShown ? '' : undefined}
-        /* Focusable from script and by a click, never by Tab: it holds focus while the editor is locked, so Escape
-         * reaches the handler below whatever the editor's state. */
+        /* Focusable from script, and by a click while the editor is locked, never by Tab: it holds focus then, so
+         * Escape reaches the handler below whatever the editor's state. */
         tabIndex={-1}
+        onMouseDown={handleBoxPress}
         onKeyDownCapture={cancelQueuedSubmitOnEscape}
         onFocus={handleComposerFocus}
         onBlur={handleTextareaBlur}
@@ -1086,7 +1095,6 @@ export const ChatTextareaDesktop = memo(function ({
             mode === 'main' && chatComposerMainEditorAreaClassName,
             collapse.editor,
           )}
-          onClick={handleEditorAreaClick}
         >
           <ChatEditor
             editor={editor}

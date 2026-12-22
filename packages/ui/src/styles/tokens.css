@@ -1291,7 +1291,7 @@
    `--wait-skeleton-delay`, and an indicator's detail line appears with `wait-detail` at `--wait-detail-delay`. The fallbacks below repeat the constants and
    `wait-timing.test.ts` pins them. Reduced motion collapses the entrance to nothing; the delays still hold. */
 @utility wait-reveal {
-  animation: wait-reveal var(--wait-entrance, 150ms) ease-out var(--wait-reveal-delay, 1000ms) both;
+  animation: wait-reveal var(--wait-entrance, 150ms) ease-out var(--wait-reveal-delay, 300ms) both;
 }
 
 /* `wait-held` changes nothing: it starts in the hold's first frame, so a hold that draws words no reveal drew reports
@@ -1307,7 +1307,7 @@
 }
 
 @utility wait-detail {
-  animation: wait-appear 0.01ms linear var(--wait-detail-delay, 3000ms) both;
+  animation: wait-appear 0.01ms linear var(--wait-detail-delay, 1000ms) both;
 }
 
 @utility wait-until-slow {
@@ -1316,6 +1316,27 @@
 
 @utility wait-after-slow {
   animation: wait-appear 0.01ms linear var(--wait-slow-delay, 10000ms) both;
+}
+
+/* The slow words that share the indicator's cell with its label: they take no room until the mark, so the pill is as
+   wide as the words it shows, and widens once, as they appear. */
+@utility wait-widen-slow {
+  animation: wait-widen 0.01ms linear var(--wait-slow-delay, 10000ms) both;
+}
+
+/* A running wait's percentage (`waitProgressTiming`): a column of percentages behind a one-line window, moved whole
+   lines by an easing that holds each. A transform on its own layer, so it counts while a loading page holds the main
+   thread. Without `linear()` the animation is dropped and the step's first percentage stands. Each number replaces the
+   last with no movement in between, and it is the one sign that the wait moves where nothing spins, so it alone keeps
+   its duration under reduced motion. */
+@utility wait-progress {
+  will-change: transform;
+  animation: wait-progress var(--wait-progress-duration, 0ms) var(--wait-progress-easing, linear)
+    var(--wait-progress-delay, 0ms) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: var(--wait-progress-duration, 0ms) !important;
+  }
 }
 
 @keyframes wait-reveal {
@@ -1349,6 +1370,24 @@
 @keyframes wait-appear {
   from {
     visibility: hidden;
+  }
+}
+
+@keyframes wait-widen {
+  from {
+    inline-size: 0;
+    overflow: clip;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+}
+
+@keyframes wait-progress {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc((var(--wait-progress-first, 0) - var(--wait-progress-last, 0)) * 1lh));
   }
 }
 

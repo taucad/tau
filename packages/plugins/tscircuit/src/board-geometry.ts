@@ -31,6 +31,8 @@ import {
   refineTracedArcs,
   ringPoints,
   roundedRectPoints,
+  wireTaperOf,
+  wireTaperPoints,
 } from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
@@ -642,6 +644,11 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           }
           break;
         }
+        case 'pcb_soldermask_opening': {
+          const [side = 'top'] = layersOf(element);
+          push(side, 'openings', smtPadShape(shapes, element, 0));
+          break;
+        }
         case 'pcb_plated_hole': {
           const { pad, drill } = platedHoleShapes(shapes, element, 0);
           const { pad: opening, drill: openingDrill } = platedHoleShapes(shapes, element, maskExpansion);
@@ -721,7 +728,13 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
               { x: numberOf(b, 'x'), y: numberOf(b, 'y') },
             ];
             if (wire && (layer === 'top' || layer === 'bottom') && (from.x !== to.x || from.y !== to.y)) {
-              shapes.strokeContours(strokes[layer].copper, [from, to], numberOf(wire, 'width', 0.15));
+              const taper = wire === a ? wireTaperOf(wire) : undefined;
+              if (taper) {
+                const outline = wireTaperPoints(taper, from, to, presentationArcResolution);
+                strokes[layer].copper.push(outline.map(({ x, y }): Vec2 => [x, y]));
+              } else {
+                shapes.strokeContours(strokes[layer].copper, [from, to], numberOf(wire, 'width', 0.15));
+              }
             }
           }
           break;

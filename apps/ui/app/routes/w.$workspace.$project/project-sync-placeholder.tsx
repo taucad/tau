@@ -1,9 +1,8 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useSelector } from '@xstate/react';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { Button } from '@taucad/ui/components/button';
-import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
@@ -56,34 +55,6 @@ export function useIsOpenBoundWait(): boolean {
     const availability = state.context.status[routeKey]?.availability;
     return availability === 'pending' || availability === 'slow';
   });
-}
-
-/** One wait for the model's files as the stage's indicator times it. */
-type TrackedFilesWait = Readonly<{ active: boolean; startedAt: number }>;
-
-/**
- * When the stage's wait for the model's files started, on the wait clock, read in render when the wait starts (React's
- * "information from previous renders" pattern; no effect, no timer).
- *
- * Every wait starts now, with its full indicator delay: the open no longer waits for the model's files (T9), so a check
- * that settles within the delay never shows the indicator.
- *
- * @param active - Whether the stage waits for the model's files now.
- * @returns The current wait's start, in milliseconds on the wait clock.
- */
-export function useStageWaitStart(active: boolean): number {
-  const clock = useWaitClockSource();
-  const startNow = (): number => clock.now();
-  const [tracked, setTracked] = useState<TrackedFilesWait>(() => ({
-    active,
-    startedAt: startNow(),
-  }));
-  let current = tracked;
-  if (tracked.active !== active) {
-    current = active ? { active, startedAt: startNow() } : { ...tracked, active };
-    setTracked(current);
-  }
-  return current.startedAt;
 }
 
 /** "Try again" for the model's files: checks them again and resumes their download (T5). */

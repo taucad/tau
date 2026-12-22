@@ -19,12 +19,14 @@ export type SharedPublicationWorkbenchProps = {
 /**
  * The app services the publication viewer uses, typed structurally so this library imports none of the app.
  *
- * The workbench, the worker gate and the error page are the app's own components; `useAuthLinks` and `useSession` are
+ * The workbench, the opening page, the worker gate and the error page are the app's own components; `useAuthLinks` and `useSession` are
  * its hooks, narrowed to the parts used here.
  */
 export type PublicationViewerServices = Readonly<{
   /** The app's shared-project workbench; the viewer suspends while it loads. */
   sharedProjectWorkbench: ComponentType<SharedPublicationWorkbenchProps>;
+  /** The app's page while a shared project opens, up to its workbench. */
+  openingScreen: ComponentType;
   /** Mounts its children once the page's file-manager worker is ready. */
   workerGate: ComponentType<{ readonly children: ReactNode }>;
   /** The app's generic error page, for a route error that is not a publication lock. */

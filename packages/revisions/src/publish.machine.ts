@@ -36,6 +36,7 @@ import type { AnyActorRef, EnqueueObject, SnapshotFrom } from 'xstate';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 
+import { isProgrammingFault } from '#programming-fault.js';
 import type { RevisionTag } from '#revision-port.js';
 import type { SyncPushOutcome, VersionRenumbering } from '#sync.types.js';
 import type {
@@ -195,8 +196,9 @@ const unsupported = async (): Promise<never> => {
   throw new Error('This host provided no publish actors; `publishMachine.provide` supplies them.');
 };
 
+/* A fault's message is the engine's, for a developer; every refusal is thrown with words for the person. */
 const reason = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Couldn’t publish this version. Try again.';
+  error instanceof Error && !isProgrammingFault(error) ? error.message : 'Couldn’t publish this version. Try again.';
 
 type PublishEnqueue = EnqueueObject<PublishMachineEvent, PublishMachineEmitted>;
 

@@ -44,8 +44,8 @@ const wide = { width: 1440, height: 900 } as const;
 const held = 2000;
 /** How long a settled load is watched for a late request or change. Milliseconds. */
 const settleWindow = 3000;
-/** The timing ladder (UI Policy § 6): an indicator shows from 1,000 ms and says the wait is long at 10,000 ms. */
-const indicatorDelay = 1000;
+/** The timing ladder (UI Policy § 6): an indicator shows from 300 ms and says the wait is long at 10,000 ms. */
+const indicatorDelay = 300;
 const slowWait = 10_000;
 /** K-b's late listing, past the indicator delay; K-d's, past the slow mark. Milliseconds. */
 const cloudWait = 3000;

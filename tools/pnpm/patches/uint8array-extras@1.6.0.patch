@@ -1,0 +1,14 @@
+diff --git a/index.js b/index.js
+index 3d67f040189d49506a41666438e8d6390a377f4d..94f845dd532b24ab71ef9e434aae39feb7603d7b 100644
+--- a/index.js
++++ b/index.js
+@@ -153,7 +153,8 @@ function base64UrlToBase64(base64url) {
+ 
+ // Reference: https://phuoc.ng/collection/this-vs-that/concat-vs-push/
+ // Important: Keep this value divisible by 3 so intermediate chunks produce no Base64 padding.
+-const MAX_BLOCK_SIZE = 65_535;
++// Tau: 65,535 arguments overflow the stack of a browser worker; 8,190 fit beneath any realistic call depth.
++const MAX_BLOCK_SIZE = 8190;
+ 
+ export function uint8ArrayToBase64(array, {urlSafe = false} = {}) {
+ 	assertUint8ArrayOrArrayBuffer(array);

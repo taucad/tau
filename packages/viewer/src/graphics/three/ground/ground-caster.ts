@@ -6,13 +6,12 @@
  */
 
 import { InstancedBufferGeometry, Matrix4, Vector3 } from 'three';
-import type { BufferGeometry, InstancedMesh, Mesh, Object3D } from 'three';
+import type { BufferGeometry, InstancedMesh, Mesh, MeshPhysicalMaterial, Object3D } from 'three';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
-import type { GroundBasis } from '#graphics/three/ground/ground-frame.js';
+import type { GroundBasis, GroundBounds } from '#graphics/three/ground/ground-frame.js';
 
 /** Triangles above which the caster is simplified before baking (Tau Brain viewer-ground-shadow-blueprint.md). */
 export const groundCasterTriangleBudget = 16_000;
-/** The simplifier's error bound, relative to the caster's extent. */
 
 /**
  * Merged caster triangles in world units.
@@ -20,6 +19,35 @@ export const groundCasterTriangleBudget = 16_000;
  * @public
  */
 export type GroundCaster = Readonly<{ positions: Float32Array; indices: Uint32Array; triangles: number }>;
+
+/**
+ * A caster that is the drawn surface itself, triangle for triangle. The floor's shadow is blurred over several percent
+ * of the part, so any {@link GroundCaster} will do for it, simplified or sampled; a shadow the part casts on itself
+ * compares the caster with the drawn surface texel by texel, and every difference between them shows as a false shadow.
+ * The key light therefore takes only this type, which only {@link mergeGroundCasters} makes.
+ *
+ * @public
+ */
+export type SurfaceCaster = GroundCaster & Readonly<{ isDrawnSurface: true }>;
+
+/**
+ * One light sample's tile of the key light's height atlas, in world units: each texel holds the highest surface on its
+ * ray towards the sample, which meets the floor at `corner + uv × size` and moves by `shear` across it per unit of
+ * height. A height `h` above `floor` is stored as `(h + below) / range`, and as depth `1 - stored`.
+ *
+ * @public
+ */
+export type KeyTile = Readonly<{
+  basis: GroundBasis;
+  shear: readonly [across: number, along: number];
+  corner: readonly [across: number, along: number];
+  size: readonly [across: number, along: number];
+  /** Texels per side. */
+  texels: number;
+  floor: number;
+  below: number;
+  range: number;
+}>;
 
 const excludedTags = [
   sceneTag.gltfSurfacePresentation,
@@ -30,8 +58,9 @@ const excludedTags = [
 ] as const;
 
 /**
- * How a presented field casts the ground shadow: it traces its own solid, top down and bottom up, into a caster, only
- * when its shape changes. A field has no triangles, and its proxy box is not its shape.
+ * How a presented field casts shadows, only when its shape changes. A field has no triangles, and its proxy box is not
+ * its shape. For the floor's blurred shadow it traces its solid, top down and bottom up, into a coarse caster; for the
+ * key light's shadow on the model it marches its own surface into the light's atlas, texel by texel.
  *
  * @public
  */
@@ -46,6 +75,13 @@ export type FieldGroundCaster = Readonly<{
    * meets no ray or the renderer cannot trace it.
    */
   trace: (renderer: unknown, basis: GroundBasis) => Promise<GroundCaster | undefined>;
+  /** World bounds of the field's surface: what its last trace found, or before one the bounds it declares. */
+  bounds: () => GroundBounds;
+  /**
+   * Draw the field's surface, as the picture marches it, into a tile of the key light's atlas: the renderer's current
+   * target, against its depth.
+   */
+  drawKeyTile: (renderer: unknown, tile: KeyTile) => void;
 }>;
 
 const fieldCasters = new WeakMap<Object3D, FieldGroundCaster>();
@@ -79,6 +115,25 @@ const castsShadow = (mesh: Mesh): boolean => {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   return materials.some(
     (material) => material.visible && material.colorWrite && (!material.transparent || material.opacity >= 0.5),
+  );
+};
+
+/**
+ * Whether a mesh stops light. A lens, a window or a clear cover lets it through, so it must not shade what stands inside
+ * it; the floor's soft shadow still counts it as part of the silhouette.
+ *
+ * @param mesh - A caster mesh.
+ * @returns Whether any of its materials is opaque.
+ * @public
+ */
+export const blocksLight = (mesh: Mesh): boolean => {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return materials.some(
+    (material) =>
+      material.visible &&
+      material.colorWrite &&
+      !material.transparent &&
+      !(material as Partial<MeshPhysicalMaterial>).transmission,
   );
 };
 
@@ -144,7 +199,7 @@ const triangleCount = (geometry: BufferGeometry): number =>
  * @returns The merged caster.
  * @public
  */
-export const mergeGroundCasters = (meshes: readonly Mesh[]): GroundCaster => {
+export const mergeGroundCasters = (meshes: readonly Mesh[]): SurfaceCaster => {
   const placements: Array<{ geometry: BufferGeometry; matrix: Matrix4 }> = [];
   for (const mesh of meshes) {
     if (isInstanced(mesh)) {
@@ -193,7 +248,7 @@ export const mergeGroundCasters = (meshes: readonly Mesh[]): GroundCaster => {
     vertexOffset += position.count;
     indexOffset += count;
   }
-  return { positions, indices, triangles: indexCount / 3 };
+  return { positions, indices, triangles: indexCount / 3, isDrawnSurface: true };
 };
 
 /**

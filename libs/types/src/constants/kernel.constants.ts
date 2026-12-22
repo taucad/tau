@@ -15,6 +15,7 @@ export type KernelBackend =
   | 'build123d'
   | 'picogk'
   | 'smlib'
+  | 'solidcraft'
   | 'tscircuit'
   | 'webgpu';
 
@@ -400,8 +401,9 @@ export default function main(p = defaultParams) {}
     ecosystem: 'npm',
     description: 'SolidCraft parts written as TSX (beta)',
     mainFile: 'main.tsx',
-    backendProvider: 'opencascade',
-    longDescription: 'SolidCraft Code TSX parts with typed parameters and PBR materials, built on OpenCascade (beta).',
+    backendProvider: 'solidcraft',
+    longDescription:
+      "SolidCraft Code TSX parts with typed parameters and PBR materials, built by SolidCraft's own engine (beta).",
     emptyCode: `import { defineParams, type ParamValues } from 'solidcraft';
 
 export const params = defineParams({ size: { type: 'number', default: 40, unit: 'mm' } });

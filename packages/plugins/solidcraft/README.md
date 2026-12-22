@@ -9,15 +9,14 @@
 SolidCraft Code (TSX) kernel plugin for Tau (beta)
 
 Runs [SolidCraft Code](https://github.com/tangency-labs/solidcraft/tree/main/typescript) parts, the TSX authoring
-language of the SolidCraft CAD app, inside Tau. A `.tsx` file that imports `solidcraft` is rendered, and its element
-tree is built on OpenCascade through `@taucad/replicad`'s dialect seam (`@taucad/replicad/dialect`). Each `<part>`
-becomes one body with its PBR material, and the parts export as STEP, STL, GLB and glTF.
+language of the SolidCraft CAD app, inside Tau. A `.tsx` file that imports `solidcraft` is rendered, upstream's own
+TypeScript client compiles its element tree to engine commands, and SolidCraft's modelling engine, built to
+WebAssembly, runs them. Each `<part>` becomes one body with its PBR material, and the parts export as STEP, STL and GLB.
 
-The beta covers single parts: `box`, `cylinder`, `cone`, `sphere`, `torus`, `extrude` and `revolve` of 2D shapes,
-booleans, `translate` and `rotate`, `fillet` and `chamfer` with edge selectors, `hole` (diameter, screw size,
-counterbore, countersink) and linear or polar patterns. Assemblies, joints, lofts and native SolidCraft commands fail
-with a message naming the element. Geometry comes from OpenCascade, not SolidCraft's own engine, so a part can differ
-slightly from the same source built in the SolidCraft app.
+The beta covers what upstream's client compiles: `box`, `cylinder`, `cone`, `sphere`, `torus`, `extrude`, `revolve` and
+`loft` of 2D shapes, booleans, `translate` and `rotate`, `fillet` and `chamfer` with edge selectors, `hole` (diameter,
+screw size, counterbore, countersink), linear and polar patterns, and several parts in an `<assembly>`. Linked designs
+and `<native>` engine commands beyond those are not available.
 
 ```tsx
 import { defineParams, edges, type ParamValues } from 'solidcraft';
@@ -99,9 +98,9 @@ npm audit signatures
 
 ## License
 
-Apache-2.0 — see [LICENSE](./LICENSE). Bundled third-party payloads keep their own licenses. The authoring API
-(elements, parameters and edge selectors) follows the SolidCraft TypeScript client, MIT OR Apache-2.0, Copyright (c) 2026
-SolidCraft contributors; see the repository `NOTICE`.
+Apache-2.0 — see [LICENSE](./LICENSE). The engine and SolidCraft's
+TypeScript client come from `@taucad/solidcraft-wasm`, MIT OR Apache-2.0, Copyright (c) 2026 SolidCraft contributors,
+whose notices ship in that package. The engine is SolidCraft's full modelling engine.
 
 ## Links
 

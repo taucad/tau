@@ -116,7 +116,7 @@ export const kernelRoutingCopy = {
   },
   solidcraft: {
     useWhen: 'SolidCraft Code is asked for, or a SolidCraft part is reused',
-    avoidWhen: 'Assemblies, joints or lofts are needed: the beta builds single parts only',
+    avoidWhen: 'A part is wanted without SolidCraft being named: the engine and its Tau integration are in beta',
     imports: 'solidcraft',
   },
   wgsl: {

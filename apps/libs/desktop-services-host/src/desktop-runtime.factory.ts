@@ -157,14 +157,7 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
             },
           }),
           /* SolidCraft Code (beta) claims `.tsx` files that import `solidcraft`, so it precedes tscircuit. */
-          solidcraft({
-            kernels: {
-              default: {
-                wasm: 'auto',
-                withSourceMapping: options.withSourceMapping === true,
-              },
-            },
-          }),
+          solidcraft(),
           /* The acquisition profile governs 3D models too: locked downloads none into the project's asset store. */
           tscircuit(
             desktopBundlerAcquisition() === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined,

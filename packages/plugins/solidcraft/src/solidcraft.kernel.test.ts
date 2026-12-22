@@ -76,7 +76,27 @@ export default function Knob({ diameter, height }: ParamValues<typeof params>) {
 }
 `;
 
-const runtime = () => defineRuntime({ kernels: [solidcraftKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] });
+const assembly = `
+import "solidcraft";
+
+export default () => (
+  <assembly>
+    <part name="tray" material="Aluminum">
+      <loft>
+        <rect w={40} h={40} z={0} />
+        <rect w={20} h={20} z={10} />
+      </loft>
+    </part>
+    <part name="pin" material="PETG" at={[50, 0, 0]}>
+      <extrude h={30}>
+        <rect w={5} h={5} />
+      </extrude>
+    </part>
+  </assembly>
+);
+`;
+
+const runtime = () => defineRuntime({ kernels: [solidcraftKernel()], bundlers: [esbuildBundler()] });
 const clients = new Set<{ shutdown: () => Promise<void> }>();
 const client = (files: Record<string, string>) => {
   const created = createTestRuntimeClient({ runtime: runtime(), files });
@@ -145,7 +165,12 @@ describe('solidcraft kernel', () => {
     expect(json.materials?.map(({ name, pbrMetallicRoughness }) => ({ name, pbrMetallicRoughness }))).toEqual([
       {
         name: 'PETG',
-        pbrMetallicRoughness: { baseColorFactor: [0.2, 0.45, 0.75, 1], metallicFactor: 0, roughnessFactor: 0.3 },
+        pbrMetallicRoughness: {
+          // Upstream's PETG colour, #4aa3df, in the linear space glTF stores.
+          baseColorFactor: [expect.closeTo(0.0685, 3), expect.closeTo(0.3663, 3), expect.closeTo(0.7379, 3), 1],
+          metallicFactor: 0,
+          roughnessFactor: 0.5,
+        },
       },
     ]);
     expect(json.nodes?.some((node) => node.name === 'mount')).toBe(true);
@@ -182,18 +207,59 @@ describe('solidcraft kernel', () => {
     expect(volume).toBeGreaterThan((solid - bore) * 0.97);
   });
 
-  it('names the element it cannot build yet', async () => {
+  it('builds an assembly of lofted and extruded parts, one node and material each', async () => {
+    const { document, rendering } = await render({ 'tray.tsx': assembly }, 'tray.tsx');
+    assertRenderingSuccess(rendering);
+    const { json } = await new NodeIO().binaryToJSON(extractGltfFromResult(rendering)!);
+    expect(json.nodes?.map((node) => node.name)).toEqual(expect.arrayContaining(['tray', 'pin']));
+    expect(json.materials?.map(({ name, pbrMetallicRoughness }) => ({ name, pbrMetallicRoughness }))).toEqual([
+      expect.objectContaining({
+        name: 'Aluminum',
+        pbrMetallicRoughness: expect.objectContaining({ metallicFactor: 1, roughnessFactor: 0.3 }) as unknown,
+      }),
+      expect.objectContaining({
+        name: 'PETG',
+        pbrMetallicRoughness: expect.objectContaining({ metallicFactor: 0 }) as unknown,
+      }),
+    ]);
+    // A frustum of a square pyramid, and a square pin beside it.
+    const loft = (10 / 3) * (40 ** 2 + 20 ** 2 + 40 * 20);
+    expect((await exportVolume(document)) / (loft + 5 * 5 * 30)).toBeCloseTo(1, 2);
+  });
+
+  it('exports STEP with the part name', async () => {
+    const { document } = await render({ 'mount.tsx': motorMount }, 'mount.tsx');
+    const exported = await document.export('step');
+    if (!exported.success) {
+      throw new Error(exported.issues.map((issue) => issue.message).join('\n'));
+    }
+    const text = new TextDecoder().decode(exported.files[0].bytes);
+    expect(text).toMatch(/^ISO-10303-21;/u);
+    expect(text).toContain("'mount'");
+  });
+
+  it('exports each document its own design when two share the engine', async () => {
+    const shared = client({ 'mount.tsx': motorMount, 'plate.tsx': plate });
+    const mount = shared.open({ source: { path: 'mount.tsx' } });
+    const other = shared.open({ source: { path: 'plate.tsx' } });
+    await mount.view('model').rendering();
+    await other.view('model').rendering();
+    // The mount is rebuilt from its commands: the engine holds the plate by now.
+    expect(await exportVolume(mount)).toBeGreaterThan(15_000);
+    expect(await exportVolume(other)).toBeLessThan(6000);
+  });
+
+  it('names the element it cannot build, with its source line', async () => {
     const { rendering } = await render(
       {
-        'joint.tsx': `import "solidcraft";\nexport default () => <part><assembly id="a" /></part>;\n`,
+        'bad.tsx': `import "solidcraft";\nexport default () => (\n  <part name="p">\n    <circle r={4} />\n  </part>\n);\n`,
       },
-      'joint.tsx',
+      'bad.tsx',
     );
     expect(rendering.success).toBe(false);
     if (!rendering.success) {
-      expect(rendering.issues.map((issue) => issue.message).join('\n')).toContain(
-        'assemblies are not supported in the Tau beta',
-      );
+      expect(rendering.issues[0]?.message).toContain('is a 2D shape: put it in <extrude>, <revolve> or <loft>');
+      expect(rendering.issues[0]?.location).toMatchObject({ fileName: 'bad.tsx', startLineNumber: 4 });
     }
   });
 });

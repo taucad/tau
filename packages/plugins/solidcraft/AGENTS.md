@@ -54,4 +54,6 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 ## Project notes
 
-Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.
+- The engine and upstream's TypeScript client come from `@taucad/solidcraft-wasm`, built and published by [`taucad/solidcraft-wasm`](https://github.com/taucad/solidcraft-wasm). Change the engine, its patches or the upstream pin there, publish, then raise the catalog version here. Tau builds no part of it.
+- That build holds every command of the engine, beyond the ones upstream's client sends. `engine.commands` lists them. Never remove one there to save size.
+- A design handle is the list of engine commands that builds it, so a snapshot is plain data and any engine instance can rebuild it.

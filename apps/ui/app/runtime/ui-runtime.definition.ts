@@ -104,19 +104,8 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
         },
       },
     }),
-    /*
-     * SolidCraft Code (beta): `.tsx` files that import `solidcraft` lower to OpenCascade through Replicad. Listed before
-     * tscircuit, which claims every other `.tsx` file.
-     */
-    solidcraft({
-      kernels: {
-        default: {
-          wasm: config.memoryConstrained ? 'single' : 'auto',
-          ...(config.memoryConstrained ? { computeReuse: false } : {}),
-          withSourceMapping: options.withSourceMapping === true,
-        },
-      },
-    }),
+    // SolidCraft Code (beta) claims `.tsx` files that import `solidcraft`, so it precedes tscircuit, which claims the rest.
+    solidcraft(),
     // The acquisition profile governs 3D models too: a locked page downloads none into the project's asset store.
     tscircuit({ kernels: { default: { parts: config.acquisition === 'locked' ? 'local' : 'online' } } }),
     /*

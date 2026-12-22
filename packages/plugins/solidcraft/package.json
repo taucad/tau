@@ -58,18 +58,17 @@
     "#*": "./src/*"
   },
   "dependencies": {
-    "@gltf-transform/core": "catalog:",
-    "@taucad/replicad": "workspace:*",
-    "replicad": "catalog:"
+    "@taucad/solidcraft-wasm": "catalog:"
   },
   "peerDependencies": {
     "@taucad/runtime": "^0.1.0-beta.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "catalog:",
+    "@taucad/esbuild": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
-    "@taucad/esbuild": "workspace:*",
     "zod": "catalog:"
   },
   "taucad": {

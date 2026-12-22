@@ -167,6 +167,33 @@ const sources: Record<string, string> = {
     export default (p: typeof defaultParams) => makeBaseBox(p.width, 5, p.height);
   `,
 };
+const profile = (parameters: string, points: string, finish = '.extrude(p.d)'): string => `
+  import { draw } from 'replicad';
+  export const defaultParams = ${parameters};
+  export default (p: typeof defaultParams) => draw([0, 0])${points}.close().sketchOnPlane()${finish};
+`;
+const bracket = '.lineTo([p.w, 0]).lineTo([p.w, p.t]).lineTo([p.t, p.t]).lineTo([p.t, p.h]).lineTo([0, p.h])';
+const bracketBase = '{ w: 40, t: 5, h: 30, d: 20 }';
+Object.assign(sources, {
+  'bracket.ts': profile(bracketBase, bracket),
+  'bracket-mirrored.ts': profile(bracketBase, bracket.replaceAll('[p.w', '[-p.w').replaceAll('[p.t', '[-p.t')),
+  'bracket-hollow.ts': profile(bracketBase, bracket, ".extrude(p.d).shell(-1, (f) => f.inPlane('XY', p.d))"),
+  'notched.ts': profile(
+    '{ w: 40, n: 8, h: 30, d: 20 }',
+    '.lineTo([p.w, 0]).lineTo([p.w, p.h]).lineTo([p.w - p.n, p.h]).lineTo([p.w - p.n, p.h - p.n]).lineTo([p.n, p.h - p.n]).lineTo([p.n, p.h]).lineTo([0, p.h])',
+  ),
+  'tapered.ts': profile(
+    '{ w: 40, r: 6, h: 30, d: 20 }',
+    '.lineTo([p.w, p.r]).lineTo([p.w - p.r, p.h]).lineTo([0, p.h])',
+  ),
+  'posed-cylinder.ts': `
+    import { makeCylinder } from 'replicad';
+    export const defaultParams = { r: 5, s: 4 };
+    export default (p: typeof defaultParams) => makeCylinder(p.r, 10).translateX(p.s);
+  `,
+});
+sources['posed-cylinder-wrong.ts'] = `${sources['posed-cylinder.ts']!}// wrong`;
+sources['bracket-wrong.ts'] = `${sources['bracket.ts']!}// wrong`;
 sources['posed-wrong.ts'] = `${sources['posed.ts']!}// wrong`;
 sources['revisited.ts'] = `${sources['plain.ts']!}// revisited`;
 
@@ -428,6 +455,30 @@ describe('levels never fail a build', () => {
     expect(levelsOf(await artifactOf('coloured.ts'))).toEqual({ fade: 'structural/escape', height: 'exact/lifted' });
   });
 
+  it.each([
+    ['includes', '[30].includes(p.width)'],
+    ['indexOf', '[30].indexOf(p.width) === 0'],
+    ['Set.has', 'new Set([30]).has(p.width)'],
+    ['Map.has', 'new Map([[30, 1]]).has(p.width)'],
+    ['Object.is', 'Object.is(p.width, 30)'],
+    ['Object.values', 'Object.values(p).includes(30)'],
+    ['JSON', "JSON.stringify(p).includes('30')"],
+    ['a property key', '({ 30: true } as Record<number, boolean>)[p.width]'],
+  ])('is not exact when the script compares by %s', async (_name, test) => {
+    const path = `hidden-${String(Object.keys(sources).length)}.ts`;
+    sources[path] = `
+      import { makeBaseBox } from 'replicad';
+      export const defaultParams = { width: 25, height: 9 };
+      export default (p: typeof defaultParams) => makeBaseBox(p.width, ${test} ? 12 : 5, p.height);
+    `;
+    const from = clientFor({ compute: 'memory' });
+    try {
+      expect(levelsOf(await artifactOf(path, { from }))['width']).toMatch(/^structural\/(?:escape|equality)$/u);
+    } finally {
+      await from.shutdown();
+    }
+  });
+
   it('lifts a shape used twice and the primitives with a rule', async () => {
     expect(levelsOf(await artifactOf('shared.ts'))).toEqual({ height: 'exact/lifted', width: 'exact/lifted' });
   });
@@ -443,7 +494,8 @@ describe('the comparison at commit (D33)', () => {
     expect(base.outputs.length).toBeGreaterThan(0);
     expect(levelsOf(moved)).toEqual(levelsOf(base));
     expect(Object.values(levelsOf(moved)).join(' ')).not.toContain('check-failed');
-    expect(calls.comparisons.at(-1)).toMatchObject({ words: base.outputs.length, demoted: [] });
+    expect(calls.comparisons.at(-1)).toMatchObject({ demoted: [] });
+    expect(calls.comparisons.at(-1)!.words).toBeGreaterThan(20);
     expect(calls.comparisons.at(-1)!.maxWordError).toBeLessThan(1e-9);
   });
 
@@ -456,6 +508,75 @@ describe('the comparison at commit (D33)', () => {
     expect(levelsOf(moved)['height']).toBe(levelsOf(base)['height']);
     const later = await tracedOf('hole-wrong.ts', { parameters: { height: 44, radius: 22, bore: 5 } });
     expect(levelsOf(later)['radius']).toBe('first-order/check-failed');
+  });
+});
+
+/** Freeze only the outputs that write a surface's radius. */
+const frozenRadius = (result: LiftCore.LiftResult): LiftCore.LiftResult => {
+  const { artifact } = result;
+  const radius = artifact.outputs.findIndex(({ section, word }) => section === 'surfaces' && word === 12);
+  const held = frozen('r')(result).artifact;
+  // Both programs in one: the frozen registers after the right ones.
+  const shift = artifact.program.ops.length;
+  const args: number[] = [];
+  let cursor = 0;
+  for (const code of held.program.ops) {
+    const op = scalarOps[code]!;
+    for (let index = 0; index < scalarOpArity[op]; index++) {
+      const value = held.program.args[cursor++]!;
+      args.push(op === 'const' ? value + artifact.program.constants.length : op === 'slot' ? value : value + shift);
+    }
+  }
+  return {
+    ...result,
+    artifact: {
+      ...artifact,
+      program: {
+        ...artifact.program,
+        ops: Uint8Array.from([...artifact.program.ops, ...held.program.ops]),
+        args: Uint32Array.from([...artifact.program.args, ...args]),
+        constants: Float64Array.from([...artifact.program.constants, ...held.program.constants]),
+      },
+      outputs: artifact.outputs.map((output, index) =>
+        index === radius ? { ...output, reg: held.outputs[index]!.reg + shift } : output,
+      ),
+    },
+  };
+};
+
+describe('the comparison is of surfaces, not of words', () => {
+  // The kernel puts a plane's origin where the wire's points lead it, so it slides in the plane as a parameter moves.
+  it.each([
+    ['bracket.ts', { w: 45, t: 5, h: 30, d: 20 }],
+    ['bracket.ts', { w: 37, t: 6, h: 33, d: 24 }],
+    ['bracket-mirrored.ts', { w: 45, t: 6, h: 33, d: 20 }],
+    ['bracket-hollow.ts', { w: 45, t: 5, h: 33, d: 20 }],
+    ['notched.ts', { w: 45, n: 7, h: 33, d: 21 }],
+    ['tapered.ts', { w: 45, r: 7, h: 33, d: 21 }],
+  ])('%s keeps its levels at %o', async (path, parameters) => {
+    const base = await tracedOf(path);
+    expect(Object.values(levelsOf(base)).join(' ')).toContain('exact/lifted');
+    const moved = await tracedOf(path, { parameters });
+    expect(calls.comparisons.at(-1)).toMatchObject({ demoted: [] });
+    expect(calls.comparisons.at(-1)!.maxWordError).toBeLessThan(1e-6);
+    expect(levelsOf(moved)).toEqual(levelsOf(base));
+  });
+
+  it('still catches a plane that should have moved', async () => {
+    calls.corrupt = frozen('w');
+    await tracedOf('bracket-wrong.ts');
+    const moved = await tracedOf('bracket-wrong.ts', { parameters: { w: 45, t: 5, h: 30, d: 20 } });
+    expect(levelsOf(moved)).toMatchObject({ w: 'first-order/check-failed', d: 'exact/lifted' });
+  });
+
+  it("compares a posed part's radius", async () => {
+    const right = await tracedOf('posed-cylinder.ts');
+    expect(levelsOf(right)).toEqual({ r: 'exact/lifted', s: 'pose/transform-only' });
+    expect(levelsOf(await tracedOf('posed-cylinder.ts', { parameters: { r: 6, s: 7 } }))).toEqual(levelsOf(right));
+    calls.corrupt = frozenRadius;
+    await tracedOf('posed-cylinder-wrong.ts');
+    const moved = await tracedOf('posed-cylinder-wrong.ts', { parameters: { r: 6, s: 4 } });
+    expect(levelsOf(moved)).toMatchObject({ r: 'first-order/check-failed', s: 'pose/transform-only' });
   });
 });
 

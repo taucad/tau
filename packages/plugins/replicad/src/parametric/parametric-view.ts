@@ -6,11 +6,12 @@
  */
 import type { KernelServices } from '@taucad/runtime/kernel';
 import { readFaceTable } from '@taucad/brep-table-core';
-import { assembleParametricArtifact } from '#parametric/assemble.js';
-import type { ParametricTable } from '#parametric/assemble.js';
+import { assembleParametricArtifact, writeTableArtifact } from '#parametric/assemble.js';
+import type { AssembledArtifact, ParametricTable } from '#parametric/assemble.js';
 import { createCommitMemo } from '#parametric/commit-check.js';
 import type { CommitMemo } from '#parametric/commit-check.js';
 import type { BuildTrace } from '#tracer/kernel-trace.js';
+import { untracedLevels } from '#tracer/trace.js';
 import type { ReplicadTrace } from '#tracer/trace.js';
 
 /** What the kernel keeps of a build for its parametric view. @internal */
@@ -47,68 +48,87 @@ type Attributes = Record<string, string | number>;
 
 /** Compare the last artifact with this commit, assemble this one and keep it for the next. */
 const assembled = (
-  { table, build, instances, kernelVersion }: ParametricViewInput,
-  trace: ReplicadTrace | undefined,
+  { table, instances, kernelVersion }: ParametricViewInput,
+  { build, trace }: Readonly<{ build: RecordedBuild; trace: ReplicadTrace }>,
   attributes: Attributes,
-): Uint8Array<ArrayBuffer> => {
-  const memo = build && memoOf(build);
+): AssembledArtifact => {
+  const memo = memoOf(build);
   const read = readFaceTable(table.content);
-  const commit =
-    build && read.ok ? { parameters: build.parameters, table: read.value, shadows: table.shadows } : undefined;
-  const comparison = commit && memo?.compare(commit);
+  const commit = read.ok ? { parameters: build.parameters, table: read.value, shadows: table.shadows } : undefined;
+  const comparison = commit && memo.compare(commit);
   if (comparison) {
     attributes['comparedWords'] = comparison.words;
     attributes['maxWordError'] = comparison.maxWordError;
     attributes['demoted'] = comparison.demoted.length;
   }
-  const artifact = assembleParametricArtifact({
-    table,
-    trace,
-    instances,
-    kernelVersion,
-    demoted: (structure) => memo?.demoted(structure) ?? new Set(),
-  });
+  const artifact = assembleParametricArtifact({ table, trace, instances, kernelVersion, demoted: memo.demoted });
   if (commit) {
-    memo?.keep(commit, artifact?.traced);
+    memo.keep(commit, artifact?.traced);
   }
-  attributes['capability'] = artifact?.capability ?? 'none';
-  if (artifact?.traced) {
+  if (artifact === undefined) {
+    throw new Error('no artifact could be written around the table');
+  }
+  if (artifact.traced) {
     attributes['instructions'] = artifact.traced.program.ops.length;
     attributes['outputs'] = artifact.traced.outputs.length;
     attributes['guards'] = artifact.traced.guards.length;
   }
-  return artifact?.content ?? table.content;
+  return artifact;
 };
 
 /**
- * Render the artifact of a build whose table was just extracted.
+ * Let the worker read its messages, then stop if this request was aborted. The lift is synchronous and can take
+ * seconds, so a newer edit that arrived during the trace must be seen before it starts.
+ */
+const checkpoint = async (signal: AbortSignal): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  signal.throwIfAborted();
+};
+
+/**
+ * Render the artifact of a build whose table was just extracted. Parameters never fail a build: what cannot be traced
+ * or assembled is answered with the table and the reason, marked not reusable so no cache keeps it.
  * @param input - The table and the build it came from.
  * @param runtime - Kernel services: the trace bundles and executes the rewritten module with them.
- * @returns The artifact's bytes; the plain table when no artifact can be written around it.
+ * @returns The artifact's bytes, always a parametric artifact.
  * @internal
  */
 export const renderParametricArtifact = async (
   input: ParametricViewInput,
   runtime: Pick<KernelServices, 'bundler' | 'execute' | 'tracer' | 'signal'>,
-): Promise<{ content: Uint8Array<ArrayBuffer> }> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; reusable?: false }> => {
+  const { build, table, kernelVersion } = input;
   const attributes: Attributes = {};
   let trace: ReplicadTrace | undefined;
+  let failure = 'the build was restored without its trace';
   try {
-    trace = await input.build?.trace(runtime);
+    trace = await build?.trace(runtime);
   } catch (error) {
-    // The model built: a trace that throws costs the parameters, never the table.
     runtime.signal.throwIfAborted();
+    failure = `the trace failed: ${messageOf(error)}`;
     attributes['traceError'] = messageOf(error);
   }
+  await checkpoint(runtime.signal);
   const span = runtime.tracer.startSpan('replicad.parametric-artifact', {
     phase: 'computingGeometry',
     stage: 'brep',
   });
   try {
-    return { content: assembled(input, trace, attributes) };
-  } catch (error) {
-    attributes['assemblyError'] = messageOf(error);
-    return { content: input.table.content };
+    if (build && trace) {
+      try {
+        const { content, capability, reusable } = assembled(input, { build, trace }, attributes);
+        attributes['capability'] = capability;
+        return { content, ...(reusable ? {} : { reusable }) };
+      } catch (error) {
+        failure = `the assembly failed: ${messageOf(error)}`;
+        attributes['assemblyError'] = messageOf(error);
+      }
+    }
+    attributes['capability'] = 'table';
+    const levels = build && untracedLevels(build.parameters, 'no-trace', failure);
+    return { content: writeTableArtifact({ table, trace: levels, kernelVersion }), reusable: false };
   } finally {
     span.end(attributes);
   }

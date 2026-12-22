@@ -42,8 +42,7 @@ export type ParametricTable = Readonly<{
 /** What the assembly reads. @internal */
 export type AssembleInput = Readonly<{
   table: ParametricTable;
-  /** The build's trace, or undefined for a handle that has none (restored from a snapshot). */
-  trace: ReplicadTrace | undefined;
+  trace: ReplicadTrace;
   /** The table instance of each shape `main` returned, in order; -1 for one the table does not hold. */
   instances: readonly number[];
   kernelVersion: string;
@@ -63,6 +62,11 @@ export type AssembledArtifact = Readonly<{
   table: FaceTable;
   capability: 'table' | 'anchors' | 'traced';
   traced?: AssembledProgram;
+  /**
+   * Whether the bytes depend on the build's source, parameters and versions only. A demotion is knowledge of the
+   * session, and a trace that was refused or a lift that threw may answer the next time, so none of them is kept.
+   */
+  reusable: boolean;
 }>;
 
 const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] as const;
@@ -154,6 +158,37 @@ type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 const curveLimit = 8192;
 const curveWords = 8;
 
+type TableInput = Readonly<{
+  table: ParametricTable;
+  trace: Pick<ReplicadTrace, 'slots' | 'structural'> | undefined;
+  kernelVersion: string;
+}>;
+
+/** What every artifact of a build carries, whatever its capability. */
+const commonOf = ({ table, trace, kernelVersion }: TableInput) =>
+  ({
+    format: 'tau.parametric/0',
+    producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/0' },
+    table: table.content,
+    slots: trace?.slots ?? [],
+    structural: trace?.structural ?? [],
+  }) as const;
+
+/**
+ * The artifact of a build that has no program: its table, and why no parameter is live.
+ * @param input - The table and the parameters' levels, all structural.
+ * @returns The bytes, of capability `table`.
+ * @throws {Error} When the writer refuses them: never a bare table in an artifact's place.
+ * @internal
+ */
+export const writeTableArtifact = (input: TableInput): Uint8Array<ArrayBuffer> => {
+  const written = writeParametricArtifact({ ...commonOf(input), capability: 'table' });
+  if (!written.ok) {
+    throw new Error(`No parametric artifact could be written: ${written.issues[0].message}`);
+  }
+  return written.value;
+};
+
 /** Why lifting this build could give nothing, or undefined when it may. */
 const notWorthLifting = (trace: ReplicadTrace, shadows: Shadows): Refusal | undefined => {
   const { stream, slots } = trace;
@@ -196,35 +231,30 @@ const limited = (
 /**
  * Assemble the artifact of one build.
  * @param input - The table, the trace and what earlier commits demoted.
- * @returns The artifact, or undefined when even the table alone does not make one.
+ * @returns The artifact, or undefined when the table does not read or no writer accepts it.
  * @internal
  */
 export const assembleParametricArtifact = (input: AssembleInput): AssembledArtifact | undefined => {
-  const { trace, instances, kernelVersion } = input;
+  const { trace, instances } = input;
   const read = readFaceTable(input.table.content);
   if (!read.ok) {
     return undefined;
   }
   const table = read.value;
-  const common = {
-    format: 'tau.parametric/0',
-    producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/0' },
-    table: input.table.content,
-    slots: trace?.slots ?? [],
-    structural: trace?.structural ?? [],
-  } as const;
+  const common = commonOf(input);
+  const demoted = input.demoted(table.header.structure);
+  let reusable = demoted.size === 0 && trace.outcome === 'answered';
   const write = (artifact: ParametricInput, traced?: AssembledProgram): AssembledArtifact | undefined => {
     const written = writeParametricArtifact(artifact);
     return written.ok
-      ? { content: written.value, table, capability: artifact.capability, ...(traced ? { traced } : {}) }
+      ? { content: written.value, table, capability: artifact.capability, reusable, ...(traced ? { traced } : {}) }
       : undefined;
   };
-  const stream = trace?.stream;
-  if (trace === undefined || stream === undefined) {
+  const { stream } = trace;
+  if (stream === undefined) {
     return write({ ...common, capability: 'table' });
   }
 
-  const demoted = input.demoted(table.header.structure);
   const placeable =
     instances.length === trace.instances &&
     (trace.pose?.outputs.every(({ instance }) => (instances[instance] ?? -1) >= 0) ?? true);
@@ -274,6 +304,7 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
         return written;
       }
     } catch (error) {
+      reusable = false;
       refusal = {
         reason: 'no-rule',
         detail: `the lift failed: ${error instanceof Error ? error.message : String(error)}`,

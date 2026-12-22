@@ -279,6 +279,9 @@ async function resolveWasm(wasm: WasmOption, logger: RuntimeLogger, tracer?: Run
 // Types
 // =============================================================================
 
+/** Entries whose last program source is kept. */
+const programLimit = 16;
+
 type ReplicadContext = {
   openCascade: OpenCascadeInstance;
   /** This kernel's share of the realm's one OpenCASCADE instance. */
@@ -316,7 +319,7 @@ type ReplicadContext = {
   builds: WeakMap<NativeHandle, RecordedBuild>;
   /** Per entry, the token of the build whose stream its tier holds. */
   traceTokens: Map<string, symbol>;
-  /** The program source each entry last ran: comparisons at commit hold for one source (W33). */
+  /** The source each entry last ran, for the last few entries: comparisons at commit hold for one source (W33). */
   programs: Map<string, Readonly<{ code: string }>>;
 };
 
@@ -1048,7 +1051,13 @@ export const replicadKernel = defineKernel({
       let program = context.programs.get(entryPath);
       if (program?.code !== bundleResult.code) {
         program = { code: bundleResult.code };
-        context.programs.set(entryPath, program);
+      }
+      // Most recent last: a document dropped here starts a new comparison memo when it builds again.
+      context.programs.delete(entryPath);
+      context.programs.set(entryPath, program);
+      const [oldest] = context.programs.keys();
+      if (context.programs.size > programLimit && oldest !== undefined) {
+        context.programs.delete(oldest);
       }
       const recorded: RecordedBuild = {
         parameters,
@@ -1619,7 +1628,7 @@ const renderBrepView = async (
   }>,
   runtime: KernelServices,
   context: ReplicadContext,
-): Promise<{ content: Uint8Array<ArrayBuffer> }> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; reusable?: false }> => {
   const modelShapes = handle.shapes.filter(({ shape }) => !isDrawingShape(shape));
   if (modelShapes.length === 0) {
     throw new ReplicadBuildError([

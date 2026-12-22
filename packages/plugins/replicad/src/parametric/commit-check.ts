@@ -11,11 +11,11 @@
  * @internal
  */
 import type { FaceTable } from '@taucad/brep-table-core';
-import { compareLiftedWords, liftWordTolerance } from '@taucad/brep-lift-core/check';
-import type { LiftedArtifact, LiftOutput, Shadows } from '@taucad/brep-lift-core';
+import type { Shadows } from '@taucad/brep-lift-core';
 import { createScalarEvaluator, planPreview } from '@taucad/scalar-core';
-import type { ScalarEvaluator, ScalarPreviewPlan } from '@taucad/scalar-core';
 import type { AssembledProgram } from '#parametric/assemble.js';
+import { compareSurfaces } from '#parametric/compare-surfaces.js';
+import type { SurfaceComparison } from '#parametric/compare-surfaces.js';
 
 /** A build the comparison can judge or be judged by. @internal */
 export type Commit = Readonly<{
@@ -47,10 +47,6 @@ export type CommitMemo = {
 const structureLimit = 64;
 const none: ReadonlySet<string> = new Set();
 
-/** Words before the scalars of an analytic surface record: origin, x, y and z. */
-const frameWords = 12;
-const lastAnalyticKind = 4;
-
 /** Every leaf of a parameter value by JSON pointer. */
 const leavesOf = (value: unknown, pointer = '', out = new Map<string, unknown>()): Map<string, unknown> => {
   if (typeof value === 'object' && value !== null) {
@@ -78,108 +74,49 @@ const changedLeaves = (
   return changed;
 };
 
-/** Apply a 4 by 3 transform (x, y and z axes, then translation) to a point, or to a direction. */
-const applied = (transform: readonly number[], [x, y, z]: readonly number[], point: boolean): number[] =>
-  [0, 1, 2].map(
-    (row) =>
-      transform[row]! * x! + transform[3 + row]! * y! + transform[6 + row]! * z! + (point ? transform[9 + row]! : 0),
-  );
-
 /** The part an instance places. */
 const partOf = (table: FaceTable, instance: number): number => table.header.instances[instance]!.part;
 
 type Previous = Readonly<{ commit: Commit; traced: AssembledProgram }>;
-type PosedOutputs = ReadonlyMap<number, ReadonlyArray<Readonly<{ reg: number; component: number }>>>;
-
-/** Registers of outputs whose word the kernel does not confirm, and what was compared. */
-type Disagreement = { readonly registers: number[]; maxWordError: number; words: number };
-
-/**
- * Compare a posed part's analytic surfaces with the kernel's, under the transform the program predicts. The kernel's
- * words hold the part where it now is; the program's hold it where it was, beside the transform.
- */
-// oxlint-disable-next-line max-params -- the previous build, the new one, the part, its transform and the registers.
-const comparePosed = (
-  { commit: before, traced }: Previous,
-  commit: Commit,
-  instance: number,
-  posed: ReadonlyArray<Readonly<{ reg: number; component: number }>>,
-  { registers, everyWord }: Readonly<{ registers: ArrayLike<number>; everyWord: boolean }>,
-): Disagreement => {
-  const transform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-  for (const { reg, component } of posed) {
-    transform[component] = registers[reg]!;
-  }
-  const part = partOf(before.table, instance);
-  const surfaces = Float64Array.from(before.shadows[part]!.surfaces);
-  const writers = new Map<number, number>();
-  for (const output of traced.outputs) {
-    if (output.part === part && output.section === 'surfaces') {
-      surfaces[output.word] = registers[output.reg]!;
-      writers.set(output.word, output.reg);
-    }
-  }
-  const faces = before.table.words(part, 'faces');
-  const kernel = commit.shadows[part]!.surfaces;
-  let maxWordError = 0;
-  let words = 0;
-  const disagreeing: number[] = [];
-  for (let face = 0; face * 16 < faces.length; face++) {
-    const offset = faces[face * 16 + 1]!;
-    const written = Array.from({ length: frameWords }, (_, word) => writers.get(offset + word));
-    if (faces[face * 16]! > lastAnalyticKind || !(everyWord || written.every((register) => register !== undefined))) {
-      continue;
-    }
-    let failed = false;
-    for (let axis = 0; axis < frameWords; axis += 3) {
-      const at = offset + axis;
-      const expected = applied(transform, [surfaces[at]!, surfaces[at + 1]!, surfaces[at + 2]!], axis === 0);
-      for (const [index, value] of expected.entries()) {
-        const error = Math.abs(value - (kernel[at + index] ?? Number.NaN));
-        failed ||= !(error <= liftWordTolerance);
-        maxWordError = Math.max(maxWordError, Number.isFinite(error) ? error : Number.POSITIVE_INFINITY);
-        words += 1;
-      }
-    }
-    if (failed) {
-      disagreeing.push(...posed.map(({ reg }) => reg), ...written.filter((register) => register !== undefined));
-    }
-  }
-  return { registers: disagreeing, maxWordError, words };
-};
 
 /** The predicted words and transforms against the kernel's, for two builds of one structure. */
-// oxlint-disable-next-line max-params -- the previous build, the new one, the plan at its values and the evaluator.
 const disagreements = (
-  previous: Previous,
+  { traced, commit: before }: Previous,
   commit: Commit,
-  { lane, slots }: Exclude<ScalarPreviewPlan, { lane: 'kernel' }>,
-  evaluator: ScalarEvaluator,
-): Disagreement => {
-  const { traced, commit: before } = previous;
-  const posedOutputs: PosedOutputs = Map.groupBy(
+  { registers, everyWord }: Readonly<{ registers: ArrayLike<number>; everyWord: boolean }>,
+): SurfaceComparison => {
+  const poses = Map.groupBy(
     traced.outputs.flatMap((output) => (output.instance === undefined ? [] : [output])),
-    ({ instance }) => instance,
+    ({ instance }) => partOf(before.table, instance),
   );
-  const posedParts = new Set([...posedOutputs.keys()].map((instance) => partOf(before.table, instance)));
-  const outputs = traced.outputs.flatMap((output): LiftOutput[] =>
-    output.instance === undefined && !(output.section === 'surfaces' && posedParts.has(output.part)) ? [output] : [],
+  const outputs = Map.groupBy(
+    traced.outputs.flatMap((output) => (output.instance === undefined ? [output] : [])),
+    ({ part }) => part,
   );
-  const lifted: Pick<LiftedArtifact, 'program' | 'outputs' | 'guards'> = { ...traced, outputs };
-  const comparison = compareLiftedWords(lifted, slots, commit.shadows);
-  const found: Disagreement = {
-    registers: comparison.failures.map(({ output }) => outputs[output]!.reg),
-    maxWordError: comparison.maxWordError,
-    words: comparison.words,
-  };
-  for (const [instance, posed] of posedOutputs) {
-    const part = comparePosed(previous, commit, instance, posed, {
-      registers: evaluator.registers,
-      everyWord: lane === 'program',
-    });
-    found.registers.push(...part.registers);
-    found.maxWordError = Math.max(found.maxWordError, part.maxWordError);
-    found.words += part.words;
+  const found: SurfaceComparison = { registers: [], unwritten: false, words: 0, maxWordError: 0 };
+  for (const [part, base] of before.shadows.entries()) {
+    const placed = Map.groupBy(poses.get(part) ?? [], ({ instance }) => instance);
+    // An unposed part is compared once, where it is; a posed one under each transform.
+    for (const posed of placed.size > 0 ? placed.values() : [undefined]) {
+      const values = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+      for (const { reg, component } of posed ?? []) {
+        values[component] = registers[reg]!;
+      }
+      const compared = compareSurfaces({
+        table: before.table,
+        part,
+        base,
+        kernel: commit.shadows[part]!,
+        outputs: outputs.get(part) ?? [],
+        registers,
+        everyWord,
+        ...(posed ? { pose: { values, registers: posed.map(({ reg }) => reg) } } : {}),
+      });
+      found.registers.push(...compared.registers);
+      found.unwritten ||= compared.unwritten;
+      found.words += compared.words;
+      found.maxWordError = Math.max(found.maxWordError, compared.maxWordError);
+    }
   }
   return found;
 };
@@ -239,8 +176,11 @@ export const createCommitMemo = (): CommitMemo => {
         return { words: 0, maxWordError: 0, demoted: pointers };
       }
       const evaluator = createScalarEvaluator({ program: traced.program, slots: plan.slots });
-      const { registers, maxWordError, words } = disagreements(previous, commit, plan, evaluator);
-      if (registers.length === 0) {
+      const { registers, unwritten, maxWordError, words } = disagreements(previous, commit, {
+        registers: evaluator.registers,
+        everyWord: plan.lane === 'program',
+      });
+      if (registers.length === 0 && !unwritten) {
         return { words, maxWordError, demoted: [] };
       }
       const moved = traced.slots.flatMap(({ pointer }, index) =>
@@ -248,7 +188,8 @@ export const createCommitMemo = (): CommitMemo => {
       );
       const reaching = moved.filter(({ index }) => registers.some((register) => evaluator.dependsOn(register, index)));
       // A word that should have moved and did not has no moved slot in its cone: any of them may be the cause.
-      const constant = registers.some((register) => !moved.some(({ index }) => evaluator.dependsOn(register, index)));
+      const constant =
+        unwritten || registers.some((register) => !moved.some(({ index }) => evaluator.dependsOn(register, index)));
       const cause = (constant ? moved : reaching).map(({ pointer }) => pointer);
       demote(structure, cause);
       return { words, maxWordError, demoted: cause };

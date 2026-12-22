@@ -22,7 +22,11 @@ const revision: RevisionCard = {
   capture: 'turn',
 };
 
-const placement = { checkoutId: legacyStoredIdSchema.parse('live'), baseRevisionId: 'rev-4', mode: 'direct' } as const;
+const placement = {
+  checkoutId: legacyStoredIdSchema.parse('live'),
+  baseRevisionId: revisionId('rev-4'),
+  mode: 'direct',
+} as const;
 
 const log = (over: Partial<TurnRevisionLog> = {}): TurnRevisionLog => ({
   attempt: 1,

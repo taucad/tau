@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, OwnRowsRead } from '@taucad/agent-host';
 import { desktopChatObserver, desktopQueueFile } from '#services-host-evidence.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 let directory: string;
 
@@ -286,7 +286,12 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const before = desktopChatObserver({ ...options, fetch: down.fetchMock })(rows);
     await Promise.all([before.reporter.refresh(), before.feedback!.refresh()]);
 
-    await before.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() });
+    await before.rate({
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: storedRunIdSchema.parse('run-1'),
+      value: 'positive',
+      at: Date.now(),
+    });
     const feedbackFile = join(directory, 'feedback', 'project-1.json');
     await vi.waitFor(async () => {
       expect(down.sent.some(({ plane }) => plane === 'feedback')).toBe(true);
@@ -334,7 +339,12 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
       })(rows);
       await Promise.all([copy.reporter.refresh(), copy.feedback!.refresh()]);
 
-      await copy.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() });
+      await copy.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: Date.now(),
+      });
       await vi.waitFor(async () => {
         expect(await readFile(join(directory, 'feedback', 'wc_copy.json'), 'utf8')).toContain('"rating"');
       });

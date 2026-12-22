@@ -1035,7 +1035,7 @@ describe('projectAgentHostEvent', () => {
   });
 
   it('replays a resolved approval as open-then-settle, so a reload leaves nothing pending', () => {
-    const interrupt = { type: 'interrupt.recorded', interruptId: 'approval-3' } as const;
+    const interrupt = { type: 'interrupt.recorded', interruptId: interruptIdSchema.parse('approval-3') } as const;
     const replayed = [
       ...projectAgentHostEvent({ ...base, ...interrupt, phase: 'requested', reason: 'Write main.scad?' }),
       ...projectAgentHostEvent({ ...base, ...interrupt, phase: 'resolved', reason: 'approved' }),
@@ -2191,7 +2191,7 @@ describe('chat activity indicator closeout: projection seams', () => {
     ({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'int-1',
+      interruptId: interruptIdSchema.parse('int-1'),
       phase,
       reason: phase === 'requested' ? 'Run npm test?' : 'approved',
       payload:

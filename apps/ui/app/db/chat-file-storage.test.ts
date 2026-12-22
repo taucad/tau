@@ -26,7 +26,7 @@ import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 import { testChatId, testMessageId, testStartupRequestId } from '#services/agent-ids.fixture.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -410,7 +410,7 @@ describe('chat file store — chats scoped by working copy', () => {
     const store = files.reopen(async () => [copy]);
     const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
     const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
-    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: 'run-1' }, 'positive', 1);
+    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: storedRunIdSchema.parse('run-1') }, 'positive', 1);
     const rated = await ratings.read();
 
     await store.softDeleteChat(copy.workingCopyId, chat.id);

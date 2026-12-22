@@ -51,7 +51,7 @@ import type { AgentLauncher, AgentLauncherOptions } from '@taucad/agent-host/lau
 import { createBrowserChatStore, createRootedLogObserver } from '@taucad/agent-host/browser';
 import type { BrowserChatStoreOptions } from '@taucad/agent-host/browser';
 import { chatScopeIdSchema, agentWorkerIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId, GatewayHostLabels } from '@taucad/agent-host/wire';
+import type { ChatId, GatewayHostLabels, StoredRunId } from '@taucad/agent-host/wire';
 import { createDefaultKernelOptions } from '#constants/kernel-worker.constants.js';
 import { createSkillResolver } from '#lib/skill-resolver.js';
 import type { SkillResolver } from '#lib/skill-resolver.js';
@@ -131,7 +131,7 @@ export type BrowserProjectHost = Readonly<{
   /** Read this host's current leadership actor without taking a lock. */
   stoppability: (chatId: ChatId) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
-  presented: (chatId: ChatId, runId: string, at: number) => void;
+  presented: (chatId: ChatId, runId: StoredRunId, at: number) => void;
   /**
    * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
    * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).

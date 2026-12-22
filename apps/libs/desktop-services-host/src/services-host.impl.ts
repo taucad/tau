@@ -60,7 +60,7 @@ import { desktopChatObserver, desktopHostBuild } from '#services-host-evidence.j
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
 import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId, GatewayHostLabels } from '@taucad/agent-host/wire';
+import type { GatewayHostLabels } from '@taucad/agent-host/wire';
 import {
   acpModelProbeTimeout,
   completeMachineBinding,
@@ -1462,12 +1462,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       ...(shell === undefined
         ? {}
         : {
-            shell: (checkouts, chatOfStoredRun) => {
-              /* The shell names a run as text; the host's log names it as a stored run id. */
-              const chatOfRun = (runId: string): ChatId | undefined => {
-                const storedRunId = readStored(storedRunIdSchema, runId);
-                return storedRunId === undefined ? undefined : chatOfStoredRun(storedRunId);
-              };
+            shell: (checkouts, chatOfRun) => {
               return shell.forProject(
                 workspaceRoot,
                 checkouts,
@@ -1979,11 +1974,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         };
         /* The page's chat id is parsed here, where it enters the host: one that is no chat id is never rated. */
         const ratedChat = chatIdSchema.safeParse(chatId);
+        const ratedRun = storedRunIdSchema.safeParse(runId);
         if (
           typeof ratedProject !== 'string' ||
           (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
           !ratedChat.success ||
-          typeof runId !== 'string' ||
+          !ratedRun.success ||
           (value !== 'positive' && value !== 'negative') ||
           typeof at !== 'number'
         ) {
@@ -1999,7 +1995,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         const rateAndAnswer = async (): Promise<void> => {
           let rated: 'held' | 'pending' = 'pending';
           try {
-            rated = (await evidence.rate({ chatId: ratedChat.data, runId, value, at })) === 'held' ? 'held' : 'pending';
+            rated =
+              (await evidence.rate({ chatId: ratedChat.data, runId: ratedRun.data, value, at })) === 'held'
+                ? 'held'
+                : 'pending';
           } catch {
             /* Unsettled: the page delivers it again. */
           }

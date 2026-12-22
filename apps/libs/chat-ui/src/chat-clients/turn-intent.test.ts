@@ -1,3 +1,4 @@
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
@@ -119,7 +120,7 @@ describe('commandOf', () => {
     commandId: startCommandIdOf(runId),
     runId,
     config: { systemPrompt: 'Build CAD.', toolChoice: 'auto' },
-    checkoutId: 'checkout-1',
+    checkoutId: checkoutIdSchema.parse('checkout-1'),
   } as const;
 
   it('sends one keyed start from a fresh user message', () => {
@@ -134,7 +135,7 @@ describe('commandOf', () => {
         message: { id: 'u1', role: 'user', content: 'u1' },
         trigger: 'submit',
         config: context.config,
-        checkoutId: 'checkout-1',
+        checkoutId: checkoutIdSchema.parse('checkout-1'),
       },
     });
   });

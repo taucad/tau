@@ -148,7 +148,7 @@ describe('projectAgentHostEvent usage of an older log', () => {
       leaderEpoch: 'leader-1',
       sequence: 0,
       recordedAt: '2026-12-14T00:00:00.000Z',
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       type: 'message.appended',
       message: {
         id: messageIdSchema.parse('assistant-1'),

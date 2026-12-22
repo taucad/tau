@@ -42,7 +42,7 @@ Each kind holds 1 to 256 characters; parse text with the schema.
 - `HostInstanceId` (`hostInstanceIdSchema`) names a host, `HostAuthorityId` (`hostAuthorityIdSchema`) the authority it acts under, `HostWorkspaceId` (`hostWorkspaceIdSchema`) an admission scope, and `HostActorId` (`hostActorIdSchema`) who asks.
 - `MachineId` (`machineIdSchema`) names a machine bound on this computer, `MachinePhysicalId` (`machinePhysicalIdSchema`) its own serial, `MachineCandidateId` (`machineCandidateIdSchema`) one discovered but not bound, and `MachineCeremonyId` (`machineCeremonyIdSchema`) a binding in progress.
 - `MachineOperationId` (`machineOperationIdSchema`) names one physical effect, `MachineJobId` (`machineJobIdSchema`) a program request, and `MachinePreparationId` (`machinePreparationIdSchema`) one prepared program. `generateMachineOperationId` and `generateMachineJobId` mint them.
-- The machine names its `MachineRunId` (`machineRunIdSchema`), `MachineTransferId` (`machineTransferIdSchema`) and `MachineActivityId` (`machineActivityIdSchema`).
+- The machine names its `MachineRunId` (`machineRunIdSchema`), `MachineTransferId` (`machineTransferIdSchema`) and `MachineActivityId` (`machineActivityIdSchema`; `machineActionActivityIdSchema` in actions).
 
 ## Related
 

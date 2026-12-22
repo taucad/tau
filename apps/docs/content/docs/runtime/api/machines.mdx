@@ -90,9 +90,9 @@ export const turnOnLight = async (client: MachineClient, entry: MachineDirectory
 
 ## Saved machine settings
 
-Import persistence helpers from `@taucad/runtime/machine/settings`. A `MachineType` identifies a namespaced machine type; `machineTypeSchema` rejects unsafe path spellings. `machineSettingsPath({ typeId })` returns `.tau/machines/settings/<typeId>.json` within the project. These files contain preferences, not credentials or permission to operate hardware.
+Import persistence helpers from `@taucad/runtime/machine/settings`. A `MachineType` (deprecated name: `MachineTypeId`) is namespaced; `machineTypeSchema` rejects unsafe path spellings. `machineSettingsPath({ typeId })` returns `.tau/machines/settings/<typeId>.json` within the project. They hold preferences, not credentials or permission to operate hardware.
 
-`MachineSettingsRecord` stores version `1`, the machine type, an active `MachineProfileId`, and named profiles. A `MachineProfileId` is lower-case letters and digits in words joined by `-`, up to 64 characters; `machineProfileIdSchema` parses one. Each `MachineSettingsProfile` maps configuration IDs to `SavedMachineConfiguration` blocks with an exact source version and sparse JSON values. Inactive and unknown blocks remain preserved.
+`MachineSettingsRecord` stores version `1`, the machine type, an active `MachineProfileId` (`machineProfileIdSchema`), and named profiles. Each `MachineSettingsProfile` maps configuration IDs to `SavedMachineConfiguration` blocks with an exact source version and sparse JSON values. Inactive and unknown blocks remain.
 
 | Helper                                                                         | Result and failure contract                                                                                                                                                                                    |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

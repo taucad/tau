@@ -15,7 +15,7 @@ import { openEvidence } from '#evidence-seal.js';
 import { projectRun } from '@taucad/agent-observability/projection';
 import { encodeEvidence, evidenceFixture, privateMarker } from '#testing/evidence.fixture.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /** The cloud host's own project: the one its evidence names. */
 const hostProject = generateProjectId();
@@ -191,7 +191,7 @@ describe('EvidenceIngressService', () => {
     const { evidence } = await projectRun(
       {
         chatId: chatIdSchema.parse('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         termination: 'completed',
         tools: [
           {

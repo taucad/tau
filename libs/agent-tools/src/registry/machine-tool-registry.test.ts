@@ -61,9 +61,9 @@ import {
 import {
   chatIdSchema,
   generateRunId,
+  interruptIdSchema,
   messageIdSchema,
   toolCallIdSchema,
-  interruptIdSchema,
 } from '@taucad/agent-host/wire';
 import {
   hostActorIdSchema,
@@ -1379,7 +1379,7 @@ describe('machine tool registry', () => {
       const approve = Object.assign(approveWith('approved'), {
         recall: vi.fn<NonNullable<NonNullable<HostToolInvocation['approve']>['recall']>>(async () => ({
           payload: { kind: 'job', jobId: 'x'.repeat(257), machineId: 'machine-1' },
-          resolution: { interruptId: 'interrupt-1', outcome: 'approved' },
+          resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'approved' },
         })),
       });
 
@@ -1403,7 +1403,7 @@ describe('machine tool registry', () => {
           registry.answerApproval?.({
             toolName: 'request_job',
             payload: { kind: 'job', ...ids },
-            resolution: { interruptId: 'interrupt-1', outcome: 'denied' },
+            resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'denied' },
           }),
         ).rejects.toThrow();
         expect(fixture.resolveJob).not.toHaveBeenCalled();

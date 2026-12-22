@@ -3,7 +3,7 @@
  * The shell service's admission, approval, bounds and outcomes, driven through the deterministic fake provider
  * (testing contract, layering rule 2). Nothing here proves containment: the conformance rows run the real provider.
  */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { interruptIdSchema, storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import { writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -83,7 +83,7 @@ afterEach(async () => {
 });
 
 const resolved = (outcome: InterruptResolution['outcome'], interruptId = 'interrupt-1'): InterruptResolution => ({
-  interruptId,
+  interruptId: interruptIdSchema.parse(interruptId),
   outcome,
 });
 
@@ -131,7 +131,7 @@ const call = (
   extra: Readonly<{ approve?: HostToolApproval; signal?: AbortSignal; runId?: string }> = {},
 ) => ({
   toolCallId: toolCallIdSchema.parse('call-1'),
-  runId: extra.runId ?? 'run-1',
+  runId: storedRunIdSchema.parse(extra.runId ?? 'run-1'),
   signal: extra.signal ?? new AbortController().signal,
   approve: extra.approve,
   input,

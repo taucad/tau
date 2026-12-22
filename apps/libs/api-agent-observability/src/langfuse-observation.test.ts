@@ -23,7 +23,8 @@ import { providerAttemptEvidence, providerContentEvidence } from '#model-invocat
 import type { ObservedAttempt } from '#model-invocation-evidence.js';
 import type { ObservedSettlement } from '@taucad/api-billing';
 import { evidenceKeys } from '@taucad/agent-observability/identity';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { generationSettlementKey, settledGenerationKey, settlementEvidence, settles } from '#settlement-evidence.js';
 
 const pseudonym = pseudonymKey(Uint8Array.from(randomBytes(32)));
@@ -126,7 +127,7 @@ const hostChat = chatIdSchema.parse('chat-1');
 const row = (sequence: number) => ({ chatId: hostChat, leaderEpoch: 'epoch-a', sequence });
 const hostRun = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
   chatId: hostChat,
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   termination: 'completed',
   tools: [],
   intervals: [{ phase: 'admission', start: at - 500, end: at }],
@@ -229,7 +230,14 @@ describe('langfuseObservation v5: one trace per run, one root, ids from the fact
     const runs = ['run-1', 'run-2', 'run-3'];
     const roots = await Promise.all(
       runs.map(async (runId, index) =>
-        only(await outcomeOf(hostRun({ runId, ending: { source: row(10 + index), at: at + 30_000 * (index + 1) } }))),
+        only(
+          await outcomeOf(
+            hostRun({
+              runId: storedRunIdSchema.parse(runId),
+              ending: { source: row(10 + index), at: at + 30_000 * (index + 1) },
+            }),
+          ),
+        ),
       ),
     );
     const generations = await Promise.all(
@@ -520,7 +528,7 @@ describe('langfuseObservation v5: host labels on every row (LW17, LI10)', () => 
   const traceMetadata = (span: OtlpSpan, key: string): unknown => attribute(span, `langfuse.trace.metadata.${key}`);
   const browserRun = async (): Promise<OtlpSpan> => {
     const { evidence } = await projectRun(
-      hostRun({ invocations: [{ purpose: 'generation', modelId: 'anthropic-claude-test' }] }),
+      hostRun({ invocations: [{ purpose: 'generation', modelId: modelRouteIdSchema.parse('anthropic-claude-test') }] }),
       { ...hostContext, host: 'browser' },
     );
     return only(evidence.find((item) => item.semantic.kind === 'outcome')!);
@@ -940,7 +948,7 @@ describe('langfuseObservation v5: root and tool content from the host (LW6)', ()
       finalRevision: 'rev-final',
       filesChanged: 1,
       priorTurns: 3,
-      invocations: [{ purpose: 'generation', modelId: 'model-1' }],
+      invocations: [{ purpose: 'generation', modelId: modelRouteIdSchema.parse('model-1') }],
       content: {
         prompt: 'I am Jane Fontaine: make a cube, mail jane.fontaine@example.com',
         reply: [{ type: 'text', text: 'Done, Jane Fontaine.' }],

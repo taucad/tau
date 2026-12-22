@@ -34,6 +34,9 @@ import type {
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
 import { chatIdSchema, messageIdSchema, runIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import {
   createFileInputSchema,
   createFileOutputSchema,
@@ -78,7 +81,7 @@ if (values.project === undefined) {
 
 const projectDirectory = resolve(values.project);
 const chatId = chatIdSchema.parse(values['chat-id']);
-const checkoutId = values.checkout;
+const checkoutId = checkoutIdSchema.parse(values.checkout);
 const heroModel = await fetchLatestOpus(values['api-url']);
 const modelId = heroModel.id;
 const heroModelConfig = {
@@ -110,18 +113,17 @@ const skillDescription =
     .join(' ') ?? '';
 
 const identity: unknown = JSON.parse(await readFile(join(projectDirectory, '.tau/project.json'), 'utf8'));
-if (
-  !identity ||
-  typeof identity !== 'object' ||
-  !('version' in identity) ||
-  identity.version !== 1 ||
-  !('projectId' in identity) ||
-  typeof identity.projectId !== 'string' ||
-  !/^proj_[A-Za-z0-9_-]{21}$/u.test(identity.projectId)
-) {
+const isCurrentIdentity =
+  identity !== null &&
+  typeof identity === 'object' &&
+  'version' in identity &&
+  identity.version === 1 &&
+  'projectId' in identity;
+const identified = projectIdSchema.safeParse(isCurrentIdentity ? identity.projectId : undefined);
+if (!identified.success) {
   throw new Error('Open this project in Tau first to establish a valid project identity.');
 }
-const { projectId } = identity;
+const projectId = identified.data;
 
 /* The first draft of main.ts meshes the ring at phase 0; GeoSpec catches the clash and the fix phases it by 2.5°. */
 const phasedRing =
@@ -563,7 +565,7 @@ const placement: TurnPlacementPort = {
         chatId: key.chatId,
         projectId,
         checkoutId,
-        ...(values.revision === undefined ? {} : { revisionId: values.revision }),
+        ...(values.revision === undefined ? {} : { revisionId: revisionIdSchema.parse(values.revision) }),
         changedPaths: ['DESIGN.md', 'main.geospec.ts', 'main.ts'],
         trigger: 'turn',
         runIds: [key.runId],

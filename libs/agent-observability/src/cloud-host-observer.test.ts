@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloudHostObserver } from '#cloud-host-observer.js';
 import type { ProjectedRun } from '#projection.js';
 import type { OwnRowsRead } from '@taucad/agent-host';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const projectId = projectIdSchema.parse('proj_projectone00000000000');
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 const run: ProjectedRun = {
   chatId: chatIdSchema.parse('chat-1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   termination: 'completed',
   tools: [],
   intervals: [],

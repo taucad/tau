@@ -9227,6 +9227,9 @@ importers:
       '@taucad/openrscad':
         specifier: workspace:*
         version: link:../packages/plugins/openrscad
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../packages/core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../packages/runtime

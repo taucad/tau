@@ -52,6 +52,26 @@ describe('projectWorkbenchSnapshot', () => {
     expect(snapshot?.refused).toHaveLength(16);
   });
 
+  it('leaves out a view whose file name is no view id, and keeps the ones beside it', () => {
+    const view = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'model/main.ts' });
+    const layout = workbenchRecords.layout.schema.parse({
+      version: 1,
+      lanes: { chat: true, workbench: true },
+      viewer: { kind: 'group', tabs: [] },
+      workbench: { kind: 'group', tabs: [] },
+    });
+    const snapshot = projectWorkbenchSnapshot({
+      current: { layout, layoutDigest: 'present', refused: [] },
+      viewRecords: new Map([
+        ['My View', view],
+        ['front', view],
+      ]),
+      entriesRecord: undefined,
+      isTauDebugEnabled: false,
+    });
+    expect(snapshot?.views.map(({ id }) => id)).toEqual(['front']);
+  });
+
   it('projects active tabs and bounded portable records with non-debug refusals', () => {
     const view = workbenchRecords.view.schema.parse({
       version: 1,

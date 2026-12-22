@@ -78,11 +78,12 @@ describe('generateBundles', () => {
 
   it('ships the approved workbench content with the document API names and canonical record field', () => {
     const shipped = readFileSync(join(workspaceRoot, 'packages/workbench/agent/workbench/SKILL.md'), 'utf8');
-    // The document API migration retains evaluate_model while durable records retain renderTimeout;
+    // The document API migration retains evaluate_model; an entry's renderTimeout is
+    // not taught, because the Tau app's render timeout is one setting for every project;
     // INVALID_RECORD guidance points at the project's Settings not applied action; `screenshot`
     // captures a saved workbench view; the display list has no retired `postProcessing`; the pane vocabulary
     // names `motion`, not the retired `kinematics`.
-    expect(digest(Buffer.from(shipped))).toBe('771b85389cbe6fbd8a09598dea91260c5fd69dd7ac715bbdbb63d12d4a0310fc');
+    expect(digest(Buffer.from(shipped))).toBe('b18f5645c86d4ac52104e7c6915177ec8c8a01657918806da0289884b2f74e8e');
   });
 
   it('should expose all PicoVoxel Tau authoring types through the shipped reference index', () => {

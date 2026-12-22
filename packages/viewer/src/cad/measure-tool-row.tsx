@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Info, Pin, PinOff, Trash } from 'lucide-react';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { Button } from '@taucad/ui/components/button';
 import { Label } from '@taucad/ui/components/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
@@ -94,7 +95,7 @@ export function MeasurementList({ onEmptied }: Readonly<{ onEmptied: () => void 
     .toReversed()
     .toSorted((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
 
-  const hover = (id: string | undefined): void => {
+  const hover = (id: MeasurementId | undefined): void => {
     graphicsRef.send({ type: 'setHoveredMeasurement', payload: id });
   };
 

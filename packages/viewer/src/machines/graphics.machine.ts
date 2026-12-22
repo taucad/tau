@@ -15,6 +15,8 @@ import type {
 import { eventSchemas } from '#machines/machine-schemas.js';
 import type { GeometryComponentManifest, GridSizes } from '@taucad/types';
 import type { KnownArtifact } from '@taucad/runtime';
+import { generateMeasurementId } from '@taucad/project-core/measurement-id';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
@@ -517,7 +519,7 @@ export interface GraphicsContext {
   measureMessage?: string;
   measurePreviewDistance?: number;
   measureSnapDistance: number; // Pixels
-  hoveredMeasurementId?: string;
+  hoveredMeasurementId?: MeasurementId;
 
   // State flags
   suppressNextModelPointerClick: boolean;
@@ -885,7 +887,7 @@ export type GraphicsEvent =
   | { type: 'clearMeasurement'; payload: string } // Measurement id
   | { type: 'clearAllMeasurements' }
   | { type: 'clearUnpinnedMeasurements' }
-  | { type: 'setHoveredMeasurement'; payload: string | undefined }
+  | { type: 'setHoveredMeasurement'; payload: MeasurementId | undefined }
   | { type: 'setMeasurementName'; id: string; name: string }
   | { type: 'toggleMeasurementPinned'; id: string }
   // Viewer shortcuts
@@ -3711,7 +3713,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                       }),
                     },
@@ -3733,7 +3735,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                         currentMeasurementStart: undefined,
                         currentMeasurementAnchor: undefined,
@@ -3758,7 +3760,7 @@ const graphicsMachineDefinition = setup({
                           measurements: [
                             ...context.measurements,
                             {
-                              id: generatePrefixedId(idPrefix.measurement),
+                              id: generateMeasurementId(),
                               frameId: 'tau:root',
                               startPoint: start,
                               endPoint: end,

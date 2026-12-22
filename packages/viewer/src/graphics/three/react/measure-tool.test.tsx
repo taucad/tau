@@ -15,6 +15,7 @@ import { getMeshMeasurementFeatures } from '#graphics/three/utils/measurement-fe
 import type { BodyFeature, EdgeFeature, MeasurementTarget } from '#graphics/three/utils/measurement-features.js';
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
 import type { MeasurementFeatureWorkerClient } from '#graphics/three/utils/measurement-features-worker-client.js';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn<
@@ -259,7 +260,7 @@ describe('MeasureTool', () => {
   it('should mark a result taken mid-episode out of date on the next step, before the pose rests', () => {
     const { revision } = mocks.kinematics!.getSnapshot().context;
     const midEpisode: MeasurementRecord = {
-      id: 'mid-episode',
+      id: measurementIdSchema.parse('mid-episode'),
       frameId: 'tau:root',
       startPoint: [0, 0, 0],
       endPoint: [1, 0, 0],
@@ -320,7 +321,7 @@ describe('MeasureTool', () => {
   it('should hide edge-on labels and their pointer targets until the arrow is readable again', () => {
     mocks.graphicsSnapshot.context.measurements = [
       {
-        id: 'distance',
+        id: measurementIdSchema.parse('distance'),
         frameId: 'tau:root',
         startPoint: [-1, 0, 0],
         endPoint: [1, 0, 0],

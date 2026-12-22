@@ -50,6 +50,7 @@
     "./host-device-id": "./src/host-device-id.ts",
     "./paired-device-id": "./src/paired-device-id.ts",
     "./operation-id": "./src/operation-id.ts",
+    "./measurement-id": "./src/measurement-id.ts",
     "./placement-request-id": "./src/placement-request-id.ts",
     "./user-id": "./src/user-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
@@ -148,6 +149,11 @@
         "types": "./dist/operation-id.d.mts",
         "import": "./dist/operation-id.mjs",
         "default": "./dist/operation-id.mjs"
+      },
+      "./measurement-id": {
+        "types": "./dist/measurement-id.d.mts",
+        "import": "./dist/measurement-id.mjs",
+        "default": "./dist/measurement-id.mjs"
       },
       "./placement-request-id": {
         "types": "./dist/placement-request-id.d.mts",

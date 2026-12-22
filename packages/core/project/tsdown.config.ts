@@ -21,6 +21,7 @@ const baseConfig: UserConfig = {
     'src/host-device-id.ts',
     'src/paired-device-id.ts',
     'src/operation-id.ts',
+    'src/measurement-id.ts',
     'src/placement-request-id.ts',
     'src/user-id.ts',
     'src/cloud-path.ts',

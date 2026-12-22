@@ -133,6 +133,11 @@
     "limit": "1.2 kB"
   },
   {
+    "name": "measurement-id closure (file-only; dependencies excluded): the measurement id kind and the bundled @taucad/ids files it loads. 464 B brotli on Linux, 2026-12-22, from a clean build (GI2)",
+    "path": ["dist/measurement-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.6 kB"
+  },
+  {
     "name": "placement-request-id closure (file-only; dependencies excluded): the placement request id kind and the bundled @taucad/ids files it loads, minting included. 1,008 B brotli on Linux, 2026-12-21, from a clean build (GI2)",
     "path": [
       "dist/placement-request-id.mjs",

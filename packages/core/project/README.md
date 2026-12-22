@@ -122,6 +122,8 @@ which parses what it generates.
 
 `@taucad/project-core/operation-id` declares `OperationId`, `operationIdSchema` and `generateOperationId`: one project library operation, such as a create or an import, `op_` and 21 letters or digits. `StoredOperationId` and `storedOperationIdSchema` also read the names an earlier build gave import stagings, as a `LegacyOperationId`.
 
+`@taucad/project-core/measurement-id` declares `MeasurementId` and `measurementIdSchema`: one measurement taken in a view of a model, which the viewer mints and a pinned one keeps in its view's record. It is opaque: any characters, 1 to 64 of them.
+
 `@taucad/project-core/placement-request-id` declares `PlacementRequestId`, `placementRequestIdSchema` and `generatePlacementRequestId`: one request an agent host sends a project's placement session, which echoes it on the answer. Its format is strict: `plr_` and 21 letters or digits. `@taucad/agent-host/wire` re-exports it.
 
 `@taucad/project-core/user-id` declares `UserId` and `userIdSchema`: one Tau account, as its session names it. It is opaque: 1 to 128 letters, digits and `. _ : -`, never a whole `.` or `..`.

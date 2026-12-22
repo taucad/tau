@@ -13,6 +13,7 @@ import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep
 import { planPreview, scalarSlotValue } from '@taucad/scalar-core';
 import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } from '@taucad/scalar-core';
 import type { Rendering } from '@taucad/runtime';
+import { parameterEntryPath } from '@taucad/types';
 import { canonicalJson } from '@taucad/utils/hash';
 
 type Values = Readonly<Record<string, unknown>>;
@@ -193,11 +194,19 @@ const levelsFor = (
   return program === undefined ? {} : levelsOf(applyDemotions(program.artifact, mask));
 };
 
-/** What a build's words depend on besides its parameters: demotions hold for one source and one set of options. */
-const sourceOf = ({ rendering, request }: ShownTable, evaluateOptions: Values): string | undefined =>
-  rendering.sourceRevision === undefined
-    ? undefined
-    : canonicalJson({ ...rendering.sourceRevision, request, evaluateOptions });
+/**
+ * What a build's words depend on besides its parameters: demotions hold for one source and one set of options. The
+ * entry's parameter record is one of the files a build reads, and a commit writes it, so it is left out: its values are
+ * compared one by one.
+ */
+const sourceOf = ({ rendering, request }: ShownTable, evaluateOptions: Values): string | undefined => {
+  if (rendering.sourceRevision === undefined) {
+    return undefined;
+  }
+  const { entry, files } = rendering.sourceRevision;
+  const { [parameterEntryPath(entry)]: _record, ...sources } = files;
+  return canonicalJson({ entry, files: sources, request, evaluateOptions });
+};
 
 /** The key a table request's answer is held under. */
 export const tableRequestKey = (request: TableRequest): string => canonicalJson(request);

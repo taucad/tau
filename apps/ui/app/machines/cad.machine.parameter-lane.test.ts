@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
@@ -156,7 +157,14 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
     hash: `table-${evaluationId}`,
     artifact: { mimeType: 'model/vnd.tau.brep-table', content },
     issues: [],
-    sourceRevision: { entry: 'main.ts', files: { 'main.ts': 'missing' } },
+    // The parameter record is one of the files a build reads, so its digest changes with every commit.
+    sourceRevision: {
+      entry: 'main.ts',
+      files: {
+        'main.ts': 'missing',
+        '.tau/parameters/main.ts.json': `sha256:${createHash('sha256').update(evaluationId).digest('hex')}`,
+      },
+    },
   });
   const show = (
     evaluationId: string,

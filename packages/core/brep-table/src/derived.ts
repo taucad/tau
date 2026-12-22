@@ -268,6 +268,25 @@ export function writeOutward(target: Float32Array, at: number, box: readonly num
 }
 
 /**
+ * Recomputes the loop boxes and the face box of one face in place.
+ *
+ * @param words - The part's views; `faceBoxes` and `loopBoxes` are written.
+ * @param face - The face ordinal.
+ */
+export function recomputeFaceBoxes(words: PartWords, face: number): void {
+  const base = face * recordWords.face;
+  const first = words.faces[base + 2]!;
+  const count = words.faces[base + 3]!;
+  for (let loop = first; loop < first + count; loop++) {
+    writeOutward(words.loopBoxes, loop * recordWords.loopBox, loopBox(words, loop));
+  }
+  const box = computeFaceBox(words, face);
+  if (box) {
+    writeOutward(words.faceBoxes, face * recordWords.faceBox, box);
+  }
+}
+
+/**
  * Recomputes the face and loop boxes of the given faces in place, and those of every `offsetOf` face naming one of
  * them as its base (face-table-v1.md § 6).
  *
@@ -291,16 +310,7 @@ export function recomputePartBoxes(words: PartWords, faces: Iterable<number>): v
     }
   }
   for (const face of touched) {
-    const base = face * recordWords.face;
-    const first = words.faces[base + 2]!;
-    const count = words.faces[base + 3]!;
-    for (let loop = first; loop < first + count; loop++) {
-      writeOutward(words.loopBoxes, loop * recordWords.loopBox, loopBox(words, loop));
-    }
-    const box = computeFaceBox(words, face);
-    if (box) {
-      writeOutward(words.faceBoxes, face * recordWords.faceBox, box);
-    }
+    recomputeFaceBoxes(words, face);
   }
 }
 

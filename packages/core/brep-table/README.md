@@ -88,7 +88,20 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
-After a host writes new surface words into a face, it recomputes that face's derived boxes:
+Each step of a parameter drag writes the plan into the artifact's own table, in `f32`, and says what to upload:
+
+```typescript
+import { applyOutputs } from '@taucad/brep-table-core';
+import { planPreview } from '@taucad/scalar-core';
+
+const plan = planPreview(artifact, { '/width': 42 });
+if (plan.lane !== 'kernel') {
+  const { ranges, faces, instances } = applyOutputs(artifact.table, artifact.outputs, plan);
+  // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
+}
+```
+
+A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
 ```typescript
 import { recomputeDerived } from '@taucad/brep-table-core';
@@ -107,6 +120,8 @@ recomputeDerived(table, [[part, face]]);
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
+| `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `compareOutputs`                                                           | What a program draws against a table a kernel built        |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

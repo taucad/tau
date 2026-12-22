@@ -1,0 +1,242 @@
+import { createScalarEvaluator, planPreview } from '@taucad/scalar-core';
+import { describe, expect, it } from 'vitest';
+
+import { applyOutputs } from '#apply.js';
+import type { AppliedOutputs } from '#apply.js';
+import { readParametricArtifact } from '#artifact-read.js';
+import type { ArtifactOutput, TracedArtifact } from '#artifact.js';
+import { tracedCubeInput } from '#artifact.test-support.js';
+import { encodeParametricArtifact } from '#artifact-write.js';
+import { boxViolations } from '#checks.test-support.js';
+import { faceFlag, faceKind } from '#constants.js';
+import {
+  cubeFaces,
+  cubePart,
+  encode,
+  greyMaterial,
+  partOf,
+  rotateZ,
+  sectionsOf,
+  tableInput,
+} from '#synthetic.test-support.js';
+import type { FaceSpec } from '#synthetic.test-support.js';
+import type { FaceTable } from '#table.js';
+import { readFaceTable } from '#validate.js';
+
+const tracedCube = (): TracedArtifact => {
+  const read = readParametricArtifact(encodeParametricArtifact(tracedCubeInput()));
+  if (!read.ok || read.value.capability !== 'traced') {
+    throw new Error('the traced cube does not read');
+  }
+  return read.value;
+};
+const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
+  const read = readFaceTable(bytes);
+  if (!read.ok) {
+    throw new Error(read.issues[0].message);
+  }
+  return read.value;
+};
+
+/** What a presenter's own copy of the block holds after it wrote the ranges. */
+const uploaded = (before: Uint32Array, { ranges }: AppliedOutputs): Uint32Array => {
+  const copy = Uint32Array.from(before);
+  for (const { start, words } of ranges) {
+    copy.set(words, start);
+  }
+  return copy;
+};
+
+describe('applyOutputs', () => {
+  it('writes a plan as f32 words and transforms, and its ranges bring a copy of the block up to date', () => {
+    const { table, outputs, ...subject } = tracedCube();
+    const before = Uint32Array.from(table.surfaceBlock);
+    const plan = planPreview({ outputs, ...subject }, { '/width': 12.3 });
+    if (plan.lane === 'kernel') {
+      throw new Error('the cube is inside its guards');
+    }
+    const applied = applyOutputs(table, outputs, plan);
+
+    expect(table.floats(0, 'faces')[8]).toBe(Math.fround(12.3));
+    expect(table.floats(0, 'surfaces')[14]).toBe(Math.fround(12.3));
+    expect(table.floats(-1, 'instances')[4 + 9]).toBe(Math.fround(12.3 - 10));
+    expect(applied.faces).toEqual([
+      [0, 0],
+      [0, 1],
+    ]);
+    expect(applied.instances).toEqual([0]);
+    expect(uploaded(before, applied)).toEqual(table.surfaceBlock);
+    // Face 1 is the cap at z = 10: its box follows the word, rounded outward.
+    const box = table.floats(0, 'faceBoxes').subarray(6, 12);
+    expect(box[2]).toBeLessThanOrEqual(Math.fround(12.3));
+    expect(box[5]).toBeGreaterThanOrEqual(Math.fround(12.3));
+    expect(boxViolations(table).violations).toEqual([]);
+  });
+
+  it('gives the same table from registers as from a plan', () => {
+    const byPlan = tracedCube();
+    const byRegisters = tracedCube();
+    const plan = planPreview(byPlan, { '/width': 7 });
+    if (plan.lane === 'kernel') {
+      throw new Error('the cube is inside its guards');
+    }
+    applyOutputs(byPlan.table, byPlan.outputs, plan);
+    const { registers } = createScalarEvaluator({ program: byRegisters.program, slots: [7] });
+    applyOutputs(byRegisters.table, byRegisters.outputs, registers);
+    expect(byRegisters.table.bytes).toEqual(byPlan.table.bytes);
+  });
+
+  it('answers nothing for a step that changes nothing, and takes words back with a parameter that returns', () => {
+    const { table, outputs, program } = tracedCube();
+    const evaluator = createScalarEvaluator({ program, slots: [10] });
+    const base = Uint32Array.from(table.surfaceBlock);
+    expect(applyOutputs(table, outputs, evaluator.registers)).toEqual({ ranges: [], faces: [], instances: [] });
+    evaluator.evaluate([14]);
+    applyOutputs(table, outputs, evaluator.registers);
+    expect(table.surfaceBlock).not.toEqual(base);
+    evaluator.evaluate([10]);
+    applyOutputs(table, outputs, evaluator.registers);
+    const words = (section: 'faces' | 'surfaces') => table.words(0, section);
+    const original = tracedCube().table;
+    expect(words('faces')).toEqual(original.words(0, 'faces'));
+    expect(words('surfaces')).toEqual(original.words(0, 'surfaces'));
+    expect(table.words(-1, 'instances')).toEqual(original.words(-1, 'instances'));
+  });
+
+  it('writes nothing when a value is not finite as an f32', () => {
+    const { table, outputs, program } = tracedCube();
+    const before = Uint8Array.from(table.bytes);
+    for (const width of [Number.NaN, 1e39]) {
+      const { registers } = createScalarEvaluator({ program, slots: [width] });
+      expect(() => applyOutputs(table, outputs, registers)).toThrow(/not a finite f32/);
+    }
+    expect(table.bytes).toEqual(before);
+  });
+
+  it('refuses values and outputs that belong to another artifact', () => {
+    const { table, outputs, program } = tracedCube();
+    const { registers } = createScalarEvaluator({ program, slots: [10] });
+    expect(() => applyOutputs(table, outputs, registers.slice(0, 1))).toThrow(/registers were given/);
+    const plan = { lane: 'program', slots: new Float64Array(1), outputs: new Float64Array(2), moved: [] } as const;
+    expect(() => applyOutputs(table, outputs, plan)).toThrow(/plan holds 2 outputs/);
+    const outside: ArtifactOutput[][] = [
+      [{ reg: 0, part: 0, section: 'surfaces', word: 9999 }],
+      [{ reg: 0, part: 4, section: 'faces', word: 8 }],
+      [{ reg: 0, instance: 3, component: 0 }],
+      [{ reg: 0, instance: 0, component: 12 }],
+    ];
+    for (const wrong of outside) {
+      expect(() => applyOutputs(table, wrong, registers)).toThrow(RangeError);
+    }
+  });
+
+  it('names the face of a line, an arc and a pole, in the part that holds it', () => {
+    const disc: FaceSpec = {
+      kind: faceKind.plane,
+      surface: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      flags: 0,
+      box: [-5, 5, -5, 5],
+      loops: [[{ type: 'arc', centre: [0, 0], radius: 5, start: 0, sweep: 2 * Math.PI }]],
+    };
+    const lens: FaceSpec = {
+      ...disc,
+      box: [0, 4, -2, 0],
+      loops: [
+        [
+          {
+            type: 'bezier',
+            poles: [
+              [0, 0, 1],
+              [2, -4, 1],
+              [4, 0, 1],
+            ],
+          },
+          { type: 'line', from: [4, 0], to: [0, 0] },
+        ],
+      ],
+    };
+    const table = tableOf(
+      encode(tableInput([cubePart(), partOf('disc', sectionsOf([disc, lens], undefined), { closed: false })])),
+    );
+    // The disc's radius and box, then the lens' middle pole and the cube's face 3 line.
+    const outputs: ArtifactOutput[] = [
+      { reg: 1, part: 1, section: 'trimPoles', word: 4 },
+      { reg: 0, part: 1, section: 'curves', word: 3 },
+      { reg: 2, part: 0, section: 'curves', word: 3 * 4 * 8 + 3 },
+    ];
+    const applied = applyOutputs(table, outputs, [6, -6, 11]);
+    expect(applied.faces).toEqual([
+      [0, 3],
+      [1, 0],
+      [1, 1],
+    ]);
+    expect(table.floats(1, 'loopBoxes')[1]).toBeGreaterThanOrEqual(6);
+    expect(table.floats(1, 'faceBoxes')[6 + 1]).toBeLessThanOrEqual(-3);
+    expect(boxViolations(table).violations).toEqual([]);
+  });
+
+  it('moves the box of an offset face with its base', () => {
+    const base: FaceSpec = {
+      kind: faceKind.cylinder,
+      surface: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 10],
+      flags: faceFlag.untrimmed,
+      box: [0, 2 * Math.PI, 0, 5],
+      loops: [],
+    };
+    const floats = Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0]);
+    const offset: FaceSpec = { ...base, kind: faceKind.offsetOf, surface: new Uint32Array(floats.buffer) };
+    const table = tableOf(
+      encode(tableInput([partOf('shell', sectionsOf([base, offset], undefined), { closed: false })])),
+    );
+    const applied = applyOutputs(table, [{ reg: 0, part: 0, section: 'surfaces', word: 12 }], [20]);
+    expect(applied.faces).toEqual([
+      [0, 0],
+      [0, 1],
+    ]);
+    expect(table.floats(0, 'faceBoxes')[3]).toBeGreaterThanOrEqual(20);
+    expect(table.floats(0, 'faceBoxes')[6 + 3]).toBeGreaterThanOrEqual(22);
+  });
+
+  it('writes only the posed instance of a part placed twice, and no face', () => {
+    const table = tableOf(
+      encode({
+        ...tableInput([cubePart()]),
+        instances: [
+          { part: 0, transform: rotateZ(0, [0, 0, 0]) },
+          { part: 0, transform: rotateZ(0, [20, 0, 0]) },
+        ],
+        materials: [greyMaterial],
+      }),
+    );
+    const before = Uint32Array.from(table.surfaceBlock);
+    const applied = applyOutputs(table, [{ reg: 0, instance: 1, component: 10 }], [3]);
+    expect(applied).toMatchObject({ faces: [], instances: [1] });
+    expect(applied.ranges.map(({ words }) => words.length)).toEqual([1]);
+    expect(uploaded(before, applied)).toEqual(table.surfaceBlock);
+  });
+
+  it('keeps far words in separate, ascending ranges', () => {
+    const table = tableOf(encode(tableInput([cubePart()])));
+    const outputs: ArtifactOutput[] = cubeFaces().map((_, face) => ({
+      reg: 0,
+      part: 0,
+      section: 'faces',
+      word: face * 16 + 7,
+    }));
+    const { ranges } = applyOutputs(table, outputs, [-1]);
+    // Six face words 16 apart; the boxes that follow the last one join its range.
+    expect(ranges).toHaveLength(6);
+    for (const [index, { start }] of ranges.entries()) {
+      const previous = ranges[index - 1];
+      expect(start).toBeGreaterThan(previous ? previous.start + previous.words.length : -1);
+    }
+  });
+
+  it('takes no kernel plan', () => {
+    const { table, outputs } = tracedCube();
+    const plan = planPreview(tracedCube(), { '/width': 0 });
+    expect(plan.lane).toBe('kernel');
+    // @ts-expect-error -- a kernel plan has no outputs: it is not a step of the program.
+    expect(() => applyOutputs(table, outputs, plan)).toThrow();
+  });
+});

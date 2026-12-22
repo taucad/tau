@@ -12,6 +12,7 @@ import {
   gltfEdgeSelectedColor,
 } from '#graphics/three/overlay-colors.constants.js';
 import type { ModelComponentEmphasis } from '#graphics/three/materials/model-component-appearance.js';
+import { holdGeometry, releaseGeometry } from '#graphics/three/utils/shared-geometry.js';
 import { viewportRenderTiers } from '#graphics/three/utils/render-order.utils.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
@@ -360,6 +361,11 @@ type ApplyFatLineSegmentsOptions = Readonly<{
   edgeColor?: number;
   /** Keep a live pose target as the parent when edges are expanded after presentation. */
   preserveSourceNodes?: boolean;
+  /**
+   * Fat lines another scene already draws, by the source geometry they were de-indexed from. This scene then holds
+   * them too.
+   */
+  heldFatLines?: ReadonlyMap<LineSegments['geometry'], LineSegmentsGeometry>;
 }>;
 
 /**
@@ -490,7 +496,9 @@ export function applyFatLineSegments(
     edgeColor,
   });
 
-  const prototypes = new Map<LineSegments['geometry'], LineSegmentsGeometry>();
+  const prototypes = new Map(options.heldFatLines);
+  const heldSources = new Set<LineSegments['geometry']>();
+  const replacedSources = new Set<LineSegments['geometry']>();
   for (const { parent, lineSegments } of sources) {
     const fatLine = wrapAsFatLineSegments(lineSegments, sharedMaterial, {
       backend,
@@ -498,6 +506,9 @@ export function applyFatLineSegments(
     });
     if (!fatLine) {
       continue;
+    }
+    if (options.heldFatLines?.has(lineSegments.geometry)) {
+      heldSources.add(lineSegments.geometry);
     }
 
     if (options.preserveSourceNodes) {
@@ -539,7 +550,7 @@ export function applyFatLineSegments(
     if (options.preserveSourceNodes) {
       continue;
     }
-    lineSegments.geometry.dispose();
+    replacedSources.add(lineSegments.geometry);
     if (Array.isArray(lineSegments.material)) {
       for (const material of lineSegments.material) {
         material.dispose();
@@ -547,6 +558,12 @@ export function applyFatLineSegments(
     } else {
       lineSegments.material.dispose();
     }
+  }
+  for (const source of heldSources) {
+    holdGeometry(prototypes.get(source)!);
+  }
+  for (const source of replacedSources) {
+    releaseGeometry(source);
   }
 }
 

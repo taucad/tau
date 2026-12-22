@@ -40,6 +40,7 @@ import {
   exampleTurnId,
 } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { revisionRequestIdSchema } from '#revision-request-id.js';
 
 /*
  * Path table — `project-revisions.machine` (catalogue: 10).
@@ -731,7 +732,7 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     registerCheckouts(harness);
-    harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/b' });
+    harness.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/b' });
 
     expect(harness.actor.getSnapshot().context.selectedCheckoutId).toBe('checkout-b');
     expect(harness.emitted.find((event) => event.type === 'switchResolved')).toEqual({
@@ -751,7 +752,7 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     registerCheckouts(harness);
-    harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/new' });
+    harness.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/new' });
 
     expect(harness.emitted.find((event) => event.type === 'switchResolved')).toMatchObject({
       mode: 'applyToLive',
@@ -773,7 +774,7 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     registerCheckouts(harness, [{ ...live, leaseRunIds: [exampleRunId('run-1')] }, linked]);
-    harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/new' });
+    harness.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/new' });
 
     expect(harness.emitted.find((event) => event.type === 'switchRefused')).toMatchObject({
       branch: 'agent/new',
@@ -1386,7 +1387,7 @@ describe('projectRevisionsMachine', () => {
     });
 
     /* D10: and the switch guard reads the same set. */
-    harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/new' });
+    harness.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/new' });
     expect(harness.emitted.find((event) => event.type === 'switchRefused')).toMatchObject({ branch: 'agent/new' });
     expect(harness.emitted.find((event) => event.type === 'switchResolved')).toBeUndefined();
 
@@ -1909,7 +1910,7 @@ describe('projectRevisionsMachine', () => {
 
     /* D10 and A25/I9 both read that set; a phantom run id blocks them for the
      * rest of the session. */
-    harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/new' });
+    harness.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/new' });
     expect(harness.emitted.find((event) => event.type === 'switchRefused')).toBeUndefined();
     expect(harness.emitted.find((event) => event.type === 'switchResolved')).toMatchObject({
       mode: 'applyToLive',
@@ -2060,7 +2061,12 @@ describe('projectRevisionsMachine', () => {
     await readyRegistry(harness);
     harness.actor.send({
       type: 'branch',
-      event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' },
+      event: {
+        type: 'create',
+        requestId: revisionRequestIdSchema.parse('create-1'),
+        name: 'enclosure-v2',
+        from: 'rev-12',
+      },
     });
     await flush();
 
@@ -2098,7 +2104,12 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({
       type: 'branch',
-      event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' },
+      event: {
+        type: 'create',
+        requestId: revisionRequestIdSchema.parse('create-1'),
+        name: 'enclosure-v2',
+        from: 'rev-12',
+      },
     });
     await flush();
     expect(harness.promises.inputsFor('addCheckout')).toEqual([]);
@@ -2136,7 +2147,12 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({
       type: 'branch',
-      event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' },
+      event: {
+        type: 'create',
+        requestId: revisionRequestIdSchema.parse('create-1'),
+        name: 'enclosure-v2',
+        from: 'rev-12',
+      },
     });
     await flush();
     expect(harness.promises.inputsFor('addCheckout')).toEqual([]);
@@ -2158,7 +2174,12 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({
       type: 'branch',
-      event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' },
+      event: {
+        type: 'create',
+        requestId: revisionRequestIdSchema.parse('create-1'),
+        name: 'enclosure-v2',
+        from: 'rev-12',
+      },
     });
     await flush();
 
@@ -2179,7 +2200,10 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     await readyRegistry(harness, [live]);
-    harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'isolated-run' } });
+    harness.actor.send({
+      type: 'branch',
+      event: { type: 'create', requestId: revisionRequestIdSchema.parse('create-1'), name: 'isolated-run' },
+    });
     await flush();
 
     /* The root names where the person is standing; only it knows. */
@@ -2217,7 +2241,10 @@ describe('projectRevisionsMachine', () => {
     await readyRegistry(harness, [
       { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
     ]);
-    harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'isolated-run' } });
+    harness.actor.send({
+      type: 'branch',
+      event: { type: 'create', requestId: revisionRequestIdSchema.parse('create-1'), name: 'isolated-run' },
+    });
     await flush();
 
     expect(harness.actor.getSnapshot().children.branch?.getSnapshot().context).toMatchObject({
@@ -2283,7 +2310,10 @@ describe('projectRevisionsMachine', () => {
     /* The child's own words for this refusal, which the page keys on: a name
      * collision it is not, so *Pick another name* would never clear it. */
     const refusals = recordEmitted(harness.actor.getSnapshot().children.branch!);
-    harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'isolated-run' } });
+    harness.actor.send({
+      type: 'branch',
+      event: { type: 'create', requestId: revisionRequestIdSchema.parse('create-1'), name: 'isolated-run' },
+    });
     await flush();
 
     expect(harness.actor.getSnapshot().children.branch?.getSnapshot().matches('idle')).toBe(true);
@@ -2309,7 +2339,10 @@ describe('projectRevisionsMachine', () => {
       { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
       linked,
     ]);
-    harness.actor.send({ type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2' } });
+    harness.actor.send({
+      type: 'branch',
+      event: { type: 'create', requestId: revisionRequestIdSchema.parse('create-1'), name: 'enclosure-v2' },
+    });
     await flush();
     harness.actor.send({
       type: 'nothingToSave',
@@ -3177,12 +3210,20 @@ describe('projectRevisionsMachine', () => {
       { type: 'checkoutFailed', operation: 'add', reason: 'That branch already has a checkout.' },
       { type: 'addCheckout', requestId: 'add-1', branch: 'enclosure-v2', from: 'rev-12' },
       { type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-b') },
-      { type: 'switch', requestId: 'switch-1', branch: 'agent/b' },
+      { type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'agent/b' },
       { type: 'followChat', chatId: exampleChatId('chat-1') },
       { type: 'pinTo', checkoutId: exampleCheckoutId('checkout-b') },
       { type: 'remote', event: { type: 'connect', kind: 'tau' } },
-      { type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' } },
-      { type: 'publish', event: { type: 'publish', requestId: 'publish-1' } },
+      {
+        type: 'branch',
+        event: {
+          type: 'create',
+          requestId: revisionRequestIdSchema.parse('create-1'),
+          name: 'enclosure-v2',
+          from: 'rev-12',
+        },
+      },
+      { type: 'publish', event: { type: 'publish', requestId: revisionRequestIdSchema.parse('publish-1') } },
       { type: 'sync', event: { type: 'online' } },
       { type: 'syncNow', pushId: 'push-1' },
       { type: 'pushSettled', pushId: 'push-1', outcome: 'backedUp' },

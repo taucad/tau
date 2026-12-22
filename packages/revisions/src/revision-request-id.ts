@@ -10,6 +10,7 @@
 
 import { idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+import { randomUuid } from '@taucad/utils/id';
 
 /** A revision verb's request id. @public */
 export type RevisionRequestId = Id<'RevisionRequestId'>;
@@ -22,3 +23,11 @@ export type RevisionRequestId = Id<'RevisionRequestId'>;
 export const revisionRequestIdSchema: IdSchema<RevisionRequestId> = idSchema(
   opaqueIdFormat({ noun: 'revision request id', maxLength: 128 }),
 );
+
+/**
+ * Mints the id a verb is asked under, for a caller that waits for its own answer.
+ *
+ * @returns A fresh id.
+ * @public
+ */
+export const generateRevisionRequestId = (): RevisionRequestId => revisionRequestIdSchema.parse(randomUuid());

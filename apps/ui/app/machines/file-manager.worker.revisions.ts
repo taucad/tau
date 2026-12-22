@@ -77,6 +77,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
   readGithubRepositoryId,
+  generateRevisionRequestId,
   revisionBranchNameSchema,
   guardCloudHold,
   hasCloudHold,
@@ -1719,7 +1720,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       throw Object.assign(new Error('This project has no branch verbs running.'), { code: 'REVISIONS_UNAVAILABLE' });
     }
     const created = Promise.withResolvers<BranchCreated>();
-    const requestId = randomUuid();
+    const requestId = generateRevisionRequestId();
     const subscriptions = [
       branchChild.on('toast.branch', (toast) => {
         if (toast.requestId !== requestId) {
@@ -2029,7 +2030,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             type: 'publish',
             event: {
               type: 'publish',
-              requestId: randomUuid(),
+              requestId: generateRevisionRequestId(),
               ...(command.tag === undefined ? {} : { tag: command.tag }),
               ...(named === undefined ? {} : { revisionId: named }),
             },
@@ -2080,7 +2081,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             type: 'branch',
             event: {
               type: 'discard',
-              requestId: randomUuid(),
+              requestId: generateRevisionRequestId(),
               branch,
               ...(checkoutId === undefined ? {} : { checkoutId }),
             },
@@ -2093,7 +2094,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             refuseCommand('merge', command.branch, 'BRANCH_NAME_INVALID');
             return;
           }
-          actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch } });
+          actor.send({ type: 'branch', event: { type: 'merge', requestId: generateRevisionRequestId(), branch } });
           return;
         }
         case 'renameBranch': {
@@ -2104,7 +2105,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           }
           actor.send({
             type: 'branch',
-            event: { type: 'rename', requestId: randomUuid(), branch, name: command.name },
+            event: { type: 'rename', requestId: generateRevisionRequestId(), branch, name: command.name },
           });
           return;
         }
@@ -2123,7 +2124,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             refuseCommand('switch', command.branch, 'BRANCH_NAME_INVALID');
             return;
           }
-          actor.send({ type: 'switch', requestId: randomUuid(), branch });
+          actor.send({ type: 'switch', requestId: generateRevisionRequestId(), branch });
           return;
         }
         case 'undo':

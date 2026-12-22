@@ -26,7 +26,7 @@ export { githubRepositoryIdSchema, readGithubRepositoryId } from '#github-reposi
 export type { GithubRepositoryId } from '#github-repository-id.js';
 export { revisionVersionIdSchema } from '#revision-version-id.js';
 export type { RevisionVersionId } from '#revision-version-id.js';
-export { revisionRequestIdSchema } from '#revision-request-id.js';
+export { generateRevisionRequestId, revisionRequestIdSchema } from '#revision-request-id.js';
 export type { RevisionRequestId } from '#revision-request-id.js';
 export type {
   BranchHeadUpdateResult,

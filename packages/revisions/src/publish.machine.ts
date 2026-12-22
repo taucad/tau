@@ -38,6 +38,7 @@ import type { MachineActors } from '#machine-schemas.js';
 
 import { isProgrammingFault } from '#programming-fault.js';
 import type { RevisionTag } from '#revision-port.js';
+import type { RevisionRequestId } from '#revision-request-id.js';
 import type { SyncPushOutcome, VersionRenumbering } from '#sync.types.js';
 import type {
   PublishPublicationActorInput,
@@ -87,7 +88,7 @@ export type PublishMachineContext = Readonly<{
   /** That version's name, as `tagging` left it. */
   versionName: string | undefined;
   /** The id the running `publish` was asked under; its answer echoes it (RM-R1). */
-  requestId: string | undefined;
+  requestId: RevisionRequestId | undefined;
   draft: PublishDraft | undefined;
   /** The push this state is waiting for the settlement of. */
   pushId: string | undefined;
@@ -102,7 +103,7 @@ export type PublishMachineContext = Readonly<{
 export type PublishMachineEvent =
   | Readonly<{
       type: 'publish';
-      requestId: string;
+      requestId: RevisionRequestId;
       tag?: string;
       /** An older revision to name and publish; the branch head when absent. */
       revisionId?: RevisionId;
@@ -119,7 +120,7 @@ export type PublishMachineEmitted =
   /* `tag` is the published version's tag, `v<number>` (B6); `name` its name; `visibility` the link's setting. */
   | Readonly<{
       type: 'published';
-      requestId: string;
+      requestId: RevisionRequestId | undefined;
       publicationId: PublicationId;
       url: string;
       tag: string;
@@ -128,7 +129,12 @@ export type PublishMachineEmitted =
     }>
   | Readonly<{ type: 'toast.info'; message: string }>
   /* `code` names a refusal the page phrases; the other refusals are still sentences (a Rule 1 gap the guide records). */
-  | Readonly<{ type: 'toast.error'; requestId: string; message: string; code?: 'REVISIONS_BUSY' }>;
+  | Readonly<{
+      type: 'toast.error';
+      requestId: RevisionRequestId | undefined;
+      message: string;
+      code?: 'REVISIONS_BUSY';
+    }>;
 
 /** What `listVersions` answers: the names, and the revision being published. @public */
 export type PublishVersionsActorOutput = Readonly<{
@@ -223,7 +229,7 @@ const failWith = (
   enq: PublishEnqueue,
   error: string,
 ): Partial<PublishMachineContext> => {
-  enq.emit({ type: 'toast.error', requestId: context.requestId ?? '', message: error });
+  enq.emit({ type: 'toast.error', requestId: context.requestId, message: error });
   return { error };
 };
 
@@ -592,7 +598,7 @@ const publishMachineDefinition = setup({
         onDone: ({ context, event }, enq) => {
           enq.emit({
             type: 'published',
-            requestId: context.requestId ?? '',
+            requestId: context.requestId,
             publicationId: event.output.publicationId,
             url: event.output.url,
             tag: versionTagOf(context),

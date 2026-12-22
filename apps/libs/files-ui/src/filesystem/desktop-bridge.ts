@@ -18,7 +18,7 @@ import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-val
  * one relay-acceptance predicate.
  */
 import type { ComputeStoreControl } from '@taucad/runtime/types';
-import type { MachineBindingOutcome, MachineCeremonyId, MachineRunId } from '@taucad/runtime/machine';
+import type { MachineBindingOutcome, MachineCeremonyId } from '@taucad/runtime/machine';
 import { z } from 'zod';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
@@ -124,7 +124,7 @@ export type DesktopRunRating = Readonly<{
   /** The rated copy's route key, which addresses its open host (project identity W8). */
   routeKey: string;
   chatId: ChatId;
-  runId: MachineRunId;
+  runId: string;
   value: 'positive' | 'negative';
   at: number;
 }>;

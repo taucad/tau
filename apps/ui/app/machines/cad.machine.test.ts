@@ -29,6 +29,7 @@ import {
 import type { CadContext } from '#machines/cad.machine.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { StaleBuildOutcome } from '#lib/stale-build-recovery.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 const recoverFromStaleBuild = vi.hoisted(() => vi.fn(async (): Promise<StaleBuildOutcome> => 'transient'));
 vi.mock(import('#lib/stale-build-recovery.js'), async (importOriginal) => ({
@@ -82,8 +83,8 @@ async function opened(f: ReturnType<typeof fixture>, entryPath = 'main.ts') {
 
 const failure: Rendering = {
   success: false,
-  requestId: 'failed-view',
-  evaluationId: 'eval-2',
+  requestId: runtimeRequestIdSchema.parse('failed-view'),
+  evaluationId: runtimeEvaluationIdSchema.parse('eval-2'),
   transient: false,
   view: 'model',
   issues: [{ code: 'RUNTIME', type: 'runtime', severity: 'error', message: 'projection failed' }],
@@ -91,7 +92,7 @@ const failure: Rendering = {
 
 const noViews: Evaluation = {
   success: true,
-  id: 'empty-evaluation',
+  id: runtimeEvaluationIdSchema.parse('empty-evaluation'),
   transient: false,
   views: [],
   exports: [],
@@ -240,7 +241,7 @@ describe('cadMachine watched document', () => {
     const initialCalls = f.runtime.viewSpy.mock.calls.length;
     f.runtime.emitEvaluated({
       ...f.runtime.evaluation,
-      id: 'same-offer-next-evaluation',
+      id: runtimeEvaluationIdSchema.parse('same-offer-next-evaluation'),
     });
     expect(f.runtime.viewSpy).toHaveBeenCalledTimes(initialCalls);
     f.runtime.emitEvaluated({
@@ -829,7 +830,7 @@ describe('cadMachine heap recycle', () => {
     if (!base.success) {
       throw new Error('The mock document renders successfully.');
     }
-    const rendering: Rendering = { ...base, requestId, heapBytes };
+    const rendering: Rendering = { ...base, requestId: runtimeRequestIdSchema.parse(requestId), heapBytes };
     f.runtime.emitRendered(rendering);
     return rendering;
   };

@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
-import { machineCeremonyIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
+import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -351,7 +351,7 @@ describe('desktopBridge', () => {
       projectId: 'project-widget',
       routeKey: 'wc_widget',
       chatId: chatIdSchema.parse('chat-1'),
-      runId: machineRunIdSchema.parse('run-1'),
+      runId: 'run-1',
       value: 'positive',
       at: 1,
     } as const;
@@ -373,7 +373,7 @@ describe('desktopBridge', () => {
         projectId: 'p',
         routeKey: 'w',
         chatId: chatIdSchema.parse('c'),
-        runId: machineRunIdSchema.parse('r'),
+        runId: 'r',
         value: 'negative',
         at: 1,
       }),
@@ -393,7 +393,7 @@ describe('desktopBridge', () => {
         projectId: 'p',
         routeKey: 'w',
         chatId: chatIdSchema.parse('c'),
-        runId: machineRunIdSchema.parse('r'),
+        runId: 'r',
         value: 'negative',
         at: 1,
       }),

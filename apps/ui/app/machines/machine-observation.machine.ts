@@ -5,15 +5,16 @@ import type {
   MachineDirectorySnapshot,
   MachineJob,
   MachineProvider,
+  MachineId,
 } from '@taucad/runtime/machine';
 import { projectMachineDirectoryFrame } from '#machines/machine-directory-projection.js';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 
 /** The projection to observe; the host client is injected outside serializable state. */
-export type MachineObservationMachineInput = { readonly machineId?: string };
+export type MachineObservationMachineInput = { readonly machineId?: MachineId };
 /** Facts projected from the host, never command or physical-run authority. */
 export type MachineObservationMachineContext = {
-  readonly machineId: string | undefined;
+  readonly machineId: MachineId | undefined;
   readonly snapshot: MachineDirectorySnapshot | undefined;
   readonly providers: readonly MachineProvider[];
   readonly jobs: readonly MachineJob[];
@@ -61,7 +62,7 @@ export const machineObservationTimeouts = [
 ] as const;
 const machineObservationDriver = createCallbackLogic<
   EventObject,
-  { machineId: string | undefined; generation: number }
+  { machineId: MachineId | undefined; generation: number }
 >(() => {
   throw new Error('Machine observation requires a host observation driver.');
 });

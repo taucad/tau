@@ -1,7 +1,8 @@
-import type { MachineClient } from '@taucad/runtime/machine';
+import type { MachineClient, MachineId, MachineOperationId, MachineRunId } from '@taucad/runtime/machine';
 import { describePrintError } from '#components/print/machine-facts.js';
 import { operator } from '#components/print/machine-operator.js';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
+import { machineIdSchema, machineOperationIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
 
 /** A pending interrupt as the chat answers it: the approval and the id the answer names. @public */
 export type ActionInterrupt = AgentHostApproval & { readonly approvalId: string };
@@ -9,10 +10,10 @@ export type ActionInterrupt = AgentHostApproval & { readonly approvalId: string 
 /** One declared action an agent asked to apply, waiting for the person's approval. @public */
 export type PendingMachineAction = Readonly<{
   approval: ActionInterrupt;
-  machineId: string;
+  machineId: MachineId;
   componentId: string;
   action: string;
-  operationId: string;
+  operationId: MachineOperationId;
   label: string;
   /** The parameters of the exact intent, as the agent asked for them. */
   parameters: Readonly<Record<string, unknown>>;
@@ -20,7 +21,7 @@ export type PendingMachineAction = Readonly<{
   version: number;
   /** The run the agent saw when it asked, `null` for none: the approval admits the action for this run only (R16). */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the agent's statement that it saw no run.
-  expectedRunId: string | null;
+  expectedRunId: MachineRunId | null;
   /** The agent's own words for the request, as the chat shows them. */
   prompt: string;
 }>;
@@ -36,25 +37,27 @@ export type PendingMachineAction = Readonly<{
  */
 export const pendingMachineActionOf = (approval: ActionInterrupt): PendingMachineAction | undefined => {
   const { context } = approval;
-  return context?.machineId === undefined ||
-    context.componentId === undefined ||
-    context.action === undefined ||
-    context.operationId === undefined ||
-    context.version === undefined ||
-    context.expectedRunId === undefined
-    ? undefined
-    : {
-        approval,
-        machineId: context.machineId,
-        componentId: context.componentId,
-        action: context.action,
-        operationId: context.operationId,
-        label: context.label ?? approval.prompt,
-        parameters: context.parameters ?? {},
-        version: context.version,
-        expectedRunId: context.expectedRunId,
-        prompt: approval.prompt,
-      };
+  if (context?.componentId === undefined || context.action === undefined || context.version === undefined) {
+    return undefined;
+  }
+  const machineId = machineIdSchema.safeParse(context.machineId);
+  const operationId = machineOperationIdSchema.safeParse(context.operationId);
+  const expectedRunId = machineRunIdSchema.nullable().safeParse(context.expectedRunId);
+  if (!machineId.success || !operationId.success || !expectedRunId.success) {
+    return undefined;
+  }
+  return {
+    approval,
+    machineId: machineId.data,
+    componentId: context.componentId,
+    action: context.action,
+    operationId: operationId.data,
+    label: context.label ?? approval.prompt,
+    parameters: context.parameters ?? {},
+    version: context.version,
+    expectedRunId: expectedRunId.data,
+    prompt: approval.prompt,
+  };
 };
 
 /**

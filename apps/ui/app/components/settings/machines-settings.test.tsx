@@ -24,11 +24,21 @@ import {
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { createMachinesFacet, printersInUseElsewhere } from '#hooks/use-machines.js';
 import type * as UseMachines from '#hooks/use-machines.js';
+import {
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  machineCandidateIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+} from '@taucad/runtime/machine';
 
 const state = vi.hoisted(() => ({
   facet: undefined as unknown,
   completeBinding: vi.fn(
-    async (_input: unknown): Promise<MachineBindingOutcome> => ({ status: 'bound', machineId: 'bambu:sim' }),
+    async (_input: unknown): Promise<MachineBindingOutcome> => ({
+      status: 'bound',
+      machineId: machineIdSchema.parse('bambu:sim'),
+    }),
   ),
 }));
 /* This computer's facet, with no project anywhere: printers are set up from Home as well. */
@@ -52,7 +62,7 @@ function chosenModel(): HTMLSelectElement {
 }
 
 const candidate: MachineCandidate = {
-  id: 'bambu:simulated-x1c',
+  id: machineCandidateIdSchema.parse('bambu:simulated-x1c'),
   name: 'simulated-x1c',
   endpoint: { transport: 'network', address: 'simulator', interface: 'lo' },
   claimedIdentity: {},
@@ -63,7 +73,7 @@ const candidate: MachineCandidate = {
 /** A printer heard on the LAN whose access code the host already holds. */
 const savedCandidate: MachineCandidate = {
   ...candidate,
-  id: 'bambu:00M1',
+  id: machineCandidateIdSchema.parse('bambu:00M1'),
   name: 'Workshop X1C',
   endpoint: { transport: 'network', address: '192.168.0.112', interface: 'udp4' },
   claimedIdentity: { model: 'X1C', serial: '00M1' },
@@ -72,8 +82,8 @@ const savedCandidate: MachineCandidate = {
 
 const snapshotOf = (entries: readonly MachineDirectoryEntry[]): MachineDirectorySnapshot => ({
   cursor: {
-    hostId: 'host',
-    authorityId: 'authority',
+    hostId: hostInstanceIdSchema.parse('host'),
+    authorityId: hostAuthorityIdSchema.parse('authority'),
     generation: 'g1',
     position: 0,
     revision: 0,
@@ -101,7 +111,10 @@ const facetWith = (entries: readonly MachineDirectoryEntry[]) => {
   client.discover.mockImplementation(async function* () {
     yield { type: 'found', candidate };
   });
-  client.beginBinding.mockResolvedValue({ status: 'operator-action-required', ceremonyId: 'ceremony-1' });
+  client.beginBinding.mockResolvedValue({
+    status: 'operator-action-required',
+    ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'),
+  });
   return Object.assign(client, { available: true });
 };
 
@@ -267,7 +280,7 @@ describe('MachinesSettings', () => {
     const facet = facetWith([]);
     const heard = (serial: string, name: string, address: string): MachineCandidate => ({
       ...candidate,
-      id: `bambu:${serial}`,
+      id: machineCandidateIdSchema.parse(`bambu:${serial}`),
       name,
       endpoint: { transport: 'network', address, interface: 'udp4' },
       claimedIdentity: { model: 'X1C', serial },
@@ -310,10 +323,10 @@ describe('MachinesSettings', () => {
     const { promise: passEnds, resolve: endPass } = Promise.withResolvers<void>();
     facet.discover.mockImplementation(async function* () {
       yield {
-        type: 'found',
+        type: 'found' as const,
         candidate: {
           ...candidate,
-          id: 'bambu:00M1',
+          id: machineCandidateIdSchema.parse('bambu:00M1'),
           name: 'Workshop X1C',
           endpoint: { transport: 'network', address: '192.168.0.112', interface: 'udp4' },
           claimedIdentity: { model: 'X1C', serial: '00M1' },
@@ -351,7 +364,7 @@ describe('MachinesSettings', () => {
     facet.listProviders.mockResolvedValue([x1cProvider, miniProvider, simulatorProvider]);
     const mini: MachineCandidate = {
       ...savedCandidate,
-      id: 'bambu-a1-mini:0300EA652800550',
+      id: machineCandidateIdSchema.parse('bambu-a1-mini:0300EA652800550'),
       name: 'Mini',
       endpoint: { transport: 'network', address: '192.0.2.145', interface: 'udp4' },
       claimedIdentity: { model: 'A1 mini', serial: '0300EA652800550' },
@@ -777,7 +790,7 @@ describe('MachinesSettings', () => {
 
     it('should remove a printer only once the person confirms what removing does', async () => {
       const { facet, remove } = await renderWith([workshopEntry]);
-      facet.removeBinding.mockResolvedValue({ status: 'removed', machineId: 'workshop-x1c' });
+      facet.removeBinding.mockResolvedValue({ status: 'removed', machineId: machineIdSchema.parse('workshop-x1c') });
 
       fireEvent.click(remove);
 

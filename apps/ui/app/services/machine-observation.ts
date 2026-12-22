@@ -1,6 +1,6 @@
 import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
-import type { MachineClient } from '@taucad/runtime/machine';
+import type { MachineClient, MachineId } from '@taucad/runtime/machine';
 import { createMachineObservationActor } from '#machines/machine-observation.machine.js';
 import type { MachineObservationMachineContext } from '#machines/machine-observation.machine.js';
 
@@ -19,7 +19,7 @@ const owners = new WeakMap<MachineClient, Map<string | undefined, Owner>>();
 /** A read-only external-store handle. Subscribe owns resources; rendering never opens a channel. */
 export const machineObservation = (
   client: MachineClient,
-  machineId?: string,
+  machineId?: MachineId,
   hostId?: string,
 ): {
   getSnapshot: () => MachineObservationMachineContext;
@@ -47,7 +47,7 @@ export const machineObservation = (
       if (owner === undefined) {
         const machineObservationDriver = createCallbackLogic<
           EventObject,
-          { machineId: string | undefined; generation: number }
+          { machineId: MachineId | undefined; generation: number }
         >(({ input, sendBack }) => {
           const abort = new AbortController();
           const { signal } = abort;

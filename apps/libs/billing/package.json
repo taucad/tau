@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@taucad/ids": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "@tanstack/react-query": "catalog:"
   },

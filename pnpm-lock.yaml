@@ -3522,6 +3522,9 @@ importers:
       '@taucad/ids':
         specifier: workspace:*
         version: link:../../../libs/ids
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -6583,6 +6586,9 @@ importers:
       '@taucad/ui':
         specifier: workspace:*
         version: link:../ui
+      '@taucad/utils':
+        specifier: workspace:*
+        version: link:../../libs/utils
       '@taucad/viewer':
         specifier: workspace:*
         version: link:../viewer
@@ -6724,6 +6730,9 @@ importers:
       '@taucad/picovoxel':
         specifier: workspace:*
         version: link:../plugins/picovoxel
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../plugins/replicad
@@ -7187,6 +7196,9 @@ importers:
       '@taucad/agent-tools':
         specifier: workspace:*
         version: link:../../libs/agent-tools
+      '@taucad/cache-core':
+        specifier: workspace:*
+        version: link:../core/cache
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../libs/chat
@@ -7281,6 +7293,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@11.0.0)(zod@4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315))
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../workbench
@@ -7288,6 +7303,9 @@ importers:
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../libs/chat
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../runtime

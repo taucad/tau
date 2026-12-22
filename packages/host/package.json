@@ -117,6 +117,7 @@
   },
   "devDependencies": {
     "@taucad/agent-tools": "workspace:*",
+    "@taucad/cache-core": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/formal": "workspace:*",
     "@taucad/ids": "workspace:*",

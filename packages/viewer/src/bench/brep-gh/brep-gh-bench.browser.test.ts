@@ -77,7 +77,7 @@ describe('BRep hardware bench (Gate GH)', () => {
     });
     const { pending, verdict } = results;
     await commands.brepGhProgress(
-      `${pending.length === 0 ? 'complete' : `${pending.length} steps left (${pending.slice(0, 4).join(', ')}${pending.length > 4 ? ', …' : ''}): run the same command again`}. Verdict so far: ${verdict.outcome}`,
+      `${pending.length === 0 ? 'complete' : `${pending.length} steps of a whole session left (${pending.slice(0, 4).join(', ')}${pending.length > 4 ? ', …' : ''})`}. Verdict so far: ${verdict.outcome}`,
     );
     await commands.brepGhProgress(`results: out/reports/benchmarks/brep-gh/${resultsFileName(results)}`);
 

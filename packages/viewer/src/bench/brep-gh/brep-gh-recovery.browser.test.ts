@@ -11,6 +11,7 @@ import {
   benchFixtures,
   benchResultsSchema,
   pixelAgreement,
+  resultsFileName,
   runBrepGhBench,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchOptions, BenchResults, BenchStore, FrameRow } from '#bench/brep-gh/brep-gh-run.browser.test.js';
@@ -85,6 +86,8 @@ describe('Bench recovery', () => {
 
       const before = rowIds(results);
       const again = await run();
+      // It is reported under the name of the file it went on in.
+      expect(resultsFileName(again)).toBe([...store.files.keys()][0]);
       expect(rowIds(again)).toEqual(before);
       expect(again.sessions[1]!.rows).toBe(0);
     },

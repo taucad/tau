@@ -95,7 +95,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       download.click();
     }
     // The page has no Vitest around it: it shows the checks the command asserts.
-    const problems = [...runProblems(results), ...h7Problems(results)];
+    const problems = [...runProblems(results), ...(results.h7.rows.length > 0 ? h7Problems(results) : [])];
     if (log && problems.length > 0) {
       log.textContent += `Checks that do not pass:\n${problems.join('\n')}\n`;
     }
@@ -103,7 +103,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
     if (log && notes.length > 0) {
       log.textContent += `Known defects and the mesh's own deviations (not failures):\n${notes.join('\n')}\n`;
     }
-    const left = results.pending.length === 0 ? '' : ` ${results.pending.length} steps left: press Run again.`;
+    const left = results.pending.length === 0 ? '' : ` ${results.pending.length} steps of a whole session left.`;
     setStatus('done', `Done: ${results.verdict.outcome}.${left}`);
   } catch (error) {
     setStatus('failed', `Failed: ${String(error)}`);

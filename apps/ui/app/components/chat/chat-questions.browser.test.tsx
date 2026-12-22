@@ -34,7 +34,7 @@ afterEach(() => {
   document.documentElement.style.fontSize = '';
 });
 const ask: Ask = {
-  id: askIdSchema.parse('ask-1'),
+  id: askIdSchema.parse('ask_1'),
   callId: testToolCallId('call-1'),
   source: 'tau',
   askedAt: new Date(0).toISOString(),

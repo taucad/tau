@@ -35,7 +35,7 @@ vi.mock('#lib/agent-host-placement.js', () => ({ externalAgentDisplayName: (id: 
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 const { ChatQuestionQueue } = await import('#components/chat/chat-question-queue.js');
 const ask: Ask = {
-  id: askIdSchema.parse('mount'),
+  id: askIdSchema.parse('ask_mount'),
   source: 'tau',
   answerVersion: 2,
   askedAt: new Date(0).toISOString(),

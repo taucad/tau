@@ -81,9 +81,15 @@ describe('collectGroundCasters', () => {
     hiddenBox.userData[sceneTag.fieldPresentation] = true;
     hiddenBox.visible = false;
     root.add(solid, fieldBox, hiddenBox);
-    const caster: FieldGroundCaster = { revision: () => 0, trace: async () => undefined };
+    const createCaster = (): FieldGroundCaster => ({
+      revision: () => 0,
+      trace: async () => undefined,
+      bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }),
+      drawKeyTile: () => undefined,
+    });
+    const caster = createCaster();
     setFieldGroundCaster(fieldBox, caster);
-    setFieldGroundCaster(hiddenBox, { revision: () => 0, trace: async () => undefined });
+    setFieldGroundCaster(hiddenBox, createCaster());
 
     expect(collectGroundCasters(root)).toEqual([solid]);
     expect(collectFieldGroundCasters(root)).toEqual([caster]);

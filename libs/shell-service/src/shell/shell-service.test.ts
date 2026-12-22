@@ -748,7 +748,7 @@ describe('approval lifecycle (D19, D23, D25, A12, A25)', () => {
       command: 'npm install',
       commandDigest: 'sha256:1',
       cwd: '',
-      checkout: { runId: 'run-1', admission: 'a', fingerprint: 'f' },
+      checkout: { runId: storedRunIdSchema.parse('run-1'), admission: 'a', fingerprint: 'f' },
       access: { reason: 'r', read: [], write: [], domains: ['registry.npmjs.org'] },
       lifetime: 'invocation',
     };

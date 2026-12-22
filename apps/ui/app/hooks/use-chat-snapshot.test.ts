@@ -61,7 +61,7 @@ describe('projectWorkbenchSnapshot', () => {
       workbench: { kind: 'group', tabs: [] },
     });
     const snapshot = projectWorkbenchSnapshot({
-      current: { layout, layoutDigest: 'present', refused: [] },
+      current: { layout, layoutDigest: 'missing', refused: [] },
       viewRecords: new Map([
         ['My View', view],
         ['front', view],

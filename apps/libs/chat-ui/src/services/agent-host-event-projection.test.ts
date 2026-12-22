@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonObject } from '@taucad/agent-host';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { parseAgentHostApproval, projectAgentHostEvent } from '#services/agent-host-event-projection.js';
+import { interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const acpSession = {
   type: 'acp-session',
@@ -19,7 +20,7 @@ const appended = (block: JsonObject): AgentLogEvent => ({
   leaderEpoch: 'leader-1',
   sequence: 0,
   recordedAt: '2026-12-14T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   type: 'message.appended',
   message: { id: messageIdSchema.parse('assistant-1'), role: 'assistant', content: [block] },
 });
@@ -82,9 +83,9 @@ describe('projectAgentHostEvent approvals', () => {
     leaderEpoch: 'leader-1',
     sequence: 0,
     recordedAt: '2026-12-21T00:00:00.000Z',
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
     type: 'interrupt.recorded',
-    interruptId: 'interrupt-1',
+    interruptId: interruptIdSchema.parse('interrupt-1'),
     phase: 'requested',
     reason: 'mcp__tau__screenshot',
     payload: {

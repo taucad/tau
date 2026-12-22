@@ -47,7 +47,7 @@ const stores = vi.hoisted(() => new WeakMap<WeakKey, readonly unknown[]>());
 const logs = vi.hoisted(() => new Map<string, string>());
 const leases = vi.hoisted(() => ({
   ledElsewhere: undefined as string | undefined,
-  taken: [] as Array<Readonly<{ projectId: string; chatIds: readonly string[] }>>,
+  taken: [] as Array<Readonly<{ scopeId: string; chatIds: readonly string[] }>>,
   released: 0,
 }));
 /* The log's fold is `unsettledLogRun`'s own suite (`@taucad/agent-host`); here a log names its run's state. */
@@ -57,7 +57,7 @@ vi.mock('@taucad/agent-host', async (importOriginal) => ({
     new TextDecoder().decode(bytes) === 'running' ? { runId: 'run_1', state: 'running' } : undefined,
 }));
 vi.mock('@taucad/agent-host/browser', () => ({
-  leaseChatLogs: async (input: { projectId: string; chatIds: readonly string[] }) => {
+  leaseChatLogs: async (input: { scopeId: string; chatIds: readonly string[] }) => {
     if (leases.ledElsewhere !== undefined) {
       return { status: 'led-elsewhere', chatId: leases.ledElsewhere };
     }
@@ -411,7 +411,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     logs.set('c1', logWithRun(true));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
     await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
-    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+    expect(leases.taken).toEqual([{ scopeId: p1, chatIds: ['c1'] }]);
     expect(leases.released).toBe(1);
   });
 
@@ -423,7 +423,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
       logs.set('c1', logWithRun(true));
       const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
       await expect(library.commands.verifyProjectQuiescent(routeIdOf(minted))).resolves.toBeUndefined();
-      expect(leases.taken).toEqual([{ projectId: minted, chatIds: ['c1'] }]);
+      expect(leases.taken).toEqual([{ scopeId: minted, chatIds: ['c1'] }]);
     } finally {
       separation.routeId = '';
     }
@@ -446,7 +446,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'The chat "my chat" has a run that has not ended (running).',
     );
-    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+    expect(leases.taken).toEqual([{ scopeId: p1, chatIds: ['c1'] }]);
   });
 
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {

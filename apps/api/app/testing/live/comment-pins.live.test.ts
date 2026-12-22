@@ -23,7 +23,7 @@ import {
   gradeBenchmark,
 } from '#testing/live/comment-pins.benchmark.js';
 import type { BenchmarkArm, BenchmarkGrade } from '#testing/live/comment-pins.benchmark.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /*
  * Comment pins benchmark (charter W7): the same three comments sent with pins (picture and annotations block) and as
@@ -71,7 +71,7 @@ describe.skipIf(runnable.length === 0)(
         const session = await createLiveSession({
           gateway,
           chatId: chatIdSchema.parse(chatId),
-          runId: `${chatId}-run-1`,
+          runId: storedRunIdSchema.parse(`${chatId}-run-1`),
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt: liveCadSystemPrompt({ chatId, modelId: model, kernel: 'replicad' }),
           model: liveSessionModel(model),

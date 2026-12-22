@@ -10,7 +10,13 @@ import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectionFact, KnownProjectionEvent, AgentChannelClient } from '@taucad/agent-host';
 import type { AgentWireProtocol, CatchUpFrame, ChatId, ReadAnswer } from '@taucad/agent-host/wire';
-import { catchUpFrameSchema, agentWireVersion, agentWireProtocolSchemas } from '@taucad/agent-host/wire';
+import {
+  agentWireProtocolSchemas,
+  agentWireVersion,
+  catchUpFrameSchema,
+  segmentDeviceIdSchema,
+  storedRunIdSchema,
+} from '@taucad/agent-host/wire';
 import { createAgentChannelClient, serveAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import { createAgentHostClient } from '#services/agent-host-client.js';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
@@ -26,7 +32,14 @@ const lifecycleFact = (
   state: Extract<KnownProjectionEvent, { type: 'run.lifecycle' }>['state'],
 ): Extract<ProjectionFact, { classification: 'known' }> => ({
   classification: 'known',
-  row: { version: 1, leaderEpoch: 'g1', sequence, recordedAt: '2026-09-28T00:00:00.000Z', runId: 'run_1', attempt: 1 },
+  row: {
+    version: 1,
+    leaderEpoch: 'g1',
+    sequence,
+    recordedAt: '2026-09-28T00:00:00.000Z',
+    runId: storedRunIdSchema.parse('run_1'),
+    attempt: 1,
+  },
   effect: { type: 'run.lifecycle', state },
 });
 
@@ -210,7 +223,7 @@ describe('hostAttachment', () => {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
         sourceGeneration: 'new-writer',
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('new-reply'),
         contentIndex: 0,
         delta: 'first live prefix',
@@ -1236,7 +1249,7 @@ describe('hostAttachment', () => {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
         sourceGeneration: 'writer-source',
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'only first prefix',
@@ -1336,7 +1349,7 @@ describe('hostAttachment', () => {
         at: 0,
         segments: [
           {
-            deviceId: 'foreign-device',
+            deviceId: segmentDeviceIdSchema.parse('foreign-device'),
             bytes: new TextEncoder().encode(JSON.stringify(lifecycleRow(0, 'admitted', 'foreign-run')) + '\n'),
           },
         ],
@@ -1346,7 +1359,7 @@ describe('hostAttachment', () => {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
         sourceGeneration: 'new-source',
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'held live prefix',
@@ -1504,7 +1517,7 @@ describe('hostAttachment', () => {
         event: {
           type: 'text-delta',
           chatId: testChatId('chat_1'),
-          runId: 'run_1',
+          runId: storedRunIdSchema.parse('run_1'),
           messageId: testMessageId('assistant-1'),
           contentIndex: 0,
           delta: 'replacement',
@@ -1656,7 +1669,7 @@ describe('hostAttachment', () => {
         type: 'thinking-delta',
         sourceGeneration: 'writer-1',
         chatId: testChatId('chat_1'),
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'Projection reasoning alpha.',
@@ -1725,7 +1738,7 @@ describe('hostAttachment', () => {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
@@ -1788,7 +1801,7 @@ describe('hostAttachment', () => {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
@@ -1882,7 +1895,7 @@ describe('hostAttachment', () => {
       type: 'text-delta',
       sourceGeneration: 'writer-1',
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('assistant-1'),
       contentIndex: 0,
       delta: 'Partial',
@@ -2351,7 +2364,7 @@ const stagedAttachment = async () => {
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         sourceGeneration,
-        runId,
+        runId: storedRunIdSchema.parse(runId),
       };
       if (!started.has(JSON.stringify([sourceGeneration, runId]))) {
         started.add(JSON.stringify([sourceGeneration, runId]));

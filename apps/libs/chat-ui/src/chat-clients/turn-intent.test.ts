@@ -5,6 +5,7 @@ import { commandOf, turnIntentOf } from '#chat-clients/turn-intent.js';
 import { chatIdSchema, commandIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const message = (id: string, role: 'user' | 'assistant'): MyUIMessage =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a transcript row is `id` and `role` as far as the rewind point is concerned.
@@ -166,7 +167,11 @@ describe('commandOf', () => {
   });
 
   it('resumes only the named run with the current model selection', () => {
-    const selection = { id: 'openai-gpt-5.5', providerKind: 'openai', contextWindow: 200_000 } as const;
+    const selection = {
+      id: modelRouteIdSchema.parse('openai-gpt-5.5'),
+      providerKind: 'openai',
+      contextWindow: 200_000,
+    } as const;
     expect(
       commandOf({ kind: 'continue' }, refusedSecondTurn, {
         ...context,

@@ -32,9 +32,7 @@ describe('adviceFor', () => {
     expect(advice('agentHostSessionId', 'AgentHostSessionId')).toContain(
       'move the kind to the lowest project that names it',
     );
-    expect(advice('agentHostSessionId', 'AgentHostSessionId', { file: app })).toContain(
-      'import type { AgentHostSessionId }',
-    );
+    expect(advice('agentHostSessionId', 'AgentHostSessionId', { file: app })).toContain('Type it `AgentHostSessionId`');
   });
 
   it('should offer the kind a longer name ends in, without claiming it is one', () => {

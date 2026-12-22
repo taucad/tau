@@ -330,7 +330,6 @@ const historyOfMain = (...revisionIds: string[]): void => {
     (revision): RevisionRow => ({
       revisionId: revisionId(revision),
       revisionNumber: undefined,
-      changeId: `change-${revision}`,
       who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ui' } },
       source: 'user',
       createdAt: 1_788_220_800_000,

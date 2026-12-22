@@ -68,7 +68,6 @@ vi.mock('#hooks/chat-session-store-provider.js', () => {
 
 const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${over.revisionId}`,
   who: {
     kind: 'recorded',
     identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'usr_other' } },

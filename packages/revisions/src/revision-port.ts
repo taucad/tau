@@ -12,6 +12,7 @@
  * a conflicted revision never leaves the host that created it.
  */
 
+import type { ChangeId } from '#change-id.js';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
 import type {
@@ -92,8 +93,8 @@ export type RevisionReceipt = Readonly<{
   engine: RevisionEngine;
   /** Lowercase hexadecimal commit id. Equal to the revision id, so it is one. */
   commitId: RevisionId;
-  /** Rendered Jujutsu change id. */
-  changeId: string;
+  /** Rendered Jujutsu change id; absent on a commit that has none, or whose header is not one. */
+  changeId?: ChangeId;
   objectFormat: ObjectFormat;
   conflicted: boolean;
 }>;
@@ -122,7 +123,8 @@ export type RevisionRecord = Readonly<{
  */
 export type RevisionLogEntry = Readonly<{
   id: RevisionId;
-  changeId: string;
+  /** Rendered Jujutsu change id; absent on a commit that has none, or whose header is not one. */
+  changeId?: ChangeId;
   parents: readonly RevisionId[];
   /** Object id of the tree this revision carries, as {@link RevisionRecord.treeId}. */
   treeId: TreeId;
@@ -842,7 +844,7 @@ export type RevisionPort = Readonly<{
    */
   deleteTag(number: number): Promise<void>;
   /** Rendered Jujutsu change id of one revision. */
-  changeId?(id: RevisionId): Promise<string | undefined>;
+  changeId?(id: RevisionId): Promise<ChangeId | undefined>;
   /**
    * Conflicted term trees and labels, or `undefined` when the revision is resolved.
    *

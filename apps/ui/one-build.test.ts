@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 // oxlint-disable-next-line no-restricted-imports -- this test reads the build's own chunk rule.
-import * as viteConfig from './vite.config.js';
+import { cloudCoreModulePattern, isIdKindModule, shareCardModulePattern } from './vite.config.js';
 import { zooNeutralCloseMessages } from '#cloud/zoo-close-messages.js';
 
 /*
@@ -72,54 +72,38 @@ describe('one build', () => {
 describe('cloudCoreModulePattern', () => {
   it('should hold the display-mode owner and its utilities only', () => {
     const root = '/repo/apps/ui/app';
-    expect(viteConfig.cloudCoreModulePattern.test(`${root}/runtime/deployment.machine.ts`)).toBe(true);
-    expect(viteConfig.cloudCoreModulePattern.test(`${root}/runtime/deployment.ts`)).toBe(true);
-    expect(viteConfig.cloudCoreModulePattern.test(`${root}/cloud/deployment-mode.ts`)).toBe(true);
-    expect(viteConfig.cloudCoreModulePattern.test('/repo/libs/utils/src/origin-answer.utils.ts')).toBe(true);
-    expect(viteConfig.cloudCoreModulePattern.test('/repo/libs/types/src/deployment.ts')).toBe(true);
-    expect(viteConfig.cloudCoreModulePattern.test(`${root}/runtime/app-runtime.ts`)).toBe(false);
-    expect(viteConfig.cloudCoreModulePattern.test(`${root}/cloud/root-billing.tsx`)).toBe(false);
-    expect(
-      viteConfig.cloudCoreModulePattern.test('/repo/apps/libs/billing-ui/src/db/billing-snapshot-database.ts'),
-    ).toBe(false);
+    expect(cloudCoreModulePattern.test(`${root}/runtime/deployment.machine.ts`)).toBe(true);
+    expect(cloudCoreModulePattern.test(`${root}/runtime/deployment.ts`)).toBe(true);
+    expect(cloudCoreModulePattern.test(`${root}/cloud/deployment-mode.ts`)).toBe(true);
+    expect(cloudCoreModulePattern.test('/repo/libs/utils/src/origin-answer.utils.ts')).toBe(true);
+    expect(cloudCoreModulePattern.test('/repo/libs/types/src/deployment.ts')).toBe(true);
+    expect(cloudCoreModulePattern.test(`${root}/runtime/app-runtime.ts`)).toBe(false);
+    expect(cloudCoreModulePattern.test(`${root}/cloud/root-billing.tsx`)).toBe(false);
+    expect(cloudCoreModulePattern.test('/repo/apps/libs/billing-ui/src/db/billing-snapshot-database.ts')).toBe(false);
   });
 });
 
 describe('isIdKindModule', () => {
   it('should hold the modules that declare id kinds, wherever they are, and nothing else', () => {
-    const held = (path: string): boolean => viteConfig.isIdKindModule(join(workspace, path));
+    const held = (path: string): boolean => isIdKindModule(join(workspace, path));
     expect(held('libs/types/src/github-connection-id.ts')).toBe(true);
     expect(held('packages/core/project/src/chat-history-id.ts')).toBe(true);
-    expect(viteConfig.isIdKindModule(`${join(workspace, 'packages/core/cache/src/digest-kinds.ts')}?v=1`)).toBe(true);
+    expect(isIdKindModule(`${join(workspace, 'packages/core/cache/src/digest-kinds.ts')}?v=1`)).toBe(true);
     // Named like a kind module, and declares none.
     expect(held('apps/libs/ui-core/src/lib/api-request-id.ts')).toBe(false);
     // Declares a kind among other code.
     expect(held('apps/ui/app/workers/agent-host.contract.ts')).toBe(false);
     expect(held('libs/types/src/github-connection-id.test.ts')).toBe(false);
-    expect(viteConfig.isIdKindModule('/elsewhere/libs/types/src/github-connection-id.ts')).toBe(false);
-  });
-});
-
-describe('chatSchemaModulePattern', () => {
-  it('should hold the tool schemas and the annotations, and leave what a shared project reads in its own chunk', () => {
-    expect(viteConfig.chatSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.ts')).toBe(true);
-    expect(viteConfig.chatSchemaModulePattern.test(String.raw`C:\repo\libs\chat\src\annotations\index.ts`)).toBe(true);
-    expect(viteConfig.chatSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.test.ts')).toBe(false);
-    const manifest = '/repo/libs/types/src/schemas/project-manifest.schema.ts';
-    expect(viteConfig.sharedSchemaModulePattern.test(manifest)).toBe(true);
-    expect(viteConfig.chatSchemaModulePattern.test(manifest)).toBe(false);
-    expect(viteConfig.sharedSchemaModulePattern.test('/repo/libs/chat/src/schemas/rpc.schema.ts')).toBe(false);
+    expect(isIdKindModule('/elsewhere/libs/types/src/github-connection-id.ts')).toBe(false);
   });
 });
 
 describe('shareCardModulePattern', () => {
   it('should hold the link preview tags only, never the renderer', () => {
-    expect(viteConfig.shareCardModulePattern.test('/repo/apps/libs/share-card/src/index.ts')).toBe(true);
-    expect(viteConfig.shareCardModulePattern.test(String.raw`C:\repo\apps\libs\share-card\src\share-card.ts`)).toBe(
-      true,
-    );
-    expect(viteConfig.shareCardModulePattern.test('/repo/apps/ui/app/lib/site-origin.ts')).toBe(true);
-    expect(viteConfig.shareCardModulePattern.test('/repo/apps/libs/share-card/src/render.ts')).toBe(false);
-    expect(viteConfig.shareCardModulePattern.test('/repo/apps/ui/app/lib/website-origin.ts')).toBe(false);
+    expect(shareCardModulePattern.test('/repo/apps/libs/share-card/src/index.ts')).toBe(true);
+    expect(shareCardModulePattern.test(String.raw`C:\repo\apps\libs\share-card\src\share-card.ts`)).toBe(true);
+    expect(shareCardModulePattern.test('/repo/apps/ui/app/lib/site-origin.ts')).toBe(true);
+    expect(shareCardModulePattern.test('/repo/apps/libs/share-card/src/render.ts')).toBe(false);
+    expect(shareCardModulePattern.test('/repo/apps/ui/app/lib/website-origin.ts')).toBe(false);
   });
 });

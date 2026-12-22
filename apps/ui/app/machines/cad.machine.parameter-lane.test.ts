@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,6 +7,10 @@ import { mock } from 'vitest-mock-extended';
 import type { AnyRuntimeDefinition, Evaluation, Rendering, ViewSubscription, ViewUpdateOutcome } from '@taucad/runtime';
 import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
+import type {
+  BrepTablePreviewOutcome,
+  BrepTablePreviewStep,
+} from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
@@ -119,7 +122,7 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
   );
   actor.start();
   for (const viewerId of viewers) {
-    actor.send({ type: 'setViewerEdges', viewerId, shown: true });
+    actor.send({ type: 'setViewerEdges', viewerId, shown: true, isTable: true });
   }
   await waitFor(actor, (snapshot) => snapshot.value === 'idle');
   actor.send({ type: 'initializeModel', entryPath: 'main.ts' });
@@ -157,28 +160,33 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
     hash: `table-${evaluationId}`,
     artifact: { mimeType: 'model/vnd.tau.brep-table', content },
     issues: [],
-    // The parameter record is one of the files a build reads, so its digest changes with every commit.
+    // The parameter record is one of the files a build reads, and the first commit creates it.
     sourceRevision: {
       entry: 'main.ts',
       files: {
         'main.ts': 'missing',
-        '.tau/parameters/main.ts.json': `sha256:${createHash('sha256').update(evaluationId).digest('hex')}`,
+        ...(evaluationId === 'base' ? {} : { '.tau/parameters/main.ts.json': 'missing' }),
       },
     },
   });
+  /** What the pane's view makes of a step. */
+  const view = {
+    show: vi.fn((_step: BrepTablePreviewStep): BrepTablePreviewOutcome => 'drawn'),
+    clear: vi.fn<() => void>(),
+  };
   const show = (
     evaluationId: string,
     {
       table,
       artifact,
       record,
-      viewerId = 'pane',
+      viewer = 'pane',
       content = table.bytes,
       transient,
     }: Readonly<
       Pick<ShownTable, 'table' | 'artifact'> & {
         record: Record<string, unknown>;
-        viewerId?: string;
+        viewer?: string;
         content?: Uint8Array<ArrayBuffer>;
         transient?: boolean;
       }
@@ -186,13 +194,14 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
   ): void => {
     actor.send({
       type: 'tableShown',
-      viewerId,
+      viewer,
       shown: {
         rendering: renderingOf(evaluationId, content, transient),
         request: { view: 'brep' },
         content,
         table,
         record,
+        preview: view,
         ...(artifact === undefined ? {} : { artifact }),
       },
     });
@@ -212,7 +221,17 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
     vi.mocked(runtime.document.update).mockClear();
     return artifact;
   };
-  return { actor, runtime, asked, evaluate, show, settle, renderingOf, update: vi.mocked(runtime.document.update) };
+  return {
+    actor,
+    runtime,
+    asked,
+    evaluate,
+    show,
+    settle,
+    view,
+    renderingOf,
+    update: vi.mocked(runtime.document.update),
+  };
 }
 
 const stage = { 'main.params.json': new Uint8Array([1]) };
@@ -350,19 +369,55 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
-  it('should send a step the view refuses to the kernel in the same turn, unless it was only allowed without one', async () => {
+  it('should draw each step in the send that made it, once, and bring the committed words back at the end', async () => {
+    const unit = await tableUnit();
+    const { slots } = await unit.settle();
+    const width = slots.findIndex(({ pointer }) => pointer === '/w');
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 42 } });
+    expect(unit.view.show.mock.calls.map(([{ plan }]) => plan.slots[width])).toEqual([41, 42]);
+    expect(unit.view.clear).not.toHaveBeenCalled();
+    // The release keeps the words on screen, and draws nothing.
+    unit.actor.send({ type: 'commitParameters', stage });
+    expect(unit.view.show).toHaveBeenCalledTimes(2);
+    expect(unit.view.clear).not.toHaveBeenCalled();
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(unit.view.clear).toHaveBeenCalledOnce();
+    unit.actor.stop();
+  });
+
+  it.each(['refused', 'waiting'] as const)(
+    'should send a %s step to the kernel in the same turn, unless it was only allowed without one',
+    async (outcome) => {
+      const unit = await tableUnit();
+      await unit.settle();
+      unit.view.show.mockReturnValue(outcome);
+      unit.actor.send({ type: 'scrubParameters', parameters: { w: 47 }, isKernelFree: true });
+      expect(unit.actor.getSnapshot().value).toBe('idle');
+      unit.actor.send({ type: 'scrubParameters', parameters: { w: 48 } });
+      expect(unit.actor.getSnapshot().value).toEqual({ rendering: 'submitting' });
+      expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toEqual({
+        lane: 'kernel',
+        causes: [],
+        refused: true,
+      });
+      await vi.waitFor(() => {
+        expect(unit.update).toHaveBeenCalledExactlyOnceWith({ parameters: { w: 48 }, transient: true });
+      });
+      unit.actor.stop();
+    },
+  );
+
+  it('should end the preview and forget the table when its pane shows another view', async () => {
     const unit = await tableUnit();
     await unit.settle();
-    unit.actor.send({ type: 'scrubParameters', parameters: { w: 47 }, isKernelFree: true });
-    unit.actor.send({ type: 'previewRefused', preview: selectCadTablePreview(unit.actor.getSnapshot())! });
-    expect(unit.actor.getSnapshot().value).toBe('idle');
-    unit.actor.send({ type: 'scrubParameters', parameters: { w: 48 } });
-    unit.actor.send({ type: 'previewRefused', preview: selectCadTablePreview(unit.actor.getSnapshot())! });
-    expect(unit.actor.getSnapshot().value).toEqual({ rendering: 'submitting' });
-    expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toEqual({ lane: 'kernel', causes: [], refused: true });
-    await vi.waitFor(() => {
-      expect(unit.update).toHaveBeenCalledExactlyOnceWith({ parameters: { w: 48 }, transient: true });
-    });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot())).not.toEqual({});
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: true });
+    expect(unit.view.clear).toHaveBeenCalledOnce();
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    expect(selectCadParameterLevels(unit.actor.getSnapshot())).toEqual({});
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     unit.actor.stop();
   });
 
@@ -555,7 +610,7 @@ describe('the program lane over a real runtime', () => {
   const openPane = async (unit: ReturnType<typeof bracketRuntime>) => {
     const { actor } = unit;
     await waitFor(actor, (snapshot) => snapshot.value === 'idle');
-    actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: false });
+    actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: false, isTable: true });
     actor.send({ type: 'initializeModel', entryPath: 'main.bracket' });
     const opened = await waitFor(
       actor,
@@ -572,13 +627,14 @@ describe('the program lane over a real runtime', () => {
     const present = (bytes: Uint8Array<ArrayBuffer>, artifact?: TracedArtifact): void => {
       actor.send({
         type: 'tableShown',
-        viewerId: 'pane',
+        viewer: 'pane',
         shown: {
           rendering,
           request: { view: 'brep' },
           content: bytes,
           table: (artifact ?? tracedArtifact()).table,
           record: {},
+          preview: { show: () => 'drawn', clear: vi.fn() },
           ...(artifact === undefined ? {} : { artifact }),
         },
       });

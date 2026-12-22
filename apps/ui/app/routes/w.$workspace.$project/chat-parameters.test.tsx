@@ -794,10 +794,18 @@ describe('ChatParameters', () => {
   });
 
   it('should keep a field on the drag lane whatever its kernel budget for the samples its uniform slots hold (WP-05)', () => {
+    const frames: FrameRequestCallback[] = [];
     const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
-      callback(0);
-      return 1;
+      frames.push(callback);
+      return frames.length;
     });
+    const runFrame = (): void => {
+      act(() => {
+        for (const callback of frames.splice(0)) {
+          callback(0);
+        }
+      });
+    };
     try {
       const unit = createUncancellableCadRef({
         success: true,
@@ -811,9 +819,11 @@ describe('ChatParameters', () => {
       render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
       // Unit text is not a uniform value: it would run the kernel, whose last render does not fit the budget.
       fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
       expect(scrubs()).toEqual([]);
 
       fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
       expect(scrubs()).toEqual([
         [{ type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: true }],
       ]);

@@ -986,16 +986,8 @@ const ViewerContent = memo(function ({
     },
     [cadRef],
   );
-  // Lines this pane shows; the unit's default view computes edges only while some pane shows them. A pane without its
-  // graphics yet shows none (`undefined`).
+  // Lines this pane shows. A pane without its graphics yet shows none (`undefined`).
   const enableLines = useOptionalGraphicsSelector((state) => state.context.enableLines, undefined);
-  useEffect(() => {
-    cadRef?.send({
-      type: 'setViewerEdges',
-      viewerId: viewId,
-      shown: enableLines,
-    });
-  }, [cadRef, viewId, enableLines]);
   useEffect(
     () => () => {
       cadRef?.send({
@@ -1068,11 +1060,12 @@ const ViewerContent = memo(function ({
   });
   const {
     rendering,
+    isTable,
     preview: tablePreview,
     onPresented: onTablePresented,
   } = useTableLane({
     isEnabled: useFeature('parameterLane'),
-    viewerId: viewId,
+    viewer: viewId,
     cadRef,
     rendering: viewRendering,
     request: useMemo(() => JSON.parse(requestKey) as TableRequest, [requestKey]),
@@ -1081,13 +1074,24 @@ const ViewerContent = memo(function ({
       return current === undefined ? {} : parameterRecordInputValues(current.entry);
     }, [entryPath, parameterService]),
   });
+  // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
+  // part in the unit's program lane.
+  useEffect(() => {
+    cadRef?.send({
+      type: 'setViewerEdges',
+      viewerId: viewId,
+      shown: enableLines,
+      ...(isTable ? { isTable } : {}),
+    });
+  }, [cadRef, viewId, enableLines, isTable]);
   // A capture shows the committed build, so one asked for in the middle of a drag would not be what is on screen.
+  const isUncommittedPreview = useCadSelector(selectCadIsUncommittedPreview, false);
   const captureCommitted = useCallback(async (): Promise<Rendering> => {
-    if (cadRef !== undefined && selectCadIsUncommittedPreview(cadRef.getSnapshot())) {
+    if (isUncommittedPreview) {
       throw new Error('This view shows a parameter preview. Release the parameter, then capture.');
     }
     return captureRendering();
-  }, [cadRef, captureRendering]);
+  }, [captureRendering, isUncommittedPreview]);
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
   /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
    * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */

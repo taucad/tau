@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
 import { createBrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
@@ -7,9 +7,9 @@ import type {
   BrepTablePreviewSource,
 } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { useCadSelector } from '#hooks/use-cad.js';
-import { selectCadTableAnswer, selectCadTablePreview } from '#machines/cad.machine.js';
+import { selectCadTableAnswer } from '#machines/cad.machine.js';
 import type { cadMachine } from '#machines/cad.machine.js';
-import type { TablePreview, TableRequest } from '#machines/parameter-lane.js';
+import type { TableRequest } from '#machines/parameter-lane.js';
 
 type SuccessfulRendering = Extract<Rendering, { success: true }>;
 
@@ -17,6 +17,8 @@ type SuccessfulRendering = Extract<Rendering, { success: true }>;
 type TableLane = Readonly<{
   /** The rendering to show: the pane's own, or the same table with its program once that has arrived. */
   rendering: Rendering | undefined;
+  /** The pane shows a table and reports it to its unit. */
+  isTable?: true;
   preview?: BrepTablePreviewSource;
   onPresented?: (presented: BrepTablePresented) => void;
 }>;
@@ -25,22 +27,23 @@ const asTable = (rendering: Rendering | undefined): SuccessfulRendering | undefi
   rendering?.success === true && rendering.artifact.mimeType === 'model/vnd.tau.brep-table' ? rendering : undefined;
 
 /**
- * Join a pane's BRep table to its unit's program lane: tell the unit which table is on screen, show the table with its
- * program when the unit has one, and draw the unit's drag previews with no React render.
+ * Join a pane's BRep table to its unit's program lane: tell the unit which table is on screen and where its drag steps
+ * go, and show the table with its program once the unit has one. The unit draws the steps itself.
  *
  * @param pane - The pane, its unit, its rendering and the request that gave it. `isEnabled` is the `parameterLane` flag.
  * @returns What the pane shows and passes to its viewer.
  */
 export function useTableLane({
   isEnabled,
-  viewerId,
+  viewer,
   cadRef,
   rendering,
   request,
   readRecord,
 }: Readonly<{
   isEnabled: boolean;
-  viewerId: string;
+  /** The pane, as its unit knows it. */
+  viewer: string;
   cadRef: ActorRefFrom<typeof cadMachine> | undefined;
   rendering: Rendering | undefined;
   request: TableRequest;
@@ -54,68 +57,27 @@ export function useTableLane({
   const answer = useCadSelector(selectAnswer, undefined);
   // An answer belongs to one build: the same table built again is asked about again.
   const program = answer?.evaluationId === table?.evaluationId ? answer?.rendering : undefined;
-
-  const presented = useRef<BrepTablePresented | undefined>(undefined);
-  const reported = useRef<Readonly<{ table: SuccessfulRendering; content: unknown }> | undefined>(undefined);
-  const report = useCallback((): void => {
-    const onScreen = presented.current;
-    if (cadRef === undefined || table === undefined || onScreen === undefined) {
-      return;
-    }
-    const { content, artifact } = onScreen;
-    const isCurrent = content === table.artifact.content || content === program?.artifact.content;
-    if (!isCurrent || (reported.current?.table === table && reported.current.content === content)) {
-      return;
-    }
-    reported.current = { table, content };
-    cadRef.send({
-      type: 'tableShown',
-      viewerId,
-      shown: {
-        rendering: table,
-        request,
-        content,
-        table: onScreen.table,
-        record: readRecord(),
-        ...(artifact === undefined ? {} : { artifact }),
-      },
-    });
-  }, [cadRef, program, readRecord, request, table, viewerId]);
-  // A build can answer with the very bytes on screen, which the viewer has no reason to present again.
-  useEffect(report, [report]);
   const onPresented = useCallback(
-    (next: BrepTablePresented): void => {
-      presented.current = next;
-      report();
-    },
-    [report],
-  );
-
-  useEffect(() => {
-    if (!isJoined) {
-      return undefined;
-    }
-    let drawn: TablePreview | undefined;
-    const subscription = cadRef.subscribe((snapshot) => {
-      const next = selectCadTablePreview(snapshot);
-      if (next?.plan === drawn?.plan) {
+    ({ content, table: read, artifact }: BrepTablePresented): void => {
+      // A table read while its successor was on the way is not the pane's any more.
+      if (table === undefined || (content !== table.artifact.content && content !== program?.artifact.content)) {
         return;
       }
-      drawn = next;
-      if (next === undefined) {
-        preview.clear();
-      } else if (preview.show(next) !== 'drawn') {
-        // Within the send that asked for the step, so the kernel lane answers the step itself and not the next one.
-        cadRef.send({ type: 'previewRefused', preview: next });
-      }
-    });
-    return () => {
-      subscription.unsubscribe();
-      preview.clear();
-      reported.current = undefined;
-      cadRef.send({ type: 'tableShown', viewerId, shown: undefined });
-    };
-  }, [cadRef, isJoined, preview, viewerId]);
-
-  return isJoined ? { rendering: program ?? rendering, preview, onPresented } : { rendering };
+      cadRef?.send({
+        type: 'tableShown',
+        viewer,
+        shown: {
+          rendering: table,
+          request,
+          content,
+          table: read,
+          record: readRecord(),
+          preview,
+          ...(artifact === undefined ? {} : { artifact }),
+        },
+      });
+    },
+    [cadRef, preview, program, readRecord, request, table, viewer],
+  );
+  return isJoined ? { rendering: program ?? rendering, isTable: true, preview, onPresented } : { rendering };
 }

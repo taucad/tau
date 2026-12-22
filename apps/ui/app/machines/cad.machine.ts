@@ -2,8 +2,8 @@ import { interactiveViewContent } from '#lib/interactive-view-content.js';
 import { markGeometryReceipt } from '@taucad/viewer/lib/renderer-telemetry';
 import { observeKillWork, recordGeometryReceived } from '#lib/kill-work-context.js';
 import { recordKillWork } from '#lib/memory-kill-signal.js';
-import { createAsyncLogic, setup, types, waitFor } from 'xstate';
-import type { ActorRefFrom, AnyActorRef, EnqueueObject, SnapshotFrom, SystemRegistry } from 'xstate';
+import { createAsyncLogic, createCallbackLogic, setup, types, waitFor } from 'xstate';
+import type { ActorRefFrom, AnyActorRef, EnqueueObject, EventObject, SnapshotFrom, SystemRegistry } from 'xstate';
 import type { CodeIssue, LogLevel, LogOrigin } from '@taucad/types';
 import type {
   Description,
@@ -40,6 +40,7 @@ import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
 import {
   answerTable,
   emptyParameterLane,
+  leaveTable,
   planTableStep,
   showTable,
   tableRequestKey,
@@ -77,7 +78,7 @@ export type CadContext = {
   /** The program lane of the unit's table views; empty unless a pane reports its tables. */
   parameterLane: ParameterLane;
   /** The evaluation a commit or another edit has superseded, until its successor arrives. */
-  supersededEvaluationId: string | undefined;
+  supersededEvaluationId: Evaluation['id'] | undefined;
   /** Latest projection verdict, including failures, for operation correlation. */
   lastProjection: Rendering | undefined;
   /** Latest document evaluation, including offered views and exports. */
@@ -154,8 +155,8 @@ type CadEvent =
   | ({ type: 'scrubParameters' } & TableSample)
   /** The pane could not draw this preview step, so the kernel answers it. */
   | { type: 'previewRefused'; preview: TablePreview }
-  /** The BRep table a pane has on screen; `undefined` when it shows none. */
-  | { type: 'tableShown'; viewerId: string; shown: ShownTable | undefined }
+  /** A BRep table came on screen in a pane. It leaves when `setViewerEdges` reports the pane without one. */
+  | { type: 'tableShown'; viewer: string; shown: ShownTable }
   /** The program asked for beside a table on screen, or that there is none. */
   | { type: 'tableProgramAnswered'; asked: ShownTable; rendering: Extract<Rendering, { success: true }> | undefined }
   | { type: 'restoreParameters' }
@@ -200,7 +201,8 @@ type CadEvent =
   /** Replaces the evaluate options and re-evaluates the open document with them. */
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
-  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined }
+  /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
+  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined; isTable?: boolean }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }
@@ -391,7 +393,7 @@ const planScrub = (
   }
   return (
     planTableStep(context.parameterLane, sample, {
-      viewerIds: Object.keys(context.edgeViewers),
+      viewers: Object.keys(context.edgeViewers),
       defaults: context.parameterManifest?.defaults ?? {},
     }) ?? { step: undefined }
   );
@@ -402,7 +404,7 @@ const isTablePreview = (preview: CadContext['preview']): preview is TablePreview
   preview !== undefined && 'plan' in preview;
 
 /** The evaluation of the unit's current values; `undefined` while an edit is on its way. */
-const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): string | undefined =>
+const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): Evaluation['id'] | undefined =>
   evaluation?.id === supersededEvaluationId ? undefined : evaluation?.id;
 
 const fallbackCadFailureIssues: readonly KernelIssue[] = Object.freeze([
@@ -808,6 +810,43 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
   }
 });
 
+/**
+ * Draws the unit's table preview in every pane that shows the table, within the send that made the step and with no
+ * React render. A step some pane does not draw goes back to the unit in the same turn, so the kernel answers that step
+ * and not the next one.
+ */
+const drawTablePreviewActor = createCallbackLogic<EventObject, TableProgramInput>(({ input: { machineRef } }) => {
+  let drawn: TablePreview | undefined;
+  let panes: ReadonlyArray<ShownTable['preview']> = [];
+  const clear = (): void => {
+    for (const pane of panes) {
+      pane.clear();
+    }
+    panes = [];
+  };
+  const subscription = machineRef.subscribe(({ context }: Readonly<{ context: CadContext }>) => {
+    const next = isTablePreview(context.preview) ? context.preview : undefined;
+    // A release keeps the plan on screen, so there is nothing to draw.
+    if (next?.plan === drawn?.plan) {
+      return;
+    }
+    drawn = next;
+    if (next === undefined) {
+      clear();
+      return;
+    }
+    panes = Object.values(context.parameterLane.shown).map(({ preview }) => preview);
+    const outcomes = panes.map((pane) => pane.show(next));
+    if (outcomes.some((outcome) => outcome !== 'drawn')) {
+      machineRef.send({ type: 'previewRefused', preview: next });
+    }
+  });
+  return () => {
+    subscription.unsubscribe();
+    clear();
+  };
+});
+
 /** Traces retained for the telemetry pane. A root span closes its trace, so the cut is trace-aligned. */
 const maxTelemetryTraces = 20;
 /** Entry ceiling so one pathological trace cannot grow the retained window without bound. */
@@ -837,6 +876,7 @@ const cadActors = {
   connectKernelActor,
   renderModelActor,
   tableProgramActor,
+  drawTablePreviewActor,
   shutdownKernelActor: createAsyncLogic<
     {
       clientClosed: boolean;
@@ -1482,6 +1522,10 @@ export const cadMachine = setup({
     workerReplacements: 0,
     workerReplacementDelay: 0,
   }),
+  invoke: {
+    src: 'drawTablePreviewActor',
+    input: ({ self }) => ({ machineRef: self }),
+  },
   exit: ({ context }, enq) => ({ context: destroyKernel(context, enq) }),
   on: {
     closeRuntime: {
@@ -1550,7 +1594,7 @@ export const cadMachine = setup({
     resumeRuntime: { context: { parkWhenIdle: false } },
     tableShown: ({ context, event }) => {
       const { preview } = context;
-      const isPreviewEnded = isTablePreview(preview) && event.shown?.content !== preview.content;
+      const isPreviewEnded = isTablePreview(preview) && event.shown.content !== preview.content;
       return {
         context: {
           parameterLane: showTable(context.parameterLane, event, {
@@ -1596,7 +1640,10 @@ export const cadMachine = setup({
           void requestDefaultViewEdges(view, wanted);
         });
       }
-      return { context: { edgeViewers } };
+      const parameterLane =
+        event.isTable === true ? context.parameterLane : leaveTable(context.parameterLane, event.viewerId);
+      const isPreviewEnded = parameterLane !== context.parameterLane && isTablePreview(context.preview);
+      return { context: { edgeViewers, parameterLane, ...(isPreviewEnded ? { preview: undefined } : {}) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -2069,8 +2116,10 @@ export const selectCadTableAnswer =
   (request: TableRequest) =>
   ({ context }: CadSnapshot): ParameterLane['answers'][string] | undefined =>
     context.parameterLane.answers[tableRequestKey(request)];
-/** How each parameter of the table on screen can be previewed and why, by JSON pointer; empty without a program. */
-export const selectCadParameterLevels = ({ context }: CadSnapshot): ParameterLevels => context.parameterLane.levels;
+const noLevels: ParameterLevels = {};
+/** How each parameter of the table on screen can be previewed and why, by JSON pointer; empty without a table. */
+export const selectCadParameterLevels = ({ context: { parameterLane } }: CadSnapshot): ParameterLevels =>
+  Object.keys(parameterLane.shown).length === 0 ? noLevels : parameterLane.levels;
 /** The lane that answered the last drag step where a program could have, and why it was the kernel's. */
 export const selectCadParameterLaneStep = ({ context }: CadSnapshot): ParameterLaneStep | undefined =>
   context.parameterLane.step;

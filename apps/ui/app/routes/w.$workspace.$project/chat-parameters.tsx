@@ -215,8 +215,8 @@ function useScrubDispatch(
       pending.current = undefined;
       const { parameters, isKernelFree } = next;
       const sample = { parameters, record: readRecord(), isKernelFree };
-      // A sample granted because it runs no kernel is checked again against what it reaches: a rebuild while it waited
-      // may have changed the slots, and a sample they no longer hold would run the kernel.
+      // A sample granted only without a kernel is checked against what it reaches, after its wait for this frame: one
+      // the slots or the program do not hold would run the kernel.
       if (isKernelFree && !isKernelFreeSample(snapshot, sample)) {
         return;
       }
@@ -279,14 +279,11 @@ function useScrubDispatch(
     }
     return {
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
-        const sample = { parameters: withPointerValue({}, field.pointer, field.value), record: readRecord() };
-        if (isKernelFreeSample(cadRef.getSnapshot(), sample)) {
-          lane.scrub(field, { isKernelFree: true });
-        }
+        lane.scrub(field, { isKernelFree: true });
       },
       endScrub: lane.stop,
     };
-  }, [cadRef, hasKernelFreeLane, isKernelLive, lane, readRecord]);
+  }, [cadRef, hasKernelFreeLane, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------

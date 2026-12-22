@@ -832,7 +832,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
       ...dragging,
       context: { ...dragging.context, preview: { ...preview, isReleased: true } },
     } as typeof dragging);
+    // The selector mock delivers no store notification; a draft for another kernel view re-renders the pane instead.
+    act(() => {
+      setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
+    });
     await expect(mockCaptureRendering?.()).resolves.toBe(mockRendering);
+    act(() => {
+      setLiveViewOptions('view-1', undefined);
+    });
     viewer.unmount();
   });
 

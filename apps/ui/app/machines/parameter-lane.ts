@@ -12,7 +12,8 @@ import type { DemotionMask, TableCheck } from '@taucad/brep-lift-core/check';
 import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
 import { planPreview, scalarSlotValue } from '@taucad/scalar-core';
 import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } from '@taucad/scalar-core';
-import type { Rendering } from '@taucad/runtime';
+import type { Evaluation, Rendering } from '@taucad/runtime';
+import type { BrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { parameterEntryPath } from '@taucad/types';
 import { canonicalJson } from '@taucad/utils/hash';
 
@@ -37,6 +38,8 @@ export type ShownTable = Readonly<{
   artifact?: ParametricArtifact;
   /** The values of the parameter record when the table came on screen, over the source's defaults. */
   record: Values;
+  /** Where the pane's view takes the steps of a drag. */
+  preview: Pick<BrepTablePreviewSource, 'show' | 'clear'>;
 }>;
 
 /** The program previews are planned with, and the values its table was built at. */
@@ -86,7 +89,7 @@ export type ParameterLane = Readonly<{
   /** The newest program. It stays after its table is replaced, to check the tables that follow. */
   program: TableProgram | undefined;
   /** What the second request answered, by table request: `rendering` is absent when it gave nothing to show. */
-  answers: Readonly<Record<string, Readonly<{ evaluationId: string; rendering?: SuccessfulRendering }>>>;
+  answers: Readonly<Record<string, Readonly<{ evaluationId: Evaluation['id']; rendering?: SuccessfulRendering }>>>;
   /** Parameters that failed a check, by source and then by structure. */
   demotions: Readonly<Record<string, DemotionMask>>;
   levels: ParameterLevels;
@@ -214,30 +217,38 @@ export const tableRequestKey = (request: TableRequest): string => canonicalJson(
 /** What the unit knows of the build a table belongs to. */
 type BuildFacts = Readonly<{
   /** The evaluation the unit's current values were built by, or `undefined` while an edit is on its way. */
-  evaluationId: string | undefined;
+  evaluationId: Evaluation['id'] | undefined;
   defaults: Values;
   evaluateOptions: Values;
 }>;
 
 /**
- * A pane's table came on screen, or left it. A committed table is compared with the program before it, whether it was
+ * A pane no longer shows a table. The program stays, to check the tables that follow in other panes.
+ *
+ * @param lane - The unit's lane.
+ * @param viewer - The pane.
+ * @returns The next lane; the same one when the pane showed no table.
+ */
+export function leaveTable(lane: ParameterLane, viewer: string): ParameterLane {
+  const { [viewer]: left, ...shown } = lane.shown;
+  return left === undefined ? lane : { ...lane, shown };
+}
+
+/**
+ * A pane's table came on screen. A committed table is compared with the program before it, whether it was
  * just built or came from a cache; one that carries its own program is planned with from here on.
  *
  * @param lane - The unit's lane.
- * @param change - The pane, and its table or `undefined`.
+ * @param change - The pane, and its table.
  * @param facts - What the unit knows of the build.
  * @returns The next lane.
  */
 export function showTable(
   lane: ParameterLane,
-  { viewerId, shown }: Readonly<{ viewerId: string; shown: ShownTable | undefined }>,
+  { viewer, shown }: Readonly<{ viewer: string; shown: ShownTable }>,
   { evaluationId, defaults, evaluateOptions }: BuildFacts,
 ): ParameterLane {
-  const { [viewerId]: _previous, ...others } = lane.shown;
-  if (shown === undefined) {
-    return { ...lane, shown: others };
-  }
-  const next: ParameterLane = { ...lane, shown: { ...others, [viewerId]: shown } };
+  const next: ParameterLane = { ...lane, shown: { ...lane.shown, [viewer]: shown } };
   const source = sourceOf(shown, evaluateOptions);
   // A drag's table, or one an edit has already superseded, was not built at the record's values.
   if (shown.rendering.transient || shown.rendering.evaluationId !== evaluationId || source === undefined) {
@@ -279,7 +290,10 @@ export function showTable(
  * @param evaluationId - The evaluation of the unit's current values, or `undefined` while an edit is on its way.
  * @returns The table, or `undefined` when there is nothing to ask.
  */
-export function tableWithoutProgram(lane: ParameterLane, evaluationId: string | undefined): ShownTable | undefined {
+export function tableWithoutProgram(
+  lane: ParameterLane,
+  evaluationId: Evaluation['id'] | undefined,
+): ShownTable | undefined {
   return Object.values(lane.shown).find(
     ({ rendering, request, content, artifact }) =>
       artifact === undefined &&
@@ -331,14 +345,14 @@ export type TableSample = Readonly<{
 export function planTableStep(
   lane: ParameterLane,
   { parameters, record, isKernelFree = false }: TableSample,
-  { viewerIds, defaults }: Readonly<{ viewerIds: readonly string[]; defaults: Values }>,
+  { viewers, defaults }: Readonly<{ viewers: readonly string[]; defaults: Values }>,
 ): Readonly<{ preview: TablePreview }> | Readonly<{ step: ParameterLaneStep }> | undefined {
   const { program } = lane;
   const shown = Object.values(lane.shown).find(({ content }) => content === program?.content);
   if (
     program === undefined ||
     shown === undefined ||
-    !viewerIds.every((viewerId) => lane.shown[viewerId]?.content === program.content)
+    !viewers.every((viewer) => lane.shown[viewer]?.content === program.content)
   ) {
     return undefined;
   }

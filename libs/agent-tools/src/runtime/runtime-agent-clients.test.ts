@@ -38,6 +38,7 @@ import { parameterSetMachine } from '@taucad/parameters/set-machine';
 import type { ParameterSetActors, ParameterSetLoadInput } from '@taucad/parameters/set-machine';
 import { admitParameterManifest, compileParameterManifest, resolveParameterSnapshot } from '@taucad/parameters';
 import type { ParameterSnapshot } from '@taucad/parameters';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 const glb = (): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(12);
@@ -50,7 +51,7 @@ const glb = (): Uint8Array<ArrayBuffer> => {
 
 const evaluation = (views = [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]): Evaluation => ({
   success: true,
-  id: 'evaluation-1',
+  id: runtimeEvaluationIdSchema.parse('evaluation-1'),
   transient: false,
   views,
   exports: [],
@@ -62,8 +63,8 @@ const rendering = (
   hash = 'render-1',
 ): Rendering => ({
   success: true,
-  requestId: 'render-1',
-  evaluationId: 'evaluation-1',
+  requestId: runtimeRequestIdSchema.parse('render-1'),
+  evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
   transient: false,
   view,
   artifact,
@@ -93,7 +94,7 @@ const fieldEnvelope = JSON.stringify({
 const defaultExport: ExportResult = {
   success: true,
   exportId: 'mesh',
-  evaluationId: 'evaluation-1',
+  evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
   files: [{ name: 'model.stl', mimeType: 'model/stl', bytes: Uint8Array.of(1) }],
   issues: [],
 };
@@ -153,7 +154,7 @@ const runtimeFixture = (options: RuntimeFixtureOptions = {}) => {
       return view(id, request);
     }
     const document: RuntimeDocument = {
-      id: `document:${path}`,
+      id: runtimeDocumentIdSchema.parse(`document:${path}`),
       view: documentView,
       export: vi.fn(
         async (to: string, request?: ExportRequest) => options.export?.(path, to, request) ?? defaultExport,
@@ -217,7 +218,12 @@ describe('createRuntimeAgentClients', () => {
       severity: 'error',
     } as const;
     const fixture = runtimeFixture({
-      evaluate: () => ({ success: false, id: 'failed', transient: false, issues: [issue] }),
+      evaluate: () => ({
+        success: false,
+        id: runtimeEvaluationIdSchema.parse('failed'),
+        transient: false,
+        issues: [issue],
+      }),
       export: () => ({ success: false, issues: [issue] }),
     });
     const clients = clientsFor(fixture);
@@ -463,7 +469,7 @@ describe('createRuntimeAgentClients', () => {
       export: (path, to) => ({
         success: true,
         exportId: to,
-        evaluationId: 'evaluation-1',
+        evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
         issues: [],
         files: [
           { name: `${path}.${to}`, mimeType: to === 'stl' ? 'model/stl' : 'image/svg+xml', bytes: Uint8Array.of(1) },
@@ -772,8 +778,8 @@ describe('createRuntimeAgentClients', () => {
             ? {
                 success: false,
                 view,
-                requestId: 'render-1',
-                evaluationId: 'evaluation-1',
+                requestId: runtimeRequestIdSchema.parse('render-1'),
+                evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
                 transient: false,
                 issues: [{ code: 'GPU_UNAVAILABLE', message: 'No WebGPU or WebGL2.', severity: 'error' }],
               }
@@ -1099,8 +1105,8 @@ describe('createRuntimeAgentClients default view options', () => {
     const fixture = runtimeFixture({
       render: () => ({
         success: false,
-        requestId: 'render-1',
-        evaluationId: 'evaluation-1',
+        requestId: runtimeRequestIdSchema.parse('render-1'),
+        evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
         transient: false,
         issues: [optionsRefusal],
       }),
@@ -1162,8 +1168,8 @@ describe('createRuntimeAgentClients default view options', () => {
       runtimeFixture({
         render: () => ({
           success: false,
-          requestId: 'render-1',
-          evaluationId: 'evaluation-1',
+          requestId: runtimeRequestIdSchema.parse('render-1'),
+          evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
           transient: false,
           issues: [{ code: 'RUNTIME_CONTENT_UNSUPPORTED', message, type: 'runtime', severity: 'error' }],
         }),
@@ -1457,7 +1463,7 @@ describe('createRuntimeParameterAgentClient', () => {
       }
       return {
         success: true,
-        id: `width:${width}`,
+        id: runtimeEvaluationIdSchema.parse(`width:${width}`),
         transient: false,
         views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
         exports: [],
@@ -1960,7 +1966,13 @@ describe('createRuntimeAgentClients model render', () => {
     const { fixture } = renderFixture({
       render: (path) =>
         path === 'broken.step'
-          ? { success: false, requestId: 'r', evaluationId: 'e', transient: false, issues: [] }
+          ? {
+              success: false,
+              requestId: runtimeRequestIdSchema.parse('r'),
+              evaluationId: runtimeEvaluationIdSchema.parse('e'),
+              transient: false,
+              issues: [],
+            }
           : rendering({ mimeType: 'model/gltf-binary', content: glb() }, undefined, `hash:${path}`),
     });
     const clients = clientsFor(fixture, async () => [webp]);

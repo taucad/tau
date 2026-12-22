@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
@@ -66,6 +66,8 @@ import type {
   InstalledFile,
 } from '#preparation/preparation.types.js';
 import { packageVersion } from '#utils/package-info.js';
+import type { PreparationAttemptId } from '#preparation/preparation-ids.js';
+import { generatePreparationAttemptId } from '#preparation/preparation-ids.js';
 
 const downloadConcurrency = 4;
 const extractionConcurrency = 2;
@@ -107,7 +109,7 @@ type DependencyState<View = ClosureReceipt> =
   | { readonly state: 'unsupported'; readonly resolved: Extract<Resolved, { kind: 'blocked' }> };
 
 type Attempt = {
-  readonly id: string;
+  readonly id: PreparationAttemptId;
   readonly controller: AbortController;
   callers: number;
   readonly promise: Promise<PrepareOutcome>;
@@ -446,7 +448,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
   };
 
   const blockedState = (
-    attemptId: string,
+    attemptId: PreparationAttemptId,
     resolved: Extract<Resolved, { kind: 'blocked' }>,
   ): Extract<PreparationState, { status: 'blocked' }> => ({
     status: 'blocked',
@@ -505,12 +507,12 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
     const found = await readSelection(input, fullReceipt);
     const state: PreparationState =
       found.status === 'blocked'
-        ? blockedState(randomUUID(), found.resolved)
+        ? blockedState(generatePreparationAttemptId(), found.resolved)
         : found.status === 'idle'
           ? { status: 'idle' }
           : {
               status: 'ready',
-              attemptId: randomUUID(),
+              attemptId: generatePreparationAttemptId(),
               receipts: found.views,
               ...(Object.keys(found.better).length === 0 ? {} : { betterVariantAvailable: found.better }),
             };
@@ -520,7 +522,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
   const inspectLaunch = async (input: PluginSelection): Promise<LaunchInspection> => {
     const found = await readSelection(input, launchView);
     return found.status === 'blocked'
-      ? blockedState(randomUUID(), found.resolved)
+      ? blockedState(generatePreparationAttemptId(), found.resolved)
       : found.status === 'idle'
         ? { status: 'idle' }
         : { status: 'ready', closures: found.views };
@@ -565,7 +567,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
     readonly signal: AbortSignal;
   }): Promise<void> => {
     const { plugin, receipt, signal } = input;
-    const staging = await createStaging(layout, `repair-${randomUUID()}`);
+    const staging = await createStaging(layout, generatePreparationAttemptId('repair'));
     try {
       const indexes: AcquisitionContext['indexes'] = new Map();
       const restored: Array<{ readonly directory: string; readonly rows: readonly InstalledFile[] }> = [];
@@ -790,7 +792,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
   };
 
   const run = async (input: {
-    readonly attemptId: string;
+    readonly attemptId: PreparationAttemptId;
     readonly plugin: PreparationPlugin;
     readonly dependencies: readonly string[];
     readonly key: string;
@@ -1057,7 +1059,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
   };
 
   // Forget an attempt only while it is still the one registered under its key: a later attempt may have taken it.
-  const forget = (key: string, attemptId: string): void => {
+  const forget = (key: string, attemptId: PreparationAttemptId): void => {
     if (attempts.get(key)?.id === attemptId) {
       attempts.delete(key);
     }
@@ -1108,7 +1110,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
       let attempt = attempts.get(key);
       if (attempt === undefined) {
         const controller = new AbortController();
-        const attemptId = randomUUID();
+        const attemptId = generatePreparationAttemptId();
         latestAttempts.set(key, attemptId);
         const promise = tracked(key, {
           attemptId,

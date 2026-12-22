@@ -46,6 +46,29 @@ import type {
   MachineSession,
   MachineStill,
 } from '#machines/machine.js';
+import type {
+  MachineCandidateId,
+  MachineCeremonyId,
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+} from '#machines/machine-ids.js';
+import {
+  machineCandidateIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '#machines/machine-ids.js';
+import {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  hostWorkspaceIdSchema,
+} from '#host/host-ids.js';
 
 /** Machine directories whose journal refuses every append, as a full log or a failing disk would. */
 const { refusedAppends } = vi.hoisted(() => ({ refusedAppends: new Set<string>() }));
@@ -132,7 +155,7 @@ const operations: MachineChannelHostOperations = {
     yield* [];
   },
   async beginBinding() {
-    return { status: 'operator-action-required', ceremonyId: 'fixture' };
+    return { status: 'operator-action-required', ceremonyId: machineCeremonyIdSchema.parse('fixture') };
   },
   removeBinding: unavailable,
   checkJob: unavailable,
@@ -155,16 +178,16 @@ const operations: MachineChannelHostOperations = {
 };
 const observedAt = '2026-09-14T00:00:00.000Z';
 const expiresAt = '2026-09-14T00:01:00.000Z';
-const machineId = 'workshop-x1c';
-const agent = { kind: 'agent', id: 'agent-1', label: 'Tau agent' } as const;
-const operator = { kind: 'user', id: 'operator', label: 'Operator' } as const;
-const agentActor: HostActor = { kind: 'agent', id: 'agent-1' };
+const machineId = machineIdSchema.parse('workshop-x1c');
+const agent = { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' } as const;
+const operator = { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'Operator' } as const;
+const agentActor: HostActor = { kind: 'agent', id: hostActorIdSchema.parse('agent-1') };
 const allGrants: readonly HostRouteGrant[] = hostAdmissionOperations
   .filter((operation) => operation.startsWith('machines.'))
   .map((operation) => ({ route: 'machines', operation }));
 
 const candidateFor = (id: string, serial?: string): MachineCandidate => ({
-  id,
+  id: machineCandidateIdSchema.parse(id),
   name: `Printer ${id}`,
   endpoint: { transport: 'network', address: `${id}.local`, interface: 'manual' },
   claimedIdentity: serial === undefined ? { model: 'X1C' } : { serial, model: 'X1C' },
@@ -187,7 +210,7 @@ const artifact: MachineArtifactReference = {
 /** The light the fixture's agent may switch unattended. */
 const lightOn = (
   capabilityRevision: string,
-  operationId: string,
+  operationId: MachineOperationId,
   overrides: Partial<MachineApplyActionInput> = {},
 ): MachineApplyActionInput => ({
   machineId,
@@ -234,7 +257,10 @@ const reportFeed = () => {
   };
 };
 
-const readyPreparation = (input: Readonly<{ operationId: string }>, setup: CacheValue): MachinePreparation => ({
+const readyPreparation = (
+  input: Readonly<{ operationId: MachineOperationId }>,
+  setup: CacheValue,
+): MachinePreparation => ({
   status: 'ready',
   program: { name: 'part.gcode', facts: { process: 'fff', layers: 120 } },
   checks: [{ id: 'plate', label: 'Plate', state: 'passed', source: 'observed' }],
@@ -247,20 +273,20 @@ const readyPreparation = (input: Readonly<{ operationId: string }>, setup: Cache
 
 /** A stored-delivery jobs facet whose calls a test counts. */
 const storedJobs = () => {
-  const prepare = vi.fn(async (input: Readonly<{ operationId: string }>) =>
+  const prepare = vi.fn(async (input: Readonly<{ operationId: MachineOperationId }>) =>
     readyPreparation(input, { plate: 'smooth' }),
   );
   const transfer = vi.fn(
-    async (input: Readonly<{ operationId: string }>): Promise<MachineCommandReceipt> => ({
+    async (input: Readonly<{ operationId: MachineOperationId }>): Promise<MachineCommandReceipt> => ({
       status: 'accepted',
-      transferId: `transfer-${input.operationId}`,
+      transferId: machineTransferIdSchema.parse(`transfer-${input.operationId}`),
       observedAt,
     }),
   );
   const start = vi.fn(
-    async (input: Readonly<{ operationId: string }>): Promise<MachineCommandReceipt> => ({
+    async (input: Readonly<{ operationId: MachineOperationId }>): Promise<MachineCommandReceipt> => ({
       status: 'accepted',
-      runId: `run-${input.operationId}`,
+      runId: machineRunIdSchema.parse(`run-${input.operationId}`),
       observedAt,
     }),
   );
@@ -311,12 +337,12 @@ const openServedHost = async (
   runtime: NodeMachineRuntime & Readonly<{ onOperation?: (operation: MachineOperationTelemetry) => void }>,
 ) => {
   const { onOperation } = runtime;
-  const admission = createHostAdmissionAuthority({ hostId: 'host-1' });
+  const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') });
   const onError = vi.fn();
   const host = await createNodeMachineHost({
     storeRoot: root,
-    hostId: 'host-1',
-    authorityId: 'authority-1',
+    hostId: hostInstanceIdSchema.parse('host-1'),
+    authorityId: hostAuthorityIdSchema.parse('authority-1'),
     admission,
     providers: [provider],
     runtime,
@@ -336,7 +362,7 @@ const openServedHost = async (
     await client.ready;
     return client;
   };
-  const client = await serveAs({ kind: 'user', id: 'operator' });
+  const client = await serveAs({ kind: 'user', id: hostActorIdSchema.parse('operator') });
   const close = async (): Promise<void> => {
     for (const closeClient of clients.splice(0)) {
       closeClient();
@@ -358,7 +384,11 @@ const discoverAll = async (client: MachineChannelClient): Promise<Map<string, Ma
   }
   return found;
 };
-const beginCeremony = async (client: MachineChannelClient, candidateId: string, name: string): Promise<string> => {
+const beginCeremony = async (
+  client: MachineChannelClient,
+  candidateId: MachineCandidateId,
+  name: string,
+): Promise<MachineCeremonyId> => {
   const found = await discoverAll(client);
   const ceremony = await client.beginBinding({ candidate: found.get(candidateId)!, name });
   if (ceremony.status !== 'operator-action-required') {
@@ -368,8 +398,8 @@ const beginCeremony = async (client: MachineChannelClient, candidateId: string, 
 };
 const bindAs = async (
   fixture: Pick<Served, 'client' | 'host'>,
-  binding: Readonly<{ candidateId: string; name: string; secretRef: string }>,
-): Promise<string> => {
+  binding: Readonly<{ candidateId: MachineCandidateId; name: string; secretRef: string }>,
+): Promise<MachineId> => {
   const ceremonyId = await beginCeremony(fixture.client, binding.candidateId, binding.name);
   const outcome = await fixture.host.completeBinding({ ceremonyId, secretRef: binding.secretRef, serviceTrust: {} });
   if (outcome.status !== 'bound') {
@@ -402,11 +432,11 @@ const isSettled = async (promise: Promise<unknown>): Promise<boolean> => {
 
 describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('createNodeMachineHost', () => {
   const openHost = async (root: string) => {
-    const admission = createHostAdmissionAuthority({ hostId: 'host-1' });
+    const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') });
     const host = await createNodeMachineHost({
       storeRoot: root,
-      hostId: 'host-1',
-      authorityId: 'authority-1',
+      hostId: hostInstanceIdSchema.parse('host-1'),
+      authorityId: hostAuthorityIdSchema.parse('authority-1'),
       admission,
       providers: [fixtureProvider()],
       operations,
@@ -420,7 +450,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     const root = await storeRoot();
     const first = await openHost(root);
     const session = first.host.issueSession({
-      actor: { kind: 'user', id: 'user-1' },
+      actor: { kind: 'user', id: hostActorIdSchema.parse('user-1') },
       grants: [{ route: 'machines', operation: 'machines.listProviders' }],
     });
     const ports = new MessageChannel();
@@ -432,16 +462,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     client.close();
     // A session issued for a workspace is not a machines session.
     const foreign = first.admission.issueTrustedSession({
-      actor: { kind: 'user', id: 'user-1' },
-      authorityId: 'authority-1',
-      workspaceId: 'workspace-1',
+      actor: { kind: 'user', id: hostActorIdSchema.parse('user-1') },
+      authorityId: hostAuthorityIdSchema.parse('authority-1'),
+      workspaceId: hostWorkspaceIdSchema.parse('workspace-1'),
       grants: [{ route: 'machines', operation: 'machines.listProviders' }],
     });
     expect(() => first.host.admitRoute({ session: foreign })).toThrow('WORKSPACE_MISMATCH');
     // Holding the host mints machines sessions only.
     expect(() =>
       first.host.issueSession({
-        actor: { kind: 'user', id: 'user-1' },
+        actor: { kind: 'user', id: hostActorIdSchema.parse('user-1') },
         grants: [
           { route: 'machines', operation: 'machines.list' },
           { route: 'jobs', operation: 'jobs.list' },
@@ -455,9 +485,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     const second = await openHost(root);
     await second.host.close();
     hosts.splice(hosts.indexOf(second.host), 1);
-    expect(() => second.host.issueSession({ actor: { kind: 'user', id: 'user-1' }, grants: [] })).toThrow(
-      'NODE_MACHINE_HOST_CLOSED',
-    );
+    expect(() =>
+      second.host.issueSession({ actor: { kind: 'user', id: hostActorIdSchema.parse('user-1') }, grants: [] }),
+    ).toThrow('NODE_MACHINE_HOST_CLOSED');
   });
 
   it('persists an opaque binding, reconnects it once, and refuses a second controller for one printer', async () => {
@@ -480,7 +510,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     const runtime = runtimeAt(currentTimestamp);
     const first = await openServedHost(root, provider, runtime);
     const pinned = contentDigestSchema.parse(`sha256:${'1'.repeat(64)}`);
-    const ceremonyId = await beginCeremony(first.client, 'candidate-a', 'Workshop X1C');
+    const ceremonyId = await beginCeremony(first.client, machineCandidateIdSchema.parse('candidate-a'), 'Workshop X1C');
     await expect(
       first.host.completeBinding({
         ceremonyId,
@@ -534,7 +564,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     expect(await first.client.list({})).toEqual(beforeStill);
     currentTime = Date.parse(observedAt);
 
-    const secondCeremony = await beginCeremony(first.client, 'candidate-b', 'duplicate-x1c');
+    const secondCeremony = await beginCeremony(
+      first.client,
+      machineCandidateIdSchema.parse('candidate-b'),
+      'duplicate-x1c',
+    );
     await expect(
       first.host.completeBinding({
         ceremonyId: secondCeremony,
@@ -603,7 +637,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       provider,
       Object.assign(runtimeAt(currentTimestamp), onOperation === undefined ? {} : { onOperation }),
     );
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     return { ...fixture, root: directory, provider, revision: await revisionOf(fixture.client) };
   };
 
@@ -618,24 +656,32 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       },
     });
     const agentClient = await fixture.serveAs(agentActor);
-    const receipt = await agentClient.applyAction(lightOn(fixture.revision, 'light-1'));
+    const receipt = await agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-1')));
     expect(receipt).toMatchObject({ operationId: 'light-1', machineId, kind: 'action', status: 'accepted' });
     expect(apply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ operationId: 'light-1', componentId: 'chamber-light', parameters: { on: true } }),
     );
     // Accepted by the printer, not yet shown by it: the operation waits for the printer's own report.
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'confirming',
       kind: 'action',
     });
-    await expect(agentClient.applyAction(lightOn(fixture.revision, 'light-1'))).resolves.toEqual(receipt);
     await expect(
-      agentClient.applyAction(lightOn(fixture.revision, 'light-1', { parameters: { on: false } })),
+      agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'))),
+    ).resolves.toEqual(receipt);
+    await expect(
+      agentClient.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { parameters: { on: false } }),
+      ),
     ).resolves.toMatchObject({ status: 'rejected', code: 'MACHINE_OPERATION_ID_CONFLICT' });
     expect(apply).toHaveBeenCalledOnce();
 
     isOn = true;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       requestedBy: agent,
       action: { componentId: 'chamber-light', id: 'switch.set', label: 'Chamber light' },
@@ -644,10 +690,14 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       snapshot: { operations: [{ operationId: 'light-1', state: 'accepted', kind: 'action' }] },
     });
     // The session says who asks: an agent naming a person is still recorded, and told to the printer, as the agent.
-    await agentClient.applyAction(lightOn(fixture.revision, 'light-2', { requestedBy: operator }));
+    await agentClient.applyAction(
+      lightOn(fixture.revision, machineOperationIdSchema.parse('light-2'), { requestedBy: operator }),
+    );
     expect(apply).toHaveBeenLastCalledWith(expect.objectContaining({ requestedBy: { kind: 'agent' } }));
     isOn = true;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-2' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-2') }),
+    ).resolves.toMatchObject({
       requestedBy: { kind: 'agent', id: 'agent-1', label: 'Operator' },
     });
     await fixture.close();
@@ -668,10 +718,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     );
     const agentClient = await fixture.serveAs(agentActor);
 
-    await agentClient.applyAction(lightOn(fixture.revision, 'light-1'));
-    await agentClient.applyAction(lightOn(fixture.revision, 'light-1'));
-    await agentClient.applyAction(lightOn(fixture.revision, 'light-1', { parameters: { on: false } }));
-    await agentClient.applyAction(lightOn('sha256:stale', 'light-2'));
+    await agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-1')));
+    await agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-1')));
+    await agentClient.applyAction(
+      lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { parameters: { on: false } }),
+    );
+    await agentClient.applyAction(lightOn('sha256:stale', machineOperationIdSchema.parse('light-2')));
 
     expect(told.map(({ duration: _duration, ...rest }) => rest)).toEqual([
       { provider: 'binding-provider', kind: 'action', action: 'switch.set', status: 'accepted', requester: 'agent' },
@@ -693,32 +745,40 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       actions: { type: 'supported', apply, confirm: () => ({ status: 'confirmed' }) },
     });
     const agentClient = await fixture.serveAs(agentActor);
-    await expect(agentClient.applyAction(lightOn('sha256:stale', 'light-1'))).resolves.toMatchObject({
+    await expect(
+      agentClient.applyAction(lightOn('sha256:stale', machineOperationIdSchema.parse('light-1'))),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_CAPABILITIES_CHANGED',
     });
-    await expect(agentClient.applyAction(lightOn(fixture.revision, 'light-2', { version: 2 }))).resolves.toMatchObject({
+    await expect(
+      agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-2'), { version: 2 })),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_VERSION_UNSUPPORTED',
     });
     await expect(
-      agentClient.applyAction(lightOn(fixture.revision, 'light-3', { parameters: { on: 'yes' } })),
+      agentClient.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-3'), { parameters: { on: 'yes' } }),
+      ),
     ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_PARAMETERS_INVALID',
       issues: [{ path: 'on' }],
     });
     await expect(
-      agentClient.applyAction(lightOn(fixture.revision, 'light-4', { attended: true })),
+      agentClient.applyAction(lightOn(fixture.revision, machineOperationIdSchema.parse('light-4'), { attended: true })),
     ).resolves.toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_PERSON_REQUIRED' });
     await expect(
-      agentClient.applyAction(lightOn(fixture.revision, 'light-5', { componentId: 'laser' })),
+      agentClient.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-5'), { componentId: 'laser' }),
+      ),
     ).resolves.toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_UNDECLARED' });
     expect(apply).not.toHaveBeenCalled();
     // A refusal is an answer, not an operation: nothing was journaled under its id.
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).rejects.toThrow(
-      'MACHINE_OPERATION_UNKNOWN',
-    );
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).rejects.toThrow('MACHINE_OPERATION_UNKNOWN');
     await fixture.close();
   });
 
@@ -728,7 +788,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       actions: { type: 'supported', apply, confirm: () => ({ status: 'confirmed' }) },
     });
     const agentClient = await fixture.serveAs(agentActor);
-    const home = (operationId: string, overrides: Partial<MachineApplyActionInput> = {}): MachineApplyActionInput => ({
+    const home = (
+      operationId: MachineOperationId,
+      overrides: Partial<MachineApplyActionInput> = {},
+    ): MachineApplyActionInput => ({
       ...lightOn(fixture.revision, operationId),
       componentId: 'motion',
       action: 'motion.home',
@@ -736,7 +799,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       requestedBy: operator,
       ...overrides,
     });
-    await expect(fixture.client.applyAction(home('home-1', { attended: true }))).resolves.toMatchObject({
+    await expect(
+      fixture.client.applyAction(home(machineOperationIdSchema.parse('home-1'), { attended: true })),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_UNQUALIFIED',
     });
@@ -749,19 +814,25 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     expect(JSON.parse(await readFile(join(fixture.root, machineId, 'machine.json'), 'utf8'))).toMatchObject({
       testing: true,
     });
-    await expect(fixture.client.applyAction(home('home-2'))).resolves.toMatchObject({
+    await expect(fixture.client.applyAction(home(machineOperationIdSchema.parse('home-2')))).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_ATTENDANCE_REQUIRED',
     });
     // Testing is the person's: an agent still sees the control as unqualified.
-    await expect(agentClient.applyAction(home('home-3', { requestedBy: agent }))).resolves.toMatchObject({
+    await expect(
+      agentClient.applyAction(home(machineOperationIdSchema.parse('home-3'), { requestedBy: agent })),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_ACTION_UNQUALIFIED',
     });
-    await expect(fixture.client.applyAction(home('home-4', { attended: true }))).resolves.toMatchObject({
+    await expect(
+      fixture.client.applyAction(home(machineOperationIdSchema.parse('home-4'), { attended: true })),
+    ).resolves.toMatchObject({
       status: 'accepted',
     });
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'home-4' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('home-4') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       attended: true,
     });
@@ -779,7 +850,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
 
   it("should send an agent's request that needs approval only once a person approved exactly that operation", async () => {
     const run: MachineRun = {
-      runId: 'run-1',
+      runId: machineRunIdSchema.parse('run-1'),
       origin: 'tau',
       delivery: 'stored',
       state: 'running',
@@ -793,16 +864,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       actions: { type: 'supported', apply, confirm: () => ({ status: 'confirmed' }) },
     });
     const agentClient = await fixture.serveAs(agentActor);
-    const cancel = (operationId: string): MachineApplyActionInput => ({
+    const cancel = (operationId: MachineOperationId): MachineApplyActionInput => ({
       ...lightOn(fixture.revision, operationId),
       componentId: 'controller',
       action: 'run.cancel',
-      expectedRunId: 'run-1',
+      expectedRunId: machineRunIdSchema.parse('run-1'),
       parameters: {},
     });
     const decide = async (
       client: MachineChannelClient,
-      operationId: string,
+      operationId: MachineOperationId,
       {
         decision = 'approve',
         parameters = {},
@@ -812,67 +883,97 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       client.approveAction({
         machineId,
         operationId,
-        intent: { componentId: 'controller', action, version: 1, expectedRunId: 'run-1', parameters },
+        intent: {
+          componentId: 'controller',
+          action,
+          version: 1,
+          expectedRunId: machineRunIdSchema.parse('run-1'),
+          parameters,
+        },
         decision,
         approvedBy: operator,
       });
     const refused = { status: 'rejected', code: 'MACHINE_ACTION_APPROVAL_REQUIRED' } as const;
-    await expect(agentClient.applyAction(cancel('cancel-1'))).resolves.toMatchObject(refused);
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-1')))).resolves.toMatchObject(
+      refused,
+    );
     // An agent approves nothing, its own request or another's.
-    await expect(decide(agentClient, 'cancel-1')).resolves.toMatchObject({
+    await expect(decide(agentClient, machineOperationIdSchema.parse('cancel-1'))).resolves.toMatchObject({
       status: 'refused',
       code: 'MACHINE_ACTION_PERSON_REQUIRED',
     });
     // Nothing is recorded for a control an agent could never send, approved or not.
-    await expect(decide(fixture.client, 'home-1', { action: 'motion.home' })).resolves.toMatchObject({
+    await expect(
+      decide(fixture.client, machineOperationIdSchema.parse('home-1'), { action: 'motion.home' }),
+    ).resolves.toMatchObject({
       status: 'refused',
     });
-    await expect(agentClient.applyAction(cancel('cancel-1'))).resolves.toMatchObject(refused);
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-1')))).resolves.toMatchObject(
+      refused,
+    );
     // An approval of other values admits nothing, and is not used up by the attempt.
-    await decide(fixture.client, 'cancel-1', { parameters: { reason: 'other' } });
-    await expect(agentClient.applyAction(cancel('cancel-1'))).resolves.toMatchObject({
+    await decide(fixture.client, machineOperationIdSchema.parse('cancel-1'), { parameters: { reason: 'other' } });
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-1')))).resolves.toMatchObject({
       ...refused,
       message: 'The approval of “Cancel” was for other values. Ask a person again.',
     });
     // An approval waits ten minutes, no longer.
-    await decide(fixture.client, 'cancel-2');
+    await decide(fixture.client, machineOperationIdSchema.parse('cancel-2'));
     currentTime.value += 10 * 60_000;
-    await expect(agentClient.applyAction(cancel('cancel-2'))).resolves.toMatchObject(refused);
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-2')))).resolves.toMatchObject(
+      refused,
+    );
     // A denial reaches the agent's next call.
-    await expect(decide(fixture.client, 'cancel-3', { decision: 'deny' })).resolves.toEqual({
+    await expect(
+      decide(fixture.client, machineOperationIdSchema.parse('cancel-3'), { decision: 'deny' }),
+    ).resolves.toEqual({
       status: 'denied',
       operationId: 'cancel-3',
     });
-    await expect(agentClient.applyAction(cancel('cancel-3'))).resolves.toMatchObject({
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-3')))).resolves.toMatchObject({
       ...refused,
       message: 'A person declined “Cancel”.',
     });
     expect(apply).not.toHaveBeenCalled();
 
-    await expect(decide(fixture.client, 'cancel-1')).resolves.toEqual({
+    await expect(decide(fixture.client, machineOperationIdSchema.parse('cancel-1'))).resolves.toEqual({
       status: 'approved',
       operationId: 'cancel-1',
       expiresAt: new Date(currentTime.value + 10 * 60_000).toISOString(),
     });
-    await expect(agentClient.applyAction(cancel('cancel-1'))).resolves.toMatchObject({ status: 'accepted' });
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-1')))).resolves.toMatchObject({
+      status: 'accepted',
+    });
     // Confirmed by acknowledgement: accepted when the printer accepts. The record names who approved it.
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'cancel-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('cancel-1') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       requestedBy: agent,
       approvedBy: operator,
     });
     // Used once: the next operation needs its own approval.
-    await expect(agentClient.applyAction(cancel('cancel-4'))).resolves.toMatchObject(refused);
+    await expect(agentClient.applyAction(cancel(machineOperationIdSchema.parse('cancel-4')))).resolves.toMatchObject(
+      refused,
+    );
     // An approval is for the run the person saw: against the run that followed it admits nothing and stays unused.
-    await decide(fixture.client, 'cancel-5');
+    await decide(fixture.client, machineOperationIdSchema.parse('cancel-5'));
     feed.push({
       type: 'snapshot',
-      snapshot: fixtureReport({ state: { status: 'active' }, run: { ...run, runId: 'run-2' } }),
+      snapshot: fixtureReport({
+        state: { status: 'active' },
+        run: { ...run, runId: machineRunIdSchema.parse('run-2') },
+      }),
     });
     await vi.waitFor(async () => {
       await expect(fixture.client.get({ machineId })).resolves.toMatchObject({ snapshot: { run: { runId: 'run-2' } } });
     });
-    await expect(agentClient.applyAction({ ...cancel('cancel-5'), expectedRunId: 'run-2' })).resolves.toMatchObject({
+    await expect(
+      agentClient.applyAction({
+        ...cancel(machineOperationIdSchema.parse('cancel-5')),
+        expectedRunId: machineRunIdSchema.parse('run-2'),
+      }),
+    ).resolves.toMatchObject({
       ...refused,
       message: 'The approval of “Cancel” was for other values. Ask a person again.',
     });
@@ -882,7 +983,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
 
   it("should record a person's denial of an agent's action even once the machine has disconnected", async () => {
     const run: MachineRun = {
-      runId: 'run-1',
+      runId: machineRunIdSchema.parse('run-1'),
       origin: 'tau',
       delivery: 'stored',
       state: 'running',
@@ -904,7 +1005,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       });
     });
     const fixture = await openServedHost(await storeRoot(), provider, runtimeAt(currentTimestamp));
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     isOffline = true;
     lose.resolve();
     await vi.waitFor(async () => {
@@ -913,8 +1018,14 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     const decide = async (decision: 'approve' | 'deny') =>
       fixture.client.approveAction({
         machineId,
-        operationId: 'cancel-1',
-        intent: { componentId: 'controller', action: 'run.cancel', version: 1, expectedRunId: 'run-1', parameters: {} },
+        operationId: machineOperationIdSchema.parse('cancel-1'),
+        intent: {
+          componentId: 'controller',
+          action: 'run.cancel',
+          version: 1,
+          expectedRunId: machineRunIdSchema.parse('run-1'),
+          parameters: {},
+        },
         decision,
         approvedBy: operator,
       });
@@ -926,7 +1037,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
 
   it("should keep a person's approval when the action it admits is refused before it is journaled", async () => {
     const run: MachineRun = {
-      runId: 'run-1',
+      runId: machineRunIdSchema.parse('run-1'),
       origin: 'tau',
       delivery: 'stored',
       state: 'running',
@@ -939,16 +1050,22 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     });
     const agentClient = await fixture.serveAs(agentActor);
     const cancel: MachineApplyActionInput = {
-      ...lightOn(fixture.revision, 'cancel-1'),
+      ...lightOn(fixture.revision, machineOperationIdSchema.parse('cancel-1')),
       componentId: 'controller',
       action: 'run.cancel',
-      expectedRunId: 'run-1',
+      expectedRunId: machineRunIdSchema.parse('run-1'),
       parameters: {},
     };
     await fixture.client.approveAction({
       machineId,
-      operationId: 'cancel-1',
-      intent: { componentId: 'controller', action: 'run.cancel', version: 1, expectedRunId: 'run-1', parameters: {} },
+      operationId: machineOperationIdSchema.parse('cancel-1'),
+      intent: {
+        componentId: 'controller',
+        action: 'run.cancel',
+        version: 1,
+        expectedRunId: machineRunIdSchema.parse('run-1'),
+        parameters: {},
+      },
       decision: 'approve',
       approvedBy: operator,
     });
@@ -971,27 +1088,39 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       },
     });
     await expect(
-      fixture.client.applyAction(lightOn(fixture.revision, 'light-1', { requestedBy: operator })),
+      fixture.client.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+      ),
     ).resolves.toMatchObject({ status: 'unknown' });
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'confirming',
       confirmingSince: observedAt,
     });
     currentTime.value += 179_000;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'confirming',
     });
     currentTime.value += 1000;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'attention',
     });
     isProven = true;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       receipt: { status: 'accepted' },
     });
     await expect(
-      fixture.client.applyAction(lightOn(fixture.revision, 'light-1', { requestedBy: operator })),
+      fixture.client.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+      ),
     ).resolves.toMatchObject({ status: 'accepted' });
     expect(apply).toHaveBeenCalledOnce();
     await fixture.close();
@@ -1013,7 +1142,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
         machineId,
         componentId: 'motion',
         capabilityRevision: fixture.revision,
-        operationId: 'jog-1',
+        operationId: machineOperationIdSchema.parse('jog-1'),
         hold: 'motion.jog',
         version: 1,
         parameters: { axis: 'x', direction: 1, feed: 600 },
@@ -1021,20 +1150,28 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
         attended: true,
       }),
     ).resolves.toEqual({ status: 'held', holdId: 'jog-1', lease: 200 });
-    await expect(agentClient.stop({ machineId, operationId: 'stop-1', requestedBy: agent })).resolves.toMatchObject({
+    await expect(
+      agentClient.stop({ machineId, operationId: machineOperationIdSchema.parse('stop-1'), requestedBy: agent }),
+    ).resolves.toMatchObject({
       operationId: 'stop-1',
       kind: 'stop',
       status: 'accepted',
     });
     expect(stop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ operationId: 'stop-1' }));
     expect(release).toHaveBeenCalledOnce();
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'stop-1' })).resolves.toMatchObject({
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('stop-1') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       kind: 'stop',
     });
     // A stop the machine took is not sent twice under its id.
-    await expect(agentClient.stop({ machineId, operationId: 'stop-1', requestedBy: agent })).resolves.toMatchObject({
+    await expect(
+      agentClient.stop({ machineId, operationId: machineOperationIdSchema.parse('stop-1'), requestedBy: agent }),
+    ).resolves.toMatchObject({
       operationId: 'stop-1',
       status: 'accepted',
     });
@@ -1042,17 +1179,23 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     // A retried stop whose reply was lost, or an id used before for something else, is sent again under a fresh id.
     stop.mockResolvedValueOnce({ status: 'unknown', reason: 'reply lost', observedAt });
     await expect(
-      fixture.client.stop({ machineId, operationId: 'stop-2', requestedBy: operator }),
+      fixture.client.stop({ machineId, operationId: machineOperationIdSchema.parse('stop-2'), requestedBy: operator }),
     ).resolves.toMatchObject({ operationId: 'stop-2', status: 'unknown' });
-    const retried = await fixture.client.stop({ machineId, operationId: 'stop-2', requestedBy: operator });
+    const retried = await fixture.client.stop({
+      machineId,
+      operationId: machineOperationIdSchema.parse('stop-2'),
+      requestedBy: operator,
+    });
     expect(retried).toMatchObject({ kind: 'stop', status: 'accepted' });
     expect(retried.operationId).not.toBe('stop-2');
     await expect(
-      fixture.client.stop({ machineId, operationId: 'jog-1', requestedBy: operator }),
+      fixture.client.stop({ machineId, operationId: machineOperationIdSchema.parse('jog-1'), requestedBy: operator }),
     ).resolves.toMatchObject({ kind: 'stop', status: 'accepted' });
     expect(stop).toHaveBeenCalledTimes(4);
     // A machine that is not bound here is told nothing, and the answer says so.
-    await expect(fixture.client.stop({ machineId: 'elsewhere', requestedBy: operator })).resolves.toMatchObject({
+    await expect(
+      fixture.client.stop({ machineId: machineIdSchema.parse('elsewhere'), requestedBy: operator }),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_UNAVAILABLE',
     });
@@ -1065,7 +1208,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       machineId,
       componentId: 'motion',
       capabilityRevision,
-      operationId: 'jog-1',
+      operationId: machineOperationIdSchema.parse('jog-1'),
       hold: 'motion.jog',
       version: 1,
       parameters: { axis: 'x', direction: 1, feed: 600 },
@@ -1087,7 +1230,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       snapshot: fixtureReport({
         state: { status: 'active' },
         run: {
-          runId: 'run-1',
+          runId: machineRunIdSchema.parse('run-1'),
           origin: 'external',
           delivery: 'stored',
           state: 'running',
@@ -1123,7 +1266,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     await vi.waitFor(() => {
       expect(release).toHaveBeenCalledOnce();
     });
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
     await fixture.close();
   });
 
@@ -1138,20 +1283,24 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     });
     const resume = await fixture.host.quiesce();
     await expect(
-      fixture.client.applyAction(lightOn(fixture.revision, 'light-1', { requestedBy: operator })),
+      fixture.client.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+      ),
     ).resolves.toMatchObject({ status: 'rejected', code: 'MACHINE_HOST_CLOSING' });
     await expect(fixture.client.beginHold(jogOf(fixture.revision))).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_HOST_CLOSING',
     });
     await expect(
-      fixture.client.stop({ machineId, operationId: 'stop-1', requestedBy: operator }),
+      fixture.client.stop({ machineId, operationId: machineOperationIdSchema.parse('stop-1'), requestedBy: operator }),
     ).resolves.toMatchObject({ kind: 'stop', status: 'accepted' });
     expect(apply).not.toHaveBeenCalled();
     expect(stop).toHaveBeenCalledOnce();
     resume();
     await expect(
-      fixture.client.applyAction(lightOn(fixture.revision, 'light-2', { requestedBy: operator })),
+      fixture.client.applyAction(
+        lightOn(fixture.revision, machineOperationIdSchema.parse('light-2'), { requestedBy: operator }),
+      ),
     ).resolves.toMatchObject({ status: 'accepted' });
     expect(apply).toHaveBeenCalledOnce();
     await fixture.close();
@@ -1197,14 +1346,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     const release = vi.fn(async (): Promise<MachineCommandReceipt> => ({ status: 'accepted', observedAt }));
     const fixture = await boundPrinter({ holds: { type: 'supported', begin: async () => ({ extend, release }) } });
     await fixture.client.beginHold(jogOf(fixture.revision));
-    const renewal = fixture.client.renewHold({ holdId: 'jog-1' });
+    const renewal = fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') });
     await extending.promise;
     const quiesced = fixture.host.quiesce();
     await expect(isSettled(quiesced)).resolves.toBe(false);
     pending.resolve();
     await renewal;
     const resume = await quiesced;
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
     expect(extend).toHaveBeenCalledTimes(2);
     expect(release).toHaveBeenCalledOnce();
     resume();
@@ -1222,7 +1373,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
         await expect(fixture.client.get({ machineId })).resolves.toMatchObject({ freshness: 'current' });
       });
       await expect(
-        fixture.client.stop({ machineId, operationId: 'stop-1', requestedBy: operator }),
+        fixture.client.stop({
+          machineId,
+          operationId: machineOperationIdSchema.parse('stop-1'),
+          requestedBy: operator,
+        }),
       ).resolves.toMatchObject({ operationId: 'stop-1', kind: 'stop', status: 'accepted' });
       expect(stop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ operationId: 'stop-1' }));
       expect(fixture.onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'FIXTURE_APPEND_REFUSED' }));
@@ -1242,34 +1397,44 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       machineId,
       componentId: 'motion',
       capabilityRevision: fixture.revision,
-      operationId: 'jog-1',
+      operationId: machineOperationIdSchema.parse('jog-1'),
       hold: 'motion.jog',
       version: 1,
       parameters: { axis: 'x', direction: 1, feed: 600 },
       requestedBy: operator,
       attended: true,
     } as const;
-    await expect(agentClient.beginHold({ ...jog, operationId: 'jog-agent', requestedBy: agent })).resolves.toEqual({
+    await expect(
+      agentClient.beginHold({ ...jog, operationId: machineOperationIdSchema.parse('jog-agent'), requestedBy: agent }),
+    ).resolves.toEqual({
       status: 'rejected',
       code: 'MACHINE_ACTION_PERSON_REQUIRED',
       message: 'Only a person at the machine can hold a control.',
     });
-    const someoneElse = await fixture.serveAs({ kind: 'user', id: 'someone-else' });
+    const someoneElse = await fixture.serveAs({ kind: 'user', id: hostActorIdSchema.parse('someone-else') });
     await expect(fixture.client.beginHold(jog)).resolves.toEqual({ status: 'held', holdId: 'jog-1', lease: 200 });
     // The first segment goes out with the hold, not a lease later.
     expect(extend).toHaveBeenCalledOnce();
     // The lease is its beginner's: another session's renewal, or an agent's, keeps nothing moving.
-    await expect(someoneElse.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
-    await expect(agentClient.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'held' });
+    await expect(someoneElse.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
+    await expect(agentClient.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'held',
+    });
     expect(extend).toHaveBeenCalledTimes(2);
     // No renewal within the lease: the host tells the printer to release.
     await vi.waitFor(() => {
       expect(release).toHaveBeenCalledOnce();
     });
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
-    await expect(fixture.client.endHold({ holdId: 'jog-1' })).resolves.toMatchObject({
-      operationId: 'jog-1',
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
+    await expect(fixture.client.endHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toMatchObject({
+      operationId: machineOperationIdSchema.parse('jog-1'),
       kind: 'hold',
       status: 'accepted',
     });
@@ -1289,12 +1454,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
       actions: { type: 'supported', apply, confirm: () => ({ status: 'pending' }) },
     };
     const fixture = await boundPrinter(behavior, root);
-    await fixture.client.applyAction(lightOn(fixture.revision, 'light-1', { requestedBy: operator }));
+    await fixture.client.applyAction(
+      lightOn(fixture.revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+    );
     await fixture.close();
     apply.mockClear();
 
     const recovered = await openServedHost(crash, fixture.provider, runtimeAt(currentTimestamp));
-    await expect(recovered.client.reconcileOperation({ machineId, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      recovered.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'confirming',
       receipt: { status: 'unknown' },
     });
@@ -1303,7 +1472,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('a
     });
     const revision = await revisionOf(recovered.client);
     await expect(
-      recovered.client.applyAction(lightOn(revision, 'light-1', { requestedBy: operator })),
+      recovered.client.applyAction(
+        lightOn(revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+      ),
     ).resolves.toMatchObject({ status: 'unknown' });
     expect(apply).not.toHaveBeenCalled();
     await recovered.close();
@@ -1334,21 +1505,25 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const directory = root ?? (await storeRoot());
     const provider = bindingProvider(() => fixtureSession({ jobs, ...behavior }));
     const fixture = await openServedHost(directory, provider, runtimeAt(currentTimestamp));
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     return { ...fixture, root: directory, provider };
   };
-  const request = async (client: MachineChannelClient, jobId: string, configuration: CacheValue = {}) => {
+  const request = async (client: MachineChannelClient, jobId: MachineJobId, configuration: CacheValue = {}) => {
     currentTime.value += 1000;
     return client.requestJob({ jobId, machineId, artifact, configuration, requestedBy: agent });
   };
-  const approve = async (client: MachineChannelClient, jobId: string, suffix = jobId) =>
+  const approve = async (client: MachineChannelClient, jobId: MachineJobId, suffix = jobId) =>
     client.resolveJob({
       jobId,
       decision: 'approve',
       resolvedBy: operator,
       attestations: ['work-area-clear'],
-      transferOperationId: `transfer-${suffix}`,
-      startOperationId: `start-${suffix}`,
+      transferOperationId: machineOperationIdSchema.parse(`transfer-${suffix}`),
+      startOperationId: machineOperationIdSchema.parse(`start-${suffix}`),
     });
 
   it('should prepare a job, ask a person to clear the plate, then transfer and start it once', async () => {
@@ -1357,7 +1532,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const fixture = await boundPrinter(jobs.facet, { observe: feed.observe });
     const agentClient = await fixture.serveAs(agentActor);
 
-    const first = await request(agentClient, 'job-1');
+    const first = await request(agentClient, machineJobIdSchema.parse('job-1'));
     expect(first).toMatchObject({
       version: 1,
       jobId: 'job-1',
@@ -1368,14 +1543,14 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       checks: [{ id: 'plate', state: 'passed' }],
       prepared: { machineId, physicalMachineId: 'physical-1', artifact },
     });
-    await expect(request(agentClient, 'job-1')).resolves.toEqual(first);
-    await expect(request(agentClient, 'job-1', { changed: true })).rejects.toThrow(
+    await expect(request(agentClient, machineJobIdSchema.parse('job-1'))).resolves.toEqual(first);
+    await expect(request(agentClient, machineJobIdSchema.parse('job-1'), { changed: true })).rejects.toThrow(
       'This job id was already used for another program.',
     );
     await expect(
       agentClient.requestJob({
-        jobId: 'job-elsewhere',
-        machineId: 'elsewhere',
+        jobId: machineJobIdSchema.parse('job-elsewhere'),
+        machineId: machineIdSchema.parse('elsewhere'),
         artifact,
         configuration: {},
         requestedBy: agent,
@@ -1383,19 +1558,23 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     ).rejects.toThrow('MACHINE_UNAVAILABLE');
     await expect(
       agentClient.resolveJob({
-        jobId: 'job-1',
+        jobId: machineJobIdSchema.parse('job-1'),
         decision: 'approve',
         resolvedBy: agent,
         attestations: ['work-area-clear'],
       }),
     ).rejects.toThrow('A person must approve this job in Tau.');
     await expect(
-      fixture.client.resolveJob({ jobId: 'job-1', decision: 'approve', resolvedBy: operator }),
+      fixture.client.resolveJob({
+        jobId: machineJobIdSchema.parse('job-1'),
+        decision: 'approve',
+        resolvedBy: operator,
+      }),
     ).rejects.toThrow('Confirm first: The plate is clear.');
     expect(jobs.transfer).not.toHaveBeenCalled();
     expect(jobs.start).not.toHaveBeenCalled();
 
-    const started = await approve(fixture.client, 'job-1');
+    const started = await approve(fixture.client, machineJobIdSchema.parse('job-1'));
     expect(started).toMatchObject({
       state: 'started',
       resolvedBy: operator,
@@ -1413,26 +1592,34 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     expect(jobs.start).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ operationId: 'start-job-1', transferId: 'transfer-transfer-job-1' }),
     );
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'started' });
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      state: 'started',
+    });
     expect(jobs.start).toHaveBeenCalledOnce();
 
-    await request(agentClient, 'job-2');
+    await request(agentClient, machineJobIdSchema.parse('job-2'));
     // A job is the person's to resolve: an agent denies nothing either.
-    await expect(agentClient.resolveJob({ jobId: 'job-2', decision: 'deny', resolvedBy: agent })).rejects.toThrow(
-      'Only a person can deny a job.',
-    );
     await expect(
-      fixture.client.resolveJob({ jobId: 'job-2', decision: 'deny', resolvedBy: operator }),
+      agentClient.resolveJob({ jobId: machineJobIdSchema.parse('job-2'), decision: 'deny', resolvedBy: agent }),
+    ).rejects.toThrow('Only a person can deny a job.');
+    await expect(
+      fixture.client.resolveJob({ jobId: machineJobIdSchema.parse('job-2'), decision: 'deny', resolvedBy: operator }),
     ).resolves.toMatchObject({ state: 'denied', resolvedBy: operator });
-    await expect(agentClient.withdrawJob({ jobId: 'job-2', resolvedBy: agent })).rejects.toThrow(
-      'MACHINE_JOB_NOT_AWAITING',
-    );
-    await request(agentClient, 'job-3');
-    await expect(agentClient.withdrawJob({ jobId: 'job-3', resolvedBy: agent })).resolves.toMatchObject({
+    await expect(
+      agentClient.withdrawJob({ jobId: machineJobIdSchema.parse('job-2'), resolvedBy: agent }),
+    ).rejects.toThrow('MACHINE_JOB_NOT_AWAITING');
+    await request(agentClient, machineJobIdSchema.parse('job-3'));
+    await expect(
+      agentClient.withdrawJob({ jobId: machineJobIdSchema.parse('job-3'), resolvedBy: agent }),
+    ).resolves.toMatchObject({
       state: 'withdrawn',
     });
     await expect(
-      fixture.client.resolveJob({ jobId: 'missing', decision: 'approve', resolvedBy: operator }),
+      fixture.client.resolveJob({
+        jobId: machineJobIdSchema.parse('missing'),
+        decision: 'approve',
+        resolvedBy: operator,
+      }),
     ).rejects.toThrow('MACHINE_JOB_UNKNOWN');
 
     // The job keeps what became of its run after the printer reports it ended.
@@ -1440,8 +1627,8 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       type: 'snapshot',
       snapshot: fixtureReport({
         run: {
-          runId: 'run-start-job-1',
-          jobId: 'job-1',
+          runId: machineRunIdSchema.parse('run-start-job-1'),
+          jobId: machineJobIdSchema.parse('job-1'),
           origin: 'tau',
           delivery: 'stored',
           state: 'completed',
@@ -1474,9 +1661,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
   it('should start no job while the host quiesces, and fail one it refuses at its start so it is requested again', async () => {
     const jobs = storedJobs();
     const fixture = await boundPrinter(jobs.facet);
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     const resume = await fixture.host.quiesce();
-    await expect(approve(fixture.client, 'job-1')).rejects.toThrow('Tau is closing and starts nothing new.');
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).rejects.toThrow(
+      'Tau is closing and starts nothing new.',
+    );
     await expect(fixture.client.listJobs({})).resolves.toMatchObject([{ jobId: 'job-1', state: 'awaiting-approval' }]);
     resume();
     resume();
@@ -1485,9 +1674,13 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     let quiescing: Promise<() => void> | undefined;
     jobs.transfer.mockImplementationOnce(async (input) => {
       quiescing = fixture.host.quiesce();
-      return { status: 'accepted', transferId: `transfer-${input.operationId}`, observedAt };
+      return {
+        status: 'accepted',
+        transferId: machineTransferIdSchema.parse(`transfer-${input.operationId}`),
+        observedAt,
+      };
     });
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
       jobId: 'job-1',
       state: 'failed',
       failure: {
@@ -1498,8 +1691,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     expect(jobs.start).not.toHaveBeenCalled();
     // The quit is refused: Tau carries on, and the job requested again starts.
     (await quiescing)?.();
-    await request(fixture.client, 'job-2');
-    await expect(approve(fixture.client, 'job-2')).resolves.toMatchObject({ state: 'started' });
+    await request(fixture.client, machineJobIdSchema.parse('job-2'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-2'))).resolves.toMatchObject({
+      state: 'started',
+    });
     expect(jobs.transfer).toHaveBeenCalledTimes(2);
     expect(jobs.start).toHaveBeenCalledOnce();
     // Nothing the refusal left holds the binding.
@@ -1512,7 +1707,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const fixture = await boundPrinter(jobs.facet);
     // Whether a promise settles within 50 ms of real time.
     // A start suspended in its last check (the provider's prepare) when quiescing begins is refused once it resumes.
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     const preparing = Promise.withResolvers<void>();
     const prepared = Promise.withResolvers<void>();
     jobs.prepare.mockImplementationOnce(async (input) => {
@@ -1520,7 +1715,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       await prepared.promise;
       return readyPreparation(input, { plate: 'smooth' });
     });
-    const refused = approve(fixture.client, 'job-1');
+    const refused = approve(fixture.client, machineJobIdSchema.parse('job-1'));
     await preparing.promise;
     const quiesced = fixture.host.quiesce();
     await expect(isSettled(quiesced)).resolves.toBe(false);
@@ -1530,15 +1725,15 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     expect(jobs.start).not.toHaveBeenCalled();
     resume();
     // A start already sending when quiescing begins is waited for, so its run is known before quiescing settles.
-    await request(fixture.client, 'job-2');
+    await request(fixture.client, machineJobIdSchema.parse('job-2'));
     const sending = Promise.withResolvers<void>();
     const sent = Promise.withResolvers<void>();
     jobs.start.mockImplementationOnce(async (input) => {
       sending.resolve();
       await sent.promise;
-      return { status: 'accepted', runId: `run-${input.operationId}`, observedAt };
+      return { status: 'accepted', runId: machineRunIdSchema.parse(`run-${input.operationId}`), observedAt };
     });
-    const started = approve(fixture.client, 'job-2');
+    const started = approve(fixture.client, machineJobIdSchema.parse('job-2'));
     await sending.promise;
     const waiting = fixture.host.quiesce();
     await expect(isSettled(waiting)).resolves.toBe(false);
@@ -1555,29 +1750,33 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     resumeAfterStart();
     // Bounded: a start that does not settle in time fails quiescing, but its gate stays up until the launcher that
     // calls its close off resumes.
-    await request(fixture.client, 'job-3');
-    await request(fixture.client, 'job-4');
+    await request(fixture.client, machineJobIdSchema.parse('job-3'));
+    await request(fixture.client, machineJobIdSchema.parse('job-4'));
     const hanging = Promise.withResolvers<void>();
     const unhang = Promise.withResolvers<void>();
     jobs.start.mockImplementationOnce(async (input) => {
       hanging.resolve();
       await unhang.promise;
-      return { status: 'accepted', runId: `run-${input.operationId}`, observedAt };
+      return { status: 'accepted', runId: machineRunIdSchema.parse(`run-${input.operationId}`), observedAt };
     });
-    const third = approve(fixture.client, 'job-3');
+    const third = approve(fixture.client, machineJobIdSchema.parse('job-3'));
     await hanging.promise;
     const timedOut = await fixture.host.quiesce({ startTimeout: 10 }).then(
       () => undefined,
       (error: unknown) => error,
     );
     expect(timedOut).toBeInstanceOf(MachineHostStartInFlightError);
-    await expect(approve(fixture.client, 'job-4')).rejects.toThrow('Tau is closing and starts nothing new.');
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-4'))).rejects.toThrow(
+      'Tau is closing and starts nothing new.',
+    );
     unhang.resolve();
     await expect(third).resolves.toMatchObject({ state: 'started' });
     if (timedOut instanceof MachineHostStartInFlightError) {
       timedOut.resume();
     }
-    await expect(approve(fixture.client, 'job-4')).resolves.toMatchObject({ state: 'started' });
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-4'))).resolves.toMatchObject({
+      state: 'started',
+    });
     await fixture.close();
   });
 
@@ -1598,10 +1797,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       },
     });
     const fixture = await openServedHost(await storeRoot(), claimed, runtimeAt(currentTimestamp));
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
-    await request(fixture.client, 'job-1');
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ run: { outcome: 'running' } });
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-b', machineId);
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      run: { outcome: 'running' },
+    });
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-b'), machineId);
     await expect(
       fixture.host.completeBinding({ ceremonyId, secretRef: 'vault:x1c', serviceTrust: {} }),
     ).rejects.toThrow('MACHINE_BINDING_BUSY');
@@ -1619,15 +1824,15 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const reconcile = vi.fn(
       async (input: Readonly<{ kind: string }>): Promise<MachineCommandReceipt> =>
         input.kind === 'start' && isProven
-          ? { status: 'accepted', runId: 'run-late', observedAt }
+          ? { status: 'accepted', runId: machineRunIdSchema.parse('run-late'), observedAt }
           : { status: 'unknown', reason: 'no proof yet', observedAt },
     );
     // Only the escalation clock (held still here) or a person's look asks the printer.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const fixture = await boundPrinter(jobs.facet, { reconcile, observe: feed.observe });
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     setup = { plate: 'textured' };
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
       state: 'failed',
       failure: { code: 'MACHINE_JOB_SETUP_CHANGED' },
     });
@@ -1635,12 +1840,14 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
 
     setup = { plate: 'smooth' };
     jobs.start.mockResolvedValueOnce({ status: 'unknown', reason: 'reply lost', observedAt });
-    await request(fixture.client, 'job-2');
-    await expect(approve(fixture.client, 'job-2')).resolves.toMatchObject({
+    await request(fixture.client, machineJobIdSchema.parse('job-2'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-2'))).resolves.toMatchObject({
       state: 'confirming',
       receipt: { operationId: 'start-job-2', status: 'unknown' },
     });
-    await expect(approve(fixture.client, 'job-2')).rejects.toThrow('MACHINE_JOB_NOT_AWAITING');
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-2'))).rejects.toThrow(
+      'MACHINE_JOB_NOT_AWAITING',
+    );
     // Reports settle only what they show; they never ask the printer.
     const lit = fixtureObservation('chamber-light', 'accessories', { kind: 'switch', on: true });
     feed.push({ type: 'snapshot', snapshot: fixtureReport({ components: [lit] }) });
@@ -1650,7 +1857,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     });
     expect(reconcile).not.toHaveBeenCalled();
     isProven = true;
-    await expect(fixture.client.reconcileOperation({ machineId, operationId: 'start-job-2' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('start-job-2') }),
+    ).resolves.toMatchObject({
       state: 'accepted',
       receipt: { runId: 'run-late' },
     });
@@ -1672,8 +1881,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const fixture = await boundPrinter(jobs.facet, { reconcile });
     jobs.start.mockResolvedValueOnce({ status: 'unknown', reason: 'reply lost', observedAt });
-    await request(fixture.client, 'job-1');
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'confirming' });
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      state: 'confirming',
+    });
     const settled = async (): Promise<void> => {
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 50);
@@ -1717,23 +1928,29 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     };
     const fixture = await boundPrinter(jobs.facet, { descriptor, observe: feed.observe });
     // A loaded program nobody has started yet can still be withdrawn from Tau.
-    await request(fixture.client, 'job-0');
+    await request(fixture.client, machineJobIdSchema.parse('job-0'));
     jobs.start.mockResolvedValueOnce({ status: 'accepted', observedAt });
-    await expect(approve(fixture.client, 'job-0')).resolves.toMatchObject({ state: 'awaiting-start' });
-    await expect(fixture.client.withdrawJob({ jobId: 'job-0', resolvedBy: operator })).resolves.toMatchObject({
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-0'))).resolves.toMatchObject({
+      state: 'awaiting-start',
+    });
+    await expect(
+      fixture.client.withdrawJob({ jobId: machineJobIdSchema.parse('job-0'), resolvedBy: operator }),
+    ).resolves.toMatchObject({
       state: 'withdrawn',
     });
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     jobs.start.mockResolvedValueOnce({ status: 'accepted', observedAt });
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'awaiting-start' });
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      state: 'awaiting-start',
+    });
     // Until a person presses start the binding is free to change; then the run names the job.
     feed.push({
       type: 'snapshot',
       snapshot: fixtureReport({
         state: { status: 'active' },
         run: {
-          runId: 'run-9',
-          jobId: 'job-1',
+          runId: machineRunIdSchema.parse('run-9'),
+          jobId: machineJobIdSchema.parse('job-1'),
           origin: 'tau',
           delivery: 'stored',
           state: 'running',
@@ -1775,17 +1992,17 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const reconcile = vi.fn(
       async (input: Readonly<{ kind: string }>): Promise<MachineCommandReceipt> =>
         input.kind === 'transfer' && isProven
-          ? { status: 'accepted', transferId: 'transfer-late', observedAt }
+          ? { status: 'accepted', transferId: machineTransferIdSchema.parse('transfer-late'), observedAt }
           : { status: 'unknown', reason: 'no proof yet', observedAt },
     );
     // A machine whose start needs the person at it, as a CNC's does.
     const descriptor = withJobFacts((facts) => ({ safety: { ...facts.safety, attended: true } }));
     const fixture = await boundPrinter(jobs.facet, { descriptor, reconcile });
     const agentClient = await fixture.serveAs(agentActor);
-    await request(agentClient, 'job-1');
+    await request(agentClient, machineJobIdSchema.parse('job-1'));
     const resolve = async (client: MachineChannelClient, extra: Partial<MachineResolveJobInput> = {}) =>
       client.resolveJob({
-        jobId: 'job-1',
+        jobId: machineJobIdSchema.parse('job-1'),
         decision: 'approve',
         resolvedBy: operator,
         attestations: ['work-area-clear'],
@@ -1793,15 +2010,19 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       });
     jobs.transfer.mockResolvedValueOnce({ status: 'unknown', reason: 'reply lost', observedAt });
     await expect(
-      resolve(fixture.client, { attended: true, transferOperationId: 'transfer-1', startOperationId: 'start-1' }),
+      resolve(fixture.client, {
+        attended: true,
+        transferOperationId: machineOperationIdSchema.parse('transfer-1'),
+        startOperationId: machineOperationIdSchema.parse('start-1'),
+      }),
     ).resolves.toMatchObject({ state: 'transferring' });
     // The transfer is proven after the approver's call returned: the job waits to be approved again to start.
     isProven = true;
-    await fixture.client.reconcileOperation({ machineId, operationId: 'transfer-1' });
+    await fixture.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('transfer-1') });
     await expect(fixture.client.listJobs({})).resolves.toMatchObject([{ state: 'starting' }]);
     await expect(
       agentClient.resolveJob({
-        jobId: 'job-1',
+        jobId: machineJobIdSchema.parse('job-1'),
         decision: 'approve',
         resolvedBy: agent,
         attestations: ['work-area-clear'],
@@ -1827,15 +2048,17 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     // The provider maps the program's material to the slot the machine reports now.
     const completeConfiguration = vi.fn(async () => ({ slot }));
     const fixture = await boundPrinter({ ...jobs.facet, completeConfiguration });
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     slot = 'A2';
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
       state: 'failed',
       failure: { code: 'MACHINE_JOB_SETUP_CHANGED' },
     });
     expect(jobs.start).not.toHaveBeenCalled();
-    await request(fixture.client, 'job-2');
-    await expect(approve(fixture.client, 'job-2')).resolves.toMatchObject({ state: 'started' });
+    await request(fixture.client, machineJobIdSchema.parse('job-2'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-2'))).resolves.toMatchObject({
+      state: 'started',
+    });
     expect(jobs.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ configuration: { slot: 'A2' } }));
     await fixture.close();
   });
@@ -1853,16 +2076,18 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       });
     const fixture = await boundPrinter(jobs.facet, { descriptor, observe: feed.observe });
     feed.push({ type: 'snapshot', snapshot: cover('unsafe') });
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     await vi.waitFor(async () => {
-      await expect(approve(fixture.client, 'job-1')).rejects.toThrow(
+      await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).rejects.toThrow(
         'Cover is not safe. Make the cover safe at the machine.',
       );
     });
     expect(jobs.transfer).not.toHaveBeenCalled();
     feed.push({ type: 'snapshot', snapshot: cover('safe') });
     await vi.waitFor(async () => {
-      await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'started' });
+      await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+        state: 'started',
+      });
     });
     await fixture.close();
   });
@@ -1870,9 +2095,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
   it('should prepare a job again when it is approved after its preparation window', async () => {
     const jobs = storedJobs();
     const fixture = await boundPrinter(jobs.facet);
-    const requested = await request(fixture.client, 'job-1');
+    const requested = await request(fixture.client, machineJobIdSchema.parse('job-1'));
     currentTime.value += 11 * 60_000;
-    const started = await approve(fixture.client, 'job-1');
+    const started = await approve(fixture.client, machineJobIdSchema.parse('job-1'));
     expect(started).toMatchObject({ state: 'started' });
     expect(started.prepared?.preparedId).not.toBe(requested.prepared?.preparedId);
     // Requested, prepared again at approval, then checked once more by the start.
@@ -1882,13 +2107,13 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
 
   it('should list a streamed run as streaming until the session that fed it is lost, then record it interrupted', async () => {
     const lose = Promise.withResolvers<void>();
-    const prepare = vi.fn(async (input: Readonly<{ operationId: string }>) =>
+    const prepare = vi.fn(async (input: Readonly<{ operationId: MachineOperationId }>) =>
       readyPreparation(input, { plate: 'smooth' }),
     );
     const start = vi.fn(
-      async (input: Readonly<{ operationId: string }>): Promise<MachineCommandReceipt> => ({
+      async (input: Readonly<{ operationId: MachineOperationId }>): Promise<MachineCommandReceipt> => ({
         status: 'accepted',
-        runId: `run-${input.operationId}`,
+        runId: machineRunIdSchema.parse(`run-${input.operationId}`),
         observedAt,
       }),
     );
@@ -1902,9 +2127,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
         },
       },
     );
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     await expect(fixture.host.streamingMachines()).resolves.toEqual([]);
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
       state: 'started',
       run: { runId: 'run-start-job-1', outcome: 'running' },
     });
@@ -1928,8 +2153,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       return machines.map(({ name }) => name);
     };
     /* A stored job runs on the machine by itself: nothing here feeds it. */
-    await request(fixture.client, 'job-1');
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ run: { outcome: 'running' } });
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      run: { outcome: 'running' },
+    });
     await expect(streaming()).resolves.toEqual([]);
     const reported = [
       ['streamed', 'finishing', [machineId]],
@@ -1942,7 +2169,13 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
         type: 'snapshot',
         snapshot: fixtureReport({
           state: { status: 'active' },
-          run: { runId: 'run-1', origin: 'external', delivery, state, progress: { basis: 'executed', counters: [] } },
+          run: {
+            runId: machineRunIdSchema.parse('run-1'),
+            origin: 'external',
+            delivery,
+            state,
+            progress: { basis: 'executed', counters: [] },
+          },
         }),
       });
       // oxlint-disable-next-line eslint/no-await-in-loop -- each report is read before the next replaces it.
@@ -1957,10 +2190,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const fixture = await boundPrinter(storedJobs().facet);
     const otherProject = projectIdSchema.parse('proj_ZYXWVUTSRQPONMLKJIHGF');
     const watched = fixture.client.watchJobs({ projectId: otherProject })[Symbol.asyncIterator]();
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     currentTime.value += 1000;
     await fixture.client.requestJob({
-      jobId: 'job-2',
+      jobId: machineJobIdSchema.parse('job-2'),
       machineId,
       artifact: { ...artifact, projectId: otherProject },
       configuration: {},
@@ -2018,9 +2251,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       return start(input);
     });
     const fixture = await boundPrinter(jobs.facet, {}, root);
-    await request(fixture.client, 'job-1');
+    await request(fixture.client, machineJobIdSchema.parse('job-1'));
     await crashCopy('awaiting-approval');
-    await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'started' });
+    await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      state: 'started',
+    });
     await fixture.close();
     jobs.prepare.mockImplementation(prepare);
     jobs.transfer.mockImplementation(transfer);
@@ -2039,7 +2274,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
 
     const awaiting = await restart('awaiting-approval');
     expect(awaiting.job.state).toBe('awaiting-approval');
-    await expect(approve(awaiting.client, 'job-1')).resolves.toMatchObject({ state: 'started' });
+    await expect(approve(awaiting.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+      state: 'started',
+    });
     expect(jobs.transfer).toHaveBeenCalledOnce();
     await awaiting.close();
 
@@ -2047,7 +2284,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
     const transferring = await restart('transfer-sending');
     expect(transferring.job).toMatchObject({ state: 'transferring', transferOperationId: 'transfer-job-1' });
     await expect(
-      transferring.client.reconcileOperation({ machineId, operationId: 'transfer-job-1' }),
+      transferring.client.reconcileOperation({
+        machineId,
+        operationId: machineOperationIdSchema.parse('transfer-job-1'),
+      }),
     ).resolves.toMatchObject({ state: 'confirming' });
     expect(jobs.transfer).not.toHaveBeenCalled();
     await transferring.close();
@@ -2064,7 +2304,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       transferId: 'transfer-transfer-job-1',
       receipt: { operationId: 'start-job-1', kind: 'start', status: 'unknown' },
     });
-    await expect(approve(starting.client, 'job-1')).rejects.toThrow('MACHINE_JOB_NOT_AWAITING');
+    await expect(approve(starting.client, machineJobIdSchema.parse('job-1'))).rejects.toThrow(
+      'MACHINE_JOB_NOT_AWAITING',
+    );
     expect(jobs.start).not.toHaveBeenCalled();
     await starting.close();
   });
@@ -2076,9 +2318,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
       const jobs = storedJobs();
       const feed = reportFeed();
       const fixture = await boundPrinter(jobs.facet, { observe: feed.observe });
-      await request(fixture.client, 'job-1');
-      await expect(approve(fixture.client, 'job-1')).resolves.toMatchObject({ state: 'started' });
-      await request(fixture.client, 'job-2');
+      await request(fixture.client, machineJobIdSchema.parse('job-1'));
+      await expect(approve(fixture.client, machineJobIdSchema.parse('job-1'))).resolves.toMatchObject({
+        state: 'started',
+      });
+      await request(fixture.client, machineJobIdSchema.parse('job-2'));
       const ledgerBytes = await storeBytes(fixture.root);
       const seconds = 4 * 60 * 60;
       const startedAt = currentTime.value;
@@ -2092,8 +2336,8 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
               observedAt: reportedAt(index + 1),
               state: { status: 'active' },
               run: {
-                runId: 'run-start-job-1',
-                jobId: 'job-1',
+                runId: machineRunIdSchema.parse('run-start-job-1'),
+                jobId: machineJobIdSchema.parse('job-1'),
                 origin: 'tau',
                 delivery: 'stored',
                 state: 'running',
@@ -2123,7 +2367,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('j
         'job-1:started',
       ]);
       await expect(
-        restarted.client.reconcileOperation({ machineId, operationId: 'start-job-1' }),
+        restarted.client.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('start-job-1') }),
       ).resolves.toMatchObject({ state: 'accepted', receipt: { runId: 'run-start-job-1' } });
       expect(jobs.start).toHaveBeenCalledOnce();
       await restarted.close();
@@ -2142,7 +2386,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
       connects(candidate.id);
       // Each fixture printer reports the physical identity its candidate claims.
       return fixtureSession({
-        descriptor: fixtureDescriptor(candidate.claimedIdentity.serial ?? 'physical-unclaimed'),
+        descriptor: fixtureDescriptor(
+          machinePhysicalIdSchema.parse(candidate.claimedIdentity.serial ?? 'physical-unclaimed'),
+        ),
         jobs: storedJobs().facet,
         close: closes,
       });
@@ -2160,7 +2406,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should flag a candidate whose claimed identity has a saved credential without persisting the flag', async () => {
     saved.clear();
     has.mockClear();
-    const reference = machineCredentialReference('binding-provider', 'physical-a');
+    const reference = machineCredentialReference('binding-provider', machinePhysicalIdSchema.parse('physical-a'));
     saved.add(reference);
     const root = await storeRoot();
     const fixture = await openCredentialHost(root);
@@ -2169,7 +2415,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     expect(found.get('candidate-b')).toEqual(printerB);
     expect(found.get('candidate-c')).toEqual(unclaimed);
     // A candidate that claims no serial is never looked up.
-    expect(has.mock.calls).toEqual([[reference], [machineCredentialReference('binding-provider', 'physical-b')]]);
+    expect(has.mock.calls).toEqual([
+      [reference],
+      [machineCredentialReference('binding-provider', machinePhysicalIdSchema.parse('physical-b'))],
+    ]);
 
     has.mockRejectedValueOnce(new Error('SECRET_VAULT_UNAVAILABLE'));
     const unmarked = await discoverAll(fixture.client);
@@ -2195,9 +2444,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
 
   it('should describe only a pending ceremony', async () => {
     const fixture = await openCredentialHost(await storeRoot());
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-b', 'studio-x1c');
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-b'), 'studio-x1c');
     expect(fixture.host.describeBinding(ceremonyId)).toEqual({ providerId: 'binding-provider', candidate: printerB });
-    expect(fixture.host.describeBinding('unknown-ceremony')).toBeUndefined();
+    expect(fixture.host.describeBinding(machineCeremonyIdSchema.parse('unknown-ceremony'))).toBeUndefined();
     await fixture.host.completeBinding({ ceremonyId, secretRef: 'none', serviceTrust: {} });
     expect(fixture.host.describeBinding(ceremonyId)).toBeUndefined();
     await fixture.close();
@@ -2206,10 +2455,18 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should give a binding the free slug of its name and keep the name to show', async () => {
     const fixture = await openCredentialHost(await storeRoot());
     await expect(
-      bindAs(fixture, { candidateId: 'candidate-a', name: 'Workshop X1C', secretRef: 'vault:a' }),
+      bindAs(fixture, {
+        candidateId: machineCandidateIdSchema.parse('candidate-a'),
+        name: 'Workshop X1C',
+        secretRef: 'vault:a',
+      }),
     ).resolves.toBe('workshop-x1c');
     await expect(
-      bindAs(fixture, { candidateId: 'candidate-b', name: 'workshop x1c', secretRef: 'vault:b' }),
+      bindAs(fixture, {
+        candidateId: machineCandidateIdSchema.parse('candidate-b'),
+        name: 'workshop x1c',
+        secretRef: 'vault:b',
+      }),
     ).resolves.toBe('workshop-x1c-2');
     await expect(fixture.client.list({})).resolves.toMatchObject({
       entries: [
@@ -2218,10 +2475,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
       ],
     });
     // A name is the person's text: blank or longer than 128 characters is refused before any ceremony.
-    await expect(beginCeremony(fixture.client, 'candidate-c', '   ')).rejects.toThrow('MACHINE_BINDING_NAME_INVALID');
-    await expect(beginCeremony(fixture.client, 'candidate-c', 'x'.repeat(129))).rejects.toThrow(
+    await expect(beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-c'), '   ')).rejects.toThrow(
       'MACHINE_BINDING_NAME_INVALID',
     );
+    await expect(
+      beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-c'), 'x'.repeat(129)),
+    ).rejects.toThrow('MACHINE_BINDING_NAME_INVALID');
     // A candidate that is already bound answers with its machine, whatever name is asked for.
     const found = await discoverAll(fixture.client);
     await expect(fixture.client.beginBinding({ candidate: found.get('candidate-a')!, name: 'Other' })).resolves.toEqual(
@@ -2235,10 +2494,14 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     forget.mockClear();
     closes.mockClear();
     const root = await storeRoot();
-    const reference = machineCredentialReference('binding-provider', 'physical-a');
+    const reference = machineCredentialReference('binding-provider', machinePhysicalIdSchema.parse('physical-a'));
     saved.add(reference);
     const first = await openCredentialHost(root);
-    await bindAs(first, { candidateId: 'candidate-a', name: machineId, secretRef: reference });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: reference,
+    });
     expect(closes).not.toHaveBeenCalled();
     await expect(first.client.removeBinding({ machineId })).resolves.toEqual({ status: 'removed', machineId });
     expect(closes).toHaveBeenCalledOnce();
@@ -2261,7 +2524,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     expect(connects).not.toHaveBeenCalled();
     await expect(second.client.list({})).resolves.toMatchObject({ entries: [] });
     // The printer is free again: a new binding for it is not a physical-identity conflict.
-    await bindAs(second, { candidateId: 'candidate-a', name: 'studio-x1c', secretRef: reference });
+    await bindAs(second, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'studio-x1c',
+      secretRef: reference,
+    });
     await expect(second.client.list({})).resolves.toMatchObject({
       entries: [{ machineId: 'studio-x1c', descriptor: { id: 'physical-a' } }],
     });
@@ -2271,14 +2538,24 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should refuse removal while a job still needs the binding', async () => {
     forget.mockClear();
     const fixture = await openCredentialHost(await storeRoot());
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:busy' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:busy',
+    });
     await expect(
-      fixture.client.requestJob({ jobId: 'job-1', machineId, artifact, configuration: {}, requestedBy: agent }),
+      fixture.client.requestJob({
+        jobId: machineJobIdSchema.parse('job-1'),
+        machineId,
+        artifact,
+        configuration: {},
+        requestedBy: agent,
+      }),
     ).resolves.toMatchObject({ state: 'awaiting-approval' });
     await expect(fixture.client.removeBinding({ machineId })).rejects.toMatchObject({ code: 'MACHINE_BINDING_BUSY' });
     expect(forget).not.toHaveBeenCalled();
     await expect(fixture.client.get({ machineId })).resolves.toMatchObject({ freshness: 'current' });
-    await fixture.client.withdrawJob({ jobId: 'job-1', resolvedBy: agent });
+    await fixture.client.withdrawJob({ jobId: machineJobIdSchema.parse('job-1'), resolvedBy: agent });
     await expect(fixture.client.removeBinding({ machineId })).resolves.toEqual({ status: 'removed', machineId });
     expect(forget).toHaveBeenCalledExactlyOnceWith('vault:busy');
     await fixture.close();
@@ -2287,24 +2564,40 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should forget a credential only once no binding uses it, never "none", and report a failed forget', async () => {
     forget.mockClear();
     const fixture = await openCredentialHost(await storeRoot());
-    await bindAs(fixture, { candidateId: 'candidate-a', name: 'printer-a', secretRef: 'vault:shared' });
-    await bindAs(fixture, { candidateId: 'candidate-b', name: 'printer-b', secretRef: 'vault:shared' });
-    await fixture.client.removeBinding({ machineId: 'printer-a' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'printer-a',
+      secretRef: 'vault:shared',
+    });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-b'),
+      name: 'printer-b',
+      secretRef: 'vault:shared',
+    });
+    await fixture.client.removeBinding({ machineId: machineIdSchema.parse('printer-a') });
     expect(forget).not.toHaveBeenCalled();
     // The trusted host object removes too, e.g. to roll back a binding whose credential could not be saved.
-    await expect(fixture.host.removeBinding({ machineId: 'printer-b' })).resolves.toEqual({
+    await expect(fixture.host.removeBinding({ machineId: machineIdSchema.parse('printer-b') })).resolves.toEqual({
       status: 'removed',
       machineId: 'printer-b',
     });
     expect(forget).toHaveBeenCalledExactlyOnceWith('vault:shared');
 
-    await bindAs(fixture, { candidateId: 'candidate-a', name: 'simulator', secretRef: 'none' });
-    await fixture.client.removeBinding({ machineId: 'simulator' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'simulator',
+      secretRef: 'none',
+    });
+    await fixture.client.removeBinding({ machineId: machineIdSchema.parse('simulator') });
     expect(forget).toHaveBeenCalledOnce();
 
-    await bindAs(fixture, { candidateId: 'candidate-b', name: 'printer-b', secretRef: 'vault:b' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-b'),
+      name: 'printer-b',
+      secretRef: 'vault:b',
+    });
     forget.mockRejectedValueOnce(new Error('SECRET_VAULT_UNAVAILABLE'));
-    await expect(fixture.client.removeBinding({ machineId: 'printer-b' })).resolves.toEqual({
+    await expect(fixture.client.removeBinding({ machineId: machineIdSchema.parse('printer-b') })).resolves.toEqual({
       status: 'removed',
       machineId: 'printer-b',
     });
@@ -2316,8 +2609,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it("should keep every other printer working when one printer's journal is unreadable", async () => {
     const root = await storeRoot();
     const first = await openCredentialHost(root);
-    await bindAs(first, { candidateId: 'candidate-a', name: 'printer-a', secretRef: 'vault:a' });
-    await bindAs(first, { candidateId: 'candidate-b', name: 'printer-b', secretRef: 'vault:b' });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'printer-a',
+      secretRef: 'vault:a',
+    });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-b'),
+      name: 'printer-b',
+      secretRef: 'vault:b',
+    });
     await first.close();
     // A well-formed frame that breaks the replay rules: a send for an operation that was never planned.
     const log = await journalAt(join(root, 'printer-a'));
@@ -2343,28 +2644,36 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     });
     await expect(
       second.client.requestJob({
-        jobId: 'job-a',
-        machineId: 'printer-a',
+        jobId: machineJobIdSchema.parse('job-a'),
+        machineId: machineIdSchema.parse('printer-a'),
         artifact,
         configuration: {},
         requestedBy: agent,
       }),
     ).rejects.toThrow('MACHINE_OPERATIONS_LOG_CORRUPT');
     await expect(
-      second.client.applyAction({ ...lightOn('sha256:any', 'light-a'), machineId: 'printer-a' }),
+      second.client.applyAction({
+        ...lightOn('sha256:any', machineOperationIdSchema.parse('light-a')),
+        machineId: machineIdSchema.parse('printer-a'),
+      }),
     ).rejects.toThrow('MACHINE_OPERATIONS_LOG_CORRUPT');
-    await expect(second.client.reconcileOperation({ machineId: 'printer-a', operationId: 'orphan' })).rejects.toThrow(
-      'MACHINE_OPERATIONS_LOG_CORRUPT',
-    );
+    await expect(
+      second.client.reconcileOperation({
+        machineId: machineIdSchema.parse('printer-a'),
+        operationId: machineOperationIdSchema.parse('orphan'),
+      }),
+    ).rejects.toThrow('MACHINE_OPERATIONS_LOG_CORRUPT');
     // Stop is never gated on the journal; this printer is simply not connected.
-    await expect(second.client.stop({ machineId: 'printer-a', requestedBy: operator })).resolves.toMatchObject({
+    await expect(
+      second.client.stop({ machineId: machineIdSchema.parse('printer-a'), requestedBy: operator }),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_UNAVAILABLE',
     });
     await expect(
       second.client.requestJob({
-        jobId: 'job-b',
-        machineId: 'printer-b',
+        jobId: machineJobIdSchema.parse('job-b'),
+        machineId: machineIdSchema.parse('printer-b'),
         artifact,
         configuration: {},
         requestedBy: agent,
@@ -2372,7 +2681,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     ).resolves.toMatchObject({ state: 'awaiting-approval' });
     expect(await readdir(join(root, 'printer-a'))).not.toContain('jobs');
     // The unreadable printer can still be removed; its journal goes with its history, byte for byte.
-    await expect(second.client.removeBinding({ machineId: 'printer-a' })).resolves.toEqual({
+    await expect(second.client.removeBinding({ machineId: machineIdSchema.parse('printer-a') })).resolves.toEqual({
       status: 'removed',
       machineId: 'printer-a',
     });
@@ -2383,8 +2692,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should keep every other printer working when one printer cannot record its possible send at restart', async () => {
     const root = await storeRoot();
     const first = await openCredentialHost(root);
-    await bindAs(first, { candidateId: 'candidate-a', name: 'printer-a', secretRef: 'vault:a' });
-    await bindAs(first, { candidateId: 'candidate-b', name: 'printer-b', secretRef: 'vault:b' });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'printer-a',
+      secretRef: 'vault:a',
+    });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-b'),
+      name: 'printer-b',
+      secretRef: 'vault:b',
+    });
     await first.close();
     // A light that may have left when the host stopped: recovery owes it a durable `unknown` before anything reconnects.
     const log = await journalAt(join(root, 'printer-a'));
@@ -2424,7 +2741,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
       });
       // The possible send is neither settled nor sent again.
       await expect(
-        second.client.reconcileOperation({ machineId: 'printer-a', operationId: 'light-1' }),
+        second.client.reconcileOperation({
+          machineId: machineIdSchema.parse('printer-a'),
+          operationId: machineOperationIdSchema.parse('light-1'),
+        }),
       ).rejects.toThrow('MACHINE_OPERATIONS_LOG_CORRUPT');
       await second.close();
     } finally {
@@ -2442,7 +2762,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   ])('should keep a journal holding %s unreadable until a newer Tau reads it', async (_case, record) => {
     const root = await storeRoot();
     const first = await openCredentialHost(root);
-    await bindAs(first, { candidateId: 'candidate-a', name: 'printer-a', secretRef: 'vault:a' });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'printer-a',
+      secretRef: 'vault:a',
+    });
     await first.close();
     const log = await journalAt(join(root, 'printer-a'));
     await log.append(record);
@@ -2459,7 +2783,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
   it('should refuse only a provider it cannot read and list its printers stale with a remedy', async () => {
     const root = await storeRoot();
     const first = await openCredentialHost(root);
-    await bindAs(first, { candidateId: 'candidate-a', name: 'printer-a', secretRef: 'vault:a' });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: 'printer-a',
+      secretRef: 'vault:a',
+    });
     await first.close();
     // A provider from a newer Tau: its protocol is one this host does not speak.
     const newer = { ...provider };
@@ -2468,7 +2796,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     expect(second.onError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'MACHINE_PROVIDER_REFUSED', providerId: 'binding-provider' }),
     );
-    await expect(second.client.get({ machineId: 'printer-a' })).resolves.toMatchObject({
+    await expect(second.client.get({ machineId: machineIdSchema.parse('printer-a') })).resolves.toMatchObject({
       freshness: 'stale',
       snapshot: {
         alerts: [{ code: 'MACHINE_PROVIDER_UNAVAILABLE', remedies: [{ type: 'person' }] }],
@@ -2494,13 +2822,17 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
       },
     });
     const fixture = await openServedHost(root, claimed, runtime);
-    const bound = await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    const bound = await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     await expect(
       fixture.client.beginHold({
         machineId,
         componentId: 'motion',
         capabilityRevision: await revisionOf(fixture.client),
-        operationId: 'jog-1',
+        operationId: machineOperationIdSchema.parse('jog-1'),
         hold: 'motion.jog',
         version: 1,
         parameters: { axis: 'x', direction: 1, feed: 600 },
@@ -2510,13 +2842,19 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('b
     ).resolves.toMatchObject({ status: 'held' });
     // The same claimed identity answering at another address is the same printer once a person confirms it.
     await expect(
-      bindAs(fixture, { candidateId: 'candidate-b', name: machineId, secretRef: 'vault:x1c' }),
+      bindAs(fixture, {
+        candidateId: machineCandidateIdSchema.parse('candidate-b'),
+        name: machineId,
+        secretRef: 'vault:x1c',
+      }),
     ).resolves.toBe(bound);
     // The session it replaced is lost as any other: the hold it carried ends.
     await vi.waitFor(() => {
       expect(release).toHaveBeenCalledOnce();
     });
-    await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'ended' });
+    await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+      status: 'ended',
+    });
     expect(JSON.parse(await readFile(join(root, machineId, 'machine.json'), 'utf8'))).toMatchObject({
       name: machineId,
       candidate: { endpoint: { address: 'candidate-b.local' } },
@@ -2624,12 +2962,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
       { ...network, unavailable: { reason: 'Claimed by the provider.' } },
     ];
     const open = async (runtime: NodeMachineRuntime) => {
-      const admission = createHostAdmissionAuthority({ hostId: 'host-1' });
+      const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') });
       const onError = vi.fn();
       const host = await createNodeMachineHost({
         storeRoot: root,
-        hostId: 'host-1',
-        authorityId: 'authority-1',
+        hostId: hostInstanceIdSchema.parse('host-1'),
+        authorityId: hostAuthorityIdSchema.parse('authority-1'),
         admission,
         providers,
         runtime,
@@ -2639,7 +2977,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
       const ports = new MessageChannel();
       host.serve({
         port: ports.port1,
-        session: host.issueSession({ actor: { kind: 'user', id: 'operator' }, grants: allGrants }),
+        session: host.issueSession({
+          actor: { kind: 'user', id: hostActorIdSchema.parse('operator') },
+          grants: allGrants,
+        }),
       });
       const client = connectMachineChannel(ports.port2);
       const listed = await client.listProviders({});
@@ -2691,7 +3032,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
         provider,
         runtimeAt(() => observedAt),
       );
-      await bindAs(live, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+      await bindAs(live, {
+        candidateId: machineCandidateIdSchema.parse('candidate-a'),
+        name: machineId,
+        secretRef: 'vault:x1c',
+      });
       const entry = await live.client.get({ machineId });
       expect(entry.descriptor.capabilities.qualifications).toHaveLength(
         machineManifestDefinitionFixture.qualifications.length,
@@ -2721,9 +3066,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
     const { record } = await store.createMachine({
       name: 'Bench CNC',
       providerId: 'serial-provider',
-      physicalId: 'physical-1',
+      physicalId: machinePhysicalIdSchema.parse('physical-1'),
       candidate: {
-        id: 'bench',
+        id: machineCandidateIdSchema.parse('bench'),
         name: 'Bench CNC',
         endpoint: { transport: 'network', address: '/dev/tty.usbserial-1' },
         claimedIdentity: {},
@@ -2753,9 +3098,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
     const open = async (runtime: NodeMachineRuntime) => {
       const host = await createNodeMachineHost({
         storeRoot: root,
-        hostId: 'host-1',
-        authorityId: 'authority-1',
-        admission: createHostAdmissionAuthority({ hostId: 'host-1' }),
+        hostId: hostInstanceIdSchema.parse('host-1'),
+        authorityId: hostAuthorityIdSchema.parse('authority-1'),
+        admission: createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') }),
         providers: [provider],
         runtime,
         onError: vi.fn(),
@@ -2764,7 +3109,10 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('d
       const ports = new MessageChannel();
       host.serve({
         port: ports.port1,
-        session: host.issueSession({ actor: { kind: 'user', id: 'operator' }, grants: allGrants }),
+        session: host.issueSession({
+          actor: { kind: 'user', id: hostActorIdSchema.parse('operator') },
+          grants: allGrants,
+        }),
       });
       return { host, client: connectMachineChannel(ports.port2) };
     };
@@ -2855,7 +3203,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       connections.push({ close, observing: observing.promise, lose: loss.resolve });
       return fixtureSession({
         close,
-        descriptor: fixtureDescriptor(outcome === 'another-printer' ? 'physical-2' : 'physical-1'),
+        descriptor: fixtureDescriptor(
+          outcome === 'another-printer'
+            ? machinePhysicalIdSchema.parse('physical-2')
+            : machinePhysicalIdSchema.parse('physical-1'),
+        ),
         actions: { type: 'supported', apply, confirm: () => ({ status: 'pending' }) },
         observe: lossyObserve(loss.promise, () => {
           observed();
@@ -2867,12 +3219,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
   );
   const runtime = runtimeAt(() => observedAt);
   const openSupervised = async (root: string) => {
-    const admission = createHostAdmissionAuthority({ hostId: 'host-1' });
+    const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') });
     const onError = vi.fn();
     const host = await createNodeMachineHost({
       storeRoot: root,
-      hostId: 'host-1',
-      authorityId: 'authority-1',
+      hostId: hostInstanceIdSchema.parse('host-1'),
+      authorityId: hostAuthorityIdSchema.parse('authority-1'),
       admission,
       providers: [provider],
       runtime,
@@ -2888,7 +3240,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
   /** Bind the printer through a first host and close it, so the next host recovers the binding at start. */
   const bindOnce = async (root: string): Promise<void> => {
     const fixture = await openServedHost(root, provider, runtime);
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-a', machineId);
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-a'), machineId);
     await fixture.host.completeBinding({ ceremonyId, secretRef: 'vault:x1c', serviceTrust: {} });
     await fixture.close();
     connects.mockClear();
@@ -3008,7 +3360,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
     vi.useRealTimers();
     // The remedy works: binding the printer again where it is now confirms the same binding, not a second one.
     await expect(
-      bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' }),
+      bindAs(fixture, {
+        candidateId: machineCandidateIdSchema.parse('candidate-a'),
+        name: machineId,
+        secretRef: 'vault:x1c',
+      }),
     ).resolves.toBe(machineId);
     await expect(fixture.client.get(machine)).resolves.toMatchObject({
       freshness: 'current',
@@ -3044,7 +3400,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       },
     });
     const first = await openServedHost(root, claimed, runtime);
-    await bindAs(first, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(first, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     await first.close();
     isOffline = true;
     useFakeTimers();
@@ -3111,8 +3471,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       };
     });
     const fixture = await openServedHost(await storeRoot(), claimed, runtime);
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-b', machineId);
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-b'), machineId);
     useFakeTimers();
     isAttachFailing = true;
     await expect(
@@ -3176,8 +3540,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       });
     });
     const fixture = await openServedHost(await storeRoot(), claimed, runtime);
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-b', machineId);
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-b'), machineId);
     useFakeTimers();
     lose.resolve();
     await vi.advanceTimersByTimeAsync(2000);
@@ -3205,8 +3573,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
     });
     const root = await storeRoot();
     const fixture = await openServedHost(root, claimed, runtime);
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
-    const ceremonyId = await beginCeremony(fixture.client, 'candidate-b', machineId);
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
+    const ceremonyId = await beginCeremony(fixture.client, machineCandidateIdSchema.parse('candidate-b'), machineId);
     useFakeTimers();
     // `machine.json` cannot be replaced while its directory is read-only.
     await chmod(join(root, machineId), 0o500);
@@ -3245,7 +3617,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       },
     });
     const fixture = await openServedHost(await storeRoot(), provider, runtime);
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     useFakeTimers();
     lose.resolve();
     await vi.advanceTimersByTimeAsync(2000);
@@ -3300,7 +3676,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
     const running = fixtureReport({
       state: { status: 'active' },
       run: {
-        runId: 'run-1',
+        runId: machineRunIdSchema.parse('run-1'),
         origin: 'external',
         delivery: 'streamed',
         state: 'running',
@@ -3326,7 +3702,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       },
     });
     const fixture = await openServedHost(await storeRoot(), resetting, runtime);
-    await bindAs(fixture, { candidateId: 'candidate-a', name: machineId, secretRef: 'vault:x1c' });
+    await bindAs(fixture, {
+      candidateId: machineCandidateIdSchema.parse('candidate-a'),
+      name: machineId,
+      secretRef: 'vault:x1c',
+    });
     await expect(fixture.client.get(machine)).resolves.toMatchObject({ snapshot: { run: { state: 'running' } } });
     /* A streamed run the machine reports counts, with no job of this host behind it. */
     await expect(fixture.host.streamingMachines()).resolves.toEqual([{ machineId, name: machineId }]);
@@ -3358,7 +3738,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
     const revision = await revisionOf(fixture.client);
     const reply = Promise.withResolvers<MachineCommandReceipt>();
     apply.mockImplementationOnce(async () => reply.promise);
-    const applying = fixture.client.applyAction(lightOn(revision, 'light-1', { requestedBy: operator }));
+    const applying = fixture.client.applyAction(
+      lightOn(revision, machineOperationIdSchema.parse('light-1'), { requestedBy: operator }),
+    );
     await until(() => apply.mock.calls.length === 1);
     // The connection drops while the command is out; the new session waits until the command settles.
     first!.lose('disconnected');
@@ -3373,7 +3755,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('r
       snapshot: { connection: 'connected' },
     });
     // The outcome stays unproven until the printer can say; nothing is sent again.
-    await expect(fixture.client.reconcileOperation({ ...machine, operationId: 'light-1' })).resolves.toMatchObject({
+    await expect(
+      fixture.client.reconcileOperation({ ...machine, operationId: machineOperationIdSchema.parse('light-1') }),
+    ).resolves.toMatchObject({
       state: 'confirming',
     });
     expect(apply).toHaveBeenCalledOnce();

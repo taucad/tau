@@ -18,6 +18,7 @@ import { inProcessTransport } from '#transport/in-process-transport.js';
 import type { MachineClient } from '#machines/machine-client.js';
 import type { RuntimeTransportFacet } from '#transport/runtime-transport.types.js';
 import { defineRuntime } from '#worker/runtime-definition.js';
+import { machineCeremonyIdSchema } from '#machines/machine-ids.js';
 
 describe('RuntimeClient TransportPlugin materialization', () => {
   it('materializes distinct transport handles across sequential clients that share one plugin reference', async () => {
@@ -54,7 +55,7 @@ describe('RuntimeClient TransportPlugin materialization', () => {
         yield* [];
       },
       async beginBinding() {
-        return { status: 'operator-action-required', ceremonyId: 'fixture' };
+        return { status: 'operator-action-required', ceremonyId: machineCeremonyIdSchema.parse('fixture') };
       },
       async removeBinding() {
         throw new Error('Unused fixture operation');

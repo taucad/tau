@@ -26,6 +26,9 @@ import { _resolveComputeStore } from '#cache/kernel-compute-runtime.js';
 import { exposeComputeStoreChannel } from '#transport/_internal/compute-store-channel.js';
 import type { ComputeBinding } from '#types/runtime-compute.types.js';
 import type { ResourceLimitDetails } from '#types/runtime.types.js';
+import type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
+import { electronRuntimeHostIdSchema, electronRuntimeRequestIdSchema } from '#electron/electron-runtime-ids.js';
+export type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
 
 /**
  * Default IPC channel used by Tau's Electron runtime bridge.
@@ -135,7 +138,7 @@ export type ElectronRuntimeHostExit = {
  */
 export type ElectronRuntimeUtilityExit = ElectronRuntimeHostExit & {
   /** Broker-assigned identity of the utility that exited. */
-  readonly hostId: string;
+  readonly hostId: ElectronRuntimeHostId;
 };
 
 /**
@@ -201,9 +204,9 @@ export type RegisterElectronRuntimeMainOptions = {
   /** Receives every utility exit, whether main released it or the process died on its own. */
   readonly onUtilityExit?: (exit: ElectronRuntimeUtilityExit) => void;
   /** Receives every fork, with the entry that was actually forked for it. */
-  readonly onUtilityFork?: (fork: { readonly hostId: string; readonly entry: string }) => void;
+  readonly onUtilityFork?: (fork: { readonly hostId: ElectronRuntimeHostId; readonly entry: string }) => void;
   /** Receives every stderr chunk a utility writes, as it is written. */
-  readonly onUtilityStderr?: (output: { readonly hostId: string; readonly chunk: string }) => void;
+  readonly onUtilityStderr?: (output: { readonly hostId: ElectronRuntimeHostId; readonly chunk: string }) => void;
   /**
    * Per-request fork resolution from the renderer's sanitized context. Omitted
    * entirely, every request forks `utilityEntry` with the static `env`.
@@ -320,7 +323,7 @@ type LiveUtility = {
   readonly key: string;
   sender?: IpcMainEvent['sender'];
   /** Assigned on adoption; absent while the record is an idle spare. */
-  hostId?: string;
+  hostId?: ElectronRuntimeHostId;
   onExit?: (exit: ElectronRuntimeHostExit) => void;
   /** Set before `kill()`, so the `'exit'` listener can attribute the death. */
   released: boolean;
@@ -378,7 +381,6 @@ const forkKey = (entry: string, env: ForkOptions['env']): string =>
  * records and small enough that a hostile frame cannot grow main's heap. */
 const maxForkContextEntries = 32;
 const maxForkContextChars = 8192;
-const maxRuntimeRequestIdChars = 128;
 /* Enough for the Node boot stack this exists to capture, and small enough that
  * a chatty utility cannot grow main's heap. Characters rather than bytes: the
  * difference only makes the bound slightly generous for a non-ASCII tail. */
@@ -450,15 +452,18 @@ const drainStream = async (stream: UtilityProcess['stderr']): Promise<void> => {
   });
 };
 
-const readRuntimePortRequest = (payload: unknown): { readonly context?: unknown; readonly requestId: string } => {
+const readRuntimePortRequest = (
+  payload: unknown,
+): { readonly context?: unknown; readonly requestId: ElectronRuntimeRequestId } => {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new TypeError('registerElectronRuntimeMain: runtime port request must be an object');
   }
   const { context, requestId } = payload as { context?: unknown; requestId?: unknown };
-  if (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > maxRuntimeRequestIdChars) {
+  const parsed = electronRuntimeRequestIdSchema.safeParse(requestId);
+  if (!parsed.success) {
     throw new TypeError('registerElectronRuntimeMain: runtime port request ID must be a non-empty bounded string');
   }
-  return { context, requestId };
+  return { context, requestId: parsed.data };
 };
 
 /* Document headers this handler manages, in canonical casing — the complete
@@ -561,7 +566,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
   const releaseChannel = `${channel}:release`;
   const targetIpcMain = options.ipcMain ?? defaultIpcMain;
   const forkEnvAllowlist: ReadonlySet<string> = new Set(options.forkEnvAllowlist ?? []);
-  const liveUtilities = new Map<string, LiveUtility>();
+  const liveUtilities = new Map<ElectronRuntimeHostId, LiveUtility>();
   /* Unbounded unless the application sets a guard: how many utilities may live
    * at once is its admission policy, not the broker's (see `maxUtilities`). */
   const maxUtilities = options.maxUtilities ?? Number.POSITIVE_INFINITY;
@@ -674,7 +679,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     });
     /* Named rather than an IIFE, and read after the drain: the tail that
      * explains a boot death only exists once the pipe has been delivered. */
-    const reportExit = async (hostId: string, code: number): Promise<void> => {
+    const reportExit = async (hostId: ElectronRuntimeHostId, code: number): Promise<void> => {
       await drainStream(spawnedUtility.stderr);
       const exit: ElectronRuntimeHostExit = {
         exitCode: code,
@@ -786,7 +791,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     }
   };
 
-  const releaseUtility = (hostId: string): void => {
+  const releaseUtility = (hostId: ElectronRuntimeHostId): void => {
     const record = liveUtilities.get(hostId);
     if (!record) {
       return;
@@ -807,7 +812,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     context: unknown,
     onExit?: (exit: ElectronRuntimeHostExit) => void,
     sender?: IpcMainEvent['sender'],
-  ): { readonly hostId: string; readonly port: MessagePortMain } => {
+  ): { readonly hostId: ElectronRuntimeHostId; readonly port: MessagePortMain } => {
     /* Optional-call short-circuit: with no resolver the context is never even
      * validated, because nothing reads it — the pre-resolver behaviour, exactly. */
     const resolved = options.resolveFork?.(sanitizeForkContext(context)) ?? {};
@@ -849,7 +854,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
       throw error;
     }
     const spawnedUtility = record.utility;
-    const hostId = randomUUID();
+    const hostId = electronRuntimeHostIdSchema.parse(randomUUID());
     record.hostId = hostId;
     record.releaseResolved = resolved.release;
     if (sender !== undefined) {
@@ -932,8 +937,8 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
   };
 
   const listener = (event: IpcMainEvent, payload?: unknown): void => {
-    let hostId: string | undefined;
-    let refused: { readonly frame: WebFrameMain; readonly requestId: string } | undefined;
+    let hostId: ElectronRuntimeHostId | undefined;
+    let refused: { readonly frame: WebFrameMain; readonly requestId: ElectronRuntimeRequestId } | undefined;
     try {
       const targetFrame = event.senderFrame;
       if (!targetFrame) {
@@ -1010,8 +1015,8 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     if (!payload || typeof payload !== 'object') {
       return;
     }
-    const { hostId } = payload as { hostId?: unknown };
-    if (typeof hostId !== 'string') {
+    const hostId = electronRuntimeHostIdSchema.safeParse((payload as { hostId?: unknown }).hostId).data;
+    if (hostId === undefined) {
       return;
     }
     const record = liveUtilities.get(hostId);

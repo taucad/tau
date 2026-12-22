@@ -18,6 +18,7 @@ import { parameterFacts, workerFactsFromEntries } from '#framework/operation-fac
 import { RuntimeTracer } from '#framework/runtime-tracer.js';
 import { WorkerTelemetryCollector } from '#framework/worker-telemetry.js';
 import type { TelemetryEntry } from '#types/runtime-wire.types.js';
+import { runtimeOperationIdSchema } from '#types/runtime-ids.js';
 
 const enforce = process.env['TAU_FACTS_BENCH_GATE'] === 'enforce';
 const walkBound = 1500;
@@ -252,7 +253,7 @@ describe('operation facts cost (advisory)', () => {
     const result = { type: 'result', result: { success: true, issues: [] } } as const;
     let sequence = 0;
     const timing = sample(() => {
-      const operationId = `op-${String(sequence++)}`;
+      const operationId = runtimeOperationIdSchema.parse(`op-${String(sequence++)}`);
       observer.settle(observer.begin({ operation: 'render', operationId }), result);
       observer.receiveFacts(operationId, facts);
     }, 500);

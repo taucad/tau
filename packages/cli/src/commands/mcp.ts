@@ -439,7 +439,7 @@ export const mcpCommand = defineCommand({
             workspaceRoot,
             requireProject: started.source !== 'working directory',
             providers: await defaultMachineProviders(),
-            actorId: 'tau-mcp',
+            actorId: (await import('@taucad/runtime/host')).hostActorIdSchema.parse('tau-mcp'),
             ...(telemetry === undefined
               ? {}
               : {

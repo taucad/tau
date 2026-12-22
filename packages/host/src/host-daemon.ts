@@ -78,6 +78,7 @@ import type { HostZooProxyOptions } from '#zoo-proxy-child.js';
 import type { RuntimeChildHandle, RuntimeChildNativeKernels } from '#runtime-child-supervisor.js';
 import { createTauIdentityReader } from '#telemetry.js';
 import type { ReportingConsent } from '#telemetry.js';
+import { hostActorIdSchema } from '@taucad/runtime/host';
 
 /** Milliseconds. */
 const socketOpenTimeout = 15_000;
@@ -947,7 +948,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
     const shared = await openSharedMachineHost({
       providers,
       readArtifact,
-      actorId: 'daemon',
+      actorId: hostActorIdSchema.parse('daemon'),
       onWarning: ({ code, message }) => {
         emit({ type: 'warning', code, message });
       },
@@ -1088,7 +1089,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       projectId,
       /* The agent's facet rides an agent session of its own, so the host applies the agent rules whatever a call
        * claims; the route's session stays the person's. */
-      ...(machines ? { machines: agentMachineFacet(machines, 'tau') } : {}),
+      ...(machines ? { machines: agentMachineFacet(machines, hostActorIdSchema.parse('tau')) } : {}),
       fileSystem: {
         open: providerForAgentRoot,
         admit: (root, admission) => admitAgentRoot(filesystem, root, admission),

@@ -7,6 +7,7 @@ import type { MachineConnectionRuntime, MachineConnectInput, MachineSession } fr
 import { resolveRuntimePluginDefinition } from '#plugins/plugin-runtime-definition.js';
 import { machineManifestDefinitionFixture } from '#machines/machine-manifest.fixture.js';
 import { fixtureSession } from '#machines/machine-session.fixture.js';
+import { machineCandidateIdSchema } from '#machines/machine-ids.js';
 
 type Binding = Readonly<{ serial: string }>;
 type Submission = Readonly<{ copies: number }>;
@@ -53,7 +54,7 @@ describe('defineMachine', () => {
       yield {
         type: 'found',
         candidate: {
-          id: 'printer-1',
+          id: machineCandidateIdSchema.parse('printer-1'),
           name: 'Test printer',
           endpoint: { transport: 'network', address: 'printer.local', interface: 'en0' },
           claimedIdentity: { serial: 'claimed-serial', model: 'claimed-model' },

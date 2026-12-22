@@ -13,6 +13,7 @@ import {
   parseBambuStill,
   parseBambuVersionPayload,
 } from '#bambu.protocol.js';
+import { machineOperationIdSchema } from '@taucad/runtime/machine';
 
 const bytes = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 /** Parse one status report whose `print` object carries only the given fields. */
@@ -355,7 +356,9 @@ describe('Bambu protocol admission', () => {
       ),
     ).toMatchObject({ firmware: '01.12.00.00' });
     expect(() => bambuTopic('serial/#', 'request')).toThrow('BAMBU_IDENTIFIER_INVALID');
-    expect(() => bambuRemoteName('bad\r\nDELE all')).toThrow('BAMBU_REMOTE_NAME_INVALID');
+    expect(() => bambuRemoteName(machineOperationIdSchema.parse('bad\r\nDELE all'))).toThrow(
+      'BAMBU_REMOTE_NAME_INVALID',
+    );
     expect(() => parseBambuStill(Uint8Array.from([0xff, 0xd8, 0, 0]), 'now')).toThrow('BAMBU_STILL_INVALID');
     expect(parseBambuStill(Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]), '2026-09-14T00:00:00.000Z')).toMatchObject({
       expiresAt: '2026-09-14T00:00:15.000Z',

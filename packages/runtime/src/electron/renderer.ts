@@ -17,6 +17,10 @@ import {
 } from '#electron/_internal/runtime-host-lease.js';
 import type { ElectronRuntimeHostExitDetail } from '#electron/_internal/runtime-host-lease.js';
 import { readResourceLimit } from '#types/resource-limit.js';
+import type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
+import { electronRuntimeHostIdSchema, electronRuntimeRequestIdSchema } from '#electron/electron-runtime-ids.js';
+export { electronRuntimeHostIdSchema, electronRuntimeRequestIdSchema } from '#electron/electron-runtime-ids.js';
+export type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
 
 export {
   electronUtilityClient,
@@ -48,12 +52,12 @@ export type ElectronRuntimeRendererBridge = {
    * Ask the main process to spawn one utility runtime and relay its port,
    * optionally carrying the fork context the main-process resolver reads.
    */
-  requestRuntimePort(requestId: string, context?: Record<string, string>): void;
+  requestRuntimePort(requestId: ElectronRuntimeRequestId, context?: Record<string, string>): void;
   /**
    * Release exactly one opaque utility host lease. Called by the transport;
    * application code should normally use `RuntimeClient.terminate()`.
    */
-  releaseRuntimeHost(hostId: string, reason: 'requested' | 'operation-timeout'): void;
+  releaseRuntimeHost(hostId: ElectronRuntimeHostId, reason: 'requested' | 'operation-timeout'): void;
 };
 
 /**
@@ -102,7 +106,7 @@ export type ElectronClientOptionsInput<Runtime extends AnyRuntimeDefinition | un
         : { readonly config: RuntimeConfigProvider<Runtime> });
 
 type ElectronRuntimeMessageTarget = Pick<Window, 'addEventListener' | 'removeEventListener'>;
-const runtimeHostIdsByPort = new WeakMap<MessagePort, string>();
+const runtimeHostIdsByPort = new WeakMap<MessagePort, ElectronRuntimeHostId>();
 
 /* The relay crosses the page's own `window`, so any script or same-page frame
  * can post one; `contextIsolation` does not fence it. The `source` identity
@@ -211,10 +215,10 @@ export const awaitElectronRelayedPort = async (
  */
 export const awaitElectronRuntimePort = async (
   relayTag: string,
-  requestId: string,
+  requestId: ElectronRuntimeRequestId,
   target: ElectronRuntimeMessageTarget = globalThis,
 ): Promise<MessagePort> => {
-  let hostId: string | undefined;
+  let hostId: ElectronRuntimeHostId | undefined;
   const port = await awaitElectronRelayedPort(
     relayTag,
     (payload) => {
@@ -224,10 +228,7 @@ export const awaitElectronRuntimePort = async (
       /* Only a served request carries a lease: main answers a refusal with a
        * reason and no `hostId`, and requiring one here would drop that answer
        * and leave the caller waiting on a port that is never coming. */
-      const { hostId: relayed } = payload;
-      if (typeof relayed === 'string') {
-        hostId = relayed;
-      }
+      hostId = electronRuntimeHostIdSchema.safeParse(payload['hostId']).data;
       return true;
     },
     target,
@@ -251,7 +252,7 @@ export const requestElectronRuntimePort = async (
 ): Promise<MessagePort> => {
   const bridge = options.bridge ?? getElectronRuntimeBridge(options.globalName);
   const target = options.target ?? globalThis;
-  const requestId = randomUuid();
+  const requestId = electronRuntimeRequestIdSchema.parse(randomUuid());
   const portPromise = awaitElectronRuntimePort(bridge.relayTag.runtime, requestId, target);
   bridge.requestRuntimePort(requestId, options.context);
   const port = await portPromise;
@@ -281,7 +282,7 @@ export const requestElectronRuntimePort = async (
     const data = event.data as
       | {
           taucadRelay?: string;
-          hostId?: string;
+          hostId?: ElectronRuntimeHostId;
           exitCode?: number;
           released?: boolean;
           stderrTail?: string;

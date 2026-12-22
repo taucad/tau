@@ -21,6 +21,13 @@ import { defineMiddlewareV2 } from '#middleware/runtime-middleware-v2.js';
 import { defineTranscoder } from '#types/runtime-transcoder.types.js';
 // oxlint-disable-next-line no-restricted-imports, import/extensions -- Runtime-private white-box fixture stays outside the package build graph.
 import { createGeometryFile, MockKernelWorker } from '../../test/support/kernel-worker.fixture.js';
+import {
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+  runtimeDocumentIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
 
 const imageViewSchema = z.object({
   id: z.string(),
@@ -60,8 +67,8 @@ const openDocument = async (
     parameters?: Record<string, unknown>;
     evaluateOptions?: Record<string, unknown>;
   } = {},
-): Promise<string> => {
-  const documentId = `export-middleware-${++documentSequence}`;
+): Promise<RuntimeDocumentId> => {
+  const documentId = runtimeDocumentIdSchema.parse(`export-middleware-${++documentSequence}`);
   const evaluated: Array<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]> = [];
   worker.onEvaluated = (event) => {
     if (event.documentId === documentId) {
@@ -84,12 +91,12 @@ const openDocument = async (
 
 const exportDocument = async (
   worker: MockKernelWorker,
-  documentId: string,
+  documentId: RuntimeDocumentId,
   request: { target?: string; options?: Record<string, unknown> } = {},
 ) =>
   worker.exportDocument({
     documentId,
-    operationId: `export-${++documentSequence}`,
+    operationId: runtimeOperationIdSchema.parse(`export-${++documentSequence}`),
     target: request.target ?? 'gltf',
     options: request.options,
   });
@@ -498,15 +505,15 @@ describe('kernel-worker wrapExport middleware', () => {
     };
     worker.handleOpenView({
       documentId,
-      subscriptionId: 'coarse',
-      requestId: 'coarse',
+      subscriptionId: runtimeSubscriptionIdSchema.parse('coarse'),
+      requestId: runtimeRequestIdSchema.parse('coarse'),
       view: 'model',
       options: { quality: 'coarse' },
     });
     worker.handleOpenView({
       documentId,
-      subscriptionId: 'fine',
-      requestId: 'fine',
+      subscriptionId: runtimeSubscriptionIdSchema.parse('fine'),
+      requestId: runtimeRequestIdSchema.parse('fine'),
       view: 'model',
       options: { quality: 'fine' },
     });

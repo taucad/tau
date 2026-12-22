@@ -9,10 +9,17 @@
  * @module
  */
 
-import { checkMachineActionAtSend, standardMachineActions, standardMachineHolds } from '@taucad/runtime/machine';
+import {
+  checkMachineActionAtSend,
+  machineActivityIdSchema,
+  machineRunIdSchema,
+  standardMachineActions,
+  standardMachineHolds,
+} from '@taucad/runtime/machine';
 import type {
   MachineActionConfirmation,
   MachineActivity,
+  MachineActivityId,
   MachineActivityStep,
   MachineArtifactReference,
   MachineCheck,
@@ -22,6 +29,8 @@ import type {
   MachineFailureCode,
   MachineManifest,
   MachineNetworkStream,
+  MachineOperationId,
+  MachinePhysicalId,
   MachinePreparation,
   MachinePromptAnswer,
   MachineProviderActionInput,
@@ -30,6 +39,7 @@ import type {
   MachineProviderHoldInput,
   MachineReport,
   MachineRun,
+  MachineRunId,
   MachineSession,
 } from '@taucad/runtime/machine';
 import type { z } from 'zod';
@@ -64,7 +74,7 @@ export type GrblSessionOptions = Readonly<{
   runtime: Pick<MachineConnectionRuntime, 'clock' | 'log' | 'readArtifact'>;
   /** The serializable manifest the descriptor reports as installed. */
   manifest: MachineManifest;
-  id: string;
+  id: MachinePhysicalId;
   name: string;
   /** Milliseconds between `?` polls. Grbl 1.1 on an Uno answers at most about five per second. */
   pollInterval?: number;
@@ -94,7 +104,7 @@ type Activity = {
 
 /** A job the session is streaming. @internal */
 export type GrblRun = {
-  runId: string;
+  runId: MachineRunId;
   name: string;
   total: number;
   acknowledged: number;
@@ -413,7 +423,7 @@ export class GrblController {
    */
   public toolChange(
     tool: number,
-    context: Readonly<{ runId?: string; operationId?: string }>,
+    context: Readonly<{ runId?: MachineRunId; operationId?: MachineOperationId }>,
   ): Readonly<{ activity: Activity; done: Promise<boolean> }> {
     const isRouterOn = this.accessories?.includes('S') === true;
     const activity = this.beginActivity({
@@ -437,7 +447,7 @@ export class GrblController {
    * @param operationId - The caller-retained id the action was applied with.
    * @returns The confirmation.
    */
-  public confirm(operationId: string): MachineActionConfirmation {
+  public confirm(operationId: MachineOperationId): MachineActionConfirmation {
     return this.confirmations.get(operationId)?.() ?? { status: 'pending' };
   }
 
@@ -509,7 +519,7 @@ export class GrblController {
    * @param operationId - The caller-retained id the effect was sent with.
    * @returns The receipt, or undefined.
    */
-  public receipt(operationId: string): MachineCommandReceipt | undefined {
+  public receipt(operationId: MachineOperationId): MachineCommandReceipt | undefined {
     return this.receipts.get(operationId);
   }
 
@@ -980,7 +990,7 @@ export class GrblController {
    */
   public async start(
     input: Readonly<{
-      operationId: string;
+      operationId: MachineOperationId;
       artifact: MachineArtifactReference;
       submission: GrblSubmission;
       signal: AbortSignal;
@@ -1005,7 +1015,7 @@ export class GrblController {
     const text = await this.readText(input.artifact, input.signal);
     const name = input.artifact.path.split('/').at(-1) ?? input.artifact.path;
     const receipt = await startGrblRun(this, {
-      runId: `run-${input.operationId}`,
+      runId: machineRunIdSchema.parse(`run-${input.operationId}`),
       name,
       text,
       submission: input.submission,
@@ -1084,7 +1094,7 @@ export class GrblController {
     action: string,
     kind: 'action' | 'hold',
     // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run.
-    expectedRunId: string | null,
+    expectedRunId: MachineRunId | null,
   ): MachineFailure | undefined {
     return checkMachineActionAtSend({
       name: this.options.name,
@@ -1346,15 +1356,15 @@ export class GrblController {
       kind: string;
       label: string;
       componentId: string;
-      runId?: string;
-      operationId?: string;
+      runId?: MachineRunId;
+      operationId?: MachineOperationId;
       steps: ReadonlyArray<readonly [string, 'machine' | 'person']>;
     }>,
   ): Activity {
     this.activityCount += 1;
     const activity: Activity = {
       view: {
-        activityId: `${input.kind}-${String(this.activityCount)}`,
+        activityId: machineActivityIdSchema.parse(`${input.kind}-${String(this.activityCount)}`),
         componentId: input.componentId,
         kind: input.kind,
         label: input.label,
@@ -1487,7 +1497,7 @@ export class GrblController {
     return true;
   }
 
-  private startProbing(thickness: number, operationId: string): Activity {
+  private startProbing(thickness: number, operationId: MachineOperationId): Activity {
     const activity = this.beginActivity({
       kind: 'probing',
       label: 'Probing Z with the touch plate',
@@ -1524,7 +1534,7 @@ export class GrblController {
   }
 
   private remember(
-    operationId: string,
+    operationId: MachineOperationId,
     receipt: MachineCommandReceipt,
     confirm?: () => MachineActionConfirmation,
   ): MachineCommandReceipt {
@@ -1542,7 +1552,9 @@ export class GrblController {
     return receipt;
   }
 
-  private accepted(extra: Readonly<{ activityId?: string; runId?: string }> = {}): MachineCommandReceipt {
+  private accepted(
+    extra: Readonly<{ activityId?: MachineActivityId; runId?: MachineRunId }> = {},
+  ): MachineCommandReceipt {
     return { status: 'accepted', observedAt: this.now(), ...extra };
   }
 

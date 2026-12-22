@@ -4,6 +4,8 @@ import { assertRootedPath } from '@taucad/utils/path';
 
 import { canonicalizeCacheValue, contentDigestSchema } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
+import { hostAuthorityIdSchema, hostWorkspaceIdSchema } from '#host/host-ids.js';
+import type { HostAuthorityId, HostInstanceId, HostJobId, HostWorkspaceId } from '#host/host-ids.js';
 
 const maximumIdentityLength = 256;
 const maximumPathLength = 4096;
@@ -16,8 +18,8 @@ const pointerPattern = /^(?:\/(?:[^~/]|~[01])*)*$/u;
 
 /** Qualified identity of one immutable workspace revision. @public */
 export type JobRevision = {
-  readonly authorityId: string;
-  readonly workspaceId: string;
+  readonly authorityId: HostAuthorityId;
+  readonly workspaceId: HostWorkspaceId;
   readonly revisionId: RevisionId;
   readonly treeDigest: ContentDigest;
 };
@@ -30,7 +32,7 @@ export type JobProviderIdentity<Id extends string = string> = {
 };
 
 /** Authority-qualified durable job identity. @public */
-export type JobReference = { readonly hostId: string; readonly jobId: string };
+export type JobReference = { readonly hostId: HostInstanceId; readonly jobId: HostJobId };
 
 /** Literal files selected from one sealed input revision. @public */
 export type JobInput = {
@@ -92,7 +94,7 @@ export type JobSubmitOutcome =
   | { readonly type: 'refused'; readonly code: string; readonly issues?: readonly JobValidationIssue[] }
   | {
       readonly type: 'unknown';
-      readonly hostId: string;
+      readonly hostId: HostInstanceId;
       readonly submissionKey: string;
       readonly requestDigest: ContentDigest;
     };
@@ -324,13 +326,17 @@ export const parseJobSubmitInput = (value: unknown): JobSubmitInput => {
     },
     input: {
       revision: {
-        authorityId: parseIdentity(
-          readField(revision, 'authorityId', '/input/revision/authorityId'),
-          '/input/revision/authorityId',
+        authorityId: hostAuthorityIdSchema.parse(
+          parseIdentity(
+            readField(revision, 'authorityId', '/input/revision/authorityId'),
+            '/input/revision/authorityId',
+          ),
         ),
-        workspaceId: parseIdentity(
-          readField(revision, 'workspaceId', '/input/revision/workspaceId'),
-          '/input/revision/workspaceId',
+        workspaceId: hostWorkspaceIdSchema.parse(
+          parseIdentity(
+            readField(revision, 'workspaceId', '/input/revision/workspaceId'),
+            '/input/revision/workspaceId',
+          ),
         ),
         revisionId: revisionId(
           parseIdentity(readField(revision, 'revisionId', '/input/revision/revisionId'), '/input/revision/revisionId'),

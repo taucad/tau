@@ -8,6 +8,7 @@ import { createMachineSecretStore, defaultMachineProviders } from '#machine-host
 import type { probeCertificateTrust } from '#machine-host.js';
 import { createMemorySecretVault } from '#secret-vault.js';
 import type { SecretVault } from '#secret-vault.js';
+import { machineCandidateIdSchema, machineIdSchema, machineCeremonyIdSchema } from '@taucad/runtime/machine';
 
 type Pinned = Awaited<ReturnType<typeof probeCertificateTrust>>;
 
@@ -18,7 +19,7 @@ const serial = '00M00A391800004';
 const reference = `vault:machine/bambu/${serial}`;
 
 const candidateAt = (address: string, claimedSerial?: string): MachineCandidate => ({
-  id: `bambu:${claimedSerial ?? address}`,
+  id: machineCandidateIdSchema.parse(`bambu:${claimedSerial ?? address}`),
   name: 'Workshop X1C',
   endpoint: { transport: 'network', address, interface: 'en0' },
   claimedIdentity: claimedSerial === undefined ? { model: 'X1C' } : { serial: claimedSerial, model: 'X1C' },
@@ -88,7 +89,7 @@ const ceremony = (
         throw new Error('BAMBU_MQTT_TRANSPORT_FAILED');
       }
     }
-    return { status: 'bound', machineId: 'workshop-x1c' };
+    return { status: 'bound', machineId: machineIdSchema.parse('workshop-x1c') };
   });
   const removeBinding = vi.fn(
     async ({ machineId }: RemoveNodeMachineBindingInput): Promise<MachineBindingRemoval> => ({
@@ -113,7 +114,7 @@ const ceremony = (
       host,
       secrets,
       providers: options.served ?? providers,
-      ceremonyId: input.ceremonyId ?? 'ceremony-1',
+      ceremonyId: machineCeremonyIdSchema.parse(input.ceremonyId ?? 'ceremony-1'),
       ...(input.accessCode === undefined ? {} : { accessCode: input.accessCode }),
       probeCertificateTrust: probe,
       onEvent: (event) => {

@@ -10,7 +10,10 @@ import { createHash } from 'node:crypto';
 
 import {
   checkMachineActionAtSend,
+  machineActivityIdSchema,
   machineManifestOf,
+  machineRunIdSchema,
+  machineTransferIdSchema,
   standardMachineActions,
   standardMachineHolds,
 } from '@taucad/runtime/machine';
@@ -18,6 +21,7 @@ import type {
   ComponentObservation,
   MachineActionConfirmation,
   MachineActivity,
+  MachineActivityId,
   MachineActivityStep,
   MachineAlert,
   MachineAvailability,
@@ -33,14 +37,18 @@ import type {
   MachineManifestDefinition,
   MachineNetworkStream,
   MachineObservation,
+  MachineOperationId,
+  MachinePhysicalId,
   MachinePreparation,
   MachineProviderActionInput,
   MachineProviderJobInput,
   MachineReport,
   MachineRun,
+  MachineRunId,
   MachineSession,
   MachineState,
   MachineStatus,
+  MachineTransferId,
 } from '@taucad/runtime/machine';
 import { createQuantity, quantityKinds } from '@taucad/units/quantity';
 import type { Quantity } from '@taucad/units/quantity';
@@ -78,7 +86,7 @@ import type { CarveraDiagnose, CarveraFrame, CarveraPosition, CarveraStatus } fr
 
 /** What a session needs from its host. @internal */
 export type CarveraSessionInput = Readonly<{
-  id: string;
+  id: MachinePhysicalId;
   name: string;
   manifest: MachineManifestDefinition;
   clock: MachineClock;
@@ -119,7 +127,7 @@ const retainedOperations = 256;
  * reads `pending` there.
  */
 class RecentOperations<Value> extends Map<string, Value> {
-  public override set(operationId: string, value: Value): this {
+  public override set(operationId: MachineOperationId, value: Value): this {
     super.set(operationId, value);
     if (this.size > retainedOperations) {
       const [oldest = ''] = this.keys();
@@ -133,12 +141,12 @@ class RecentOperations<Value> extends Map<string, Value> {
 type StartAnswer = Readonly<{ type: 'started' } | { type: 'refused'; message: string } | { type: 'silent' }>;
 
 type Procedure = {
-  activityId: string;
+  activityId: MachineActivityId;
   kind: string;
   label: string;
   componentId: string;
-  operationId?: string;
-  runId?: string;
+  operationId?: MachineOperationId;
+  runId?: MachineRunId;
   steps: Array<{ id: string; label: string; actor: 'machine' | 'person'; phase?: number }>;
   index: number;
   state: MachineActivity['state'];
@@ -151,7 +159,7 @@ type Procedure = {
 };
 
 type RunTrack = {
-  runId: string;
+  runId: MachineRunId;
   origin: 'tau' | 'external';
   name?: string;
   lines?: number;
@@ -263,7 +271,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
    * later is still Tau's, until the machine is seen idle without a run, halts or the link drops.
    */
   let pendingStart:
-    | { runId: string; name: string; lines: number; procedure?: Procedure; unconfirmed?: true }
+    | { runId: MachineRunId; name: string; lines: number; procedure?: Procedure; unconfirmed?: true }
     | undefined;
   /** Drop a start the machine never showed, and end its before-program activity as unknown. */
   const forgetUnconfirmedStart = (): void => {
@@ -415,7 +423,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
       if (pendingStart === undefined) {
         externalRuns += 1;
         run = {
-          runId: `external-${String(externalRuns)}-${String(now())}`,
+          runId: machineRunIdSchema.parse(`external-${String(externalRuns)}-${String(now())}`),
           origin: 'external',
           startedAt,
         };
@@ -973,7 +981,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
     const observed: MachineActivity[] = [];
     if (current.state === 'Home' && !tauBusy) {
       observed.push({
-        activityId: 'homing-observed',
+        activityId: machineActivityIdSchema.parse('homing-observed'),
         componentId: 'motion',
         kind: 'homing',
         label: 'Homing',
@@ -983,7 +991,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
     }
     if (current.state === 'Tool') {
       observed.push({
-        activityId: `tool-wait-${String(toolWaits)}`,
+        activityId: machineActivityIdSchema.parse(`tool-wait-${String(toolWaits)}`),
         componentId: 'tools',
         kind: 'tool-change',
         label: current.tool.target === undefined ? 'Fit the next tool' : `Fit T${String(current.tool.target)}`,
@@ -1005,7 +1013,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
     }
     if (current.atc !== undefined && current.playing !== undefined && current.playing.line > 0 && !tauBusy) {
       observed.push({
-        activityId: `tool-change-run-${String(current.playing.line)}`,
+        activityId: machineActivityIdSchema.parse(`tool-change-run-${String(current.playing.line)}`),
         componentId: 'tools',
         kind: 'tool-change',
         label: 'Tool change in the program',
@@ -1267,7 +1275,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
   // ───────────────────────────── Actions ─────────────────────────────
 
   const accepted = (
-    extra: Readonly<{ activityId?: string; runId?: string; transferId?: string }> = {},
+    extra: Readonly<{ activityId?: MachineActivityId; runId?: MachineRunId; transferId?: MachineTransferId }> = {},
   ): MachineCommandReceipt => ({
     status: 'accepted',
     observedAt: iso(),
@@ -1304,7 +1312,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
     activityCount += 1;
     const created: Procedure = {
       ...procedure,
-      activityId: `${procedure.kind}-${String(activityCount)}`,
+      activityId: machineActivityIdSchema.parse(`${procedure.kind}-${String(activityCount)}`),
       index: 0,
       state: 'in-progress',
       started: now(),
@@ -1658,7 +1666,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
    * @param signal - Ends the wait as silent.
    * @returns What the machine did.
    */
-  const startAnswer = async (runId: string, signal: AbortSignal): Promise<StartAnswer> =>
+  const startAnswer = async (runId: MachineRunId, signal: AbortSignal): Promise<StartAnswer> =>
     new Promise((resolve) => {
       const finish = (answer: StartAnswer): void => {
         textWaiters.delete(onLine);
@@ -1711,7 +1719,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
       action: string;
       kind: 'action' | 'hold';
       // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run.
-      expectedRunId: string | null;
+      expectedRunId: MachineRunId | null;
     }>,
   ): MachineFailure | undefined => {
     const refused = checkMachineActionAtSend({
@@ -2174,7 +2182,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
       if (held !== md5) {
         return settle(rejected('MACHINE_TRANSFER_CORRUPT', 'The file on the machine differs from the program.'));
       }
-      return settle(accepted({ transferId: `${job.remoteName}@${md5}` }));
+      return settle(accepted({ transferId: machineTransferIdSchema.parse(`${job.remoteName}@${md5}`) }));
     },
     // oxlint-disable-next-line eslint/complexity -- start checks, then the Config and Run lines
     async start(job) {
@@ -2241,7 +2249,7 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
           : []),
         `play ${escapeCarveraPath(job.remoteName)}`,
       ];
-      const runId = `tau-${job.operationId}`;
+      const runId = machineRunIdSchema.parse(`tau-${job.operationId}`);
       const procedure =
         automation === undefined
           ? undefined
@@ -2474,8 +2482,9 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
       if (receipt !== undefined) {
         return receipt;
       }
-      if (kind === 'start' && (run?.runId === `tau-${operationId}` || ended?.runId === `tau-${operationId}`)) {
-        return accepted({ runId: `tau-${operationId}` });
+      const started = [run, ended].find((candidate) => candidate?.runId === `tau-${operationId}`);
+      if (kind === 'start' && started !== undefined) {
+        return accepted({ runId: started.runId });
       }
       return { status: 'unknown', reason: 'This session holds no record of that operation.', observedAt: iso() };
     },

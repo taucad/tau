@@ -279,7 +279,8 @@ export type KnownKernelProvider = KernelProvider;
  * third-party IDs (e.g. `'manifold'`, `'cadquery'`) without type errors.
  * @public
  */
-export type KernelProviderId = KnownKernelProvider | (string & {});
+type KernelProviderName = KnownKernelProvider | (string & {});
+export type { KernelProviderName as KernelProviderId };
 
 /**
  * A single runtime worker registration.
@@ -288,7 +289,7 @@ export type KernelProviderId = KnownKernelProvider | (string & {});
  * @public
  */
 export type KernelRegistration = {
-  id: KernelProviderId;
+  id: KernelProviderName;
   options?: Record<string, unknown>;
   /** File extensions this kernel handles (e.g. ['scad'], ['ts', 'js']). '*' is a catch-all. */
   extensions?: string[];

@@ -1,5 +1,13 @@
+import type { Id, IdSchema } from '@taucad/ids';
+import {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  hostWorkspaceIdSchema,
+} from '#host/host-ids.js';
+import type { HostActorId, HostAuthorityId, HostInstanceId, HostWorkspaceId } from '#host/host-ids.js';
 /** Actor identity established by a trusted host credential boundary. @public */
-export type HostActor = Readonly<{ kind: 'user' | 'agent'; id: string }>;
+export type HostActor = Readonly<{ kind: 'user' | 'agent'; id: HostActorId }>;
 
 /** Closed host routes that may receive a scoped local session. @public */
 export type HostAdmissionRoute = 'jobs' | 'machines';
@@ -56,8 +64,8 @@ export type HostRouteGrant = Readonly<{ route: HostAdmissionRoute; operation: Ho
 /** Trusted-only session issuance input. This is never a request payload. @public */
 export type IssueHostSessionInput = Readonly<{
   actor: HostActor;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   grants: readonly HostRouteGrant[];
 }>;
 
@@ -69,8 +77,8 @@ export type HostSessionHandle = Readonly<{ [hostSessionHandleBrand]: never }>;
 /** Named input for one route admission check. @public */
 export type AdmitHostOperationInput = Readonly<{
   session: HostSessionHandle;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   route: HostAdmissionRoute;
   operation: HostAdmissionOperation;
 }>;
@@ -78,8 +86,8 @@ export type AdmitHostOperationInput = Readonly<{
 /** Named input for checking whether a session may enter one host route. @public */
 export type AdmitHostRouteInput = Readonly<{
   session: HostSessionHandle;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   route: HostAdmissionRoute;
 }>;
 
@@ -104,10 +112,10 @@ export class HostAdmissionRefusal extends Error {
 
 /** Successful admission, including an explicit fence for post-await checks. @public */
 export type AdmittedHostOperation = Readonly<{
-  hostId: string;
+  hostId: HostInstanceId;
   actor: HostActor;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   route: HostAdmissionRoute;
   operation: HostAdmissionOperation;
   signal: AbortSignal;
@@ -116,10 +124,10 @@ export type AdmittedHostOperation = Readonly<{
 
 /** Successful route preflight; exact operation admission remains mandatory. @public */
 export type AdmittedHostRoute = Readonly<{
-  hostId: string;
+  hostId: HostInstanceId;
   actor: HostActor;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   route: HostAdmissionRoute;
   signal: AbortSignal;
   assertCurrent(): void;
@@ -127,7 +135,7 @@ export type AdmittedHostRoute = Readonly<{
 
 /** Authority-local issuer and admission checker. @public */
 export type HostAdmissionAuthority = Readonly<{
-  hostId: string;
+  hostId: HostInstanceId;
   issueTrustedSession(input: IssueHostSessionInput): HostSessionHandle;
   admitRoute(input: AdmitHostRouteInput): AdmittedHostRoute;
   admit(input: AdmitHostOperationInput): AdmittedHostOperation;
@@ -135,12 +143,12 @@ export type HostAdmissionAuthority = Readonly<{
 }>;
 
 /** Named input for {@link createHostAdmissionAuthority}. @public */
-export type CreateHostAdmissionAuthorityInput = Readonly<{ hostId: string }>;
+export type CreateHostAdmissionAuthorityInput = Readonly<{ hostId: HostInstanceId }>;
 
 type SessionRecord = Readonly<{
   actor: HostActor;
-  authorityId: string;
-  workspaceId: string;
+  authorityId: HostAuthorityId;
+  workspaceId: HostWorkspaceId;
   grants: ReadonlySet<string>;
   abort: AbortController;
   state: { revoked: boolean };
@@ -196,11 +204,12 @@ const fixedGrantArray = (value: unknown): readonly unknown[] => {
   return result;
 };
 
-const identity = (value: unknown, context: string): string => {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 256 || !value.isWellFormed()) {
+const identity = <Value extends Id<string>>(value: unknown, schema: IdSchema<Value>, context: string): Value => {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
     throw new TypeError(`INVALID_${context}`);
   }
-  return value;
+  return parsed.data;
 };
 
 const grantKey = (route: HostAdmissionRoute, operation: HostAdmissionOperation): string => `${route}\0${operation}`;
@@ -215,7 +224,7 @@ const grantKey = (route: HostAdmissionRoute, operation: HostAdmissionOperation):
  */
 export const createHostAdmissionAuthority = (input: CreateHostAdmissionAuthorityInput): HostAdmissionAuthority => {
   const authorityInput = record(input, ['hostId'], 'HOST_ADMISSION_AUTHORITY');
-  const hostId = identity(own(authorityInput, 'hostId'), 'HOST_ID');
+  const hostId = identity(own(authorityInput, 'hostId'), hostInstanceIdSchema, 'HOST_ID');
   const sessions = new WeakMap<HostSessionHandle, SessionRecord>();
 
   const resolve = (session: HostSessionHandle): SessionRecord => {
@@ -238,9 +247,9 @@ export const createHostAdmissionAuthority = (input: CreateHostAdmissionAuthority
       if (kind !== 'user' && kind !== 'agent') {
         throw new TypeError('INVALID_HOST_ACTOR');
       }
-      const actor = Object.freeze({ kind, id: identity(own(actorRecord, 'id'), 'ACTOR_ID') });
-      const authorityId = identity(own(inputRecord, 'authorityId'), 'AUTHORITY_ID');
-      const workspaceId = identity(own(inputRecord, 'workspaceId'), 'WORKSPACE_ID');
+      const actor = Object.freeze({ kind, id: identity(own(actorRecord, 'id'), hostActorIdSchema, 'ACTOR_ID') });
+      const authorityId = identity(own(inputRecord, 'authorityId'), hostAuthorityIdSchema, 'AUTHORITY_ID');
+      const workspaceId = identity(own(inputRecord, 'workspaceId'), hostWorkspaceIdSchema, 'WORKSPACE_ID');
       const grantsInput = fixedGrantArray(own(inputRecord, 'grants'));
       const grants = new Set<string>();
       for (const grantInput of grantsInput) {
@@ -275,8 +284,8 @@ export const createHostAdmissionAuthority = (input: CreateHostAdmissionAuthority
       const inputRecord = record(input_, ['session', 'authorityId', 'workspaceId', 'route'], 'HOST_ROUTE_ADMISSION');
       const session = own(inputRecord, 'session') as HostSessionHandle;
       const sessionRecord = resolve(session);
-      const authorityId = identity(own(inputRecord, 'authorityId'), 'AUTHORITY_ID');
-      const workspaceId = identity(own(inputRecord, 'workspaceId'), 'WORKSPACE_ID');
+      const authorityId = identity(own(inputRecord, 'authorityId'), hostAuthorityIdSchema, 'AUTHORITY_ID');
+      const workspaceId = identity(own(inputRecord, 'workspaceId'), hostWorkspaceIdSchema, 'WORKSPACE_ID');
       const route = own(inputRecord, 'route');
       if (route !== 'jobs' && route !== 'machines') {
         throw new HostAdmissionRefusal('ROUTE_DENIED');
@@ -310,8 +319,8 @@ export const createHostAdmissionAuthority = (input: CreateHostAdmissionAuthority
       );
       const session = own(inputRecord, 'session') as HostSessionHandle;
       const sessionRecord = resolve(session);
-      const authorityId = identity(own(inputRecord, 'authorityId'), 'AUTHORITY_ID');
-      const workspaceId = identity(own(inputRecord, 'workspaceId'), 'WORKSPACE_ID');
+      const authorityId = identity(own(inputRecord, 'authorityId'), hostAuthorityIdSchema, 'AUTHORITY_ID');
+      const workspaceId = identity(own(inputRecord, 'workspaceId'), hostWorkspaceIdSchema, 'WORKSPACE_ID');
       const route = own(inputRecord, 'route');
       const operation = own(inputRecord, 'operation');
       if ((route !== 'jobs' && route !== 'machines') || typeof operation !== 'string') {

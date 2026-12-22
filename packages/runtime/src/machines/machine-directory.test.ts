@@ -19,8 +19,14 @@ import {
   fixtureObservedAt,
   fixtureReport,
 } from '#machines/machine-session.fixture.js';
+import type { MachineId } from '#machines/machine-ids.js';
+import { machineIdSchema, machineOperationIdSchema, machinePhysicalIdSchema } from '#machines/machine-ids.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema } from '#host/host-ids.js';
 
-const descriptor: MachineProviderDescriptor = { ...fixtureDescriptor('provider-claimed-id'), firmware: '1' };
+const descriptor: MachineProviderDescriptor = {
+  ...fixtureDescriptor(machinePhysicalIdSchema.parse('provider-claimed-id')),
+  firmware: '1',
+};
 const observation: MachineReport = fixtureReport({ observedAt: '2026-09-06T00:00:00Z' });
 const busy = { state: { status: 'active' } } as const;
 const at = (step: number): string => new Date(Date.parse(fixtureObservedAt) + step * 10).toISOString();
@@ -122,8 +128,8 @@ const fixture = () => {
   const errors = vi.fn();
   const open = (recovered: readonly MachineDirectoryEntry[] = []) => {
     const directory = createMachineDirectory({
-      hostId: 'host',
-      authorityId: 'authority',
+      hostId: hostInstanceIdSchema.parse('host'),
+      authorityId: hostAuthorityIdSchema.parse('authority'),
       recovered,
       persist: store.persist,
       commits,
@@ -143,7 +149,7 @@ const fixture = () => {
   ) => {
     const device = sessionFixture(reported);
     await target.attach({
-      machineId,
+      machineId: machineIdSchema.parse(machineId),
       name: `Printer ${machineId}`,
       providerId: 'provider',
       session: device.session,
@@ -307,7 +313,7 @@ describe('host-owned machine directory', () => {
     const { directory } = fixture();
     const device = sessionFixture();
     await directory.attach({
-      machineId: 'one',
+      machineId: machineIdSchema.parse('one'),
       name: 'One',
       providerId: 'provider',
       observations: [{ group: 'position', label: 'Position', staleAfter: 1000, delivery: 'latest' }],
@@ -389,7 +395,7 @@ describe('host-owned machine directory', () => {
     const { directory } = fixture();
     const device = sessionFixture();
     await directory.attach({
-      machineId: 'one',
+      machineId: machineIdSchema.parse('one'),
       name: 'One',
       providerId: 'provider',
       observations: [{ group: 'position', label: 'Position', staleAfter: 1000, delivery: 'latest' }],
@@ -434,15 +440,15 @@ describe('host-owned machine directory', () => {
       const { entries } = await directory.snapshot();
       return entries[0]?.snapshot.alerts;
     };
-    await directory.update({ machineId: 'one', alerts: [reconnect] });
+    await directory.update({ machineId: machineIdSchema.parse('one'), alerts: [reconnect] });
     device.push({ ...observation, ...busy, alerts: [vendor] });
     await vi.waitFor(() => {
       expect(device.consumed).toHaveBeenCalledOnce();
     });
     await expect(alerts()).resolves.toEqual([vendor, reconnect]);
-    await directory.update({ machineId: 'one', alerts: [] });
+    await directory.update({ machineId: machineIdSchema.parse('one'), alerts: [] });
     await expect(alerts()).resolves.toEqual([vendor]);
-    await expect(directory.update({ machineId: 'one', alerts: [vendor] })).rejects.toThrow(
+    await expect(directory.update({ machineId: machineIdSchema.parse('one'), alerts: [vendor] })).rejects.toThrow(
       'MACHINE_DIRECTORY_HOST_ALERT_CODE',
     );
   });
@@ -451,14 +457,14 @@ describe('host-owned machine directory', () => {
     const { directory, attach } = fixture();
     const device = await attach('one');
     const operation: MachineOperation = {
-      operationId: 'operation-1',
-      machineId: 'one',
+      operationId: machineOperationIdSchema.parse('operation-1'),
+      machineId: machineIdSchema.parse('one'),
       kind: 'stop',
       inputDigest: contentDigestSchema.parse(`sha256:${'0'.repeat(64)}`),
       state: 'accepted',
       updatedAt: '2026-09-06T00:00:00Z',
     };
-    await directory.update({ machineId: 'one', operations: [operation], testing: true });
+    await directory.update({ machineId: machineIdSchema.parse('one'), operations: [operation], testing: true });
     device.push({ ...observation, ...busy });
     await vi.waitFor(() => {
       expect(device.consumed).toHaveBeenCalledOnce();
@@ -580,7 +586,7 @@ describe('host-owned machine directory', () => {
       vi.mocked(replacement.session[method]).mockRejectedValue(new Error('replacement failed'));
       await expect(
         directory.attach({
-          machineId: 'selected-id',
+          machineId: machineIdSchema.parse('selected-id'),
           name: 'Printer selected-id',
           providerId: 'new',
           session: replacement.session,
@@ -659,7 +665,7 @@ describe('host-owned machine directory', () => {
     const refused = sessionFixture();
     await expect(
       directory.attach({
-        machineId: 'two',
+        machineId: machineIdSchema.parse('two'),
         name: 'Printer two',
         providerId: 'provider',
         session: refused.session,
@@ -701,7 +707,7 @@ describe('host-owned machine directory', () => {
       },
     };
     await directory.attach({
-      machineId: 'selected-id',
+      machineId: machineIdSchema.parse('selected-id'),
       name: 'Printer selected-id',
       providerId: 'old',
       session: oldSession,
@@ -777,7 +783,7 @@ describe('host-owned machine directory', () => {
     });
     await expect(
       directory.attach({
-        machineId: 'selected-id',
+        machineId: machineIdSchema.parse('selected-id'),
         name: 'Printer selected-id',
         providerId: 'provider',
         session: device.session,
@@ -790,13 +796,15 @@ describe('host-owned machine directory', () => {
   it('should remove a machine and close its provider session without a store write', async () => {
     const { directory, attach, store } = fixture();
     const device = await attach();
-    await directory.remove({ machineId: 'selected-id' });
+    await directory.remove({ machineId: machineIdSchema.parse('selected-id') });
     expect(await directory.snapshot()).toMatchObject({
       cursor: { revision: 2 },
       entries: [],
     });
     expect(device.session.close).toHaveBeenCalledOnce();
-    await expect(directory.remove({ machineId: 'selected-id' })).rejects.toThrow('MACHINE_DIRECTORY_UNKNOWN_MACHINE');
+    await expect(directory.remove({ machineId: machineIdSchema.parse('selected-id') })).rejects.toThrow(
+      'MACHINE_DIRECTORY_UNKNOWN_MACHINE',
+    );
     expect(store.persisted).toHaveLength(1);
     // A removed machine is remembered again when it is bound again.
     await attach();
@@ -813,7 +821,7 @@ describe('host-owned machine directory', () => {
       return snapshot.promise;
     });
     const attachment = directory.attach({
-      machineId: 'selected-id',
+      machineId: machineIdSchema.parse('selected-id'),
       name: 'Printer selected-id',
       providerId: 'provider',
       session: device.session,
@@ -846,7 +854,7 @@ describe('host-owned machine directory', () => {
       const device = sessionFixture();
       const onLost = vi.fn();
       await directory.attach({
-        machineId: 'selected-id',
+        machineId: machineIdSchema.parse('selected-id'),
         name: 'Printer selected-id',
         providerId: 'provider',
         session: device.session,
@@ -872,7 +880,7 @@ describe('host-owned machine directory', () => {
     vi.mocked(device.session.getSnapshot).mockResolvedValue({ ...observation, connection: 'disconnected' });
     const onLost = vi.fn();
     await directory.attach({
-      machineId: 'selected-id',
+      machineId: machineIdSchema.parse('selected-id'),
       name: 'Printer selected-id',
       providerId: 'provider',
       session: device.session,
@@ -904,7 +912,7 @@ describe('host-owned machine directory', () => {
       const device = sessionFixture();
       const onLost = vi.fn();
       await directory.attach({
-        machineId: 'selected-id',
+        machineId: machineIdSchema.parse('selected-id'),
         name: 'Printer selected-id',
         providerId: 'provider',
         session: { ...device.session, observe },
@@ -923,7 +931,7 @@ describe('host-owned machine directory', () => {
 
   it('should never tell the attacher about a session the host replaced, removed or closed', async () => {
     const { directory } = fixture();
-    const attachWatched = async (machineId: string) => {
+    const attachWatched = async (machineId: MachineId) => {
       const device = sessionFixture();
       const onLost = vi.fn();
       await directory.attach({
@@ -936,10 +944,10 @@ describe('host-owned machine directory', () => {
       await device.started;
       return { device, onLost };
     };
-    const replaced = await attachWatched('selected-id');
-    const removed = await attachWatched('selected-id');
-    const closed = await attachWatched('other-id');
-    await directory.remove({ machineId: 'selected-id' });
+    const replaced = await attachWatched(machineIdSchema.parse('selected-id'));
+    const removed = await attachWatched(machineIdSchema.parse('selected-id'));
+    const closed = await attachWatched(machineIdSchema.parse('other-id'));
+    await directory.remove({ machineId: machineIdSchema.parse('selected-id') });
     await directory.close();
     for (const { device, onLost } of [replaced, removed, closed]) {
       expect(device.session.close).toHaveBeenCalledOnce();

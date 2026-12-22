@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultMachineProviders } from '#machine-host.js';
 import { openLocalMachines } from '#local-machines.js';
 import type { LocalMachines } from '#local-machines.js';
+import { hostActorIdSchema } from '@taucad/runtime/machine';
 
 describe('openLocalMachines', () => {
   let providers: Awaited<ReturnType<typeof defaultMachineProviders>> = [];
@@ -40,7 +41,7 @@ describe('openLocalMachines', () => {
       workspaceRoot: project,
       requireProject,
       providers,
-      actorId: 'test',
+      actorId: hostActorIdSchema.parse('test'),
       storeRoot,
       onWarning: () => undefined,
     });

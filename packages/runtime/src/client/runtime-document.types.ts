@@ -16,6 +16,7 @@ import type {
   ContentRequestFor,
 } from '#types/runtime-content.types.js';
 import type { z } from 'zod';
+import type { RuntimeDocumentId, RuntimeEvaluationId, RuntimeRequestId } from '#types/runtime-ids.js';
 
 /** An offered view with serializable option metadata. @public */
 export type ViewOffer<Id extends string = string> = Readonly<{
@@ -63,7 +64,7 @@ export type Evaluation<ViewId extends string = string, ExportId extends string =
       }
     | { success: false }
   ) & {
-    id: string;
+    id: RuntimeEvaluationId;
     transient: boolean;
     issues: readonly KernelIssue[];
     sourceRevision?: SourceRevision;
@@ -94,8 +95,8 @@ export type Rendering<ViewId extends string = string> = Readonly<
       }
     | { success: false; view?: ViewId }
   ) & {
-    requestId: string;
-    evaluationId: string;
+    requestId: RuntimeRequestId;
+    evaluationId: RuntimeEvaluationId;
     instance?: string;
     transient: boolean;
     issues: readonly KernelIssue[];
@@ -106,7 +107,12 @@ export type Rendering<ViewId extends string = string> = Readonly<
 /** An export from the pinned committed evaluation. @public */
 export type ExportResult<ExportId extends string = string> = Readonly<
   (
-    | { success: true; exportId: ExportId; evaluationId: string; files: readonly [ExportFile, ...ExportFile[]] }
+    | {
+        success: true;
+        exportId: ExportId;
+        evaluationId: RuntimeEvaluationId;
+        files: readonly [ExportFile, ...ExportFile[]];
+      }
     | { success: false }
   ) & {
     issues: readonly KernelIssue[];
@@ -392,7 +398,7 @@ type PerKernelResolvedExportId<K, Transcoders extends readonly TranscoderPlugin[
           ? ExportIdsByExtension<K, From>
           : never
         : never;
-type ResolvedExportId<
+type ExportIdFor<
   Kernels extends readonly KernelPlugin[],
   Transcoders extends readonly TranscoderPlugin[],
   Target extends string,
@@ -426,7 +432,7 @@ export type RuntimeDocument<
   Middleware extends readonly MiddlewarePlugin[] = readonly MiddlewarePlugin[],
   Transcoders extends readonly TranscoderPlugin[] = readonly TranscoderPlugin[],
 > = Readonly<{
-  id: string;
+  id: RuntimeDocumentId;
   view(): ViewSubscription<ViewIds<Kernels>, Readonly<{ options?: never; instance?: never; content?: never }>>;
   view<const Id extends ViewIds<Kernels>>(
     id: Id,
@@ -435,7 +441,7 @@ export type RuntimeDocument<
   export<const Target extends ExportIds<Kernels> | ExportExtensions<Kernels> | ReachableTarget<Kernels, Transcoders>>(
     target: Target,
     ...request: RequestArguments<ExportRequestForTarget<Kernels, Middleware, Transcoders, NoInfer<Target>>>
-  ): Promise<ExportResult<ResolvedExportId<Kernels, Transcoders, Target>>>;
+  ): Promise<ExportResult<ExportIdFor<Kernels, Transcoders, Target>>>;
   evaluation(options?: {
     signal?: AbortSignal;
   }): Promise<UpdateOutcome<Evaluation<ViewIds<Kernels>, ExportIds<Kernels>>>>;

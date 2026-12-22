@@ -11,10 +11,12 @@ import {
   isSimulatedMachine,
   machineCredentialOf,
   machineCredentialReference,
+  machinePhysicalIdSchema,
   withMachineCode,
 } from '@taucad/runtime/machine';
 import type {
   MachineBindingOutcome,
+  MachineCeremonyId,
   MachineManifest,
   MachineProvider,
   MachineTransportTrust,
@@ -40,7 +42,7 @@ export type CompleteMachineBindingInput = Readonly<{
   secrets: MachineSecretStore;
   /** The providers the host serves; the candidate's provider declares whether its machine takes a code and what to pin. */
   providers: ReadonlyArray<Pick<MachineProvider, 'id' | 'manifest'>>;
-  ceremonyId: string;
+  ceremonyId: MachineCeremonyId;
   /** The code the person typed. Absent, the saved code is reused only while the machine presents the certificates it was saved with. */
   accessCode?: string;
   /** Reads one service's certificate pin; defaults to {@link probeCertificateTrust}. */
@@ -147,7 +149,7 @@ const bindWithCeremony = async (input: CompleteMachineBindingInput): Promise<Mac
   const reference =
     serial === undefined
       ? `vault:machine/${providerId}/unidentified-${randomUUID()}`
-      : machineCredentialReference(providerId, serial);
+      : machineCredentialReference(providerId, machinePhysicalIdSchema.parse(serial));
   /* A saved code is reused only against a required pin; with none declared, nothing could prove the machine. */
   const required = services.filter((service) => service.required).map(({ id }) => id);
   const saved = accessCode === undefined && required.length > 0 ? await secrets.facts(reference) : undefined;
@@ -227,7 +229,7 @@ const bindWithCeremony = async (input: CompleteMachineBindingInput): Promise<Mac
  *   host: NodeMachineHost,
  *   providers: CreateNodeMachineHostInput['providers'],
  *   secrets: MachineSecretStore,
- *   frame: Readonly<{ ceremonyId: string; accessCode?: string }>,
+ *   frame: Readonly<{ ceremonyId: MachineCeremonyId; accessCode?: string }>,
  * ) => completeMachineBinding({ host, providers, secrets, ...frame });
  * ```
  */

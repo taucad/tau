@@ -18,7 +18,7 @@ import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-val
  * one relay-acceptance predicate.
  */
 import type { ComputeStoreControl } from '@taucad/runtime/types';
-import type { MachineBindingOutcome } from '@taucad/runtime/machine';
+import type { MachineBindingOutcome, MachineCeremonyId, MachineRunId } from '@taucad/runtime/machine';
 import { z } from 'zod';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
@@ -32,6 +32,7 @@ import type {
 } from '@taucad/slicer/bambu-studio';
 import { isDesktopTarget as isDesktopBuildTarget } from '@taucad/ui-core/lib/build-target';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { machineCeremonyIdSchema, machineIdSchema } from '@taucad/runtime/machine';
 
 /**
  * The `window.tau` object the preload script installs on the desktop build:
@@ -123,7 +124,7 @@ export type DesktopRunRating = Readonly<{
   /** The rated copy's route key, which addresses its open host (project identity W8). */
   routeKey: string;
   chatId: ChatId;
-  runId: string;
+  runId: MachineRunId;
   value: 'positive' | 'negative';
   at: number;
 }>;
@@ -147,7 +148,7 @@ export type DesktopHostHandOff = { readonly origin: string; readonly code: strin
  * @public
  */
 export type DesktopMachineBindingCompletion = {
-  readonly ceremonyId: string;
+  readonly ceremonyId: MachineCeremonyId;
   readonly address?: string;
   /** A newly typed code, which wins over a saved one. */
   readonly accessCode?: string;
@@ -208,8 +209,8 @@ const bambuStudioValue = <Value>(answer: unknown): Value => {
 /* Parsed, not trusted: main answers with whatever the utility said. A failure resolves as data, since an error
  * crossing the context bridge keeps only its message. */
 const bindingAnswerSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('bound'), machineId: z.string().min(1).max(256) }),
-  z.object({ status: z.literal('operator-action-required'), ceremonyId: z.string().min(1).max(256) }),
+  z.object({ status: z.literal('bound'), machineId: machineIdSchema }),
+  z.object({ status: z.literal('operator-action-required'), ceremonyId: machineCeremonyIdSchema }),
   z.object({
     status: z.literal('failed'),
     code: z.string().min(1).max(128).optional(),

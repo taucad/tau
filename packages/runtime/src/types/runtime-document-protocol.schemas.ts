@@ -11,6 +11,13 @@ import { declaredExportRouteSchema } from '#types/runtime-capabilities.schemas.j
 import { assertRootedPath } from '@taucad/utils/path';
 import { validateArtifactPaths } from '#types/export-artifact-validation.js';
 import {
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import {
   runtimeInitializeArgsSchema,
   runtimeInitializeResultSchema,
   runtimeLogArgsSchema,
@@ -111,7 +118,7 @@ const evaluation = discriminatedWireUnion('success', [
   z
     .object({
       success: z.literal(true),
-      id,
+      id: runtimeEvaluationIdSchema,
       transient: z.boolean(),
       views: z.array(viewOffer).readonly(),
       exports: z.array(exportOffer).readonly(),
@@ -124,7 +131,7 @@ const evaluation = discriminatedWireUnion('success', [
   z
     .object({
       success: z.literal(false),
-      id,
+      id: runtimeEvaluationIdSchema,
       transient: z.boolean(),
       issues,
       ...provenance,
@@ -188,8 +195,8 @@ const rendering = discriminatedWireUnion('success', [
       artifact,
       hash: id,
       heapBytes: count.optional(),
-      requestId: id,
-      evaluationId: id,
+      requestId: runtimeRequestIdSchema,
+      evaluationId: runtimeEvaluationIdSchema,
       instance: id.optional(),
       transient: z.boolean(),
       issues,
@@ -200,8 +207,8 @@ const rendering = discriminatedWireUnion('success', [
     .object({
       success: z.literal(false),
       view: id.optional(),
-      requestId: id,
-      evaluationId: id,
+      requestId: runtimeRequestIdSchema,
+      evaluationId: runtimeEvaluationIdSchema,
       instance: id.optional(),
       transient: z.boolean(),
       issues,
@@ -230,7 +237,7 @@ const exportResult = discriminatedWireUnion('success', [
     .object({
       success: z.literal(true),
       exportId: id,
-      evaluationId: id,
+      evaluationId: runtimeEvaluationIdSchema,
       files: exportFiles,
       issues,
       ...provenance,
@@ -240,7 +247,7 @@ const exportResult = discriminatedWireUnion('success', [
 ]);
 const describeArgs = z
   .object({
-    operationId: id.optional(),
+    operationId: runtimeOperationIdSchema.optional(),
     stage: stage.optional(),
     file: file.strip(),
     resolution: z
@@ -315,7 +322,7 @@ const transcodeArgs = z
         }
       }),
     options: values,
-    operationId: id.optional(),
+    operationId: runtimeOperationIdSchema.optional(),
   })
   .strip();
 const transcodeResult = discriminatedWireUnion('success', [
@@ -330,11 +337,11 @@ const transcodeResult = discriminatedWireUnion('success', [
     .strip(),
   z.object({ success: z.literal(false), issues: z.array(issue), ...provenance }).strip(),
 ]);
-const document = { documentId: id };
+const document = { documentId: runtimeDocumentIdSchema };
 const withIntent = { ...document, intent };
-const subscription = { subscriptionId: id };
-const request = { requestId: id };
-const evaluationId = { evaluationId: id };
+const subscription = { subscriptionId: runtimeSubscriptionIdSchema };
+const request = { requestId: runtimeRequestIdSchema };
+const evaluationId = { evaluationId: runtimeEvaluationIdSchema };
 
 /** Runtime document wire validators. Every admitted command and result is checked here. @public */
 export const runtimeDocumentProtocolSchemas = {
@@ -349,7 +356,7 @@ export const runtimeDocumentProtocolSchemas = {
       args: z
         .object({
           ...document,
-          operationId: id,
+          operationId: runtimeOperationIdSchema,
           target: id,
           options: values.optional(),
           content: runtimeContentSchema.optional(),
@@ -406,7 +413,7 @@ export const runtimeDocumentProtocolSchemas = {
       })
       .strip(),
     closeView: z.object(subscription).strip(),
-    abort: z.object({ operationId: id, reason: z.number().int() }).strip(),
+    abort: z.object({ operationId: runtimeOperationIdSchema, reason: z.number().int() }).strip(),
     binaryMaterialised: z.object({ key: id }).strip(),
     observe: z.object({ mode: runtimeObservationModeSchema }).strip(),
     described: discriminatedWireUnion('success', [
@@ -427,8 +434,8 @@ export const runtimeDocumentProtocolSchemas = {
       .object({
         ...withIntent,
         ...evaluationId,
-        operationId: id,
-        requestId: id.optional(),
+        operationId: runtimeOperationIdSchema,
+        requestId: runtimeRequestIdSchema.optional(),
         phase: id,
         detail: values.optional(),
       })
@@ -439,10 +446,10 @@ export const runtimeDocumentProtocolSchemas = {
         .object({
           scope: z.literal('operation'),
           ...withIntent,
-          operationId: id,
-          evaluationId: id.optional(),
-          subscriptionId: id.optional(),
-          requestId: id.optional(),
+          operationId: runtimeOperationIdSchema,
+          evaluationId: runtimeEvaluationIdSchema.optional(),
+          subscriptionId: runtimeSubscriptionIdSchema.optional(),
+          requestId: runtimeRequestIdSchema.optional(),
           code: z.enum(['OPERATION_TIMEOUT', 'OPERATION_ABORTED']),
           phase: id,
           message: z.string(),
@@ -454,7 +461,7 @@ export const runtimeDocumentProtocolSchemas = {
     logBatch: runtimeLogBatchArgsSchema,
     telemetry: runtimeTelemetryArgsSchema,
     capabilitiesUpdated: runtimeCapabilitiesUpdatedArgsSchema,
-    operationFacts: z.object({ operationId: id, facts: workerOperationFactsSchema }).strip(),
+    operationFacts: z.object({ operationId: runtimeOperationIdSchema, facts: workerOperationFactsSchema }).strip(),
     interruptWords: z
       .object({
         buffer: sharedArrayBufferSchema,

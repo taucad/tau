@@ -5,7 +5,8 @@
  *
  * - A1 (interior agreement): every pixel more than one pixel from a boundary draws the face the CPU reference
  *   intersector (`intersectRay` of `@taucad/brep-table-core`, 64-bit) finds for the same eye ray. Line 0.
- * - A2 (depth): the hit's distance along the eye ray against the CPU reference at those pixels. Line 0.05 mm.
+ * - A2 (depth): the hit's distance along the eye ray against the CPU reference at those pixels. Line 0.05 mm, at the
+ *   maximum, on analytic faces and on the evaluated grids of Bézier sets alike.
  * - A3 and invariant I2 (no compile on an edit): shader modules and pipelines created after warm-up, across a drag of
  *   sub-range writes, a pose, a table swap and topology changes. Line 0. Counts come from the device, wrapped before
  *   Three sees it; no row reads a clock.
@@ -26,6 +27,7 @@ import {
   DoubleSide,
   FloatType,
   Mesh,
+  MeshBasicMaterial,
   NoColorSpace,
   NoToneMapping,
   OrthographicCamera,
@@ -36,13 +38,14 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import type { Camera } from 'three';
+import type { Camera, Material } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
   attribute,
   cameraWorldMatrix,
   float,
+  int,
   positionWorld,
   screenCoordinate,
   storage,
@@ -59,9 +62,13 @@ import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-tab
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { setModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import {
   brepHostDrawWords,
+  brepHostGridWords,
   brepHostTransformWords,
+  brepTableGridVertexEntry,
   brepTableHitEntry,
   brepTableLibrary,
 } from '#graphics/three/materials/brep-table-wgsl.js';
@@ -79,6 +86,17 @@ type WebGpuRendererParameters = NonNullable<ConstructorParameters<typeof WebGPUR
 /** The id target: 128 × 128 pixels, RGBA32F, one row 2,048 bytes. */
 const size = 128;
 
+/** The pixels a reference is computed for and judged on: columns `[x0, x1)`, rows `[y0, y1)`. */
+type Window = Readonly<{
+  x: readonly [number, number];
+  y: readonly [number, number];
+}>;
+const wholeWindow: Window = { x: [0, size], y: [0, size] };
+const middleWindow = (width: number): Window => {
+  const range = [(size - width) / 2, (size + width) / 2] as const;
+  return { x: range, y: range };
+};
+
 /**
  * The fewest interior pixels showing a face a view must judge: 4 % of the target (655 pixels). Framed to the projected
  * bounds, every fixture's views show more, the thin `ibeam` and `six-axis-arm` least (the counts are in the evidence).
@@ -87,7 +105,11 @@ const minimumInteriorHits = Math.round(size * size * 0.04);
 const fixtureRoot = '../core/brep-table/src/fixtures';
 
 /** A committed table, optionally edited after reading (a derived fixture). */
-type Fixture = Readonly<{ name: string; path: string; edit?: (table: FaceTable) => void }>;
+type Fixture = Readonly<{
+  name: string;
+  path: string;
+  edit?: (table: FaceTable) => void;
+}>;
 const benchTables: readonly Fixture[] = [
   { name: 'hollow-box', path: `${fixtureRoot}/tables/hollow-box.tft1.gz` },
   {
@@ -138,9 +160,9 @@ const benchRungs = [
 ] as const;
 
 /**
- * The freeform rungs judged against the CPU reference (A1, and A2 as a percentile: the grid's depth is its chord's).
- * `gridfinity-box`'s and `bottle`'s Bézier sets are fillet and thread ribbons a pixel or two wide at this size, so they
- * show no interior pixel; `wavy-vase` and `helical-gear` are mostly Bézier sets.
+ * The freeform rungs judged against the CPU reference (A1, and A2 at the maximum). `gridfinity-box`'s and `bottle`'s
+ * Bézier sets are fillet and thread ribbons a pixel or two wide in these views, so they show no interior pixel here;
+ * {@link closeViews} frames them. `wavy-vase` and `helical-gear` are mostly Bézier sets.
  */
 const freeformBenchTables: ReadonlyArray<Fixture & Readonly<{ interiorBezier: boolean }>> = [
   { name: 'gridfinity-box', interiorBezier: false },
@@ -148,6 +170,39 @@ const freeformBenchTables: ReadonlyArray<Fixture & Readonly<{ interiorBezier: bo
   { name: 'wavy-vase', interiorBezier: true },
   { name: 'helical-gear', interiorBezier: true },
 ].map((row) => ({ ...row, path: `${benchRoot}/${row.name}.table.bin.gz` }));
+
+/**
+ * Views close to one Bézier-set face, each from straight ahead and from 63° off its normal: the target spans 6 % of the
+ * table's diagonal, so ribbons fill it and a chord error is many times a pixel. `heat-exchanger` is 822 mm across. Only
+ * a window of a view is judged: the reference's root search is complete, and takes milliseconds a ray on a face of many
+ * patches.
+ */
+const closeViews: ReadonlyArray<Fixture & Readonly<{ faces: readonly number[]; window: Window }>> = [
+  { name: 'gridfinity-box', faces: [0] },
+  { name: 'bottle', faces: [0, 1] },
+  // The foot of the view, where the eye rays graze the vase and a chord of 1e-4 of its size is over A2's line.
+  {
+    name: 'wavy-vase',
+    faces: [0, 16],
+    window: { x: [60, 90], y: [98, 128] } as const,
+  },
+  { name: 'helical-gear', faces: [0, 96] },
+  { name: 'heat-exchanger', faces: [0, 3] },
+].map((row) => ({
+  window: middleWindow(40),
+  ...row,
+  path: `${benchRoot}/${row.name}.table.bin.gz`,
+}));
+
+/**
+ * The most pixels that may see through a joint in one view (`cracks` of {@link Agreement}). The count is reported, and
+ * bounded so that it cannot grow unseen: a joint is drawn by two faces, each to its own trim or chord, and nothing welds
+ * them yet. The analytic tables show up to 5, and the grids' chord hardly moves the freeform ones' 14.
+ */
+const maximumCracks = 16;
+
+/** The most disagreeing pixels a view may leave out of A1 (`isNearBoundary`). */
+const maximumNearBoundary = 1;
 
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -198,14 +253,22 @@ const meshGeometryOf = (glb: Uint8Array<ArrayBuffer>): BufferGeometry => {
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   const jsonLength = view.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength))) as {
-    accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }>;
+    accessors: Array<{
+      bufferView: number;
+      byteOffset?: number;
+      componentType: number;
+      count: number;
+      type: string;
+    }>;
     bufferViews: Array<{ byteOffset?: number; byteLength: number }>;
     meshes: Array<{
       primitives: Array<{
         attributes: Record<string, number>;
         indices?: number;
         mode?: number;
-        extras?: { faceGroups?: Array<{ faceId: number; start: number; count: number }> };
+        extras?: {
+          faceGroups?: Array<{ faceId: number; start: number; count: number }>;
+        };
       }>;
     }>;
   };
@@ -427,6 +490,78 @@ const cameraFor = (table: FaceTable, view: View): Camera => {
   return camera;
 };
 
+/** A Bézier-set face's record: its part, and its offset in that part's `surfaces`. */
+type BezierSet = Readonly<{ table: FaceTable; part: number; record: number }>;
+
+/** A Bézier-set patch's surface point in part space at local `(s, r)`, in f64 from the record's poles. */
+// oxlint-disable-next-line max-params -- A record, its patch and the local parameters.
+const patchPoint = ({ table, part, record }: BezierSet, patch: number, s: number, r: number): Vector3 => {
+  const [surfaces, floats] = [table.words(part, 'surfaces'), table.floats(part, 'surfaces')];
+  const [degreeU, degreeV] = [surfaces[record + 12]!, surfaces[record + 13]!];
+  const basis = (degree: number, t: number): number[] => {
+    let choose = 1;
+    return Array.from({ length: degree + 1 }, (_, index) => {
+      const value = choose * t ** index * (1 - t) ** (degree - index);
+      choose = (choose * (degree - index)) / (index + 1);
+      return value;
+    });
+  };
+  const poles = record + 20 + patch * (4 + 4 * (degreeU + 1) * (degreeV + 1));
+  const sum = [0, 0, 0, 0];
+  const across = basis(degreeU, s);
+  for (const [j, along] of basis(degreeV, r).entries()) {
+    for (const [i, weight] of across.entries()) {
+      for (let axis = 0; axis < 4; axis++) {
+        sum[axis]! += along * weight * floats[poles + (j * (degreeU + 1) + i) * 4 + axis]!;
+      }
+    }
+  }
+  return new Vector3(sum[0]! / sum[3]!, sum[1]! / sum[3]!, sum[2]! / sum[3]!);
+};
+
+/** The unoriented unit normal of a patch inside its parameter square, by central differences in f64. */
+// oxlint-disable-next-line max-params -- A record, its patch and the local parameters.
+const patchNormal = (set: BezierSet, patch: number, s: number, r: number): Vector3 => {
+  const step = 1e-6;
+  const along = (ds: number, dr: number): Vector3 =>
+    patchPoint(set, patch, s + ds, r + dr).sub(patchPoint(set, patch, s - ds, r - dr));
+  return along(step, 0).normalize().cross(along(0, step).normalize()).normalize();
+};
+
+/** A table's Bézier-set faces, part by part in face order: the order of their draws when each part is drawn once. */
+const bezierSets = (table: FaceTable): BezierSet[] =>
+  table.header.parts.flatMap((_, part) => {
+    const faces = table.words(part, 'faces');
+    return Array.from({ length: faces.length / 16 }, (_unused, face) => face).flatMap((face) =>
+      faces[face * 16] === 7 ? [{ table, part, record: faces[face * 16 + 1]! }] : [],
+    );
+  });
+
+/** A perspective camera on the middle of a Bézier-set face's first patch, `tilt` radians off its outward normal. */
+const closeCamera = (table: FaceTable, nth: number, tilt: number): PerspectiveCamera => {
+  // The bench's tables place each part where it is modelled: part space is world space.
+  const set = bezierSets(table)[nth]!;
+  const [x0, y0, z0, x1, y1, z1] = table.header.bounds;
+  const diagonal = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  const point = patchPoint(set, 0, 0.5, 0.5);
+  const normal = patchNormal(set, 0, 0.5, 0.5);
+  if (normal.dot(point.clone().sub(new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))) < 0) {
+    normal.negate();
+  }
+  const side = new Vector3(0, 0, 1).cross(normal);
+  if (side.length() < 0.1) {
+    side.set(1, 0, 0);
+  }
+  const toward = normal.multiplyScalar(Math.cos(tilt)).addScaledVector(side.normalize(), Math.sin(tilt)).normalize();
+  const camera = new PerspectiveCamera(30, 1, diagonal * 0.01, diagonal * 10);
+  camera.up.set(0.01, 0.02, 1).normalize();
+  camera.position.copy(point).addScaledVector(toward, (0.03 * diagonal) / Math.tan(Math.PI / 12));
+  camera.lookAt(point);
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  return camera;
+};
+
 /** The world ray through a pixel's centre (row 0 at the top, as the read-back returns it). */
 const pixelRay = (camera: Camera, x: number, y: number): { origin: Vector3; direction: Vector3 } => {
   const ndcX = ((x + 0.5) / size) * 2 - 1;
@@ -469,12 +604,13 @@ const faceBases = (table: FaceTable): number[] => {
   return bases;
 };
 
-const cpuPicture = (table: FaceTable, camera: Camera, near = nearOf(camera)): Picture => {
+// oxlint-disable-next-line max-params -- A table, the eye, its near plane and the pixels.
+const cpuPicture = (table: FaceTable, camera: Camera, near = nearOf(camera), window: Window = wholeWindow): Picture => {
   const ids = new Int32Array(size * size).fill(-1);
   const points = new Float64Array(size * size * 3);
   const bases = faceBases(table);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = window.y[0]; y < window.y[1]; y++) {
+    for (let x = window.x[0]; x < window.x[1]; x++) {
       const ray = pixelRay(camera, x, y);
       const { direction } = ray;
       const origin = nearStart(camera, ray.origin, direction, near);
@@ -499,7 +635,7 @@ type Agreement = Readonly<{
   /** Interior pixels where the reference shows a face: what A1 judges beyond background. */
   interiorHits: number;
   interiorMismatches: number;
-  /** Interior pixels whose face differs from the pixel-centre reference but not near it (`isNearBoundary`): reported. */
+  /** Disagreeing pixels at a boundary the neighbourhood cannot see (`isNearBoundary`): reported, and few. */
   nearBoundary: number;
   boundaryMismatches: number;
   /**
@@ -512,10 +648,15 @@ type Agreement = Readonly<{
   maxPixelRayErrorMm: number;
   /** Interior pixels that agree on a Bézier-set face (kind 7, drawn by the evaluated grids). */
   freeformInteriorHits: number;
-  /** The depth error over those pixels: largest, 99th percentile, and the count over A2's 0.05 mm. */
+  /** The depth error over those pixels: the largest (what A2 holds), the 99th percentile, and the count over 0.05 mm. */
   freeformMaxDepthErrorMm: number;
   freeformP99DepthErrorMm: number;
   freeformDepthOverLine: number;
+  /**
+   * Pixels that see through the surface: the reference shows a face at the pixel and at all eight neighbours, and the
+   * presenter shows the background, or a face none of them shows more than 1 mm behind the reference.
+   */
+  cracks: number;
 }>;
 
 /**
@@ -536,34 +677,60 @@ const referenceOnGpuRay = (table: FaceTable, camera: Camera, point: Vector3): Re
 };
 
 /**
- * Whether the GPU's face at a pixel is within a quarter pixel of where the reference shows it, or of a face this
- * program set does not draw (kinds 8 and 9, whose pixels A1 leaves out): the reference on the GPU's own ray, or on a
- * ray a quarter pixel off the centre in any of eight directions. Such a pixel is at a boundary narrower than the
- * one-pixel neighbourhood can see (a sliver of `bottle`'s thread run-out), not an interior disagreement. A wrong
- * intersector or trim test disagrees over whole regions, where none of these rays rescues a pixel.
+ * Whether a pixel the GPU and the reference disagree on is at a boundary the one-pixel neighbourhood cannot see, so it is
+ * outside A1's pixels (more than one pixel from a boundary): the reference shows more than one face on the rays a quarter
+ * pixel off the centre in eight directions, or the GPU's face on its own ray, or a face this program set does not draw
+ * (kinds 8 and 9). `bottle`'s thread run-out is such a sliver: four faces meet inside one pixel of its first view, and
+ * the presenter shows the fourth, 0.8 mm behind the others, through the joint. A wrong intersector or trim test
+ * disagrees over whole regions, where every ray shows one face.
  */
 // oxlint-disable-next-line max-params -- The pixel, the GPU's answer and the scene it was drawn from.
 const isNearBoundary = (table: FaceTable, camera: Camera, gpu: Picture, x: number, y: number): boolean => {
   const index = y * size + x;
   const drawn = gpu.ids[index]!;
   const bases = faceBases(table);
-  const rescues = (hit: ReturnType<typeof intersectRay>): boolean =>
-    hit
-      ? hit.instance * 65_536 + bases[hit.part]! + hit.face === drawn ||
-        table.words(hit.part, 'faces')[hit.face * 16]! > 7
-      : drawn < 0;
-  if (drawn >= 0 && rescues(referenceOnGpuRay(table, camera, new Vector3().fromArray(gpu.points, index * 3)))) {
+  const idOf = (hit: ReturnType<typeof intersectRay>): number =>
+    hit ? hit.instance * 65_536 + bases[hit.part]! + hit.face : -1;
+  if (drawn >= 0 && idOf(referenceOnGpuRay(table, camera, new Vector3().fromArray(gpu.points, index * 3))) === drawn) {
     return true;
   }
-  return neighbours.some(([dx, dy]) => {
+  const around = neighbours.map(([dx, dy]) => {
     const ray = pixelRay(camera, x + dx / 4, y + dy / 4);
     const origin = nearStart(camera, ray.origin, ray.direction, nearOf(camera));
-    return rescues(intersectRay(table, origin.toArray(), ray.direction.toArray()));
+    return intersectRay(table, origin.toArray(), ray.direction.toArray());
   });
+  return (
+    new Set(around.map((hit) => idOf(hit))).size > 1 ||
+    around.some((hit) => hit !== undefined && table.words(hit.part, 'faces')[hit.face * 16]! > 7)
+  );
 };
 
-// oxlint-disable-next-line max-params -- Two pictures and the ray they share.
-const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, camera: Camera): Agreement => {
+/** Whether the presenter shows what is behind the surface at a pixel with eight neighbours ({@link Agreement}'s `cracks`). */
+// oxlint-disable-next-line max-params -- Two pictures, their camera and the pixel.
+const isCrack = (gpu: Picture, cpu: Picture, camera: Camera, x: number, y: number): boolean => {
+  const index = y * size + x;
+  const around = neighbours.map(([dx, dy]) => cpu.ids[(y + dy) * size + x + dx]!);
+  const drawn = gpu.ids[index]!;
+  if (around.some((id) => id < 0) || around.includes(drawn)) {
+    return false;
+  }
+  const depth = (picture: Picture): number =>
+    new Vector3()
+      .fromArray(picture.points, index * 3)
+      .sub(camera.position)
+      .dot(new Vector3(0, 0, -1).transformDirection(camera.matrixWorld));
+  return drawn < 0 || depth(gpu) > depth(cpu) + 1;
+};
+
+// oxlint-disable-next-line max-params -- Two pictures, the ray they share and the pixels to judge.
+const compare = (
+  view: string,
+  gpu: Picture,
+  cpu: Picture,
+  table: FaceTable,
+  camera: Camera,
+  window: Window = wholeWindow,
+): Agreement => {
   let nearBoundary = 0;
   let hitPixels = 0;
   let interior = 0;
@@ -572,21 +739,19 @@ const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, cam
   let boundaryMismatches = 0;
   let maxDepthErrorMm = 0;
   let maxPixelRayErrorMm = 0;
+  let cracks = 0;
   const freeformErrors: number[] = [];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = window.y[0]; y < window.y[1]; y++) {
+    for (let x = window.x[0]; x < window.x[1]; x++) {
       const index = y * size + x;
       const id = cpu.ids[index]!;
       if (gpu.ids[index]! >= 0) {
         hitPixels += 1;
       }
-      const isInterior =
-        x > 0 &&
-        y > 0 &&
-        x < size - 1 &&
-        y < size - 1 &&
-        neighbours.every(([dx, dy]) => cpu.ids[(y + dy) * size + x + dx] === id);
+      const isEdge = x === window.x[0] || y === window.y[0] || x === window.x[1] - 1 || y === window.y[1] - 1;
+      const isInterior = !isEdge && neighbours.every(([dx, dy]) => cpu.ids[(y + dy) * size + x + dx] === id);
       const agrees = gpu.ids[index] === id;
+      cracks += !isEdge && isCrack(gpu, cpu, camera, x, y) ? 1 : 0;
       if (!isInterior) {
         boundaryMismatches += agrees ? 0 : 1;
         continue;
@@ -628,6 +793,7 @@ const compare = (view: string, gpu: Picture, cpu: Picture, table: FaceTable, cam
     freeformP99DepthErrorMm:
       freeformErrors.sort((a, b) => a - b)[Math.floor(0.99 * Math.max(0, freeformErrors.length - 1))] ?? 0,
     freeformDepthOverLine: freeformErrors.filter((error) => error > 0.05).length,
+    cracks,
   };
 };
 
@@ -703,9 +869,41 @@ const showIds = (rig: Rig, presenter: BrepTablePresenter): void => {
 };
 
 /**
+ * Draws one full-target pass whose output reads a pack's blocks through the presenter's static library, bound by the
+ * same names, and reads it back. Row 0 of the read-back is pixel row 0 (screen coordinates).
+ */
+const probePass = async (
+  rig: Rig,
+  pack: BrepTablePack,
+  outputOf: (library: ReturnType<typeof wgsl>, pixel: any) => Node<'vec4'>,
+): Promise<Float32Array> => {
+  const words = new StorageBufferAttribute(new Uint32Array(pack.words), 1);
+  const host = new StorageBufferAttribute(new Uint32Array(pack.host), 1);
+  const library = wgsl(brepTableLibrary, [
+    storage(words, 'uint', words.count).toReadOnly().setName('tau_brep_words'),
+    storage(host, 'uint', host.count).toReadOnly().setName('tau_brep_host'),
+  ]);
+  const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+  material.lights = false;
+  material.outputNode = outputOf(library, screenCoordinate.xy.floor());
+  const quad = new Mesh(new PlaneGeometry(2, 2), material);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  camera.position.z = 1;
+  camera.updateMatrixWorld(true);
+  const scene = new Scene();
+  scene.add(quad);
+  rig.renderer.setRenderTarget(rig.target);
+  rig.renderer.render(scene, camera);
+  rig.renderer.setRenderTarget(null);
+  const pixels = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
+  quad.geometry.dispose();
+  material.dispose();
+  return pixels;
+};
+
+/**
  * Runs the presenter's static hit function (`tau_brep_hit`, the fragment entry) on one table-space ray for every draw
- * of a pack: a probe pass whose pixel `i` is draw `i`, over the same library and blocks bound by the same names.
- * Returns `(t, normal)` four floats a draw; `t` is -1 for a miss.
+ * of a pack: a probe pass whose pixel `i` is draw `i`. Returns `(t, normal)` four floats a draw; `t` is -1 for a miss.
  */
 // oxlint-disable-next-line max-params -- The rig, the table and the ray.
 const probeHits = async (
@@ -714,37 +912,43 @@ const probeHits = async (
   origin: readonly number[],
   direction: readonly number[],
 ): Promise<Float32Array> => {
-  const words = new StorageBufferAttribute(new Uint32Array(pack.words), 1);
-  const host = new StorageBufferAttribute(new Uint32Array(pack.host), 1);
-  const library = wgsl(brepTableLibrary, [
-    storage(words, 'uint', words.count).toReadOnly().setName('tau_brep_words'),
-    storage(host, 'uint', host.count).toReadOnly().setName('tau_brep_host'),
-  ]);
-  const trace = wgslFn(brepTableHitEntry, [library]);
-  const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
-  material.lights = false;
-  const pixel = screenCoordinate.xy.floor();
-  material.outputNode = trace({
-    draw: pixel.x.add(pixel.y.mul(size)).toUint(),
-    ro: vec3(...(origin as [number, number, number])),
-    rd: vec3(...(direction as [number, number, number])),
-    near: float(0),
-  }) as unknown as Node<'vec4'>;
-  const quad = new Mesh(new PlaneGeometry(2, 2), material);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
-  camera.position.z = 1;
-  camera.updateMatrixWorld(true);
-  const scene = new Scene();
-  scene.add(quad);
   expect(pack.counts.draws).toBeLessThanOrEqual(size * size);
+  return probePass(
+    rig,
+    pack,
+    (library, pixel) =>
+      wgslFn(brepTableHitEntry, [library])({
+        draw: pixel.x.add(pixel.y.mul(size)).toUint(),
+        ro: vec3(...(origin as [number, number, number])),
+        rd: vec3(...(direction as [number, number, number])),
+        near: float(0),
+      }) as unknown as Node<'vec4'>,
+  );
+};
+
+/**
+ * Draws the presenter's visible meshes as the pick and emphasis passes do: in a scene of their own, through new meshes
+ * that share only the geometry and take the mesh's own variant of the pass's material. Mesh `i` has pick id `i + 1`.
+ */
+// oxlint-disable-next-line max-params -- The rig, what is drawn, from where and with what.
+const proxyPixels = async (
+  rig: Rig,
+  presenter: BrepTablePresenter,
+  camera: Camera,
+  materialOf: (mesh: Mesh) => Material,
+): Promise<Float32Array> => {
+  const scene = new Scene();
+  for (const [index, mesh] of [presenter.mesh, ...presenter.freeformMeshes].entries()) {
+    if (mesh.visible) {
+      const proxy = new Mesh(mesh.geometry, materialOf(mesh));
+      setModelPickId(proxy, index + 1);
+      scene.add(proxy);
+    }
+  }
   rig.renderer.setRenderTarget(rig.target);
   rig.renderer.render(scene, camera);
   rig.renderer.setRenderTarget(null);
-  const pixels = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
-  quad.geometry.dispose();
-  material.dispose();
-  // The read-back's row 0 is the top of the target; the probe's pixel row 0 is the top too (screen coordinates).
-  return pixels;
+  return (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
 };
 
 /**
@@ -753,7 +957,13 @@ const probeHits = async (
  * azimuth and elevation, `z` up.
  */
 const benchPixelRay = (
-  view: Readonly<{ azimuth: number; elevation: number; width: number; height: number; bounds: readonly number[] }>,
+  view: Readonly<{
+    azimuth: number;
+    elevation: number;
+    width: number;
+    height: number;
+    bounds: readonly number[];
+  }>,
   x: number,
   y: number,
 ): { eye: number[]; direction: number[] } => {
@@ -794,6 +1004,89 @@ afterAll(async () => {
       JSON.stringify(evidence, undefined, 2),
     );
   }
+});
+
+/**
+ * A3 and I2 from cold: a device of its own for each row, so no earlier row's pipelines hide a compile. The first table
+ * holds faces of one program only, and every pass that draws a table warms up on it: the scene, the pick and the
+ * emphasis overlay.
+ */
+describe('BRep table presenter from cold (A3, I2)', () => {
+  it.each(['analytic faces', 'Bézier sets'])(
+    'should compile every pass on a first table of only %s, and nothing for the tables after it',
+    async (first) => {
+      const rig = await createRig();
+      const hollow = await loadPack(benchTables[0]!);
+      const vase = await loadPack(freeformBenchTables[2]!);
+      const presenter = createBrepTablePresenter(
+        first === 'analytic faces' ? hollow : { ...vase, counts: { ...vase.counts, analyticDraws: 0 } },
+      );
+      const wash = new MeshBasicMaterial({ color: 0xff_80_00 });
+      const passes = async (table: FaceTable): Promise<{ scene: number; pick: Set<number>; overlay: number }> => {
+        const camera = cameraFor(table, views[0]!);
+        rig.scene.clear();
+        rig.scene.add(presenter.mesh);
+        rig.renderer.setRenderTarget(rig.target);
+        rig.renderer.render(rig.scene, camera);
+        rig.renderer.setRenderTarget(null);
+        const read = await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size);
+        const scene = read as Float32Array;
+        const pick = await proxyPixels(rig, presenter, camera, (mesh) => getModelOwnMaterials(mesh)!.pick());
+        const overlay = await proxyPixels(rig, presenter, camera, (mesh) => getModelOwnMaterials(mesh)!.basic(wash));
+        const covered = (pixels: Float32Array): number =>
+          pixels.reduce((sum, value, index) => sum + (index % 4 === 3 && value > 0 ? 1 : 0), 0);
+        return {
+          scene: covered(scene),
+          pick: new Set(pick.filter((value, index) => index % 4 === 0 && value > 0.5)),
+          overlay: covered(overlay),
+        };
+      };
+      await passes(presenter.pack().table);
+      const warm = { ...rig.instrumented.counts };
+      const steps: Array<Record<string, unknown>> = [];
+      for (const fixture of [
+        freeformBenchTables[2]!,
+        freeformBenchTables[3]!,
+        freeformBenchTables[1]!,
+        benchTables[1]!,
+        freeformBenchTables[0]!,
+      ]) {
+        const before = { ...rig.instrumented.counts };
+        // oxlint-disable-next-line no-await-in-loop -- One table after another.
+        const next = await loadPack(fixture);
+        presenter.replace(next);
+        // oxlint-disable-next-line no-await-in-loop -- One table after another.
+        const drawn = await passes(next.table);
+        const counts = countsSince(before, rig.instrumented.counts);
+        steps.push({
+          name: fixture.name,
+          counts,
+          ...drawn,
+          pick: [...drawn.pick],
+        });
+
+        expect(drawn.scene, fixture.name).toBeGreaterThanOrEqual(minimumInteriorHits);
+        expect(drawn.overlay, fixture.name).toBe(drawn.scene);
+        expect(counts, fixture.name).toMatchObject({
+          shaderModules: 0,
+          renderPipelines: 0,
+          computePipelines: 0,
+        });
+        // The mostly freeform tables are drawn, and picked, by the grids' meshes too (their ids are above 1).
+        if (fixture === freeformBenchTables[2] || fixture === freeformBenchTables[3]) {
+          expect(Math.max(...drawn.pick), fixture.name).toBeGreaterThan(1);
+        }
+      }
+      evidence[`a3-cold/${first}`] = { warm, steps };
+
+      expect(rig.instrumented.errors).toEqual([]);
+      wash.dispose();
+      presenter.dispose();
+      rig.target.dispose();
+      rig.renderer.dispose();
+      rig.instrumented.device.destroy();
+    },
+  );
 });
 
 describe('BRep table presenter in the scene pass', () => {
@@ -861,7 +1154,10 @@ describe('BRep table presenter in the scene pass', () => {
   });
 
   it('should darken near the ground by the height and normal of the hit, not of the proxy box', async () => {
-    const pack = await loadPack({ name: 'drinking-glass', path: `${fixtureRoot}/tables/drinking-glass.tft1.gz` });
+    const pack = await loadPack({
+      name: 'drinking-glass',
+      path: `${fixtureRoot}/tables/drinking-glass.tft1.gz`,
+    });
     const presenter = createBrepTablePresenter(pack);
     const camera = cameraFor(pack.table, views[0]!);
     const draw = async (): Promise<Float32Array> => {
@@ -950,7 +1246,7 @@ describe('BRep table presenter in the scene pass', () => {
 
   describe.each(freeformBenchTables)('A1 and A2 on the evaluated grids of $name', (fixture) => {
     it.each(views)(
-      'should draw the reference face in every interior pixel of a Bézier set, within the grid chord, $name',
+      'should draw the reference face in every interior pixel of a Bézier set, at the reference depth, $name',
       async (view) => {
         const pack = await loadPack(fixture);
         const presenter = createBrepTablePresenter(pack);
@@ -963,7 +1259,10 @@ describe('BRep table presenter in the scene pass', () => {
           pack.table,
           camera,
         );
-        evidence[`grids/${fixture.name}/${view.name}`] = { ...agreement, counts: pack.counts };
+        evidence[`grids/${fixture.name}/${view.name}`] = {
+          ...agreement,
+          counts: pack.counts,
+        };
         presenter.dispose();
 
         expect(rig.instrumented.errors).toEqual([]);
@@ -973,25 +1272,176 @@ describe('BRep table presenter in the scene pass', () => {
         expect(agreement.freeformInteriorHits > 0).toBe(fixture.interiorBezier);
         // The analytic faces beside the grids keep A2.
         expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
-        // A2 on the grids holds at the 99th percentile; its maximum is reported, not held: a grid's depth is its
-        // chord's, which grows as 1/cos along a grazing ray (S4: grids fail A2's maximum, D22).
-        expect(agreement.freeformP99DepthErrorMm).toBeLessThanOrEqual(0.05);
+        // A2 is a maximum. A grid's depth error is its chord over the sine of the ray's angle to the surface, and the
+        // chord is chosen for it.
+        expect(agreement.freeformMaxDepthErrorMm).toBeLessThanOrEqual(0.05);
+        expect(agreement.cracks).toBeLessThanOrEqual(maximumCracks);
+        expect(agreement.nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
       },
     );
   });
 
+  describe.each(closeViews)('A1 and A2 close to the Bézier sets of $name', ({ faces, window, ...fixture }) => {
+    it.each(faces.flatMap((face) => [0, 1.1].map((tilt) => ({ face, tilt }))))(
+      'should draw the reference face at the reference depth close to Bézier set $face, tilted $tilt',
+      async ({ face, tilt }) => {
+        const pack = await loadPack(fixture);
+        const presenter = createBrepTablePresenter(pack);
+        showIds(rig, presenter);
+        const camera = closeCamera(pack.table, face, tilt);
+        const agreement = compare(
+          `close-${face}-${tilt}`,
+          await gpuPicture(rig, presenter, camera),
+          cpuPicture(pack.table, camera, nearOf(camera), window),
+          pack.table,
+          camera,
+          window,
+        );
+        evidence[`close/${fixture.name}/${face}/${tilt}`] = {
+          ...agreement,
+          counts: pack.counts,
+        };
+        presenter.dispose();
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(agreement.freeformInteriorHits).toBeGreaterThan(0);
+        expect(agreement.interiorMismatches).toBe(0);
+        expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
+        expect(agreement.freeformMaxDepthErrorMm).toBeLessThanOrEqual(0.05);
+        expect(agreement.cracks).toBeLessThanOrEqual(maximumCracks);
+        expect(agreement.nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
+      },
+    );
+  });
+
+  it('should pick what the scene draws through proxies that share only the geometry, as the picker draws', async () => {
+    const pack = await loadPack(freeformBenchTables[3]!);
+    const presenter = createBrepTablePresenter(pack);
+    showIds(rig, presenter);
+    const camera = cameraFor(pack.table, views[0]!);
+    const drawn = await gpuPicture(rig, presenter, camera);
+    const pixels = await proxyPixels(rig, presenter, camera, (mesh) => getModelOwnMaterials(mesh)!.pick());
+    let picked = 0;
+    let wrong = 0;
+    let worst = 0;
+    for (let index = 0; index < size * size; index++) {
+      const isPicked = pixels[index * 4]! > 0.5;
+      picked += isPicked && pixels[index * 4]! > 1.5 ? 1 : 0;
+      wrong += isPicked === drawn.ids[index]! >= 0 ? 0 : 1;
+      if (isPicked) {
+        const point = new Vector3(...pixels.subarray(index * 4 + 1, index * 4 + 4));
+        worst = Math.max(worst, point.distanceTo(new Vector3().fromArray(drawn.points, index * 3)));
+      }
+    }
+    evidence['pick'] = { picked, wrong, worst, levels: pack.counts.gridLevels };
+    presenter.dispose();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    // More than one level is drawn, so a proxy that lost its level's first grid draws another level's grids.
+    expect(pack.counts.gridLevels.filter((count) => count > 0).length).toBeGreaterThan(1);
+    expect(picked).toBeGreaterThanOrEqual(minimumInteriorHits);
+    expect(wrong).toBe(0);
+    expect(worst).toBe(0);
+  });
+
+  it('should shade an edge collapsed to a point by the surface beside it, not by rounding noise', async () => {
+    const pack = await loadPack({
+      name: 'heat-exchanger',
+      path: `${benchRoot}/heat-exchanger.table.bin.gz`,
+    });
+    const { table, host, counts } = pack;
+    /** A collapsed edge: its patch, and the parameters along it at a fraction, `inside` from it. */
+    type Edge = Readonly<{
+      draw: number;
+      set: BezierSet;
+      patch: number;
+      at: (t: number, inside: number) => number[];
+    }>;
+    const edges: Edge[] = [];
+    for (const [nth, set] of bezierSets(table).entries()) {
+      const { part, record } = set;
+      const [surfaces, floats] = [table.words(part, 'surfaces'), table.floats(part, 'surfaces')];
+      const [columns, rows] = [surfaces[record + 12]! + 1, surfaces[record + 13]! + 1];
+      for (let patch = 0; patch < surfaces[record + 15]!; patch++) {
+        const poles = record + 20 + patch * (4 + 4 * columns * rows);
+        const pole = (i: number, j: number): Vector3 => {
+          const at = poles + (j * columns + i) * 4;
+          return new Vector3().fromArray(floats, at).divideScalar(floats[at + 3]!);
+        };
+        const isPoint = (points: readonly Vector3[]): boolean =>
+          points.every((point) => point.distanceTo(points[0]!) < 1e-4);
+        const row = (j: number): Vector3[] => Array.from({ length: columns }, (_, i) => pole(i, j));
+        const column = (i: number): Vector3[] => Array.from({ length: rows }, (_, j) => pole(i, j));
+        const draw = counts.analyticDraws + nth;
+        const add = (points: readonly Vector3[], at: Edge['at']): void => {
+          if (isPoint(points)) {
+            edges.push({ draw, set, patch, at });
+          }
+        };
+        add(row(0), (t, inside) => [t, inside]);
+        add(row(rows - 1), (t, inside) => [t, 1 - inside]);
+        add(column(0), (t, inside) => [inside, t]);
+        add(column(columns - 1), (t, inside) => [1 - inside, t]);
+      }
+    }
+    expect(edges.length).toBeGreaterThan(0);
+    expect(edges.length).toBeLessThanOrEqual(size);
+    // One grid an edge, unsplit, after the header, draws and transforms of the pack; one pixel row a grid, nine
+    // fractions along its edge.
+    const probed = new Uint32Array(host[6]! + edges.length * brepHostGridWords);
+    probed.set(host.subarray(0, host[6]));
+    const local = new Float32Array(size * edges.length * 2);
+    for (const [index, { draw, patch, at }] of edges.entries()) {
+      probed.set([draw, patch, 0, 1 + 65_536], host[6]! + index * brepHostGridWords);
+      for (let k = 0; k <= 8; k++) {
+        local.set(at(k / 8, 0), (index * size + k) * 2);
+      }
+    }
+    const pixels = await probePass(rig, { ...pack, host: probed }, (library, pixel) => {
+      const fractions = storage(new StorageBufferAttribute(local, 2), 'vec2', local.length / 2).toReadOnly();
+      const grid = pixel.y.min(edges.length - 1).toUint();
+      const xy = fractions.element(grid.mul(size).add(pixel.x.toUint()));
+      const vertex = wgslFn(brepTableGridVertexEntry, [library])({
+        instance: grid,
+        xy,
+      }) as any;
+      return vec4(vertex.element(int(1)), 1) as unknown as Node<'vec4'>;
+    });
+    let worst = 0;
+    for (const [index, { set, patch, at }] of edges.entries()) {
+      for (let k = 0; k <= 8; k++) {
+        const normal = new Vector3().fromArray(pixels, (index * size + k) * 4);
+        // The surface's normal beside the edge, off the patch's own corners.
+        const [s, r] = at(0.001 + (0.998 * k) / 8, 0.001);
+        const cosine = Math.abs(normal.dot(patchNormal(set, patch, s!, r!)));
+        worst = Math.max(worst, (Math.acos(Math.min(1, cosine)) * 180) / Math.PI);
+      }
+    }
+    evidence['collapsed-edges'] = { edges: edges.length, worstDegrees: worst };
+
+    expect(rig.instrumented.errors).toEqual([]);
+    expect(worst).toBeLessThan(5);
+  });
+
   describe.each(benchRungs)('A1 against the kernel mesh on %s', (name) => {
     it.each(views)(
-      'should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
+      'should draw the mesh face in every interior pixel the mesh shows a face of a kind drawn here, $name',
       async (view) => {
-        const pack = await packAnalytic({ name, path: `${benchRoot}/${name}.table.bin.gz` });
+        const pack = await packAnalytic({
+          name,
+          path: `${benchRoot}/${name}.table.bin.gz`,
+        });
         const presenter = createBrepTablePresenter(pack);
         showIds(rig, presenter);
         const camera = cameraFor(pack.table, view);
         const drawn = await gpuPicture(rig, presenter, camera);
         // The mesh alone in the same pass and target: its face ordinal plus one and its point.
         const geometry = meshGeometryOf(await readTable(`${benchRoot}/${name}.glb.gz`));
-        const meshMaterial = new MeshBasicNodeMaterial({ side: DoubleSide, toneMapped: false, fog: false });
+        const meshMaterial = new MeshBasicNodeMaterial({
+          side: DoubleSide,
+          toneMapped: false,
+          fog: false,
+        });
         meshMaterial.lights = false;
         meshMaterial.outputNode = vec4(attribute<'float'>('tauFace', 'float'), positionWorld);
         const mesh = new Mesh(geometry, meshMaterial);
@@ -1008,7 +1458,12 @@ describe('BRep table presenter in the scene pass', () => {
         let mismatches = 0;
         let nearBoundary = 0;
         let deferred = 0;
-        const samples: Array<{ x: number; y: number; mesh: number; drawn: number }> = [];
+        const samples: Array<{
+          x: number;
+          y: number;
+          mesh: number;
+          drawn: number;
+        }> = [];
         for (let y = 1; y < size - 1; y++) {
           for (let x = 1; x < size - 1; x++) {
             const index = y * size + x;
@@ -1047,6 +1502,7 @@ describe('BRep table presenter in the scene pass', () => {
         expect(rig.instrumented.errors).toEqual([]);
         expect(interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
         expect(mismatches).toBe(0);
+        expect(nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
       },
     );
   });
@@ -1158,7 +1614,12 @@ describe('BRep table presenter in the scene pass', () => {
       await step(`drag-${index}`, table);
       const counts = countsSince(before, rig.instrumented.counts);
       // Two update ranges of exactly the changed words, no buffer and no bind group.
-      expect(counts).toMatchObject({ bindGroups: 0, buffers: 0, writes: 2, bytes: 9 * 4 });
+      expect(counts).toMatchObject({
+        bindGroups: 0,
+        buffers: 0,
+        writes: 2,
+        bytes: 9 * 4,
+      });
     }
 
     // A pose: the instance moves 5 mm along x (its transform and inverse in the host block, and the table's words).
@@ -1251,10 +1712,27 @@ describe('BRep table presenter in the scene pass', () => {
    * the face the bench drew must be missed. The presenter counts each joint from one value (`tb_inside_loops`).
    */
   it.each([
-    { fixture: 'hollow-box', view: 'v1', azimuth: 35, elevation: 28, pixel: [234, 265] as const, benchFace: 9 },
-    { fixture: 'spur-gearbox', view: 'v2', azimuth: 215, elevation: -24, pixel: [392, 502] as const, benchFace: 3 },
+    {
+      fixture: 'hollow-box',
+      view: 'v1',
+      azimuth: 35,
+      elevation: 28,
+      pixel: [234, 265] as const,
+      benchFace: 9,
+    },
+    {
+      fixture: 'spur-gearbox',
+      view: 'v2',
+      azimuth: 215,
+      elevation: -24,
+      pixel: [392, 502] as const,
+      benchFace: 3,
+    },
   ])("should find the reference face on the bench's known joint ray of $fixture $view", async (row) => {
-    const pack = await packAnalytic({ name: row.fixture, path: `${benchRoot}/${row.fixture}.table.bin.gz` });
+    const pack = await packAnalytic({
+      name: row.fixture,
+      path: `${benchRoot}/${row.fixture}.table.bin.gz`,
+    });
     const view = {
       azimuth: row.azimuth,
       elevation: row.elevation,
@@ -1285,7 +1763,11 @@ describe('BRep table presenter in the scene pass', () => {
         nearest = { t, face: host[at + 2]! };
       }
     }
-    evidence[`joint/${row.fixture}/${row.view}`] = { reference: reference?.face ?? -1, nearest, benchFaceHit };
+    evidence[`joint/${row.fixture}/${row.view}`] = {
+      reference: reference?.face ?? -1,
+      nearest,
+      benchFaceHit,
+    };
 
     expect(rig.instrumented.errors).toEqual([]);
     expect(nearest.face).toBe(reference?.face ?? -1);
@@ -1313,7 +1795,11 @@ describe('BRep table presenter in the scene pass', () => {
         words[16 + 16 * part + word]! += gap;
       }
     }
-    const presenter = createBrepTablePresenter({ ...hollow, words, wordCount: blockWords });
+    const presenter = createBrepTablePresenter({
+      ...hollow,
+      words,
+      wordCount: blockWords,
+    });
     showIds(rig, presenter);
     const camera = cameraFor(table, views[0]!);
     const original = cpuPicture(table, camera);
@@ -1358,7 +1844,14 @@ describe('BRep table presenter in the scene pass', () => {
       (sum, id, index) => sum + (id === original.ids[index] ? 0 : 1),
       0,
     );
-    evidence['16-mib'] = { bound, edited, changed, counts, blockBytes: blockWords * 4, stepWords };
+    evidence['16-mib'] = {
+      bound,
+      edited,
+      changed,
+      counts,
+      blockBytes: blockWords * 4,
+      stepWords,
+    };
     presenter.dispose();
 
     expect(rig.instrumented.errors).toEqual([]);

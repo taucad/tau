@@ -20,8 +20,8 @@
 
 /**
  * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
- * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset, 7
- * to 11 the grids at each level of `brepGridLevels` (the grids are stored level by level, in that order).
+ * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset.
+ * The grids are stored level by level, in the order of `brepGridLevels`.
  */
 export const brepHostHeaderWords = 16;
 
@@ -29,17 +29,20 @@ export const brepHostHeaderWords = 16;
 export const brepHostGridWords = 4;
 
 /**
- * The most cells per side of the parameter grid one grid instance evaluates: `(n + 1)²` vertices and `2n²` triangles a
+ * The most cells a side of the parameter grid one grid instance evaluates: `(n + 1)²` vertices and `2n²` triangles a
  * sub-patch. A power of two, so the geometry's fractions `k / n` and the sub-patch ends are exact in `f32` and two
  * neighbouring sub-patches evaluate their shared edge at the same parameters (no crack inside a face).
  */
 export const brepGridCells = 16;
 
 /**
- * The grid levels: cells per side of the grid a level's instances draw, one instanced draw each. A face's patches all
- * use one level, so its shared patch edges meet; a patch that needs more than {@link brepGridCells} cells is split.
+ * The grid levels: cells along `u` and `v` of the grid a level's instances draw, one instanced draw each. A face's
+ * patches all use one level, so their shared edges meet; a patch that needs more than {@link brepGridCells} cells along
+ * a direction is split along it.
  */
-export const brepGridLevels: readonly number[] = [1, 2, 4, 8, 16];
+export const brepGridLevels: ReadonlyArray<readonly [number, number]> = [1, 2, 4, 8, brepGridCells].flatMap((u) =>
+  [1, 2, 4, 8, brepGridCells].map((v) => [u, v] as const),
+);
 
 /** The highest Bézier degree a kind 7 record carries (face-table-v1.md § 6). */
 export const brepBezierMaxDegree = 13;
@@ -416,7 +419,7 @@ fn tb_hit_local(f: TbFace, o0: vec3f, d: vec3f, tMin: f32) -> f32 {
 
 // --------------------------------------------------------------------------------- Bézier sets: evaluated grids (W41)
 // S4's technique (b), promoted as rewritten text: one instance is one sub-patch of a Bézier set's patch, its
-// (n + 1)² grid evaluated in the vertex stage; the fragment stage tests the interpolated face parameter against the
+// grid evaluated in the vertex stage; the fragment stage tests the interpolated face parameter against the
 // face's trims (the same tb_trim the analytic faces use). The record (face-table-v1.md § 6): degU, degV, flags,
 // patchCount at words 12 to 15 of an identity frame, then per patch u0, u1, v0, v1 and the homogeneous poles
 // (x·w, y·w, z·w, w), u fastest.
@@ -482,7 +485,9 @@ fn tb_bernstein_derivative(n: u32, t: f32) -> array<f32, ${brepBezierMaxDegree +
 }
 
 // A patch's point and unoriented unit normal in part space at local (s, r), from one evaluation with the rational
-// partial derivatives; the normal is 0 where both derivatives vanish.
+// partial derivatives. The normal is 0 where the cross product is no larger than the f32 rounding of the derivatives
+// can make it: at an edge collapsed to a point away from the origin, the poles cancel to noise, not to 0, and the noise
+// has a direction. A derivative of degree n sums terms of size n |p| w, so its rounding is some units of 6e-8 n |p| w.
 struct TbPatchPoint { p: vec3f, n: vec3f }
 fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   let bu = tb_bernstein(g.degU, sr.x);
@@ -506,13 +511,17 @@ fn tb_patch_frame(g: TbGrid, sr: vec2f) -> TbPatchPoint {
     hv += dv[j] * row;
   }
   let p = h.xyz / h.w;
-  let n = cross(hu.xyz - p * hu.w, hv.xyz - p * hv.w);
-  let length2 = dot(n, n);
-  if (!(length2 > 1.0e-30)) { return TbPatchPoint(p, vec3f(0.0)); }
-  return TbPatchPoint(p, n * inverseSqrt(length2));
+  let alongU = hu.xyz - p * hu.w;
+  let alongV = hv.xyz - p * hv.w;
+  let n = cross(alongU, alongV);
+  let size = length(n);
+  let rounding = 2.0e-6 * length(h.xyz);
+  let noise = rounding * (f32(g.degU) * length(alongV) + f32(g.degV) * length(alongU));
+  if (!(size > max(noise, 1.0e-30))) { return TbPatchPoint(p, vec3f(0.0)); }
+  return TbPatchPoint(p, n / size);
 }
 
-// The point and normal, the normal stepped a little toward the patch's centre where the derivatives vanish (a pole
+// The point and normal, the normal stepped a little toward the patch's centre where the derivatives vanish (an edge
 // collapsed to an apex); the point is always the one at (s, r), so neighbouring grids meet.
 fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
   var e = tb_patch_frame(g, sr);

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { Box3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { loadBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
@@ -9,8 +10,10 @@ import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-p
 
 const fixtures = fileURLToPath(new URL('../../../../../core/brep-table/src/fixtures/', import.meta.url));
 
-const loaded = (path: string): BrepTablePack => {
-  const load = loadBrepTable(new Uint8Array(gunzipSync(readFileSync(`${fixtures}${path}`))));
+const bench = fileURLToPath(new URL('../../../bench/brep-gh/fixtures/', import.meta.url));
+
+const loaded = (path: string, root = fixtures): BrepTablePack => {
+  const load = loadBrepTable(new Uint8Array(gunzipSync(readFileSync(`${root}${path}`))));
   if (!load.ok) {
     throw new Error(load.refusal.detail);
   }
@@ -40,6 +43,24 @@ describe('createBrepTablePresenter', () => {
     presenter.replace(hollow);
 
     expect(hollow.words).toEqual(words);
+    presenter.dispose();
+  });
+
+  it("should give the proxies and every grid level the table's bounds, for the stage's framing and the picker's culling", () => {
+    const vase = loaded('wavy-vase.table.bin.gz', bench);
+    const cube = loaded('corpus/positive/cube.tft1.gz');
+    const presenter = createBrepTablePresenter(vase);
+    const measured = (): number[] => {
+      const box = new Box3().setFromObject(presenter.mesh);
+      return [...box.min.toArray(), ...box.max.toArray()];
+    };
+
+    expect(measured()).toEqual([...vase.table.header.bounds]);
+    presenter.replace(cube);
+    expect(measured()).toEqual([...cube.table.header.bounds]);
+    for (const { geometry } of [presenter.mesh, ...presenter.freeformMeshes]) {
+      expect(geometry.boundingSphere?.radius).toBeCloseTo(Math.hypot(10, 10, 10) / 2, 5);
+    }
     presenter.dispose();
   });
 });

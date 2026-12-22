@@ -6,13 +6,13 @@
  *
  * - the table's `surface` block, copied unchanged into a word array with room to grow;
  * - the host block: a header, one draw for each face a program draws (analytic faces first, then Bézier sets), each
- *   instance's transform and inverse, and the evaluated grids of the Bézier sets' patches (W41: the grids' split is
- *   chosen here once per structure from the control net, {@link brepGridSplit}; the points are evaluated on the GPU).
+ *   instance's transform and inverse, and the evaluated grids of the Bézier sets' patches (W41: chosen from the control
+ *   nets in `brep-table-grids.ts` and counted before they are stored; the points are evaluated on the GPU).
  *
  * A table that fails validation is refused with `BREP_TABLE_INVALID` and the first issue's code (PA-1 § 6). A valid
  * table the host cannot present whole is refused with a host code, reported as itself (PA-2, question 4): a drawn face
  * of a kind no program here draws (`TABLE_FACE_KIND_UNSUPPORTED`, invariant I7: kinds 8 and 9), a type 3 curve
- * (`TABLE_CURVE_TYPE_UNSUPPORTED`), or a table or device over budget (`TABLE_OVER_BUDGET`). Either way the mesh view
+ * (`TABLE_CURVE_TYPE_UNSUPPORTED`), or a table, its grids or a device over budget (`TABLE_OVER_BUDGET`). Either way the mesh view
  * stays.
  */
 
@@ -20,9 +20,13 @@ import { curveType, faceKind, faceTableMagic, hostTableIssueCodes, readFaceTable
 import type { ContractIssue, FaceTable, TableIssueCode } from '@taucad/brep-table-core';
 
 import {
-  brepBezierMaxDegree,
-  brepGridCells,
-  brepGridLevels,
+  brepGridMaxTriangles,
+  brepGridPlanSteps,
+  finishSteps,
+  planBrepGrids,
+} from '#graphics/three/materials/brep-table-grids.js';
+import type { BrepGridPlan } from '#graphics/three/materials/brep-table-grids.js';
+import {
   brepHostDrawWords,
   brepHostGridWords,
   brepHostHeaderWords,
@@ -105,6 +109,12 @@ export type BrepTablePackCounts = Readonly<{
   grids: number;
   /** Grid instances at each level of `brepGridLevels`, in that order (the host block holds them so). */
   gridLevels: readonly number[];
+  /** Triangles the grids draw. */
+  gridTriangles: number;
+  /** Bézier-set faces drawn over their chord, because their patches are split as finely as the grids go. */
+  gridCappedFaces: number;
+  /** The largest bound of the distance a grid leaves between a triangle and the surface at one parameter, in millimetres. */
+  gridError: number;
   /**
    * Faces of kinds this program set does not draw yet (8 and 9: W37), on drawn instances. `loadBrepTable` refuses
    * a table where this is not 0 (I7); only {@link packBrepTable}, which tests call directly, returns such a pack.
@@ -271,7 +281,11 @@ const unsupportedFace = (table: FaceTable): BrepTableIssue | undefined => {
  * @param message - What is over.
  * @returns The issue.
  */
-const overBudget = (message: string): BrepTableIssue => ({ code: 'TABLE_OVER_BUDGET', rule: 0, message });
+const overBudget = (message: string): BrepTableIssue => ({
+  code: 'TABLE_OVER_BUDGET',
+  rule: 0,
+  message,
+});
 
 /**
  * The storage-slot check: both blocks are bound in the vertex and the fragment stage.
@@ -320,209 +334,67 @@ const invertTransform = (c: Float32Array): number[] => {
   return [...[0, 1, 2].flatMap((column) => [0, 1, 2].map((row) => inverse[row]![column]!)), ...translation];
 };
 
-/**
- * The chord a grid is split for: the largest distance, in part millimetres, the evaluated grid may leave between the
- * surface and its triangles at rest, `max(1e-3 mm, 1e-4 × the part's box diagonal)` (0.01 mm on a 100 mm part, about
- * a sixth of a pixel when the part fills a 1,600-pixel view). The split is fixed per structure, not per view (D22: the
- * grid is the interacting technique; a closer view shows the chord).
- */
-export const brepGridChordFraction = 1e-4;
+/** Each drawn instance's part: every instance that is neither hidden nor an operand. */
+export const drawnPartsOf = (table: FaceTable): number[] => {
+  const words = table.words(-1, 'instances');
+  return table.header.instances.flatMap((_, instance) => {
+    const at = instance * recordWords.instance;
+    return (words[at + 1]! & (hiddenInstance | operandInstance)) === 0 ? [words[at]!] : [];
+  });
+};
 
-/** The smallest chord a grid is split for, in millimetres. */
-export const brepGridChordFloor = 1e-3;
+/** Words of the host block, from counts alone. */
+const hostWordsOf = (table: FaceTable, drawnParts: readonly number[], plan: BrepGridPlan): number =>
+  brepHostHeaderWords +
+  drawnParts.reduce((sum, part) => sum + table.header.parts[part]!.counts.faces, 0) * brepHostDrawWords +
+  table.header.instances.length * brepHostTransformWords +
+  plan.grids * brepHostGridWords;
 
-/** The most sub-patches a patch is split into along each direction. */
-export const brepGridMaxSplit = 64;
+/** The most grids one step of {@link brepHostSteps} stores. */
+const gridsPerStep = 8192;
 
-/** Scratch for one patch's projected poles: at most 14 × 14 poles of three coordinates. */
-const projected = new Float64Array((brepBezierMaxDegree + 1) ** 2 * 3);
-
-/**
- * The bend of one patch from its control net: the largest second differences of the projected poles along `u` and
- * along `v` and of the twist, each times its degree factor and the weights' spread.
- *
- * @param floats - The part's `surfaces` words as floats.
- * @param base - The word of the patch's first pole.
- * @param degrees - The patch's degrees `[u, v]`.
- * @returns `[along u, along v, twist]` bounds of the second derivatives, in millimetres.
- */
-const patchBend = (
-  floats: Float32Array,
-  base: number,
-  degrees: readonly [number, number],
-): readonly [number, number, number] => {
-  const [degreeU, degreeV] = degrees;
-  const columns = degreeU + 1;
-  const count = columns * (degreeV + 1);
-  let low = Number.POSITIVE_INFINITY;
-  let high = 0;
-  for (let index = 0; index < count; index++) {
-    const at = base + index * 4;
-    const weight = floats[at + 3]!;
-    low = Math.min(low, Math.abs(weight));
-    high = Math.max(high, Math.abs(weight));
-    projected[index * 3] = floats[at]! / weight;
-    projected[index * 3 + 1] = floats[at + 1]! / weight;
-    projected[index * 3 + 2] = floats[at + 2]! / weight;
-  }
-  // A rational patch bends more than its projected net shows where the weights differ: scale by their spread.
-  const spread = low > 0 ? (high / low) ** 2 : Number.POSITIVE_INFINITY;
-  // Squared lengths in the loop (Math.hypot is slow on a hot path); one square root each at the end.
-  let alongU = 0;
-  let alongV = 0;
-  let twist = 0;
-  const p = projected;
-  const square = (x: number, y: number, z: number): number => x * x + y * y + z * z;
-  for (let j = 0; j <= degreeV; j++) {
-    for (let i = 0; i <= degreeU; i++) {
-      const at = (i + j * columns) * 3;
-      const right = at + 3;
-      const up = at + columns * 3;
-      if (i >= 1 && i < degreeU) {
-        const left = at - 3;
-        alongU = Math.max(
-          alongU,
-          square(
-            p[right]! - 2 * p[at]! + p[left]!,
-            p[right + 1]! - 2 * p[at + 1]! + p[left + 1]!,
-            p[right + 2]! - 2 * p[at + 2]! + p[left + 2]!,
-          ),
-        );
-      }
-      if (j >= 1 && j < degreeV) {
-        const down = at - columns * 3;
-        alongV = Math.max(
-          alongV,
-          square(
-            p[up]! - 2 * p[at]! + p[down]!,
-            p[up + 1]! - 2 * p[at + 1]! + p[down + 1]!,
-            p[up + 2]! - 2 * p[at + 2]! + p[down + 2]!,
-          ),
-        );
-      }
-      if (i < degreeU && j < degreeV) {
-        const diagonal = up + 3;
-        twist = Math.max(
-          twist,
-          square(
-            p[diagonal]! - p[up]! - p[right]! + p[at]!,
-            p[diagonal + 1]! - p[up + 1]! - p[right + 1]! + p[at + 1]!,
-            p[diagonal + 2]! - p[up + 2]! - p[right + 2]! + p[at + 2]!,
-          ),
-        );
+/** Stores the grids of a run of one face's patches from word `at` of the host block, and returns the word after them. */
+// oxlint-disable-next-line max-params -- The block, where the run starts in it, its draw, its patches and their split.
+const storeGrids = (
+  host: Uint32Array,
+  at: number,
+  draw: number,
+  [first, end]: readonly [number, number],
+  { su, sv }: Readonly<{ su: number; sv: number }>,
+): number => {
+  const split = su | (sv << 16);
+  let grid = at;
+  for (let patch = first; patch < end; patch++) {
+    for (let j = 0; j < sv; j++) {
+      for (let i = 0; i < su; i++) {
+        host[grid] = draw;
+        host[grid + 1] = patch;
+        host[grid + 2] = i | (j << 16);
+        host[grid + 3] = split;
+        grid += brepHostGridWords;
       }
     }
   }
-  return [
-    spread * degreeU * (degreeU - 1) * Math.sqrt(alongU),
-    spread * degreeV * (degreeV - 1) * Math.sqrt(alongV),
-    spread * degreeU * degreeV * Math.sqrt(twist),
-  ];
+  return grid;
 };
 
 /**
- * The grid of a Bézier set: the cells a side of each grid instance (a level of {@link brepGridLevels}) and the
- * sub-patches along `u` and `v`, the same for every patch of the face so the patches' shared edges are evaluated at the
- * same parameters. Chosen from the control net once per structure: the second differences of the projected poles bound
- * the second derivatives (scaled by the degree and by the weights' spread for a rational patch), and a grid of step `h`
- * leaves a chord of at most `M h² / 8`. A face whose patches need few cells (many small patches, nearly flat ones) is
- * drawn with a coarser level rather than 16 cells a patch.
- *
- * @param surfaces - The part's `surfaces` words.
- * @param surfaceFloats - The same words as floats.
- * @param offset - The record's word offset in the part's `surfaces`.
- * @param chord - The chord to stay within, in millimetres.
- * @returns `[cells, su, sv]`: cells a level of `brepGridLevels`, su and sv each in `[1, brepGridMaxSplit]`.
- * @public
- */
-// oxlint-disable-next-line max-params -- The record's words, as integers and as floats, its offset and the chord.
-export function brepGridSplit(
-  surfaces: Uint32Array,
-  surfaceFloats: Float32Array,
-  offset: number,
-  chord: number,
-): readonly [number, number, number] {
-  const degrees = [surfaces[offset + 12]!, surfaces[offset + 13]!] as const;
-  const patches = surfaces[offset + 15]!;
-  const poleWords = 4 * (degrees[0] + 1) * (degrees[1] + 1);
-  let bendU = 0;
-  let bendV = 0;
-  let twist = 0;
-  for (let patch = 0; patch < patches; patch++) {
-    const [u, v, uv] = patchBend(surfaceFloats, offset + 16 + patch * (4 + poleWords) + 4, degrees);
-    bendU = Math.max(bendU, u);
-    bendV = Math.max(bendV, v);
-    twist = Math.max(twist, uv);
-  }
-  // A triangle of steps hu, hv leaves at most (hu² Muu + 2 hu hv Muv + hv² Mvv) / 8; each direction is given half of
-  // the chord, the twist shared between them. Cells a patch side, along each direction:
-  const cellsAlong = (bend: number): number => {
-    const curvature = bend + twist;
-    return Number.isFinite(curvature)
-      ? Math.max(1, Math.ceil(Math.sqrt(curvature / (4 * chord))))
-      : brepGridCells * brepGridMaxSplit;
-  };
-  const [cellsU, cellsV] = [cellsAlong(bendU), cellsAlong(bendV)];
-  const most = Math.max(cellsU, cellsV);
-  if (most <= brepGridCells) {
-    return [brepGridLevels.find((level) => level >= most) ?? brepGridCells, 1, 1];
-  }
-  const split = (cells: number): number => Math.min(brepGridMaxSplit, Math.ceil(cells / brepGridCells));
-  return [brepGridCells, split(cellsU), split(cellsV)];
-}
-
-/**
- * The grids of one part's Bézier-set faces: for each, its face ordinal, patch count, level and split (once per part, so
- * a part drawn by several instances is split once).
- *
- * @param table - A validated table.
- * @param part - The part whose Bézier sets are split, at a chord from its own size.
- * @returns `[face, patches, level index, su, sv]` five numbers a Bézier-set face.
- */
-const partGrids = (table: FaceTable, part: number): number[] => {
-  const faces = table.words(part, 'faces');
-  const surfaces = table.words(part, 'surfaces');
-  const surfaceFloats = table.floats(part, 'surfaces');
-  const bounds = table.floats(part, 'faceBoxes');
-  const low = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-  const high = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  for (let face = 0; face * 6 < bounds.length; face++) {
-    for (let axis = 0; axis < 3; axis++) {
-      low[axis] = Math.min(low[axis]!, bounds[face * 6 + axis]!);
-      high[axis] = Math.max(high[axis]!, bounds[face * 6 + 3 + axis]!);
-    }
-  }
-  const diagonal = Math.hypot(high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!);
-  const chord = Math.max(brepGridChordFloor, brepGridChordFraction * (Number.isFinite(diagonal) ? diagonal : 0));
-  const grids: number[] = [];
-  for (let face = 0; face * recordWords.face < faces.length; face++) {
-    if (freeformKinds.has(faces[face * recordWords.face]!)) {
-      const offset = faces[face * recordWords.face + 1]!;
-      const [cells, su, sv] = brepGridSplit(surfaces, surfaceFloats, offset, chord);
-      grids.push(face, surfaces[offset + 15]!, brepGridLevels.indexOf(cells), su, sv);
-    }
-  }
-  return grids;
-};
-
-/**
- * Packs a validated table: the `surface` block and the host block.
+ * Packs the host block of a validated table: its draws, its instances' transforms and its Bézier sets' grids, the
+ * grids in steps of some thousands.
  *
  * @param table - A table `readFaceTable` accepted.
- * @returns The surface block with room to grow, the host block and the counts.
- * @public
+ * @param plan - The grids of its Bézier sets.
+ * @returns The host block and the counts, after its steps.
  */
-export function packBrepTable(table: FaceTable): BrepTablePack {
-  const wordCount = table.surfaceBlock.length;
-  const words = new Uint32Array(capacityFor(wordCount));
-  words.set(table.surfaceBlock);
-
+export function* brepHostSteps(
+  table: FaceTable,
+  plan: BrepGridPlan,
+): Generator<void, Readonly<{ host: Uint32Array<ArrayBuffer>; counts: BrepTablePackCounts }>, void> {
   const instanceWords = table.words(-1, 'instances');
   const instanceFloats = table.floats(-1, 'instances');
   const instanceCount = table.header.instances.length;
   const analytic: number[] = [];
   const freeform: number[] = [];
-  const gridsOfDraws: Array<readonly [draw: number, grids: readonly number[], start: number]> = [];
   let faces = 0;
   let deferredFaces = 0;
   let drawnInstances = 0;
@@ -531,7 +403,6 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
     faceBase.push(faces);
     faces += table.words(part, 'faces').length / recordWords.face;
   }
-  const gridsOfPart = new Map<number, number[]>();
   for (let instance = 0; instance < instanceCount; instance++) {
     const flags = instanceWords[instance * recordWords.instance + 1]!;
     if ((flags & (hiddenInstance | operandInstance)) !== 0) {
@@ -540,19 +411,11 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
     drawnInstances += 1;
     const part = instanceWords[instance * recordWords.instance]!;
     const partFaces = table.words(part, 'faces');
-    let grids = gridsOfPart.get(part);
-    if (grids === undefined) {
-      grids = partGrids(table, part);
-      gridsOfPart.set(part, grids);
-    }
-    let gridAt = 0;
     for (let face = 0; face * recordWords.face < partFaces.length; face++) {
       const kind = partFaces[face * recordWords.face]!;
       if (analyticKinds.has(kind)) {
         analytic.push(instance, part, face, faceBase[part]! + face);
       } else if (freeformKinds.has(kind)) {
-        gridsOfDraws.push([freeform.length / brepHostDrawWords, grids, gridAt]);
-        gridAt += 5;
         freeform.push(instance, part, face, faceBase[part]! + face);
       } else {
         deferredFaces += 1;
@@ -562,24 +425,17 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
 
   const analyticDraws = analytic.length / brepHostDrawWords;
   const drawCount = analyticDraws + freeform.length / brepHostDrawWords;
-  // Grids in level order: each level is one draw over a contiguous range.
-  const gridLevels = brepGridLevels.map(() => 0);
-  for (const [, grids, at] of gridsOfDraws) {
-    gridLevels[grids[at + 2]!]! += grids[at + 1]! * grids[at + 3]! * grids[at + 4]!;
-  }
-  const gridCount = gridLevels.reduce((sum, count) => sum + count, 0);
   const transformsOffset = brepHostHeaderWords + drawCount * brepHostDrawWords;
   const gridsOffset = transformsOffset + instanceCount * brepHostTransformWords;
-  const host = new Uint32Array(gridsOffset + gridCount * brepHostGridWords);
+  const host = new Uint32Array(gridsOffset + plan.grids * brepHostGridWords);
   const hostFloats = new Float32Array(host.buffer);
   host[0] = drawCount;
   host[1] = instanceCount;
   host[2] = brepHostHeaderWords;
   host[3] = transformsOffset;
   host[4] = analyticDraws;
-  host[5] = gridCount;
+  host[5] = plan.grids;
   host[6] = gridsOffset;
-  host.set(gridLevels, 7);
   host.set(analytic, brepHostHeaderWords);
   host.set(freeform, brepHostHeaderWords + analytic.length);
   for (let instance = 0; instance < instanceCount; instance++) {
@@ -589,36 +445,37 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
     hostFloats.set(transform, base);
     hostFloats.set(invertTransform(transform), base + 12);
   }
-  const levelStart = gridLevels.map((_, level) => gridLevels.slice(0, level).reduce((sum, count) => sum + count, 0));
-  for (const [freeformDraw, grids, at] of gridsOfDraws) {
-    const draw = analyticDraws + freeformDraw;
-    const [patches, level, su, sv] = [grids[at + 1]!, grids[at + 2]!, grids[at + 3]!, grids[at + 4]!];
-    const split = su | (sv << 16);
-    let grid = gridsOffset + levelStart[level]! * brepHostGridWords;
-    for (let patch = 0; patch < patches; patch++) {
-      for (let j = 0; j < sv; j++) {
-        for (let i = 0; i < su; i++) {
-          host[grid] = draw;
-          host[grid + 1] = patch;
-          host[grid + 2] = i | (j << 16);
-          host[grid + 3] = split;
-          grid += brepHostGridWords;
-        }
+  // Grids in level order: each level is one draw over a contiguous range. The freeform draws run instance by instance in
+  // face order, as the plan lists each part's faces.
+  let start = gridsOffset;
+  const nextOfLevel = plan.levels.map((count) => {
+    const first = start;
+    start += count * brepHostGridWords;
+    return first;
+  });
+  let draw = analyticDraws;
+  for (const part of drawnPartsOf(table)) {
+    for (const { patches, level, su, sv } of plan.parts.get(part) ?? []) {
+      const run = Math.max(1, Math.floor(gridsPerStep / (su * sv)));
+      for (let first = 0; first < patches; first += run) {
+        const end = Math.min(first + run, patches);
+        nextOfLevel[level] = storeGrids(host, nextOfLevel[level]!, draw, [first, end], { su, sv });
+        yield;
       }
+      draw += 1;
     }
-    levelStart[level] = (grid - gridsOffset) / brepHostGridWords;
   }
   return {
-    table,
-    words,
-    wordCount,
     host,
     counts: {
       faces,
       draws: drawCount,
       analyticDraws,
-      grids: gridCount,
-      gridLevels,
+      grids: plan.grids,
+      gridLevels: plan.levels,
+      gridTriangles: plan.triangles,
+      gridCappedFaces: plan.cappedFaces,
+      gridError: plan.error,
       deferredFaces,
       instances: instanceCount,
       drawnInstances,
@@ -626,16 +483,47 @@ export function packBrepTable(table: FaceTable): BrepTablePack {
   };
 }
 
+/** The most words one step of {@link wordsSteps} copies: 2 MiB. */
+const wordsPerStep = 2 ** 19;
+
+/** The `surface` block's words with room to grow, copied in steps. */
+function* wordsSteps(
+  table: FaceTable,
+): Generator<void, Readonly<{ words: Uint32Array<ArrayBuffer>; wordCount: number }>, void> {
+  const { surfaceBlock } = table;
+  const wordCount = surfaceBlock.length;
+  const words = new Uint32Array(capacityFor(wordCount));
+  for (let start = 0; start < wordCount; start += wordsPerStep) {
+    words.set(surfaceBlock.subarray(start, start + wordsPerStep), start);
+    yield;
+  }
+  return { words, wordCount };
+}
+
 /**
- * Reads, validates once and packs a `brep-table` artifact's bytes. A `TPA0` artifact is refused here until the
- * artifact reader lands with W43 (it would validate its program sections too).
+ * Packs a validated table: the `surface` block and the host block.
  *
- * @param bytes - The artifact's content.
- * @param options - The host's budget.
- * @returns The pack, or a refusal; with the time the load took.
+ * @param table - A table `readFaceTable` accepted.
+ * @param plan - The grids of its Bézier sets, when the caller has counted them already.
+ * @returns The surface block with room to grow, the host block and the counts.
  * @public
  */
-export function loadBrepTable(bytes: Uint8Array<ArrayBuffer>, options: LoadBrepTableOptions = {}): BrepTableLoad {
+export function packBrepTable(
+  table: FaceTable,
+  plan: BrepGridPlan = planBrepGrids(table, drawnPartsOf(table)),
+): BrepTablePack {
+  return {
+    table,
+    ...finishSteps(wordsSteps(table)),
+    ...finishSteps(brepHostSteps(table, plan)),
+  };
+}
+
+/** The steps of {@link loadBrepTable}: the read, the validation and the checks are one, the grids many. */
+function* loadSteps(
+  bytes: Uint8Array<ArrayBuffer>,
+  options: LoadBrepTableOptions,
+): Generator<void, BrepTableLoad, void> {
   const started = performance.now();
   const done = (result: Readonly<{ pack: BrepTablePack } | { refusal: BrepTableRefusal }>): BrepTableLoad => {
     const loadMilliseconds = performance.now() - started;
@@ -692,12 +580,103 @@ export function loadBrepTable(bytes: Uint8Array<ArrayBuffer>, options: LoadBrepT
       ]),
     });
   }
-  const pack = packBrepTable(table);
-  const hostBytes = brepHostCapacity(pack.host.length) * 4;
+  // The grids are counted from the control nets before the host block that holds them is allocated.
+  const drawnParts = drawnPartsOf(table);
+  yield;
+  const plan = yield* brepGridPlanSteps(table, drawnParts);
+  if (plan.triangles > brepGridMaxTriangles) {
+    return done({
+      refusal: refuse([
+        overBudget(
+          `the Bézier-set grids draw ${plan.triangles} triangles; the host draws at most ${brepGridMaxTriangles}`,
+        ),
+      ]),
+    });
+  }
+  const hostBytes = brepHostCapacity(hostWordsOf(table, drawnParts, plan)) * 4;
   if (hostBytes > budget) {
     return done({
       refusal: refuse([overBudget(`the host block binds ${hostBytes} bytes; the host binds at most ${budget}`)]),
     });
   }
-  return done({ pack });
+  const hostBlock = yield* brepHostSteps(table, plan);
+  const wordBlock = yield* wordsSteps(table);
+  return done({ pack: { table, ...wordBlock, ...hostBlock } });
+}
+
+/**
+ * Reads, validates once and packs a `brep-table` artifact's bytes. A `TPA0` artifact is refused here until the
+ * artifact reader lands with W43 (it would validate its program sections too).
+ *
+ * @param bytes - The artifact's content.
+ * @param options - The host's budget.
+ * @returns The pack, or a refusal; with the time the load took.
+ * @public
+ */
+export const loadBrepTable = (bytes: Uint8Array<ArrayBuffer>, options: LoadBrepTableOptions = {}): BrepTableLoad =>
+  finishSteps(loadSteps(bytes, options));
+
+/** How long {@link loadBrepTableInSlices} builds before it lets a frame through, in milliseconds. */
+export const brepTableSliceMilliseconds = 8;
+
+/**
+ * How {@link loadBrepTableInSlices} waits between slices, and what it tells the time by.
+ *
+ * @public
+ */
+export type BrepTableSliceClock = Readonly<{
+  now: () => number;
+  /** Calls `resume` later, after the browser had a chance to draw; returns what cancels it. */
+  later: (resume: () => void) => () => void;
+}>;
+
+const browserClock: BrepTableSliceClock = {
+  now: () => performance.now(),
+  later(resume) {
+    const timer = setTimeout(resume, 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+};
+
+/**
+ * {@link loadBrepTable}, cut into slices of about {@link brepTableSliceMilliseconds} between which the browser draws:
+ * the grids of a table of many thousand patches take longer than a frame the first time, while the browser still
+ * compiles the code that chooses them. A table that fits one slice is loaded before this returns.
+ *
+ * The read and the validation are one step, whatever they take.
+ *
+ * @param bytes - The artifact's content.
+ * @param options - The host's budget.
+ * @param onLoad - Called once with the result, unless cancelled first.
+ * @param clock - The clock; the browser's by default.
+ * @returns Cancels the load.
+ * @public
+ */
+// oxlint-disable-next-line max-params -- The loader's two parameters, the callback and a test's clock.
+export function loadBrepTableInSlices(
+  bytes: Uint8Array<ArrayBuffer>,
+  options: LoadBrepTableOptions,
+  onLoad: (load: BrepTableLoad) => void,
+  clock: BrepTableSliceClock = browserClock,
+): () => void {
+  const steps = loadSteps(bytes, options);
+  let cancel = (): void => undefined;
+  const slice = (): void => {
+    const end = clock.now() + brepTableSliceMilliseconds;
+    let step = steps.next();
+    while (step.done !== true && clock.now() < end) {
+      step = steps.next();
+    }
+    if (step.done === true) {
+      onLoad(step.value);
+    } else {
+      cancel = clock.later(slice);
+    }
+  };
+  slice();
+  return () => {
+    cancel();
+  };
 }

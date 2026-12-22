@@ -1387,7 +1387,7 @@ describe('machine tool registry', () => {
       expect(fixture.requestJob).not.toHaveBeenCalled();
     });
 
-    it.each([{ jobId: 'x'.repeat(257) }, { jobId: 'job-1', machineId: '' }])(
+    it.each<Record<string, string>>([{ jobId: 'x'.repeat(257) }, { jobId: 'job-1', machineId: '' }])(
       'reports an answer whose ids it cannot read instead of dropping it: %j',
       async (ids) => {
         const fixture = fixtureClient();

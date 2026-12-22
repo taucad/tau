@@ -306,6 +306,20 @@ describe('evaluating a circuit with a board', () => {
     });
   });
 
+  it('should not show a schematic whose arrangement alone changes each time the code runs', async () => {
+    let run = 0;
+    const runtime = runtimeOf(() => divider({ schX: ++run }));
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const { handle } = await definition.evaluate(input, runtime, context);
+    const serialized = definition.serializeHandle!({ handle }, runtime, context);
+    const restored = definition.deserializeHandle!({ serialized }, runtime, context);
+    await expect(
+      definition.render!({ view: 'schematic', instance: undefined, handle: restored, options: {} }, runtime, context),
+    ).rejects.toMatchObject({
+      issues: [{ message: expect.stringContaining('design changes between runs') as unknown }],
+    });
+  });
+
   it('should hold no more than the last circuits, and run the code of an earlier one again', async () => {
     const runtime = runtimeOf(() => divider());
     const context = await definition.initialize({ parts: 'local' }, runtime);

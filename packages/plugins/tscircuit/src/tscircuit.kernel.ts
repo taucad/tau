@@ -303,7 +303,7 @@ type RenderedCircuit = {
   ignoredProps?: ReadonlyMap<string, number>;
   /** Draws the schematic a `board` scope left out, on this very circuit, and gives its circuit JSON whole. Runs once. */
   drawSchematic?: (() => Promise<CircuitElement[]>) | undefined;
-  /** All the schematic is drawn from (`schematicInputOf`), of a board half. */
+  /** All the schematic is drawn from (`schematicInputOf`), of either half. */
   schematicInput?: string | undefined;
 };
 
@@ -1312,12 +1312,16 @@ type SchematicHalf = { readonly elements: CircuitElement[]; readonly byteLength:
 // The circuits joined with their schematics, as long as their handles live.
 const wholeCircuits = new WeakMap<TscircuitNativeHandle, Promise<CircuitElement[] | undefined>>();
 
-/** The schematic of a handle's circuit, or of the circuit its code makes now when its own is no longer held. */
+/**
+ * The schematic of a handle's circuit, or of the circuit its code makes now when its own is no longer held.
+ *
+ * @returns The schematic, or `undefined` when that code gives the schematic other input than the evaluated circuit did.
+ */
 const schematicHalf = async (
   handle: TscircuitNativeHandle,
   source: CircuitSource,
   { runtime, context }: { runtime: KernelServices; context: TscircuitContext },
-): Promise<readonly CircuitElement[]> => {
+): Promise<readonly CircuitElement[] | undefined> => {
   const { schematicOf } = await import('#engine/circuit-phases.js');
   const { units, undrawn } = stagesOf(context);
   const drawSchematic = undrawn.get(handle);
@@ -1330,6 +1334,10 @@ const schematicHalf = async (
       return held.elements;
     }
     const rerun = await settleCircuit(source, { runtime, context, scope: 'schematic', sourceMap: undefined });
+    // The parts may be the same and only their arrangement (`schX`) differ, which the joined halves would not show.
+    if (source.schematic !== undefined && source.schematic !== (await sha256String(rerun.schematicInput ?? ''))) {
+      return undefined;
+    }
     // Not kept for other handles: this run may place what it draws differently.
     return schematicOf(rerun.circuitJson);
   }
@@ -1365,7 +1373,8 @@ const wholeCircuit = async (
       held ??
       (async () => {
         const { joinHalves } = await import('#engine/circuit-phases.js');
-        return joinHalves(circuitJson, await schematicHalf(handle, source, services));
+        const schematic = await schematicHalf(handle, source, services);
+        return schematic && joinHalves(circuitJson, schematic);
       })();
     wholeCircuits.set(handle, whole);
     try {
@@ -1386,8 +1395,8 @@ const wholeCircuit = async (
 
 const changedCircuitIssue: KernelIssue = {
   message:
-    'The schematic could not be drawn because this design changes between runs: run again, its code made other parts ' +
-    'or connections than the board shows. Remove what varies, such as random numbers or the time.',
+    'The schematic could not be drawn because this design changes between runs: run again, its code made other parts, ' +
+    'connections or schematic positions. Remove what varies, such as random numbers or the time.',
   code: 'RUNTIME',
   type: 'runtime',
   severity: 'error',
@@ -1756,13 +1765,13 @@ export const tscircuitKernel = defineKernel({
         return {
           authoredSheets,
           ignoredProps,
+          circuitJson,
+          ...(limited.isLimited()
+            ? { schematicInput: schematicInputOf(circuit.firstChild ?? undefined, circuitJson) }
+            : {}),
           ...(scope === 'board' && limited.isLimited()
-            ? {
-                circuitJson: boardHalfOf(circuitJson),
-                drawSchematic: limited.drawSchematic,
-                schematicInput: schematicInputOf(circuit.firstChild ?? undefined, circuitJson),
-              }
-            : { circuitJson }),
+            ? { circuitJson: boardHalfOf(circuitJson), drawSchematic: limited.drawSchematic }
+            : {}),
         };
       },
     };

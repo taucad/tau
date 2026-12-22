@@ -107,7 +107,7 @@ describe('limitPhases', () => {
         h('resistor', { name: 'R1', resistance: '1k', footprint, pcbX: 10, connections: { pin1: '.U1 > .A' } }),
       ),
   };
-  const settle = async (circuitOf: () => React.ReactElement, scope?: 'board') => {
+  const settle = async (circuitOf: () => React.ReactElement, scope?: 'board' | 'schematic') => {
     const circuit = new RootCircuit({
       platform: {
         placementDrcChecksDisabled: true,
@@ -141,6 +141,17 @@ describe('limitPhases', () => {
     expect(joinHalves(board, schematicOf(drawn))).toHaveLength(whole.getCircuitJson().length);
     expect(whole.getCircuitJson().length).toBeGreaterThan(board.length);
     expect(board).toEqual(before);
+  });
+
+  it.each(Object.keys(circuits))('should read one schematic input from either half: %s', async (name) => {
+    const inputs = await Promise.all(
+      (['board', 'schematic'] as const).map(async (scope) => {
+        const { circuit } = await settle(circuits[name]!, scope);
+        return schematicInputOf(circuit.firstChild ?? undefined, circuit.getCircuitJson());
+      }),
+    );
+    expect(inputs[0]).toBeDefined();
+    expect(inputs[1]).toBe(inputs[0]);
   });
 
   it('should check the schematic it draws, though the board has been checked', async () => {

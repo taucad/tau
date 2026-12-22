@@ -860,7 +860,7 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
       toggleRef.current?.focus();
     }
   }, [isPanelOpen]);
-  /* The page's Capture and render timeout in the shared bar, as the Tau app adds its own (PAR-8). */
+  /* The page's Capture in the shared bar, as the Tau app adds its own (PAR-8). */
   const captureRegion = useCallback(
     () => rootRef.current?.querySelector(`#${canvasRegionId}`) ?? rootRef.current ?? undefined,
     [],

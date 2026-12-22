@@ -549,7 +549,7 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
       }
       /* One watched document per source: a second show of an unchanged source answers its newest render. */
       const session = await entrySessions.acquire({ root, entryPath: relativePath });
-      /* The entry's own render timeout (Viewer settings, or Tau's) bounds the wait for its render; 0 or none leaves
+      /* The entry's own render timeout (its record's `renderTimeout`) bounds the wait for its render; 0 or none leaves
        * the call's. The watched document keeps building, and a later render still reaches the pages showing it. */
       const renderTimeout = await readRenderTimeout(root, relativePath);
       const deadline =
@@ -564,7 +564,7 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
       const timedOut = (): TauMcpViewerFailure =>
         failure(
           'RENDER_TIMEOUT',
-          `${relativePath} did not render within its ${String(renderTimeout)} ms render timeout (Viewer settings).`,
+          `${relativePath} did not render within its ${String(renderTimeout)} ms render timeout (.tau/workbench/entries.json).`,
         );
       let render: Awaited<ReturnType<typeof session.settled>>;
       try {

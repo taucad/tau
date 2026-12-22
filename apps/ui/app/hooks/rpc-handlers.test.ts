@@ -16,7 +16,7 @@ import { rpcName } from '@taucad/chat/constants';
 import type { RpcHandlerDependencies, RpcCallInput } from '#hooks/rpc-handlers.js';
 import { omittedSectionCutsNotice } from '#services/headless-capture.js';
 import type { SectionCut } from '@taucad/viewer/graphics/section-cuts';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths } from '@taucad/workbench';
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 
 type RpcDependencies = ChatRpc.RpcDependencies;

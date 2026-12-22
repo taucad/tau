@@ -12,6 +12,8 @@
  * path count (F9).
  */
 
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
+import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { testProjectId } from '#services/revision-ids.fixture.js';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
@@ -127,7 +129,7 @@ const place = async (
   session: TurnPlacementAdapter<FileSystemBridgeConnection>,
   key: ReturnType<typeof turnKey>,
 ): Promise<{ checkoutId: string; root: string }> => {
-  const answer = await session.admit({ requestId: `admit:${key.runId}:1`, key });
+  const answer = await session.admit({ requestId: placementRequestIdSchema.parse(`admit:${key.runId}:1`), key });
   if (answer.status === 'refused') {
     throw new Error(answer.message);
   }
@@ -139,10 +141,14 @@ const finish = async (
   session: TurnPlacementAdapter<FileSystemBridgeConnection>,
   key: ReturnType<typeof turnKey>,
 ): Promise<void> => {
-  await expect(session.complete({ requestId: `complete:${key.runId}:1`, key, cut: true })).resolves.toMatchObject({
+  await expect(
+    session.complete({ requestId: placementRequestIdSchema.parse(`complete:${key.runId}:1`), key, cut: true }),
+  ).resolves.toMatchObject({
     status: 'applied',
   });
-  await expect(session.acknowledge({ requestId: `acknowledge:${key.runId}:1`, key })).resolves.toMatchObject({
+  await expect(
+    session.acknowledge({ requestId: placementRequestIdSchema.parse(`acknowledge:${key.runId}:1`), key }),
+  ).resolves.toMatchObject({
     status: 'applied',
   });
 };
@@ -2041,7 +2047,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
     const alpha = await fixture.open(alphaKey);
-    alpha.send({ command: 'setDeviceId', deviceId: 'tab:one' });
+    alpha.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('tab:one') });
     alpha.send({ command: 'saveRevision', id: 1, trigger: 'save' });
     await vi.waitFor(() => {
       expect(alpha.frames.some((frame) => 'id' in frame && frame.id === 1)).toBe(true);
@@ -3419,9 +3425,11 @@ describe('the placement session (W8 TS-S5)', () => {
     /* No timer fires from here on: an answer that only a bound could give never comes (B1). */
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 
-    const answer = await served[0]!.session.admit({ requestId: 'admit:run-1:1', key }).finally(() => {
-      vi.useRealTimers();
-    });
+    const answer = await served[0]!.session
+      .admit({ requestId: placementRequestIdSchema.parse('admit:run-1:1'), key })
+      .finally(() => {
+        vi.useRealTimers();
+      });
 
     expect(answer).toMatchObject({ requestId: 'admit:run-1:1', status: 'applied', placement: { mode: 'direct' } });
   });
@@ -3432,14 +3440,18 @@ describe('the placement session (W8 TS-S5)', () => {
     fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
     const { session } = served[0]!;
-    const admitted = await session.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await session.admit({ requestId: placementRequestIdSchema.parse('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
     const tools = createFileSystemBridgeProxy(admitted.placement.tools);
     await tools.writeFile('main.ts', 'export const size = 2;\n');
 
-    const completed = await session.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    const completed = await session.complete({
+      requestId: placementRequestIdSchema.parse('complete:run-1:1'),
+      key,
+      cut: true,
+    });
 
     expect(completed).toEqual({ requestId: 'complete:run-1:1', status: 'applied' });
     await expect(tools.writeFile('late.ts', 'export const late = true;\n')).rejects.toThrow(/no longer be changed/u);
@@ -3554,7 +3566,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
     const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
     const page = await fixture.open(alphaKey);
-    page.send({ command: 'setDeviceId', deviceId: 'tab:one' });
+    page.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('tab:one') });
     page.send({ command: 'saveRevision', id: 1, trigger: 'save' });
     await vi.waitFor(() => {
       expect(page.frames.some((frame) => 'id' in frame && frame.id === 1)).toBe(true);
@@ -3824,7 +3836,7 @@ describe('readiness settles without a large-object download', () => {
     const session = await root.placementSession();
     const key = turnKey(2);
     const answer = await session.admit({
-      requestId: `admit:${key.runId}:1`,
+      requestId: placementRequestIdSchema.parse(`admit:${key.runId}:1`),
       key,
       checkoutId: checkoutIdOfBranch('side'),
     });

@@ -1104,16 +1104,6 @@
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
-    // Debt: branded-ids GI2
-    {
-      "files": [
-        "packages/revisions/src/revision-log-order.ts",
-        "packages/viewer/src/graphics/three/materials/line2.material.ts",
-        "packages/viewer/src/utils/object.ts",
-        "packages/workbench/src/records.schema.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
     // Debt: branded-ids GI3
     {
       "files": [
@@ -1340,16 +1330,9 @@
     { "files": ["packages/core/geometry/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI1
     { "files": ["packages/core/native-process/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI2
-    { "files": ["packages/core/project/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI1
     {
       "files": ["packages/core/python-kernel/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI2
-    {
-      "files": ["packages/filesystem/**"],
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
     // Debt: branded-ids GI3
@@ -1366,8 +1349,6 @@
       "files": ["packages/mcp/**"],
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
-    // Debt: branded-ids GI2
-    { "files": ["packages/parameters/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI1
     { "files": ["packages/plugins/bambu/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI1
@@ -1398,26 +1379,11 @@
     },
     // Debt: branded-ids GI1
     { "files": ["packages/plugins/zoo/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI2
-    {
-      "files": ["packages/revisions/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI2
-    { "files": ["packages/rpc/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI1
     {
       "files": ["packages/runtime/**"],
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
-    // Debt: branded-ids GI2
-    { "files": ["packages/ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI2
-    { "files": ["packages/viewer/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI2
-    { "files": ["packages/workbench/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
-    // Debt: branded-ids GI2
-    { "files": ["packages/workbench-panes/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     {
       // Route-key cloud identity D4 (b): the Tau Cloud clients name the project in a path, a header, a query or a
       // body, so a project id in their signatures is a `ProjectId`, never a string a route key fits. The rule is

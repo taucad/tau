@@ -1,3 +1,4 @@
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { MemoryRouter } from 'react-router';
 import type { MockInstance } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
@@ -1417,7 +1418,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
   it('should clear the camera pose, every cut and every measurement when the pane switches files', () => {
     const pinned = {
-      id: 'measurement-pinned',
+      id: measurementIdSchema.parse('measurement-pinned'),
       frameId: 'tau:root',
       startPoint: [0, 0, 0],
       endPoint: [0.02, 0, 0],

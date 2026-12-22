@@ -14,6 +14,7 @@
  * part of `CompleteRead` is outside the spec (README, Not modelled), and the store rows cover it.
  */
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -72,7 +73,7 @@ const otherThan = (content: string | undefined): string => (content === 'a' ? 'b
 const layoutOf = (content: string): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: content === 'a', workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
+  viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const textOf = (content: string): string => layoutPolicy.serialize(layoutOf(content));

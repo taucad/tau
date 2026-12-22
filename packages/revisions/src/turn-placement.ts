@@ -88,8 +88,8 @@ type AdmitCode =
  */
 export type TurnPlacementAdapter<Tools> = Readonly<{
   admit: (
-    /** `checkoutId` is the agent host's, parsed here: a value that is not a checkout id is refused as unknown. */
-    input: Request & Readonly<{ checkoutId?: string | undefined; request?: string | undefined }>,
+    /** `checkoutId` is what the agent host's start command said, read here: anything but a checkout id is unknown. */
+    input: Request & Readonly<{ checkoutId?: unknown; request?: string | undefined }>,
   ) => Promise<Answer<Readonly<{ placement: Placement<Tools> }>, AdmitCode>>;
   complete: (
     input: Request & Readonly<{ cut: boolean }>,

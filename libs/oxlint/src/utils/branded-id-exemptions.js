@@ -85,19 +85,148 @@ export const idExemptions = [
       'by it. No authority mints one per machine.',
   },
   {
-    class: 'module-local',
-    names: ['captureId', 'cutId', 'planId', 'pushId'],
-    paths: ['packages/revisions/src/*.machine.ts'],
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['packages/core/project/src/share-locator.ts'],
     reason:
-      'A machine mints it to match the answer of the driver it invoked in the same realm (`revision-request-id.ts`). ' +
-      'Nothing stores or sends it.',
+      "The app's list of share providers names it (`github-gist`), and it is the first segment of a share link. No " +
+      "authority mints it, and a closed set of providers is the app's to state.",
   },
   {
     class: 'module-local',
-    names: ['cutId'],
+    names: ['originClientId'],
+    paths: ['packages/filesystem/src/event-origin-registry.ts', 'packages/filesystem/src/types.ts'],
+    reason:
+      'The bridge mints it for one port, so a tab does not hear its own write back. The registry holds it in a weak map in ' +
+      'the same realm, and nothing stores or sends it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['parameterId', 'schemaId'],
+    paths: [
+      'packages/parameters/src/json-schema-adapter.ts',
+      'packages/parameters/src/manifest.ts',
+      'packages/parameters/src/projection.ts',
+    ],
+    reason:
+      "A model's author names the parameter, or the schema, in the source. It is content the manifest quotes back, read as " +
+      'text by every reader; no authority mints it.',
+  },
+  {
+    class: 'module-local',
+    names: ['captureId', 'cutId', 'planId', 'pushId', 'requestId'],
+    paths: ['packages/revisions/src/*.machine.ts'],
+    reason:
+      'A machine mints it to match the answer of the driver or actor it asked in the same realm. Nothing stores or sends ' +
+      'it. A `RevisionRequestId` is the one a caller sends over a channel, and a verb takes it under that kind.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/revisions/src/algorithms/revision-metadata.ts', 'packages/revisions/src/revision-headers.ts'],
+    fields: true,
+    reason:
+      'Who a commit says made it, as the writer named itself: an account id, an `anon:` pseudonym, a login an older build ' +
+      "wrote or an agent's name. So it is not a `UserId`, and no reader looks anything up by it.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['watchId'],
+    paths: ['packages/rpc/src/bridge/bridge-server.ts'],
+    reason:
+      "The bridge's client mints it for one watch on one port, and the server uses it only to end that watch. It dies with " +
+      'the port.',
+  },
+  {
+    class: 'module-local',
+    names: ['descriptionId', 'inputId', 'titleId'],
+    paths: ['packages/ui/src/components/row-label.tsx', 'packages/ui/src/components/slider-input.tsx'],
+    reason:
+      'A DOM element id the rendering component makes with `useId`, so an accessible name or description can point at an ' +
+      'element. It lives as long as the element.',
+  },
+  {
+    class: 'opaque-handle',
+    names: [
+      'activeId',
+      'featureId',
+      'loopId',
+      'measureActiveCandidateId',
+      'measureChosenCandidateId',
+      'measureLockedTargetId',
+      'occurrenceId',
+      'regionId',
+      'triangleFeatureId',
+    ],
+    paths: [
+      'packages/viewer/src/constants/measurement.types.ts',
+      'packages/viewer/src/graphics/metadata/gltf-component-manifest.ts',
+      'packages/viewer/src/graphics/three/utils/measurement-features.ts',
+      'packages/viewer/src/machines/graphics.machine.ts',
+    ],
+    reason:
+      'The viewer derives it from one loaded model to name a part, face, edge or snap candidate of it, and derives it anew ' +
+      'for the next. A pinned measurement is saved without it, under its `MeasurementId`.',
+  },
+  {
+    class: 'module-local',
+    names: ['cutId', 'hoveredCutId', 'hoveredSectionCutId', 'selectedId', 'selectedSectionCutId'],
     paths: ['packages/viewer/src/graphics/', 'packages/viewer/src/machines/'],
     reason:
       'The graphics machine mints it for one section cut and mints new ones on every load, so it never persists and no ' +
       'other realm reads it.',
+  },
+  {
+    class: 'module-local',
+    names: ['gizmoId', 'hostId', 'inputId', 'pressId', 'sceneId', 'viewId'],
+    paths: [
+      'packages/viewer/src/graphics/three/react/',
+      'packages/viewer/src/machines/graphics.machine.ts',
+      'packages/viewer/src/machines/presentation.machine.ts',
+    ],
+    reason:
+      'A mounted component makes it, or the machine counts it, so a late detach or answer is matched to the one it belongs ' +
+      'to. It lives as long as the mount; this `viewId` is an SVG surface, not a `WorkbenchViewId`.',
+  },
+  {
+    class: 'module-local',
+    names: ['requestId'],
+    paths: ['packages/viewer/src/machines/framing.machine.ts'],
+    reason:
+      "The framing machine mints it to match the camera's answer to one adoption in the same actor system. Nothing stores or " +
+      'sends it.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['linkId'],
+    paths: ['packages/viewer/src/machines/kinematics.machine.ts'],
+    reason:
+      "The mechanism's author names each link in the model's source, and the mechanism's own tables are keyed by that name. " +
+      'No authority mints it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['fieldId'],
+    paths: ['packages/viewer/src/parameters/rjsf-field-path.tsx'],
+    reason:
+      'The form library derives it for one rendered field, in its own shape. The viewer reads it back only to match the same ' +
+      "library's DOM ids.",
+  },
+  {
+    class: 'module-local',
+    names: ['regionId'],
+    paths: ['packages/workbench-panes/src/shell/viewer-stage.tsx'],
+    reason:
+      'A DOM element id the host picks for its canvas region, so the view cube can draw inside it. It lives as long as the ' +
+      'element.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['id'],
+    paths: ['packages/workbench/src/records.schema.ts'],
+    fields: true,
+    reason:
+      "The name a model's source or its kernel gives one projection or one component of the model. A record keeps it so the " +
+      'choice finds the same one after a rebuild, and one that no longer matches is ignored.',
   },
 ];

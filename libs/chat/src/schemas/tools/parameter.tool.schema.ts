@@ -240,9 +240,10 @@ const notBlankMessage = 'A parameter request id holds a character other than whi
 const targetFileField = rootedFilePathSchema.describe('Geometry source file relative to the project root.');
 const requestIdDescription =
   'Stable caller-owned identifier. Reuse it only for an identical retry, and reuse the proposal’s id to confirm or cancel it.';
-const requestIdField = parameterRequestIdSchema.refine(isNotBlank, notBlankMessage).describe(requestIdDescription);
-/** The same field read as text, for the flat input object: the action schema it pipes into parses it as its kind. */
-const requestIdText: z.ZodType<string, string> = requestIdField;
+/** The field as the flat input object reads it, as text: the action schema it pipes into parses it as its kind. */
+const requestIdText: z.ZodType<string, string> = parameterRequestIdSchema
+  .refine(isNotBlank, notBlankMessage)
+  .describe(requestIdDescription);
 
 /**
  * The narrow shape each action really carries. Every field a given action does not use is refused,
@@ -253,7 +254,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['propose']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
       expected: parameterSetIdentitySchema,
       pressure: z.enum(['transient', 'final']),
       operation: parameterSetOperationSchema,
@@ -263,7 +264,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['confirm']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
       planFingerprint: tokenSchema,
     })
     .strict(),
@@ -271,7 +272,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['cancel']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
     })
     .strict(),
 ]);

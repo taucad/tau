@@ -38,10 +38,8 @@ const kindModule = /(?:^|\/)(?:ids|[^/]+-(?:id|ids|id-schema|digests|kinds))\.ts
  * the kind to a kind module and delete its line. Never add one.
  */
 export const kindModuleStrays: readonly string[] = [
-  'apps/libs/project-library/src/types/pending-project-operation.types.ts',
   'apps/ui/app/workers/agent-host.contract.ts',
   'libs/chat/src/schemas/chat-turn-request.schema.ts',
-  'libs/chat/src/schemas/tools/parameter.tool.schema.ts',
   'packages/electrical/src/types.ts',
   'packages/filesystem/src/backend/node/entry-identity.ts',
   'packages/revisions/src/chat-name.ts',

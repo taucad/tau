@@ -345,11 +345,19 @@ export type PersistentStorageRoot =
 const nodeRootPath = (path: string): { readonly path?: string } =>
   path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
-export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
-  resolveStorageRootKey(
-    root.backend === 'node' ? { backend: 'node', path: root.path ?? nodeHomeRoot() } : root,
-    appMetaConfig.databasePrefix,
-  );
+export const persistentStorageRootKey = (root: PersistentStorageRoot): string => {
+  if (root.backend === 'node') {
+    return resolveStorageRootKey({ backend: 'node', path: root.path ?? nodeHomeRoot() }, appMetaConfig.databasePrefix);
+  }
+  if (root.backend !== 'webaccess') {
+    return resolveStorageRootKey(root, appMetaConfig.databasePrefix);
+  }
+  const workspaceId = workspaceIdSchema.safeParse(root.workspaceId).data;
+  // A journaled operation can name a workspace no build minted: its key is its own and names no root the worker holds.
+  return workspaceId === undefined
+    ? `webaccess:${root.workspaceId}`
+    : resolveStorageRootKey({ backend: 'webaccess', workspaceId }, appMetaConfig.databasePrefix);
+};
 
 /** The persisted route that binds a project id to exactly this discovered directory. */
 export const routeConfigFor = (projectId: ProjectId, locator: ProjectLocator): ProjectFileSystemConfig =>

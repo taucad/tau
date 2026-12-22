@@ -470,7 +470,6 @@
     "apps/libs/revisions-ui": {
       "branded-id-signature:accountId": 3,
       "branded-id-signature:checkoutId": 4,
-      "branded-id-signature:deviceId": 1,
       "branded-id-signature:previousRevisionId": 1,
       "branded-id-signature:projectId": 17,
       "branded-id-signature:repositoryId": 1,
@@ -488,7 +487,6 @@
       "branded-id-signature:deviceId": 2,
       "branded-id-signature:fixtureId": 1,
       "branded-id-signature:journeyId": 1,
-      "branded-id-signature:operationId": 10,
       "branded-id-signature:parentSpanId": 1,
       "branded-id-signature:projectId": 10,
       "branded-id-signature:runId": 1,
@@ -669,7 +667,7 @@
       "branded-id-field:parameterId": 1,
       "branded-id-field:planId": 3,
       "branded-id-field:profileId": 3,
-      "branded-id-field:requestId": 3,
+      "branded-id-field:requestId": 1,
       "branded-id-field:resourceId": 1,
       "branded-id-field:revisionId": 3,
       "branded-id-field:runId": 1,
@@ -822,19 +820,9 @@
       "branded-id-signature:commandId": 1,
       "branded-id-signature:requestId": 2
     },
-    "packages/core/project": {
-      "branded-id-signature:providerId": 1
-    },
     "packages/core/python-kernel": {
       "branded-id-field:requestId": 1,
       "branded-id-signature:handleId": 1
-    },
-    "packages/filesystem": {
-      "branded-id-field:operationId": 1,
-      "branded-id-signature:changesetId": 1,
-      "branded-id-signature:operationId": 14,
-      "branded-id-signature:originClientId": 2,
-      "branded-id-signature:workspaceId": 1
     },
     "packages/host": {
       "branded-id-field:accountId": 2,
@@ -899,11 +887,6 @@
       "branded-id-signature:toolCallId": 4,
       "branded-id-signature:viewId": 1
     },
-    "packages/parameters": {
-      "branded-id-signature:parameterId": 3,
-      "branded-id-signature:requestId": 9,
-      "branded-id-signature:schemaId": 1
-    },
     "packages/plugins/bambu": {
       "branded-id-signature:nozzleId": 1,
       "branded-id-signature:operationId": 2,
@@ -962,23 +945,6 @@
       "branded-id-signature:sourceId": 2,
       "branded-id-signature:startCapId": 1,
       "branded-id-signature:subShapeId": 2
-    },
-    "packages/revisions": {
-      "branded-id-field:id": 7,
-      "branded-id-field:workspaceId": 1,
-      "branded-id-signature:authorAccountId": 3,
-      "branded-id-signature:changeId": 4,
-      "branded-id-signature:chatId": 1,
-      "branded-id-signature:checkoutId": 1,
-      "branded-id-signature:deviceId": 3,
-      "branded-id-signature:projectId": 1,
-      "branded-id-signature:publicationId": 4,
-      "branded-id-signature:requestId": 63,
-      "id-declaration:readonly RevisionId[]": 1,
-      "id-declaration:RevisionId": 1
-    },
-    "packages/rpc": {
-      "branded-id-signature:watchId": 2
     },
     "packages/runtime": {
       "branded-id-field:activityId": 5,
@@ -1058,46 +1024,6 @@
       "id-declaration:ResolvedExportId": 1,
       "id-declaration:TransportId": 1,
       "id-declaration:z.ZodType<MachineTypeId>": 1
-    },
-    "packages/ui": {
-      "branded-id-signature:descriptionId": 1,
-      "branded-id-signature:inputId": 1,
-      "branded-id-signature:titleId": 1
-    },
-    "packages/viewer": {
-      "branded-id-signature:activeId": 2,
-      "branded-id-signature:featureId": 2,
-      "branded-id-signature:fieldId": 1,
-      "branded-id-signature:gizmoId": 3,
-      "branded-id-signature:hostId": 6,
-      "branded-id-signature:hoveredCutId": 1,
-      "branded-id-signature:hoveredMeasurementId": 1,
-      "branded-id-signature:hoveredSectionCutId": 1,
-      "branded-id-signature:inputId": 3,
-      "branded-id-signature:linkId": 1,
-      "branded-id-signature:loopIds": 1,
-      "branded-id-signature:measureActiveCandidateId": 1,
-      "branded-id-signature:measureChosenCandidateId": 1,
-      "branded-id-signature:measureLockedTargetId": 1,
-      "branded-id-signature:occurrenceId": 4,
-      "branded-id-signature:pressId": 2,
-      "branded-id-signature:regionId": 2,
-      "branded-id-signature:requestId": 4,
-      "branded-id-signature:sceneId": 4,
-      "branded-id-signature:selectedId": 2,
-      "branded-id-signature:selectedSectionCutId": 1,
-      "branded-id-signature:triangleFeatureId": 1,
-      "branded-id-signature:viewId": 3,
-      "id-declaration:as any": 10
-    },
-    "packages/workbench": {
-      "branded-id-field:focusedChatId": 1,
-      "branded-id-field:id": 2,
-      "id-declaration:componentIdSchema": 1,
-      "id-declaration:workbenchIdSchema": 1
-    },
-    "packages/workbench-panes": {
-      "branded-id-signature:regionId": 1
     }
   }
 }

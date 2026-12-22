@@ -32,6 +32,7 @@
  * model has not yet taken `ApplyComputed` and none where the model holds a dead one. Their effect on what lands and what
  * is acknowledged is compared through `shown` and `applied`.
  */
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import type { WorkbenchLayout } from '@taucad/workbench';
@@ -86,7 +87,10 @@ type SpecState = Readonly<{
 const layoutOf = (bytes: string): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: bytes === 'a' ? 'front' : 'iso' }] },
+  viewer: {
+    kind: 'group',
+    tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse(bytes === 'a' ? 'front' : 'iso') }],
+  },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const bytesOf = (layout: WorkbenchLayout | undefined): string =>

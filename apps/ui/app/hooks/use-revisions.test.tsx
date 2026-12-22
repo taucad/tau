@@ -29,7 +29,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { resetPushRecords } from '#lib/revision-pushes.js';
 import { revisionId } from '@taucad/revisions/algorithms';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
@@ -309,7 +309,7 @@ describe('useRevisions', () => {
       turnId: testTurnId('u9'),
       runId: testRunId('run-9'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-remote'),
       branch: 'main',
@@ -339,7 +339,7 @@ describe('useRevisions', () => {
       turnId: testTurnId('u1'),
       runId: testRunId('run-1'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: ['main.scad'],
@@ -401,7 +401,7 @@ describe('useRevisions', () => {
       turnId: testTurnId('u1'),
       runId: testRunId('run-1'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-2'),
       changedPaths: ['main.scad'],
@@ -442,7 +442,7 @@ describe('useRevisions', () => {
       turnId: testTurnId('u3'),
       runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
@@ -498,7 +498,7 @@ describe('useRevisions', () => {
       turnId: testTurnId('u3'),
       runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
@@ -887,7 +887,7 @@ describe('useRevisions over a long history (B4)', () => {
       turnId: testTurnId('u50'),
       runId: testRunId('run-50'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-50'),
       branch: 'main',
@@ -1196,7 +1196,7 @@ describe('useRevisionChanges', () => {
         turnId: testTurnId('u7'),
         runId: testRunId('run-7'),
         chatId: testChatId('chat-1'),
-        projectId: 'p',
+        projectId: testProjectId('p'),
         checkoutId: testCheckoutId('live'),
         revisionId: revisionId('rev-1'),
         branch: 'main',

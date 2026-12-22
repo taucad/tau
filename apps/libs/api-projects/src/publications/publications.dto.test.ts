@@ -429,6 +429,28 @@ describe('projectShareEnvelopeSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('parses a link whose stored version names no commit', () => {
+    const result = projectShareEnvelopeSchema.safeParse({
+      project: { id: projectIdOf('share'), name: 'Tray', description: null },
+      share: {
+        id: shareIdOf('1'),
+        url: `https://app.example/s/tau~${shareIdOf('1')}`,
+        visibility: 'private',
+        status: 'active',
+        stoppedAt: null,
+        publishedAt: '2026-01-02T00:00:00.000Z',
+        currentVersion: { publicationId: publicationIdOf('share'), tag: 'v1', revisionId: '' },
+        access: { grants: [] },
+      },
+    });
+
+    expect(result.data?.share?.currentVersion).toEqual({
+      publicationId: publicationIdOf('share'),
+      tag: 'v1',
+      revisionId: '',
+    });
+  });
+
   it('rejects an unknown link status', () => {
     const result = projectShareEnvelopeSchema.safeParse({
       project: { id: projectIdOf('share'), name: 'Tray', description: null },

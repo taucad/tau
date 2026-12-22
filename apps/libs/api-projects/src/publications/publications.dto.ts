@@ -198,12 +198,15 @@ export const projectShareSchema = z
     status: z.enum(['active', 'stopped']),
     stoppedAt: z.iso.datetime().nullable(),
     publishedAt: z.iso.datetime().nullable(),
-    /** The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. */
+    /**
+     * The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. It is empty
+     * when the stored version names no commit.
+     */
     currentVersion: z
       .object({
         publicationId: publicationIdSchema,
         tag: z.string(),
-        revisionId: revisionIdSchema,
+        revisionId: z.union([revisionIdSchema, z.literal('')]),
       })
       .nullable(),
     access: z.object({

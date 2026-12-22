@@ -79,7 +79,6 @@ import type { UserId } from '@taucad/types/user-id';
 import type { GitCallerId } from '@taucad/api-git-core/git-ids';
 import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 import { userIdSchema } from '@taucad/types/user-id';
-import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -162,7 +161,7 @@ type StoredPublication = Omit<PublicationRow, 'id' | 'projectId' | 'ownerId' | '
 const parseStoredPublication = (row: PublicationRow): StoredPublication | undefined => {
   const id = publicationIdSchema.safeParse(row.id);
   const projectId = projectIdSchema.safeParse(row.projectId);
-  /* `owner_id` references `user.id`, and every build wrote the commit id git printed or nothing: neither refuses a row. */
+  /* `owner_id` references `user.id`, and a build writes the commit id git printed. A row that names no commit is kept. */
   const ownerId = userIdSchema.safeParse(row.ownerId);
   const revisionId = publicationRowSchema.shape.revisionId.safeParse(row.revisionId);
   const parent = row.parentPublicationId === null ? undefined : publicationIdSchema.safeParse(row.parentPublicationId);
@@ -1628,8 +1627,6 @@ export class PublicationsService {
   private async toProjectShareDto(share: ProjectShareRow): Promise<ProjectShare> {
     const db = this.databaseService.database;
     const current = await this.selectCurrentPublication(db, share.projectId);
-    /* A version that names no commit yet has nothing to compare the owner's head with, so the link names none. */
-    const currentRevisionId = revisionIdSchema.safeParse(current?.revisionId);
     const grants = await db
       .select()
       .from(schema.projectShareAccess)
@@ -1644,12 +1641,13 @@ export class PublicationsService {
       stoppedAt: share.disabledAt?.toISOString() ?? null,
       publishedAt: share.publishedAt?.toISOString() ?? null,
       currentVersion:
-        current === undefined || !currentRevisionId.success
+        current === undefined
           ? null
           : {
               publicationId: publicationIdSchema.parse(current.id),
               tag: current.tag,
-              revisionId: currentRevisionId.data,
+              /* A row that names no commit is still the version the link shows, so it is answered with none. */
+              revisionId: publicationRowSchema.shape.revisionId.safeParse(current.revisionId).data ?? '',
             },
       access: { grants: await this.toAccessGrantDtos(grants) },
     };

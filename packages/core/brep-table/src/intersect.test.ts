@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { faceFlag, faceKind } from '#constants.js';
 import { posedTransform } from '#corpus.test-support.js';
 import { identityTransform } from '#input.js';
 import { intersectRay } from '#intersect.js';
@@ -8,6 +9,8 @@ import {
   cubeFaces,
   cubePart,
   encode,
+  partOf,
+  sectionsOf,
   spherePart,
   squareLoop,
   tableInput,
@@ -26,6 +29,32 @@ const tableOf = (input: FaceTableInput): FaceTable => {
 };
 
 const down = [0, 0, -1] as const;
+
+/**
+ * An untrimmed Bézier set of one rational patch: the quarter of a flat ring between two radii, degree 2 around it and 1
+ * across. Its points are known in closed form: `z = 0`, and a radius between the two.
+ */
+const quarterRing = (inner: number, outer: number): FaceTable => {
+  const poles = [inner, outer].flatMap((radius) =>
+    [
+      [radius, 0, 1],
+      [radius, radius, Math.SQRT1_2],
+      [0, radius, 1],
+    ].flatMap(([x, y, w]) => [x! * w!, y! * w!, 0, w!]),
+  );
+  const surface = Float32Array.from([1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, ...poles]);
+  surface.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const words = new Uint32Array(surface.buffer);
+  words.set([2, 1, 1, 1], 12);
+  const face = {
+    kind: faceKind.bezierSet,
+    surface: words,
+    flags: faceFlag.untrimmed,
+    box: [0, 1, 0, 1] as const,
+    loops: [],
+  };
+  return tableOf(tableInput([partOf('ring', sectionsOf([face], undefined), { closed: false })]));
+};
 
 describe('intersectRay', () => {
   it('hits the top face of the cube at its face parameters', () => {
@@ -99,6 +128,44 @@ describe('intersectRay', () => {
       expect(hit?.t).toBeCloseTo(45, 6);
       expect(Math.hypot(...hit!.point)).toBeCloseTo(5, 6);
     }
+  });
+
+  it.each([
+    ['along the normal', [0, 0, -1]],
+    ['at a slant', [0.6, 0.3, -0.5]],
+    ['4 degrees off the surface', [0.8, -0.6, -0.07]],
+  ] as const)('hits a ribbon narrower than the sag of its own curve everywhere, %s', (_, direction) => {
+    // 0.02 mm wide on a 7.5 mm radius: over a twelfth of the quarter turn the curve sags 0.016 mm from its chord, so a
+    // search seeded from flat triangles of that size starts none on most of the ribbon.
+    const table = quarterRing(7.5, 7.52);
+    const missed: number[] = [];
+    for (let step = 1; step < 200; step++) {
+      const angle = (step / 200) * (Math.PI / 2);
+      const target = [7.51 * Math.cos(angle), 7.51 * Math.sin(angle), 0] as const;
+      const origin = target.map((value, axis) => value - 40 * direction[axis]!) as [number, number, number];
+      const hit = intersectRay(table, origin, direction);
+      if (hit === undefined || Math.hypot(...hit.point.map((value, axis) => value - target[axis]!)) > 1e-5) {
+        missed.push(step);
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it('meets a ribbon at both edges and nowhere outside them', () => {
+    const table = quarterRing(7.5, 7.52);
+    for (const [radius, isHit] of [
+      [7.4999, false],
+      [7.5001, true],
+      [7.5199, true],
+      [7.5201, false],
+    ] as const) {
+      const hit = intersectRay(table, [radius * Math.cos(0.7), radius * Math.sin(0.7), 40], down);
+      expect(hit !== undefined, `radius ${radius}`).toBe(isHit);
+    }
+  });
+
+  it('returns no hit, and returns, for a ray that lies in a Bézier patch', () => {
+    expect(intersectRay(quarterRing(5, 10), [-20, 5, 0], [1, 0.1, 0])).toBeUndefined();
   });
 
   it('skips hidden instances unless asked, and never draws operands on their own', () => {

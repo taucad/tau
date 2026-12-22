@@ -71,8 +71,8 @@ another host, a VRML-only model, or a model that fails to download or load) rend
 placeholder body inside its courtyard with one `warning` naming the part, the host and the reason; the
 board view never fails because of a model. `data:` URL models load from their own bytes. Tau's
 bundled KiCad pack (about a hundred footprints: passives, LEDs, diodes, SOT/TO packages, SOIC, TSSOP, QFN,
-QFP and DIP ICs, headers, connectors, crystals, switches and modules) gives common parts real 3D bodies
-offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
+QFP and DIP ICs, headers, connectors, crystals, switches and modules; the bodies of chip capacitors, inductors,
+resistors and LEDs are Tau's own) gives common parts real 3D bodies offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
 KiCad model, and `kicad:` footprints in the pack, such as `kicad:Package_SO/SOIC-8_3.9x4.9mm_P1.27mm`, load
 their KiCad footprint and model. Other `kicad:` names load their footprint and STEP model through the
 asset store, as tscircuit's own resolver does; a name that is not one library and one footprint, a footprint
@@ -157,7 +157,8 @@ between letters and digits after four characters, and fits (`AP2112K-3.3TRG1` ca
 cannot draw is not marked, and a model that prints its own text on its top (as EasyEDA models do) gets no second
 marking. A pin-1 dot goes on bodies whose model is generated (KiCad-library and STEP models are
 taken to mark pin 1 themselves), except diodes, whose text keeps off their cathode band; reference designators
-are never drawn on bodies.
+are never drawn on bodies. Chip resistors of 0603 and larger carry their value code instead (`103` for 10 kΩ, `4R7`, `1022`,
+`0` for a jumper); smaller ones are blank, as they are sold.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
 [`@taucad/runtime`](https://www.npmjs.com/package/@taucad/runtime) for the client lifecycle.

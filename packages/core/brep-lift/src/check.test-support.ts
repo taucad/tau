@@ -1,7 +1,7 @@
 /**
  * Kernel builds for the drag and host-check tests: whole artifacts with fresh tables at other values
- * (`src/fixtures/check`, written offline by the Replicad plugin's parametric view), and X4's models lifted from their
- * stored traces with the kernel's table at each stored sample. No kernel runs in a test (I5).
+ * (`src/fixtures/check`, written offline by the Replicad plugin's parametric view), and the example models lifted from their
+ * stored traces with the kernel's table at each stored sample. No kernel runs in a test.
  */
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -79,7 +79,7 @@ export function loadChecked(name: 'l-bracket' | 'posed-cylinder' | 'posed-bracke
 }
 
 /**
- * One of X4's models lifted from its stored trace, with the kernel's table at every stored sample of its structure.
+ * One of the example models lifted from its stored trace, with the kernel's table at every stored sample of its structure.
  * @param model - The example id.
  * @returns The artifact and its builds.
  */

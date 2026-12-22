@@ -55,7 +55,8 @@ const tableWith = ({ kind, surface, box, curves }: Face, transform: Transform = 
 /** A program of one slot, `/s` (base 0), that writes `outputs` from it and promises every other word holds still. */
 const programOn = (table: FaceTable, outputs: TracedArtifact['outputs'] = []): TracedArtifact => {
   const builder = createScalarProgramBuilder();
-  builder.slot(0);
+  // Register 0 is `s`, 1 the constant, and 2 is `s + 1`.
+  builder.emit('add', [builder.slot(0), builder.constant(1)]);
   return {
     format: 'tau.parametric/0',
     producer: { kernel: 'synthetic', kernelVersion: '1' },
@@ -145,5 +146,113 @@ describe('a posed Bézier set', () => {
   it('is the same when the kernel moved the instance', () => {
     const moved = tableWith(patch(0), [1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0]);
     expect(checkArrivedTable(slid, changed, moved)).toMatchObject({ outcome: 'agrees' });
+  });
+});
+
+describe('a rational Bézier set', () => {
+  /** A bilinear patch of weight 0.01, `x` from 0 to `width`. */
+  const light = (width: number, weight = 0.01): Face => ({
+    kind: faceKind.bezierSet,
+    surface: words(
+      [
+        [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1],
+        [0, 0, 0, weight, width * weight, 0, 0, weight],
+        [0, 3 * weight, weight, weight, width * weight, 3 * weight, 2 * weight, weight],
+      ].flat(),
+      [12, 13, 14, 15],
+    ),
+    box: [0, 1, 0, 1],
+    curves: [],
+  });
+
+  it('is compared by where its poles are, not by their numerators', () => {
+    const slid = programOn(tableWith(light(4)), [{ reg: 0, instance: 0, component: 9 }]);
+    for (const [artifact, place] of [
+      [programOn(tableWith(light(4))), identityTransform],
+      [slid, [1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0]],
+    ] as const) {
+      expect(checkArrivedTable(artifact, changed, tableWith(light(4), place)).outcome).toBe('agrees');
+      expect(checkArrivedTable(artifact, changed, tableWith(light(4.001), place)).outcome).toBe('differs');
+    }
+  });
+});
+
+describe('a scaled instance', () => {
+  const scaled = (scale: number): Transform => [scale, 0, 0, 0, scale, 0, 0, 0, scale, 0, 0, 0];
+  const frame = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const sphere = (radius: number): Face => ({
+    kind: faceKind.sphere,
+    surface: words([...frame, radius]),
+    box: [0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2],
+    curves: [],
+  });
+  /** A cylinder of radius 1 as a meridian. */
+  const tube = (size: number): Face => ({
+    kind: faceKind.revgen,
+    surface: words([...frame, 1, 1, 0, 0, size, 0, 1, size, size, 1], [12, 13, 15]),
+    box: [0, 2 * Math.PI, 0, 1],
+    curves: [],
+  });
+  // `s + 1` is 6 where the drag ends.
+  const growing = [0, 4, 8].map((component) => ({ reg: 2, instance: 0, component }) as const);
+
+  it('is the same with the scale in its records, a meridian included', () => {
+    for (const shape of [sphere, tube]) {
+      const artifact = programOn(tableWith(shape(1)), growing);
+      expect(checkArrivedTable(artifact, changed, tableWith(shape(6)))).toMatchObject({ outcome: 'agrees' });
+      expect(checkArrivedTable(artifact, changed, tableWith(shape(6.001))).outcome).toBe('differs');
+    }
+  });
+
+  it('blames the scale with the radius when either may be wrong', () => {
+    const base = programOn(tableWith(sphere(1)), growing);
+    const builder = createScalarProgramBuilder();
+    const scale = builder.emit('add', [builder.slot(0), builder.constant(1)]);
+    const radius = builder.emit('add', [builder.slot(1), builder.constant(1)]);
+    const artifact: TracedArtifact = {
+      ...base,
+      slots: [base.slots[0]!, { ...base.slots[0]!, name: 'r', pointer: '/r' }],
+      program: builder.build(),
+      outputs: [
+        ...growing.map((output) => ({ ...output, reg: scale })),
+        { reg: radius, part: 0, section: 'surfaces', word: 12 },
+      ],
+    };
+    const check = checkArrivedTable(artifact, { '/s': 1, '/r': 1 }, tableWith(sphere(2), scaled(3)));
+    expect(check).toMatchObject({ outcome: 'differs', demoted: ['/s', '/r'] });
+  });
+});
+
+describe('a program that writes only some words', () => {
+  const firstOrder = (table: FaceTable, outputs: TracedArtifact['outputs']): TracedArtifact => {
+    const artifact = programOn(table, outputs);
+    return { ...artifact, slots: [{ ...artifact.slots[0]!, level: 'first-order', reason: 'no-rule' }] };
+  };
+  const tube = (radius: number, x = 0): Face => ({
+    kind: faceKind.cylinder,
+    surface: words([x, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, radius]),
+    box: [0, 2 * Math.PI, 0, 5],
+    curves: [],
+  });
+
+  it('answers for a radius, whether or not the kernel moved the frame it did not write', () => {
+    const artifact = firstOrder(tableWith(tube(1)), [{ reg: 2, part: 0, section: 'surfaces', word: 12 }]);
+    for (const x of [0, 3]) {
+      expect(checkArrivedTable(artifact, changed, tableWith(tube(6, x))).outcome).toBe('agrees');
+      expect(checkArrivedTable(artifact, changed, tableWith(tube(5, x)))).toMatchObject({
+        outcome: 'differs',
+        demoted: ['/s'],
+      });
+    }
+  });
+
+  it('answers for a translation whose rotation it did not write', () => {
+    const artifact = firstOrder(tableWith(tube(1)), [{ reg: 0, instance: 0, component: 9 }]);
+    const at = (x: number): Transform => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0];
+    expect(checkArrivedTable(artifact, changed, tableWith(tube(1), at(5))).outcome).toBe('agrees');
+    expect(checkArrivedTable(artifact, changed, tableWith(tube(1), at(4))).outcome).toBe('differs');
+    // The kernel turned the part, which this program does not promise.
+    const turned: Transform = [0, 1, 0, -1, 0, 0, 0, 0, 1, 4, 0, 0];
+    expect(checkArrivedTable(artifact, changed, tableWith(tube(1), turned)).outcome).toBe('agrees');
   });
 });

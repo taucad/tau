@@ -1,7 +1,7 @@
 /**
- * One step of a parameter drag on the host's copy of a table (parametric-v0.md § 5; charter W43): a program's outputs
+ * One step of a parameter drag on the host's copy of a table (parametric-v0.md § 5): a program's outputs
  * written as `f32` into table words and instance transforms, the derived boxes of the faces they changed recomputed
- * (T5, D32), and what a presenter must upload and re-index. No kernel, no guard and no evaluation here: the plan comes
+ * (T5), and what a presenter must upload and re-index. No kernel, no guard and no evaluation here: the plan comes
  * from `@taucad/scalar-core`.
  */
 
@@ -227,7 +227,7 @@ const readerOf = (
 
 /**
  * Write one step of a program into a table, in place: every output whose `f32` differs from the table's word, then the
- * boxes of the faces those words belong to (T5). Apply it to the artifact's own `table` and nothing else (G2 ruling 5),
+ * boxes of the faces those words belong to (T5). Apply it to the artifact's own `table` and nothing else,
  * and only with values whose guards passed: `planPreview`'s `program` or `anchors` plan.
  *
  * Every output is compared, not only the plan's `moved` ones, so a parameter that returned to its base takes its words

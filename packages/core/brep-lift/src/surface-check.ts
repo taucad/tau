@@ -1,8 +1,8 @@
 /**
- * The host check (PA-5 § 1.2; charter W43): the previous artifact's program, evaluated at the values a new table was
+ * The host check: the previous artifact's program, evaluated at the values a new table was
  * built at, against that table. It compares the surfaces and trims the two tables draw, not their raw words: a kernel
  * may move a plane's origin inside the plane with the outline, and may bake a pose into a part's records that the
- * program holds in an instance transform. Neither is a difference. It asks for no kernel run (I8): the table is the
+ * program holds in an instance transform. Neither is a difference. It asks for no kernel run: the table is the
  * answer to the user's own edit.
  */
 import { compareOutputs } from '@taucad/brep-table-core';
@@ -99,19 +99,24 @@ export function checkArrivedTable(
 ): TableCheck {
   const { structure } = artifact.table.header;
   const nothing = { structure, demoted: [], maxError: 0 } as const;
-  const moved = artifact.slots.flatMap(({ pointer }, index) => (Object.hasOwn(changed, pointer) ? [index] : []));
   const plan = planPreview(artifact, changed);
-  if (moved.length === 0 || plan.lane === 'kernel') {
+  if (plan.lane === 'kernel') {
     return { outcome: 'no-claim', ...nothing };
   }
-  const pointersOf = (slots: readonly number[]): string[] => slots.map((slot) => artifact.slots[slot]!.pointer);
+  const moved = artifact.slots.flatMap(({ base }, index) => (plan.slots[index] === base ? [] : [index]));
+  if (moved.length === 0) {
+    return { outcome: 'no-claim', ...nothing };
+  }
+  const pointersOf = (slots: readonly number[]): string[] => [
+    ...new Set(slots.map((slot) => artifact.slots[slot]!.pointer)),
+  ];
   if (table.header.structure !== structure) {
     // A first-order parameter never promised the structure.
     return plan.lane === 'anchors'
       ? { outcome: 'no-claim', ...nothing }
       : { outcome: 'differs', ...nothing, demoted: pointersOf(moved) };
   }
-  const findings = compareOutputs(artifact, plan.outputs, table, {
+  const findings = compareOutputs({ ...artifact, values: plan.outputs }, table, {
     length: liftWordTolerance,
     angle: liftAngleTolerance,
     everyWord: plan.lane === 'program',
@@ -124,7 +129,7 @@ export function checkArrivedTable(
 
 /**
  * The parameters that failed a check, by structure signature: session knowledge of one source, held by the host and
- * never written into an artifact's bytes (PA-5 § 1.2). Plain data; start from `{}` when the source changes.
+ * never written into an artifact's bytes. Plain data; start from `{}` when the source changes.
  * @public
  */
 export type DemotionMask = Readonly<Record<string, readonly string[]>>;
@@ -142,10 +147,10 @@ export function addDemotions(mask: DemotionMask, check: Pick<TableCheck, 'struct
   return added.length === 0 ? mask : { ...mask, [check.structure]: [...known, ...added] };
 }
 
-const masked = new WeakMap<
-  Pick<TracedArtifact, 'structure' | 'slots'>,
-  Readonly<{ pointers: readonly string[]; artifact: unknown }>
->();
+type Maskable = Pick<TracedArtifact, 'structure' | 'slots'>;
+
+/** By artifact, then by its list of pointers in a mask, which a mask keeps until a check adds to it. */
+const masked = new WeakMap<Maskable, WeakMap<readonly string[], Maskable>>();
 
 /**
  * The artifact with its masked parameters demoted to `first-order`, `check-failed`: what a host gives `planPreview`.
@@ -156,19 +161,20 @@ const masked = new WeakMap<
  * @returns The artifact to plan with; the same one when no parameter of it is masked.
  * @public
  */
-export function applyDemotions<A extends Pick<TracedArtifact, 'structure' | 'slots'>>(
-  artifact: A,
-  mask: DemotionMask,
-): A {
+export function applyDemotions<A extends Maskable>(artifact: A, mask: DemotionMask): A {
   const pointers = mask[artifact.structure];
   if (!pointers || !artifact.slots.some((slot) => pointers.includes(slot.pointer))) {
     return artifact;
   }
-  const known = masked.get(artifact);
-  if (known?.pointers === pointers) {
-    return known.artifact as A;
+  let known = masked.get(artifact);
+  if (!known) {
+    known = new WeakMap();
+    masked.set(artifact, known);
   }
-  const next: A = { ...artifact, slots: demoteSlots(artifact.slots, pointers) };
-  masked.set(artifact, { pointers, artifact: next });
-  return next;
+  let demoted = known.get(pointers) as A | undefined;
+  if (!demoted) {
+    demoted = { ...artifact, slots: demoteSlots(artifact.slots, pointers) };
+    known.set(pointers, demoted);
+  }
+  return demoted;
 }

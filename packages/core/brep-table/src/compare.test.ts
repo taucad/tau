@@ -31,17 +31,17 @@ describe('compareOutputs', () => {
     const plan = planAt(artifact, 12);
     applyOutputs(arrived.table, arrived.outputs, plan);
 
-    expect(compareOutputs(artifact, plan.outputs, arrived.table, options)).toMatchObject({
+    expect(compareOutputs({ ...artifact, values: plan.outputs }, arrived.table, options)).toMatchObject({
       differing: [],
       unattributed: false,
     });
-    const off = compareOutputs(artifact, planAt(artifact, 13).outputs, arrived.table, options);
+    const off = compareOutputs({ ...artifact, values: planAt(artifact, 13).outputs }, arrived.table, options);
     expect(off.maxError).toBeCloseTo(1, 5);
     expect(off.differing.length > 0 || off.unattributed).toBe(true);
   });
 
   it('refuses values of another program', () => {
     const artifact = tracedCube();
-    expect(() => compareOutputs(artifact, [1], artifact.table, options)).toThrow(RangeError);
+    expect(() => compareOutputs({ ...artifact, values: [1] }, artifact.table, options)).toThrow(RangeError);
   });
 });

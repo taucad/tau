@@ -18,7 +18,7 @@ export type {
 export { readParametricArtifact } from '#artifact-read.js';
 export { writeParametricArtifact } from '#artifact-write.js';
 export { compareOutputs } from '#compare.js';
-export type { CompareOptions, OutputComparison } from '#compare.js';
+export type { CompareOptions, DrawnOutputs, OutputComparison } from '#compare.js';
 export {
   brepTableKind,
   brepTableMediaType,

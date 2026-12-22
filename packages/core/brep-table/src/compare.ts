@@ -1,6 +1,6 @@
 /* oxlint-disable no-bitwise -- A curve header packs its type and degree. */
 /**
- * Comparing what a word program draws with a table a kernel built (PA-5 § 1.2; charter W43): the surfaces and trims,
+ * Comparing what a word program draws with a table a kernel built: the surfaces and trims,
  * not the raw words. A kernel may move a plane's origin inside the plane with the outline, and may bake a pose into a
  * part's records that the program holds in an instance transform; neither is a difference.
  */
@@ -9,6 +9,12 @@ import { curveType, faceKind } from '#constants.js';
 import type { PartWords } from '#records.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
+
+/**
+ * What a program draws: its artifact's table and outputs, and the value of each output as `plan.outputs` holds them.
+ * @public
+ */
+export type DrawnOutputs = Pick<TracedArtifact, 'table' | 'outputs'> & Readonly<{ values: ArrayLike<number> }>;
 
 /**
  * How {@link compareOutputs} judges two tables.
@@ -51,7 +57,7 @@ const frameWords = 12;
 const [instanceWords, instanceHead] = [16, 4];
 const tau = 2 * Math.PI;
 
-/** Two `f32` steps at a magnitude: more than the word tolerance above 1,024 mm (PA-5 § 1.2). */
+/** Two `f32` steps at a magnitude: more than the word tolerance above 1,024 mm. */
 const twoSteps = (magnitude: number): number => 2 ** (Math.floor(Math.log2(Math.abs(magnitude))) - 22);
 
 /** Kinds whose `u`, and whose `v`, is an angle. */
@@ -117,7 +123,10 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
   };
 
   const claims = (section: WritableSection, word: number): boolean =>
-    options.everyWord || (writers[section]?.[word] ?? 0) > 0;
+    options.everyWord ||
+    (writers[section]?.[word] ?? 0) > 0 ||
+    // A word the program does not write places what it does write as long as the kernel kept it.
+    predicted[section][word] === actual[section][word];
   const near = (error: number, tolerance: number, magnitude: number): boolean => {
     if (!(error <= findings.maxError)) {
       findings.maxError = Number.isNaN(error) ? Number.POSITIVE_INFINITY : error;
@@ -133,9 +142,9 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     const writer = writers[section]?.[word] ?? 0;
     if (writer > 0) {
       findings.differing.push(writer - 1);
-    } else {
-      findings.unattributed = true;
     }
+    // Where the two instances scale differently, the scale may be what is wrong.
+    findings.unattributed ||= writer === 0 || Math.abs(scaleA - scaleB) > options.angle;
   };
   const plainLength = (x: number, y: number): boolean => sameLength(x, y);
   const scaledLength =
@@ -195,21 +204,36 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     settle(Math.abs(sine) > options.angle || cosine < 0, Math.max(Math.abs(shiftU), Math.abs(shiftV)) > options.length);
   };
 
-  /** A homogeneous pole `(x·w, y·w, z·w, w)`, where its instance puts it. */
-  const comparePole = (pole: number): void => {
-    let claimed = true;
-    for (let word = pole; word < pole + 4; word++) {
-      if (!poses || word === pole + 3) {
-        compare('surfaces', word, plainLength);
+  /**
+   * A homogeneous pole of `size` coordinates and a weight, each coordinate as the length it is. A weight the program
+   * does not promise is read from the new table on both sides.
+   */
+  const comparePole = (pole: number, size: number): void => {
+    const at = pole + size;
+    compare('surfaces', at, plainLength);
+    const z = actual.surfaces[at]!;
+    const w = claims('surfaces', at) ? predicted.surfaces[at]! : z;
+    for (let word = pole; word < at; word++) {
+      const x = predicted.surfaces[word]!;
+      const y = actual.surfaces[word]!;
+      const same = x === y && w === z && scaleA === scaleB;
+      if (!same && claims('surfaces', word) && !sameLength((x * scaleA) / w, (y * scaleB) / z)) {
+        differs('surfaces', word);
       }
-      claimed &&= claims('surfaces', word);
     }
-    if (!poses || !claimed) {
+  };
+
+  /** A pole of a Bézier set, which is in part space, where its instance puts it. */
+  const comparePosedPole = (pole: number): void => {
+    compare('surfaces', pole + 3, plainLength);
+    if (![0, 1, 2, 3].every((word) => claims('surfaces', pole + word))) {
       return;
     }
+    const w = predicted.surfaces[pole + 3]!;
+    const z = actual.surfaces[pole + 3]!;
     for (let row = 0; row < 3; row++) {
-      const x = placed(poseA, row, predicted.surfaces, pole, predicted.surfaces[pole + 3]!);
-      const y = placed(poseB, row, actual.surfaces, pole, actual.surfaces[pole + 3]!);
+      const x = placed(poseA, row, predicted.surfaces, pole, w) / w;
+      const y = placed(poseB, row, actual.surfaces, pole, z) / z;
       if (!sameLength(x, y, Math.abs(x) + Math.abs(poseA[9 + row]!))) {
         findings.unattributed = true;
       }
@@ -225,14 +249,31 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
           compare('surfaces', word, plainLength);
         }
         for (let pole = patch + 4; pole < patch + 4 + poles; pole += 4) {
-          comparePole(pole);
+          if (poses) {
+            comparePosedPole(pole);
+          } else {
+            comparePole(pole, 3);
+          }
         }
       }
       return;
     }
-    for (let word = record + frameWords; word < end; word++) {
-      const isAngle = kind === faceKind.cone && word === record + frameWords + 1;
-      compare('surfaces', word, isAngle ? sameAngle : kind <= faceKind.torus ? scaledLength : plainLength);
+    const first = record + frameWords;
+    if (kind === faceKind.revgen) {
+      // Pieces, degree, offset, a reserved word, then the meridian's poles `(ρ·w, ζ·w, w)`.
+      compare('surfaces', first + 2, scaledLength);
+      for (let pole = first + 4; pole < end; pole += 3) {
+        comparePole(pole, 2);
+      }
+      return;
+    }
+    if (kind === faceKind.offsetOf) {
+      // The base face, the distance, two reserved words.
+      compare('surfaces', first + 1, scaledLength);
+      return;
+    }
+    for (let word = first; word < end; word++) {
+      compare('surfaces', word, kind === faceKind.cone && word === first + 1 ? sameAngle : scaledLength);
     }
   };
 
@@ -309,7 +350,13 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     if (kind !== faceKind.bezierSet) {
       for (let word = record; word < record + frameWords; word++) {
         if (!claims('surfaces', word)) {
-          // Trims are read in the face's frame: where the program does not promise the frame, they place nothing.
+          // Trims are read in the face's frame: where the program does not promise the frame, they place nothing. Radii
+          // hold in any frame; a cone's is the radius at its frame's origin, so only its angle does.
+          if (kind === faceKind.cylinder || kind === faceKind.sphere || kind === faceKind.torus) {
+            compareScalars(record, end, kind);
+          } else if (kind === faceKind.cone) {
+            compare('surfaces', record + frameWords + 1, sameAngle);
+          }
           return;
         }
       }
@@ -352,18 +399,15 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
  * where they fall), and a part whose instance moved by where its transform puts it, radii included.
  *
  * The words {@link applyOutputs} wrote into the artifact's table do not change the answer: every output is replaced.
- * @param artifact - The artifact whose program was evaluated.
- * @param values - The value of each output, as `plan.outputs` holds them.
+ * @param drawn - The artifact's table and outputs, with the outputs' values.
  * @param arrived - The table to compare with; its structure signature must be the artifact's.
  * @param options - Tolerances, and what the program promises.
  * @returns The differences, by output where one output explains them.
  * @throws RangeError When the structures differ or `values` is not one number an output.
  * @public
  */
-// oxlint-disable-next-line max-params -- what drew it, the values, the table and how to judge.
 export function compareOutputs(
-  { table: previous, outputs }: Pick<TracedArtifact, 'table' | 'outputs'>,
-  values: ArrayLike<number>,
+  { table: previous, outputs, values }: DrawnOutputs,
   arrived: FaceTable,
   options: CompareOptions,
 ): OutputComparison {
@@ -400,7 +444,9 @@ export function compareOutputs(
     const pair = [poses.subarray(at, at + 12), newPoses.subarray(at, at + 12)] as const;
     const posed =
       pair[0].some((value, component) => Math.fround(value) !== pair[1][component]) &&
-      (options.everyWord || identity.every((_, component) => (poseWriters?.[at + component] ?? 0) > 0));
+      (options.everyWord ||
+        // A transform is one value: it is promised when the kernel kept every component the program does not write.
+        pair[0].every((value, component) => (poseWriters?.[at + component] ?? 0) > 0 || value === pair[1][component]));
     if (!posed && compared.has(part)) {
       // Another occurrence of a part that did not move holds the same words.
       continue;

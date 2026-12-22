@@ -1,6 +1,6 @@
 /**
- * A program-lane drag with no kernel (charter W43): `planPreview`, `applyOutputs` and the host check on X4's three
- * models and on artifacts of the real runtime, against the kernel's fresh tables (A7, V8, A9).
+ * A program-lane drag with no kernel: `planPreview`, `applyOutputs` and the host check on three example
+ * models and on artifacts of the real runtime, against the kernel's fresh tables.
  *
  * `TAU_LIFT_BUILDS=<dir>` also runs the first test over every `<model>.json` manifest of builds there: the lane's
  * evidence uses 100 builds a model.
@@ -21,8 +21,8 @@ import { liftWordTolerance } from '#check.js';
 import { addDemotions, applyDemotions, checkArrivedTable } from '#surface-check.js';
 import type { DemotionMask } from '#surface-check.js';
 
-const x4 = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
-const lifted = new Map<string, CheckedModel>(x4.map((model) => [model, loadLifted(model)]));
+const examples = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
+const lifted = new Map<string, CheckedModel>(examples.map((model) => [model, loadLifted(model)]));
 
 /** The artifact with a table of its own: a test that writes takes one, so no test starts from another's words. */
 const withOwnTable = (artifact: TracedArtifact): TracedArtifact => ({
@@ -72,7 +72,7 @@ const dragThrough = ({ artifact: shared, builds }: CheckedModel): { points: numb
 };
 
 describe('a drag on the program lane', () => {
-  it.each(x4)("%s: equals the kernel's fresh table within A7, with boxes that contain (V8)", (model) => {
+  it.each(examples)("%s: equals the kernel's fresh table within 1e-4 mm, with boxes that contain (V8)", (model) => {
     const { points, worst } = dragThrough(lifted.get(model)!);
     expect(points).toBeGreaterThanOrEqual(60);
     expect(worst).toBeLessThan(liftWordTolerance);
@@ -213,6 +213,10 @@ describe('the check of an arriving table', () => {
     const { artifact } = lifted.get('hollow-box')!;
     const other = lifted.get('ibeam')!.artifact.table;
     const changed = { '/width': 101 };
+    const { base } = artifact.slots.find(({ pointer }) => pointer === '/width')!;
+    // A value given at its base did not move.
+    expect(checkArrivedTable(artifact, { '/width': base }, other).outcome).toBe('no-claim');
+    expect(checkArrivedTable(artifact, { ...changed, '/height': 50 }, other).demoted).toEqual(['/width']);
     expect(checkArrivedTable(artifact, changed, other)).toMatchObject({ outcome: 'differs', demoted: ['/width'] });
     const mask = addDemotions({}, { structure: artifact.structure, demoted: ['/width'] });
     expect(checkArrivedTable(applyDemotions(artifact, mask), changed, other).outcome).toBe('no-claim');
@@ -244,7 +248,9 @@ describe('the demotion mask', () => {
     expect(addDemotions(mask, failed)).toBe(mask);
     const more = addDemotions(mask, { ...failed, demoted: ['/height', '/width'] });
     expect(more).toEqual({ [artifact.structure]: ['/width', '/height'] });
-    expect(applyDemotions(artifact, more)).not.toBe(applyDemotions(artifact, mask));
+    const first = applyDemotions(artifact, mask);
+    expect(applyDemotions(artifact, more)).not.toBe(first);
+    expect(applyDemotions(artifact, mask)).toBe(first);
   });
 });
 

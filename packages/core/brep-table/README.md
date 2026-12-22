@@ -88,15 +88,19 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
-Each step of a parameter drag writes the plan into the artifact's own table, in `f32`, and says what to upload:
+Each step of a parameter drag writes the plan into the table of the artifact that was read, in `f32`, and says what to upload:
 
 ```typescript
 import { applyOutputs } from '@taucad/brep-table-core';
 import { planPreview } from '@taucad/scalar-core';
 
-const plan = planPreview(artifact, { '/width': 42 });
+if (!read.ok || read.value.capability !== 'traced') {
+  throw new Error('no program to preview with');
+}
+const { value: traced } = read;
+const plan = planPreview(traced, { '/width': 42 });
 if (plan.lane !== 'kernel') {
-  const { ranges, faces, instances } = applyOutputs(artifact.table, artifact.outputs, plan);
+  const { ranges, faces, instances } = applyOutputs(traced.table, traced.outputs, plan);
   // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
 }
 ```

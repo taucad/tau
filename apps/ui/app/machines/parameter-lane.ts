@@ -249,6 +249,8 @@ export function showTable(
   }
   if (shown.artifact?.capability === 'traced' && isBuiltAt(shown.artifact, values)) {
     program = { content: shown.content, artifact: shown.artifact, values, source };
+    // Planning nothing prepares the program's evaluator, so the first drag sample does not wait for it.
+    planPreview(applyDemotions(shown.artifact, mask), {});
   }
   return {
     ...next,

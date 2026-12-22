@@ -18,6 +18,7 @@
 import { generatePlacementRequestId } from '@taucad/agent-host/wire';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
@@ -823,7 +824,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   };
   /* The page's own answer, read per use: a chat ref written under the wrong
    * device id would overwrite another device's log segment (W17). */
-  let device: string | undefined;
+  let device: HostDeviceId | undefined;
   /** Monotonic per checkout, one increment per content-change event (A38, F9). */
   const generations = new Map<string, number>();
   /* The live placement session, if the agent host opened one (TS-S5). */

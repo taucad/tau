@@ -4,6 +4,7 @@
  * of a joined push store.
  */
 
+import type { UserId } from '@taucad/project-core/user-id';
 import { describe, expect, it } from 'vitest';
 import type { RevisionRowWho } from '@taucad/revisions';
 import { runIdSchema } from '@taucad/project-core/chat-history-id';
@@ -115,7 +116,7 @@ describe('revisionWho', () => {
 
   /* A commit made with git under a person's Tau no-reply address names that person, and says how it was made. */
   it('names a commit made with git under a Tau no-reply address as its person, made with git, on every project', () => {
-    const git = (authorAccountId: string, authorName = 'Ada Lovelace'): RevisionWhoEntry =>
+    const git = (authorAccountId: UserId, authorName = 'Ada Lovelace'): RevisionWhoEntry =>
       entry({ kind: 'unrecorded', authorName, authorAccountId }, 'import');
     /* Unlike Tau's own entries, a single-person project still names its person beside the mark. */
     expect(revisionWho(git(ada.id), shared())).toEqual({ line: 'You · made with git', isYou: true, isAgent: false });
@@ -126,14 +127,14 @@ describe('revisionWho', () => {
       isAgent: false,
     });
     /* Not backed up yet and not this session's: the directory's name, else the git author's. */
-    expect(revisionWho(git('user-maya'), shared()).line).toBe('Maya · made with git');
-    expect(revisionWho(git('user-sam', 'Sam'), solo)).toEqual({
+    expect(revisionWho(git(testUserId('user-maya')), shared()).line).toBe('Maya · made with git');
+    expect(revisionWho(git(testUserId('user-sam'), 'Sam'), solo)).toEqual({
       line: 'Sam · made with git',
       isYou: false,
       isAgent: false,
     });
     /* Backed up by the account it names: the server checked the address, so the pusher's name. */
-    expect(revisionWho(git('user-maya'), shared(pushedBy('user-maya', 'Maya')))).toEqual({
+    expect(revisionWho(git(testUserId('user-maya')), shared(pushedBy('user-maya', 'Maya')))).toEqual({
       line: 'Maya · made with git',
       isYou: false,
       isAgent: false,
@@ -142,7 +143,7 @@ describe('revisionWho', () => {
     /* A host device pushed it: the placement stays beside the mark. */
     expect(
       revisionWho(
-        git('user-maya'),
+        git(testUserId('user-maya')),
         shared(() => ({ kind: 'account', accountId: testUserId('user-maya'), name: 'Maya', viaDevice: true })),
       ).line,
     ).toBe('Maya · made with git · by a cloud agent');
@@ -150,7 +151,7 @@ describe('revisionWho', () => {
 
   it('does not take a pushed commit’s address over the account that pushed it', () => {
     const git: RevisionWhoEntry = entry(
-      { kind: 'unrecorded', authorName: 'Maya', authorAccountId: 'user-maya' },
+      { kind: 'unrecorded', authorName: 'Maya', authorAccountId: testUserId('user-maya') },
       'import',
     );
     /* A linked project takes commits without the address check: the pusher is who the server authenticated. */

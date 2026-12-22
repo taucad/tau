@@ -27,10 +27,12 @@ import type {
   RevisionDiffEntry as ComparisonDiffEntry,
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
+import type { RevisionVersionId } from '#revision-version-id.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
 import type { LeasedRunName, ProjectId } from '#revision-ids.types.js';
 import type { ChatName } from '#chat-name.js';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { UserId } from '@taucad/project-core/user-id';
 /** Which of the two remote kinds a project's remote is. @public */
 export type RemoteKind = 'tau' | 'git';
 
@@ -137,7 +139,7 @@ export type RevisionLogEntry = Readonly<{
    * record: one made with git under that person's Tau no-reply address. Absent
    * on a recorded commit and on any other address.
    */
-  authorAccountId?: string;
+  authorAccountId?: UserId;
   conflicted: boolean;
 }>;
 
@@ -574,7 +576,7 @@ export type RevisionTag = Readonly<{
    * rename or a move to another number. Two versions are the same version
    * exactly when their ids are equal (`isSameVersion`).
    */
-  id: string;
+  id: RevisionVersionId;
   /**
    * Its number, `V<n>`, once per project (blueprint B6), and its ref,
    * `refs/tags/v<n>`. V1 is the Start entry, which has no tag, so a tag's
@@ -628,7 +630,7 @@ export type CreateRevisionTagInput = Readonly<{
    * The version's id. Only a move to another number passes it, so the moved
    * version stays the same version; a new version mints its own.
    */
-  id?: string;
+  id?: RevisionVersionId;
   /** Milliseconds since the Unix epoch. Defaults to the store's clock. */
   createdAt?: number;
 }>;

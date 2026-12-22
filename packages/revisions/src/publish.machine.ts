@@ -45,7 +45,7 @@ import type {
   PublishFacet,
   PublishVisibility,
 } from '#publish.types.js';
-import type { ProjectId, RevisionId } from '#revision-ids.types.js';
+import type { ProjectId, PublicationId, RevisionId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the publishMachine actor. @public */
 export type PublishMachineInput = Readonly<{
@@ -90,7 +90,7 @@ export type PublishMachineContext = Readonly<{
   draft: PublishDraft | undefined;
   /** The push this state is waiting for the settlement of. */
   pushId: string | undefined;
-  publicationId: string | undefined;
+  publicationId: PublicationId | undefined;
   shareUrl: string | undefined;
   error: string | undefined;
   /** The root this dialog asks for its push (P39). */
@@ -119,7 +119,7 @@ export type PublishMachineEmitted =
   | Readonly<{
       type: 'published';
       requestId: string;
-      publicationId: string;
+      publicationId: PublicationId;
       url: string;
       tag: string;
       name: string;

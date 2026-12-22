@@ -56,11 +56,11 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { createFakeParent } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
-import { exampleProjectId } from '#test/example-ids.js';
+import { exampleProjectId, examplePublicationId, exampleRevisionVersionId } from '#test/example-ids.js';
 
 /* V2, on the older revision; the remote holds its tag object `tag-v2` (B6). */
 const tagV2: RevisionTag = {
-  id: '2'.repeat(32),
+  id: exampleRevisionVersionId('2'.repeat(32)),
   number: 2,
   name: 'Ready for print',
   revisionId: revisionId('rev-1'),
@@ -172,7 +172,7 @@ const start = (
   const actors: PublishActors = {
     listVersions: versions(head),
     createTag: record<RevisionTag, PublishTagActorInput>('createTag', (input) => ({
-      id: '3'.repeat(32),
+      id: exampleRevisionVersionId('3'.repeat(32)),
       number: input.number ?? 3,
       name: input.name ?? tagV2.name,
       revisionId: revisionId(input.revisionId),
@@ -182,7 +182,7 @@ const start = (
     })),
     push: record('push', () => ({ pushId: 'push-1', remote: 'tau' })),
     createPublication: record<PublishPublicationActorOutput, PublishPublicationActorInput>('createPublication', () => ({
-      publicationId: 'pub_1',
+      publicationId: examplePublicationId('pub_1'),
       url: 'https://tau.new/s/tau~shr_1',
       visibility: 'public',
     })),
@@ -303,7 +303,7 @@ describe('publishMachine', () => {
     expect(emitted).toContainEqual({
       type: 'published',
       requestId: 'pub-1',
-      publicationId: 'pub_1',
+      publicationId: examplePublicationId('pub_1'),
       url: 'https://tau.new/s/tau~shr_1',
       tag: 'v3',
       name: 'Lid fit',
@@ -873,7 +873,7 @@ describe('publishMachine', () => {
         { type: `xstate.done.actor.${pushInvoke}`, output: { pushId: 'push-1', remote: 'tau' } },
         {
           type: `xstate.done.actor.${publishInvoke}`,
-          output: { publicationId: 'pub_1', url: 'https://tau.new/p/pub_1' },
+          output: { publicationId: examplePublicationId('pub_1'), url: 'https://tau.new/p/pub_1' },
         },
       ],
       limit: 200,

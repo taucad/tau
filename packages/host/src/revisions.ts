@@ -31,6 +31,7 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -563,7 +564,7 @@ const revisionJson = (value: unknown): JsonValue =>
  * browser's equivalent is `apps/libs/ui-core/src/lib/device-id.ts` and neither mints the
  * other's.
  */
-export const hostDeviceId = `${hostname()}:${userInfo().username}`;
+export const hostDeviceId = hostDeviceIdSchema.parse(`${hostname()}:${userInfo().username}`);
 
 /**
  * A revision id a caller names, parsed where it arrives (ID3): a value that is not one is refused as a bad request,

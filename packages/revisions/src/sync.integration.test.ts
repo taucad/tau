@@ -62,7 +62,8 @@ import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { parseChatName } from '#chat-name.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId, exampleHostDeviceId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Exercise the two owned effects when this fixture inspects optional records directly. */
@@ -214,7 +215,7 @@ const device = async (
     port,
     projectId,
     filesystem: () => input.wrapFilesystem?.(filesystem) ?? filesystem,
-    deviceId: () => `device-${label}`,
+    deviceId: () => exampleHostDeviceId(`device-${label}`),
     ...(input.onChatsProjected === undefined ? {} : { onChatsProjected: input.onChatsProjected }),
     ...(input.remoteMoves === undefined ? {} : { remoteMoves: input.remoteMoves }),
   });
@@ -967,7 +968,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
   it('row 7b: a chat an earlier build named reaches the other device, and only chat ids are announced', async () => {
     const remoteRoot = await temporaryRoot('remote-legacy-chat');
     const remote = await startGitHttpBackend({ root: remoteRoot });
-    const legacyChat = 'chat+old';
+    const legacyChat = parseChatName('chat+old')!;
     try {
       const one = await device({
         leg,

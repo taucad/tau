@@ -1,3 +1,4 @@
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,7 +10,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { createChatEffects } from '#chat-effects.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import { testIdentity } from '#test/identity.js';
-import { exampleChatId, exampleProjectId } from '#test/example-ids.js';
+import { exampleChatId, exampleProjectId, exampleRecordDeviceId, exampleHostDeviceId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -32,7 +33,10 @@ const setup = async () => {
     deviceId: undefined,
     identity: testIdentity,
     onChatsProjected: undefined,
-    recordDevices: { deviceFor: async () => 'test-device', ownDevices: async () => new Set<string>() },
+    recordDevices: {
+      deviceFor: async () => exampleRecordDeviceId('test-device'),
+      ownDevices: async () => new Set<RecordDeviceId>(),
+    },
     now: () => 0,
   });
   return { push, effects };
@@ -107,10 +111,13 @@ describe('chat recovery cancellation', () => {
     const effects = createChatEffects({
       port,
       recordsFileSystem: async () => filesystem,
-      deviceId: () => 'device',
+      deviceId: () => exampleHostDeviceId('device'),
       identity: testIdentity,
       onChatsProjected: undefined,
-      recordDevices: { deviceFor: async () => 'device', ownDevices: async () => new Set(['device']) },
+      recordDevices: {
+        deviceFor: async () => exampleRecordDeviceId('device'),
+        ownDevices: async () => new Set([exampleRecordDeviceId('device')]),
+      },
       now: () => 0,
     });
     await expect(
@@ -145,10 +152,13 @@ describe('chat recording', () => {
     const effects = createChatEffects({
       port: createIsomorphicGitRevisionPort({ filesystem }),
       recordsFileSystem: async () => filesystem,
-      deviceId: () => 'device',
+      deviceId: () => exampleHostDeviceId('device'),
       identity: testIdentity,
       onChatsProjected: undefined,
-      recordDevices: { deviceFor: async () => 'device', ownDevices: async () => new Set(['device']) },
+      recordDevices: {
+        deviceFor: async () => exampleRecordDeviceId('device'),
+        ownDevices: async () => new Set([exampleRecordDeviceId('device')]),
+      },
       now: () => 0,
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

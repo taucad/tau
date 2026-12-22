@@ -37,7 +37,7 @@ import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
 import type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
-import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, PlacementRequestId, TurnId } from '#revision-ids.types.js';
 
 type Attempted<Row> = Row & Readonly<{ attempt: number }>;
 type SettlementRow =
@@ -45,16 +45,16 @@ type SettlementRow =
   | Attempted<TurnConflictedEvent>
   | Attempted<TurnFailedEvent & Readonly<{ code: string; revisionId?: RevisionId }>>;
 
-type Request = Readonly<{ requestId: string; key: TurnAttemptKey }>;
+type Request = Readonly<{ requestId: PlacementRequestId; key: TurnAttemptKey }>;
 type Refused<Code extends string> = Readonly<{
-  requestId: string;
+  requestId: PlacementRequestId;
   status: 'refused';
   code: Code;
   message: string;
   details?: Readonly<Record<string, unknown>>;
 }>;
 type Answer<Result extends Readonly<Record<string, unknown>>, Code extends string> =
-  | (Readonly<{ requestId: string; status: 'applied' | 'replayed' }> & Result)
+  | (Readonly<{ requestId: PlacementRequestId; status: 'applied' | 'replayed' }> & Result)
   | Refused<Code>;
 type Nothing = Readonly<Record<never, never>>;
 type Placement<Tools> = Readonly<{
@@ -96,13 +96,13 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
   ) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | 'CUT_FAILED' | 'LEASE_HELD_ELSEWHERE' | Fenced>>;
   abandon: (input: Request) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | Fenced>>;
   reconcile: (
-    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
+    input: Readonly<{ requestId: PlacementRequestId; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Readonly<{ held: readonly Held[] }>, 'REVISIONS_UNAVAILABLE' | Fenced>>;
   settlements: (input: Readonly<{ signal: AbortSignal }>) => AsyncIterable<Fact>;
   acknowledge: (input: Request) => Promise<Answer<Nothing, 'LEASE_HELD_ELSEWHERE' | 'REVISIONS_BUSY' | Fenced>>;
   /** Record a chat's ref now, after its host wrote a live run's heartbeat (XD3). */
   publish: (
-    input: Readonly<{ requestId: string; chatId: ChatId }>,
+    input: Readonly<{ requestId: PlacementRequestId; chatId: ChatId }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * Pull the project's remote now (XD3): another device's run on a chat has been quiet here a while, and only pulls can
@@ -110,7 +110,7 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
    * `CHAT_NOT_SHARED` where this device cannot pull the chat (round 27): no remote, chat sync off, or no record identity.
    */
   pull: (
-    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
+    input: Readonly<{ requestId: PlacementRequestId; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * End this session (TS-R6): its later requests are refused `SESSION_FENCED`, its tools are revoked once their
@@ -202,7 +202,7 @@ export type TurnAdmissionActivityMeter = Readonly<{
  * @public
  */
 export type TurnAdmissionTiming = Readonly<{
-  requestId: string;
+  requestId: PlacementRequestId;
   chatId: ChatId;
   turnId: TurnId;
   runId: LeasedRunName;
@@ -483,10 +483,15 @@ const admitMessage = (code: AdmitCode, checkoutId: CheckoutId | undefined, reaso
 };
 
 const refused = <Code extends string>(
-  answer: Readonly<{ requestId: string; code: Code; message: string; details?: Readonly<Record<string, unknown>> }>,
+  answer: Readonly<{
+    requestId: PlacementRequestId;
+    code: Code;
+    message: string;
+    details?: Readonly<Record<string, unknown>>;
+  }>,
 ): Refused<Code> => ({ ...answer, status: 'refused' });
 
-const fencedAnswer = (requestId: string): Refused<Fenced> =>
+const fencedAnswer = (requestId: PlacementRequestId): Refused<Fenced> =>
   refused({ requestId, code: 'SESSION_FENCED', message: admitMessage('SESSION_FENCED', undefined, '') });
 
 /**
@@ -689,7 +694,7 @@ export const createTurnPlacementPort = <Tools>(
     };
     void wait();
   };
-  const heldElsewhere = (requestId: string, key: TurnAttemptKey): Refused<'LEASE_HELD_ELSEWHERE'> => {
+  const heldElsewhere = (requestId: PlacementRequestId, key: TurnAttemptKey): Refused<'LEASE_HELD_ELSEWHERE'> => {
     watchHolder(key);
     return refused({
       requestId,

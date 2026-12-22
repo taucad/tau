@@ -24,6 +24,8 @@ export { changeIdSchema } from '#change-id.js';
 export type { ChangeId } from '#change-id.js';
 export { githubRepositoryIdSchema, readGithubRepositoryId } from '#github-repository-id.js';
 export type { GithubRepositoryId } from '#github-repository-id.js';
+export { revisionVersionIdSchema } from '#revision-version-id.js';
+export type { RevisionVersionId } from '#revision-version-id.js';
 export { revisionRequestIdSchema } from '#revision-request-id.js';
 export type { RevisionRequestId } from '#revision-request-id.js';
 export type {

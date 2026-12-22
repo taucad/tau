@@ -963,7 +963,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('carries the document cookie on one leg and the bearer header on the other', async () => {
     const answered = capture(200, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'private' },
     });
     try {
@@ -982,7 +982,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('sends the stable-link body and reads the link and its setting from the answer', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       urls: { share: 'https://tau.new/s/tau~shr_1' },
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
       version: { tag: 'v3' },
@@ -1002,7 +1002,7 @@ describe('the Tau Cloud publish and register legs', () => {
       const output = await publishOverHttp('https://api.test', { kind: 'cookie' }, input);
 
       expect(output).toStrictEqual({
-        publicationId: 'pub-1',
+        publicationId: 'pub_a00000000000000000000',
         url: 'https://tau.new/s/tau~shr_1',
         visibility: 'public',
       });
@@ -1023,7 +1023,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('sends the default a new link takes only when the draft names one', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
     });
     try {
@@ -1056,7 +1056,7 @@ describe('the Tau Cloud publish and register legs', () => {
   });
 
   it('refuses an answer without a cloud link', async () => {
-    const answered = capture(201, { id: 'pub-1', urls: { share: 'https://tau.new/s/tau~pub-1' } });
+    const answered = capture(201, { id: 'pub_a00000000000000000000', urls: { share: 'https://tau.new/s/tau~pub-1' } });
     try {
       await expect(publishOverHttp('https://api.test', { kind: 'cookie' }, draft)).rejects.toThrow(
         'Couldn’t create the link. Try again.',

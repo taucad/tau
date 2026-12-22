@@ -50,6 +50,7 @@ import {
   exampleRunId,
   exampleTreeId,
   exampleTurnId,
+  exampleHostDeviceId,
 } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
@@ -808,7 +809,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
         via: 'browser',
         resolve: () => ({ kind: 'agent', id: 'model-1', runId: exampleRunId('run-1'), onBehalfOf: testPerson }),
       },
-      deviceId: () => 'device-1',
+      deviceId: () => exampleHostDeviceId('device-1'),
       onPlacement: (placement) => {
         placements.push(placement);
         facts.push({ effect: 'placement', placement });

@@ -20,7 +20,7 @@ import {
   unrecordedAuthorOf,
 } from '#revision-headers.js';
 import type { RevisionCommitAuthor, RevisionTrailer } from '#revision-headers.js';
-import { exampleLegacyRunId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import { exampleLegacyRunId, exampleRunId, exampleTurnId, exampleRevisionVersionId } from '#test/example-ids.js';
 import { revisionId } from '#algorithms/index.js';
 
 const createdAt = Date.UTC(2026, 10, 11, 9, 30, 0);
@@ -353,7 +353,7 @@ describe('a commit made with git', () => {
 
 describe('the version tag trailer (B6)', () => {
   const actor = { kind: 'user', id: 'user_1', name: 'Ada' } as const;
-  const id = '0123456789abcdef0123456789abcdef';
+  const id = exampleRevisionVersionId('0123456789abcdef0123456789abcdef');
 
   it('records the id and the free-text name beside the note and the actor, and reads them back', () => {
     const message = revisionTagMessage({ id, name: 'Ready for print', note: 'Lid fit', actor });
@@ -440,7 +440,7 @@ describe('no address enters an identity record (I3)', () => {
   });
 
   it('reads no version from a tag whose actor carries an address', () => {
-    const id = '0123456789abcdef0123456789abcdef';
+    const id = exampleRevisionVersionId('0123456789abcdef0123456789abcdef');
     const message = `Lid\n\n${tagTrailerPrefix}${JSON.stringify({ version: 2, id, name: 'Lid', actor: withAddress })}\n`;
 
     expect(parseRevisionTagMessage(message)).toBeUndefined();
@@ -460,7 +460,7 @@ describe('no address enters an identity record (I3)', () => {
       }),
     );
     const tag = revisionTagMessage({
-      id: '0123456789abcdef0123456789abcdef',
+      id: exampleRevisionVersionId('0123456789abcdef0123456789abcdef'),
       name: 'Lid',
       note: undefined,
       actor: smuggled,

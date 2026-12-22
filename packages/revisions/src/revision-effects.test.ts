@@ -71,6 +71,8 @@ import {
   exampleProjectId,
   exampleRunId,
   exampleTurnId,
+  exampleHostDeviceId,
+  exampleRecordDeviceId,
 } from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
 import { revisionBranchName } from '#revision-authority.js';
@@ -3746,7 +3748,7 @@ for (const actorSet of actorSets) {
     ) => {
       const context = await fixture(lines.base, (filesystem) => filesystem, {
         actorSet: actorSet.name,
-        deviceId: () => 'device-a',
+        deviceId: () => exampleHostDeviceId('device-a'),
         ...extra,
       });
       const { port, filesystem } = context;
@@ -4148,7 +4150,7 @@ describe('independent sync record failures', () => {
       port: isolatedPort,
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-one',
+      deviceId: () => exampleHostDeviceId('device-one'),
     });
 
     const result = await run<{
@@ -4206,7 +4208,7 @@ describe('independent sync record failures', () => {
       port,
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-one',
+      deviceId: () => exampleHostDeviceId('device-one'),
     });
     return { ...context, pushes, actors };
   };
@@ -4336,7 +4338,7 @@ describe('independent sync record failures', () => {
     const own = await writeChatRef({
       port,
       filesystem,
-      deviceId: recorderDevice,
+      deviceId: exampleRecordDeviceId(recorderDevice),
       chatId: exampleChatId('chat-one'),
       syncChats: true,
       ...recordedBy('ada'),
@@ -4391,7 +4393,7 @@ describe('independent sync record failures', () => {
       port: refusing,
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-one',
+      deviceId: () => exampleHostDeviceId('device-one'),
     });
 
     await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
@@ -4423,7 +4425,7 @@ describe('independent sync record failures', () => {
       port: refusing,
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-one',
+      deviceId: () => exampleHostDeviceId('device-one'),
     });
 
     const result = await run<{
@@ -4479,7 +4481,7 @@ describe('independent sync record failures', () => {
       port: remote,
       projectId: exampleProjectId('project-1'),
       filesystem: () => projecting,
-      deviceId: () => 'device-b',
+      deviceId: () => exampleHostDeviceId('device-b'),
     });
 
     let settled = false;
@@ -4586,7 +4588,7 @@ describe('independent sync record failures', () => {
       },
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-b',
+      deviceId: () => exampleHostDeviceId('device-b'),
     });
     const pending = run<SyncProjectRecordsActorOutput>(actors.sync.projectRecords, {
       remote: 'tau',
@@ -4643,7 +4645,7 @@ describe('independent sync record failures', () => {
       port: context.port,
       projectId: exampleProjectId('project-1'),
       filesystem: () => projecting,
-      deviceId: () => 'device-b',
+      deviceId: () => exampleHostDeviceId('device-b'),
       onChatsProjected: (chatIds) => projected.push([...chatIds]),
     });
 
@@ -4686,7 +4688,7 @@ describe('independent sync record failures', () => {
       },
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-b',
+      deviceId: () => exampleHostDeviceId('device-b'),
       onChatsProjected: (chatIds) => projected.push([...chatIds]),
     });
 
@@ -5033,7 +5035,7 @@ describe('independent sync record failures', () => {
       },
       projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
-      deviceId: () => 'device-b',
+      deviceId: () => exampleHostDeviceId('device-b'),
     });
 
     const result = await run<SyncProjectRecordsActorOutput>(actors.sync.projectRecords, {
@@ -5779,7 +5781,7 @@ for (const actorSet of actorSets) {
     > => {
       const context = await fixture({ 'a.txt': 'base\n' }, (filesystem) => filesystem, {
         actorSet: actorSet.name,
-        deviceId: () => 'device-a',
+        deviceId: () => exampleHostDeviceId('device-a'),
       });
       const { port, filesystem } = context;
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -6563,7 +6565,7 @@ for (const actorSet of actorSets) {
           identity: testIdentity,
           port: context.port,
           projectId: exampleProjectId('project-1'),
-          deviceId: () => 'device-b',
+          deviceId: () => exampleHostDeviceId('device-b'),
           filesystem: async () => context.filesystem,
         });
         const loaded = await run<{ paths: ReadonlyArray<{ path: string }> }>(second.resolution.loadConflict, {
@@ -6773,7 +6775,7 @@ for (const actorSet of actorSets) {
           identity: testIdentity,
           port: context.port,
           projectId: exampleProjectId('project-1'),
-          deviceId: () => 'device-a',
+          deviceId: () => exampleHostDeviceId('device-a'),
           filesystem: async () => context.filesystem,
         });
         const relisted = await run<{ conflicts: readonly ConflictRecord[] }>(reloaded.checkouts.listCheckouts, {
@@ -6797,7 +6799,7 @@ for (const actorSet of actorSets) {
           identity: testIdentity,
           port: context.port,
           projectId: exampleProjectId('project-1'),
-          deviceId: () => 'device-a',
+          deviceId: () => exampleHostDeviceId('device-a'),
           filesystem: async () => context.filesystem,
         });
         tree.actor.start();

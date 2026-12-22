@@ -138,8 +138,8 @@ export const revisionProvenanceSchema = z.object({
  */
 export const revisionMetadataSchema = z.object({
   version: z.literal(2),
-  id: z.string(),
-  parents: z.array(z.string()),
+  id: revisionIdSchema,
+  parents: z.array(revisionIdSchema),
   provenance: revisionProvenanceSchema,
   summary: z.object({
     generated: z.string(),

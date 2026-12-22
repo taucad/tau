@@ -18,6 +18,7 @@ import type { GithubRepositoryId } from '#github-repository-id.js';
 import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
 import { isIncompleteRepositoryRefusal, isStorageRefusal, refusalCodeLineDetail } from '#refusal-markers.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Remote, RemoteKind, RevisionPortErrorCode } from '#revision-port.js';
@@ -926,10 +927,11 @@ export const publishOverHttp = async (
   }>;
   const url = body.share?.url;
   const visibility = body.share?.visibility;
-  if (body.id === undefined || url === undefined || (visibility !== 'private' && visibility !== 'public')) {
+  const publicationId = publicationIdSchema.safeParse(body.id);
+  if (!publicationId.success || url === undefined || (visibility !== 'private' && visibility !== 'public')) {
     throw new Error('Couldn’t create the link. Try again.');
   }
-  return { publicationId: body.id, url, visibility };
+  return { publicationId: publicationId.data, url, visibility };
 };
 
 /**

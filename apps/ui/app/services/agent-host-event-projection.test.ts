@@ -1494,7 +1494,7 @@ describe('projectTurnFinalized', () => {
     turnId: testTurnId('user-turn-1'),
     runId: 'run-1',
     chatId: testChatId('chat-1'),
-    projectId: 'project-1',
+    projectId: 'proj_a00000000000000000000',
     checkoutId: 'live',
     revisionId: 'rev-1',
     branch: 'main',
@@ -1510,7 +1510,7 @@ describe('projectTurnFinalized', () => {
       turnId: testTurnId('user-turn-1'),
       runId: 'run-1',
       chatId: testChatId('chat-1'),
-      projectId: 'project-1',
+      projectId: 'proj_a00000000000000000000',
       checkoutId: 'live',
       revisionId: 'rev-1',
       branch: 'main',
@@ -1557,6 +1557,8 @@ describe('projectTurnFinalized', () => {
     const card = projectTurnFinalized(unreadable);
     expect(card?.revisionId).toBeUndefined();
     expect(card?.treeId).toBeUndefined();
+    /* `project-1`, as an earlier build's row may name it, is no project id: the field is absent and the turn stands. */
+    expect(card).not.toHaveProperty('projectId');
     expect(card?.changedPaths).toEqual(['main.scad']);
     expect(warn).toHaveBeenCalledWith(
       '[chat] A settled turn names a revisionId and treeId this build does not read; it is dropped from the turn.',

@@ -1,3 +1,4 @@
+import { revisionVersionIdSchema } from '@taucad/revisions';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // @vitest-environment jsdom
 
@@ -224,7 +225,7 @@ const planIs = (tier: 'free' | 'pro', isResolved = true): void => {
 };
 
 const tag = (number: number, name: string): RevisionTag => ({
-  id: String(number).padStart(32, '0'),
+  id: revisionVersionIdSchema.parse(String(number).padStart(32, '0')),
   number,
   name,
   revisionId: `rev-${name}` as RevisionTag['revisionId'],

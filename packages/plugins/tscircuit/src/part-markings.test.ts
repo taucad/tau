@@ -12,7 +12,14 @@ import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
-import { hasGlyphs, minCapHeight, partNumberPrefixes, textSettings, topFaceOf } from '#engine/markings.js';
+import {
+  hasGlyphs,
+  minCapHeight,
+  partNumberPrefixes,
+  resistorCode,
+  textSettings,
+  topFaceOf,
+} from '#engine/markings.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
@@ -77,7 +84,12 @@ const parts: readonly Part[] = [
     manufacturerPartNumber: 'USB4105-GF-A',
     cadModel: { stepUrl: 'https://kicad-mod-cache.tscircuit.com/Connector_USB/USB_C_Receptacle.step' },
   },
+  // Chip resistors carry a value code on their film, 0603 and larger; an axial one carries colour bands instead.
+  { element: 'resistor', name: 'R2', footprint: '0603', resistance: '10k', pcbRotation: 90 },
+  { element: 'resistor', name: 'R3', footprint: '0805', resistance: '10.2k', layer: 'bottom' },
+  { element: 'resistor', name: 'R4', footprint: 'axial_p7.62mm', resistance: '10k' },
 ];
+const codes: Readonly<Record<string, string>> = { R2: '103', R3: '1022' };
 
 const definitionOf = async () => resolveRuntimePluginDefinition('kernel', tscircuitKernel({ parts: 'local' }));
 
@@ -132,7 +144,7 @@ const insideDistance = (polygon: readonly Vec2[], [x, y]: Vec2): number => {
 };
 
 /** A body's top vertices (board frame, within 0.01 mm of its highest) grouped by their primitive's colour. */
-const topByMaterial = (node: Node): Map<string, Vec2[]> => {
+const topByMaterial = (node: Node, up: 1 | -1 = 1): Map<string, Vec2[]> => {
   const all: Array<{ material: string; point: [number, number, number] }> = [];
   const visit = (current: Node): void => {
     const m = current.getWorldMatrix();
@@ -152,9 +164,9 @@ const topByMaterial = (node: Node): Map<string, Vec2[]> => {
     }
   };
   visit(node);
-  const top = Math.max(...all.map(({ point }) => point[2]));
+  const top = Math.max(...all.map(({ point }) => point[2] * up));
   const groups = new Map<string, Vec2[]>();
-  for (const { material, point } of all.filter((entry) => entry.point[2] >= top - 0.01)) {
+  for (const { material, point } of all.filter((entry) => entry.point[2] * up >= top - 0.01)) {
     groups.set(material, [...(groups.get(material) ?? []), [point[0], point[1]]]);
   }
   return groups;
@@ -204,10 +216,14 @@ describe('part markings', () => {
     expect(markings.has('U6')).toBe(false);
     expect(markings.has('D2')).toBe(false);
     expect(markings.has('R1')).toBe(false);
+    expect(markings.has('R4')).toBe(false);
     expect(markings.has('J1')).toBe(false);
     expect(nodes.some((node) => node.getName() === 'J1' && node.getMesh())).toBe(true);
 
     for (const [part, marking] of markings) {
+      if (codes[part]) {
+        continue; // Its face is the film alone: see the value code test.
+      }
       const up = layers.get(part)!;
       const body = nodes.find((node) => node.getName() === part && node.getMesh())!;
       const bodyPoints = boardPoints(body);
@@ -326,6 +342,9 @@ describe('part markings', () => {
       .listNodes()
       .filter((candidate) => candidate.getName().endsWith(' marking'))) {
       const { part, text } = markingOf(node);
+      if (codes[part]) {
+        continue;
+      }
       const mpn = parts.find((entry) => entry.name === part)!['manufacturerPartNumber'] as string;
       if (text) {
         expect([mpn, ...partNumberPrefixes(mpn)].flatMap((candidate) => textSettings(candidate))).toContainEqual(text);
@@ -333,6 +352,53 @@ describe('part markings', () => {
       }
     }
   }, 120_000);
+
+  it('prints a chip resistor value code on its film, light on black, reading from its own side', async () => {
+    const document = await renderBoard({});
+    const nodes = document.getRoot().listNodes();
+    for (const [part, code] of Object.entries(codes)) {
+      const marking = nodes.find((node) => node.getName() === `${part} marking`)!;
+      const { text, reading, upward, pin1 } = markingOf(marking);
+      expect(text, part).toEqual([code]);
+      expect(pin1, part).toBeUndefined();
+      const up = part === 'R3' ? -1 : 1;
+      expect(reading![0] * upward![1] - reading![1] * upward![0], part).toBeCloseTo(up, 6);
+      const film = nodes
+        .find((node) => node.getName() === part && node.getMesh())!
+        .getMesh()!
+        .listPrimitives()
+        .map((primitive) => primitive.getMaterial()!)
+        .find((material) => material.getMetallicFactor() === 0 && material.getBaseColorFactor()[0] < 0.05);
+      const outline = hull(
+        topByMaterial(nodes.find((node) => node.getName() === part && node.getMesh())!, up).get(
+          JSON.stringify(film!.getBaseColorFactor()),
+        )!,
+      );
+      for (const [x, y] of boardPoints(marking)) {
+        expect(insideDistance(outline, [x, y]), part).toBeGreaterThan(0.1);
+      }
+      const [ink] = marking.getMesh()!.listPrimitives();
+      expect(ink!.getMaterial()!.getName(), part).toBe('part-marking-light');
+    }
+  }, 120_000);
+
+  it.each([
+    [10_000, '103'],
+    [47, '470'],
+    [4.7, '4R7'],
+    [0.47, 'R47'],
+    [0.01, 'R010'],
+    [0.001, 'R001'],
+    [0, '0'],
+    [10_200, '1022'],
+    [4990, '4991'],
+    [1.02, '1R02'],
+    [0.0005, undefined],
+    [-1, undefined],
+    [Number.NaN, undefined],
+  ])('codes %d ohms as %s', (ohms, code) => {
+    expect(resistorCode(ohms)).toBe(code);
+  });
 
   it('leaves a model that prints its own text unmarked, but not one with only a pin-1 dot', () => {
     const document = new Document();

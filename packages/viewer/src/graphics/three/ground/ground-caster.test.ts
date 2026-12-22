@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial } from 'three';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import {
+  blocksLight,
   collectFieldGroundCasters,
   collectGroundCasters,
   createHeightfieldCaster,
@@ -58,6 +59,15 @@ describe('simplifyGroundCaster', () => {
       (vertex) => simplified.positions[vertex * 3 + 2] === 0,
     );
     expect(floorVertices).toHaveLength(201);
+  });
+});
+
+describe('blocksLight', () => {
+  it('should leave out surfaces that let light through, however tinted', () => {
+    const geometry = new BoxGeometry();
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial()))).toBe(true);
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial({ transparent: true, opacity: 0.8 })))).toBe(false);
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial({ transmission: 0.9 })))).toBe(false);
   });
 });
 

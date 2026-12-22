@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as ProjectExamplesModule from '#constants/project-examples.js';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
+import { featuredCommunityLocator } from '#constants/community-locators.js';
 import CadCommunity, { meta } from '#routes/community/route.js';
 
 /* A gallery of 25 so the standard page size (20) leaves a second page: 21 Replicad
@@ -19,7 +20,7 @@ vi.mock('#constants/project-examples.js', async (importOriginal) => {
   }
   const galleryProjects = Array.from({ length: 25 }, (_, index) => {
     const kernel = index < 21 ? 'replicad' : 'jscad';
-    const locator = index === 0 ? actual.featuredCommunityLocator : `${kernel}.example-${index}`;
+    const locator = index === 0 ? featuredCommunityLocator : `${kernel}.example-${index}`;
     return {
       ...template,
       locator,
@@ -156,10 +157,17 @@ describe('Community route', () => {
   });
 
   it('should name the document and describe the gallery', () => {
-    const tags = meta({} as Parameters<typeof meta>[0]);
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors the environment variable's name.
+    const root = { id: 'root', loaderData: { env: { TAU_FRONTEND_URL: 'https://tau.new' } } };
+    const tags = meta({ matches: [root] } as unknown as Parameters<typeof meta>[0]);
 
     expect(tags).toContainEqual({ title: 'Community · Tau' });
     expect(tags).toContainEqual(expect.objectContaining({ name: 'description' }));
+    expect(tags).toContainEqual({
+      property: 'og:image',
+      // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest's asymmetric matcher is typed `any`.
+      content: expect.stringMatching(/^https:\/\/tau\.new\/share-cards\/community\.jpg\?v=/u),
+    });
   });
 
   it('should lead the unfiltered first page with the featured card, a status and the kernel filter', async () => {

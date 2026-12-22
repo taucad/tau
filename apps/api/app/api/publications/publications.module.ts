@@ -7,6 +7,7 @@ import { ProjectShareController, SharesController } from '@taucad/api-projects/p
 import { PublicationsController } from '@taucad/api-projects/publications/publications.controller';
 import { PublicationsService } from '@taucad/api-projects/publications/publications.service';
 import { publicationRepositoryLeasesKey } from '@taucad/api-projects/publications/repository-leases';
+import { ShareCardCache } from '@taucad/api-projects/publications/share-card-cache';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ViewerIdentityInterceptor } from '@taucad/api-projects/publications/viewer-identity.interceptor';
 import { ViewerIdentityService } from '@taucad/api-projects/publications/viewer-identity.service';
@@ -23,6 +24,7 @@ import { ViewerIdentityService } from '@taucad/api-projects/publications/viewer-
   controllers: [PublicationsController, ProjectShareController, SharesController],
   providers: [
     PublicationsService,
+    ShareCardCache,
     PublicationRateLimiterService,
     ViewerIdentityService,
     ViewerIdentityInterceptor,

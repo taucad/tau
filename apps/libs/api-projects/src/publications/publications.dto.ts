@@ -98,6 +98,8 @@ export const publicationUrlsSchema = z
     share: z.url(),
     og: z.url(),
     thumbnail: z.url(),
+    /** The link's preview card, for a public link whose version has a thumbnail. */
+    card: z.url().optional(),
   })
   .meta({ id: 'PublicationUrls' });
 

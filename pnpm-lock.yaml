@@ -1970,6 +1970,9 @@ importers:
       resend:
         specifier: 'catalog:'
         version: 6.32.1(@react-email/render@2.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.0.15)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -3397,6 +3400,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../share-card
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -4605,6 +4611,9 @@ importers:
       '@taucad/share':
         specifier: workspace:*
         version: link:../share
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../share-card
       '@taucad/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -4791,6 +4800,16 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
+    devDependencies:
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  apps/libs/share-card:
+    dependencies:
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.0.15)
     devDependencies:
       vitest:
         specifier: 5.1.2
@@ -5462,6 +5481,9 @@ importers:
       '@taucad/share':
         specifier: workspace:*
         version: link:../libs/share
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../libs/share-card
       '@taucad/skills':
         specifier: workspace:*
         version: link:../../packages/skills

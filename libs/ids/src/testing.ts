@@ -1,7 +1,7 @@
 import { idPrefix } from '#id-prefix.js';
 import type { IdPrefix } from '#id-prefix.js';
 import type { Id, IdSchema } from '#id-schema.js';
-import { prefixedIdBodyLength } from '#prefixed-id-body.js';
+import { prefixedIdBodyLength } from '#id-mint.js';
 
 /**
  * A well-formed, deterministic prefixed id for a test fixture: the seed, padded with `0` to the minted length. Parse it

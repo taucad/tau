@@ -194,13 +194,22 @@ describe('KiCad pack materials (gallery audit)', async () => {
         expect(materials.some(({ entry: owner, resolved }) => owner === entry && resolved.rule === 'lens')).toBe(true);
       }
     }
-    const capped = pack.entries.filter((entry) => entry.appearance?.lens?.form === 'cap').map((entry) => entry.name);
-    expect(capped).toEqual([
+    // The chip LEDs' moulded lens is its own part of Tau's body; only a generic LED body needs a cap cut from it.
+    const lensed = pack.entries.filter(
+      (entry) => entry.name.startsWith('LED_SMD/') && entry.appearance?.lens?.form === 'body',
+    );
+    expect(lensed.map((entry) => entry.name)).toEqual([
       'LED_SMD/LED_0402_1005Metric',
       'LED_SMD/LED_0603_1608Metric',
       'LED_SMD/LED_0805_2012Metric',
       'LED_SMD/LED_1206_3216Metric',
     ]);
+    for (const entry of lensed) {
+      expect(
+        materials.filter(({ entry: owner, resolved }) => owner === entry && resolved.rule === 'lens'),
+        entry.name,
+      ).toHaveLength(1);
+    }
     const windowed = pack.entries.filter((entry) => entry.appearance?.lens?.form === 'window');
     expect(windowed.map((entry) => entry.name)).toEqual([
       'LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm',
@@ -261,6 +270,44 @@ describe('applyPartAppearances', () => {
     expect(redLeads!.getMetallicFactor()).toBe(1);
     // The converter's own materials are gone.
     expect(document.getRoot().listMaterials()).toHaveLength(3);
+  });
+
+  it.each([
+    ['top', 1],
+    ['bottom', -1],
+  ] as const)('rounds the lens cap of a generic LED on the %s layer', (_, up) => {
+    const document = new Document();
+    const node = document
+      .createNode('LED1')
+      .setMesh(document.createMesh().addPrimitive(box(document, kicadPalette['white body'], up)))
+      .setTranslation([0, up, 0]);
+    document.createScene().addChild(node);
+    applyPartAppearances(document, [node], () => ({
+      source: 'kicad',
+      lens: { color: kicadPalette['white body'], form: 'cap' },
+    }));
+    const cap = node.getMesh()!.listPrimitives()[1]!;
+    const [position, normal] = [cap.getAttribute('POSITION')!, cap.getAttribute('NORMAL')!];
+    const [min, max] = [position.getMin([]), position.getMax([])];
+    // The lens spans the package's upper half, on the side its layer faces.
+    expect([min[1]! * up, max[1]! * up].toSorted((a, b) => a - b)).toEqual([
+      expect.closeTo(0.501, 5),
+      expect.closeTo(1, 5),
+    ]);
+    const indices = cap.getIndices()!.getArray()!;
+    const at = (vertex: number) => position.getElement(vertex, []);
+    const steps = new Set<number>();
+    for (let start = 0; start < indices.length; start += 3) {
+      const [a, b, c] = [at(indices[start]!), at(indices[start + 1]!), at(indices[start + 2]!)];
+      const [u, v] = [b.map((value, axis) => value - a[axis]!), c.map((value, axis) => value - a[axis]!)];
+      const face = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+      const own = normal.getElement(indices[start]!, []);
+      // Each triangle winds the way its normals point, whichever layer the part is on.
+      expect(face[0]! * own[0]! + face[1]! * own[1]! + face[2]! * own[2]!).toBeGreaterThan(0);
+      steps.add(Math.round(own[1]! * up * 10));
+    }
+    // Its sides roll into the top through intermediate normals: no sharp upper edge.
+    expect(steps.size).toBeGreaterThan(4);
   });
 
   it('caps an SMD LED package with a lens over its upper half', () => {

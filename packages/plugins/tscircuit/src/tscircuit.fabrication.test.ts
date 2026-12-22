@@ -349,14 +349,14 @@ describe('gerber export', () => {
 
     const route = circuit.find((element) => element.type === 'pcb_trace')?.['route'] as Element[];
     const taper = route.find((point) => point['width_interpolation_mode'] !== undefined);
-    // Straight sides from half a pad past the 0.6 mm pad's edge to where they touch the pad's circle.
-    expect(taper).toMatchObject({ start_width: 0.15, width_interpolation_mode: 'linear' });
-    expect(taper?.['x']).toBeCloseTo(2 - 0.6, 6);
+    // Curved sides that settle onto the trace 1.4 pad diameters from the 0.6 mm pad's centre.
+    expect(taper).toMatchObject({ start_width: 0.15, width_interpolation_mode: 'quadratic' });
+    expect(taper?.['x']).toBeCloseTo(2 - 0.84, 6);
     const wide = route[route.indexOf(taper!) + 1]!;
     const [inset, halfWidth] = [2 - Number(wide['x']), Number(taper?.['end_width']) / 2];
     expect(Math.hypot(inset, halfWidth)).toBeCloseTo(0.3, 6);
-    // Square to the radius there, so the side runs off the pad without a corner.
-    expect((halfWidth - 0.075) / (0.6 - inset)).toBeCloseTo(inset / halfWidth, 6);
+    // The parabola's slope at its wide end is the circle's own there, so the side runs off the pad without a corner.
+    expect((2 * (halfWidth - 0.075)) / (0.84 - inset)).toBeCloseTo(inset / halfWidth, 6);
 
     const copper = entries.get('board-F_Cu.gtl') ?? '';
     parseGerber('F_Cu', copper);
@@ -366,8 +366,12 @@ describe('gerber export', () => {
     expect(regions).toHaveLength(1);
     const [outline] = regions;
     expect(outline!.at(0)).toEqual(outline!.at(-1));
-    expect(Math.min(...outline!.map(([x]) => x))).toBeCloseTo(1.4 - 0.075, 2);
+    expect(Math.min(...outline!.map(([x]) => x))).toBeCloseTo(2 - 0.84 - 0.075, 2);
     expect(Math.max(...outline!.map(([, y]) => y))).toBeCloseTo(halfWidth, 3);
+    // Still well over half the pad's width where it leaves the pad, then close to the trace's by the end.
+    const widthAt = (at: number) => Math.max(...outline!.filter(([x]) => Math.abs(x - at) < 0.02).map(([, y]) => y));
+    expect(widthAt(2 - 0.3)).toBeGreaterThan(0.17);
+    expect(widthAt(2 - 0.6)).toBeLessThan(0.11);
     // All the copper past the taper's wide end lies under the pad.
     const underPad = outline!.filter(([x]) => x > Number(wide['x']) + 1e-6);
     expect(underPad.length).toBeGreaterThan(0);

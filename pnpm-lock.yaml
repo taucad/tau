@@ -1077,7 +1077,7 @@ patchedDependencies:
   '@radix-ui/react-focus-guards@1.2.0': 434c26b253835197c034ac40a29dbf36383ad0e7e5116950091074e9705d85c6
   '@react-router/dev@8.5.1': 86e3078c6a1fb1b68b7449039726334f5fcd7640514a672f32c78b2d468db996
   '@react-router/fs-routes@8.5.1': b44264b6c993f0838c896f37482192fdfb55b5ec1392fb69cb0ff380075432e3
-  '@tscircuit/core@0.0.2509': 96f1025a72b0122308ab9aa344340cd90858650d63fbb213dcb8a6fb330508b8
+  '@tscircuit/core@0.0.2509': 675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce
   '@tscircuit/jscad@0.0.6': 6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40
   circuit-json-to-gerber@0.0.132: 072abc836df754049c76f5c422a39e762c47c24655b50e60ad6d86015c7332e9
   circuit-json-to-gltf@0.0.169: de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440
@@ -8186,7 +8186,7 @@ importers:
         version: 0.0.74(typescript@5.9.3)
       '@tscircuit/core':
         specifier: 'catalog:'
-        version: 0.0.2509(patch_hash=96f1025a72b0122308ab9aa344340cd90858650d63fbb213dcb8a6fb330508b8)(ee8518437d2ea680c4f3f862d8077ee2)
+        version: 0.0.2509(patch_hash=675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce)(ee8518437d2ea680c4f3f862d8077ee2)
       '@tscircuit/create-fdm-enclosure':
         specifier: 'catalog:'
         version: 0.0.7(@resvg/resvg-js@2.6.2)(@tscircuit/image-utils@0.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -37583,7 +37583,7 @@ snapshots:
       '@tscircuit/manifold-2d': 0.0.6
       typescript: 5.9.3
 
-  '@tscircuit/core@0.0.2509(patch_hash=96f1025a72b0122308ab9aa344340cd90858650d63fbb213dcb8a6fb330508b8)(ee8518437d2ea680c4f3f862d8077ee2)':
+  '@tscircuit/core@0.0.2509(patch_hash=675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce)(ee8518437d2ea680c4f3f862d8077ee2)':
     dependencies:
       '@dagrejs/dagre': 2.0.4
       '@flatten-js/core': 1.7.0

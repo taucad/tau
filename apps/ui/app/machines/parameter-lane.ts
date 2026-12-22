@@ -1,0 +1,348 @@
+/**
+ * The program lane of a BRep table view: what a unit knows of the tables its panes show, the word program of the one
+ * on screen, and what to do with a drag sample. Pure functions over plain state, held by `cadMachine`.
+ *
+ * The program comes from a second request for the build on screen (`parametric: true`), never from another build. Its
+ * outputs apply only to its own table, so a pane showing any other content takes the kernel lane. Every committed
+ * table that arrives is compared with the program before it, and a parameter whose words differ is demoted for the
+ * life of its source and structure. Demotions are session knowledge and never enter an artifact's bytes.
+ */
+import { addDemotions, applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
+import type { DemotionMask, TableCheck } from '@taucad/brep-lift-core/check';
+import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
+import { planPreview, scalarSlotValue } from '@taucad/scalar-core';
+import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } from '@taucad/scalar-core';
+import type { Rendering } from '@taucad/runtime';
+import { canonicalJson } from '@taucad/utils/hash';
+
+type Values = Readonly<Record<string, unknown>>;
+type SuccessfulRendering = Extract<Rendering, { success: true }>;
+
+/** The largest table whose program is asked for, in bytes: a second artifact is a second uninterrupted validation. */
+export const parametricTableLimit = 1024 * 1024;
+
+/** The view request a pane's table answered; its program is asked for with the same one. */
+export type TableRequest = Readonly<{ view: string; options?: Values; instance?: string }>;
+
+/** A table a pane has on screen, as its mesh read it. */
+export type ShownTable = Readonly<{
+  /** The pane's own rendering: the plain table, also while the mesh shows the same table with its program. */
+  rendering: SuccessfulRendering;
+  request: TableRequest;
+  /** The bytes on screen, by identity. */
+  content: Uint8Array<ArrayBuffer>;
+  table: FaceTable;
+  /** Present when `content` is a parametric artifact, with a program or without one. */
+  artifact?: ParametricArtifact;
+  /** The values of the parameter record when the table came on screen, over the source's defaults. */
+  record: Values;
+}>;
+
+/** The program previews are planned with, and the values its table was built at. */
+type TableProgram = Readonly<{
+  content: Uint8Array<ArrayBuffer>;
+  artifact: TracedArtifact;
+  values: Values;
+  source: string;
+}>;
+
+/** How each parameter can be previewed, by JSON pointer: the program's own answer with this session's demotions. */
+export type ParameterLevels = Readonly<
+  Record<string, Readonly<{ level: ScalarLevel; reason: ScalarReason; detail?: string }>>
+>;
+
+/** The lane of the last drag step, and why it was the kernel's. */
+export type ParameterLaneStep =
+  | Readonly<{ lane: 'program' }>
+  | Readonly<{
+      lane: 'kernel';
+      /** Why the program did not answer; empty when nothing failed and the lane is held for the rest of the drag. */
+      causes: readonly ScalarKernelCause[];
+      /** `first-order` parameters whose words the program does not all have. */
+      approximate?: readonly string[];
+      /** The view could not draw the program's step. */
+      refused?: true;
+    }>;
+
+/** A drag step the program answers: the words the pane writes, with no kernel run. Never persisted. */
+export type TablePreview = Readonly<{
+  /** The rendering it applies to. */
+  hash: string;
+  content: Uint8Array<ArrayBuffer>;
+  plan: Extract<ScalarPreviewPlan, { lane: 'program' }>;
+  /** The sample itself, for the kernel lane when the view refuses the step. */
+  parameters: Record<string, unknown>;
+  /** The sample was allowed only because it runs no kernel, so a refusal drops it. */
+  isKernelFree: boolean;
+  /** The value was committed, and the kernel's table is on its way. */
+  isReleased?: true;
+}>;
+
+/** What a unit holds for its table views. */
+export type ParameterLane = Readonly<{
+  /** The table each pane has on screen, by viewer id. */
+  shown: Readonly<Record<string, ShownTable>>;
+  /** The newest program. It stays after its table is replaced, to check the tables that follow. */
+  program: TableProgram | undefined;
+  /** What the second request answered, by table request: `rendering` is absent when it gave nothing to show. */
+  answers: Readonly<Record<string, Readonly<{ evaluationId: string; rendering?: SuccessfulRendering }>>>;
+  /** Parameters that failed a check, by source and then by structure. */
+  demotions: Readonly<Record<string, DemotionMask>>;
+  levels: ParameterLevels;
+  step: ParameterLaneStep | undefined;
+  /** The last comparison of an arrived table with the program before it. */
+  check: TableCheck | undefined;
+  /** Arrived tables that differed from the program. */
+  mismatches: number;
+}>;
+
+/** A unit with no table view. */
+export const emptyParameterLane: ParameterLane = {
+  shown: {},
+  program: undefined,
+  answers: {},
+  demotions: {},
+  levels: {},
+  step: undefined,
+  check: undefined,
+  mismatches: 0,
+};
+
+const isObject = (value: unknown): value is Values =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** `patch` over `base`: objects merge, an array takes a patch of its components, anything else is replaced. */
+const merged = (base: unknown, patch: unknown): unknown => {
+  if (!isObject(patch)) {
+    return patch;
+  }
+  if (Array.isArray(base)) {
+    const next: unknown[] = [...(base as unknown[])];
+    for (const [key, value] of Object.entries(patch)) {
+      next[Number(key)] = merged(next[Number(key)], value);
+    }
+    return next;
+  }
+  const next: Record<string, unknown> = isObject(base) ? { ...base } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    next[key] = merged(next[key], value);
+  }
+  return next;
+};
+
+/** The JSON pointer of every scalar; a vector's components have their own, as its slots do. */
+const scalarPointers = (value: unknown, prefix = ''): Array<readonly [string, unknown]> =>
+  typeof value === 'object' && value !== null
+    ? Object.entries(value).flatMap(([key, entry]) =>
+        scalarPointers(entry, `${prefix}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`),
+      )
+    : [[prefix, value]];
+
+/** Every parameter whose value differs between two builds; one that is gone is `undefined`, which no slot holds. */
+const changedValues = (before: Values, after: Values): Record<string, unknown> => {
+  const known = new Map(scalarPointers(before));
+  const changed: Record<string, unknown> = {};
+  for (const [pointer, value] of scalarPointers(after)) {
+    if (!known.has(pointer) || !Object.is(known.get(pointer), value)) {
+      changed[pointer] = value;
+    }
+    known.delete(pointer);
+  }
+  for (const pointer of known.keys()) {
+    changed[pointer] = undefined;
+  }
+  return changed;
+};
+
+/** Whether the program was traced at these values. A record edited while its table was on its way is not its table's. */
+const isBuiltAt = ({ slots }: TracedArtifact, values: Values): boolean => {
+  const byPointer = new Map(scalarPointers(values));
+  return slots.every((slot) => {
+    const value = scalarSlotValue(slot, byPointer.get(slot.pointer));
+    // Unit-bearing text is converted in the kernel alone, so it says nothing here.
+    return value === undefined || Math.abs(value - slot.base) <= 1e-9 * Math.max(1, Math.abs(slot.base));
+  });
+};
+
+const levelRank: Readonly<Record<ScalarLevel, number>> = { exact: 0, pose: 1, 'first-order': 2, structural: 3 };
+
+/** A parameter with several slots is only as good as its worst. */
+const levelsOf = ({ slots, structural }: Pick<ParametricArtifact, 'slots' | 'structural'>): ParameterLevels => {
+  const levels: Record<string, ParameterLevels[string]> = {};
+  for (const { pointer, level, reason, detail } of slots) {
+    const known = levels[pointer];
+    if (known === undefined || levelRank[level] > levelRank[known.level]) {
+      levels[pointer] = { level, reason, ...(detail === undefined ? {} : { detail }) };
+    }
+  }
+  for (const { pointer, reason, detail } of structural) {
+    levels[pointer] = { level: 'structural', reason, ...(detail === undefined ? {} : { detail }) };
+  }
+  return levels;
+};
+
+/** The levels of the program in hand, or of an answer with none, which says why every parameter is the kernel's. */
+const levelsFor = (
+  { artifact }: ShownTable,
+  program: TableProgram | undefined,
+  mask: DemotionMask,
+): ParameterLevels => {
+  if (artifact !== undefined && artifact.capability !== 'traced') {
+    return levelsOf(artifact);
+  }
+  return program === undefined ? {} : levelsOf(applyDemotions(program.artifact, mask));
+};
+
+/** What a build's words depend on besides its parameters: demotions hold for one source and one set of options. */
+const sourceOf = ({ rendering, request }: ShownTable, evaluateOptions: Values): string | undefined =>
+  rendering.sourceRevision === undefined
+    ? undefined
+    : canonicalJson({ ...rendering.sourceRevision, request, evaluateOptions });
+
+/** The key a table request's answer is held under. */
+export const tableRequestKey = (request: TableRequest): string => canonicalJson(request);
+
+/** What the unit knows of the build a table belongs to. */
+type BuildFacts = Readonly<{
+  /** The evaluation the unit's current values were built by, or `undefined` while an edit is on its way. */
+  evaluationId: string | undefined;
+  defaults: Values;
+  evaluateOptions: Values;
+}>;
+
+/**
+ * A pane's table came on screen, or left it. A committed table is compared with the program before it, whether it was
+ * just built or came from a cache; one that carries its own program is planned with from here on.
+ *
+ * @param lane - The unit's lane.
+ * @param change - The pane, and its table or `undefined`.
+ * @param facts - What the unit knows of the build.
+ * @returns The next lane.
+ */
+export function showTable(
+  lane: ParameterLane,
+  { viewerId, shown }: Readonly<{ viewerId: string; shown: ShownTable | undefined }>,
+  { evaluationId, defaults, evaluateOptions }: BuildFacts,
+): ParameterLane {
+  const { [viewerId]: _previous, ...others } = lane.shown;
+  if (shown === undefined) {
+    return { ...lane, shown: others };
+  }
+  const next: ParameterLane = { ...lane, shown: { ...others, [viewerId]: shown } };
+  const source = sourceOf(shown, evaluateOptions);
+  // A drag's table, or one an edit has already superseded, was not built at the record's values.
+  if (shown.rendering.transient || shown.rendering.evaluationId !== evaluationId || source === undefined) {
+    return next;
+  }
+  const values = merged(defaults, shown.record) as Values;
+  let program = lane.program?.source === source ? lane.program : undefined;
+  let mask = lane.demotions[source] ?? {};
+  let { check, mismatches } = lane;
+  if (program !== undefined) {
+    check = checkArrivedTable(
+      applyDemotions(program.artifact, mask),
+      changedValues(program.values, values),
+      shown.table,
+    );
+    mask = addDemotions(mask, check);
+    mismatches += check.outcome === 'differs' ? 1 : 0;
+  }
+  if (shown.artifact?.capability === 'traced' && isBuiltAt(shown.artifact, values)) {
+    program = { content: shown.content, artifact: shown.artifact, values, source };
+  }
+  return {
+    ...next,
+    program,
+    check,
+    mismatches,
+    demotions: mask === lane.demotions[source] ? lane.demotions : { ...lane.demotions, [source]: mask },
+    levels: levelsFor(shown, program, mask),
+  };
+}
+
+/**
+ * The table whose program is still to be asked for: on screen, committed, current, plain and within
+ * {@link parametricTableLimit}. One answer is kept for each request, so a request is made once for a build.
+ *
+ * @param lane - The unit's lane.
+ * @param evaluationId - The evaluation of the unit's current values, or `undefined` while an edit is on its way.
+ * @returns The table, or `undefined` when there is nothing to ask.
+ */
+export function tableWithoutProgram(lane: ParameterLane, evaluationId: string | undefined): ShownTable | undefined {
+  return Object.values(lane.shown).find(
+    ({ rendering, request, content, artifact }) =>
+      artifact === undefined &&
+      !rendering.transient &&
+      rendering.evaluationId === evaluationId &&
+      content.byteLength <= parametricTableLimit &&
+      lane.answers[tableRequestKey(request)]?.evaluationId !== evaluationId,
+  );
+}
+
+/**
+ * Keep what the second request answered; the pane shows it in place of the plain table.
+ *
+ * @param lane - The unit's lane.
+ * @param answer - The table asked for, and its rendering with a program when there is one.
+ * @returns The next lane.
+ */
+export function answerTable(
+  lane: ParameterLane,
+  { asked, rendering }: Readonly<{ asked: ShownTable; rendering: SuccessfulRendering | undefined }>,
+): ParameterLane {
+  const { evaluationId } = asked.rendering;
+  return {
+    ...lane,
+    answers: {
+      ...lane.answers,
+      [tableRequestKey(asked.request)]: { evaluationId, ...(rendering === undefined ? {} : { rendering }) },
+    },
+  };
+}
+
+/** One drag sample. */
+export type TableSample = Readonly<{
+  parameters: Record<string, unknown>;
+  /** The record's current values, which can be ahead of the table on screen. */
+  record?: Values;
+  isKernelFree?: boolean;
+}>;
+
+/**
+ * Plan a drag sample with the program: every parameter that differs from its table's build, not only the dragged one.
+ *
+ * @param lane - The unit's lane.
+ * @param sample - The sample.
+ * @param facts - The source's defaults, and every pane that presents the unit. A pane showing anything but the
+ *   program's table would stand still in the program lane, so the kernel answers for all of them.
+ * @returns The preview, or why the kernel answers; `undefined` when the unit has no program on screen.
+ */
+export function planTableStep(
+  lane: ParameterLane,
+  { parameters, record, isKernelFree = false }: TableSample,
+  { viewerIds, defaults }: Readonly<{ viewerIds: readonly string[]; defaults: Values }>,
+): Readonly<{ preview: TablePreview }> | Readonly<{ step: ParameterLaneStep }> | undefined {
+  const { program } = lane;
+  const shown = Object.values(lane.shown).find(({ content }) => content === program?.content);
+  if (
+    program === undefined ||
+    shown === undefined ||
+    !viewerIds.every((viewerId) => lane.shown[viewerId]?.content === program.content)
+  ) {
+    return undefined;
+  }
+  const committed = record === undefined ? program.values : (merged(defaults, record) as Values);
+  const plan = planPreview(
+    applyDemotions(program.artifact, lane.demotions[program.source] ?? {}),
+    changedValues(program.values, merged(committed, parameters) as Values),
+  );
+  if (plan.lane === 'program') {
+    return { preview: { hash: shown.rendering.hash, content: program.content, plan, parameters, isKernelFree } };
+  }
+  return {
+    step:
+      plan.lane === 'anchors'
+        ? { lane: 'kernel', causes: [], approximate: plan.approximate }
+        : { lane: 'kernel', causes: plan.causes },
+  };
+}

@@ -4,6 +4,7 @@ import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
+import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
 import { ChatParameters } from '#routes/w.$workspace.$project/chat-parameters.js';
 
@@ -29,6 +30,8 @@ const noop = (): void => {
 const mockCadRef = {
   getSnapshot: vi.fn(() => ({
     context: {
+      edgeViewers: {},
+      parameterLane: emptyParameterLane,
       units: { length: 'mm' },
       activeKernelId: 'test',
       capabilities: { renderCapabilities: { test: { cancellation: 'cooperative' } } },
@@ -60,6 +63,8 @@ const mockCadRef2 = {
   getSnapshot: vi.fn(() => ({
     matches: () => false,
     context: {
+      edgeViewers: {},
+      parameterLane: emptyParameterLane,
       units: { length: 'm' },
       parameterManifest: {
         revision: 'manifest-2',
@@ -738,6 +743,8 @@ describe('ChatParameters', () => {
     expect(mockCadRef.send).toHaveBeenCalledWith({
       type: 'scrubParameters',
       parameters: { width: '21 in' },
+      record: { width: 15 },
+      isKernelFree: false,
     });
     requestFrame.mockRestore();
   });
@@ -774,7 +781,12 @@ describe('ChatParameters', () => {
         unit.enter('idle');
       });
       fireEvent.click(screen.getByTestId('scrub-param'));
-      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
+      expect(unit.ref.send).toHaveBeenCalledWith({
+        type: 'scrubParameters',
+        parameters: { width: '21 in' },
+        record: { width: 15 },
+        isKernelFree: false,
+      });
     } finally {
       clock.mockRestore();
       requestFrame.mockRestore();
@@ -802,7 +814,9 @@ describe('ChatParameters', () => {
       expect(scrubs()).toEqual([]);
 
       fireEvent.click(screen.getByTestId('scrub-param-number'));
-      expect(scrubs()).toEqual([[{ type: 'scrubParameters', parameters: { width: 21 } }]]);
+      expect(scrubs()).toEqual([
+        [{ type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: true }],
+      ]);
     } finally {
       requestFrame.mockRestore();
     }
@@ -942,7 +956,12 @@ describe('ChatParameters', () => {
         unit.enter('idle');
       });
       fireEvent.click(screen.getByTestId('scrub-param'));
-      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
+      expect(unit.ref.send).toHaveBeenCalledWith({
+        type: 'scrubParameters',
+        parameters: { width: '21 in' },
+        record: { width: 15 },
+        isKernelFree: false,
+      });
     } finally {
       clock.mockRestore();
       requestFrame.mockRestore();

@@ -21,7 +21,7 @@ import { noteWorkerCodeLoadFailure, resetWorkerRealmRecovery } from '#lib/worker
 import {
   cadMachine,
   disposeCadRuntime,
-  isUniformFieldSample,
+  isKernelFreeSample,
   selectCadBuildStep,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
@@ -1200,7 +1200,7 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     });
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
     // A table never takes the field's uniform lane.
-    expect(isUniformFieldSample(f.actor.getSnapshot().context.rendering, { radius: 12 })).toBe(false);
+    expect(isKernelFreeSample(f.actor.getSnapshot(), { parameters: { radius: 12 } })).toBe(false);
     f.actor.stop();
   });
 

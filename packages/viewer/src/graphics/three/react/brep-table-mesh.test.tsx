@@ -42,14 +42,26 @@ const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }))
 
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
-const presenter = vi.hoisted(() => ({
-  mesh: {},
-  replace: vi.fn<(pack: unknown) => void>(),
-  dispose: vi.fn<() => void>(),
-}));
+const presenter = vi.hoisted(() => {
+  let current: unknown;
+  return {
+    mesh: {},
+    show(pack: unknown) {
+      current = pack;
+    },
+    pack: () => current,
+    replace: vi.fn<(pack: unknown) => void>((pack) => {
+      current = pack;
+    }),
+    dispose: vi.fn<() => void>(),
+  };
+});
 
 vi.mock('#graphics/three/materials/brep-table-presenter.node.js', () => ({
-  createBrepTablePresenter: vi.fn<() => unknown>(() => presenter) as unknown as typeof createBrepTablePresenter,
+  createBrepTablePresenter: vi.fn<(pack: unknown) => unknown>((pack) => {
+    presenter.show(pack);
+    return presenter;
+  }) as unknown as typeof createBrepTablePresenter,
 }));
 
 const artifactOf = (content: Uint8Array<ArrayBuffer>): BrepTableArtifact => ({
@@ -65,15 +77,10 @@ describe('BrepTableMesh', () => {
 
   it('should keep the table on screen while a later one loads over several frames, and drop a load it outran', () => {
     const [first, second, third] = [new Uint8Array(1), new Uint8Array(1), new Uint8Array(1)];
-    const load: BrepTableLoad = {
-      ok: true,
-      pack: mock<BrepTablePack>(),
-      loadMilliseconds: 0,
-    };
     const onRefusal = vi.fn<() => void>();
     const finish = (bytes: Uint8Array<ArrayBuffer>): void => {
       act(() => {
-        slices.waiting.get(bytes)!({ ...load });
+        slices.waiting.get(bytes)!({ ok: true, pack: mock<BrepTablePack>(), loadMilliseconds: 0 });
       });
       frame.run();
     };

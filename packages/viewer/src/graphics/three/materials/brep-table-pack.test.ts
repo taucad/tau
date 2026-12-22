@@ -12,7 +12,7 @@ import {
   planBrepGrids,
 } from '#graphics/three/materials/brep-table-grids.js';
 import { drawnInstancesOf, loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
-import { bezierRecord, bezierTable, sweptNet } from '#graphics/three/materials/brep-table.test-utils.js';
+import { bezierRecord, bezierTable, polygonTable, sweptNet } from '#graphics/three/materials/brep-table.test-utils.js';
 import {
   brepGridLevels,
   brepHostDrawWords,
@@ -50,6 +50,10 @@ describe('loadBrepTable', () => {
       gridTriangles: 0,
       gridCappedFaces: 0,
       gridError: 0,
+      // One of its faces has more than eight trim curves (16); its fullest band lists ten.
+      trimIndexFaces: 1,
+      trimIndexBytes: pack.trims[0]!.offset * 4 + pack.trims[0]!.capacity * 4,
+      trimFullest: 10,
       deferredFaces: 0,
       instances: 1,
       drawnInstances: 1,
@@ -401,6 +405,23 @@ describe('loadBrepTable', () => {
     expect(load.ok ? undefined : load.refusal.message).toContain('host block');
   });
 
+  it('should drop the trim indices of a table whose host block is over the budget only with them', () => {
+    // 145 instances of a ten-sided face: a host block just under 4,096 words, and an index that takes it over.
+    const { bytes } = polygonTable(10, 145);
+    const whole = loadBrepTable(new Uint8Array(bytes));
+    const tight = loadBrepTable(new Uint8Array(bytes), { budgetBytes: 4096 * 4 });
+    if (!whole.ok || !tight.ok) {
+      throw new Error('refused');
+    }
+
+    expect(whole.pack.counts.trimIndexFaces).toBe(1);
+    expect(whole.pack.host.length).toBeGreaterThan(4096);
+    expect(tight.pack.host.length).toBeLessThanOrEqual(4096);
+    expect(tight.pack.host[7]).toBe(0);
+    // Every curve of the face is then tested at every pixel, and the counts say so.
+    expect(tight.pack.counts).toMatchObject({ trimIndexFaces: 0, trimIndexBytes: 0, trimFullest: 10 });
+  });
+
   it('should build the grids of the largest freeform bench tables within 16 ms a structure', () => {
     const timings: Record<string, number> = {};
     for (const name of ['wavy-vase', 'helical-gear', 'spur-gearbox', 'heat-exchanger']) {
@@ -422,11 +443,28 @@ describe('loadBrepTable', () => {
     expect(Math.max(...Object.values(timings))).toBeLessThan(16);
   });
 
-  it('should refuse a parametric artifact until the artifact reader reads it', () => {
-    const bytes = new Uint8Array(32);
-    new DataView(bytes.buffer).setUint32(0, 0x30_41_50_54, true);
+  it('should pack the table of a parametric artifact, and answer the pack on screen for the same table', () => {
+    const plain = loaded('corpus/positive/cube.tft1.gz');
+    const bytes = read('artifact/positive/traced-cube.tpa0.gz');
+    const alone = loadBrepTable(bytes);
+    const second = loadBrepTable(bytes, { shown: plain });
 
-    expect(loadBrepTable(bytes).ok).toBe(false);
+    expect(alone).toMatchObject({ ok: true, artifact: { capability: 'traced' }, pack: { words: plain.words } });
+    expect(alone.ok && alone.pack.host).toEqual(plain.host);
+    expect(second.ok && second.pack).toBe(plain);
+    expect(second.ok && second.artifact?.capability).toBe('traced');
+    // Another table on screen, or one whose words a drag has changed since, is judged by its committed words.
+    const other = loadBrepTable(bytes, { shown: loaded('tables/hollow-box.tft1.gz') });
+    expect(other.ok && other.pack.words).toEqual(plain.words);
+    plain.words.fill(7, 100, 200);
+    const during = loadBrepTable(bytes, { shown: plain });
+    expect(during.ok && during.pack).toBe(plain);
+  });
+
+  it('should refuse a parametric artifact its reader refuses, with the first code', () => {
+    const load = loadBrepTable(read('artifact/negative/program-invalid.tpa0.gz'));
+
+    expect(load).toMatchObject({ ok: false, refusal: { code: 'BREP_TABLE_INVALID', detail: 'PROGRAM_INVALID' } });
   });
 
   it('should repack to the same blocks', () => {

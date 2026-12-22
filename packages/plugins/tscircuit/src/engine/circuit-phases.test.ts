@@ -150,8 +150,7 @@ describe('limitPhases', () => {
         return schematicInputOf(circuit.firstChild ?? undefined, circuit.getCircuitJson());
       }),
     );
-    expect(inputs[0]).toBeDefined();
-    expect(inputs[1]).toBe(inputs[0]);
+    expect(inputs[1]).toEqual(inputs[0]);
   });
 
   it('should check the schematic it draws, though the board has been checked', async () => {
@@ -204,49 +203,49 @@ describe('schematicInputOf', () => {
   const circuit = (part: Record<string, unknown>, board: Record<string, unknown> = {}) =>
     component('Board', { width: 20, height: 10, ...board }, component('Resistor', { name: 'R1', ...part }));
   const elements = [element('source_component', 0, { name: 'R1' }), element('pcb_component', 0, { center: { x: 1 } })];
-  const base = schematicInputOf(circuit({ pcbX: 1 }), elements);
+  const textOf = (...input: Parameters<typeof schematicInputOf>) => schematicInputOf(...input).text;
+  const base = textOf(circuit({ pcbX: 1 }), elements);
 
   it('should read alike when a part or the board is only placed or shaped otherwise', () => {
-    expect(base).toBeDefined();
-    expect(schematicInputOf(circuit({ pcbX: 2, pcbY: 3, pcbRotation: 90 }), elements)).toBe(base);
-    expect(schematicInputOf(circuit({ pcbX: 1 }, { width: 30, outline: [{ x: 0, y: 0 }] }), elements)).toBe(base);
-    expect(schematicInputOf(circuit({}), [elements[0]!, element('pcb_component', 0, { center: { x: 5 } })])).toBe(base);
+    expect(schematicInputOf(circuit({}), elements).isOpaque).toBe(false);
+    expect(textOf(circuit({ pcbX: 2, pcbY: 3, pcbRotation: 90 }), elements)).toBe(base);
+    expect(textOf(circuit({ pcbX: 1 }, { width: 30, outline: [{ x: 0, y: 0 }] }), elements)).toBe(base);
+    expect(textOf(circuit({}), [elements[0]!, element('pcb_component', 0, { center: { x: 5 } })])).toBe(base);
   });
 
   it('should tell every other prop, part and connection apart, known or not', () => {
     const others = [
-      schematicInputOf(circuit({ schX: 1 }), elements),
-      schematicInputOf(circuit({ width: 1 }), elements),
-      schematicInputOf(circuit({ somethingNew: undefined }), elements),
-      schematicInputOf(circuit({ somethingNew: Number.NaN }), elements),
-      schematicInputOf(
-        circuit({ symbol: { $$typeof: Symbol.for('react.element'), type: 'symbol', props: {} } }),
-        elements,
-      ),
-      schematicInputOf(circuit({}), [...elements, element('source_trace', 0)]),
-      schematicInputOf(component('Board', { width: 20, height: 10 }), elements),
+      textOf(circuit({ schX: 1 }), elements),
+      textOf(circuit({ width: 1 }), elements),
+      textOf(circuit({ somethingNew: undefined }), elements),
+      textOf(circuit({ somethingNew: Number.NaN }), elements),
+      textOf(circuit({ symbol: { $$typeof: Symbol.for('react.element'), type: 'symbol', props: {} } }), elements),
+      textOf(circuit({}), [...elements, element('source_trace', 0)]),
+      textOf(component('Board', { width: 20, height: 10 }), elements),
     ];
     expect(new Set([base, ...others]).size).toBe(others.length + 1);
-    expect(others).not.toContain(undefined);
   });
 
   it('should keep where a footprint’s own pads lie, from which a part may take its pins', () => {
     const withPad = (pcbX: number) =>
-      schematicInputOf(component('Chip', {}, component('Footprint', {}, component('SmtPad', { pcbX }))), elements);
+      textOf(component('Chip', {}, component('Footprint', {}, component('SmtPad', { pcbX }))), elements);
     expect(withPad(1)).not.toBe(withPad(2));
   });
 
-  it('should read no circuit that carries a value no text tells apart', () => {
+  it('should say when a prop’s value cannot be told, and still tell the others apart', () => {
     const circular: Record<string, unknown> = {};
     circular['self'] = circular;
     const component = (): undefined => undefined;
     for (const value of [component, Symbol('s'), new Map(), 1n, circular, { type: component }, [component]]) {
-      expect(schematicInputOf(circuit({ value }), elements)).toBeUndefined();
+      const opaque = schematicInputOf(circuit({ value }), elements);
+      expect(opaque.isOpaque).toBe(true);
+      expect(textOf(circuit({ value }), elements)).toBe(opaque.text);
+      expect(textOf(circuit({ value, schX: 1 }), elements)).not.toBe(opaque.text);
     }
   });
 
   it('should not read diagnostics, whose text numbers each render', () => {
     const warned = [...elements, element('source_part_warning', 0, { message: '<chip#1 />' })];
-    expect(schematicInputOf(circuit({}), warned)).toBe(base);
+    expect(textOf(circuit({}), warned)).toBe(base);
   });
 });

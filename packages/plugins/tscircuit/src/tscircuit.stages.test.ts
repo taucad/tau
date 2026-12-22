@@ -179,6 +179,21 @@ describe('evaluating a circuit with a board', () => {
     expect(svg.content).toContain('sch-trace');
   });
 
+  it('should draw the schematic from a restored handle whose circuit has a prop that cannot be told', async () => {
+    const runtime = runtimeOf(() => React.cloneElement(divider(), { opaque: () => undefined }));
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const { handle } = await definition.evaluate(input, runtime, context);
+    expect(handle.source?.isSchematicOpaque).toBe(true);
+    const serialized = definition.serializeHandle!({ handle }, runtime, context);
+    const restored = definition.deserializeHandle!({ serialized }, runtime, context);
+    const { content } = await definition.render!(
+      { view: 'schematic', instance: undefined, handle: restored, options: {} },
+      runtime,
+      context,
+    );
+    expect(content).toContain('sch-trace');
+  });
+
   it('should draw the schematic again only after an edit that reaches it', async () => {
     const context = await definition.initialize(
       { parts: 'local' },
@@ -306,9 +321,12 @@ describe('evaluating a circuit with a board', () => {
     });
   });
 
-  it('should not show a schematic whose arrangement alone changes each time the code runs', async () => {
+  it.each([
+    ['', undefined],
+    [', though a prop cannot be told', () => undefined],
+  ])('should not show a schematic whose arrangement alone changes each time the code runs%s', async (_, opaque) => {
     let run = 0;
-    const runtime = runtimeOf(() => divider({ schX: ++run }));
+    const runtime = runtimeOf(() => React.cloneElement(divider({ schX: ++run }), opaque && { opaque }));
     const context = await definition.initialize({ parts: 'local' }, runtime);
     const { handle } = await definition.evaluate(input, runtime, context);
     const serialized = definition.serializeHandle!({ handle }, runtime, context);

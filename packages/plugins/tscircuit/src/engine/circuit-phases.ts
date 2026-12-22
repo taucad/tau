@@ -214,12 +214,25 @@ type CircuitComponent = Pick<NonNullable<RootCircuit['firstChild']>, 'componentN
  *
  * @param root - The settled circuit's root component.
  * @param circuitJson - The circuit JSON of its board half.
- * @returns The input as text, or `undefined` for a circuit that carries a value no text tells apart, such as a function.
+ * @returns The input as text, in which a prop whose value no text tells apart (a function) is only named, and whether
+ *   there is such a prop. Texts that differ are always of two schematics; equal ones are of one unless `isOpaque`.
  */
 export const schematicInputOf = (
   root: CircuitComponent | undefined,
   circuitJson: readonly CircuitElement[],
-): string | undefined => {
+): { readonly text: string; readonly isOpaque: boolean } => {
+  let isOpaque = false;
+  const valueOf = (value: unknown): unknown => {
+    try {
+      return dataOf(value);
+    } catch (error) {
+      if (error instanceof OpaqueValueError) {
+        isOpaque = true;
+        return { opaque: true };
+      }
+      throw error;
+    }
+  };
   const describe = ({ componentName, props, children }: CircuitComponent, isPlaced: boolean): unknown => {
     // What a footprint holds is placed in the part, whose pins the schematic may take from there.
     const inFootprint = !isPlaced || componentName === 'Footprint';
@@ -230,21 +243,15 @@ export const schematicInputOf = (
     );
     return [
       componentName,
-      own.map(([name, value]) => [name, dataOf(value)]),
+      own.map(([name, value]) => [name, valueOf(value)]),
       children.map((child) => describe(child as CircuitComponent, !inFootprint)),
     ];
   };
-  try {
-    return JSON.stringify([
-      root && describe(root, true),
-      circuitJson.filter((element) => element.type.startsWith('source_') && !isDiagnostic(element)),
-    ]);
-  } catch (error) {
-    if (error instanceof OpaqueValueError) {
-      return undefined;
-    }
-    throw error;
-  }
+  const text = JSON.stringify([
+    root && describe(root, true),
+    circuitJson.filter((element) => element.type.startsWith('source_') && !isDiagnostic(element)),
+  ]);
+  return { text, isOpaque };
 };
 
 /**

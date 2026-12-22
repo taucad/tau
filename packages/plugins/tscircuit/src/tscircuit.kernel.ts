@@ -273,8 +273,10 @@ type CircuitSource = {
   readonly entryPath: string;
   readonly code: string;
   readonly parameters: Record<string, unknown>;
-  /** The digest of all its schematic is drawn from, when that can be told: circuits that share it share a schematic. */
+  /** The digest of all its schematic is drawn from: circuits that share it share a schematic, unless it is opaque. */
   readonly schematic?: string | undefined;
+  /** Whether that carries a value the digest cannot tell from another, such as a function. */
+  readonly isSchematicOpaque?: boolean | undefined;
 };
 
 type TscircuitContext = {
@@ -304,7 +306,7 @@ type RenderedCircuit = {
   /** Draws the schematic a `board` scope left out, on this very circuit, and gives its circuit JSON whole. Runs once. */
   drawSchematic?: (() => Promise<CircuitElement[]>) | undefined;
   /** All the schematic is drawn from (`schematicInputOf`), of either half. */
-  schematicInput?: string | undefined;
+  schematicInput?: { readonly text: string; readonly isOpaque: boolean } | undefined;
 };
 
 type CircuitComponent = ComponentType<Record<string, unknown>>;
@@ -1325,17 +1327,18 @@ const schematicHalf = async (
   const { schematicOf } = await import('#engine/circuit-phases.js');
   const { units, undrawn } = stagesOf(context);
   const drawSchematic = undrawn.get(handle);
+  // What its schematic is shared under.
+  const shared = source.isSchematicOpaque ? undefined : source.schematic;
   // A circuit draws its schematic once.
   undrawn.delete(handle);
   if (!drawSchematic) {
-    const held =
-      source.schematic === undefined ? undefined : await units.held<SchematicHalf>('schematic', source.schematic);
+    const held = shared === undefined ? undefined : await units.held<SchematicHalf>('schematic', shared);
     if (held) {
       return held.elements;
     }
     const rerun = await settleCircuit(source, { runtime, context, scope: 'schematic', sourceMap: undefined });
     // The parts may be the same and only their arrangement (`schX`) differ, which the joined halves would not show.
-    if (source.schematic !== undefined && source.schematic !== (await sha256String(rerun.schematicInput ?? ''))) {
+    if (source.schematic !== undefined && source.schematic !== (await sha256String(rerun.schematicInput?.text ?? ''))) {
       return undefined;
     }
     // Not kept for other handles: this run may place what it draws differently.
@@ -1347,8 +1350,7 @@ const schematicHalf = async (
     return { elements, byteLength: 2 * JSON.stringify(elements).length };
   };
   // An edit that only places something on the board leaves the schematic as it was, whichever handle drew it.
-  const { value: half } =
-    source.schematic === undefined ? { value: await draw() } : await units.unit('schematic', source.schematic, draw);
+  const { value: half } = shared === undefined ? { value: await draw() } : await units.unit('schematic', shared, draw);
   return half.elements;
 };
 
@@ -1860,11 +1862,18 @@ export const tscircuitKernel = defineKernel({
     // would give a different handle, export and cache key per host.
     const circuitJson = canonicalModelReferences(rendered.circuitJson);
     const sheets = sheetsOf(circuitJson, authoredSheets);
-    const schematic = schematicInput === undefined ? undefined : await sha256String(schematicInput);
+    const schematic = schematicInput === undefined ? undefined : await sha256String(schematicInput.text);
     const handle: TscircuitNativeHandle = {
       circuitJson,
       sheets: sheets.map,
-      ...(drawSchematic ? { source: { ...source, ...(schematic === undefined ? {} : { schematic }) } } : {}),
+      ...(drawSchematic
+        ? {
+            source: {
+              ...source,
+              ...(schematic === undefined ? {} : { schematic, isSchematicOpaque: schematicInput?.isOpaque }),
+            },
+          }
+        : {}),
     };
     if (drawSchematic) {
       holdCircuit(stagesOf(context), handle, drawSchematic);

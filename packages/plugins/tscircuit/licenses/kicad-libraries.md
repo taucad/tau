@@ -1,10 +1,14 @@
 # KiCad libraries
 
-The footprints and 3D models in `src/assets/kicad/` are derived from the official KiCad libraries
+The footprints in `src/assets/kicad/`, and its 3D models except those named below, are derived from the official KiCad libraries
 (<https://gitlab.com/kicad/libraries>), as mirrored by `kicad-mod-cache.tscircuit.com`. The footprints were
 converted to circuit JSON and the STEP models tessellated to GLB by `build-kicad-pack.ts`.
 
-© KiCad library contributors. Licensed under the Creative Commons Attribution-ShareAlike 4.0
+The 3D models of two-terminal chip parts (`Capacitor_SMD_C_*`, `Inductor_SMD_L_0402` to `L_1206`, `Resistor_SMD_R_*`,
+`Fuse_Fuse_1206` and `LED_SMD_LED_0402` to `LED_1206`) are not KiCad's. Tau generates them from package dimensions
+(`src/chip-bodies.ts`), and they carry this package's own licence.
+
+The rest is © KiCad library contributors. Licensed under the Creative Commons Attribution-ShareAlike 4.0
 International licence (CC-BY-SA-4.0, <https://creativecommons.org/licenses/by-sa/4.0/legalcode>), with
 the KiCad libraries exception:
 

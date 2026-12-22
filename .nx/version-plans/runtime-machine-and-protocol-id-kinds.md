@@ -10,13 +10,13 @@ carvera: patch
 
 **Machines** (`@taucad/runtime/machine`): `MachineId`, `MachinePhysicalId`, `MachineCandidateId`, `MachineCeremonyId`, `MachineOperationId`, `MachineJobId`, `MachinePreparationId`, `MachineRunId`, `MachineTransferId` and `MachineActivityId`, each with its schema, and `generateMachineOperationId` and `generateMachineJobId` for a caller that needs a fresh one. They hold what the machines channel and store always held, 1 to 256 characters, so every stored binding, job and operation reads as before.
 
-**Hosts** (`@taucad/runtime/host`): `HostInstanceId`, `HostAuthorityId`, `HostWorkspaceId` and `HostActorId`; the jobs contract adds `HostJobId`, `HostJobAttemptId` and `HostJobCommandId`.
+**Hosts** (`@taucad/runtime/host`): `HostInstanceId`, `HostAuthorityId`, `HostWorkspaceId` and `HostActorId`. `@taucad/runtime/machine` exports the first two and `HostActorId` as well. The jobs contract (`@taucad/runtime/job`) adds `HostJobId`, `HostJobAttemptId` and `HostJobCommandId`.
 
-**Runtime protocol** (`@taucad/runtime/types`): `RuntimeDocumentId`, `RuntimeEvaluationId`, `RuntimeSubscriptionId`, `RuntimeRequestId`, `RuntimeOperationId` and `RuntimeSessionId`. A token on the runtime wire is now at most 1024 characters.
+**Runtime protocol** (`@taucad/runtime/types`): `RuntimeDocumentId`, `RuntimeEvaluationId`, `RuntimeSubscriptionId`, `RuntimeRequestId`, `RuntimeOperationId` and `RuntimeSessionId`. A token on the runtime wire is now at most 1,024 characters, and an operation's id, which is made from up to three of them, at most 4,096. Neither had an upper limit.
 
 **Electron and preparation**: `ElectronRuntimeHostId` and `ElectronRuntimeRequestId` (`@taucad/runtime/electron/renderer`), and `PreparationAttemptId` (`@taucad/runtime/preparation/node`).
 
-**Renamed**: `machineTypeIdSchema` (`@taucad/runtime/machine/settings`) is `machineTypeSchema`. A machine type is a name a package's author chooses, not an id kind; what it accepts is unchanged.
+**Renamed**: `machineTypeIdSchema` (`@taucad/runtime/machine/settings`) is `machineTypeSchema`, and `KernelProviderId` is `KernelProviderName`. A package's or a kernel's author chooses these names, so they are not id kinds. What they accept is unchanged. `KernelProviderId` stays as a deprecated alias; **breaking:** `machineTypeIdSchema` does not.
 
 Code that writes one of these ids as a plain string parses it first:
 
@@ -29,4 +29,4 @@ await machines.stop({
 });
 ```
 
-A machine provider parses the ids its machine reports: `physicalId` with `machinePhysicalIdSchema` and a run's id with `machineRunIdSchema`.
+A machine provider parses the ids its machine reports: `physicalId` with `machinePhysicalIdSchema` and a run's id with `machineRunIdSchema`. The Carvera and Grbl providers refuse a start whose operation id is too long to name a run (over 252 characters) before they send anything.

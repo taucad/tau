@@ -392,11 +392,11 @@ export const idExemptions = [
   },
   {
     class: 'module-local',
-    names: ['captureId', 'cutId', 'planId', 'pushId', 'requestId'],
+    names: ['captureId', 'cutId', 'planId', 'pushId'],
     paths: ['packages/revisions/src/*.machine.ts'],
     reason:
       'A machine mints it to match the answer of the driver or actor it asked in the same realm. Nothing stores or sends ' +
-      'it. A `RevisionRequestId` is the one a caller sends over a channel, and a verb takes it under that kind.',
+      'it.',
   },
   {
     class: 'author-chosen',
@@ -408,6 +408,23 @@ export const idExemptions = [
       "wrote or an agent's name. So it is not a `UserId`, and no reader looks anything up by it.",
   },
   {
+    class: 'module-local',
+    names: ['requestId'],
+    paths: [
+      'packages/revisions/src/branch.machine.ts',
+      'packages/revisions/src/checkout.machine.ts',
+      'packages/revisions/src/checkouts.machine.ts',
+      'packages/revisions/src/project-revisions.machine.ts',
+      'packages/revisions/src/restore.machine.ts',
+      'packages/revisions/src/sync.machine.ts',
+      'packages/revisions/src/turn.machine.ts',
+    ],
+    reason:
+      'The token of one cut, or of one checkout added or removed: the actor that asks derives it, or a host mints it to ' +
+      'await the answer in its own process, and nothing stores or sends it. The id a caller asks a branch verb or a ' +
+      'switch under is a `RevisionRequestId`, which the type tests of those two machines hold.',
+  },
+  {
     class: 'opaque-handle',
     names: ['watchId'],
     paths: ['packages/rpc/src/bridge/bridge-server.ts'],
@@ -417,8 +434,8 @@ export const idExemptions = [
   },
   {
     class: 'module-local',
-    names: ['operationId', 'computeOperationId'],
-    paths: ['packages/runtime/src/cache/kernel-compute-runtime.ts', 'packages/runtime/src/framework/kernel-worker.ts'],
+    names: ['operationId'],
+    paths: ['packages/runtime/src/cache/kernel-compute-runtime.ts'],
     reason:
       'The kernel worker names its compute work to attribute it to one evaluation in the same realm. It is not the ' +
       '`RuntimeOperationId` of the wire: a prewarm has one that no client sees.',
@@ -437,6 +454,14 @@ export const idExemptions = [
     paths: ['packages/runtime/src/cache/project-compute-store.ts'],
     fields: true,
     reason: "A codec's name in its definition, stored with its version.",
+  },
+  {
+    class: 'module-local',
+    names: ['computeOperationId'],
+    paths: ['packages/runtime/src/framework/kernel-worker.ts'],
+    reason:
+      'The same token as `operationId` in `kernel-compute-runtime.ts`, under its own name here because this file also ' +
+      'handles the `RuntimeOperationId` of the wire.',
   },
   {
     class: 'module-local',
@@ -474,7 +499,8 @@ export const idExemptions = [
     reason:
       "The name a machine package's author gives a provider, component, action, check, contract or parser in the " +
       'manifest, and that a report or a job repeats. An id of the machine family has its own kind ' +
-      '(`machine-ids.ts`).',
+      '(`machine-ids.ts`), and `machine.test-d.ts` keeps the three these files call `id` (a machine, a candidate, who ' +
+      'asked) on theirs.',
   },
   {
     class: 'third-party-payload',

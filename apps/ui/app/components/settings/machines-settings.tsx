@@ -268,8 +268,6 @@ const removalConsequence = (manifest: MachineManifest): string => {
     .join(' ');
 };
 
-/** Who turns Testing on or off from this card: the person at this computer. */
-
 /**
  * The per-machine Testing switch. While it is on, controls designed for this machine but not yet qualified on it
  * work for a person, so they can be tried and qualified; an agent never gets them. The host's answer is shown until

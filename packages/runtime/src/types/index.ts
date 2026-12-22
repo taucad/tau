@@ -80,6 +80,7 @@ export type {
   KernelModules,
   KernelProvider,
   KernelProviderId,
+  KernelProviderName,
   KernelRegistration,
   KernelResult,
   KernelStackFrame,

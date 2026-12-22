@@ -77,6 +77,7 @@ import {
 import type { CheckoutId } from '#revision-ids.types.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { checkoutIdOfBranch } from '#checkout-id.js';
+import { revisionRequestIdSchema } from '#revision-request-id.js';
 
 /*
  * A surface whose primitives a test overrides is driven through them: Node's own batch (D16) stages,
@@ -1911,7 +1912,7 @@ describe('restore, through the machine that owns it', () => {
     /* Unsaved work: the bytes a switch used to ask before replacing. */
     await filesystem.writeFile('main.ts', 'export const size = 2;\n');
 
-    tree.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'feature' });
+    tree.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'feature' });
     await expect.poll(line, { timeout: 20_000 }).toEqual({ kind: 'branch', name: 'feature' });
     await expect
       .poll(() => tree.actor.getSnapshot().children.branch?.getSnapshot().value, { timeout: 20_000 })
@@ -1924,7 +1925,7 @@ describe('restore, through the machine that owns it', () => {
     expect(savedRecord?.parents).toEqual([first]);
     expect(await filesystem.readFile('main.ts', 'utf8')).toBe('export const size = 1;\n');
 
-    tree.actor.send({ type: 'switch', requestId: 'switch-2', branch: 'main' });
+    tree.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-2'), branch: 'main' });
     await expect.poll(line, { timeout: 20_000 }).toEqual({ kind: 'branch', name: 'main' });
     await expect
       .poll(async () => filesystem.readFile('main.ts', 'utf8'), { timeout: 20_000 })
@@ -7654,6 +7655,8 @@ describe('opening before large objects arrive', () => {
     'lands each object from the store when the checkout declares large-object sources',
     async () => {
       const reports: LargeObjectsReport[] = [];
+      /* The report that ends the fill, not a poll: the fill spawns git, which can outlast a poll's one second. */
+      const filled = Promise.withResolvers<void>();
       const part = new TextEncoder().encode('solid part\n'.repeat(4096));
       const { pointer, bytes: pointerBytes } = lfsPointerFor(part);
       const gate = Promise.withResolvers<void>();
@@ -7698,15 +7701,18 @@ describe('opening before large objects arrive', () => {
         port,
         projectId: exampleProjectId('project-1'),
         filesystem: async () => filesystem,
-        onLargeObjects: (report) => reports.push(report),
+        onLargeObjects: (report) => {
+          reports.push(report);
+          if (report.facet === undefined && reports.some(({ facet }) => facet !== undefined)) {
+            filled.resolve();
+          }
+        },
       });
 
       await run(actors.sync.fastForward, { remote: 'tau', branch: 'main' });
       expect(await filesystem.readFile('models/part.step')).toStrictEqual(pointerBytes);
       gate.resolve();
-      await vi.waitFor(() => {
-        expect(reports.at(-1)?.facet).toBeUndefined();
-      });
+      await filled.promise;
 
       expect(reads).toContain('stored');
       expect(await filesystem.readFile('models/part.step')).toStrictEqual(part);
@@ -7724,6 +7730,8 @@ describe('opening before large objects arrive', () => {
     'writes the bytes of an object the store lost before its clone, fetched by its oid',
     async () => {
       const reports: LargeObjectsReport[] = [];
+      /* The report that ends the fill, not a poll: the fill spawns git, which can outlast a poll's one second. */
+      const filled = Promise.withResolvers<void>();
       const part = new TextEncoder().encode('solid part\n'.repeat(4096));
       const { pointer } = lfsPointerFor(part);
       const harness = await nativeHarness(exampleProjectId('project-1'), 'tau-revision-effects-unstored-');
@@ -7772,13 +7780,16 @@ describe('opening before large objects arrive', () => {
         port,
         projectId: exampleProjectId('project-1'),
         filesystem: async () => filesystem,
-        onLargeObjects: (report) => reports.push(report),
+        onLargeObjects: (report) => {
+          reports.push(report);
+          if (report.facet === undefined && reports.some(({ facet }) => facet !== undefined)) {
+            filled.resolve();
+          }
+        },
       });
 
       await run(actors.sync.fastForward, { remote: 'tau', branch: 'main' });
-      await vi.waitFor(() => {
-        expect(reports.at(-1)?.facet).toBeUndefined();
-      });
+      await filled.promise;
 
       expect(await filesystem.readFile('models/part.step')).toStrictEqual(part);
       expect(fetched).toStrictEqual([[pointer.oid]]);

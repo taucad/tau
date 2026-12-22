@@ -639,6 +639,39 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     expect(await readFile(jobPath, 'utf8')).toBe(jobText);
   });
 
+  it('should read ids of the longest length an earlier build stored', async () => {
+    const root = await temporaryDirectory();
+    const longest = 'x'.repeat(256);
+    const first = await openStore(root);
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
+    await first.store.writeJob(
+      jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('job-1'), 'started'),
+    );
+    await first.close();
+    const machinePath = join(root, 'printer-a', 'machine.json');
+    const machineText = await readFile(machinePath, 'utf8');
+    await writeFile(machinePath, machineText.replace(/("physicalId":\s*)"physical-a"/u, `$1"${longest}"`));
+    const [jobFile] = await readdir(join(root, 'printer-a', 'jobs'));
+    const jobPath = join(root, 'printer-a', 'jobs', jobFile!);
+    const job = JSON.parse(await readFile(jobPath, 'utf8')) as Record<string, unknown>;
+    await writeFile(
+      jobPath,
+      JSON.stringify({
+        ...job,
+        requestedBy: { kind: 'user', id: longest, label: 'Ada' },
+        run: { runId: longest, outcome: 'running' },
+      }),
+    );
+
+    const second = await openStore(root);
+
+    expect(second.onError).not.toHaveBeenCalled();
+    expect(second.store.machines.map(({ record }) => record.physicalId)).toEqual([longest]);
+    expect(second.store.machines[0]?.jobs).toMatchObject([
+      { jobId: 'job-1', requestedBy: { id: longest }, run: { runId: longest } },
+    ]);
+  });
+
   it("should refuse a FIFO in a record's place without waiting on it", async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);

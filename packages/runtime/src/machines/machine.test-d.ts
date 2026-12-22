@@ -3,12 +3,21 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 
 import type { ConfigurationDefinition } from '#configuration/configuration.js';
 import { defineMachine } from '#machines/machine.js';
-import type { MachineProviderDefinition, MachineSession, MachineTransportTrust } from '#machines/machine.js';
+import type {
+  MachineCandidate,
+  MachineDescriptor,
+  MachineProviderDefinition,
+  MachineSession,
+  MachineTransportTrust,
+} from '#machines/machine.js';
+import type { MachineRequester } from '#machines/machine-jobs.js';
 import { machineManifestDefinitionFixture } from '#machines/machine-manifest.fixture.js';
 import type { MachineAlert } from '#machines/machine-observation.js';
 import type { MachineApplyActionInput, MachineClient } from '#machines/machine-client.js';
 import { machineIdSchema, machineOperationIdSchema } from '#machines/machine-ids.js';
+import type { MachineCandidateId, MachinePhysicalId } from '#machines/machine-ids.js';
 import { hostActorIdSchema } from '#host/host-ids.js';
+import type { HostActorId } from '#host/host-ids.js';
 
 type Binding = Readonly<{ serial: string }>;
 type Submission = Readonly<{ copies: number }>;
@@ -46,6 +55,15 @@ const registration = machine();
 describe('machine authoring types', () => {
   it('preserves the provider identity', () => {
     expectTypeOf(registration.id).toEqualTypeOf<'typed-machine'>();
+  });
+});
+
+describe('machine ids', () => {
+  it('should keep every id a machine record calls `id` branded, beside the names its author chose', () => {
+    expectTypeOf<MachineDescriptor['id']>().toEqualTypeOf<MachinePhysicalId>();
+    expectTypeOf<MachineCandidate['id']>().toEqualTypeOf<MachineCandidateId>();
+    expectTypeOf<MachineRequester['id']>().toEqualTypeOf<HostActorId>();
+    expectTypeOf<string>().not.toExtend<MachineDescriptor['id'] | MachineCandidate['id'] | MachineRequester['id']>();
   });
 });
 

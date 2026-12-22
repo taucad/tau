@@ -81,12 +81,14 @@ export type PrefixReference = { readonly entry: string } | { readonly literal: s
 const scannedSource = /^(?:apps|libs|packages)\/.+\.(?:ts|tsx|mts|cts)$/u;
 
 /**
- * Whether the check reads `path`: the files the branded-id lint rules hold in full.
+ * Whether the check reads `path`: the files the branded-id lint rules hold in full, but none under `fixtures/`, whose
+ * kinds are another kind's stand-ins.
  *
  * @param path - A workspace-relative path.
  * @returns `true` for a scanned source.
  */
-export const isScanned = (path: string): boolean => scannedSource.test(path) && idScope(path) === 'source';
+export const isScanned = (path: string): boolean =>
+  scannedSource.test(path) && !path.includes('/fixtures/') && idScope(path) === 'source';
 
 const lineOf = (source: ts.SourceFile, node: ts.Node): number =>
   source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -123,8 +125,12 @@ const referenceOf = (
   return literal === undefined ? undefined : { literal };
 };
 
-/** The prefix a `prefixedIdFormat({ prefix })` call names, if `call` is one. */
-const prefixOf = (call: ts.Expression, consts: ReadonlyMap<string, string>): PrefixReference | undefined => {
+/** The prefix a `prefixedIdFormat({ prefix })` call names, if `format` is one, narrowed (`.refine(…)`) or not. */
+const prefixOf = (format: ts.Expression, consts: ReadonlyMap<string, string>): PrefixReference | undefined => {
+  let call = format;
+  while (ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression)) {
+    call = call.expression.expression;
+  }
   if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== 'prefixedIdFormat') {
     return undefined;
   }
@@ -280,10 +286,12 @@ const mintProblems = (table: ReadonlyMap<string, string>, files: readonly FileKi
   const brands = new Set(files.flatMap((file) => file.brands.map(({ name }) => name)));
   const problems: string[] = [];
   const kindByPrefix = new Map<string, string>();
+  const prefixedKinds = new Set<string>();
   for (const { kind, prefix } of files.flatMap(({ prefixedKinds }) => prefixedKinds)) {
     const value = valueOf(table, prefix);
     if (value !== undefined) {
       kindByPrefix.set(value, kind);
+      prefixedKinds.add(kind);
     }
   }
   const owners = new Map<string, Array<FileKinds['mints'][number]>>();
@@ -296,9 +304,14 @@ const mintProblems = (table: ReadonlyMap<string, string>, files: readonly FileKi
           `${site(call)} mints with a prefix this check cannot read; name it as \`idPrefix.<entry>\` or a literal`,
         );
       }
-    } else if (call.returns !== undefined && brands.has(call.returns)) {
-      // A kind whose format is not the prefix's (a chat id is opaque) still claims it by minting with it.
-      kindByPrefix.set(value, kindByPrefix.get(value) ?? call.returns);
+    } else if (
+      call.returns !== undefined &&
+      brands.has(call.returns) &&
+      (kindByPrefix.get(value) ?? (prefixedKinds.has(call.returns) ? undefined : call.returns)) === call.returns
+    ) {
+      // A kind whose format is not the prefix's (a chat id is opaque) still claims it by minting with it. A call with
+      // another kind's prefix, or one the returned kind's own format refuses, is not that kind's mint.
+      kindByPrefix.set(value, call.returns);
       owners.set(call.returns, [...(owners.get(call.returns) ?? []), call]);
     } else {
       strays.push({ value, call });

@@ -59,6 +59,14 @@ describe('branded-id-signature', () => {
           code: "import { chatIdSchema } from '@taucad/project-core/chat-id'; export type Chat = { id: ChatId };",
           name: "a record's id of its kind",
         },
+        {
+          code: 'type Text = ChatId; export function open(chatId: Text) {} function inner() { type Text = string; return (x: Text) => x; }',
+          name: "a module's alias that a function's own alias shares a name with",
+        },
+        {
+          code: `type A0 = 'fixed'; ${Array.from({ length: 40 }, (_, index) => `type A${String(index + 1)} = A${String(index)}[] | Set<A${String(index)}>;`).join(' ')} export type Row = { projectId: A40 };`,
+          name: 'aliases that each name the last twice, read once each',
+        },
         { code: 'type Loop = Loop[]; export type Row = { projectId: Loop };', name: 'an alias that names itself' },
         {
           code: 'type Text = Other; export type Row = { projectId: Text };',
@@ -206,6 +214,11 @@ describe('branded-id-signature', () => {
           filename: 'packages/core/project/src/chat-record.ts',
           errors: [{ messageId: 'plainId' }],
           name: "the id of a record whose kind is in the file's project",
+        },
+        {
+          code: 'type Tree = Leaf[]; type Leaf = Tree | string; export type Row = { projectId: Tree; chatId: Leaf };',
+          errors: [{ messageId: 'plainId' }, { messageId: 'plainId' }],
+          name: 'aliases that name each other, with string among them',
         },
         {
           code: 'type Text = string; type Name = Text; export type Row = { projectId: Name; chatIds: readonly Text[] };',

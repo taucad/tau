@@ -1,6 +1,6 @@
 [
   {
-    "name": "total (ESM JS) — measured 1.43 kB brotli on 2026-12-14 (helper, formats, the prefix table and the mints; each owner bundles only what it imports), then 1.61 kB with the git object id format in its own module (branded ids ID3), so the closures that load the other formats stay as they were, 2026-12-14; limit raised from 1.5 kB to 1.7 kB; 2.55 kB with the readers of stored ids, the example ids of the test entry and the UUID mint in a module of its own, about 0.9 kB, 2026-12-22 (limit raised from 1.7 kB to 2.7 kB, within the agent band of npm-policy § 7; an owner still bundles only what it imports)",
+    "name": "total (ESM JS) — measured 1.43 kB brotli on 2026-12-14 (helper, formats, the prefix table and the mints; each owner bundles only what it imports), then 1.61 kB with the git object id format in its own module (branded ids ID3), so the closures that load the other formats stay as they were, 2026-12-14; limit raised from 1.5 kB to 1.7 kB; 2.57 kB with the readers of stored ids, the example ids of the test entry and the UUID mint in a module of its own, about 0.9 kB, 2026-12-22 (limit raised from 1.7 kB to 2.7 kB, within the agent band of npm-policy § 7; an owner still bundles only what it imports)",
     "path": "dist/**/*.mjs",
     "limit": "2.7 kB"
   }

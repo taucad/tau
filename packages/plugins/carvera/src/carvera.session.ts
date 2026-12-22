@@ -2249,7 +2249,11 @@ export const connectCarveraSession = async (input: CarveraSessionInput): Promise
           : []),
         `play ${escapeCarveraPath(job.remoteName)}`,
       ];
-      const runId = machineRunIdSchema.parse(`tau-${job.operationId}`);
+      // Refused here, before anything is sent: a throw would be recorded as a start that may have reached the machine.
+      const runId = machineRunIdSchema.safeParse(`tau-${job.operationId}`).data;
+      if (runId === undefined) {
+        return settle(rejected('MACHINE_ACTION_PARAMETERS_INVALID', 'That start id is too long to name a run.'));
+      }
       const procedure =
         automation === undefined
           ? undefined

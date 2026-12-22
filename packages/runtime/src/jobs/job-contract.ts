@@ -16,7 +16,11 @@ const maximumConfigurationStringLength = 1_048_576;
 const maximumConfigurationCharacters = 4_194_304;
 const pointerPattern = /^(?:\/(?:[^~/]|~[01])*)*$/u;
 
-/** Qualified identity of one immutable workspace revision. @public */
+/**
+ * Qualified identity of one immutable workspace revision. `workspaceId` is the scope the host admitted the submitting
+ * session to, within `authorityId`: this repository defines the contract, and a host outside it makes the values.
+ * @public
+ */
 export type JobRevision = {
   readonly authorityId: HostAuthorityId;
   readonly workspaceId: HostWorkspaceId;

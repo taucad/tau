@@ -14,6 +14,8 @@ export type IndexedKind = {
   readonly project: string;
   readonly import?: string;
   readonly schema?: string;
+  /** Where its schema is exported when that is not `import`, or `false` when its package does not export it. */
+  readonly schemaImport?: string | false;
   readonly summary?: string;
   readonly of?: readonly string[];
 };
@@ -156,12 +158,20 @@ export const indexKinds = (paths: readonly string[], read: SourceReader): Readon
     const project = packageRootOf(read, file);
     const specifier = importOf({ read, packageRoot: project, target: file, name });
     const schema = schemas.includes(conventional) ? conventional : schemas[0];
+    // A module's text names an exported schema as `export const x` or in an `export { x }`; a private one it does not.
+    const isSchemaExported =
+      schema !== undefined &&
+      new RegExp(`export\\s+(?:const\\s+${schema}\\b|\\{[^}]*\\b${schema}\\b)`, 'u').test(source.text);
+    const schemaSpecifier = isSchemaExported
+      ? importOf({ read, packageRoot: project, target: file, name: schema })
+      : undefined;
     const summary = summaryOf(declaration);
     kinds.set(name, {
       file,
       project,
       ...(specifier === undefined ? {} : { import: specifier }),
       ...(schema === undefined ? {} : { schema }),
+      ...(schema === undefined || schemaSpecifier === specifier ? {} : { schemaImport: schemaSpecifier ?? false }),
       ...(summary === undefined ? {} : { summary }),
       ...(of === undefined ? {} : { of }),
     });

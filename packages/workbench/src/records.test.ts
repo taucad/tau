@@ -16,6 +16,7 @@ import {
   viewCameraSchema,
   viewDisplaySchema,
   viewGridSchema,
+  workbenchDeviceSchema,
   workbenchLayoutSchema,
   workbenchEntriesSchema,
   workbenchPaths,
@@ -371,6 +372,22 @@ describe('approved record grammar', () => {
     expect(readLayout.status === 'current' ? readLayout.record.viewer : undefined).toMatchObject({
       tabs: views.map((id) => ({ kind: 'view', view: id })),
     });
+  });
+
+  it('names the chat in focus on a device by its chat id, and refuses any other text', () => {
+    const device = {
+      version: 1,
+      laneWidths: { chat: 320, workbench: 640 },
+      compactAuxiliary: 'chat',
+      mobileTab: 'chat',
+      sections: {},
+      fileSidebars: {},
+      graphicsBackend: 'webgpu',
+      panes: {},
+    };
+
+    expect(workbenchDeviceSchema.safeParse({ ...device, focusedChatId: 'chat_1' }).error).toBeUndefined();
+    expect(workbenchDeviceSchema.safeParse({ ...device, focusedChatId: 'chat+old' }).success).toBe(false);
   });
 
   it('refuses a view id that is not a lowercase slug, with the words it always used', () => {

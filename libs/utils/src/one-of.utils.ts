@@ -4,7 +4,8 @@
  *
  * Inside a Zod schema use `z.enum(values)` instead.
  *
- * @param values - The set, such as the `as const` array its union is read from.
+ * @param values - The whole set: the `as const` array its union is read from. A failed check narrows `value` to what the
+ *   set's type leaves out, so a part of the set, or a plain `string[]`, would narrow it too far.
  * @param value - The value to check. Anything but a string is not in the set.
  * @returns `true` when `values` holds `value`.
  *

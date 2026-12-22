@@ -280,6 +280,33 @@ describe('id-declaration', () => {
           name: 'a cast to a kind, which names the schema to parse with',
         },
         {
+          code: "import type { ChatId as MyChatId } from '@taucad/project-core/chat-id'; const a = raw as MyChatId; const b = raw as { id: MyChatId }; const c = raw as Map<string, MyChatId>; export const d = cast<MyChatId>(raw); export const e = (x: object): x is { id: MyChatId } => true;",
+          filename: owner,
+          errors: [
+            {
+              messageId: 'castToId',
+              data: { type: 'MyChatId', advice: parseAdviceFor('ChatId', owner, false) },
+            },
+            { messageId: 'castToId' },
+            { messageId: 'castToId' },
+            { messageId: 'typeArgumentToId' },
+            { messageId: 'guardToId' },
+          ],
+          name: 'a kind imported under another name, bare, nested and as a type argument',
+        },
+        {
+          code: "import type { ChatId as Key } from '@taucad/project-core/chat-id'; const a = raw as Key;",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }],
+          name: 'a kind imported under a name that says nothing',
+        },
+        {
+          code: "import type { ChatIds } from './chats'; type OpenRunIds = readonly RunId[]; const a = raw as { ids: ChatIds }; const b = raw as { ids: OpenRunIds };",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }, { messageId: 'castToId' }],
+          name: 'a list of a kind, imported or an alias of this file',
+        },
+        {
           code: 'const run = raw as RunId;',
           filename: test,
           errors: [{ messageId: 'castToId', data: { type: 'RunId', advice: parseAdviceFor('RunId', test, true) } }],
@@ -546,6 +573,12 @@ describe('id-declaration', () => {
           filename: owner,
           errors: [{ messageId: 'kindName' }],
           name: 'a bounded kind schema, which accepts less than its kind',
+        },
+        {
+          code: 'export const storedMessageIdSchema = absentIfRefused(messageIdSchema.max(64), warn);',
+          filename: owner,
+          errors: [{ messageId: 'kindName' }],
+          name: 'a bounded kind schema inside the stored-read helper',
         },
         {
           code: 'declare const brand: unique symbol; export type RevisionId = string & { readonly [brand]: true };',

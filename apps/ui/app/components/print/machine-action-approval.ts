@@ -2,7 +2,13 @@ import type { MachineClient, MachineId, MachineOperationId, MachineRunId } from 
 import { describePrintError } from '#components/print/machine-facts.js';
 import { operator } from '#components/print/machine-operator.js';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
-import { machineIdSchema, machineOperationIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
+import {
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+} from '@taucad/runtime/machine';
+import { z } from 'zod';
 
 /** A pending interrupt as the chat answers it: the approval and the id the answer names. @public */
 export type ActionInterrupt = AgentHostApproval & { readonly approvalId: string };
@@ -25,6 +31,14 @@ export type PendingMachineAction = Readonly<{
   /** The agent's own words for the request, as the chat shows them. */
   prompt: string;
 }>;
+
+/** The ids a machine's approval may carry. One that is absent is not this request's to name. */
+const machineApprovalContextSchema = z.object({
+  machineId: machineIdSchema.optional(),
+  jobId: machineJobIdSchema.optional(),
+  operationId: machineOperationIdSchema.optional(),
+  expectedRunId: machineRunIdSchema.nullable().optional(),
+});
 
 /**
  * The machine action one interrupt pauses on, when it pauses on one. The agent tool pauses with
@@ -59,6 +73,17 @@ export const pendingMachineActionOf = (approval: ActionInterrupt): PendingMachin
     prompt: approval.prompt,
   };
 };
+
+/**
+ * Whether a machine approval names its machine, job, operation or run by an id that cannot be read. Such a request is
+ * still a machine's: an approval of it has nothing to be recorded against, so it is never answered as an ordinary one.
+ *
+ * @param approval - One pending interrupt.
+ * @returns Whether an id it carries is not an id of its kind.
+ * @public
+ */
+export const hasUnreadableMachineId = ({ context }: ActionInterrupt): boolean =>
+  context?.machineId !== undefined && !machineApprovalContextSchema.safeParse(context).success;
 
 /**
  * Answer a deny whatever the host says. A deny needs no host record to be safe: the paused tool reports a denied

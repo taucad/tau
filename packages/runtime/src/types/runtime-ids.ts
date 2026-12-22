@@ -11,6 +11,10 @@ import { randomUuid } from '@taucad/utils/id';
 
 const tokenFormat = opaqueIdFormat({ noun: 'runtime protocol id', maxLength: 1024, alphabet: 'any' });
 
+/* An operation is named after what it works on, up to three tokens and a word, so its bound holds the longest of them:
+ * an id the wire admits never fails when the operation is derived from it. */
+const operationFormat = opaqueIdFormat({ noun: 'runtime operation id', maxLength: 4096, alphabet: 'any' });
+
 /** One document a client opened on a worker. @public */
 export type RuntimeDocumentId = Id<'RuntimeDocumentId'>;
 /** Parses a {@link RuntimeDocumentId}. @public */
@@ -34,7 +38,7 @@ export const runtimeRequestIdSchema: IdSchema<RuntimeRequestId> = idSchema(token
 /** One operation a client observes, aborts or reads facts of: a start, a describe, an evaluation, a render, an export or a transcode. @public */
 export type RuntimeOperationId = Id<'RuntimeOperationId'>;
 /** Parses a {@link RuntimeOperationId}. @public */
-export const runtimeOperationIdSchema: IdSchema<RuntimeOperationId> = idSchema(tokenFormat);
+export const runtimeOperationIdSchema: IdSchema<RuntimeOperationId> = idSchema(operationFormat);
 
 /** One connection of a client to a worker or a socket host. It is not a person's sign-in. @public */
 export type RuntimeSessionId = Id<'RuntimeSessionId'>;

@@ -1,11 +1,11 @@
 ---
 name: workbench
-description: Arranges the Tau workbench for a person — opens viewer views from named viewpoints or any direction, sets a view's camera, section cuts, display, grid unit and measurements, hides components and sets render timeouts per file, opens files and utility panes in workbench tabs, closes tabs — by writing the .tau/workbench records through the arrange_workbench tool. Use when a task ends with something to show, when asked to open, arrange, compare, cut open or review views or panes, or when authoring a report the person should see.
+description: Arranges the Tau workbench for a person — opens viewer views from named viewpoints or any direction, sets a view's camera, section cuts, display, grid unit and measurements, hides components per file, opens files and utility panes in workbench tabs, closes tabs — by writing the .tau/workbench records through the arrange_workbench tool. Use when a task ends with something to show, when asked to open, arrange, compare, cut open or review views or panes, or when authoring a report the person should see.
 ---
 
 # Workbench
 
-The workbench is files. `.tau/workbench/layout.json` describes the lanes, the viewer tree and the workbench tabs; `.tau/workbench/views/<viewId>.json` describes one viewer view (file, name, camera, field of view, up, display, grid unit, section cuts, measurements); `.tau/workbench/entries.json` holds what every view of a file shares (render timeout, hidden and isolated components, opacity). The person's window adopts a change to these files live; a reload, another window on the project and the CLI read the same files. You change them with one tool, `arrange_workbench`, which validates, merges and writes them and answers with what a window will show.
+The workbench is files. `.tau/workbench/layout.json` describes the lanes, the viewer tree and the workbench tabs; `.tau/workbench/views/<viewId>.json` describes one viewer view (file, name, camera, field of view, up, display, grid unit, section cuts, measurements); `.tau/workbench/entries.json` holds what every view of a file shares (hidden and isolated components, opacity). The person's window adopts a change to these files live; a reload, another window on the project and the CLI read the same files. You change them with one tool, `arrange_workbench`, which validates, merges and writes them and answers with what a window will show.
 
 ## When to arrange
 

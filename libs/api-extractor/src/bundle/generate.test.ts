@@ -83,7 +83,7 @@ describe('generateBundles', () => {
     // INVALID_RECORD guidance points at the project's Settings not applied action; `screenshot`
     // captures a saved workbench view; the display list has no retired `postProcessing`; the pane vocabulary
     // names `motion`, not the retired `kinematics`.
-    expect(digest(Buffer.from(shipped))).toBe('b18f5645c86d4ac52104e7c6915177ec8c8a01657918806da0289884b2f74e8e');
+    expect(digest(Buffer.from(shipped))).toBe('976702579c6538faf5d97100be603b8c0dc83b12cd60ea192951b1add6d5384f');
   });
 
   it('should expose all PicoVoxel Tau authoring types through the shipped reference index', () => {

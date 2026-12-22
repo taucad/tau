@@ -92,7 +92,9 @@ export const entryPatchSchema = z.strictObject({
     .min(0)
     .max(600_000)
     .optional()
-    .describe('Has no effect. The person sets one render timeout for every project in Settings → Viewer.'),
+    .describe(
+      'Milliseconds. The Tau app ignores it: the person sets one render timeout for every project in Settings → Viewer. Only `tau mcp` applies it.',
+    ),
   components: z
     .strictObject({
       hidden: z.array(z.string().min(1).max(256)).max(1024),

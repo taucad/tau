@@ -49,6 +49,8 @@ export type IntersectOptions = Readonly<{
 /** A hit, or with `isUndecided` the nearest place where a search that reached its limit may have left one. */
 type Hit = { t: number; u: number; v: number; face: number; isUndecided?: boolean };
 
+type ParameterBox = readonly [number, number, number, number];
+
 type PartCache = {
   words: PartWords;
   hierarchy: Hierarchy;
@@ -188,6 +190,15 @@ const flattenTrims = (words: PartWords, face: number): Float64Array => {
   return Float64Array.from(out);
 };
 
+const trimSegments = (cache: PartCache, face: number): Float64Array => {
+  let segments = cache.trims.get(face);
+  if (!segments) {
+    segments = flattenTrims(cache.words, face);
+    cache.trims.set(face, segments);
+  }
+  return segments;
+};
+
 // oxlint-disable-next-line max-params -- A face and a parameter pair.
 const insideTrim = (cache: PartCache, face: number, u: number, v: number): boolean => {
   const { words } = cache;
@@ -200,11 +211,7 @@ const insideTrim = (cache: PartCache, face: number, u: number, v: number): boole
   if ((words.faces[face * recordWords.face + 4]! & faceFlag.untrimmed) !== 0) {
     return true;
   }
-  let segments = cache.trims.get(face);
-  if (!segments) {
-    segments = flattenTrims(words, face);
-    cache.trims.set(face, segments);
-  }
+  const segments = trimSegments(cache, face);
   let inside = false;
   for (let index = 0; index < segments.length; index += 4) {
     const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
@@ -213,6 +220,25 @@ const insideTrim = (cache: PartCache, face: number, u: number, v: number): boole
     }
   }
   return inside;
+};
+
+/** Whether a parameter box lies wholly in the trimmed-away part of a face: no loop comes near it, and its middle is out. */
+const isTrimmedAway = (cache: PartCache, face: number, [u0, u1, v0, v1]: ParameterBox): boolean => {
+  if (insideTrim(cache, face, (u0 + u1) / 2, (v0 + v1) / 2)) {
+    return false;
+  }
+  const [faceU0, faceU1, faceV0, faceV1] = faceParameterBox(cache.words, face);
+  if (u1 < faceU0 || u0 > faceU1 || v1 < faceV0 || v0 > faceV1) {
+    return true;
+  }
+  const segments = trimSegments(cache, face);
+  for (let index = 0; index < segments.length; index += 4) {
+    const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
+    if (Math.max(au, bu) >= u0 && Math.min(au, bu) <= u1 && Math.max(av, bv) >= v0 && Math.min(av, bv) <= v1) {
+      return false;
+    }
+  }
+  return segments.length > 0;
 };
 
 /** Wraps a periodic parameter into the face's box when one period of it lands there. */
@@ -326,9 +352,10 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
     }
     case 'bezierSet': {
       for (const patch of surface.patches) {
-        const undecided = intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider);
-        if (undecided) {
-          hits.push({ ...undecided, face, isUndecided: true });
+        for (const { t, box } of intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider)) {
+          if (!isTrimmedAway(cache, face, box)) {
+            hits.push({ t, u: (box[0] + box[1]) / 2, v: (box[2] + box[3]) / 2, face, isUndecided: true });
+          }
         }
       }
       return hits;
@@ -403,7 +430,7 @@ type NetNode = Readonly<{
   y: Float64Array;
   z: Float64Array;
   w: Float64Array;
-  box: readonly [number, number, number, number];
+  box: ParameterBox;
 }>;
 
 /** The parameter slack at a patch edge: a root this far outside still counts, so two neighbours leave no gap. */
@@ -625,7 +652,8 @@ const depthRange = (node: NetNode): [number, number] => {
  * @param patch - The patch.
  * @param ray - The ray.
  * @param consider - Takes a crossing, and returns whether it is a hit.
- * @returns The nearest place a crossing may remain, when the search reached its limit; undefined when it is complete.
+ * @returns The pieces that may still hold a nearer crossing when the search reached its limit, by their least `t` and
+ *   their box in the face's parameters; none when it is complete.
  */
 // oxlint-disable-next-line max-params, complexity -- The patch, the ray and where its crossings go; one search loop.
 const intersectPatch = (
@@ -633,7 +661,7 @@ const intersectPatch = (
   patch: BezierPatch,
   ray: Ray,
   consider: (t: number, u: number, v: number) => boolean,
-): Readonly<{ t: number; u: number; v: number }> | undefined => {
+): Array<Readonly<{ t: number; box: ParameterBox }>> => {
   const length = Math.hypot(...ray.direction);
   const axisZ = unit(ray.direction);
   const [u0, u1, v0, v1] = patch.box;
@@ -718,15 +746,13 @@ const intersectPatch = (
     }
     level = next;
   }
-  let undecided: { t: number; u: number; v: number } | undefined;
-  for (const node of level.filter((pending) => isPending(pending))) {
-    const t = Math.max(0, depthRange(node)[0] / length);
-    if (!undecided || t < undecided.t) {
+  return level
+    .filter((node) => isPending(node))
+    .map((node) => {
       const [s0, s1, r0, r1] = node.box;
-      undecided = { t, u: u0 + ((s0 + s1) / 2) * (u1 - u0), v: v0 + ((r0 + r1) / 2) * (v1 - v0) };
-    }
-  }
-  return undecided;
+      const box = [u0 + s0 * (u1 - u0), u0 + s1 * (u1 - u0), v0 + r0 * (v1 - v0), v0 + r1 * (v1 - v0)] as const;
+      return { t: Math.max(0, depthRange(node)[0] / length), box };
+    });
 };
 
 const grid = 12;

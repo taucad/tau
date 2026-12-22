@@ -64,8 +64,22 @@ const patchTable = (
 };
 
 /** One patch from its poles in space, all of weight 1. */
-const polynomialPatch = (degrees: readonly [number, number], poles: readonly number[][]): FaceTable =>
-  patchTable(degrees, [poles.flatMap((pole) => [...pole, 1])]);
+const polynomialPatch = (
+  degrees: readonly [number, number],
+  poles: readonly number[][],
+  loops?: CurveSpec[][],
+): FaceTable => patchTable(degrees, [poles.flatMap((pole) => [...pole, 1])], loops);
+
+/** The outline of a parameter box, as a trim loop. */
+const boxLoop = ([u0, u1, v0, v1]: readonly [number, number, number, number]): CurveSpec[] => {
+  const corners = [
+    [u0, v0],
+    [u1, v0],
+    [u1, v1],
+    [u0, v1],
+  ] as const;
+  return corners.map((from, index) => ({ type: 'line', from, to: corners[(index + 1) % 4]! }));
+};
 
 /**
  * One rational patch: the quarter of a flat ring between two radii, degree 2 around it and 1 across. Its points are
@@ -106,18 +120,11 @@ const closedCylinder = (): FaceTable => {
       }),
     ),
   );
-  const box = [
-    [0, 0],
-    [4, 0],
-    [4, 1],
-    [0, 1],
-  ] as const;
-  const loop = box.map((from, index): CurveSpec => ({ type: 'line', from, to: box[(index + 1) % 4]! }));
-  return patchTable([2, 1], quarters, [loop]);
+  return patchTable([2, 1], quarters, [boxLoop([0, 4, 0, 1])]);
 };
 
 /** `S(u, v) = ((u − v)(u − ¼), (u − v)(v − ¾), u + v − 6(u − v))`: its diagonal is a straight line along `z`. */
-const patchHoldingAnAxis = (): FaceTable =>
+const patchHoldingAnAxis = (loops?: CurveSpec[][]): FaceTable =>
   polynomialPatch(
     [2, 2],
     [
@@ -131,6 +138,7 @@ const patchHoldingAnAxis = (): FaceTable =>
       [-0.375, -0.125, 4.5],
       [0, 0, 2],
     ],
+    loops,
   );
 
 describe('intersectRay', () => {
@@ -316,8 +324,13 @@ describe('intersectRay', () => {
     expect(hit?.u).toBeCloseTo(0.25, 9);
     expect(hit?.v).toBeCloseTo(0.75, 9);
     // From below the diagonal comes first.
-    expect(() => intersectRay(table, [0, 0, -5], [0, 0, 1])).toThrow(/undecided.*instance 0, part 0, face 0/);
+    const cast = (): unknown => intersectRay(table, [0, 0, -5], [0, 0, 1]);
+    expect(cast).toThrow(RangeError);
+    expect(cast).toThrow(/undecided.*instance 0, part 0, face 0/);
     expect(intersectRay(table, [0, 0, -5], [0, 0, 1], { tMax: 4 })).toBeUndefined();
+    // Trimmed to a box around the separate crossing, the face does not hold the diagonal.
+    const trimmed = patchHoldingAnAxis([boxLoop([0.2, 0.3, 0.7, 0.8])]);
+    expect(intersectRay(trimmed, [0, 0, -5], [0, 0, 1])?.t).toBeCloseTo(9, 9);
   });
 
   it('takes a direction too short to square', () => {

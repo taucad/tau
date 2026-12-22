@@ -19,7 +19,7 @@ distributions** that include them:
 
 By using Tau, you agree to comply with the license terms of all included dependencies.
 
-*Generated on 2026-11-16*
+*Generated on 2026-12-22*
 
 ## Summary
 
@@ -35,7 +35,7 @@ By using Tau, you agree to comply with the license terms of all included depende
 | ISC | 7 |
 | SEE LICENSE IN LICENSE.md | 1 |
 | WTFPL OR ISC | 1 |
-| MIT | 80 |
+| MIT | 81 |
 
 ## (MIT OR GPL-3.0-or-later)
 
@@ -169,6 +169,7 @@ By using Tau, you agree to comply with the license terms of all included depende
 - **strip-literal** v3.1.0 — [Repository](https://github.com/antfu/strip-literal)
 - **to-buffer** v1.2.2 — [Repository](https://github.com/browserify/to-buffer)
 - **typed-array-buffer** v1.0.3 — [Repository](https://github.com/inspect-js/typed-array-buffer)
+- **uint8array-extras** v1.6.0 — [Repository](https://github.com/sindresorhus/uint8array-extras)
 - **util-deprecate** v1.0.2 — [Repository](https://github.com/TooTallNate/util-deprecate)
 - **which-typed-array** v1.1.24 — [Repository](https://github.com/inspect-js/which-typed-array)
 - **ws** v8.22.0 — [Repository](https://github.com/websockets/ws)

@@ -1,14 +1,15 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { PreviewWorkbenchLayout } from '#components/share/preview-workbench-layout.js';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Code, Play } from 'lucide-react';
 import { getActiveGroupValues } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
-import { Loader } from '@taucad/ui/components/loader';
 import { FileManagerProvider, useFileManager } from '#hooks/use-file-manager.js';
 import { ProjectProvider } from '#hooks/project-provider.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
+import { ShareOpeningScreen, useShareOpen } from '#components/share/share-opening.js';
 import { useParameterSetActor } from '#hooks/use-project.js';
 import { EditorDocumentSessionProvider } from '#hooks/use-editor-document-session.js';
 import { WebglContextTrackerProvider } from '@taucad/viewer/hooks/use-webgl-context-tracker';
@@ -189,11 +190,7 @@ export const SharedProjectHydrator = ({
     );
   }
   if (state !== 'ready') {
-    return (
-      <main className='flex h-dvh items-center justify-center bg-background' aria-label='Opening shared files'>
-        <Loader className='size-8' />
-      </main>
-    );
+    return <ShareOpeningScreen />;
   }
   return children;
 };
@@ -347,6 +344,12 @@ export const SharedProjectWorkbench = ({
   const work = useMemo(() => shareWorkOf(slug), [slug]);
   const isRunning = hasRunConsent && paused === undefined;
   const thumbnailUrl = useStoredThumbnail(hydratedFiles, paused !== undefined);
+  /* The open every region below waits in: the page's, from the link, for a model that runs by itself; and one that
+   * counts from the press that let it run for any other. */
+  const pageOpen = useContext(openWaitContext);
+  const consentedOpen = useShareOpen(isRunning);
+  const [isRunByPerson] = useState(!isRunning);
+  const open = pageOpen === undefined || isRunByPerson ? consentedOpen : pageOpen;
 
   // Opening a shared model is the first step of the crash record: before the kernel, the viewer or any render.
   useEffect(() => {
@@ -397,29 +400,31 @@ export const SharedProjectWorkbench = ({
   }
 
   return (
-    <FileManagerProvider initialBackend='memory' rootDirectory={rootDirectory}>
-      <SharedProjectHydrator files={hydratedFiles} rootDirectory={rootDirectory} storageRootKey={storageRootKey}>
-        <WebglContextTrackerProvider>
-          <ProjectProvider
-            routeKey={routeKey}
-            profile='shared'
-            kernelOptionsFactory={ephemeralKernelOptions}
-            input={projectInput}
-          >
-            {shouldTrackView ? <SharedProjectViewPing publication={publication} /> : null}
-            <EditorDocumentSessionProvider>
-              <SharedProjectLayout
-                publication={publication}
-                files={files}
-                archive={archive}
-                shareUrl={shareUrl}
-                sourceLabel={sourceLabel}
-                managementActions={managementActions}
-              />
-            </EditorDocumentSessionProvider>
-          </ProjectProvider>
-        </WebglContextTrackerProvider>
-      </SharedProjectHydrator>
-    </FileManagerProvider>
+    <openWaitContext.Provider value={open}>
+      <FileManagerProvider initialBackend='memory' rootDirectory={rootDirectory}>
+        <SharedProjectHydrator files={hydratedFiles} rootDirectory={rootDirectory} storageRootKey={storageRootKey}>
+          <WebglContextTrackerProvider>
+            <ProjectProvider
+              routeKey={routeKey}
+              profile='shared'
+              kernelOptionsFactory={ephemeralKernelOptions}
+              input={projectInput}
+            >
+              {shouldTrackView ? <SharedProjectViewPing publication={publication} /> : null}
+              <EditorDocumentSessionProvider>
+                <SharedProjectLayout
+                  publication={publication}
+                  files={files}
+                  archive={archive}
+                  shareUrl={shareUrl}
+                  sourceLabel={sourceLabel}
+                  managementActions={managementActions}
+                />
+              </EditorDocumentSessionProvider>
+            </ProjectProvider>
+          </WebglContextTrackerProvider>
+        </SharedProjectHydrator>
+      </FileManagerProvider>
+    </openWaitContext.Provider>
   );
 };

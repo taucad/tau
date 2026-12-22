@@ -48,6 +48,7 @@ import {
   publicationContentType,
   releaseManifestBlobs,
 } from '#publications/publication-materializer.js';
+import { inspectProjectPreview } from '#projects/project-preview.service.js';
 import type { MaterializedPublication, MaterializerDependencies } from '#publications/publication-materializer.js';
 import type { ResolvedViewerIdentity } from '#publications/viewer-identity.types.js';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
@@ -313,6 +314,7 @@ export class PublicationsService {
     const existingShare = await this.selectShareOfProject(db, request.projectId);
     const requestedVisibility = this.publishVisibility(request, existingShare);
     await this.assertVisibilityAllowed({ ownerId, visibility: requestedVisibility, current: existingShare });
+    const thumbnail = this.generatedThumbnail(request);
 
     /* The lease is the repository: it is hydrated from the manifest, read, and
        disposed here (D9). It stays open across the transaction below because
@@ -372,6 +374,7 @@ export class PublicationsService {
               tag: request.tag,
               visibility,
               entryPath: request.entryPath,
+              thumbnail,
             },
             tx,
           );
@@ -920,6 +923,27 @@ export class PublicationsService {
           .set({ viewCount: sql`${schema.publication.viewCount} + 1` })
           .where(eq(schema.publication.id, publication.id));
       });
+    }
+  }
+
+  /**
+   * The thumbnail a publish sent, checked as a saved preview is. A picture never costs the person their publish: one
+   * that is not a preview is logged and left out, and the link shows Tau's own card.
+   *
+   * @param request - The publish.
+   * @returns The WebP bytes, or `undefined` when there are none to use.
+   */
+  private generatedThumbnail(request: PublishRequest): Uint8Array<ArrayBuffer> | undefined {
+    if (request.thumbnail === undefined) {
+      return undefined;
+    }
+    const bytes = new Uint8Array(Buffer.from(request.thumbnail, 'base64'));
+    try {
+      inspectProjectPreview(bytes);
+      return bytes;
+    } catch (error) {
+      this.logger.warn({ projectId: request.projectId, error }, 'A publish sent a thumbnail that is not a preview');
+      return undefined;
     }
   }
 

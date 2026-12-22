@@ -3,7 +3,7 @@ import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { isProjectPath, useWorkspaceFrameState } from '#components/layout/use-workspace-frame-state.js';
 import { useProjectOpenStart } from '#hooks/use-project-open-mark.js';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 
 /*
  * F11 (A15b2): the shell draws the workspace frame from the router's own state, so a click on a project draws it
@@ -17,7 +17,7 @@ function Probe(): React.JSX.Element {
 }
 
 /* The frame's own open start for a destination: the route's commit, later than the click. */
-const frame = { startedAt: 5000, isRevealed: false } as const;
+const frame = { startedAt: 5000, isRevealed: false, record: createOpenWaitRecord() } as const;
 
 const readState = (): string => screen.getByTestId('frame-state').textContent;
 

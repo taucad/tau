@@ -554,7 +554,8 @@ export const fieldTranscoder = defineTranscoder({
   // 2.0.0 = nanoraster 0.13: the march follows `fieldMarchProfile` (bisected crossings, unresolved rays as surface,
   //         relaxation, the viewer's hit distance and normal offset, the module's analytic gradient).
   // 3.0.0 = nanoraster 0.13.2: the ground shadow is cast from the traced surface, not its bounding box.
-  version: '3.0.0',
+  // 4.0.0 = nanoraster 0.13.3: a field that overstates its distance no longer loses pixels on thin walls.
+  version: '4.0.0',
   edges: fieldEdges,
 
   async initialize() {

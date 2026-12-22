@@ -158,7 +158,7 @@ export type UseWaitClockOptions = Readonly<{
 }>;
 
 /**
- * Time one wait on the timing ladder: the indicator reveals 1,000 ms after the wait started, turns slow 10,000 ms after
+ * Time one wait on the timing ladder: the indicator reveals 300 ms after the wait started, turns slow 10,000 ms after
  * its start or its last progress, and once shown stays at least 500 ms. The result is CSS delays for the indicator's
  * animation, read from the clock only when the wait starts, ends or moves on, so no timer runs and the server render and
  * hydration agree: before hydration the delays come from navigation start through `--wait-offset`.

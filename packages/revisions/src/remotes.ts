@@ -14,6 +14,7 @@
  * kind's UI; the data model already holds it.
  */
 
+import { uint8ArrayToBase64 } from 'uint8array-extras';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
@@ -880,6 +881,28 @@ export const publishFailureMessage = (status: number, code?: string): string => 
   return 'Couldn’t publish this version. Try again.';
 };
 
+/** The largest thumbnail Tau Cloud takes with a publish (`projectPreviewMaximumBytes` on the API). */
+const publishedThumbnailMaximumBytes = 1024 * 1024;
+
+/**
+ * The thumbnail as a publish sends it. The picture is an extra: one that is too large, which would refuse the whole
+ * publish, or that cannot be encoded is left out, and the publish goes on.
+ *
+ * @param thumbnail - The project's generated thumbnail, when there is one.
+ * @returns The request's `thumbnail` field, or nothing.
+ */
+const thumbnailField = (thumbnail: Uint8Array<ArrayBuffer> | undefined): Readonly<{ thumbnail?: string }> => {
+  if (thumbnail === undefined || thumbnail.length === 0 || thumbnail.length > publishedThumbnailMaximumBytes) {
+    return {};
+  }
+  try {
+    return { thumbnail: uint8ArrayToBase64(thumbnail) };
+  } catch (error) {
+    console.warn('[revisions] publishing without a thumbnail: it could not be encoded', error);
+    return {};
+  }
+};
+
 /**
  * Record one publication on Tau Cloud, from either host (S32, A21, W10.5).
  *
@@ -910,6 +933,7 @@ export const publishOverHttp = async (
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     ...(input.defaultVisibility === undefined ? {} : { defaultVisibility: input.defaultVisibility }),
+    ...thumbnailField(input.thumbnail),
   };
   const response = await globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
     method: 'POST',

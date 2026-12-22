@@ -39,6 +39,10 @@ const slot = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=
 const body = (): HTMLElement | undefined =>
   document.querySelector<HTMLElement>('[data-slot=wait-indicator-body]') ?? undefined;
 
+/** The column of percentages the indicator slides behind its one-line window. */
+const percent = (): HTMLElement | undefined =>
+  document.querySelector<HTMLElement>('[data-slot=wait-indicator-percent] > span') ?? undefined;
+
 describe('WaitIndicator', () => {
   it('should keep an empty status slot in the DOM while nothing is waiting', () => {
     renderWithClock(createTestClock(), { active: false, label: 'Loading chat' });
@@ -48,44 +52,44 @@ describe('WaitIndicator', () => {
     expect(slot().dataset['state']).toBe('idle');
   });
 
-  it('should reveal its words 1,000 ms after the wait started, by an animation delay and no timer', () => {
+  it('should reveal its words 300 ms after the wait started, by an animation delay and no timer', () => {
     const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
     const clock = createTestClock(0);
     renderWithClock(clock, { active: true, label: 'Loading chat' });
 
     expect(slot().dataset['state']).toBe('waiting');
     expect(body()).toHaveClass('wait-reveal');
-    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
     expect(setTimeoutSpy).not.toHaveBeenCalled();
     setTimeoutSpy.mockRestore();
   });
 
-  it('should measure a region that mounts 999 ms into the wait from the wait, so it shows 1 ms later', () => {
-    renderWithClock(createTestClock(999), { active: true, label: 'Loading chat', startedAt: 0 });
+  it('should measure a region that mounts 299 ms into the wait from the wait, so it shows 1 ms later', () => {
+    renderWithClock(createTestClock(299), { active: true, label: 'Loading chat', startedAt: 0 });
 
     expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1ms');
   });
 
   it('should show at once for a region that mounts after the delay', () => {
-    renderWithClock(createTestClock(5000), { active: true, label: 'Loading chat', startedAt: 3800 });
+    renderWithClock(createTestClock(5000), { active: true, label: 'Loading chat', startedAt: 4500 });
 
     expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('-200ms');
   });
 
-  it('should empty the slot when content arrives at 600 ms, before the indicator ever showed', () => {
+  it('should empty the slot when content arrives at 200 ms, before the indicator ever showed', () => {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat' });
-    clock.set(600);
+    clock.set(200);
     view.rerenderWith({ active: false });
 
     expect(slot().dataset['state']).toBe('idle');
     expect(slot()).toBeEmptyDOMElement();
   });
 
-  it('should keep the indicator to 1,500 ms when content arrives at 1,100 ms', () => {
+  it('should keep the indicator to 800 ms when content arrives at 400 ms', () => {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat' });
-    clock.set(1100);
+    clock.set(400);
     view.rerenderWith({ active: false });
 
     expect(slot().dataset['state']).toBe('holding');
@@ -97,7 +101,7 @@ describe('WaitIndicator', () => {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat' });
     const before = slot();
-    clock.set(1100);
+    clock.set(400);
     view.rerenderWith({ active: false });
 
     expect(slot()).toBe(before);
@@ -113,7 +117,7 @@ describe('WaitIndicator', () => {
     });
 
     const slow = document.querySelector<HTMLElement>('[data-slot=wait-indicator-slow]')!;
-    expect(slow).toHaveClass('wait-after-slow');
+    expect(slow).toHaveClass('wait-widen-slow');
     expect(document.querySelector('[data-slot=wait-indicator-label]')).toHaveClass('wait-until-slow');
     expect(body()!.style.getPropertyValue('--wait-slow-delay')).toBe('10000ms');
     expect(slow).toHaveTextContent('Still loading chat…');
@@ -141,7 +145,7 @@ describe('WaitIndicator', () => {
     expect(body()).toBe(firstBody);
     expect(words()).not.toBe(firstWords);
     expect(body()!.style.getPropertyValue('--wait-slow-delay')).toBe('10000ms');
-    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
 
     // No progress after that: slow from 19,000 ms. A re-render with the same progress keeps the swap's elements.
     const secondWords = words();
@@ -185,14 +189,41 @@ describe('WaitIndicator', () => {
     clock.set(10_100);
     view.rerenderWith({ active: false, progress: 0.9 });
 
-    expect(document.querySelector('[data-slot=wait-indicator-slow]')).toHaveClass('invisible');
-    expect(document.querySelector('[data-slot=wait-indicator-label]')).not.toHaveClass('invisible');
+    expect(document.querySelector('[data-slot=wait-indicator-slow]')).toHaveClass('hidden');
+    expect(document.querySelector('[data-slot=wait-indicator-label]')).not.toHaveClass('hidden');
   });
 
   it('should always carry words, and a percentage when the fraction is known', () => {
     renderWithClock(createTestClock(), { active: true, label: 'Downloading model', progress: 0.424 });
 
-    expect(slot()).toHaveTextContent('Downloading model…42%');
+    expect(slot()).toHaveTextContent('Downloading model…');
+    expect(percent()?.style.getPropertyValue('--wait-progress-first')).toBe('42');
+    /* Seen, never announced. */
+    expect(percent()?.parentElement).toHaveAttribute('aria-hidden');
+  });
+
+  it('should climb through a step nobody can measure from the step’s own start, with no timer', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const clock = createTestClock(2500);
+    const progress = { from: 10, to: 30, startedAt: 2000, halfway: 1000 };
+    const view = renderWithClock(clock, { active: true, label: 'Opening project', progress });
+    const first = percent();
+
+    expect(first).toHaveClass('wait-progress');
+    expect(first?.style.getPropertyValue('--wait-progress-first')).toBe('10');
+    expect(first?.style.getPropertyValue('--wait-progress-last')).toBe('29');
+    expect(first?.style.getPropertyValue('--wait-progress-delay')).toBe('-500ms');
+
+    /* The same step keeps its element, and so its climb; the next one is a new element. */
+    clock.set(4000);
+    view.rerenderWith({ progress: { ...progress } });
+    expect(percent()).toBe(first);
+    expect(percent()?.style.getPropertyValue('--wait-progress-delay')).toBe('-500ms');
+    view.rerenderWith({ progress: { from: 30, to: 60, startedAt: 4000, halfway: 1000 } });
+    expect(percent()).not.toBe(first);
+    expect(percent()?.style.getPropertyValue('--wait-progress-delay')).toBe('0ms');
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    setTimeoutSpy.mockRestore();
   });
 
   it('should be seen but not announced inside a route open', () => {
@@ -204,7 +235,7 @@ describe('WaitIndicator', () => {
 
   it('should render on the server with delays from navigation start, and hydrate the same element', async () => {
     const html = renderToString(<WaitIndicator active label='Loading projects' />);
-    expect(html).toContain('--wait-reveal-delay:calc(1000ms + var(--wait-offset, 0ms))');
+    expect(html).toContain('--wait-reveal-delay:calc(300ms + var(--wait-offset, 0ms))');
     expect(html).toContain('wait-reveal');
 
     const container = document.createElement('div');
@@ -222,7 +253,7 @@ describe('WaitIndicator', () => {
 
     expect(container.querySelector('[data-slot=wait-indicator-body]')).toBe(serverBody);
     expect((serverBody as HTMLElement).style.getPropertyValue('--wait-reveal-delay')).toBe(
-      'calc(1000ms + var(--wait-offset, 0ms))',
+      'calc(300ms + var(--wait-offset, 0ms))',
     );
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
@@ -241,7 +272,7 @@ describe('WaitIndicator', () => {
     view.rerenderWith({ startedAt: 11_600 });
 
     expect(body()).not.toBe(first);
-    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
     expect(body()!.style.getPropertyValue('--wait-slow-delay')).toBe('10000ms');
   });
 
@@ -269,10 +300,10 @@ describe('WaitIndicator', () => {
   it('should keep a hold when startedAt moves after the wait ended', () => {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat', startedAt: 0 });
-    clock.set(1100);
+    clock.set(400);
     view.rerenderWith({ active: false, startedAt: 0 });
-    clock.set(1150);
-    view.rerenderWith({ active: false, startedAt: 1150 });
+    clock.set(450);
+    view.rerenderWith({ active: false, startedAt: 450 });
 
     expect(slot().dataset['state']).toBe('holding');
     expect(body()!.style.getPropertyValue('--wait-hide-delay')).toBe('400ms');
@@ -300,10 +331,10 @@ describe('WaitIndicator', () => {
   it('should keep showing when a wait starts again during a hold', () => {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat', startedAt: 0 });
-    clock.set(1100);
+    clock.set(400);
     view.rerenderWith({ active: false });
-    clock.set(1200);
-    view.rerenderWith({ active: true, startedAt: 1200 });
+    clock.set(500);
+    view.rerenderWith({ active: true, startedAt: 500 });
 
     expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('-150ms');
   });
@@ -320,15 +351,15 @@ describe('WaitIndicator', () => {
     clock.set(10_100);
     view.rerenderWith({ active: false });
 
-    expect(document.querySelector('[data-slot=wait-indicator-label]')).toHaveClass('invisible');
-    expect(document.querySelector('[data-slot=wait-indicator-slow]')).not.toHaveClass('invisible');
+    expect(document.querySelector('[data-slot=wait-indicator-label]')).toHaveClass('hidden');
+    expect(document.querySelector('[data-slot=wait-indicator-slow]')).not.toHaveClass('hidden');
   });
 
   it('should draw no percentage for a progress that is not a number', () => {
     renderWithClock(createTestClock(), { active: true, label: 'Downloading model', progress: Number.NaN });
 
     expect(slot()).toHaveTextContent('Downloading model…');
-    expect(slot()).not.toHaveTextContent('%');
+    expect(percent()).toBeUndefined();
   });
 });
 
@@ -340,11 +371,11 @@ describe('WaitIndicator hold end', () => {
     });
   }
 
-  /** A wait that settles at 1,100 ms, so its indicator holds to 1,500 ms. */
+  /** A wait that settles at 400 ms, so its indicator holds to 800 ms. */
   function renderHolding() {
     const clock = createTestClock(0);
     const view = renderWithClock(clock, { active: true, label: 'Loading chat' });
-    clock.set(1100);
+    clock.set(400);
     view.rerenderWith({ active: false });
     expect(slot().dataset['state']).toBe('holding');
     return { clock, view };
@@ -385,7 +416,7 @@ describe('WaitIndicator hold end', () => {
     view.rerenderWith({ active: true, startedAt: 2000 });
 
     expect(slot().dataset['state']).toBe('waiting');
-    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
   });
 });
 

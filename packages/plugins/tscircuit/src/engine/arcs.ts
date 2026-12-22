@@ -343,3 +343,80 @@ export const refineTracedArcs = (points: readonly ArcPoint[], resolution: ArcRes
   }
   return out;
 };
+
+/**
+ * The fewest pieces a curved taper's side is drawn with. A few already meet the tolerance, but turn up to 8° at each
+ * joint, which shows as facets up close; 24 keep a teardrop's joints near 2° or less.
+ */
+const minTaperSteps = 24;
+
+/** A tapered wire of a circuit JSON route: its width runs from `startWidth` to `endWidth` over the segment it starts. */
+export type WireTaper = {
+  readonly startWidth: number;
+  readonly endWidth: number;
+  readonly mode: 'linear' | 'quadratic';
+};
+
+/**
+ * The taper a circuit JSON route point carries (`start_width`, `end_width` and `width_interpolation_mode`, which
+ * tscircuit writes for a teardrop), or `undefined` for a wire of one width.
+ *
+ * @param point - The route point the segment starts at.
+ * @returns The taper.
+ */
+export const wireTaperOf = (point: Readonly<Record<string, unknown>>): WireTaper | undefined => {
+  const { start_width: startWidth, end_width: endWidth, width_interpolation_mode: mode } = point;
+  return typeof startWidth === 'number' &&
+    typeof endWidth === 'number' &&
+    startWidth > 0 &&
+    endWidth > 0 &&
+    (mode === 'linear' || mode === 'quadratic')
+    ? { startWidth, endWidth, mode }
+    : undefined;
+};
+
+/**
+ * A tapered wire as a counter-clockwise polygon with round ends, as a wire of one width has. A quadratic taper leaves
+ * its narrow end with no slope, `narrow + (wide - narrow) × u²` at the fraction `u` of the way to its wide end:
+ * tscircuit's own curve, and the one its Gerber export draws.
+ *
+ * @param taper - The widths at both ends and the curve between them.
+ * @param from - The segment's start.
+ * @param to - Its end, apart from the start.
+ * @param resolution - How finely to trace the sides and ends.
+ * @returns The polygon's points.
+ */
+// oxlint-disable-next-line eslint/max-params -- a segment's two ends beside its widths and resolution.
+export const wireTaperPoints = (
+  taper: WireTaper,
+  from: ArcPoint,
+  to: ArcPoint,
+  resolution: ArcResolution = arcResolution,
+): ArcPoint[] => {
+  const { startWidth, endWidth, mode } = taper;
+  const direction = Math.atan2(to.y - from.y, to.x - from.x);
+  const [narrow, change] = [Math.min(startWidth, endWidth), Math.abs(endWidth - startWidth)];
+  // A chord across 1/n of the parabola `change / 2 × u²` stands `change / 8n²` off it.
+  const steps =
+    mode === 'linear' ? 1 : Math.max(minTaperSteps, Math.ceil(Math.sqrt(change / (8 * resolution.tolerance))));
+  const right: ArcPoint[] = [];
+  const left: ArcPoint[] = [];
+  for (let step = 0; step <= steps; step++) {
+    const along = step / steps;
+    const toWide = startWidth <= endWidth ? along : 1 - along;
+    const radius = (narrow + change * (mode === 'linear' ? toWide : toWide ** 2)) / 2;
+    const [x, y] = [from.x + (to.x - from.x) * along, from.y + (to.y - from.y) * along];
+    right.push({ x: x + radius * Math.sin(direction), y: y - radius * Math.cos(direction) });
+    left.push({ x: x - radius * Math.sin(direction), y: y + radius * Math.cos(direction) });
+  }
+  const end = arcPoints(
+    { center: to, radius: endWidth / 2, start: direction - Math.PI / 2, sweep: Math.PI },
+    resolution,
+  );
+  const start = arcPoints(
+    { center: from, radius: startWidth / 2, start: direction + Math.PI / 2, sweep: Math.PI },
+    resolution,
+  );
+  // Each cap ends on a side's first point, which the side itself supplies.
+  return [...right, ...end.slice(0, -1), ...left.toReversed(), ...start.slice(0, -1)];
+};

@@ -38,6 +38,7 @@ import type { CrossSection, ManifoldToplevel } from '@tscircuit/manifold-2d';
 import { lineAlphabet } from '#engine/alphabet.js';
 import { creaseCosine } from '#engine/shading.js';
 import { glyphSegments } from '#engine/stroke-font.js';
+import { createStrokes } from '#engine/strokes.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
@@ -1038,51 +1039,34 @@ const planFace = (
 // Geometry
 // =============================================================================
 
-const capSegments = 8;
-const dotSegments = 24;
-
-/** A convex outline (counter-clockwise in the board plane) of a round-capped stroke. */
-const strokeOutline = ([a, b]: readonly [Vec2, Vec2], width: number): Array<[number, number]> => {
-  const radius = width / 2;
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const angle = length < 1e-9 ? 0 : Math.atan2(b[1] - a[1], b[0] - a[0]);
-  const outline: Array<[number, number]> = [];
-  for (let step = 0; step <= capSegments; step++) {
-    const theta = angle - Math.PI / 2 + (step * Math.PI) / capSegments;
-    outline.push([b[0] + radius * Math.cos(theta), b[1] + radius * Math.sin(theta)]);
-  }
-  for (let step = 0; step <= capSegments; step++) {
-    const theta = angle + Math.PI / 2 + (step * Math.PI) / capSegments;
-    outline.push([a[0] + radius * Math.cos(theta), a[1] + radius * Math.sin(theta)]);
-  }
-  return outline;
-};
-
-const circleOutline = (centre: Vec2, diameter: number): Array<[number, number]> =>
-  Array.from({ length: dotSegments }, (_, step): [number, number] => {
-    const theta = (step * 2 * Math.PI) / dotSegments;
-    return [centre[0] + (diameter / 2) * Math.cos(theta), centre[1] + (diameter / 2) * Math.sin(theta)];
-  });
+/** Sides of a stroke's round ends and of the pin-1 dot. */
+const roundSegments = 24;
 
 /** Millimetres: outline detail finer than this, left where strokes cross at a shallow angle, is dropped. */
 const inkDetail = 1e-4;
 
 /**
- * A marking's ink as one region: the union of its strokes and dot. A letter's strokes overlap at every joint, so drawn
- * one slab each they bury walls inside one another whose top edges lie in the ink's surface and fight it for depth.
- * {@link inkSlab} takes a region, whose outlines never overlap, so no such wall can be drawn.
+ * A marking's ink as one region: the union of its strokes and dot (`engine/strokes.ts`), which {@link inkSlab} stands
+ * on the face.
  *
  * @param m - The Manifold module.
  * @param plan - The marking.
- * @returns The region, in the board plane; the caller deletes it.
+ * @returns The region, in the board plane, which the caller deletes; `undefined` without ink.
  */
-const inkRegion = (m: ManifoldToplevel, { text, dot }: MarkingPlan): CrossSection => {
-  const outlines = (text?.segments ?? []).map((segment) => strokeOutline(segment, text!.strokeWidth));
-  if (dot) {
-    outlines.push(circleOutline(dot.centre, dot.diameter));
+const inkRegion = (m: ManifoldToplevel, { text, dot }: MarkingPlan): CrossSection | undefined => {
+  const { strokeContours, fill } = createStrokes(m);
+  const contours: Array<Array<[number, number]>> = [];
+  const point = ([x, y]: Vec2) => ({ x, y });
+  for (const [a, b] of text?.segments ?? []) {
+    strokeContours(contours, [point(a), point(b)], { width: text!.strokeWidth, segments: roundSegments });
   }
-  // Overlapping counter-clockwise outlines under the positive fill rule are their union.
-  const union = new m.CrossSection(outlines, 'Positive');
+  if (dot) {
+    strokeContours(contours, [point(dot.centre)], { width: dot.diameter, segments: roundSegments });
+  }
+  const union = fill(contours);
+  if (!union) {
+    return undefined;
+  }
   try {
     return union.simplify(inkDetail);
   } finally {
@@ -1208,6 +1192,9 @@ export const addPartMarkings = async (
     }
     const { marked, component } = decision;
     const region = inkRegion(m, marked);
+    if (!region) {
+      continue;
+    }
     let slab: InkMesh;
     try {
       slab = inkSlab(m, region, marked);

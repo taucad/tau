@@ -5,9 +5,7 @@
  * when it is stale and names the command that rewrites it. A rule sees one file at a time, so without the index a message
  * could only guess a kind's name, and named kinds that do not exist.
  *
- * @typedef {{ file: string; project: string; import?: string; schema?: string; summary?: string; of?: string[] }} IdKind
- *   `project` is the root of the project that declares the kind, `import` the specifier its package exports it under,
- *   `schema` its schema's name, `summary` the first sentence of its doc comment and `of` the kinds a union holds.
+ * @typedef {import('../id-kinds.gen.js').IdKind} IdKind
  */
 
 import { idKinds } from '../id-kinds.gen.js';

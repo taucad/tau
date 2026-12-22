@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { isKindModuleName } from '@taucad/oxlint/id-kind-module';
 import { idScope } from '@taucad/oxlint/id-scope';
 import ts from 'typescript';
 import { indexKinds, kindIndexPath, renderIndex } from '#id-kind-index.js';
@@ -29,9 +30,6 @@ import type { SourceReader } from '#id-kind-index.js';
 
 /** Where Tau's prefix table is declared. */
 export const prefixTablePath = 'libs/ids/src/id-prefix.ts';
-
-/** A module that declares kinds: `project-id.ts`, `job-ids.ts`, `ids.ts`, `digest-kinds.ts` or `project-id-schema.ts`. */
-const kindModule = /(?:^|\/)(?:ids|[^/]+-(?:id|ids|id-schema|digests|kinds))\.ts$/u;
 
 /**
  * Files that declare a kind among other code, from before kinds had modules of their own. The list only shrinks: move
@@ -339,7 +337,7 @@ const mintProblems = (table: ReadonlyMap<string, string>, files: readonly FileKi
  */
 export const kindModuleProblems = (files: readonly FileKinds[], strays: readonly string[]): string[] => {
   const declaring = new Set(
-    files.flatMap(({ brands }) => brands.map(({ file }) => file)).filter((file) => !kindModule.test(file)),
+    files.flatMap(({ brands }) => brands.map(({ file }) => file)).filter((file) => !isKindModuleName(file)),
   );
   return [
     ...[...declaring]

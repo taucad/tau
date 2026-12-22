@@ -2823,6 +2823,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry
@@ -3174,6 +3177,9 @@ importers:
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../../libs/chat
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry
@@ -3522,6 +3528,9 @@ importers:
       '@taucad/ids':
         specifier: workspace:*
         version: link:../../../libs/ids
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -3936,6 +3945,9 @@ importers:
       '@taucad/host':
         specifier: workspace:*
         version: link:../../../packages/host
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/image':
         specifier: workspace:*
         version: link:../../../packages/plugins/image
@@ -6016,6 +6028,9 @@ importers:
       '@taucad/agent-host':
         specifier: workspace:*
         version: link:../../packages/agent-host
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
@@ -6421,6 +6436,12 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/utils':
         specifier: workspace:*
         version: link:../utils
@@ -6724,6 +6745,9 @@ importers:
       '@taucad/picovoxel':
         specifier: workspace:*
         version: link:../plugins/picovoxel
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../plugins/replicad

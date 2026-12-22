@@ -25,6 +25,8 @@
   },
   "dependencies": {
     "@taucad/events": "workspace:*",
+    "@taucad/ids": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/utils": "workspace:*"
   },
   "devDependencies": {

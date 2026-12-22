@@ -1,5 +1,5 @@
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import type { MachineTypeId, MachineSettingsService } from '@taucad/types';
+import type { MachineType, MachineSettingsService } from '@taucad/types';
 import { MachineSettingsOwner } from '@taucad/runtime/host';
 import { machineSettingsPath } from '@taucad/runtime/machine/settings';
 import { slicingPreferences, slicingPreferencesSchema } from '@taucad/slicer/preferences';
@@ -323,7 +323,7 @@ const agentSettings = async (files: Readonly<Record<string, string>>, filesystem
     },
     definitions: [slicingPreferences, bambuSettingsConfiguration],
   });
-  return { readMachineSettings: async (typeId: MachineTypeId) => owner.read({ typeId }) };
+  return { readMachineSettings: async (typeId: MachineType) => owner.read({ typeId }) };
 };
 
 const planPrint = vi.fn<MachinePrintPlanner>(async () => ({

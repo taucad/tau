@@ -6,6 +6,11 @@ import { cloudHostObserver } from '#cloud-host-observer.js';
 import type { ProjectedRun } from '#projection.js';
 import type { OwnRowsRead } from '@taucad/agent-host';
 import { chatIdSchema } from '@taucad/agent-host/wire';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectId = projectIdSchema.parse('proj_projectone00000000000');
+const otherProjectId = projectIdSchema.parse('proj_projecttwo00000000000');
+const thirdProjectId = projectIdSchema.parse('proj_projectthree000000000');
 
 let directory: string;
 
@@ -34,7 +39,7 @@ const provisioned = (overrides: Readonly<Record<string, string | undefined>> = {
   TAU_API_URL: 'https://api.test/',
   TAU_HOST_DEVICE_ID: 'device-1',
   TAU_HOST_CREDENTIAL: 'device-credential',
-  TAU_HOST_PROJECT_ID: 'project-1',
+  TAU_HOST_PROJECT_ID: projectId,
   TAU_HOST_OWNER_ID: 'user-1',
   TAU_CONFIG_DIR: directory,
   ...overrides,
@@ -51,12 +56,12 @@ describe('cloudHostObserver', () => {
       const fetchMock = vi.fn<typeof fetch>();
       const observe = cloudHostObserver(provisioned({ [name]: undefined }), fetchMock, observeTurns);
 
-      const observer = observe('project-1', read);
+      const observer = observe(projectId, read);
       observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
       await Promise.resolve();
       observer.close();
 
-      expect(observer).toBe(observe('project-2', read));
+      expect(observer).toBe(observe(otherProjectId, read));
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
@@ -65,15 +70,15 @@ describe('cloudHostObserver', () => {
     const fetchMock = vi.fn<typeof fetch>();
     const observe = cloudHostObserver(provisioned(), fetchMock, observeTurns);
 
-    expect(observe('project-2', read)).toBe(observe('project-3', read));
-    expect(observe('project-1', read)).not.toBe(observe('project-2', read));
+    expect(observe(otherProjectId, read)).toBe(observe(thirdProjectId, read));
+    expect(observe(projectId, read)).not.toBe(observe(otherProjectId, read));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('should contain what composing or running the observer throws', () => {
     /* A non-string URL makes composing the reporter throw. */
     const environment = provisioned(Object.fromEntries([['TAU_API_URL', 42 as unknown as string]]));
-    const observer = cloudHostObserver(environment, vi.fn<typeof fetch>())('project-1', read);
+    const observer = cloudHostObserver(environment, vi.fn<typeof fetch>())(projectId, read);
 
     expect(() => {
       observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
@@ -91,7 +96,7 @@ describe('cloudHostObserver', () => {
         ? new Response(
             JSON.stringify({
               epoch: 'policy-1',
-              projectId: 'project-1',
+              projectId,
               purposes: [{ purpose: 'summary', allowed: true }],
             }),
             { status: 200 },
@@ -100,7 +105,7 @@ describe('cloudHostObserver', () => {
             status: 200,
           });
     });
-    const observer = cloudHostObserver(provisioned(), fetchMock, observeTurns)('project-1', read);
+    const observer = cloudHostObserver(provisioned(), fetchMock, observeTurns)(projectId, read);
 
     observer.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
@@ -108,7 +113,7 @@ describe('cloudHostObserver', () => {
     });
     observer.close();
 
-    expect(requests[0]!.url).toBe('https://api.test/v1/telemetry-purposes?projectId=project-1');
+    expect(requests[0]!.url).toBe(`https://api.test/v1/telemetry-purposes?projectId=${projectId}`);
     expect(requests.every((request) => request.authorization === 'Bearer device-credential')).toBe(true);
     const envelope = JSON.parse(requests.find((request) => request.body !== undefined)!.body!) as {
       scope: { principal: string; project: string };
@@ -116,10 +121,10 @@ describe('cloudHostObserver', () => {
       payload: { plane: string };
     };
     expect(envelope).toMatchObject({
-      scope: { principal: 'user-1', project: 'project-1' },
+      scope: { principal: 'user-1', project: projectId },
       delivery: { uploader: 'device-1' },
       payload: { plane: 'summary', fact: { turn: { host: 'cloud' } } },
     });
-    expect(await readdir(join(directory, 'agent-evidence'))).toEqual(['project-1.json']);
+    expect(await readdir(join(directory, 'agent-evidence'))).toEqual([`${projectId}.json`]);
   });
 });

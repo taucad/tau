@@ -209,6 +209,7 @@ export default defineConfig({
     'breadboard-view': 'src/engine/breadboard-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
+    'planar-index': 'src/engine/planar-index.ts',
     arcs: 'src/engine/arcs.ts',
     shading: 'src/engine/shading.ts',
     fabrication: 'src/engine/fabrication.ts',

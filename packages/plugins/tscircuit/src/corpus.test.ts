@@ -150,7 +150,8 @@ const isElementArray = (value: unknown): value is CorpusElement[] =>
 const hasMesh = (node: GltfNode): boolean =>
   node.getMesh() !== null || node.listChildren().some((child) => hasMesh(child));
 
-/** Evaluates one board as the app does: the `pcb` view settles the circuit, then the `board` view converts it. */
+/** Evaluates one board as the app does: the `pcb` view settles the circuit, then the `board` view converts it,
+ * and the `schematic` view adds the warnings of its drawing. */
 const measureCorpusBoard = async (files: Record<string, string>) => {
   const client = createTestRuntimeClient({ runtime: createRuntime(), files });
   clients.add(client);
@@ -207,6 +208,17 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
       }
     }
   }
+  // The schematic is drawn, and its warnings found, when a view first shows it: the board's own come with every view.
+  const schematicView = document.view('schematic');
+  const schematic = await schematicView.rendering();
+  schematicView.close();
+  if (schematic.superseded) {
+    throw new Error('Schematic render was superseded.');
+  }
+  // Core quotes a component with the number of its render, which differs between the two halves' runs.
+  const textOf = ({ message }: { readonly message: string }): string => message.replaceAll(/#\d+/gu, '');
+  const boardIssues = new Set(outcome.rendering.issues.map((issue) => textOf(issue)));
+  const schematicIssues = schematic.rendering.issues.filter((issue) => !boardIssues.has(textOf(issue)));
   document.close();
   const converterInput = converterInputs.latest;
   const converterOutput = converterInputs.output;
@@ -223,7 +235,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
       circuitJson: parsed,
       rendered: artifact?.mimeType === 'model/gltf-binary',
       meshNodeNames,
-      issueSeverities: outcome.rendering.issues.map((issue) => issue.severity),
+      issueSeverities: [...outcome.rendering.issues, ...schematicIssues].map((issue) => issue.severity),
       modelSources: await measureModelSources(parsed, converterInput),
       alignment: measurePartAlignment(parsed, converterInput, converterGlb),
     }),

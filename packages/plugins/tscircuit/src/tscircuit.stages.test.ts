@@ -1,0 +1,300 @@
+// @vitest-environment node
+
+/** What the kernel computes for a request, and what it keeps for the next one. */
+
+import type { Material } from '@gltf-transform/core';
+import { createNodeIo } from '@taucad/geometry-core';
+import type { KernelIssue } from '@taucad/runtime/types';
+import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
+import { createMockKernelRuntime } from '@taucad/runtime-testing';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type * as BoardGeometry from '#board-geometry.js';
+import type * as GltfEngine from '#engine/gltf.js';
+import { React } from '#engine/react.js';
+import { boxObject } from '#fixtures/project-models.js';
+import { tscircuitKernel } from '#tscircuit.kernel.js';
+
+// Counts the costly stages of a board render.
+const runs = vi.hoisted(() => ({ converter: 0, board: 0 }));
+vi.mock('#engine/gltf.js', async (importOriginal) => {
+  const original = await importOriginal<typeof GltfEngine>();
+  return {
+    ...original,
+    convertCircuitJsonToGltf: async (...input: Parameters<typeof original.convertCircuitJsonToGltf>) => {
+      runs.converter++;
+      return original.convertCircuitJsonToGltf(...input);
+    },
+  };
+});
+vi.mock('#board-geometry.js', async (importOriginal) => {
+  const original = await importOriginal<typeof BoardGeometry>();
+  return {
+    ...original,
+    buildPresentationBoard: async (...input: Parameters<typeof original.buildPresentationBoard>) => {
+      runs.board++;
+      return original.buildPresentationBoard(...input);
+    },
+  };
+});
+
+type Element = { type: string };
+type Props = Record<string, unknown>;
+
+const element = (type: string, props: Props, ...children: React.ReactNode[]) =>
+  React.createElement(type, props, ...children);
+
+const definitionOf = async () => resolveRuntimePluginDefinition('kernel', tscircuitKernel({ parts: 'local' }));
+let definition: Awaited<ReturnType<typeof definitionOf>>;
+
+beforeAll(async () => {
+  definition = await definitionOf();
+});
+beforeEach(() => {
+  runs.converter = 0;
+  runs.board = 0;
+});
+
+/** A runtime whose every bundle executes to the given board component. */
+const runtimeOf = (component: () => React.ReactNode, files: Record<string, Uint8Array<ArrayBuffer>> = {}) => {
+  const runtime = createMockKernelRuntime();
+  vi.spyOn(runtime.bundler, 'bundle').mockResolvedValue({
+    code: 'bundled',
+    issues: [],
+    success: true,
+    dependencies: [],
+    unresolvedPaths: [],
+  });
+  vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: component } });
+  vi.spyOn(runtime.filesystem, 'exists').mockImplementation(async (path: string) => path in files);
+  vi.spyOn(runtime.filesystem, 'readFile').mockImplementation((async (path: string) => files[path]!) as never);
+  return runtime;
+};
+
+const input = { entryPath: 'main.tsx', parameters: {}, options: {} };
+
+const divider = (props: { resistance?: string; schX?: number; model?: string } = {}) =>
+  element(
+    'board',
+    { width: '20mm', height: '12mm' },
+    element('resistor', {
+      name: 'R1',
+      resistance: props.resistance ?? '1k',
+      footprint: '0402',
+      pcbX: -5,
+      ...(props.schX === undefined ? {} : { schX: props.schX }),
+      ...(props.model === undefined ? {} : { cadModel: { objUrl: props.model } }),
+    }),
+    element('capacitor', { name: 'C1', capacitance: '100nF', footprint: '0402', pcbX: 5 }),
+    element('trace', { from: '.R1 > .pin2', to: '.C1 > .pin1' }),
+    element('trace', { from: '.C1 > .pin2', to: 'net.GND' }),
+  );
+
+const typesOf = (circuitJson: readonly Element[]) => new Set(circuitJson.map(({ type }) => type));
+
+describe('evaluating a circuit with a board', () => {
+  it('should leave the schematic undrawn until a view or export shows it, with the ids every view uses', async () => {
+    const runtime = runtimeOf(() => divider());
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const { handle } = await definition.evaluate(input, runtime, context);
+    expect(typesOf(handle.circuitJson)).not.toContain('schematic_trace');
+    // The parts, whose values the assembly view labels, are there.
+    expect(typesOf(handle.circuitJson)).toContain('schematic_component');
+    expect(runtime.execute).toHaveBeenCalledTimes(1);
+
+    const svg = await definition.render!(
+      { view: 'schematic', instance: undefined, handle, options: {} },
+      runtime,
+      context,
+    );
+    expect(svg.content).toContain('sch-trace');
+    const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
+    // One further run draws the schematic for both.
+    expect(runtime.execute).toHaveBeenCalledTimes(2);
+
+    const whole = JSON.parse(new TextDecoder().decode(exported.files[0].bytes)) as Element[];
+    expect(typesOf(whole)).toContain('schematic_trace');
+    const withoutSchematic = (circuitJson: readonly Element[]) =>
+      circuitJson.filter(({ type }) => !type.startsWith('schematic_'));
+    expect(withoutSchematic(whole)).toEqual(withoutSchematic(handle.circuitJson));
+    const known = new Set<unknown>(
+      withoutSchematic(whole).map((entry): unknown => Reflect.get(entry, `${entry.type}_id`)),
+    );
+    for (const entry of whole.filter(({ type }) => type === 'schematic_port')) {
+      expect(known).toContain(Reflect.get(entry, 'source_port_id'));
+    }
+  });
+
+  it('should draw the schematic from a restored handle', async () => {
+    const runtime = runtimeOf(() => divider());
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const { handle } = await definition.evaluate(input, runtime, context);
+    const serialized = definition.serializeHandle!({ handle }, runtime, context);
+    const restored = definition.deserializeHandle!({ serialized }, runtime, context);
+    const svg = await definition.render!(
+      { view: 'schematic', instance: undefined, handle: restored, options: {} },
+      runtime,
+      context,
+    );
+    expect(svg.content).toContain('sch-trace');
+  });
+
+  it('should settle a circuit without a board, or with its own check, whole', async () => {
+    const boardless = runtimeOf(() =>
+      element(
+        'group',
+        {},
+        element('resistor', { name: 'R1', resistance: '1k' }),
+        element('resistor', { name: 'R2', resistance: '1k' }),
+        element('trace', { from: '.R1 > .pin2', to: '.R2 > .pin1' }),
+      ),
+    );
+    const context = await definition.initialize({ parts: 'local' }, boardless);
+    const { handle } = await definition.evaluate(input, boardless, context);
+    expect(typesOf(handle.circuitJson)).toContain('schematic_trace');
+
+    const checked = runtimeOf(() =>
+      React.cloneElement(
+        divider(),
+        {},
+        element('resistor', { name: 'R1', resistance: '1k', footprint: '0402', pcbX: -5 }),
+        element('capacitor', { name: 'C1', capacitance: '100nF', footprint: '0402', pcbX: 5 }),
+        element('trace', { from: '.R1 > .pin2', to: '.C1 > .pin1' }),
+        element('drccheck', { name: 'own', checkFn: () => [] }),
+      ),
+    );
+    const evaluated = await definition.evaluate(input, checked, context);
+    expect(typesOf(evaluated.handle.circuitJson)).toContain('schematic_trace');
+  });
+
+  it('should report what only the schematic gets wrong with the view that shows it', async () => {
+    const issueOf = (type: string, message: string): Element & { message: string } => ({ type, message });
+    const board = [{ type: 'pcb_board' }, issueOf('schematic_sheet_missing_warning', 'No sheet in <board#1 />')];
+    const renderCircuit = vi.fn(async (_module: unknown, _parameters: unknown, { scope }: { scope: string }) => ({
+      circuitJson:
+        scope === 'board'
+          ? board
+          : [
+              issueOf('schematic_sheet_missing_warning', 'No sheet in <board#2 />'),
+              issueOf('schematic_layout_error', 'R1 has no place on the sheet'),
+            ],
+      authoredSheets: new Map<string, string>(),
+      isLimited: true,
+    }));
+    const runtime = runtimeOf(() => null);
+    const context = { acquire: false, renderCircuit };
+    const { handle, issues } = await definition.evaluate(input, runtime, context);
+    const messages = (reported: readonly KernelIssue[] | undefined) => reported?.map(({ message }) => message);
+    expect(messages(issues)).toEqual(['No sheet in <board#1 />']);
+
+    const rendered = await definition.render!(
+      { view: 'schematic', instance: undefined, handle, options: {} },
+      runtime,
+      context,
+    );
+    expect(messages(rendered.issues)).toEqual(['R1 has no place on the sheet']);
+    const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
+    expect(messages(exported.issues)).toContain('R1 has no place on the sheet');
+  });
+
+  it('should settle a circuit whose code makes other parts the second time whole', async () => {
+    const part = (name: string): Element & { name: string } => ({ type: 'source_component', name });
+    let run = 0;
+    const renderCircuit = vi.fn(async (_module: unknown, _parameters: unknown, { scope }: { scope: string }) => ({
+      circuitJson: [part(`R${++run}`), { type: 'pcb_board' }],
+      authoredSheets: new Map<string, string>(),
+      isLimited: scope !== 'all',
+    }));
+    const runtime = runtimeOf(() => null);
+    const context = { acquire: false, renderCircuit };
+    const { handle } = await definition.evaluate(input, runtime, context);
+    const exported = await definition.export!({ exportId: 'circuit', handle, options: {} }, runtime, context);
+    expect(renderCircuit.mock.calls.map((call) => call[2].scope)).toEqual(['board', 'schematic', 'all']);
+    expect(JSON.parse(new TextDecoder().decode(exported.files[0].bytes))).toEqual([part('R3'), { type: 'pcb_board' }]);
+  });
+});
+
+describe('rendering the board again', () => {
+  const materialsOf = async (content: unknown): Promise<Map<string, Material>> => {
+    const io = await createNodeIo();
+    const document = await io.readBinary(content as Uint8Array<ArrayBuffer>);
+    return new Map(
+      document
+        .getRoot()
+        .listMaterials()
+        .map((material) => [material.getName(), material]),
+    );
+  };
+
+  it('should change the finish, the edges and the markings without converting or building the board again', async () => {
+    const runtime = runtimeOf(() => divider());
+    const context = await definition.initialize({ parts: 'local' }, runtime);
+    const { handle } = await definition.evaluate(input, runtime, context);
+    const render = async (options: { finish?: 'enig' | 'hasl' | 'bare'; markings?: boolean }, includeEdges = true) =>
+      definition.render!({ view: 'board', handle, options, content: { includeEdges } }, runtime, context);
+
+    const first = await render({});
+    const hasl = await render({ finish: 'hasl' });
+    const plain = await render({ markings: false }, false);
+    const again = await render({});
+    const exported = await definition.export!(
+      { exportId: 'board', handle, options: { coordinateSystem: 'z-up', unit: { length: 'millimeter' } } },
+      runtime,
+      context,
+    );
+    expect(exported.files[0].bytes.byteLength).toBeGreaterThan(0);
+    expect(runs).toEqual({ converter: 1, board: 1 });
+    expect(again.content).toEqual(first.content);
+
+    // A finish is the pads' colour and gloss, and nothing else.
+    const [gold, tin] = [await materialsOf(first.content), await materialsOf(hasl.content)];
+    expect(tin.get('pcb-finish')!.getBaseColorFactor()).not.toEqual(gold.get('pcb-finish')!.getBaseColorFactor());
+    expect(tin.get('pcb-finish')!.getRoughnessFactor()).toBeCloseTo(0.3);
+    for (const [name, material] of gold) {
+      if (name !== 'pcb-finish') {
+        expect(tin.get(name)!.getBaseColorFactor()).toEqual(material.getBaseColorFactor());
+      }
+    }
+    expect(gold.has('tau-edge-material')).toBe(true);
+    const plainMaterials = await materialsOf(plain.content);
+    expect(plainMaterials.has('tau-edge-material')).toBe(false);
+  });
+
+  it('should reuse the board of another evaluation that made the same circuit, and only that', async () => {
+    const context = await definition.initialize(
+      { parts: 'local' },
+      runtimeOf(() => divider()),
+    );
+    const render = async (component: () => React.ReactNode) => {
+      const runtime = runtimeOf(component);
+      const { handle } = await definition.evaluate(input, runtime, context);
+      return definition.render!({ view: 'board', handle, options: {} }, runtime, context);
+    };
+    const first = await render(() => divider());
+    // The part's place in the schematic is not on the board.
+    const moved = await render(() => divider({ schX: 3 }));
+    expect(runs).toEqual({ converter: 1, board: 1 });
+    expect(moved.content).toEqual(first.content);
+
+    await render(() => divider({ resistance: '2k' }));
+    expect(runs).toEqual({ converter: 2, board: 2 });
+  });
+
+  it('should convert again when a project model the same circuit names has changed', async () => {
+    const model = (width: number) => new TextEncoder().encode(boxObject({ x: width, y: 1, z: 1 }));
+    const files = { 'models/part.obj': model(1) };
+    const component = () => divider({ model: './models/part.obj' });
+    const context = await definition.initialize({ parts: 'local' }, runtimeOf(component, files));
+    const render = async () => {
+      const runtime = runtimeOf(component, files);
+      const { handle } = await definition.evaluate(input, runtime, context);
+      return definition.render!({ view: 'board', handle, options: {} }, runtime, context);
+    };
+    await render();
+    await render();
+    expect(runs).toEqual({ converter: 1, board: 1 });
+    files['models/part.obj'] = model(2);
+    await render();
+    expect(runs).toEqual({ converter: 2, board: 2 });
+  });
+});

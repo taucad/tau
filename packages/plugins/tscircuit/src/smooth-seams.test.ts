@@ -119,3 +119,53 @@ describe('KiCad pack seams', async () => {
     // Welds and audits every primitive of all 105 models (about 270k triangles), about 3.5 s on CI.
   }, 30_000);
 });
+
+describe('coincident vertices', () => {
+  it('should find the copies of a point on either side of a grid cell, near and exact, wherever the part stands', () => {
+    // A round wall as loose triangles: each corner is stored once per triangle, a few up to 1e-5 of the size apart.
+    const [segments, rows] = [48, 24];
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const points: string[] = [];
+    let copy = 0;
+    const corner = (segment: number, row: number) => {
+      const angle = (segment / segments) * 2 * Math.PI;
+      const nudge = copy % 3 === 0 ? 1e-5 : 0;
+      // Each copy's normal leans up to 4 degrees, as a tessellator's do.
+      const lean = angle + ((copy++ % 5) - 2) * 0.035;
+      positions.push(Math.cos(angle) - 0.4 + nudge, row / rows - 0.5, Math.sin(angle) + 0.3);
+      normals.push(Math.cos(lean), 0, Math.sin(lean));
+      points.push(`${segment % segments} ${row}`);
+    };
+    for (let segment = 0; segment < segments; segment++) {
+      for (let row = 0; row < rows; row++) {
+        for (const [ds, dr] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+          [1, 1],
+          [0, 1],
+        ] as const) {
+          corner(segment + ds, row + dr);
+        }
+      }
+    }
+    const document = new Document();
+    const vectors = (values: number[]) => document.createAccessor().setType('VEC3').setArray(new Float32Array(values));
+    const primitive = document
+      .createPrimitive()
+      .setAttribute('POSITION', vectors(positions))
+      .setAttribute('NORMAL', vectors(normals));
+
+    expect(weldSmoothSeams(primitive)).toBeGreaterThan(0);
+
+    const normal = primitive.getAttribute('NORMAL')!;
+    const seen = new Map<string, number[]>();
+    for (const [vertex, point] of points.entries()) {
+      const value = normal.getElement(vertex, []);
+      expect(angle(value, seen.get(point) ?? value)).toBeLessThan(0.1);
+      seen.set(point, value);
+    }
+  });
+});

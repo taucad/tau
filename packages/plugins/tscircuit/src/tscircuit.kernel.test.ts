@@ -1991,7 +1991,7 @@ describe('TscircuitKernel', () => {
     });
   });
 
-  it('reuses one real build across board, schematic, PCB, board and exports without middleware or compute', async () => {
+  it('builds the board once and the schematic once, on first view, across views and exports without middleware or compute', async () => {
     const { RootCircuit: rootCircuit } = await import('#engine/core.js');
     const nativeBuild = vi.spyOn(rootCircuit.prototype, 'renderUntilSettled');
     const runtime = defineRuntime({ kernels: [tscircuitKernel()], bundlers: [esbuildBundler()] });
@@ -2034,6 +2034,9 @@ describe('TscircuitKernel', () => {
       };
       const firstBoard = await project('board', 'board first');
       validateGlbData(expectGlb(firstBoard));
+      // The evaluation settled the board's half of the circuit; no view but the schematic settles anything again.
+      await project('pcb', 'pcb first');
+      expect(nativeBuild).toHaveBeenCalledTimes(1);
       for (const id of ['schematic', 'pcb'] as const) {
         // oxlint-disable-next-line no-await-in-loop -- these are ordered view switches on one document.
         const rendering = await project(id);
@@ -2054,7 +2057,8 @@ describe('TscircuitKernel', () => {
       }
       expect(exported.evaluationId).toBe(evaluated.evaluation.id);
       expect(exported.sourceRevision).toEqual(evaluated.evaluation.sourceRevision);
-      expect(nativeBuild).toHaveBeenCalledTimes(1);
+      // The schematic view settled the schematic's half, which the circuit export shares.
+      expect(nativeBuild).toHaveBeenCalledTimes(2);
       console.info('[W4 real view latency, ms]', durations);
     } finally {
       document.close();

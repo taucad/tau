@@ -187,7 +187,12 @@ function materialKey(material: Material, owningCohort = false): string | undefin
         return undefined;
       }
       const value: unknown =
-        bias && (key === 'polygonOffset' || key === 'polygonOffsetFactor' || key === 'polygonOffsetUnits')
+        bias &&
+        (key === 'polygonOffset' ||
+          key === 'polygonOffsetFactor' ||
+          key === 'polygonOffsetUnits' ||
+          // The bias sets this on the one material of a batch that is drawn, never on the others.
+          key === 'depthNode')
           ? bias[key]
           : owningCohort &&
               (material.transparent || material.opacity < 1) &&

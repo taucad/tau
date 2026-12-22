@@ -1,4 +1,4 @@
-import type { Group, LineSegments, Object3D, Vector2 } from 'three';
+import type { BufferAttribute, Group, LineSegments, Object3D, Vector2 } from 'three';
 import { DoubleSide, InterleavedBufferAttribute } from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -127,6 +127,17 @@ export function deindexPositions(array: Float32Array, indices: Uint32Array | Uin
   return out;
 }
 
+/** The positions of a `KHR_mesh_quantization` attribute, which stores integers, as tightly packed floats. */
+function decodeQuantizedPositions(attribute: BufferAttribute | InterleavedBufferAttribute): Float32Array {
+  const out = new Float32Array(attribute.count * 3);
+  for (let vertex = 0; vertex < attribute.count; vertex++) {
+    out[vertex * 3] = attribute.getX(vertex);
+    out[vertex * 3 + 1] = attribute.getY(vertex);
+    out[vertex * 3 + 2] = attribute.getZ(vertex);
+  }
+  return out;
+}
+
 /**
  * Extract positions from a LineSegments geometry, handling both regular and interleaved buffers.
  * Returns a freshly-allocated `Float32Array` ready to be passed to `LineSegmentsGeometry.setPositions`
@@ -151,6 +162,11 @@ function extractPositions(lineSegments: LineSegments): Float32Array | undefined 
   const indexAttribute = geometry.index;
   const indices = indexAttribute?.array as Uint32Array | Uint16Array | undefined;
 
+  if (positionAttribute.normalized || !(positionAttribute.array instanceof Float32Array)) {
+    const decoded = decodeQuantizedPositions(positionAttribute);
+    return indices ? deindexPositions(decoded, indices) : decoded;
+  }
+
   if (positionAttribute instanceof InterleavedBufferAttribute) {
     if (indices) {
       return extractFromInterleavedIndexed(positionAttribute, indices);
@@ -158,7 +174,7 @@ function extractPositions(lineSegments: LineSegments): Float32Array | undefined 
     return extractFromInterleavedNonIndexed(positionAttribute);
   }
 
-  const array = positionAttribute.array as Float32Array;
+  const { array } = positionAttribute;
 
   if (indices) {
     return deindexPositions(array, indices);

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 
-import { buildPresentationBoard } from '#board-geometry.js';
+import { buildPresentationBoard, setBoardFinish } from '#board-geometry.js';
 import { arcTolerance, circleSegmentsFor, presentationArcResolution } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
 import {
@@ -453,6 +453,39 @@ describe('buildPresentationBoard', () => {
       expect(depth).toBeCloseTo((Math.max(...stem) - Math.min(...stem)) * 0.7 * fontSize + 0.09 * fontSize, 2);
     },
   );
+
+  it('should refinish a built board to what building it with that finish gives, pads and bores alike', async () => {
+    const factorsOf = (document: Document) =>
+      document
+        .getRoot()
+        .listMaterials()
+        .map((material) => [
+          material.getName(),
+          material.getBaseColorFactor(),
+          material.getMetallicFactor(),
+          material.getRoughnessFactor(),
+        ]);
+    const refinished = new Document();
+    const board = await buildPresentationBoard(refinished, circuitJson);
+    expect(
+      refinished
+        .getRoot()
+        .listMaterials()
+        .map((material) => material.getName()),
+    ).toContain('pcb-barrel');
+    const finishes = ['hasl', 'bare', 'enig'] as const;
+    const built = await Promise.all(
+      finishes.map(async (finish) => {
+        const document = new Document();
+        await buildPresentationBoard(document, circuitJson, { finish });
+        return { finish, document };
+      }),
+    );
+    for (const { finish, document } of built) {
+      setBoardFinish(board!, finish);
+      expect(factorsOf(refinished)).toEqual(factorsOf(document));
+    }
+  });
 
   it('colours the mask from the board and the exposed pads from the finish', async () => {
     const blue = new Document();

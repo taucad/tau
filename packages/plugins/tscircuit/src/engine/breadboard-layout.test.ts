@@ -295,4 +295,41 @@ describe('breadboard layout', () => {
     expect(Math.abs(columns[0]! - columns[1]!)).toBe(2);
     expect(legs.map((hole) => (hole.kind === 'strip' ? hole.row : -1)).toSorted((a, b) => a - b)).toEqual([4, 4, 5, 5]);
   });
+
+  /** One chip of `pins` pins with a resistor from its first to its last. */
+  const chipCircuit = (pins: number): Element[] => [
+    { type: 'source_component', source_component_id: 'chip', name: 'U1', ftype: 'simple_chip' },
+    ...Array.from(
+      { length: pins },
+      (_, index): Element => ({
+        type: 'source_port',
+        source_port_id: `chip_${index + 1}`,
+        source_component_id: 'chip',
+        pin_number: index + 1,
+        name: `pin${index + 1}`,
+      }),
+    ),
+    { type: 'source_component', source_component_id: 'r', name: 'R1', ftype: 'simple_resistor', resistance: 1000 },
+    { type: 'source_port', source_port_id: 'r_1', source_component_id: 'r', pin_number: 1, name: 'pin1' },
+    { type: 'source_port', source_port_id: 'r_2', source_component_id: 'r', pin_number: 2, name: 'pin2' },
+    { type: 'source_trace', source_trace_id: 't1', connected_source_port_ids: ['r_1', 'chip_1'] },
+    { type: 'source_trace', source_trace_id: 't2', connected_source_port_ids: ['r_2', `chip_${pins}`] },
+  ];
+
+  it('should seat a 64-pin chip, too wide for a half board, on a BB830', () => {
+    const layout = layoutBreadboard(chipCircuit(64));
+    expect(layout.spec.name).toBe('BB830');
+    expect(layout.skipped).toEqual([]);
+    expect(legsOf(layout, 'U1')).toHaveLength(64);
+    expect(breadboardConnectivity(layout)).toEqual(expectedConnectivity(layout));
+  });
+
+  it('should leave a 256-pin chip off the breadboard with the reason, and place the rest', () => {
+    const layout = layoutBreadboard(chipCircuit(256));
+    expect(layout.skipped).toEqual([
+      { componentId: 'chip', name: 'U1', reason: 'its 256 pins need 128 columns and a breadboard has 63' },
+    ]);
+    expect(layout.parts.map((part) => part.name)).toEqual(['R1']);
+    expect(breadboardConnectivity(layout)).toEqual(expectedConnectivity(layout));
+  });
 });

@@ -100,6 +100,11 @@ const linear = (rgb: Rgb): [number, number, number, number] => [
 // =============================================================================
 
 const copperThickness = 0.035;
+/** The material every exposed pad wears, whichever {@link BoardFinish} it shows. */
+const finishMaterialName = 'pcb-finish';
+/** The materials plated with the finish: the pads', and the bores' (`engine/bore-wall.ts`), which clones it. */
+const platedMaterials: ReadonlySet<string> = new Set([finishMaterialName, 'pcb-barrel']);
+
 /** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
 const finishThickness = 0.004;
 /**
@@ -1046,7 +1051,7 @@ const createMaterials = (
       .setBaseColorFactor([...laminateFaceStyle.linear, 1])
       .setRoughnessFactor(laminateFaceStyle.roughness)
       .setMetallicFactor(0),
-    finish: make('pcb-finish', finish.color, finish.roughness, 1),
+    finish: make(finishMaterialName, finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
       bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
@@ -1064,6 +1069,23 @@ const createMaterials = (
       bottom: make('pcb-silkscreen-bottom', regions.bottomSilkColor, 0.65),
     },
   };
+};
+
+/**
+ * Give a built presentation board another pad finish. The finish is material only: no geometry depends on it.
+ *
+ * @param board - The board {@link buildPresentationBoard} made, or that node read back from the written GLB.
+ * @param finish - The finish; ENIG when omitted, as when building.
+ * @public
+ */
+export const setBoardFinish = (board: Node, finish: BoardFinish = 'enig'): void => {
+  const { color, roughness } = finishColors[finish];
+  for (const primitive of board.getMesh()?.listPrimitives() ?? []) {
+    const material = primitive.getMaterial();
+    if (material && platedMaterials.has(material.getName())) {
+      material.setBaseColorFactor(linear(color)).setRoughnessFactor(roughness);
+    }
+  }
 };
 
 /**
@@ -1094,49 +1116,63 @@ const addSlab = (
     return;
   }
   const positions = new Float32Array(triangleCount * 9);
-  // Each triangle's area-weighted normal, in the converter's scene frame.
+  // Each triangle's area-weighted normal, in the converter's scene frame, and that normal at unit length.
   const faces = new Float64Array(triangleCount * 3);
-  const touching: number[][] = Array.from({ length: vertProperties.length / numProp }, () => []);
+  const units = new Float64Array(triangleCount * 3);
+  // The triangles at each vertex: those of vertex v are `touching[starts[v]]` up to `touching[starts[v + 1]]`.
+  const starts = new Int32Array(vertProperties.length / numProp + 1);
+  const xyz = new Float64Array(9);
   for (let tri = 0; tri < triangleCount; tri++) {
-    const corners: Array<[number, number, number]> = [];
     for (let corner = 0; corner < 3; corner++) {
       const vertex = triVerts[tri * 3 + corner]!;
-      const px = vertProperties[vertex * numProp]!;
-      const py = vertProperties[vertex * numProp + 1]!;
-      const pz = vertProperties[vertex * numProp + 2]!;
       // PCB (x, y, z) to the converter's scene (-x, z, y): a proper rotation, so winding holds.
-      corners.push([-px, pz, py]);
-      positions.set([-px, pz, py], tri * 9 + corner * 3);
-      touching[vertex]!.push(tri);
+      xyz[corner * 3] = -vertProperties[vertex * numProp]!;
+      xyz[corner * 3 + 1] = vertProperties[vertex * numProp + 2]!;
+      xyz[corner * 3 + 2] = vertProperties[vertex * numProp + 1]!;
+      starts[vertex + 1]! += 1;
     }
-    const [a, b, c] = corners as [[number, number, number], [number, number, number], [number, number, number]];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
-    faces.set([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], tri * 3);
-  }
-  const unit = (tri: number): [number, number, number] => {
-    const [x, y, z] = [faces[tri * 3]!, faces[tri * 3 + 1]!, faces[tri * 3 + 2]!];
+    positions.set(xyz, tri * 9);
+    const [ux, uy, uz] = [xyz[3]! - xyz[0]!, xyz[4]! - xyz[1]!, xyz[5]! - xyz[2]!];
+    const [vx, vy, vz] = [xyz[6]! - xyz[0]!, xyz[7]! - xyz[1]!, xyz[8]! - xyz[2]!];
+    const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const length = Math.hypot(x, y, z) || 1;
-    return [x / length, y / length, z / length];
-  };
+    faces[tri * 3] = x;
+    faces[tri * 3 + 1] = y;
+    faces[tri * 3 + 2] = z;
+    units[tri * 3] = x / length;
+    units[tri * 3 + 1] = y / length;
+    units[tri * 3 + 2] = z / length;
+  }
+  for (let vertex = 1; vertex < starts.length; vertex++) {
+    starts[vertex]! += starts[vertex - 1]!;
+  }
+  const touching = new Int32Array(triangleCount * 3);
+  const filled = starts.slice(0, -1);
+  for (const [corner, vertex] of triVerts.entries()) {
+    touching[filled[vertex]!] = Math.floor(corner / 3);
+    filled[vertex]! += 1;
+  }
   // A corner's normal is the mean of the faces at its vertex within the crease angle of its own face, so a round
   // outline's walls shade smoothly while the wall-to-top edge and sharp corners stay crisp.
   const normals = new Float32Array(triangleCount * 9);
-  for (let tri = 0; tri < triangleCount; tri++) {
-    const own = unit(tri);
-    for (let corner = 0; corner < 3; corner++) {
-      let [x, y, z] = [0, 0, 0];
-      for (const other of touching[triVerts[tri * 3 + corner]!]!) {
-        const normal = unit(other);
-        if (normal[0] * own[0] + normal[1] * own[1] + normal[2] * own[2] >= creaseCosine) {
-          x += faces[other * 3]!;
-          y += faces[other * 3 + 1]!;
-          z += faces[other * 3 + 2]!;
-        }
+  for (let corner = 0; corner < triangleCount * 3; corner++) {
+    const own = Math.floor(corner / 3) * 3;
+    const vertex = triVerts[corner]!;
+    let [x, y, z] = [0, 0, 0];
+    for (let at = starts[vertex]!; at < starts[vertex + 1]!; at++) {
+      const other = touching[at]! * 3;
+      const cosine =
+        units[other]! * units[own]! + units[other + 1]! * units[own + 1]! + units[other + 2]! * units[own + 2]!;
+      if (cosine >= creaseCosine) {
+        x += faces[other]!;
+        y += faces[other + 1]!;
+        z += faces[other + 2]!;
       }
-      const length = Math.hypot(x, y, z);
-      normals.set(length > 0 ? [x / length, y / length, z / length] : own, tri * 9 + corner * 3);
     }
+    const length = Math.hypot(x, y, z);
+    normals[corner * 3] = length > 0 ? x / length : units[own]!;
+    normals[corner * 3 + 1] = length > 0 ? y / length : units[own + 1]!;
+    normals[corner * 3 + 2] = length > 0 ? z / length : units[own + 2]!;
   }
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer();
   let target = node.getMesh();
@@ -1145,7 +1181,7 @@ const addSlab = (
     node.setMesh(target);
   }
   // A face of the slab's top or bottom looks along the board's normal (scene Y); a wall across it.
-  const isFace = (tri: number): boolean => Math.abs(unit(tri)[1]) > 0.5;
+  const isFace = (tri: number): boolean => Math.abs(units[tri * 3 + 1]!) > 0.5;
   const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = split
     ? [
         { name, material, keep: (tri) => !isFace(tri) },

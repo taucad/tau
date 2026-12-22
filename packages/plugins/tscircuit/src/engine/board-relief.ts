@@ -17,6 +17,7 @@ import type { Document, Material, Node } from '@gltf-transform/core';
 import earcut from 'earcut';
 import type { CrossSection, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
+import { ContourIndex, distanceToSegment, PairMap } from '#engine/planar-index.js';
 import { creaseCosine } from '#engine/shading.js';
 
 /** A triangulated height field: board-frame positions `[x, y, h, ...]`, unit normals and CCW (outward) triangles. */
@@ -62,10 +63,10 @@ export type RingBands = {
 };
 
 /**
- * A vertex's key for ring membership: its coordinates to 1 nm. Booleans hand back a ring's vertices through Clipper's
+ * A coordinate as vertices are matched by, in whole nanometres. Booleans hand back a ring's vertices through Clipper's
  * fixed-point coordinates, so they match a ring's own vertices to well under that, not bit for bit.
  */
-const vertexKey = (x: number, y: number): string => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+const gridOf = (value: number): number => Math.round(value * 1e6);
 
 /** Twice the signed area of a contour; positive for counter-clockwise (an outer contour in Manifold's convention). */
 const signedArea = (contour: SimplePolygon): number => {
@@ -91,61 +92,6 @@ const insideContour = (contour: SimplePolygon, x: number, y: number): boolean =>
 };
 
 /**
- * The nearest point on the edges of some contours.
- * @param contours - The contours.
- * @param x - The point's x.
- * @param y - The point's y.
- * @returns The nearest point's x and y, and its distance in millimetres.
- */
-const nearestOnContours = (contours: readonly SimplePolygon[], x: number, y: number): [number, number, number] => {
-  let nearest: [number, number, number] = [x, y, Number.POSITIVE_INFINITY];
-  for (const contour of contours) {
-    for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
-      const [ax, ay] = contour[previous]!;
-      const [bx, by] = contour[index]!;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const length = dx * dx + dy * dy;
-      const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
-      const [px, py] = [ax + t * dx, ay + t * dy];
-      const distance = Math.hypot(x - px, y - py);
-      if (distance < nearest[2]) {
-        nearest = [px, py, distance];
-      }
-    }
-  }
-  return nearest;
-};
-
-/**
- * Distance from a point to the nearest edge of some contours.
- * @param contours - The contours.
- * @param x - The point's x.
- * @param y - The point's y.
- * @returns Millimetres.
- */
-const distanceToContours = (contours: readonly SimplePolygon[], x: number, y: number): number =>
-  nearestOnContours(contours, x, y)[2];
-
-/**
- * Signed distance from a point to the region some contours bound (even-odd): negative inside, positive outside.
- * @param contours - The region's contours.
- * @param x - The point's x.
- * @param y - The point's y.
- * @returns Millimetres.
- */
-const signedDistanceToContours = (contours: readonly SimplePolygon[], x: number, y: number): number => {
-  let inside = false;
-  for (const contour of contours) {
-    if (insideContour(contour, x, y)) {
-      inside = !inside;
-    }
-  }
-  const distance = distanceToContours(contours, x, y);
-  return inside ? -distance : distance;
-};
-
-/**
  * Flips shared edges until the triangulation is constrained Delaunay (Lawson's algorithm); edges only one triangle
  * uses stay. Earcut clips an ear wherever one is valid, so in the band between two rings of a round shape it leaves
  * triangles with all three corners on one ring: level facets across what should be a slope, and a faceted surface.
@@ -156,17 +102,16 @@ const signedDistanceToContours = (contours: readonly SimplePolygon[], x: number,
  */
 const delaunayFlip = (points: readonly Vec2[], triangles: number[]): void => {
   const count = triangles.length / 3;
-  const size = points.length;
-  const owner = new Map<number, number>();
+  const owner = new PairMap(triangles.length);
   for (let slot = 0; slot < triangles.length; slot++) {
     const next = slot % 3 === 2 ? slot - 2 : slot + 1;
-    owner.set(triangles[slot]! * size + triangles[next]!, slot);
+    owner.set(triangles[slot]!, triangles[next]!, slot);
   }
   // The slot of the triangle across each edge, or -1 on the boundary.
   const across = new Int32Array(triangles.length).fill(-1);
   for (let slot = 0; slot < triangles.length; slot++) {
     const next = slot % 3 === 2 ? slot - 2 : slot + 1;
-    across[slot] = owner.get(triangles[next]! * size + triangles[slot]!) ?? -1;
+    across[slot] = owner.get(triangles[next]!, triangles[slot]!);
   }
   const pending: number[] = [];
   for (let slot = 0; slot < triangles.length; slot++) {
@@ -329,21 +274,25 @@ export const ringBands = (
   const plateauOf: number[] = [];
   const triangles: number[] = [];
   const bandOf: number[] = [];
-  const membership = new Map<string, number>();
+  // Each contour vertex of the levels, once: the first ring whose contour holds it, and its outward direction.
+  const membership = new PairMap();
+  const memberRing: number[] = [];
+  const memberDirection: number[] = [];
   // Membership comes from the unclipped levels when the rings were clipped: a vertex on the clip's edge lies on no
   // level, so it is found by distance instead.
   const membershipContours = (levels ?? rings).map((ring) => ring.toPolygons());
-  // Each contour vertex's outward direction: the mean of its two edges' outward normals (right of the direction of
-  // travel, for a counter-clockwise outer contour and a clockwise hole alike).
-  const directions = new Map<string, [number, number]>();
+  // A direction is the mean of the vertex's two edges' outward normals (right of the direction of travel, for a
+  // counter-clockwise outer contour and a clockwise hole alike).
   for (const [ring, contours] of membershipContours.entries()) {
     for (const contour of contours) {
-      for (const [index, [x, y]] of contour.entries()) {
-        const key = vertexKey(x, y);
-        if (membership.has(key)) {
+      for (let index = 0; index < contour.length; index++) {
+        const [x, y] = contour[index]!;
+        const [gx, gy] = [gridOf(x), gridOf(y)];
+        if (membership.get(gx, gy) >= 0) {
           continue;
         }
-        membership.set(key, ring);
+        membership.set(gx, gy, memberRing.length);
+        memberRing.push(ring);
         const [px, py] = contour[(index + contour.length - 1) % contour.length]!;
         const [nx, ny] = contour[(index + 1) % contour.length]!;
         const [ax, ay] = [y - py, px - x];
@@ -351,36 +300,39 @@ export const ringBands = (
         const [la, lb] = [Math.hypot(ax, ay) || 1, Math.hypot(bx, by) || 1];
         const [dx, dy] = [ax / la + bx / lb, ay / la + by / lb];
         const length = Math.hypot(dx, dy);
-        directions.set(key, length > 1e-9 ? [dx / length, dy / length] : [0, 0]);
+        memberDirection.push(length > 1e-9 ? dx / length : 0, length > 1e-9 ? dy / length : 0);
       }
     }
   }
-  // A vertex rounded across a grid line: look in the neighbouring cells.
-  const keyNear = (x: number, y: number): string | undefined => {
-    const [gx, gy] = [Math.round(x * 1e6), Math.round(y * 1e6)];
+  // The level vertex at a point, or -1. A vertex rounded across a grid line is in a neighbouring cell.
+  const memberAt = (gx: number, gy: number): number => {
+    const exact = membership.get(gx, gy);
+    if (exact >= 0) {
+      return exact;
+    }
     for (let dx = -2; dx <= 2; dx++) {
       for (let dy = -2; dy <= 2; dy++) {
-        const key = `${gx + dx},${gy + dy}`;
-        if (membership.has(key)) {
-          return key;
+        const near = membership.get(gx + dx, gy + dy);
+        if (near >= 0) {
+          return near;
         }
       }
     }
-    return undefined;
+    return -1;
   };
   const direction: number[] = [];
-  const shared = new Map<string, number>();
-  const plateau = new Map<string, number>();
-  const vertex = (map: Map<string, number>, isPlateau: boolean) => (point: Vec2) => {
-    const key = vertexKey(point[0], point[1]);
-    let index = map.get(key);
-    if (index === undefined) {
+  const shared = new PairMap();
+  const plateau = new PairMap();
+  const vertex = (map: PairMap, isPlateau: boolean) => (point: Vec2) => {
+    const [gx, gy] = [gridOf(point[0]), gridOf(point[1])];
+    let index = map.get(gx, gy);
+    if (index < 0) {
       index = ringOf.length;
-      map.set(key, index);
+      map.set(gx, gy, index);
       xy.push(point[0], point[1]);
-      const found = membership.has(key) ? key : keyNear(point[0], point[1]);
-      ringOf.push(found === undefined ? -1 : membership.get(found)!);
-      direction.push(...(found === undefined ? [0, 0] : directions.get(found)!));
+      const member = memberAt(gx, gy);
+      ringOf.push(member < 0 ? -1 : memberRing[member]!);
+      direction.push(member < 0 ? 0 : memberDirection[member * 2]!, member < 0 ? 0 : memberDirection[member * 2 + 1]!);
       plateauOf.push(isPlateau ? 1 : 0);
     }
     return index;
@@ -431,7 +383,10 @@ export const ringBands = (
       triangles,
       band: bandOf,
       direction,
-      twinOf: (key) => shared.get(key) ?? plateau.get(key),
+      twinOf: (gx, gy) => {
+        const twin = shared.get(gx, gy);
+        return twin < 0 ? plateau.get(gx, gy) : twin;
+      },
       cutRim: cut && !cut.isEmpty() ? cut.toPolygons() : undefined,
     },
     apron,
@@ -483,18 +438,7 @@ const overlapUnmatched = (xy: readonly number[], lists: ReadonlyArray<readonly n
             if ((dx * ex + dy * ey) / (length * otherLength) > -0.999) {
               continue;
             }
-            if (
-              distanceToContours(
-                [
-                  [
-                    [px, py],
-                    [qx, qy],
-                  ],
-                ],
-                mx,
-                my,
-              ) < seamTolerance
-            ) {
+            if (distanceToSegment(qx, qy, px, py, mx, my) < seamTolerance) {
               return false;
             }
           }
@@ -531,7 +475,8 @@ const withSkirt = (
     triangles: number[];
     band: number[];
     direction: number[];
-    twinOf: (key: string) => number | undefined;
+    /** The band vertex at a point ({@link gridOf} coordinates), or `-1`. */
+    twinOf: (gx: number, gy: number) => number;
     cutRim?: SimplePolygon[];
   },
   apron: CrossSection | undefined,
@@ -542,15 +487,15 @@ const withSkirt = (
   const bandCount = ringOf.length;
   // The apron: level, with its own vertices (a crease at the seam, an upward normal across it), each at the
   // coordinates of the band vertex with its key, so both surfaces share the seam's positions bit for bit.
-  const apronMap = new Map<string, number>();
+  const apronMap = new PairMap();
   const apronVertex = (point: Vec2): number => {
-    const key = vertexKey(point[0], point[1]);
-    let index = apronMap.get(key);
-    if (index === undefined) {
-      const twin = twinOf(key);
+    const [gx, gy] = [gridOf(point[0]), gridOf(point[1])];
+    let index = apronMap.get(gx, gy);
+    if (index < 0) {
+      const twin = twinOf(gx, gy);
       index = ringOf.length;
-      apronMap.set(key, index);
-      xy.push(twin === undefined ? point[0] : xy[twin * 2]!, twin === undefined ? point[1] : xy[twin * 2 + 1]!);
+      apronMap.set(gx, gy, index);
+      xy.push(twin < 0 ? point[0] : xy[twin * 2]!, twin < 0 ? point[1] : xy[twin * 2 + 1]!);
       ringOf.push(0);
       plateauOf.push(0);
       direction.push(0, 0);
@@ -571,20 +516,32 @@ const withSkirt = (
   // An edge is open when no triangle of either surface runs it the other way (matched by position, since the seam's
   // two sides and a flat top's crease are different vertices): the region's outline and the mask openings, not the
   // seam.
-  const keyOf = (index: number): string => vertexKey(xy[index * 2]!, xy[index * 2 + 1]!);
-  const runs = new Set<string>();
+  const vertexCount = ringOf.length;
+  const places = new PairMap(vertexCount);
+  const placeOf = new Int32Array(vertexCount);
+  for (let index = 0; index < vertexCount; index++) {
+    const [gx, gy] = [gridOf(xy[index * 2]!), gridOf(xy[index * 2 + 1]!)];
+    let place = places.get(gx, gy);
+    if (place < 0) {
+      place = index;
+      places.set(gx, gy, place);
+    }
+    placeOf[index] = place;
+  }
+  const runs = new PairMap(triangles.length + apronTriangles.length);
   for (const list of [triangles, apronTriangles]) {
     for (let index = 0; index + 2 < list.length; index += 3) {
       for (let corner = 0; corner < 3; corner++) {
-        runs.add(`${keyOf(list[index + corner]!)}>${keyOf(list[index + ((corner + 1) % 3)]!)}`);
+        runs.set(placeOf[list[index + corner]!]!, placeOf[list[index + ((corner + 1) % 3)]!]!, 1);
       }
     }
   }
   const openEdges = (list: readonly number[], out: number[], owners?: number[]): void => {
     for (let index = 0; index + 2 < list.length; index += 3) {
       for (let corner = 0; corner < 3; corner++) {
-        const [from, to] = [list[index + corner]!, list[index + ((corner + 1) % 3)]!];
-        if (!runs.has(`${keyOf(to)}>${keyOf(from)}`)) {
+        const from = list[index + corner]!;
+        const to = list[index + ((corner + 1) % 3)]!;
+        if (runs.get(placeOf[to]!, placeOf[from]!) < 0) {
           out.push(from, to);
           owners?.push(index / 3);
         }
@@ -666,12 +623,11 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
     const nx = uy * vz - uz * vy;
     const ny = uz * vx - ux * vz;
     const nz = ux * vy - uy * vx;
-    for (const corner of [a, b, c]) {
-      const offset = corner * 3;
-      accumulated.set(
-        [accumulated[offset]! + nx, accumulated[offset + 1]! + ny, accumulated[offset + 2]! + nz],
-        offset,
-      );
+    for (let corner = 0; corner < 3; corner++) {
+      const offset = indices[triangle + corner]! * 3;
+      accumulated[offset]! += nx;
+      accumulated[offset + 1]! += ny;
+      accumulated[offset + 2]! += nz;
     }
   }
   for (let index = 0; index < vertexCount; index++) {
@@ -693,41 +649,69 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
       normals[index * 3 + 2] = nz / length;
     }
   }
-  const all = [...indices];
-  const bandOf = bands.band ? [...bands.band] : undefined;
+  const all = new Uint32Array(indices.length + skirtEdges * 6);
+  all.set(indices);
+  const bandOf = bands.band ? new Int32Array(bands.band.length + skirtEdges * 2) : undefined;
+  bandOf?.set(bands.band!);
+  let walls = 0;
   if (skirtBase !== undefined) {
     // Each edge's outward normal: right of its direction, for a counter-clockwise outer contour and a clockwise hole
     // alike. A wall corner shared by two edges within the crease angle takes their mean, so a round outline's wall
     // shades as one curved surface; a sharper corner keeps each edge's own.
     const edgeNormals = new Float64Array(skirtEdges * 2);
-    const startsAt = new Map<string, number[]>();
-    const endsAt = new Map<string, number[]>();
-    const keyOf = (vertex: number): string => vertexKey(bands.xy[vertex * 2]!, bands.xy[vertex * 2 + 1]!);
+    // The one edge that starts (ends) at each point, or -1 where several do.
+    const places = new PairMap(skirtEdges);
+    const placeOf = (vertex: number): number => {
+      const [gx, gy] = [gridOf(bands.xy[vertex * 2]!), gridOf(bands.xy[vertex * 2 + 1]!)];
+      const known = places.get(gx, gy);
+      if (known >= 0) {
+        return known;
+      }
+      const place = placeCount++;
+      places.set(gx, gy, place);
+      return place;
+    };
+    let placeCount = 0;
+    const [none, several] = [-1, -2];
+    const startsAt = new Int32Array(skirtEdges * 2).fill(none);
+    const endsAt = new Int32Array(skirtEdges * 2).fill(none);
+    const ends = new Int32Array(skirtEdges * 2);
     for (let edge = 0; edge < skirtEdges; edge++) {
       const a = bands.skirt[edge * 2]!;
       const b = bands.skirt[edge * 2 + 1]!;
-      const [dx, dy] = [bands.xy[b * 2]! - bands.xy[a * 2]!, bands.xy[b * 2 + 1]! - bands.xy[a * 2 + 1]!];
+      const dx = bands.xy[b * 2]! - bands.xy[a * 2]!;
+      const dy = bands.xy[b * 2 + 1]! - bands.xy[a * 2 + 1]!;
       const length = Math.hypot(dx, dy);
       if (length > 0) {
         edgeNormals[edge * 2] = dy / length;
         edgeNormals[edge * 2 + 1] = -dx / length;
       }
-      startsAt.set(keyOf(a), [...(startsAt.get(keyOf(a)) ?? []), edge]);
-      endsAt.set(keyOf(b), [...(endsAt.get(keyOf(b)) ?? []), edge]);
+      const [from, to] = [placeOf(a), placeOf(b)];
+      ends[edge * 2] = from;
+      ends[edge * 2 + 1] = to;
+      startsAt[from] = startsAt[from] === none ? edge : several;
+      endsAt[to] = endsAt[to] === none ? edge : several;
     }
-    const cornerNormal = (edge: number, neighbours: number[] | undefined): [number, number] => {
+    const cornerNormal = (edge: number, neighbour: number): [number, number] => {
       const [nx, ny] = [edgeNormals[edge * 2]!, edgeNormals[edge * 2 + 1]!];
-      if (neighbours?.length !== 1) {
+      if (neighbour < 0) {
         return [nx, ny];
       }
-      const [mx, my] = [edgeNormals[neighbours[0]! * 2]!, edgeNormals[neighbours[0]! * 2 + 1]!];
+      const [mx, my] = [edgeNormals[neighbour * 2]!, edgeNormals[neighbour * 2 + 1]!];
       if (nx * mx + ny * my < creaseCosine) {
         return [nx, ny];
       }
       const length = Math.hypot(nx + mx, ny + my);
       return [(nx + mx) / length, (ny + my) / length];
     };
-    let next = vertexCount;
+    // oxlint-disable-next-line eslint/max-params -- one wall corner: its vertex, point, height and normal.
+    const put = (at: number, x: number, y: number, h: number, normal: readonly [number, number]): void => {
+      positions[at * 3] = x;
+      positions[at * 3 + 1] = y;
+      positions[at * 3 + 2] = h;
+      normals[at * 3] = normal[0];
+      normals[at * 3 + 1] = normal[1];
+    };
     for (let edge = 0; edge < skirtEdges; edge++) {
       const a = bands.skirt[edge * 2]!;
       const b = bands.skirt[edge * 2 + 1]!;
@@ -735,29 +719,29 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
       if (Math.hypot(bx - ax, by - ay) === 0) {
         continue;
       }
-      const atA = cornerNormal(edge, endsAt.get(keyOf(a)));
-      const atB = cornerNormal(edge, startsAt.get(keyOf(b)));
-      const corners: Array<[number, number, number, [number, number]]> = [
-        [ax, ay, baseAt(a), atA],
-        [bx, by, baseAt(b), atB],
-        [bx, by, heights[b]!, atB],
-        [ax, ay, heights[a]!, atA],
-      ];
-      for (const [offset, [x, y, h, [nx, ny]]] of corners.entries()) {
-        positions.set([x, y, h], (next + offset) * 3);
-        normals.set([nx, ny, 0], (next + offset) * 3);
-      }
-      all.push(next, next + 1, next + 2, next, next + 2, next + 3);
-      const owner = bands.skirtBand?.[edge] ?? 0;
-      bandOf?.push(owner, owner);
-      next += 4;
+      const atA = cornerNormal(edge, endsAt[ends[edge * 2]!]!);
+      const atB = cornerNormal(edge, startsAt[ends[edge * 2 + 1]!]!);
+      const next = vertexCount + walls * 4;
+      put(next, ax, ay, baseAt(a), atA);
+      put(next + 1, bx, by, baseAt(b), atB);
+      put(next + 2, bx, by, heights[b]!, atB);
+      put(next + 3, ax, ay, heights[a]!, atA);
+      const at = indices.length + walls * 6;
+      all[at] = next;
+      all[at + 1] = next + 1;
+      all[at + 2] = next + 2;
+      all[at + 3] = next;
+      all[at + 4] = next + 2;
+      all[at + 5] = next + 3;
+      bandOf?.fill(bands.skirtBand?.[edge] ?? 0, bands.band!.length + walls * 2, bands.band!.length + walls * 2 + 2);
+      walls++;
     }
   }
   return {
     positions,
     normals,
-    indices: Uint32Array.from(all),
-    ...(bandOf ? { band: Int32Array.from(bandOf) } : {}),
+    indices: all.subarray(0, indices.length + walls * 6),
+    ...(bandOf ? { band: bandOf.subarray(0, bands.band!.length + walls * 2) } : {}),
   };
 };
 
@@ -769,9 +753,8 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
  * @returns The part.
  */
 const partOfRelief = (relief: Relief, keep: (band: number) => boolean): Relief => {
-  const remap = new Map<number, number>();
-  const positions: number[] = [];
-  const normals: number[] = [];
+  const remap = new Int32Array(relief.positions.length / 3).fill(-1);
+  const source: number[] = [];
   const indices: number[] = [];
   for (let triangle = 0; triangle * 3 + 2 < relief.indices.length; triangle++) {
     if (!keep(relief.band?.[triangle] ?? 0)) {
@@ -779,21 +762,24 @@ const partOfRelief = (relief: Relief, keep: (band: number) => boolean): Relief =
     }
     for (let corner = 0; corner < 3; corner++) {
       const vertex = relief.indices[triangle * 3 + corner]!;
-      let index = remap.get(vertex);
-      if (index === undefined) {
-        index = remap.size;
-        remap.set(vertex, index);
-        positions.push(...relief.positions.subarray(vertex * 3, vertex * 3 + 3));
-        normals.push(...relief.normals.subarray(vertex * 3, vertex * 3 + 3));
+      if (remap[vertex]! < 0) {
+        remap[vertex] = source.length;
+        source.push(vertex);
       }
-      indices.push(index);
+      indices.push(remap[vertex]!);
     }
   }
-  return {
-    positions: Float32Array.from(positions),
-    normals: Float32Array.from(normals),
-    indices: Uint32Array.from(indices),
+  const pick = (values: Float32Array): Float32Array => {
+    const out = new Float32Array(source.length * 3);
+    for (const [index, vertex] of source.entries()) {
+      const from = vertex * 3;
+      out[index * 3] = values[from]!;
+      out[index * 3 + 1] = values[from + 1]!;
+      out[index * 3 + 2] = values[from + 2]!;
+    }
+    return out;
   };
+  return { positions: pick(relief.positions), normals: pick(relief.normals), indices: Uint32Array.from(indices) };
 };
 
 /**
@@ -931,17 +917,17 @@ const terraceRelief = (
 ): { relief: Relief; fillet?: Relief; apron?: Relief } => {
   const { rings, heights: ringHeights, levels, outline, seam = 0, heightAt } = terrace;
   const bands = ringBands(rings, { flatTop, cut, apron, levels });
-  let ringContours: SimplePolygon[][] | undefined;
-  let outlineContours: SimplePolygon[] | undefined;
+  let ringContours: ContourIndex[] | undefined;
+  let outlineContours: ContourIndex | undefined;
   const heights = new Float64Array(bands.ring.length);
   for (let index = 0; index < heights.length; index++) {
     let ring = bands.ring[index]!;
     if (ring < 0 && outline && heightAt && bands.apron?.[index] !== 1 && bands.plateau[index] !== 1) {
       // A vertex on the clip's edge or a cut's rim: as high as its signed distance from the outline says.
-      outlineContours ??= outline.toPolygons();
-      heights[index] = heightAt(
-        signedDistanceToContours(outlineContours, bands.xy[index * 2]!, bands.xy[index * 2 + 1]!),
-      );
+      outlineContours ??= new ContourIndex(outline.toPolygons());
+      const [x, y] = [bands.xy[index * 2]!, bands.xy[index * 2 + 1]!];
+      const distance = outlineContours.distance(x, y);
+      heights[index] = heightAt(outlineContours.contains(x, y) ? -distance : distance);
       continue;
     }
     if (bands.apron?.[index] === 1) {
@@ -951,11 +937,11 @@ const terraceRelief = (
       ring = rings.length - 1;
     } else if (ring < 0) {
       // A vertex a boolean made: it lies on the nearer of the rings.
-      ringContours ??= rings.map((candidate) => candidate.toPolygons());
+      ringContours ??= rings.map((candidate) => new ContourIndex(candidate.toPolygons()));
       const [x, y] = [bands.xy[index * 2]!, bands.xy[index * 2 + 1]!];
       let nearest = Number.POSITIVE_INFINITY;
       for (const [candidate, contours] of ringContours.entries()) {
-        const distance = distanceToContours(contours, x, y);
+        const distance = contours.distance(x, y, nearest);
         if (distance < nearest) {
           nearest = distance;
           ring = candidate;
@@ -1160,18 +1146,7 @@ const nearContours = (contours: readonly SimplePolygon[], tolerance: number): ((
       for (let dy = -1; dy <= 1; dy++) {
         for (const item of cells.get(cellKey(ix + dx, iy + dy)) ?? []) {
           const [ax, ay, bx, by] = segments[item]!;
-          if (
-            distanceToContours(
-              [
-                [
-                  [ax, ay],
-                  [bx, by],
-                ],
-              ],
-              x,
-              y,
-            ) <= tolerance
-          ) {
+          if (distanceToSegment(ax, ay, bx, by, x, y) <= tolerance) {
             return true;
           }
         }
@@ -1320,14 +1295,14 @@ export const drape = (region: CrossSection, surface: MaskSurface, thickness: num
     const xy: number[] = [];
     const mask: number[] = [];
     const triangles: number[] = [];
-    const shared = new Map<string, number>();
+    const shared = new PairMap();
     for (const piece of pieces) {
       const indexOf = (point: Vec2): number => {
-        const key = vertexKey(point[0], point[1]);
-        let index = shared.get(key);
-        if (index === undefined) {
+        const [gx, gy] = [gridOf(point[0]), gridOf(point[1])];
+        let index = shared.get(gx, gy);
+        if (index < 0) {
           index = mask.length;
-          shared.set(key, index);
+          shared.set(gx, gy, index);
           xy.push(point[0], point[1]);
           mask.push(heightIn(piece, point[0], point[1]));
         }
@@ -1348,11 +1323,12 @@ export const drape = (region: CrossSection, surface: MaskSurface, thickness: num
       }
     }
     // The wall stands on the edges only one triangle uses: the region's outline, cut where the terraces cut it.
-    const edgeKey = (a: number, b: number): number => a * mask.length + b;
-    const used = new Set<number>();
+    const used = new PairMap(triangles.length);
     for (let index = 0; index + 2 < triangles.length; index += 3) {
       const [a, b, c] = [triangles[index]!, triangles[index + 1]!, triangles[index + 2]!];
-      used.add(edgeKey(a, b)).add(edgeKey(b, c)).add(edgeKey(c, a));
+      used.set(a, b, 1);
+      used.set(b, c, 1);
+      used.set(c, a, 1);
     }
     const skirt: number[] = [];
     for (let index = 0; index + 2 < triangles.length; index += 3) {
@@ -1362,7 +1338,7 @@ export const drape = (region: CrossSection, surface: MaskSurface, thickness: num
         [b, c],
         [c, a],
       ] as const) {
-        if (!used.has(edgeKey(to, from))) {
+        if (used.get(to, from) < 0) {
           skirt.push(from, to);
         }
       }
@@ -1419,17 +1395,23 @@ export const addRelief = (
   for (const relief of reliefs) {
     const count = relief.positions.length / 3;
     for (let vertex = 0; vertex < count; vertex++) {
-      const [x, y, h] = relief.positions.subarray(vertex * 3, vertex * 3 + 3) as unknown as [number, number, number];
-      const [nx, ny, nz] = relief.normals.subarray(vertex * 3, vertex * 3 + 3) as unknown as [number, number, number];
+      const from = vertex * 3;
+      const to = (vertexBase + vertex) * 3;
       // PCB (x, y, z) to the converter's scene (-x, z, y); the bottom side mirrors z.
-      positions.set([-x, sign * (half + offset + h), y], (vertexBase + vertex) * 3);
-      normals.set([-nx, sign * nz, ny], (vertexBase + vertex) * 3);
+      positions[to] = -relief.positions[from]!;
+      positions[to + 1] = sign * (half + offset + relief.positions[from + 2]!);
+      positions[to + 2] = relief.positions[from + 1]!;
+      normals[to] = -relief.normals[from]!;
+      normals[to + 1] = sign * relief.normals[from + 2]!;
+      normals[to + 2] = relief.normals[from + 1]!;
     }
     const base = vertexBase;
     for (let index = 0; index < relief.indices.length; index += 3) {
-      const [a, b, c] = [0, 1, 2].map((corner) => relief.indices[index + corner]! + base) as [number, number, number];
+      const [b, c] = [relief.indices[index + 1]! + base, relief.indices[index + 2]! + base];
+      indices[indexBase + index] = relief.indices[index]! + base;
       // Mirroring reverses the winding.
-      indices.set(side === 'top' ? [a, b, c] : [a, c, b], indexBase + index);
+      indices[indexBase + index + 1] = side === 'top' ? b : c;
+      indices[indexBase + index + 2] = side === 'top' ? c : b;
     }
     vertexBase += count;
     indexBase += relief.indices.length;

@@ -1086,6 +1086,18 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     });
   });
 
+  it('shows the owner the version a link serves even when its row names no commit', async () => {
+    const service = createLinkService(seedLink({ publication: { revisionId: '' } }));
+
+    const envelope = await service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+
+    expect(envelope.share).toMatchObject({
+      id: shareIdOf('test'),
+      status: 'active',
+      currentVersion: { publicationId: publicationIdOf('test'), tag: 'v1', revisionId: '' },
+    });
+  });
+
   it('lists invited people newest first', async () => {
     const service = createLinkService(
       seedLink({

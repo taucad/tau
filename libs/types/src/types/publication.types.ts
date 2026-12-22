@@ -84,8 +84,11 @@ export type ProjectShare = {
   stoppedAt: string | null;
   /** When the link last changed what it shows. */
   publishedAt: string | null;
-  /** The version the link shows. Compare `revisionId` with the head to tell whether there are unpublished changes. */
-  currentVersion: { publicationId: PublicationId; tag: string; revisionId: RevisionId } | null;
+  /**
+   * The version the link shows. Compare `revisionId` with the head to tell whether there are unpublished changes; it is
+   * empty when the stored version names no commit.
+   */
+  currentVersion: { publicationId: PublicationId; tag: string; revisionId: RevisionId | '' } | null;
   access: { grants: ProjectShareAccessGrant[] };
 };
 

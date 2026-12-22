@@ -1628,7 +1628,8 @@ export class PublicationsService {
           : {
               publicationId: publicationIdSchema.parse(current.id),
               tag: current.tag,
-              revisionId: revisionIdSchema.parse(current.revisionId),
+              /* A row that names no commit is still the version the link shows, so it is answered with none. */
+              revisionId: revisionIdSchema.safeParse(current.revisionId).data ?? '',
             },
       access: { grants: await this.toAccessGrantDtos(grants) },
     };

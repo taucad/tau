@@ -265,12 +265,14 @@ const parseProjectShare = (value: unknown): ProjectShare | undefined => {
       return undefined;
     }
     const publicationId = publicationIdSchema.safeParse(currentVersion['publicationId']);
-    const revisionId = revisionIdSchema.safeParse(currentVersion['revisionId']);
+    /* Empty when the stored version names no commit: the link still shows it, and it equals no head. */
+    const revisionId =
+      currentVersion['revisionId'] === '' ? '' : revisionIdSchema.safeParse(currentVersion['revisionId']).data;
     const { tag } = currentVersion;
-    if (!publicationId.success || typeof tag !== 'string' || !revisionId.success) {
+    if (!publicationId.success || typeof tag !== 'string' || revisionId === undefined) {
       return undefined;
     }
-    version = { publicationId: publicationId.data, tag, revisionId: revisionId.data };
+    version = { publicationId: publicationId.data, tag, revisionId };
   }
   return {
     id: id.data,

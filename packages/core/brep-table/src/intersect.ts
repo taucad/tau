@@ -2,7 +2,8 @@
 /**
  * The CPU reference intersector: the first hit of a ray against a table, in 64-bit floats, for tests and as the
  * reference a presenter's programs must match. Analytic faces are solved in closed form (the torus by bracketing),
- * Bézier sets and `revgen` faces by a seeded Newton solve; trims by an even-odd test against flattened loops.
+ * Bézier sets by subdivision (complete: no seed to miss), `revgen` faces by a seeded Newton solve; trims by an even-odd
+ * test against flattened loops.
  */
 
 import { curveType, faceFlag, instanceFlag, recordWords } from '#constants.js';
@@ -10,8 +11,8 @@ import { buildFaceHierarchy, instanceTransform } from '#hierarchy.js';
 import type { Hierarchy } from '#hierarchy.js';
 import { bezierPoles, curveHeader, faceParameterBox } from '#records.js';
 import type { PartWords } from '#records.js';
-import { evaluatePatch, evaluateSurface, readSurface } from '#surface.js';
-import type { Surface, Vector3 } from '#surface.js';
+import { bernstein, evaluatePatch, evaluateSurface, readSurface } from '#surface.js';
+import type { BezierPatch, Surface, Vector3 } from '#surface.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 
@@ -80,6 +81,25 @@ const partCache = (table: FaceTable, part: number): PartCache => {
 const tau = Math.PI * 2;
 const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vector3, b: Vector3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vector3, b: Vector3): Vector3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const unit = (a: Vector3): Vector3 => {
+  const length = Math.hypot(...a);
+  return [a[0] / length, a[1] / length, a[2] / length];
+};
+/** The least and the largest of an array's values. */
+const extent = (values: Float64Array): [number, number] => {
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return [low, high];
+};
 const along = (origin: Vector3, direction: Vector3, t: number): Vector3 => [
   origin[0] + direction[0] * t,
   origin[1] + direction[1] * t,
@@ -300,14 +320,7 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
     }
     case 'bezierSet': {
       for (const patch of surface.patches) {
-        intersectDomain(
-          cache,
-          patch,
-          patch.box,
-          (s, r) => evaluatePatch(surface.degreeU, surface.degreeV, patch.poles, s, r),
-          ray,
-          consider,
-        );
+        intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider);
       }
       return hits;
     }
@@ -369,6 +382,226 @@ const intersectTorus = (
     }
     previousT = t;
     previous = current;
+  }
+};
+
+/** A sub-patch of a projected net: its two coordinates across the ray, and its box in the patch's `(s, r)`. */
+type NetNode = Readonly<{ x: Float64Array; y: Float64Array; box: readonly [number, number, number, number] }>;
+
+/** The parameter slack at a patch edge: a root this far outside still counts, so two neighbours leave no gap. */
+const edgeSlack = 1e-7;
+
+/** The distance across the ray, in millimetres, under which a sub-patch is a point on the ray. */
+const rayWidth = 1e-9;
+
+/**
+ * Most sub-patches visited for one ray and patch. A crossing takes tens and a silhouette hundreds; only a ray that runs
+ * along the surface reaches the limit. It touches a curve of points and crosses at none of them, so none is reported, as
+ * for a ray that lies in a plane face.
+ */
+const maximumNodes = 20_000;
+
+/**
+ * Halves a net along one direction (de Casteljau at one half).
+ *
+ * @param net - One coordinate's poles, `u` fastest.
+ * @param degrees - The net's degrees.
+ * @param isAlongU - Whether to halve along `u`.
+ * @returns The two halves.
+ */
+const halveNet = (
+  net: Float64Array,
+  degrees: readonly [number, number],
+  isAlongU: boolean,
+): [Float64Array, Float64Array] => {
+  const low = Float64Array.from(net);
+  const high = Float64Array.from(net);
+  const columns = degrees[0] + 1;
+  const [degree, lines, step, lineStep] = isAlongU
+    ? [degrees[0], degrees[1] + 1, 1, columns]
+    : [degrees[1], columns, columns, 1];
+  for (let line = 0; line < lines; line++) {
+    const first = line * lineStep;
+    // `low` runs the triangle in place from the far end; the pole each level leaves at the far end belongs to `high`.
+    for (let level = 1; level <= degree; level++) {
+      for (let index = degree; index >= level; index--) {
+        const at = first + index * step;
+        low[at] = (low[at]! + low[at - step]!) / 2;
+      }
+      high[first + (degree - level) * step] = low[first + degree * step]!;
+    }
+  }
+  return [low, high];
+};
+
+/** The range of directions of a net's pole differences along `u` or `v`: a middle, a half width and the longest one. */
+const directionCone = (
+  node: NetNode,
+  degrees: readonly [number, number],
+  isAlongU: boolean,
+): { middle: [number, number]; low: number; high: number; longest: number } => {
+  const columns = degrees[0] + 1;
+  const step = isAlongU ? 1 : columns;
+  const [countU, countV] = isAlongU ? [degrees[0], degrees[1] + 1] : [columns, degrees[1]];
+  const difference = (i: number, j: number): [number, number] => {
+    const at = i + j * columns;
+    return [node.x[at + step]! - node.x[at]!, node.y[at + step]! - node.y[at]!];
+  };
+  const middle: [number, number] = [0, 0];
+  let longest = 0;
+  for (let j = 0; j < countV; j++) {
+    for (let i = 0; i < countU; i++) {
+      const [x, y] = difference(i, j);
+      middle[0] += x;
+      middle[1] += y;
+      longest = Math.max(longest, Math.hypot(x, y));
+    }
+  }
+  let low = 0;
+  let high = 0;
+  for (let j = 0; j < countV; j++) {
+    for (let i = 0; i < countU; i++) {
+      const [x, y] = difference(i, j);
+      const along = middle[0] * x + middle[1] * y;
+      // A zero difference has no direction: a collapsed edge is never one to one.
+      const angle = along > 0 ? Math.atan2(middle[0] * y - middle[1] * x, along) : Number.NaN;
+      low = Math.min(low, angle);
+      high = Math.max(high, angle);
+    }
+  }
+  return { middle, low, high, longest: longest * degrees[isAlongU ? 0 : 1] };
+};
+
+/**
+ * Newton's method for the zero of a net's two coordinates, from the middle of the node.
+ *
+ * @param node - The node.
+ * @param degrees - The net's degrees.
+ * @param tolerance - The residual to reach.
+ * @returns The node's local `(s, r)`, or undefined when it does not converge.
+ */
+const solveNet = (
+  node: NetNode,
+  degrees: readonly [number, number],
+  tolerance: number,
+): [number, number] | undefined => {
+  const [degreeU, degreeV] = degrees;
+  let [s, r] = [0.5, 0.5];
+  for (let iteration = 0; iteration < 20; iteration++) {
+    const [basisU, basisV] = [bernstein(degreeU, s), bernstein(degreeV, r)];
+    const [lowerU, lowerV] = [bernstein(degreeU - 1, s), bernstein(degreeV - 1, r)];
+    const value = [0, 0];
+    const alongS = [0, 0];
+    const alongR = [0, 0];
+    for (let j = 0; j <= degreeV; j++) {
+      for (let i = 0; i <= degreeU; i++) {
+        const at = i + j * (degreeU + 1);
+        const [bu, bv] = [basisU[i]!, basisV[j]!];
+        const du = degreeU * ((lowerU[i - 1] ?? 0) - (lowerU[i] ?? 0));
+        const dv = degreeV * ((lowerV[j - 1] ?? 0) - (lowerV[j] ?? 0));
+        for (const [axis, net] of [node.x, node.y].entries()) {
+          value[axis]! += bu * bv * net[at]!;
+          alongS[axis]! += du * bv * net[at]!;
+          alongR[axis]! += bu * dv * net[at]!;
+        }
+      }
+    }
+    if (Math.hypot(value[0]!, value[1]!) <= tolerance) {
+      return [s, r];
+    }
+    const jacobian = alongS[0]! * alongR[1]! - alongS[1]! * alongR[0]!;
+    s -= (value[0]! * alongR[1]! - value[1]! * alongR[0]!) / jacobian;
+    r -= (alongS[0]! * value[1]! - alongS[1]! * value[0]!) / jacobian;
+    if (!(s > -1 && s < 2 && r > -1 && r < 2)) {
+      return undefined;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Every crossing of a ray with a rational Bézier patch (Bézier subdivision). The homogeneous poles are projected on two
+ * axes across the ray, so a crossing is a common zero of two polynomials. A sub-patch whose poles all lie on one side of
+ * the ray holds none (the convex hull). One whose `u` and `v` differences point into two separate ranges of directions is
+ * one to one across the ray, so it holds at most one, which Newton's method finds. Any other sub-patch is halved. No step
+ * starts from a sampled seed, so a ribbon narrower than the sag of its own curve loses no crossing.
+ */
+// oxlint-disable-next-line max-params -- The patch, the ray and where its crossings go.
+const intersectPatch = (
+  degrees: readonly [number, number],
+  patch: BezierPatch,
+  ray: Ray,
+  consider: (t: number, u: number, v: number) => void,
+): void => {
+  const { origin, direction } = ray;
+  const lengthSquared = dot(direction, direction);
+  const across = cross(direction, Math.abs(direction[0]) < 0.6 * Math.sqrt(lengthSquared) ? [1, 0, 0] : [0, 1, 0]);
+  const axisX = unit(across);
+  const axisY = unit(cross(direction, axisX));
+  const count = (degrees[0] + 1) * (degrees[1] + 1);
+  const root: NetNode = { x: new Float64Array(count), y: new Float64Array(count), box: [0, 1, 0, 1] };
+  let weight = 0;
+  for (let pole = 0; pole < count; pole++) {
+    const w = patch.poles[pole * 4 + 3]!;
+    const p: Vector3 = [
+      patch.poles[pole * 4]! - w * origin[0],
+      patch.poles[pole * 4 + 1]! - w * origin[1],
+      patch.poles[pole * 4 + 2]! - w * origin[2],
+    ];
+    root.x[pole] = dot(p, axisX);
+    root.y[pole] = dot(p, axisY);
+    weight = Math.max(weight, w);
+  }
+  const width = rayWidth * weight;
+  const report = (s: number, r: number): void => {
+    const point = evaluatePatch(degrees[0], degrees[1], patch.poles, s, r);
+    const [u0, u1, v0, v1] = patch.box;
+    consider(dot(sub(point, origin), direction) / lengthSquared, u0 + s * (u1 - u0), v0 + r * (v1 - v0));
+  };
+  const touching: Array<[number, number]> = [];
+  const stack: NetNode[] = [root];
+  for (let visited = 0; visited < maximumNodes; visited++) {
+    const node = stack.pop();
+    if (node === undefined) {
+      for (const [s, r] of touching) {
+        report(s, r);
+      }
+      return;
+    }
+    const [lowX, highX] = extent(node.x);
+    const [lowY, highY] = extent(node.y);
+    if (lowX > width || highX < -width || lowY > width || highY < -width) {
+      continue;
+    }
+    const [s0, s1, r0, r1] = node.box;
+    if (highX - lowX <= width && highY - lowY <= width) {
+      touching.push([(s0 + s1) / 2, (r0 + r1) / 2]);
+      continue;
+    }
+    const alongU = directionCone(node, degrees, true);
+    const alongV = directionCone(node, degrees, false);
+    const turn = Math.atan2(
+      alongU.middle[0] * alongV.middle[1] - alongU.middle[1] * alongV.middle[0],
+      alongU.middle[0] * alongV.middle[0] + alongU.middle[1] * alongV.middle[1],
+    );
+    const [least, most] = [turn + alongV.low - alongU.high, turn + alongV.high - alongU.low];
+    if ((least > 0 && most < Math.PI) || (most < 0 && least > -Math.PI)) {
+      const local = solveNet(node, degrees, width / 10);
+      if (local) {
+        const [s, r] = [s0 + local[0] * (s1 - s0), r0 + local[1] * (r1 - r0)];
+        if (s >= s0 - edgeSlack && s <= s1 + edgeSlack && r >= r0 - edgeSlack && r <= r1 + edgeSlack) {
+          report(s, r);
+          continue;
+        }
+      }
+    }
+    const isAlongU = alongU.longest >= alongV.longest;
+    const [x, y] = [halveNet(node.x, degrees, isAlongU), halveNet(node.y, degrees, isAlongU)];
+    const middle = isAlongU ? (s0 + s1) / 2 : (r0 + r1) / 2;
+    stack.push(
+      { x: x[0], y: y[0], box: isAlongU ? [s0, middle, r0, r1] : [s0, s1, r0, middle] },
+      { x: x[1], y: y[1], box: isAlongU ? [middle, s1, r0, r1] : [s0, s1, middle, r1] },
+    );
   }
 };
 

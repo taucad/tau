@@ -1111,8 +1111,7 @@
         "libs/telemetry/src/ingest.ts",
         "libs/types/src/constants/kernel.constants.ts",
         "libs/types/src/desktop-agent-sign-in.ts",
-        "libs/types/src/types/machine-settings.types.ts",
-        "libs/types/src/types/publication.types.ts"
+        "libs/types/src/types/machine-settings.types.ts"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },

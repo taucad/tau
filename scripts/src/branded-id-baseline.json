@@ -402,11 +402,9 @@
       "branded-id-signature:hostId": 1,
       "branded-id-signature:id": 1,
       "branded-id-signature:machineId": 1,
-      "branded-id-signature:ownerId": 1,
       "branded-id-signature:parentId": 1,
       "branded-id-signature:requestId": 6,
       "branded-id-signature:requiresRuntimeKernelId": 1,
-      "branded-id-signature:revisionId": 1,
       "branded-id-signature:rootId": 1,
       "branded-id-signature:runtimeKernelId": 1,
       "branded-id-signature:tabId": 1,
@@ -414,8 +412,7 @@
       "id-declaration:agentSignInIdSchema": 1,
       "id-declaration:KernelId": 1,
       "id-declaration:MachineProfileId": 1,
-      "id-declaration:MachineTypeId": 1,
-      "id-declaration:PublicationKernelId": 1
+      "id-declaration:MachineTypeId": 1
     },
     "libs/vite": {
       "branded-id-signature:facadeModuleId": 1

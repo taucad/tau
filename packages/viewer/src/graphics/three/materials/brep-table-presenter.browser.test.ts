@@ -6,7 +6,10 @@
  * - A1 (interior agreement): every pixel more than one pixel from a boundary draws the face the CPU reference
  *   intersector (`intersectRay` of `@taucad/brep-table-core`, 64-bit) finds for the same eye ray. Line 0.
  * - A2 (depth): the hit's distance along the eye ray against the CPU reference at those pixels. Line 0.05 mm, at the
- *   maximum, on analytic faces and on the evaluated grids of Bézier sets alike.
+ *   maximum. On the evaluated grids of Bézier sets a pixel within one pixel of a depth jump in the reference (a face's own
+ *   silhouette, where the id does not change) is left out, because no fixed grid bounds the depth of a ray along the
+ *   surface: the grids' chord guarantees the line for rays more than 5.7° off it. The second line covers every drawn pixel
+ *   of a Bézier set, silhouettes included: the drawn point is within 0.01 mm of the surface (PA-4 § 3).
  * - A3 and invariant I2 (no compile on an edit): shader modules and pipelines created after warm-up, across a drag of
  *   sub-range writes, a pose, a table swap and topology changes. Line 0. Counts come from the device, wrapped before
  *   Three sees it; no row reads a clock.
@@ -58,6 +61,7 @@ import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profi
 import { intersectRay, readFaceTable, recomputeDerived } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
+import { brepGridChordCeiling } from '#graphics/three/materials/brep-table-grids.js';
 import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
@@ -201,8 +205,16 @@ const closeViews: ReadonlyArray<Fixture & Readonly<{ faces: readonly number[]; w
  */
 const maximumCracks = 16;
 
-/** The most disagreeing pixels a view may leave out of A1 (`isNearBoundary`). */
-const maximumNearBoundary = 1;
+/**
+ * The disagreeing pixels a view leaves out of A1 (`isNearBoundary`), by table and view: none, but for these. A second
+ * pixel, or one in another view, fails (PA-4 § 5).
+ *
+ * - `bottle`, iso, one pixel: an open joint. Four faces meet inside the pixel at the thread's run-out, and the presenter
+ *   shows the fourth through a crack 0.8 mm deep. Welded edges (O7) would close it.
+ */
+const openJoints: Readonly<Record<string, ReadonlyArray<readonly [x: number, y: number]>>> = {
+  'bottle/iso': [[61, 25]],
+};
 
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -453,7 +465,10 @@ const views: readonly View[] = [
  * A camera around a table's bounds, zoomed so the projected corners of the bounds fill 90 % of the target's larger
  * extent: every view of a long or flat part shows it at pixel scale, not a sliver in a bounding sphere's frame.
  */
-const cameraFor = (table: FaceTable, view: View): Camera => {
+const cameraFor = (
+  table: Readonly<{ header: Readonly<{ bounds: Readonly<FaceTable['header']['bounds']> }> }>,
+  view: View,
+): Camera => {
   const distance = 3;
   const [x0, y0, z0, x1, y1, z1] = table.header.bounds;
   const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -490,8 +505,8 @@ const cameraFor = (table: FaceTable, view: View): Camera => {
   return camera;
 };
 
-/** A Bézier-set face's record: its part, and its offset in that part's `surfaces`. */
-type BezierSet = Readonly<{ table: FaceTable; part: number; record: number }>;
+/** A Bézier-set face: its part, its ordinal there, and its record's offset in that part's `surfaces`. */
+type BezierSet = Readonly<{ table: FaceTable; part: number; face: number; record: number }>;
 
 /** A Bézier-set patch's surface point in part space at local `(s, r)`, in f64 from the record's poles. */
 // oxlint-disable-next-line max-params -- A record, its patch and the local parameters.
@@ -533,7 +548,7 @@ const bezierSets = (table: FaceTable): BezierSet[] =>
   table.header.parts.flatMap((_, part) => {
     const faces = table.words(part, 'faces');
     return Array.from({ length: faces.length / 16 }, (_unused, face) => face).flatMap((face) =>
-      faces[face * 16] === 7 ? [{ table, part, record: faces[face * 16 + 1]! }] : [],
+      faces[face * 16] === 7 ? [{ table, part, face, record: faces[face * 16 + 1]! }] : [],
     );
   });
 
@@ -635,8 +650,8 @@ type Agreement = Readonly<{
   /** Interior pixels where the reference shows a face: what A1 judges beyond background. */
   interiorHits: number;
   interiorMismatches: number;
-  /** Disagreeing pixels at a boundary the neighbourhood cannot see (`isNearBoundary`): reported, and few. */
-  nearBoundary: number;
+  /** Disagreeing pixels at a boundary the neighbourhood cannot see (`isNearBoundary`): none but the known `openJoints`. */
+  nearBoundary: ReadonlyArray<readonly [x: number, y: number]>;
   boundaryMismatches: number;
   /**
    * Distance from the GPU's hit to the reference's hit on the GPU's own ray (recovered from the eye and the GPU's
@@ -646,12 +661,15 @@ type Agreement = Readonly<{
   maxDepthErrorMm: number;
   /** The same distance between hits on the pixel-centre ray and the GPU's ray: what a ray's own f32 error adds. */
   maxPixelRayErrorMm: number;
-  /** Interior pixels that agree on a Bézier-set face (kind 7, drawn by the evaluated grids). */
+  /** A2's pixels on Bézier-set faces (kind 7, drawn by the evaluated grids): interior, agreeing, and off a depth jump. */
   freeformInteriorHits: number;
   /** The depth error over those pixels: the largest (what A2 holds), the 99th percentile, and the count over 0.05 mm. */
   freeformMaxDepthErrorMm: number;
   freeformP99DepthErrorMm: number;
   freeformDepthOverLine: number;
+  /** The interior pixels A2 leaves out beside a depth jump (`isAtDepthJump`), and the largest depth error among them. */
+  silhouettePixels: number;
+  silhouetteMaxDepthErrorMm: number;
   /**
    * Pixels that see through the surface: the reference shows a face at the pixel and at all eight neighbours, and the
    * presenter shows the background, or a face none of them shows more than 1 mm behind the reference.
@@ -722,6 +740,25 @@ const isCrack = (gpu: Picture, cpu: Picture, camera: Camera, x: number, y: numbe
   return drawn < 0 || depth(gpu) > depth(cpu) + 1;
 };
 
+/**
+ * Whether the reference's depth jumps within one pixel of an interior pixel: the face's own silhouette, where one part of
+ * the face hides another. Across a pixel a surface is flat to first order, so the depths either side of the pixel lie on a
+ * line through its own; at a jump they miss it. The line is ten pixel widths: the step of a surface 5.7° off the ray.
+ */
+// oxlint-disable-next-line max-params -- The reference, its camera and the pixel.
+const isAtDepthJump = (cpu: Picture, camera: Camera, x: number, y: number): boolean => {
+  const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+  const depthAt = (dx: number, dy: number): number =>
+    new Vector3()
+      .fromArray(cpu.points, ((y + dy) * size + x + dx) * 3)
+      .sub(camera.position)
+      .dot(forward);
+  const depth = depthAt(0, 0);
+  const isPerspective = !('isOrthographicCamera' in camera);
+  const pixel = ((2 / size) * (isPerspective ? depth : 1)) / camera.projectionMatrix.elements[5];
+  return neighbours.some(([dx, dy]) => Math.abs(depthAt(dx, dy) + depthAt(-dx, -dy) - 2 * depth) > 10 * pixel);
+};
+
 // oxlint-disable-next-line max-params -- Two pictures, the ray they share and the pixels to judge.
 const compare = (
   view: string,
@@ -731,7 +768,7 @@ const compare = (
   camera: Camera,
   window: Window = wholeWindow,
 ): Agreement => {
-  let nearBoundary = 0;
+  const nearBoundary: Array<readonly [number, number]> = [];
   let hitPixels = 0;
   let interior = 0;
   let interiorHits = 0;
@@ -741,6 +778,7 @@ const compare = (
   let maxPixelRayErrorMm = 0;
   let cracks = 0;
   const freeformErrors: number[] = [];
+  const silhouetteErrors: number[] = [];
   for (let y = window.y[0]; y < window.y[1]; y++) {
     for (let x = window.x[0]; x < window.x[1]; x++) {
       const index = y * size + x;
@@ -761,7 +799,7 @@ const compare = (
       const point = new Vector3().fromArray(gpu.points, index * 3);
       if (!agrees) {
         if (isNearBoundary(table, camera, gpu, x, y)) {
-          nearBoundary += 1;
+          nearBoundary.push([x, y]);
         } else {
           interiorMismatches += 1;
         }
@@ -771,7 +809,7 @@ const compare = (
         const hit = referenceOnGpuRay(table, camera, point);
         const error = hit ? point.distanceTo(new Vector3(...hit.point)) : Number.POSITIVE_INFINITY;
         if (hit && table.words(hit.part, 'faces')[hit.face * 16] === 7) {
-          freeformErrors.push(error);
+          (isAtDepthJump(cpu, camera, x, y) ? silhouetteErrors : freeformErrors).push(error);
         } else {
           maxDepthErrorMm = Math.max(maxDepthErrorMm, error);
         }
@@ -793,8 +831,157 @@ const compare = (
     freeformP99DepthErrorMm:
       freeformErrors.sort((a, b) => a - b)[Math.floor(0.99 * Math.max(0, freeformErrors.length - 1))] ?? 0,
     freeformDepthOverLine: freeformErrors.filter((error) => error > 0.05).length,
+    silhouettePixels: silhouetteErrors.length,
+    silhouetteMaxDepthErrorMm: Math.max(0, ...silhouetteErrors),
     cracks,
   };
+};
+
+/** A2's second line: the farthest a drawn point of a Bézier set may be from its surface, in millimetres. */
+const maximumSurfaceDistance = 0.01;
+
+/**
+ * The search for a point's distance to one Bézier set, in part space. A distance over the line is the smallest found over
+ * every patch.
+ */
+const surfaceDistanceOf = ({ table, part, record }: BezierSet): ((point: Vector3) => number) => {
+  const [surfaces, floats] = [table.words(part, 'surfaces'), table.floats(part, 'surfaces')];
+  const [degreeU, degreeV, patches] = [surfaces[record + 12]!, surfaces[record + 13]!, surfaces[record + 15]!];
+  const patchWords = 4 + 4 * (degreeU + 1) * (degreeV + 1);
+  /** The Bernstein values and derivatives of a degree at `t`. */
+  const bernstein = (degree: number, t: number): readonly [Float64Array, Float64Array] => {
+    const values = new Float64Array(degree + 1);
+    const slopes = new Float64Array(degree + 1);
+    values[0] = 1;
+    for (let level = 1; level <= degree; level++) {
+      if (level === degree) {
+        for (let index = 0; index <= degree; index++) {
+          slopes[index] = degree * ((values[index - 1] ?? 0) - (index < degree ? values[index]! : 0));
+        }
+      }
+      for (let index = level; index >= 0; index--) {
+        values[index] = (values[index - 1] ?? 0) * t + (index < level ? values[index]! * (1 - t) : 0);
+      }
+    }
+    return [values, slopes];
+  };
+  /** The point and the two derivatives of a patch. */
+  const frame = (patch: number, s: number, r: number): readonly [Vector3, Vector3, Vector3] => {
+    const [across, acrossSlopes] = bernstein(degreeU, s);
+    const [along, alongSlopes] = bernstein(degreeV, r);
+    const [h, hu, hv] = [new Float64Array(4), new Float64Array(4), new Float64Array(4)];
+    let at = record + 20 + patch * patchWords;
+    for (let j = 0; j <= degreeV; j++) {
+      for (let i = 0; i <= degreeU; i++) {
+        for (let axis = 0; axis < 4; axis++, at++) {
+          const pole = floats[at]!;
+          h[axis]! += across[i]! * along[j]! * pole;
+          hu[axis]! += acrossSlopes[i]! * along[j]! * pole;
+          hv[axis]! += across[i]! * alongSlopes[j]! * pole;
+        }
+      }
+    }
+    const weight = h[3]!;
+    const point = new Vector3(h[0], h[1], h[2]).divideScalar(weight);
+    const slope = (d: Float64Array): Vector3 =>
+      new Vector3(d[0], d[1], d[2]).addScaledVector(point, -d[3]!).divideScalar(weight);
+    return [point, slope(hu), slope(hv)];
+  };
+  // Starting points: the middles of eight by eight cells a patch, off its sides, where a derivative can vanish.
+  const side = 8;
+  const seeds = Array.from({ length: patches }, (_unused, patch) =>
+    Array.from({ length: side ** 2 }, (_, index) => {
+      const [s, r] = [((index % side) + 0.5) / side, (Math.floor(index / side) + 0.5) / side];
+      return { s, r, at: frame(patch, s, r)[0] };
+    }),
+  );
+  /**
+   * Damped Gauss-Newton (Levenberg-Marquardt) in the parameter square: a step that does not come nearer is shortened. Any
+   * point of the surface bounds the distance from above, wherever the search stops.
+   */
+  const descend = (point: Vector3, patch: number, start: Readonly<{ s: number; r: number }>): number => {
+    let { s, r } = start;
+    let [at, alongU, alongV] = frame(patch, s, r);
+    let best = at.distanceTo(point);
+    let damping = 1e-6;
+    for (let step = 0; step < 40 && damping < 1e6; step++) {
+      const away = point.clone().sub(at);
+      const [towardU, towardV] = [away.dot(alongU), away.dot(alongV)];
+      // On a side of the square with the surface nearer beyond it, the search goes along the side.
+      const isHeldS = (s === 0 && towardU < 0) || (s === 1 && towardU > 0);
+      const isHeldR = (r === 0 && towardV < 0) || (r === 1 && towardV > 0);
+      const cross = isHeldS || isHeldR ? 0 : alongU.dot(alongV);
+      const [a, c] = [alongU.lengthSq() * (1 + damping) + 1e-300, alongV.lengthSq() * (1 + damping) + 1e-300];
+      const determinant = a * c - cross * cross;
+      const nextS = isHeldS ? s : Math.min(1, Math.max(0, s + (c * towardU - cross * towardV) / determinant));
+      const nextR = isHeldR ? r : Math.min(1, Math.max(0, r + (a * towardV - cross * towardU) / determinant));
+      const next = frame(patch, nextS, nextR);
+      const distance = next[0].distanceTo(point);
+      if (distance >= best) {
+        damping *= 10;
+        continue;
+      }
+      const isSettled = best - distance < 1e-9;
+      [s, r, best, damping] = [nextS, nextR, distance, damping / 10];
+      [at, alongU, alongV] = next;
+      if (isSettled) {
+        break;
+      }
+    }
+    return best;
+  };
+  return (point) => {
+    // The patches by their nearest starting point, until one comes within the grids' chord.
+    const starts = seeds
+      .map((patchSeeds, patch) => {
+        let start = patchSeeds[0]!;
+        let square = Number.POSITIVE_INFINITY;
+        for (const seed of patchSeeds) {
+          const next = seed.at.distanceToSquared(point);
+          if (next < square) {
+            [start, square] = [seed, next];
+          }
+        }
+        return { patch, start, square };
+      })
+      .sort((first, second) => first.square - second.square);
+    let best = Number.POSITIVE_INFINITY;
+    for (const { patch, start } of starts) {
+      best = Math.min(best, descend(point, patch, start));
+      if (best <= brepGridChordCeiling) {
+        break;
+      }
+    }
+    return best;
+  };
+};
+
+/** A2's second line over a picture: every drawn pixel of a Bézier set, and the largest distance of its point to the surface. */
+type SurfaceDistance = Readonly<{ pixels: number; maxDistanceMm: number; at: readonly number[] }>;
+
+/** Measures {@link SurfaceDistance} on a table whose one instance a part is placed at the origin, at a scale. */
+const surfaceDistance = (table: FaceTable, gpu: Picture, scale = 1): SurfaceDistance => {
+  const bases = faceBases(table);
+  const searches = new Map<number, (point: Vector3) => number>();
+  for (const set of bezierSets(table)) {
+    searches.set(bases[set.part]! + set.face, surfaceDistanceOf(set));
+  }
+  let pixels = 0;
+  let maxDistanceMm = 0;
+  let at: readonly number[] = [];
+  for (const [index, id] of gpu.ids.entries()) {
+    const search = id < 0 ? undefined : searches.get(id % 65_536);
+    if (search !== undefined) {
+      pixels += 1;
+      const point = new Vector3().fromArray(gpu.points, index * 3).divideScalar(scale);
+      const distance = scale * search(point);
+      if (distance > maxDistanceMm) {
+        maxDistanceMm = distance;
+        at = [index % size, Math.floor(index / size), id, ...point.toArray()];
+      }
+    }
+  }
+  return { pixels, maxDistanceMm, at };
 };
 
 type Rig = {
@@ -1011,6 +1198,35 @@ afterAll(async () => {
  * holds faces of one program only, and every pass that draws a table warms up on it: the scene, the pick and the
  * emphasis overlay.
  */
+describe('the pixels A2 leaves out', () => {
+  it.each([true, false])(
+    'should be those beside a depth jump, not those of a slope (perspective: %s)',
+    (isPerspective) => {
+      const camera = isPerspective
+        ? new PerspectiveCamera(40, 1, 1, 1000)
+        : new OrthographicCamera(-36, 36, 36, -36, 1, 1000);
+      camera.position.set(0, 0, 100);
+      camera.updateMatrixWorld(true);
+      /** The points a picture shows where the surface is `depthOf(x)` in front of the eye, in millimetres. */
+      const pictureOf = (depthOf: (x: number) => number): Picture => {
+        const points = new Float64Array(size * size * 3);
+        for (let index = 0; index < size * size; index++) {
+          const { origin, direction } = pixelRay(camera, index % size, Math.floor(index / size));
+          points.set(origin.addScaledVector(direction, depthOf(index % size) / -direction.z).toArray(), index * 3);
+        }
+        return { ids: new Int32Array(size * size), points };
+      };
+      const left = (cpu: Picture): number[] =>
+        Array.from({ length: size - 2 }, (_, index) => index + 1).filter((x) => isAtDepthJump(cpu, camera, x, 64));
+
+      // A pixel is about 0.57 mm: a plane 8 degrees off the rays steps by 4 mm a pixel.
+      expect(left(pictureOf((x) => 100 + (x - 64) * 0.5))).toEqual([]);
+      expect(left(pictureOf((x) => 100 + (x > 60 && x < 70 ? (x - 65) * 4 : 0)))).toEqual([60, 61, 69, 70]);
+      expect(left(pictureOf((x) => (x < 64 ? 100 : 110)))).toEqual([63, 64]);
+    },
+  );
+});
+
 describe('BRep table presenter from cold (A3, I2)', () => {
   it.each(['analytic faces', 'Bézier sets'])(
     'should compile every pass on a first table of only %s, and nothing for the tables after it',
@@ -1238,6 +1454,7 @@ describe('BRep table presenter in the scene pass', () => {
           expect(rig.instrumented.errors).toEqual([]);
           expect(agreement.interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
           expect(agreement.interiorMismatches).toBe(0);
+          expect(agreement.nearBoundary).toEqual([]);
           expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
         },
       );
@@ -1272,11 +1489,10 @@ describe('BRep table presenter in the scene pass', () => {
         expect(agreement.freeformInteriorHits > 0).toBe(fixture.interiorBezier);
         // The analytic faces beside the grids keep A2.
         expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
-        // A2 is a maximum. A grid's depth error is its chord over the sine of the ray's angle to the surface, and the
-        // chord is chosen for it.
+        // A2 is a maximum. A grid's depth error is its chord over the sine of the ray's angle to the surface.
         expect(agreement.freeformMaxDepthErrorMm).toBeLessThanOrEqual(0.05);
         expect(agreement.cracks).toBeLessThanOrEqual(maximumCracks);
-        expect(agreement.nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
+        expect(agreement.nearBoundary).toEqual(openJoints[`${fixture.name}/${view.name}`] ?? []);
       },
     );
   });
@@ -1309,9 +1525,69 @@ describe('BRep table presenter in the scene pass', () => {
         expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
         expect(agreement.freeformMaxDepthErrorMm).toBeLessThanOrEqual(0.05);
         expect(agreement.cracks).toBeLessThanOrEqual(maximumCracks);
-        expect(agreement.nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
+        expect(agreement.nearBoundary).toEqual([]);
       },
     );
+  });
+
+  describe('A2 on every pixel of the evaluated grids', () => {
+    /** Draws a pack and measures every pixel of its Bézier sets, by the row's name in the evidence. */
+    // oxlint-disable-next-line max-params -- The row, what is drawn, from where and at what scale.
+    const measure = async (row: string, pack: BrepTablePack, camera: Camera, scale = 1): Promise<SurfaceDistance> => {
+      const presenter = createBrepTablePresenter(pack);
+      showIds(rig, presenter);
+      const distance = surfaceDistance(pack.table, await gpuPicture(rig, presenter, camera), scale);
+      evidence[`surface/${row}`] = distance;
+      presenter.dispose();
+      expect(rig.instrumented.errors).toEqual([]);
+      return distance;
+    };
+
+    it.each(freeformBenchTables.flatMap((fixture) => views.map((view) => ({ fixture, view }))))(
+      'should draw every pixel of a Bézier set within 0.01 mm of its surface, $fixture.name $view.name',
+      async ({ fixture, view }) => {
+        const pack = await loadPack(fixture);
+        const distance = await measure(`${fixture.name}/${view.name}`, pack, cameraFor(pack.table, view));
+
+        // The ribbons of the first two can hide in a whole view; the close views show them.
+        expect(distance.pixels).toBeGreaterThanOrEqual(fixture.interiorBezier ? minimumInteriorHits : 0);
+        expect(distance.maxDistanceMm).toBeLessThanOrEqual(maximumSurfaceDistance);
+      },
+    );
+
+    it.each(
+      closeViews.flatMap(({ faces, ...fixture }) =>
+        faces.flatMap((face) => [0, 1.1].map((tilt) => ({ fixture, face, tilt }))),
+      ),
+    )(
+      'should draw every pixel close to a Bézier set within 0.01 mm of its surface, $fixture.name $face tilted $tilt',
+      async ({ fixture, face, tilt }) => {
+        const pack = await loadPack(fixture);
+        const camera = closeCamera(pack.table, face, tilt);
+        const distance = await measure(`${fixture.name}/close-${face}-${tilt}`, pack, camera);
+
+        expect(distance.pixels).toBeGreaterThan(0);
+        expect(distance.maxDistanceMm).toBeLessThanOrEqual(maximumSurfaceDistance);
+      },
+    );
+
+    it('should hold the distance in the scene for a part its instance draws 20 times as large', async () => {
+      const scale = 20;
+      const read = readFaceTable(await fixtureBytes(freeformBenchTables[1]!));
+      if (!read.ok) {
+        throw new Error(read.issues[0].code);
+      }
+      const table = read.value;
+      const transform = table.floats(-1, 'instances').subarray(4, 13);
+      transform.set(transform.map((value) => value * scale));
+      const [x0, y0, z0, x1, y1, z1] = table.header.bounds;
+      const bounds = [x0 * scale, y0 * scale, z0 * scale, x1 * scale, y1 * scale, z1 * scale] as const;
+      const camera = cameraFor({ header: { bounds } }, views[0]!);
+      const distance = await measure('bottle/iso at 20 times', packBrepTable(table), camera, scale);
+
+      expect(distance.pixels).toBeGreaterThan(0);
+      expect(distance.maxDistanceMm).toBeLessThanOrEqual(maximumSurfaceDistance);
+    });
   });
 
   it('should pick what the scene draws through proxies that share only the geometry, as the picker draws', async () => {
@@ -1456,7 +1732,7 @@ describe('BRep table presenter in the scene pass', () => {
         let interior = 0;
         let interiorHits = 0;
         let mismatches = 0;
-        let nearBoundary = 0;
+        const nearBoundary: Array<readonly [number, number]> = [];
         let deferred = 0;
         const samples: Array<{
           x: number;
@@ -1478,7 +1754,7 @@ describe('BRep table presenter in the scene pass', () => {
             interior += 1;
             interiorHits += id >= 0 ? 1 : 0;
             if (drawn.ids[index] !== id && isNearBoundary(pack.table, camera, drawn, x, y)) {
-              nearBoundary += 1;
+              nearBoundary.push([x, y]);
             } else if (drawn.ids[index] !== id) {
               mismatches += 1;
               samples.push({ x, y, mesh: id, drawn: drawn.ids[index]! });
@@ -1502,7 +1778,7 @@ describe('BRep table presenter in the scene pass', () => {
         expect(rig.instrumented.errors).toEqual([]);
         expect(interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
         expect(mismatches).toBe(0);
-        expect(nearBoundary).toBeLessThanOrEqual(maximumNearBoundary);
+        expect(nearBoundary).toEqual(openJoints[`${name}/${view.name}`] ?? []);
       },
     );
   });
@@ -1539,6 +1815,7 @@ describe('BRep table presenter in the scene pass', () => {
 
     expect(large.wordCount).toBeGreaterThan(small.words.length);
     expect(agreement.interiorMismatches).toBe(0);
+    expect(agreement.nearBoundary).toEqual([]);
     expect(counts).toMatchObject({
       shaderModules: 0,
       renderPipelines: 0,
@@ -1579,6 +1856,7 @@ describe('BRep table presenter in the scene pass', () => {
         interiorMismatches: agreement.interiorMismatches,
       });
       expect(agreement.interiorMismatches, name).toBe(0);
+      expect(agreement.nearBoundary, name).toEqual([]);
       expect(counts.shaderModules, name).toBe(0);
       expect(counts.renderPipelines, name).toBe(0);
       expect(counts.computePipelines, name).toBe(0);
@@ -1698,6 +1976,7 @@ describe('BRep table presenter in the scene pass', () => {
       expect(inFront).toBe(0);
       expect(agreement.interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
       expect(agreement.interiorMismatches).toBe(0);
+      expect(agreement.nearBoundary).toEqual([]);
       expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);
     },
   );
@@ -1858,6 +2137,7 @@ describe('BRep table presenter in the scene pass', () => {
     expect(bound.interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
     expect(bound.interiorMismatches).toBe(0);
     expect(edited.interiorMismatches).toBe(0);
+    expect([...bound.nearBoundary, ...edited.nearBoundary]).toEqual([]);
     expect(changed).toBeGreaterThan(0);
     expect(counts).toMatchObject({
       shaderModules: 0,

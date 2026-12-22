@@ -5,6 +5,7 @@ import {
   groundConeDegrees,
   groundElevationFade,
   groundSamples,
+  keyLightDirection,
   resolveGroundFrame,
 } from '#graphics/three/ground/ground-frame.js';
 
@@ -109,5 +110,33 @@ describe('resolveGroundFrame', () => {
     expect(groundElevationFade(1)).toBe(1);
     expect(groundElevationFade(-0.5)).toBe(0);
     expect(groundElevationFade(0)).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('key light on the floor', () => {
+  it("should give every other sample to the key, about the direction the part's own shadow falls from", () => {
+    const samples = groundSamples(64, 30, true);
+    const overhead = groundSamples(64, 30);
+    const mean = [0, 0];
+    for (let index = 0; index < 64; index += 2) {
+      expect(samples.slice(index * 3, index * 3 + 3)).toEqual(overhead.slice(index * 3, index * 3 + 3));
+      mean[0]! += samples[index * 3 + 3]! / 32;
+      mean[1]! += samples[index * 3 + 4]! / 32;
+    }
+    expect(Math.abs(mean[0]! / keyLightDirection[0] - 1)).toBeLessThan(0.1);
+    expect(Math.atan2(mean[1]!, mean[0]!)).toBeCloseTo(Math.atan2(keyLightDirection[1], keyLightDirection[0]), 1);
+  });
+
+  it('should widen the floor quad to hold the shadow the key throws', () => {
+    const options = {
+      bounds: { min: [-10, -10, 0], max: [10, 10, 40] },
+      basis: groundBasis('z'),
+      originLevel: 0,
+      tier: 'full',
+    } as const;
+    const frame = resolveGroundFrame({ ...options, hasKey: true })!;
+    const reach = Math.hypot(...keyLightDirection) * 40;
+    expect(frame.areaSide / 2).toBeGreaterThan(reach + 10);
+    expect(frame.areaSide).toBeGreaterThan(resolveGroundFrame(options)!.areaSide);
   });
 });

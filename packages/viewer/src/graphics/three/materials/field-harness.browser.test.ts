@@ -10,6 +10,7 @@ import {
   AmbientLight,
   BoxGeometry,
   Color,
+  CylinderGeometry,
   DirectionalLight,
   FloatType,
   Group,
@@ -27,7 +28,7 @@ import {
   UnsignedByteType,
   Vector3,
 } from 'three';
-import type { Camera } from 'three';
+import type { Camera, Light } from 'three';
 import { MeshStandardNodeMaterial, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import { mrt, normalView, output, pass, sample, screenUV, vec3, vec4 } from 'three/tsl';
 import type { Node, NodeMaterial } from 'three/webgpu';
@@ -36,6 +37,10 @@ import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-samplin
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { aoTexel, encodeAoNormal, loadAoNormal } from '#graphics/three/ao-normal.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
+import { collectGroundCasters, groundCasterBounds, mergeGroundCasters } from '#graphics/three/ground/ground-caster.js';
+import { groundBasis, keyLightDirection, resolveGroundFrame } from '#graphics/three/ground/ground-frame.js';
+import { KeyLight } from '#graphics/three/ground/ground-self-shadow.js';
+import type { KeyLightSurfaces } from '#graphics/three/ground/ground-self-shadow.js';
 import { gtao } from '#graphics/three/gtao-node.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createInfiniteGridNodeMaterial } from '#graphics/three/materials/infinite-grid-material.node.js';
@@ -457,12 +462,15 @@ describe.each([
   ['perspective', createPerspective],
   ['orthographic', createOrthographic],
 ] as const)('the lights that read the surface point, %s camera', (_name, createCamera) => {
-  /** The ball's linear beauty with `light` in the scene, as the field and as its mesh, and without it as the mesh. */
-  const shade = async (
-    light: GroundOcclusionLight | PointLight,
-  ): Promise<Record<'field' | 'mesh' | 'unlit', Float32Array>> => {
+  /**
+   * The ball's linear beauty with `light` in the scene, as the field and as its mesh, and without it as the mesh, under
+   * `sky` more ambient light throughout.
+   */
+  const shade = async (light: Light, sky = 0): Promise<Record<'field' | 'mesh' | 'unlit', Float32Array>> => {
     const camera = createCamera();
+    const ambient = new AmbientLight(0xff_ff_ff, sky);
     stage.floor.visible = false;
+    stage.scene.add(ambient);
     try {
       show('mesh');
       const { linear: unlit } = await stage.renderPass(camera);
@@ -473,7 +481,7 @@ describe.each([
       const { linear: field } = await stage.renderPass(camera);
       return { field, mesh, unlit };
     } finally {
-      stage.scene.remove(light);
+      stage.scene.remove(light, ambient);
       stage.floor.visible = true;
     }
   };
@@ -493,7 +501,8 @@ describe.each([
     occlusion.floor.value = (centreZ - radius) / 1000;
     occlusion.falloff.value = 0.006;
     occlusion.strength.value = 0.9;
-    const { field, mesh, unlit } = await shade(occlusion);
+    // It dims indirect light alone, so there is enough of that to compare.
+    const { field, mesh, unlit } = await shade(occlusion, 0.6);
     const error = meanAndP99(differences(createCamera(), field, mesh));
 
     expect(stage.errors).toEqual([]);
@@ -501,6 +510,141 @@ describe.each([
     expect(meanAndP99(differences(createCamera(), mesh, unlit)).p99).toBeGreaterThan(0.05);
     expect(error.mean).toBeLessThanOrEqual(0.002);
     expect(error.p99).toBeLessThanOrEqual(0.01);
+  });
+
+  it('should light and shade the field from the key light as it does the mesh', async () => {
+    const key = new KeyLight('coarse');
+    const basis = groundBasis('z');
+    // A post beside the ball, towards the key, shades part of it: it is baked, and never drawn.
+    const ball = new Mesh(new SphereGeometry(radius / 1000, 96, 64));
+    ball.position.set(0, 0, centreZ / 1000);
+    const post = new Mesh(new BoxGeometry(0.004, 0.004, 0.05));
+    const [across, along] = keyLightDirection;
+    post.position.set(across * 0.016, along * 0.016, 0.015);
+    const model = new Group().add(ball, post);
+    model.updateMatrixWorld(true);
+    const caster = mergeGroundCasters(collectGroundCasters(model));
+    const frame = resolveGroundFrame({
+      bounds: groundCasterBounds(caster),
+      basis,
+      originLevel: 0,
+      tier: 'coarse',
+      hasKey: true,
+    })!;
+    try {
+      key.aim(basis);
+      key.bake(stage.renderer, { surfaces: { meshes: caster }, frame, basis });
+      key.apply(createCamera(), 1);
+      key.showShadow(false);
+      const open = await shade(key.light);
+      key.showShadow(true);
+      const { field, mesh } = await shade(key.light);
+      const camera = createCamera();
+
+      expect(stage.errors).toEqual([]);
+      // Negative controls: the key lights the mesh, and the post's shadow falls on it.
+      expect(meanAndP99(differences(camera, open.mesh, open.unlit)).p99).toBeGreaterThan(0.05);
+      expect(meanAndP99(differences(camera, mesh, open.mesh)).p99).toBeGreaterThan(0.05);
+      expect(meanAndP99(differences(camera, open.field, open.mesh)).mean).toBeLessThanOrEqual(0.002);
+      expect(meanAndP99(differences(camera, field, mesh)).mean).toBeLessThanOrEqual(0.004);
+    } finally {
+      key.dispose();
+    }
+  });
+
+  it('should shade the field with its own shadow as its mesh shades itself, under an overhang and on what it stands on', async () => {
+    // A mushroom: the cap overhangs the stem, which a caster of one span per floor cell fills in down to the plate.
+    const program = createFieldProgram({
+      code: `fn m_field(p: vec3f) -> f32 {
+  let cap = length(p - vec3f(0.0, 0.0, 13.0)) - 7.0;
+  let stem = max(length(p.xy) - 2.5, abs(p.z - 7.0) - 6.0);
+  let q = abs(p - vec3f(0.0, 0.0, 1.0)) - vec3f(11.0, 11.0, 1.0);
+  return min(min(cap, stem), max(q.x, max(q.y, q.z)));
+}`,
+      entries: { field: 'm_field' },
+      uniforms: [],
+      bounds: { min: [-12, -12, -1], max: [12, 12, 21] },
+      part: { id: 'mushroom', name: 'Mushroom' },
+    });
+    const mushroom = createFieldPresenter(program);
+    const drawn = new Group().add(mushroom.mesh);
+    drawn.scale.setScalar(0.001);
+    drawn.updateMatrixWorld(true);
+    mushroom.setModuleToWorld(drawn.matrixWorld);
+    const material = new MeshStandardNodeMaterial({ color: new Color(0.6, 0.6, 0.6), roughness: 0.8 });
+    const cap = new Mesh(new SphereGeometry(0.007, 256, 128), material);
+    cap.position.z = 0.013;
+    const stem = new Mesh(new CylinderGeometry(0.0025, 0.0025, 0.012, 256), material);
+    stem.rotation.x = Math.PI / 2;
+    stem.position.z = 0.007;
+    const plate = new Mesh(new BoxGeometry(0.022, 0.022, 0.002), material);
+    plate.position.z = 0.001;
+    const reference = new Group().add(cap, stem, plate);
+    reference.updateMatrixWorld(true);
+
+    const basis = groundBasis('z');
+    const meshes = mergeGroundCasters([cap, stem, plate]);
+    const none = mergeGroundCasters([]);
+    const standIn = (await mushroom.ground.trace(stage.renderer, basis))!;
+    const frame = resolveGroundFrame({
+      bounds: groundCasterBounds(meshes),
+      basis,
+      originLevel: 0,
+      tier: 'coarse',
+      hasKey: true,
+    })!;
+    const key = new KeyLight('coarse');
+    key.initialize(stage.renderer);
+    const camera = createCamera();
+    /** The beauty of `object` under the key, with the shadow of `surfaces` or without one. */
+    const render = async (object: Group, surfaces: KeyLightSurfaces | undefined): Promise<Float32Array> => {
+      if (surfaces) {
+        key.bake(stage.renderer, { surfaces, frame, basis });
+      }
+      key.showShadow(surfaces !== undefined);
+      stage.scene.add(object);
+      const { linear } = await stage.renderPass(camera);
+      stage.scene.remove(object);
+      return linear;
+    };
+    stage.floor.visible = false;
+    stage.scene.remove(fieldGroup, meshed);
+    stage.scene.add(key.light);
+    try {
+      key.aim(basis);
+      key.apply(camera, 1);
+      const openMesh = await render(reference, undefined);
+      const openField = await render(drawn, undefined);
+      const shadedMesh = await render(reference, { meshes });
+      const shadedField = await render(drawn, { meshes: none, fields: [mushroom.ground] });
+      const shadedByStandIn = await render(drawn, { meshes: { ...standIn, isDrawnSurface: true } });
+      // The pixels both draw alike without a shadow: neither background nor silhouette.
+      const pixels = Array.from({ length: width * height }, (_, index) => index).filter(
+        (index) => openMesh[index * 4]! > 0.05 && Math.abs(openMesh[index * 4]! - openField[index * 4]!) < 0.01,
+      );
+      const against = (image: Float32Array): number[] =>
+        pixels.map((index) => Math.abs(image[index * 4]! - shadedMesh[index * 4]!));
+      const own = against(shadedField);
+      const isWrong = (difference: number): boolean => difference > 0.05;
+
+      expect(stage.errors).toEqual([]);
+      expect(pixels.length).toBeGreaterThan(2500);
+      expect(against(openField).filter((each) => isWrong(each)).length).toBeGreaterThan(pixels.length * 0.1);
+      // Negative control: the floor's coarse caster shades the model falsely, so the row sees that failure.
+      expect(against(shadedByStandIn).filter((each) => isWrong(each)).length).toBeGreaterThan(pixels.length * 0.05);
+      // The two materials alone differ by 0.0036 on average.
+      expect(meanAndP99(own).mean).toBeLessThanOrEqual(0.005);
+      expect(own.filter((each) => isWrong(each)).length).toBeLessThan(pixels.length * 0.005);
+    } finally {
+      stage.scene.remove(key.light);
+      stage.floor.visible = true;
+      key.dispose();
+      mushroom.dispose();
+      material.dispose();
+      for (const { geometry } of [cap, stem, plate]) {
+        geometry.dispose();
+      }
+    }
   });
 
   it('should light the field from a nearby point light as it lights the mesh', async () => {

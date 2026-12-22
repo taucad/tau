@@ -165,7 +165,8 @@
     "@taucad/project-core": "workspace:*",
     "buffer": "catalog:",
     "isomorphic-git": "catalog:",
-    "nanoid": "catalog:"
+    "nanoid": "catalog:",
+    "uint8array-extras": "catalog:"
   },
   "peerDependencies": {
     "xstate": "^6.0.0-alpha.59",

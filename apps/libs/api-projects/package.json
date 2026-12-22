@@ -42,6 +42,7 @@
     "./publications/publications.dto": "./src/publications/publications.dto.ts",
     "./publications/publications.service": "./src/publications/publications.service.ts",
     "./publications/repository-leases": "./src/publications/repository-leases.ts",
+    "./publications/share-card-cache": "./src/publications/share-card-cache.ts",
     "./publications/viewer-identity.interceptor": "./src/publications/viewer-identity.interceptor.ts",
     "./publications/viewer-identity.service": "./src/publications/viewer-identity.service.ts",
     "./package.json": "./package.json"
@@ -63,6 +64,7 @@
     "@taucad/api-redis": "workspace:*",
     "@taucad/billing": "workspace:*",
     "@taucad/project-core": "workspace:*",
+    "@taucad/share-card": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",
     "drizzle-orm": "^0.45.2",

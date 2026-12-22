@@ -282,6 +282,15 @@ for = "/wordmark.png"
 [headers.values]
 Cross-Origin-Resource-Policy = "cross-origin"
 
+# Link preview cards (scripts/write-share-cards.mts). A chat app or its web client loads them from
+# another origin. The path stays and the page's `?v=` changes with the picture, so a day is safe.
+[[headers]]
+for = "/share-cards/*"
+[headers.values]
+Cache-Control = "public, max-age=86400"
+Netlify-CDN-Cache-Control = "public, durable, max-age=86400"
+Cross-Origin-Resource-Policy = "cross-origin"
+
 # Unhashed SVGs from public/ only. A site-wide `/*.svg` rule also matched the hashed
 # sprites under /assets/ and replaced their immutable year with one day (audit R17).
 [[headers]]

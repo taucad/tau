@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
-import { slowWaitMilliseconds } from '@taucad/ui/utils/wait-timing';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
+import type { WaitProgressStep } from '@taucad/ui/utils/wait-timing';
 
 /**
  * When a region's current wait started, for `WaitIndicator`'s `startedAt` and `live`.
@@ -83,8 +83,47 @@ export function useWaitStart(active: boolean): WaitStart {
 }
 
 /**
- * The project open the regions under a workspace frame wait in (Progressive Loading Policy rules 16 and 17): when it
- * started on the wait clock, and whether the workspace has been revealed yet.
+ * What the regions of one project open share as it runs, for a region that mounts part way through it: whether the open
+ * is over, and how far its status has counted. Read as a region mounts and written once it has committed, so it is no
+ * state of any region and renders nothing.
+ *
+ * @public
+ */
+export type OpenWaitRecord = Readonly<{
+  /** Whether the open is over: its model is drawn, or it is known that none will be. */
+  isSettled: () => boolean;
+  /** Ends the open: a wait that starts from now on is its own. */
+  settle: () => void;
+  /** The step the open's percentage was last in, if its status has drawn one. */
+  progress: () => WaitProgressStep | undefined;
+  /** Records the step the open's percentage is in, so another surface that shows the status carries on from it. */
+  advance: (step: WaitProgressStep) => void;
+}>;
+
+/**
+ * A record for an open that starts now. One per open, created where the open's clock is provided.
+ *
+ * @returns The record.
+ * @public
+ */
+export function createOpenWaitRecord(): OpenWaitRecord {
+  let isSettled = false;
+  let progress: WaitProgressStep | undefined;
+  return {
+    isSettled: () => isSettled,
+    settle() {
+      isSettled = true;
+    },
+    progress: () => progress,
+    advance(step) {
+      progress = step;
+    },
+  };
+}
+
+/**
+ * The project open the regions below its provider wait in (Progressive Loading Policy rules 16 and 17): when it
+ * started on the wait clock, whether the workspace has been revealed yet, and what its regions share.
  *
  * @public
  */
@@ -93,11 +132,13 @@ export type OpenWait = Readonly<{
   startedAt: number;
   /** Whether the live workspace has replaced the frame's lanes. */
   isRevealed: boolean;
+  /** What the open's regions share as it runs. */
+  record: OpenWaitRecord;
 }>;
 
 /**
- * The open the regions below wait in. The workspace frame provides it; the live layouts mark it revealed. Absent
- * outside a project route.
+ * The open the regions below wait in. The workspace frame provides it, and the shared project's page once its model may
+ * run; the live layouts mark it revealed. Absent anywhere else.
  *
  * @public
  */
@@ -105,23 +146,38 @@ export const openWaitContext = createContext<OpenWait | undefined>(undefined);
 
 /**
  * Whether a wait that starts now belongs to the project open: before the workspace is revealed always, and after it
- * until the open's slow mark (10 s from its start). A person's click that opened the project still counts as active for a
- * few seconds (`navigator.userActivation`), so a gesture cannot tell a pane the open restored from one a person
- * opened; the open's own slow mark bounds the group instead, as it bounds every other part of the open's wait.
+ * until the open is over, however long that takes. A person's click that opened the project still counts as active for a
+ * few seconds (`navigator.userActivation`), so a gesture cannot tell a pane the open restored from one a person opened;
+ * the model being drawn, which is what the open is for, bounds the group instead.
  *
  * @param open - The open, if any.
- * @param start - The wait's own start.
  * @returns `true` when the wait counts on the open's clock.
  */
-export const isInOpen = (open: OpenWait | undefined, start: Pick<WaitStart, 'startedAt'>): boolean =>
-  open !== undefined && (!open.isRevealed || start.startedAt - open.startedAt < slowWaitMilliseconds);
+export const isInOpen = (open: OpenWait | undefined): open is OpenWait =>
+  open !== undefined && (!open.isRevealed || !open.record.isSettled());
+
+/**
+ * Ends the project open around this region once its outcome is known: the viewer calls it when its model is drawn, or
+ * when it shows why there is none.
+ *
+ * @param isSettled - Whether the outcome is on screen.
+ * @public
+ */
+export function useSettleOpenWait(isSettled: boolean): void {
+  const record = useContext(openWaitContext)?.record;
+  useEffect(() => {
+    if (isSettled) {
+      record?.settle();
+    }
+  }, [isSettled, record]);
+}
 
 /**
  * When a region's wait started, counted on the project open's clock when the wait is the open's own: the region's
- * first wait, running as it mounts, while the workspace is still being revealed or before the open's slow mark. A region
- * that takes over another's bars (a lane of the frame, a pane's chunk) then draws them at once rather than 300 ms
- * later, so one wait has one clock however many mounts draw it. Every later wait, and a first wait that starts after
- * the open's slow mark (a pane opened later), counts from its own start, as {@link useWaitStart} does.
+ * first wait, running as it mounts, while the open runs ({@link isInOpen}). A region that takes over another's bars (a
+ * lane of the frame, a pane's chunk) then draws them at once rather than 300 ms later, so one wait has one clock
+ * however many mounts draw it. Every later wait, and a first wait that starts after the open (a pane opened later),
+ * counts from its own start, as {@link useWaitStart} does.
  *
  * @param active - Whether the region is waiting now.
  * @returns The current wait's start, whether a gesture started it, and a restart for Retry.
@@ -130,7 +186,7 @@ export const isInOpen = (open: OpenWait | undefined, start: Pick<WaitStart, 'sta
 export function useOpenWaitStart(active: boolean): WaitStart {
   const open = useContext(openWaitContext);
   const own = useWaitStart(active);
-  const [isOpenWait, setIsOpenWait] = useState(() => active && isInOpen(open, own));
+  const [isOpenWait, setIsOpenWait] = useState(() => active && isInOpen(open));
   if (isOpenWait && !active) {
     setIsOpenWait(false);
   }

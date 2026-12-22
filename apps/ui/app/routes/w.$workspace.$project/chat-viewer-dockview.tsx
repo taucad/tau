@@ -89,9 +89,8 @@ import type {
   ViewSource,
 } from '#workbench-records/viewer-adapter.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
-import { projectOpenCopy } from '#lib/project-open-copy.js';
+import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { Button } from '@taucad/ui/components/button';
 import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
 
@@ -230,7 +229,7 @@ function EmptyDockReport({
  * pill neither leaves nor starts over when the live pane takes the frame's place. A viewer a person opens later shows
  * the box alone. Not live: the route speaks for the open (rule 22).
  */
-function ViewerFrame(): React.JSX.Element {
+export function ViewerFrame(): React.JSX.Element {
   const open = useContext(openWaitContext);
   const { startedAt } = useOpenWaitStart(true);
   const isOpenWait = open !== undefined && startedAt <= open.startedAt;
@@ -238,7 +237,7 @@ function ViewerFrame(): React.JSX.Element {
     <div aria-busy='true' data-slot='viewer-frame' className='relative size-full'>
       {isOpenWait ? (
         <div className='absolute top-1/2 right-2 left-2 mx-auto flex w-fit max-w-full -translate-y-1/2'>
-          <WaitIndicator active variant='pill' live={false} label={projectOpenCopy.label} startedAt={startedAt} />
+          <OpeningPill startedAt={startedAt} />
         </div>
       ) : null}
     </div>

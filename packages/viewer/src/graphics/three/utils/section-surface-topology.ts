@@ -729,7 +729,9 @@ export const collectSectionSurfaceSources = (
       object.type !== 'LineSegments2' &&
       !coveredMeshes.has(object) &&
       hasPositionAttribute(object.geometry) &&
-      !hasSceneTag(object, sceneTag.sectionViewHelper)
+      !hasSceneTag(object, sceneTag.sectionViewHelper) &&
+      // A field's proxy box is not its surface: the field is capped from its own distance (`section-field-caps.ts`).
+      !hasSceneTag(object, sceneTag.fieldPresentation)
     ) {
       // A glTF that is registering or failed to register stands in mesh by mesh; its meshes are never graded here.
       const provisionalRoot = findAncestorInMap(object, provisionalRoots);

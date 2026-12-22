@@ -365,7 +365,14 @@ export type CatalogueGroup = (typeof catalogueGroups)[number];
 export type CatalogueEntry = Readonly<{ url: string; group: CatalogueGroup; bytes: number }>;
 
 /** Why a file of the client output is not in the catalogue. */
-export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-script' | 'pack' | 'precompressed';
+export type CatalogueExclusion =
+  | 'source-map'
+  | 'data'
+  | 'metadata'
+  | 'worker-script'
+  | 'share-card'
+  | 'pack'
+  | 'precompressed';
 
 /** Where the kernel asset index sits in the client output (`kernel-asset-index.ts`, KA1), relative to its root. */
 export const kernelAssetIndexPath = 'tau-kernel-assets.json';
@@ -526,6 +533,10 @@ export const catalogueExclusion = (url: string, packs?: PackSet): CatalogueExclu
   }
   if (workerScripts.has(url)) {
     return 'worker-script';
+  }
+  /* `write-share-cards.mts`: link previews, which only a chat app's server reads. */
+  if (url.startsWith('/share-cards/')) {
+    return 'share-card';
   }
   if (isPackUrl(url, packs)) {
     return 'pack';

@@ -159,6 +159,26 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
   return isWithinBudget;
 }
 
+type GeometryUnit = ActorRefFrom<typeof cadMachine>;
+
+/**
+ * What to send a unit for a sample, or `undefined` for one granted only without a kernel that would run it.
+ * The record and the grant matter to a table alone.
+ */
+const selectSampleToSend = (
+  unit: GeometryUnit,
+  { parameters, isKernelFree }: Readonly<{ parameters: Record<string, unknown>; isKernelFree: boolean }>,
+  readRecord: () => TableSample['record'],
+): TableSample | undefined => {
+  const snapshot = unit.getSnapshot();
+  const sample = selectCadHasTable(snapshot) ? { parameters, record: readRecord(), isKernelFree } : { parameters };
+  return isKernelFree && !isKernelFreeSample(snapshot, sample) ? undefined : sample;
+};
+
+const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
+
+const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean => selectCadIsUncommittedPreview(unit.getSnapshot());
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -222,12 +242,6 @@ function useScrubDispatch(
       drawn.current?.unwatch();
       drawn.current = undefined;
     };
-    /** What the unit is sent; the record and the grant matter to a table alone. */
-    const sampleFor = (
-      snapshot: SnapshotFrom<typeof cadMachine>,
-      { parameters, isKernelFree }: Readonly<{ parameters: Record<string, unknown>; isKernelFree: boolean }>,
-    ): TableSample =>
-      selectCadHasTable(snapshot) ? { parameters, record: readRecord(), isKernelFree } : { parameters };
     /** Keep a sample nothing can draw yet as the held value: the next table's program may be on its way. */
     const holdSample = (sample: NonNullable<typeof pending.current>): void => {
       if (drawn.current !== undefined) {
@@ -235,7 +249,7 @@ function useScrubDispatch(
       }
     };
     const watchPreview = (sample: NonNullable<typeof pending.current>): void => {
-      if (unit === undefined || selectCadTablePreview(unit.getSnapshot()) === undefined) {
+      if (unit === undefined || !selectIsTablePreviewed(unit)) {
         stopWatching();
         return;
       }
@@ -268,10 +282,10 @@ function useScrubDispatch(
       }
       const next = pending.current;
       pending.current = undefined;
-      const sample = sampleFor(snapshot, next);
+      const sample = selectSampleToSend(unit, next, readRecord);
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.
-      if (next.isKernelFree && !isKernelFreeSample(snapshot, sample)) {
+      if (sample === undefined) {
         holdSample(next);
         return;
       }
@@ -289,12 +303,9 @@ function useScrubDispatch(
         const parameters = withPointerValue({}, field.pointer, field.value);
         const isKernelFree = options.isKernelFree === true;
         // Dropped here, a sample no slot and no program holds leaves the one queued before it, and starts no gesture.
-        if (isKernelFree && unit !== undefined) {
-          const snapshot = unit.getSnapshot();
-          if (!isKernelFreeSample(snapshot, sampleFor(snapshot, { parameters, isKernelFree }))) {
-            holdSample({ generation: latestGeneration.current, parameters, isKernelFree });
-            return;
-          }
+        if (unit !== undefined && selectSampleToSend(unit, { parameters, isKernelFree }, readRecord) === undefined) {
+          holdSample({ generation: latestGeneration.current, parameters, isKernelFree });
+          return;
         }
         activeGeneration.current ??= { generation: ++latestGeneration.current, sent: false };
         pending.current = {
@@ -321,7 +332,7 @@ function useScrubDispatch(
           return;
         }
         // A final that found its value already in the record writes nothing, so no build ends the preview.
-        if (!committed || (unit !== undefined && selectCadIsUncommittedPreview(unit.getSnapshot()))) {
+        if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
         }
       },

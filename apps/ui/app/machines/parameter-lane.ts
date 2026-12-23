@@ -10,7 +10,7 @@
 import type { DemotionMask, TableCheck } from '@taucad/brep-lift-core/check';
 import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
 import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } from '@taucad/scalar-core';
-import type { Evaluation, Rendering } from '@taucad/runtime';
+import type { Evaluation, Rendering, RuntimeDocument } from '@taucad/runtime';
 import type { BrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { parameterEntryPath } from '@taucad/types';
 import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
@@ -28,7 +28,7 @@ export type TableRequest = Readonly<{ view: string; options?: Values; instance?:
 /** A table a pane has on screen, as its mesh read it. */
 export type ShownTable = Readonly<{
   /** The document that built it. Evaluation ids start again in each worker, so one alone names no build. */
-  documentId: string;
+  documentId: RuntimeDocument['id'];
   /** The pane's own rendering: the plain table, also while the mesh shows the same table with its program. */
   rendering: SuccessfulRendering;
   request: TableRequest;
@@ -96,7 +96,10 @@ export type ParameterLane = Readonly<{
   program: TableProgram | undefined;
   /** What the second request answered, by table request: `rendering` is absent when it gave nothing to show. */
   answers: Readonly<
-    Record<string, Readonly<{ documentId: string; evaluationId: Evaluation['id']; rendering?: SuccessfulRendering }>>
+    Record<
+      string,
+      Readonly<{ documentId: RuntimeDocument['id']; evaluationId: Evaluation['id']; rendering?: SuccessfulRendering }>
+    >
   >;
   /** Parameters that failed a check, by source and then by structure. */
   demotions: Readonly<Record<string, DemotionMask>>;

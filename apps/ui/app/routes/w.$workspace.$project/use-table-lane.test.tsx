@@ -81,6 +81,7 @@ function renderPane({ isEnabled = true, initial = plain as Rendering | undefined
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <CadProvider cadRef={cad.unit}>{children}</CadProvider>
   );
+  const initialProps: PaneProperties = { rendering: initial };
   const pane = renderHook(
     ({ rendering, documentId = 'document', isFailed = false }: PaneProperties) =>
       useTableLane({
@@ -93,7 +94,7 @@ function renderPane({ isEnabled = true, initial = plain as Rendering | undefined
         request,
         readRecord,
       }),
-    { wrapper, initialProps: { rendering: initial } as PaneProperties },
+    { wrapper, initialProps },
   );
   return { ...cad, ...pane };
 }

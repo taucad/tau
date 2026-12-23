@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActorRefFrom } from 'xstate';
-import type { Rendering } from '@taucad/runtime';
+import type { Rendering, RuntimeDocument } from '@taucad/runtime';
 import { createBrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import type {
   BrepTablePresented,
@@ -49,7 +49,7 @@ export function useTableLane({
   viewer: string;
   cadRef: ActorRefFrom<typeof cadMachine> | undefined;
   /** The document whose own view gave `rendering`; `undefined` while the pane shows a picture from elsewhere. */
-  documentId: string | undefined;
+  documentId: RuntimeDocument['id'] | undefined;
   rendering: Rendering | undefined;
   /** The view failed for the current build, so `rendering` is an earlier one's. */
   isFailed: boolean;
@@ -65,7 +65,8 @@ export function useTableLane({
   // An answer belongs to one build of one document: evaluation ids start again in each worker.
   const program =
     answer?.documentId === documentId && answer?.evaluationId === table?.evaluationId ? answer?.rendering : undefined;
-  const presentedRef = useRef<BrepTablePresented | undefined>(undefined);
+  // What the viewer last read, and the rendering it was reported for.
+  const reportedRef = useRef<Readonly<{ presented: BrepTablePresented; table: Rendering }> | undefined>(undefined);
   // Content read while its successor was on the way is not the pane's any more.
   const isShown = useCallback(
     (content: Uint8Array<ArrayBuffer>): boolean =>
@@ -78,7 +79,7 @@ export function useTableLane({
       if (table === undefined || documentId === undefined || !isShown(content)) {
         return;
       }
-      presentedRef.current = presented;
+      reportedRef.current = { presented, table };
       cadRef?.send({
         type: 'tableShown',
         viewer,
@@ -96,26 +97,28 @@ export function useTableLane({
     },
     [cadRef, documentId, isShown, preview, readRecord, request, table, viewer],
   );
+  const leaveLane = useCallback((): void => {
+    cadRef?.send({ type: 'tableUnavailable', viewer });
+  }, [cadRef, viewer]);
   const onRefused = useCallback(
     (content: Uint8Array<ArrayBuffer>): void => {
       if (isShown(content)) {
-        cadRef?.send({ type: 'tableUnavailable', viewer });
+        leaveLane();
       }
     },
-    [cadRef, isShown, viewer],
+    [isShown, leaveLane],
   );
   // The viewer reads each content once, and a build can bring the bytes that are already on screen.
-  const reportRef = useRef(onPresented);
-  reportRef.current = onPresented;
   useEffect(() => {
-    if (isJoined && presentedRef.current !== undefined) {
-      reportRef.current(presentedRef.current);
+    const last = reportedRef.current;
+    if (isJoined && last !== undefined && last.table !== table) {
+      onPresented(last.presented);
     }
-  }, [isJoined, table]);
+  }, [isJoined, onPresented, table]);
   useEffect(() => {
     if (isJoined && isFailed) {
-      cadRef.send({ type: 'tableUnavailable', viewer });
+      leaveLane();
     }
-  }, [cadRef, isFailed, isJoined, viewer]);
+  }, [isFailed, isJoined, leaveLane]);
   return isJoined ? { rendering: program ?? rendering, isTable: true, preview, onPresented, onRefused } : { rendering };
 }

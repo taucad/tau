@@ -87,6 +87,13 @@ export const brepTorusSteps = 160;
 export const brepTrimEdgeRounding = 2 ** -20;
 
 /**
+ * How far past its parameter box a face is still drawn, as a share of the box's span, or of 1 for a shorter span. A
+ * ray's hit carries the error of the whole intersection, which is far more than `brepTrimEdgeRounding`: a face that
+ * ends there leaves pixels open along its joints. It is 0.011 mm on the bench's metre-long rail.
+ */
+export const brepTrimReach = 1e-5;
+
+/**
  * The library: storage accessors, the face reader, trims, the analytic intersectors and the entry points the node
  * material calls. It is one `wgsl()` code node; the two blocks are its includes.
  */
@@ -100,6 +107,7 @@ const TB_MAX_CURVES: u32 = 65536u;
 const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
 const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
 const TB_EDGE_ROUNDING: f32 = ${brepTrimEdgeRounding};
+const TB_TRIM_REACH: f32 = ${brepTrimReach};
 const TB_MAX_DEGREE: u32 = ${brepBezierMaxDegree}u;
 
 fn tb_w(i: u32) -> u32 { return tau_brep_words.value[i]; }
@@ -374,14 +382,14 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
 //
 // The crossings are half-open: a point on the upper edge of the box has no trim beyond it, so it would be outside, and so
 // would one that rounding puts past either edge. But the surface goes on there (a closed face's 0 is its 2π) or ends at a
-// joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, on
-// either side, is judged by the nearest point where the edge's own trims can be told from it.
+// joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, or past
+// the edge by no more than the reach, is judged by the nearest point where the edge's own trims can be told from it.
 fn tb_trim(f: TbFace, point: vec2f) -> bool {
   let low = f.box.xz;
   let high = f.box.yw;
   let edge = min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
-  let slack = max(1.0e-5 * max(vec2f(1.0), high - low), edge);
-  if (any(point < low - slack) || any(point > high + slack)) { return false; }
+  let reach = max(TB_TRIM_REACH * max(vec2f(1.0), high - low), edge);
+  if (any(point < low - reach) || any(point > high + reach)) { return false; }
   if ((f.flags & 8u) != 0u) { return true; }
   let uv = clamp(point, low + edge, high - edge);
   // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.

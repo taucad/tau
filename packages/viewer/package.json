@@ -78,6 +78,7 @@
     "./graphics/world-conventions": "./src/graphics/world-conventions.ts",
     "./graphics/three/materials/infinite-grid-material": "./src/graphics/three/materials/infinite-grid-material.ts",
     "./graphics/three/materials/infinite-grid-material.node": "./src/graphics/three/materials/infinite-grid-material.node.ts",
+    "./graphics/three/materials/brep-table-preview-source": "./src/graphics/three/materials/brep-table-preview-source.ts",
     "./graphics/three/post-processing-settings": "./src/graphics/three/post-processing-settings.ts",
     "./graphics/three/react/calibration-room-environment": "./src/graphics/three/react/calibration-room-environment.tsx",
     "./graphics/three/react/exact-measurement": "./src/graphics/three/react/exact-measurement.tsx",
@@ -355,6 +356,11 @@
         "types": "./dist/graphics/three/materials/infinite-grid-material.node.d.mts",
         "import": "./dist/graphics/three/materials/infinite-grid-material.node.mjs",
         "default": "./dist/graphics/three/materials/infinite-grid-material.node.mjs"
+      },
+      "./graphics/three/materials/brep-table-preview-source": {
+        "types": "./dist/graphics/three/materials/brep-table-preview-source.d.mts",
+        "import": "./dist/graphics/three/materials/brep-table-preview-source.mjs",
+        "default": "./dist/graphics/three/materials/brep-table-preview-source.mjs"
       },
       "./graphics/three/post-processing-settings": {
         "types": "./dist/graphics/three/post-processing-settings.d.mts",
@@ -706,6 +712,7 @@
     "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
+    "@taucad/scalar-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/utils": "workspace:*",

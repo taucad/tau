@@ -1,3 +1,5 @@
+export { applyOutputs } from '#apply.js';
+export type { AppliedOutputs, OutputValues, WordRange } from '#apply.js';
 export { artifactIssueCodes } from '#artifact.js';
 export type {
   AnchorsArtifact,
@@ -15,6 +17,8 @@ export type {
 } from '#artifact.js';
 export { readParametricArtifact } from '#artifact-read.js';
 export { writeParametricArtifact, writeParametricArtifactSteps } from '#artifact-write.js';
+export { compareOutputs } from '#compare.js';
+export type { CompareOptions, DrawnOutputs, OutputComparison } from '#compare.js';
 export {
   brepTableKind,
   brepTableMediaType,

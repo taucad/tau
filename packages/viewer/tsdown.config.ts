@@ -71,6 +71,7 @@ const baseConfig: UserConfig = {
     'src/graphics/three/field-bench-fixtures.ts',
     'src/graphics/three/gltf-world.ts',
     'src/graphics/world-conventions.ts',
+    'src/graphics/three/materials/brep-table-preview-source.ts',
     'src/graphics/three/materials/infinite-grid-material.ts',
     'src/graphics/three/materials/infinite-grid-material.node.ts',
     'src/graphics/three/post-processing-settings.ts',

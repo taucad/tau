@@ -93,7 +93,26 @@ just returned in the same process, `readFaceTable(bytes, { trusted: true })` rea
 without checking every record again; never use it for bytes from a store or a wire. `writeParametricArtifactSteps` is
 the same writer as a generator, for a thread that must stay responsive.
 
-After a host writes new surface words into a face, it recomputes that face's derived boxes:
+Each step of a parameter drag writes the plan into the table of the artifact that was read, in `f32`, and says what to upload:
+
+```typescript
+import { applyOutputs } from '@taucad/brep-table-core';
+import { planPreview } from '@taucad/scalar-core';
+
+if (!read.ok || read.value.capability !== 'traced') {
+  throw new Error('no program to preview with');
+}
+const { value: traced } = read;
+const plan = planPreview(traced, { '/width': 42 });
+if (plan.lane === 'program') {
+  const { ranges, faces, instances } = applyOutputs(traced.table, traced.outputs, plan);
+  // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
+}
+```
+
+Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
+
+A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
 ```typescript
 import { recomputeDerived } from '@taucad/brep-table-core';
@@ -113,6 +132,8 @@ recomputeDerived(table, [[part, face]]);
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
+| `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `compareOutputs`                                                           | What a program draws against a table a kernel built        |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

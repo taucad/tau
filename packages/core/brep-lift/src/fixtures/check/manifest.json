@@ -1,0 +1,68 @@
+{
+  "l-bracket": [
+    {
+      "file": "l-bracket.0.tft1.gz",
+      "values": {
+        "w": 45
+      }
+    },
+    {
+      "file": "l-bracket.1.tft1.gz",
+      "values": {
+        "w": 45,
+        "h": 36,
+        "t": 4,
+        "d": 26
+      }
+    }
+  ],
+  "posed-cylinder": [
+    {
+      "file": "posed-cylinder.0.tft1.gz",
+      "values": {
+        "r": 6
+      }
+    },
+    {
+      "file": "posed-cylinder.1.tft1.gz",
+      "values": {
+        "s": 9
+      }
+    },
+    {
+      "file": "posed-cylinder.2.tft1.gz",
+      "values": {
+        "r": 6,
+        "s": 9
+      }
+    }
+  ],
+  "posed-bracket": [
+    {
+      "file": "posed-bracket.0.tft1.gz",
+      "values": {
+        "w": 48
+      }
+    },
+    {
+      "file": "posed-bracket.1.tft1.gz",
+      "values": {
+        "s": 9
+      }
+    },
+    {
+      "file": "posed-bracket.2.tft1.gz",
+      "values": {
+        "turn": 75
+      }
+    },
+    {
+      "file": "posed-bracket.3.tft1.gz",
+      "values": {
+        "w": 48,
+        "s": 9,
+        "turn": 100
+      }
+    }
+  ]
+}

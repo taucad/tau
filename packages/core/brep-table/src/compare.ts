@@ -452,19 +452,29 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       return 0;
     }
     const starts = Array.from({ length: count }, (_, start) => start);
-    const fits = (start: number): boolean =>
-      starts.every((curve) =>
-        [1, 2, 3, 4].every((word) => {
-          const [from, to] = [predicted.curves[at(curve) + word]!, actual.curves[at(curve + start) + word]!];
-          // Not modulo a turn: a loop's two seams differ by one.
-          const line = (word % 2 === 1 ? angularU : angularV).has(kind) ? options.angle : options.length;
-          return Math.abs(from - to) <= line + 4 * Math.abs(to) * 2 ** -24;
-        }),
-      );
-    return Math.max(
-      0,
-      starts.findIndex((start) => fits(start)),
+    // Not modulo a turn: a loop's two seams differ by one.
+    const ends = starts.flatMap((curve) =>
+      [1, 2, 3, 4].map((word) => ({
+        curve,
+        word,
+        line: (word % 2 === 1 ? angularU : angularV).has(kind) ? options.angle : options.length,
+      })),
     );
+    const valuesAt = (start: number, { curve, word }: Readonly<{ curve: number; word: number }>) =>
+      [predicted.curves[at(curve) + word]!, actual.curves[at(curve + start) + word]!] as const;
+    const found = starts.findIndex((start) =>
+      ends.every((item) => {
+        const [from, to] = valuesAt(start, item);
+        return Math.abs(from - to) <= Math.max(item.line, twoSteps(from));
+      }),
+    );
+    if (found > 0) {
+      for (const item of ends) {
+        const [from, to] = valuesAt(found, item);
+        near(Math.abs(from - to), item.line, from);
+      }
+    }
+    return Math.max(0, found);
   };
 
   const compareFace = (face: number, end: number): void => {

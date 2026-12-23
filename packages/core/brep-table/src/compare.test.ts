@@ -58,6 +58,13 @@ describe('compareOutputs', () => {
     };
 
     expect(arrivedWith(later)).toMatchObject({ differing: [], unattributed: false });
+    // Its error counts as it does where the loop starts at the same corner.
+    const near = arrivedWith((curves) => {
+      later(curves);
+      curves[1]! += 5e-5;
+    });
+    expect(near).toMatchObject({ differing: [], unattributed: false });
+    expect(near.maxError).toBeCloseTo(5e-5, 6);
     const other = arrivedWith((curves) => {
       later(curves);
       curves[1]! += 1;

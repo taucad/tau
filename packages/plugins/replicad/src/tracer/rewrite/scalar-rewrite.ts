@@ -26,6 +26,8 @@ export type ScalarRewriteInput = Readonly<{
   program: EstreeNode;
   /** The global name of the runtime. Default `__tauScalar`. */
   runtime?: string;
+  /** Members of the kernel library's objects whose answers its seam does not report: a pattern that reads one hides it. */
+  hiddenMembers?: ReadonlySet<string>;
   /** The id of this module's first site: a bundle numbers its sites across modules. Default 0. */
   firstSite?: number;
   /** Name bare-specifier imports to `runtime.foreign`, so scalars given to other libraries escape. Default `true`. */
@@ -182,6 +184,15 @@ const chainCalls = (raw: Node): boolean => {
   return node.type === 'CallExpression' || (node.type === 'MemberExpression' && chainCalls(node['object'] as Node));
 };
 
+/** Whether a chain ends early around something that awaits or yields: it cannot move into a function. */
+const suspendsInside = (raw: Node): boolean => {
+  const node = unwrapCallee(raw);
+  return (
+    node.type === 'MemberExpression' &&
+    ((node['computed'] === true && suspends(node['property'] as Node)) || suspendsInside(node['object'] as Node))
+  );
+};
+
 /** `this.#name`: read twice, it is the same. */
 const isOwnPrivate = (node: Node): boolean =>
   node.type === 'MemberExpression' &&
@@ -222,6 +233,12 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
   }
   /** Members that a pattern or a loop assigns to. */
   const targets = new Set<Node>();
+  /** Members that are not read: they are assigned to or deleted. */
+  const places = new Set<Node>();
+  /** Patterns whose value is given to the runtime first. */
+  const opened = new Set<Node>();
+  /** Parts of an object literal: a spread among them copies the members of an object. */
+  const spreads = new Set<Node>();
   let namespaces = 0;
   let temporaries = 0;
 
@@ -399,6 +416,21 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     return call(helper, [value, `(${name}) => ${then(name)}`]);
   };
 
+  /** `object.name` or `object[key]`, read through the runtime: what an object of the kernel library holds is its answer. */
+  const readOf = (node: Node, object: string, context: Context): string => {
+    const property = node['property'] as Node;
+    // A bundler looks for `import.meta.url` and `process.env.NODE_ENV` as they are written.
+    const isKept =
+      property.type === 'PrivateIdentifier' ||
+      /^(?:import\.meta|new\.target|process\.env)\b/u.test(code.slice(node.start, node.end));
+    if (!isKept) {
+      return call('get', [object, keyOf(node, context)]);
+    }
+    return node['computed']
+      ? `${object}[${keyOf(node, context)}]`
+      : `${object}.${code.slice(property.start, property.end)}`;
+  };
+
   /** A member as a reference: its object, its key and what it holds, each read once and before the arguments. */
   const referTo = (raw: Node, context: Context): string => {
     const node = unwrapCallee(raw);
@@ -425,13 +457,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
   const route = (raw: Node, context: Context, then: (text: string) => string): string => {
     const node = unwrapCallee(raw);
     if (node.type === 'MemberExpression' && (node['object'] as Node).type !== 'Super') {
-      const property = node['property'] as Node;
-      const read = (object: string): string =>
-        then(
-          node['computed']
-            ? `${object}[${keyOf(node, context)}]`
-            : `${object}.${code.slice(property.start, property.end)}`,
-        );
+      const read = (object: string): string => then(readOf(node, object, context));
       return route(node['object'] as Node, context, (object) =>
         node['optional'] ? arrow('chain', object, read) : read(object),
       );
@@ -513,11 +539,15 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     const operator = node['operator'] as string;
     const target = unwrapCallee(node['left'] as Node);
     const right = node['right'] as Node;
+    places.add(target);
     const isName = target.type === 'Identifier';
     const value = (): string => operandOf(right, node, context);
     if (operator === '=') {
       if (target.type.endsWith('Pattern')) {
         markTargets(target);
+        if (target.type === 'ObjectPattern') {
+          opened.add(target);
+        }
       }
       return isWritable(target) && !isLiteral(right) && !isBooleanValued(right)
         ? route(target['object'] as Node, context, (object) => call('set', [object, keyOf(target, context), value()]))
@@ -648,6 +678,10 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
             const id = site(node, '~', context);
             return call('bit', ['"~"', operand(), 'undefined', id]);
           }
+          case 'delete': {
+            places.add(unwrapCallee(argument));
+            return undefined;
+          }
           case 'typeof': {
             bump('typeof');
             const inner = operand();
@@ -687,22 +721,51 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       }
       case 'ChainExpression': {
         const chain = node['expression'] as Node;
-        if (!chainCalls(chain)) {
-          return undefined;
-        }
-        if (suspends(chain) || (parent?.type === 'UnaryExpression' && parent['operator'] === 'delete')) {
-          return leave(node, 'optional call that awaits or is deleted');
+        const isDeleted = parent?.type === 'UnaryExpression' && parent['operator'] === 'delete';
+        if (isDeleted || (chainCalls(chain) ? suspends(chain) : suspendsInside(chain))) {
+          return leave(node, 'optional chain that awaits or is deleted');
         }
         return route(chain, context, (text) => text);
       }
       case 'MemberExpression': {
-        return targets.has(node)
-          ? `${route(node['object'] as Node, context, (object) => call('at', [object, keyOf(node, context)]))}.v`
-          : undefined;
+        if (targets.has(node)) {
+          return `${route(node['object'] as Node, context, (object) => call('at', [object, keyOf(node, context)]))}.v`;
+        }
+        return places.has(node) || (node['object'] as Node).type === 'Super'
+          ? undefined
+          : route(node, context, (text) => text);
       }
       case 'ForInStatement':
       case 'ForOfStatement': {
         markTargets(node['left'] as Node);
+        places.add(unwrapCallee(node['left'] as Node));
+        return undefined;
+      }
+      case 'ObjectPattern': {
+        const hides = (property: Node): boolean => {
+          const name = property['key'] as Node | undefined;
+          // The rest of an object, a computed name, or the name of an answer the kernel library's seam does not report.
+          return (
+            !name ||
+            (property['computed'] === true && !isLiteral(name)) ||
+            input.hiddenMembers?.has(String(name['name'] ?? name['value'])) === true
+          );
+        };
+        if (!opened.has(node) && (node['properties'] as Node[]).some((property) => hides(property))) {
+          gap(node, 'pattern that may take an object of the kernel library apart', true);
+        }
+        return undefined;
+      }
+      case 'VariableDeclarator': {
+        if (node['init'] && (node['id'] as Node).type === 'ObjectPattern') {
+          opened.add(node['id'] as Node);
+        }
+        return undefined;
+      }
+      case 'ObjectExpression': {
+        for (const property of node['properties'] as Node[]) {
+          spreads.add(property);
+        }
         return undefined;
       }
       case 'ClassBody': {
@@ -822,6 +885,14 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       }
       bump('logical operand');
       return call('tv', [text, site(child.node, 'truthiness', context)]);
+    }
+    if (
+      (child.key === 'init' && opened.has(parent['id'] as Node)) ||
+      (child.key === 'right' && (opened.has(parent['left'] as Node) || parent['operator'] === 'in')) ||
+      (child.key === 'right' && parent.type === 'ForInStatement') ||
+      (child.key === 'argument' && parent.type === 'SpreadElement' && spreads.has(parent))
+    ) {
+      return call('open', [text]);
     }
     if (parent.type === 'TemplateLiteral' && child.key === 'expressions') {
       bump('template hole');

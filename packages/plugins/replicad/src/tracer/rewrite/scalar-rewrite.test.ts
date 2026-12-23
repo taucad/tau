@@ -10,6 +10,7 @@ const rewrite = (code: string, options: Partial<ScalarRewriteInput> = {}) =>
     code,
     path: 'main.ts',
     program: parseAst(code, { lang: 'ts' }, 'main.ts'),
+    hiddenMembers: new Set(['wrapped']),
     ...options,
   });
 
@@ -51,7 +52,9 @@ describe('rewriteScalarSource', () => {
         context: 'branch',
       },
     ]);
-    expect(rewrite('if (p.a) x = 1;', { firstSite: 10 }).code).toBe('if (__tauScalar.tv(p.a, 10)) x = 1;');
+    expect(rewrite('if (p.a) x = 1;', { firstSite: 10 }).code).toBe(
+      'if (__tauScalar.tv(__tauScalar.get(p, "a"), 10)) x = 1;',
+    );
   });
 
   it('should name bare imports to the runtime and keep relative and type imports', () => {
@@ -89,13 +92,18 @@ describe('rewriteScalarSource', () => {
     ['class A { accessor x = 1; }', 'AccessorProperty'],
     ['enum E { A = f() }', 'TSEnumDeclaration'],
     ['namespace N { f(); }', 'TSModuleDeclaration'],
-    ['const f = async () => o?.m(await a);', 'optional call that awaits or is deleted'],
+    ['const f = async () => o?.m(await a);', 'optional chain that awaits or is deleted'],
+    ['const f = async () => o?.[await a];', 'optional chain that awaits or is deleted'],
+    ['delete o?.k;', 'optional chain that awaits or is deleted'],
+    ['const f = ({ wrapped }) => 1;', 'pattern that may take an object of the kernel library apart'],
+    ['for (const { [k]: v } of o);', 'pattern that may take an object of the kernel library apart'],
+    ['const { a: { b, ...rest } } = o;', 'pattern that may take an object of the kernel library apart'],
   ])('should report %s as a leak', (code, construct) => {
     expect(rewrite(code).gaps).toMatchObject([{ construct, leaks: true }]);
   });
 
   it('should give a tag its holes as arguments', () => {
-    expect(rewrite('tag`${p.a + 1}`;', { runtime: 'R' }).code).toBe('R.tag(tag)`${R.add(p.a , 1, 0)}`;');
+    expect(rewrite('tag`${p.a + 1}`;', { runtime: 'R' }).code).toBe('R.tag(tag)`${R.add(R.get(p, "a") , 1, 0)}`;');
   });
 
   it.each([
@@ -105,9 +113,9 @@ describe('rewriteScalarSource', () => {
     ['(o.m)(a)', 'R.method(R.ref(o, "m"), [a], 0)'],
     ["o['m'](a)", "R.method(R.ref(o, 'm'), [a], 0)"],
     ['o[k](a)', 'R.method(R.ref(o, R.key(k, 1)), [a], 0)'],
-    ['new a.B(c)', 'R.make(a.B, [c], 0)'],
+    ['new a.B(c)', 'R.make(R.get(a, "B"), [c], 0)'],
     ['new B', 'R.make(B, [], 0)'],
-    ['o?.m(a).n', 'R.chain(o, (RValue0) => R.method(R.ref(RValue0, "m"), [a], 0).n)'],
+    ['o?.m(a).n', 'R.chain(o, (RValue0) => R.get(R.method(R.ref(RValue0, "m"), [a], 0), "n"))'],
     ['o.m?.(a)', 'R.opt(R.ref(o, "m"), (RValue0) => R.method(RValue0, [a], 0))'],
     ['Math.sin(a)', 'R.method(R.ref(Math, "sin"), [a], 0)'],
     ['a instanceof B', 'R.inst(a , B)'],
@@ -115,14 +123,23 @@ describe('rewriteScalarSource', () => {
     ["import('./local')", "import('./local')"],
     ["require('./local').m(a)", 'R.method(R.ref(require(\'./local\'), "m"), [a], 0)'],
     ["require('lib')", 'R.foreign(require(\'lib\'), "lib")'],
-    ['(a || b).c.m()', 'R.method(R.ref((R.tv(a, 1) || b).c, "m"), [], 0)'],
+    ['(a || b).c.m()', 'R.method(R.ref(R.get((R.tv(a, 1) || b), "c"), "m"), [], 0)'],
     ['o.k = a', 'R.set(o, "k", a)'],
     ['o.k += a', 'R.put(R.ref(o, "k"), R.add, a, 0)'],
     ['o[k()]++', 'R.put(R.ref(o, R.key(R.call(k, [], 1), 2)), R.inc, 1, 0)'],
     ['v ||= a', 'R.tv(v, 0) || (v = a)'],
     ['[o.k] = [a]', '[R.at(o, "k").v] = [a]'],
     ['v = { [k]: a }', 'v = { [R.key(k, 0)]: a }'],
-    ['k in a', 'R.key(k, 0) in a'],
+    ['k in a', 'R.key(k, 0) in R.open(a)'],
+    ['a.b[c].d', 'R.get(R.get(R.get(a, "b"), R.key(c, 0)), "d")'],
+    ['a?.b.c', 'R.chain(a, (RValue0) => R.get(R.get(RValue0, "b"), "c"))'],
+    ['a.b.c = 1', 'R.get(a, "b").c = 1'],
+    ['delete a.b.c', 'delete R.get(a, "b").c'],
+    ['import.meta.url', 'import.meta.url'],
+    ['process.env.NODE_ENV', 'process.env.NODE_ENV'],
+    ['const { a, wrapped } = b', 'const { a, wrapped } = R.open(b)'],
+    ['({ a: o.k } = b)', '({ a: R.at(o, "k").v } = R.open(b))'],
+    ['v = { ...a, b: [...c] }', 'v = { ...R.open(a), b: [...c] }'],
     ['typeof a', 'R.typeOf(typeof a === "undefined" ? undefined : a)'],
   ])('should route %s', (code, expected) => {
     expect(rewrite(`${code};`, { runtime: 'R' }).code).toBe(`${expected};`);

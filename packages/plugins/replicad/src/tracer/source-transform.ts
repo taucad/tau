@@ -7,6 +7,7 @@
  *
  * @internal
  */
+import { hiddenMembers } from '#tracer/library-answers.js';
 import { rewriteScalarSource } from '#tracer/rewrite/scalar-rewrite.js';
 import type { EstreeNode, ScalarRewriteGap } from '#tracer/rewrite/scalar-rewrite.js';
 import type { ScalarSite } from '@taucad/scalar-core/tracer';
@@ -72,6 +73,7 @@ export const createTraceSourceTransform = (): TraceSourceTransform => {
         path: module.path,
         program,
         firstSite: sites.length,
+        hiddenMembers,
       });
       const consumer =
         module.sourceMap === undefined

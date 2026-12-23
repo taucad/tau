@@ -22,10 +22,10 @@ export type TracedOperation = {
   readonly receiver: unknown;
   readonly args: readonly unknown[];
   result?: unknown;
-  /** The operation threw, and user code may have caught it. */
-  failed?: boolean;
   /** Finder clauses resolved while the operation ran, in order. */
   readonly clauses: TracedClause[];
+  /** Parameters of what its callbacks returned. */
+  readonly returned?: Set<number>;
   /** Filters its finder held once the callback returned; undefined when the callback did not return that finder. */
   filters?: number;
 };
@@ -340,9 +340,111 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
   }
 };
 
+/**
+ * What a library object was asked and given outside the recorded operations, by object: the values that may have shaped
+ * it. An object an operation made has that operation as well.
+ * @internal
+ */
+export type Origins = ReadonlyMap<unknown, ReadonlySet<unknown>>;
+
+/** The records a value's parameters are found from. @internal */
+export type ReachInput = {
+  readonly operations: readonly TracedOperation[];
+  readonly origins: Origins;
+  /** How many parameters the trace has. */
+  readonly count: number;
+};
+
+/** The operations that made a value, and the parameters that reach it through them. @internal */
+export type Reach = {
+  readonly producer: ReadonlyMap<unknown, TracedOperation>;
+  /** Operations that changed a value in place. */
+  readonly changes: ReadonlyMap<unknown, readonly TracedOperation[]>;
+  /**
+   * Every parameter that reaches values through the operations that made and changed them: all of them when nothing
+   * recorded says where one came from.
+   * @param roots - The values; plain data is read for the objects and scalars it holds.
+   * @param through - Collects the operations passed on the way.
+   */
+  readonly reaching: (roots: Iterable<unknown>, through?: Set<TracedOperation>) => Set<number>;
+};
+
+/**
+ * Follow values back to the parameters that may have shaped them.
+ * @param input - The replay's records.
+ * @returns The operations by value, and the walk over them.
+ * @internal
+ */
+export const reachOf = ({ operations, origins, count }: ReachInput): Reach => {
+  const producer = new Map<unknown, TracedOperation>();
+  const changes = new Map<unknown, TracedOperation[]>();
+  for (const operation of operations) {
+    const { op, receiver, result } = operation;
+    if ((op.startsWith('Pen.') && result === receiver) || op.startsWith('set:')) {
+      changes.set(receiver, [...(changes.get(receiver) ?? []), operation]);
+    } else if (isObject(result) && result !== receiver && !producer.has(result)) {
+      producer.set(result, operation);
+    }
+  }
+  const reaching: Reach['reaching'] = (roots, through) => {
+    const parameters = new Set<number>();
+    const seen = new Set<unknown>();
+    const pending: unknown[] = [];
+    const take = (value: unknown): void => {
+      const objects = new Set<unknown>();
+      scalarsIn(value, parameters);
+      objectsIn(value, objects);
+      pending.push(...objects);
+    };
+    const visit = (operation: TracedOperation): void => {
+      if (seen.has(operation)) {
+        return;
+      }
+      seen.add(operation);
+      through?.add(operation);
+      take([operation.receiver, operation.args, operation.clauses.map(({ args }) => args)]);
+      for (const index of operation.returned ?? []) {
+        parameters.add(index);
+      }
+    };
+    for (const root of roots) {
+      take(root);
+    }
+    while (pending.length > 0) {
+      const value = pending.pop();
+      if (seen.has(value)) {
+        continue;
+      }
+      seen.add(value);
+      const maker = producer.get(value);
+      const shaped = origins.get(value);
+      if (maker !== undefined) {
+        visit(maker);
+      }
+      for (const given of shaped ?? []) {
+        take(given);
+      }
+      if (maker === undefined && shaped === undefined) {
+        // Nothing recorded made it: anything the build read may have.
+        for (let index = 0; index < count; index++) {
+          parameters.add(index);
+        }
+      }
+      for (const change of changes.get(value) ?? []) {
+        visit(change);
+      }
+    }
+    return parameters;
+  };
+  return { producer, changes, reaching };
+};
+
 /** Input of `liftStream`. @internal */
 export type LiftStreamInput = {
   readonly operations: readonly TracedOperation[];
+  readonly reach: Reach;
+  /** Values of calls the library may refuse at other parameters, in no recorded operation. */
+  readonly asked: readonly unknown[];
   /** Finder clauses user code resolved outside an operation (`new EdgeFinder().inPlane(…).find(shape)`). */
   readonly looseClauses: readonly TracedClause[];
   /** Shapes whose faces or edges user code read. */
@@ -365,67 +467,17 @@ export type LiftStreamInput = {
  */
 // oxlint-disable-next-line max-lines-per-function -- one walk over the shape graph and what it cannot carry.
 export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
-  const producer = new Map<unknown, TracedOperation>();
-  const changes = new Map<unknown, TracedOperation[]>();
-  for (const operation of input.operations) {
-    const { op, receiver, result } = operation;
-    if ((op.startsWith('Pen.') && result === receiver) || op.startsWith('set:')) {
-      changes.set(receiver, [...(changes.get(receiver) ?? []), operation]);
-    } else if (isObject(result) && result !== receiver && !producer.has(result)) {
-      producer.set(result, operation);
-    }
-  }
-
-  /** Every parameter that reaches a value through the operations that made and changed it. */
-  const reaching = (roots: readonly unknown[]): Set<number> => {
-    const parameters = new Set<number>();
-    const seen = new Set<unknown>();
-    const pending = [...roots];
-    const visit = (operation: TracedOperation): void => {
-      if (seen.has(operation)) {
-        return;
-      }
-      seen.add(operation);
-      scalarsIn(operation.args, parameters);
-      scalarsIn(
-        operation.clauses.map(({ args }) => args),
-        parameters,
-      );
-      const objects = new Set<unknown>([operation.receiver]);
-      objectsIn(operation.args, objects);
-      pending.push(...objects);
-    };
-    while (pending.length > 0) {
-      const value = pending.pop();
-      if (!isObject(value) || seen.has(value)) {
-        continue;
-      }
-      seen.add(value);
-      const maker = producer.get(value);
-      if (maker === undefined) {
-        // Nothing recorded made it (an element a getter returned): anything the build read may have.
-        for (const index of input.parameters.keys()) {
-          parameters.add(index);
-        }
-      } else {
-        visit(maker);
-      }
-      for (const change of changes.get(value) ?? []) {
-        visit(change);
-      }
-    }
-    return parameters;
-  };
+  const { producer, changes, reaching } = input.reach;
+  /** Operations a delivered shape goes through. */
+  const shown = new Set<TracedOperation>();
 
   const operations: LiftOperation[] = [];
   const write = (...added: readonly LiftOperation[]): void => {
     // The lift reads the nodes behind the script's numbers.
     operations.push(...added.map((item) => ({ ...item, args: replaced(item.args, (node) => node) as unknown[] })));
   };
-  const withoutRule = (name: string, roots: readonly unknown[], own: readonly unknown[] = []): void => {
-    const parameters = reaching(roots);
-    scalarsIn(own, parameters);
-    write({ op: `${name} (no rule)`, args: parameterNodes(parameters) });
+  const withoutRule = (name: string, roots: readonly unknown[]): void => {
+    write({ op: `${name} (no rule)`, args: parameterNodes(reaching(roots, shown)) });
   };
 
   const penOperations = (pen: unknown): readonly TracedOperation[] | undefined => {
@@ -440,6 +492,7 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
       withoutRule('a value no operation made', [value]);
       return;
     }
+    shown.add(operation);
     const name = operation.op;
     if (depth > depthLimit || operations.length > operationLimit || (changes.get(value)?.length ?? 0) > 0) {
       withoutRule(name, [value]);
@@ -448,6 +501,9 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
     if (name === 'Pen.close' || name === 'Pen.closeWithMirror') {
       const drawn = penOperations(operation.receiver);
       const mapped = drawn && [...drawn, operation].map((item) => mapPen(item));
+      for (const item of drawn ?? []) {
+        shown.add(item);
+      }
       if (mapped?.every((item) => item !== undefined)) {
         write(...mapped);
       } else {
@@ -490,15 +546,6 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
   for (const shape of input.delivered) {
     walk(shape, input.posed.get(shape) ?? new Set(), 0);
   }
-  for (const operation of input.operations) {
-    if (operation.failed) {
-      // User code may have caught it: whether it fails is a branch no guard holds.
-      const inputs = new Set<unknown>([operation.receiver]);
-      objectsIn(operation.args, inputs);
-      withoutRule(`${operation.op} failed and was caught`, [...inputs], [operation.args]);
-    }
-  }
-
   const limits: Array<ReplicadLiftStream['limits'][number]> = [];
   const limit = (
     indices: ReadonlySet<number>,
@@ -511,6 +558,22 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
       }
     }
   };
+  // An operation can fail at other parameters. Where a shape shows its result, a rule's guards say where; anywhere else
+  // the script may have caught the failure, and no guard holds that branch.
+  for (const operation of input.operations) {
+    if (!shown.has(operation) && !operation.op.endsWith('.clone')) {
+      limit(reaching([operation.receiver, operation.args, operation.result]), {
+        level: 'first-order',
+        reason: 'no-guard',
+        detail: `${operation.op} may fail, and no shape shows its result`,
+      });
+    }
+  }
+  limit(reaching(input.asked), {
+    level: 'first-order',
+    reason: 'no-guard',
+    detail: 'the script asks the library something it may refuse',
+  });
   const selected = reaching(input.elementOwners);
   for (const clause of input.looseClauses) {
     scalarsIn(clause.args, selected);

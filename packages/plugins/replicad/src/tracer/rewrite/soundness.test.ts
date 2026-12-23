@@ -184,7 +184,8 @@ describe('every function of the language', () => {
         const atMoved = attempt(() => original({ a: moved, ...extra }));
         const says = predict(traced, extra);
         live += says === undefined ? 0 : 1;
-        if (says !== undefined && says !== atMoved) {
+        // `Date` answers with the time: asked again, the script gives what a second that passed in between made of it.
+        if (says !== undefined && says !== atMoved && says !== attempt(() => original({ a: moved, ...extra }))) {
           wrong.push(`${name} ${JSON.stringify(extra)}: ${says} for ${atMoved}`);
         }
       };

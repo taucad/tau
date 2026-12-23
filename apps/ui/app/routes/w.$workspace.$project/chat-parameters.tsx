@@ -180,6 +180,8 @@ const selectSampleToSend = (
   return isKernelFree && !isKernelFreeSample(snapshot, sample) ? undefined : sample;
 };
 
+const selectHasTable = (unit: GeometryUnit): boolean => selectCadHasTable(unit.getSnapshot());
+
 const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
 
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
@@ -251,7 +253,7 @@ function useScrubDispatch(
      * or the first program, may be on its way.
      */
     const holdSample = (sample: HeldSample): void => {
-      if (unit === undefined || !selectCadHasTable(unit.getSnapshot())) {
+      if (unit === undefined || !selectHasTable(unit)) {
         return;
       }
       if (held.current !== undefined) {

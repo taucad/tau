@@ -14,7 +14,7 @@ import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } 
 import type { Evaluation, Rendering, RuntimeDocument } from '@taucad/runtime';
 import type { BrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { parameterEntryPath } from '@taucad/types';
-import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
+import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.client.js';
 import { canonicalJson, sha256BytesSync } from '@taucad/utils/hash';
 
 type Values = Readonly<Record<string, unknown>>;

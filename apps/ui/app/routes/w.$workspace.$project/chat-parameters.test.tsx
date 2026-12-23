@@ -4,7 +4,7 @@ import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
-import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
+import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.client.js';
 import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';

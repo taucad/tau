@@ -880,7 +880,7 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
       const rendering = isPlain ? await requestTableProgram(snapshot.context, asked, signal) : undefined;
       if (rendering !== undefined || !isPlain) {
         // oxlint-disable-next-line no-await-in-loop -- the first program brings the arithmetic that uses it.
-        const module = await loadCode(async () => import('#machines/parameter-lane-engine.js'));
+        const module = await loadCode(async () => import('#machines/parameter-lane-engine.client.js'));
         answer = { rendering, engine: module.parameterLaneEngine };
       }
     } catch {

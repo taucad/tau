@@ -24,8 +24,10 @@ for target in "${targets[@]}"; do
 done
 
 first="core/target/${targets[0]}/release/librev_zero_core.a"
-cargo run --locked --quiet --manifest-path core/bindgen/Cargo.toml -- \
-  generate --language swift --no-format --out-dir "$generated" "$first"
+# The generator reads the crate's metadata from where it runs.
+library="$PWD/$first"
+(cd core && cargo run --locked --quiet --manifest-path bindgen/Cargo.toml -- \
+  generate --language swift --no-format --out-dir "$generated" "$library")
 
 mkdir -p "$generated/headers"
 mv "$generated/rev_zero_coreFFI.h" "$generated/headers/"

@@ -129,6 +129,7 @@ recomputeDerived(table, [[part, face]]);
 | `faceTableFormat`, `faceTableMagic`, `brepTableKind`, `brepTableMediaType` | Format tag, container magic, artifact kind and media type  |
 | `faceKind`, `curveType`, `faceFlag`, `faceTableLimits`, `none`             | Record constants and limits                                |
 | `readFaceTable`, `readFaceTableBody`, `validateFaceTable`, `readContainer` | Read and validate (V1 to V15)                              |
+| `/validated`: `openValidatedFaceTable`                                     | Opens a table another thread validated, without a check    |
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |

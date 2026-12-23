@@ -726,6 +726,9 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         (groups) => new Set(groups.get(`${String(part.index)} ${section}`)?.map(({ word }) => word)),
       );
       for (const [word, element] of part.shadows[section].entries()) {
+        if (word % 4096 === 0) {
+          yield;
+        }
         if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10)) || lifted!.has(word)) {
           continue;
         }

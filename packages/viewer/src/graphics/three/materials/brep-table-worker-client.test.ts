@@ -16,7 +16,7 @@ import {
   createBrepTableWorkerClient,
 } from '#graphics/three/materials/brep-table-worker-client.js';
 import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
-import { workerStarter } from '#graphics/three/materials/brep-table-worker.test-utils.js';
+import { workersBooted, workerStarter } from '#graphics/three/materials/brep-table-worker.test-utils.js';
 import { bezierRecord, bezierTable, sweptNet } from '#graphics/three/materials/brep-table.test-utils.js';
 
 const viewer = join(import.meta.dirname, '../../../..');
@@ -68,8 +68,9 @@ const settle = async (): Promise<void> =>
   });
 
 describe('the BRep table worker', () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    await workersBooted();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

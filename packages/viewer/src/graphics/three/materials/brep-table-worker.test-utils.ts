@@ -17,6 +17,14 @@ export type StartedWorker = Readonly<{
   crash: () => void;
 }>;
 
+const booting = new Set<Promise<void>>();
+
+/** Wait until the script of every worker started here has run: it needs the stubbed globals until then. */
+export const workersBooted = async (): Promise<void> => {
+  await Promise.all(booting);
+  booting.clear();
+};
+
 /**
  * Loads the worker module and returns what starts one. Each start gets a module of its own, as a `Worker` does.
  *
@@ -80,8 +88,10 @@ export const workerStarter = (): Readonly<{ start: () => BrepTableWorkerPort; st
         listeners.set(type, [...(listeners.get(type) ?? []), listener]);
       },
     };
+    const booted = boot();
+    booting.add(booted);
     started.push({
-      booted: boot(),
+      booted,
       port,
       requests,
       messages,

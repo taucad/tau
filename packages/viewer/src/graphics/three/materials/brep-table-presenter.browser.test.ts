@@ -1702,8 +1702,9 @@ describe('BRep table presenter in the scene pass', () => {
   /**
    * Joints pixel by pixel: where the reference shows a face, on the pixel's ray and on every ray a fiftieth of a pixel
    * off, and the presenter shows what is behind it. A face that ends sooner past its box than `brepTrimReach` opens more
-   * (2 and 12 in these views with the reach at `brepTrimEdgeRounding`). `known` are open with either reach: lower it when
-   * they close.
+   * (2 and 12 in these views with the reach at `brepTrimEdgeRounding`). `known` are open with either reach: each face is
+   * traced along a ray interpolated from its own proxy box, about 0.02 pixel off the pixel's centre and differently for
+   * each box, so both faces of a joint can miss. Lower it when they close.
    */
   it.each([
     {

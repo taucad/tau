@@ -99,11 +99,13 @@ if (!read.ok || read.value.capability !== 'traced') {
 }
 const { value: traced } = read;
 const plan = planPreview(traced, { '/width': 42 });
-if (plan.lane !== 'kernel') {
+if (plan.lane === 'program') {
   const { ranges, faces, instances } = applyOutputs(traced.table, traced.outputs, plan);
   // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
 }
 ```
+
+Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
 
 A host that writes words itself recomputes the derived boxes of the faces it wrote:
 

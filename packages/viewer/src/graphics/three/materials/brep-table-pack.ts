@@ -207,6 +207,8 @@ export type BrepTableLoad =
   | Readonly<{
       ok: true;
       pack: BrepTablePack;
+      /** The table these bytes hold. A pack that was on screen already keeps the one it was packed from. */
+      table: FaceTable;
       /** The artifact, when the bytes are a parametric one (`TPA0`) of any capability. */
       artifact?: ParametricArtifact;
       loadMilliseconds: number;
@@ -614,10 +616,18 @@ function* loadSteps(
 ): Generator<void, BrepTableLoad, void> {
   const started = performance.now();
   let artifact: ParametricArtifact | undefined;
-  const done = (result: Readonly<{ pack: BrepTablePack } | { refusal: BrepTableRefusal }>): BrepTableLoad => {
+  const done = (
+    result: Readonly<{ pack: BrepTablePack; table: FaceTable } | { refusal: BrepTableRefusal }>,
+  ): BrepTableLoad => {
     const loadMilliseconds = performance.now() - started;
     return 'pack' in result
-      ? { ok: true, pack: result.pack, ...(artifact === undefined ? {} : { artifact }), loadMilliseconds }
+      ? {
+          ok: true,
+          pack: result.pack,
+          table: result.table,
+          ...(artifact === undefined ? {} : { artifact }),
+          loadMilliseconds,
+        }
       : { ok: false, refusal: result.refusal, loadMilliseconds };
   };
   let table: FaceTable;
@@ -640,7 +650,7 @@ function* loadSteps(
   }
   const { shown } = options;
   if (shown !== undefined && isSameTable(shown.table, table)) {
-    return done({ pack: shown });
+    return done({ pack: shown, table });
   }
   const unsupported = unsupportedFace(table) ?? unsupportedCurve(table) ?? unsupportedDevice(options.limits ?? {});
   if (unsupported) {
@@ -699,7 +709,7 @@ function* loadSteps(
   const isIndexed = brepHostCapacity(hostWords + trims.words.length) * 4 <= budget;
   const hostBlock = yield* brepHostSteps(table, plan, isIndexed ? trims : withoutBrepTrimIndices(trims));
   const wordBlock = yield* wordsSteps(table);
-  return done({ pack: { table, ...wordBlock, ...hostBlock } });
+  return done({ pack: { table, ...wordBlock, ...hostBlock }, table });
 }
 
 /**

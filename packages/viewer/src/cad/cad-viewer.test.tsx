@@ -123,14 +123,14 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
     }: {
       readonly artifact: { readonly content: Uint8Array<ArrayBuffer> };
       readonly onBackendUnsupported?: () => void;
-      readonly onRefusal?: (refusal: typeof brepTableMesh.refusal) => void;
+      readonly onRefusal?: (refusal: typeof brepTableMesh.refusal, content: Uint8Array<ArrayBuffer>) => void;
     }) => {
       const { content } = artifact;
       useEffect(() => {
         if (brepTableMesh.backendUnsupported) {
           onBackendUnsupported?.();
         }
-        onRefusal?.(brepTableMesh.refusal);
+        onRefusal?.(brepTableMesh.refusal, content);
         // The real mesh reports once for each table's bytes.
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the table's bytes alone.
       }, [content]);

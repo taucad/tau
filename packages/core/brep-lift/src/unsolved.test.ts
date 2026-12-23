@@ -14,8 +14,8 @@ vi.mock('#topology.js', async (importOriginal) => {
   const original = await importOriginal<typeof Topology>();
   return {
     ...original,
-    readTopology: (...args: Parameters<typeof original.readTopology>) => {
-      const topology = original.readTopology(...args);
+    *readTopology(...args: Parameters<typeof original.readTopology>) {
+      const topology = yield* original.readTopology(...args);
       topology.vertices[0]!.method = 'none';
       return topology;
     },

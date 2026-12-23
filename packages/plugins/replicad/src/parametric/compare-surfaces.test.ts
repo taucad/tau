@@ -46,8 +46,14 @@ const sections: Record<string, Uint32Array<ArrayBuffer>> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- the comparison reads these three sections only.
 const table = { words: (_part: number, name: string) => sections[name]! } as unknown as FaceTable;
 
-const compare = (kernel: Part, outputs: readonly LiftOutput[] = [], registers: readonly number[] = []) =>
-  compareSurfaces({ table, part: 0, base: planar(), kernel, outputs, registers, everyWord: true });
+const compare = (kernel: Part, outputs: readonly LiftOutput[] = [], registers: readonly number[] = []) => {
+  const steps = compareSurfaces({ table, part: 0, base: planar(), kernel, outputs, registers, everyWord: true });
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  return step.value;
+};
 
 describe('compareSurfaces', () => {
   it.each([

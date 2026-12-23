@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
 import { createBrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
@@ -9,7 +9,7 @@ import type {
 import { useCadSelector } from '#hooks/use-cad.js';
 import { selectCadTableAnswer } from '#machines/cad.machine.js';
 import type { cadMachine } from '#machines/cad.machine.js';
-import type { TableRequest } from '#machines/parameter-lane.js';
+import type { ShownTable, TableRequest } from '#machines/parameter-lane.js';
 
 type SuccessfulRendering = Extract<Rendering, { success: true }>;
 
@@ -21,6 +21,7 @@ type TableLane = Readonly<{
   isTable?: true;
   preview?: BrepTablePreviewSource;
   onPresented?: (presented: BrepTablePresented) => void;
+  onRefused?: (content: Uint8Array<ArrayBuffer>) => void;
 }>;
 
 const asTable = (rendering: Rendering | undefined): SuccessfulRendering | undefined =>
@@ -37,7 +38,9 @@ export function useTableLane({
   isEnabled,
   viewer,
   cadRef,
+  documentId,
   rendering,
+  isFailed,
   request,
   readRecord,
 }: Readonly<{
@@ -45,39 +48,74 @@ export function useTableLane({
   /** The pane, as its unit knows it. */
   viewer: string;
   cadRef: ActorRefFrom<typeof cadMachine> | undefined;
+  /** The document whose own view gave `rendering`; `undefined` while the pane shows a picture from elsewhere. */
+  documentId: string | undefined;
   rendering: Rendering | undefined;
+  /** The view failed for the current build, so `rendering` is an earlier one's. */
+  isFailed: boolean;
   request: TableRequest;
-  /** The parameter record's values now. */
-  readRecord: () => Readonly<Record<string, unknown>>;
+  /** The parameter record now. */
+  readRecord: () => Pick<ShownTable, 'record' | 'recordBytes'>;
 }>): TableLane {
   const table = isEnabled ? asTable(rendering) : undefined;
-  const isJoined = table !== undefined && cadRef !== undefined;
+  const isJoined = table !== undefined && cadRef !== undefined && documentId !== undefined;
   const [preview] = useState(createBrepTablePreviewSource);
   const selectAnswer = useMemo(() => (isJoined ? selectCadTableAnswer(request) : () => undefined), [isJoined, request]);
   const answer = useCadSelector(selectAnswer, undefined);
-  // An answer belongs to one build: the same table built again is asked about again.
-  const program = answer?.evaluationId === table?.evaluationId ? answer?.rendering : undefined;
+  // An answer belongs to one build of one document: evaluation ids start again in each worker.
+  const program =
+    answer?.documentId === documentId && answer?.evaluationId === table?.evaluationId ? answer?.rendering : undefined;
+  const presentedRef = useRef<BrepTablePresented | undefined>(undefined);
+  // Content read while its successor was on the way is not the pane's any more.
+  const isShown = useCallback(
+    (content: Uint8Array<ArrayBuffer>): boolean =>
+      table !== undefined && (content === table.artifact.content || content === program?.artifact.content),
+    [program, table],
+  );
   const onPresented = useCallback(
-    ({ content, table: read, artifact }: BrepTablePresented): void => {
-      // A table read while its successor was on the way is not the pane's any more.
-      if (table === undefined || (content !== table.artifact.content && content !== program?.artifact.content)) {
+    (presented: BrepTablePresented): void => {
+      const { content, table: read, artifact } = presented;
+      if (table === undefined || documentId === undefined || !isShown(content)) {
         return;
       }
+      presentedRef.current = presented;
       cadRef?.send({
         type: 'tableShown',
         viewer,
         shown: {
+          documentId,
           rendering: table,
           request,
           content,
           table: read,
-          record: readRecord(),
+          ...readRecord(),
           preview,
           ...(artifact === undefined ? {} : { artifact }),
         },
       });
     },
-    [cadRef, preview, program, readRecord, request, table, viewer],
+    [cadRef, documentId, isShown, preview, readRecord, request, table, viewer],
   );
-  return isJoined ? { rendering: program ?? rendering, isTable: true, preview, onPresented } : { rendering };
+  const onRefused = useCallback(
+    (content: Uint8Array<ArrayBuffer>): void => {
+      if (isShown(content)) {
+        cadRef?.send({ type: 'tableUnavailable', viewer });
+      }
+    },
+    [cadRef, isShown, viewer],
+  );
+  // The viewer reads each content once, and a build can bring the bytes that are already on screen.
+  const reportRef = useRef(onPresented);
+  reportRef.current = onPresented;
+  useEffect(() => {
+    if (isJoined && presentedRef.current !== undefined) {
+      reportRef.current(presentedRef.current);
+    }
+  }, [isJoined, table]);
+  useEffect(() => {
+    if (isJoined && isFailed) {
+      cadRef.send({ type: 'tableUnavailable', viewer });
+    }
+  }, [cadRef, isFailed, isJoined, viewer]);
+  return isJoined ? { rendering: program ?? rendering, isTable: true, preview, onPresented, onRefused } : { rendering };
 }

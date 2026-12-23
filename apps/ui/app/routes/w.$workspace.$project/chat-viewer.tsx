@@ -1063,15 +1063,22 @@ const ViewerContent = memo(function ({
     isTable,
     preview: tablePreview,
     onPresented: onTablePresented,
+    onRefused: onTableRefused,
   } = useTableLane({
     isEnabled: useFeature('parameterLane'),
     viewer: viewId,
     cadRef,
+    // A closed document's picture stays on screen until its successor's; it is no table of this one.
+    documentId: paneRendering === undefined ? undefined : runtimeDocument?.id,
     rendering: viewRendering,
+    isFailed: unavailable !== undefined,
     request: useMemo(() => JSON.parse(requestKey) as TableRequest, [requestKey]),
     readRecord: useCallback(() => {
       const current = parameterService.snapshot(entryPath);
-      return current === undefined ? {} : parameterRecordInputValues(current.entry);
+      return {
+        record: current === undefined ? {} : parameterRecordInputValues(current.entry),
+        recordBytes: current?.bytes,
+      };
     }, [entryPath, parameterService]),
   });
   // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
@@ -1500,6 +1507,7 @@ const ViewerContent = memo(function ({
               gizmoStyle={gizmoStyle}
               brepTablePreview={tablePreview}
               onBrepTablePresented={onTablePresented}
+              onBrepTableRefused={onTableRefused}
             />
           )
         }

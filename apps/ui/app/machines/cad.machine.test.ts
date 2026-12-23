@@ -1170,6 +1170,18 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.stop();
   });
 
+  it('should keep a field’s preview over a failed build and a change of entry, until a rendering ends it', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
+    const preview = selectCadFieldPreview(f.actor.getSnapshot());
+    expect(preview).toBeDefined();
+    f.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.send({ type: 'setEntryPath', entryPath: 'other.ts' });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.stop();
+  });
+
   it('should keep the GPU’s issues for the field on screen until another kind of rendering', async () => {
     const f = await onField();
     const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;

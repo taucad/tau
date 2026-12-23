@@ -14,6 +14,7 @@ import type {
 import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
+import { sha256BytesSync } from '@taucad/utils/hash';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { z } from 'zod';
@@ -29,7 +30,7 @@ import {
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
-import type { ShownTable } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 
 /** An L-bracket of 40 × 20 × 30 mm, 5 mm thick, with every parameter `exact`, and the kernel's own tables of it. */
@@ -78,6 +79,11 @@ const kernelOptionsFactory: LazyKernelOptionsFactory = async () => () =>
   mock<ReturnType<KernelOptionsFactory>>({
     config: { tauApiUrl: 'https://api.test', tauWebSocketUrl: 'wss://api.test' },
   });
+
+/** The record's bytes on disk; at its defaults the bracket has no record yet. */
+// oxlint-disable-next-line typescript/no-restricted-types -- the parameter authority's own word for an absent file.
+const recordBytesOf = (record: Record<string, unknown>): Uint8Array<ArrayBuffer> | null =>
+  record === base ? null : new TextEncoder().encode(JSON.stringify(record));
 
 type Successful = Extract<Rendering, { success: true }>;
 
@@ -151,7 +157,11 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
     };
     runtime.emitEvaluated(evaluation);
   };
-  const renderingOf = (evaluationId: string, content: Uint8Array<ArrayBuffer>, transient = false): Successful => ({
+  const renderingOf = (
+    evaluationId: string,
+    content: Uint8Array<ArrayBuffer>,
+    { transient = false, built = base }: Readonly<{ transient?: boolean; built?: Record<string, unknown> }> = {},
+  ): Successful => ({
     success: true,
     requestId: `request-${evaluationId}`,
     evaluationId,
@@ -165,10 +175,14 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       entry: 'main.ts',
       files: {
         'main.ts': 'missing',
-        ...(evaluationId === 'base' ? {} : { '.tau/parameters/main.ts.json': 'missing' }),
+        ...recordRevision(built),
       },
     },
   });
+  function recordRevision(built: Record<string, unknown>): Record<string, `sha256:${string}`> {
+    const bytes = recordBytesOf(built);
+    return bytes === null ? {} : { '.tau/parameters/main.ts.json': `sha256:${sha256BytesSync(bytes)}` };
+  }
   /** What the pane's view makes of a step. */
   const view = {
     show: vi.fn((_step: BrepTablePreviewStep): BrepTablePreviewOutcome => 'drawn'),
@@ -180,6 +194,8 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       table,
       artifact,
       record,
+      built = record,
+      documentId = 'mock-document',
       viewer = 'pane',
       preview = view,
       content = table.bytes,
@@ -188,6 +204,9 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       Pick<ShownTable, 'table' | 'artifact'> & {
         preview?: ShownTable['preview'];
         record: Record<string, unknown>;
+        /** The record the build read, when the one on disk has changed since. */
+        built?: Record<string, unknown>;
+        documentId?: string;
         viewer?: string;
         content?: Uint8Array<ArrayBuffer>;
         transient?: boolean;
@@ -198,11 +217,13 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       type: 'tableShown',
       viewer,
       shown: {
-        rendering: renderingOf(evaluationId, content, transient),
+        documentId,
+        rendering: renderingOf(evaluationId, content, { ...(transient === undefined ? {} : { transient }), built }),
         request: { view: 'brep' },
         content,
         table,
         record,
+        recordBytes: recordBytesOf(record),
         preview,
         ...(artifact === undefined ? {} : { artifact }),
       },
@@ -236,6 +257,9 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
   };
 }
 
+/** The panes and requests a lane holds a table or an answer for. */
+const heldTables = ({ shown, answers }: ParameterLane): string[] => [...Object.keys(shown), ...Object.keys(answers)];
+
 const stage = { 'main.params.json': new Uint8Array([1]) };
 
 describe('the program lane of a table view', () => {
@@ -253,7 +277,7 @@ describe('the program lane of a table view', () => {
     unit.asked[0]!.answer({ superseded: false, rendering });
     await vi.waitFor(() => {
       expect(Object.values(unit.actor.getSnapshot().context.parameterLane.answers)).toEqual([
-        { evaluationId: 'base', rendering },
+        { documentId: 'mock-document', evaluationId: 'base', rendering },
       ]);
     });
     expect(unit.asked[0]!.close).toHaveBeenCalledOnce();
@@ -529,6 +553,71 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should not blame the program for a record written after its build', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    // An agent writes the record; the table on screen, and one built meanwhile, still have the old values.
+    unit.show('base', { table: artifact.table, artifact, record: wide, built: base });
+    const { parameterLane } = unit.actor.getSnapshot().context;
+    expect(parameterLane).toMatchObject({ check: undefined, mismatches: 0, demotions: {} });
+    // The record's own build is compared as any other.
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    expect(unit.actor.getSnapshot().context.parameterLane.check?.outcome).toBe('agrees');
+    unit.actor.stop();
+  });
+
+  it('should end a released preview when the pane has no table for the new build, and leave later drags to the kernel', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 } });
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.runtime.emitRendered({ ...unit.runtime.rendering, evaluationId: 'wide' } as Rendering);
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+    // The default view succeeds, and the pane's own view of the same build fails.
+    unit.actor.send({ type: 'tableUnavailable', viewer: 'pane' });
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    expect(unit.view.clear).toHaveBeenCalledOnce();
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 }, record: wide })).toBe(false);
+    unit.actor.stop();
+  });
+
+  it('should end a released preview when the unit fails', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 } });
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.runtime.emitDocumentStatus('error');
+    expect(unit.actor.getSnapshot().value).toBe('error');
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should hold nothing of its tables but the demotions once their document has closed', async () => {
+    const unit = await tableUnit();
+    const wrong = await unit.settle(frozenWidth());
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    const { demotions } = unit.actor.getSnapshot().context.parameterLane;
+    expect(Object.keys(demotions)).toHaveLength(1);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 } });
+    unit.actor.send({ type: 'parkRuntime' });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'parked');
+    const { context } = unit.actor.getSnapshot();
+    expect(context.preview).toBeUndefined();
+    expect(heldTables(context.parameterLane)).toEqual([]);
+    expect(context.parameterLane.program).toBeUndefined();
+    expect(context.parameterLane.demotions).toBe(demotions);
+    // The pane still draws the closed document's table; it reaches no build of the next one.
+    unit.show('wide', { table: wrong.table, record: wide });
+    expect(heldTables(unit.actor.getSnapshot().context.parameterLane)).toEqual([]);
+    unit.actor.stop();
+  });
+
   it('should not plan with a program traced at other values than the record has', async () => {
     const unit = await tableUnit();
     const artifact = tracedArtifact();
@@ -540,7 +629,7 @@ describe('the program lane of a table view', () => {
 });
 
 /** A kernel whose BRep view answers with the bracket, plain or with its program, and that counts what it is asked. */
-function bracketRuntime() {
+function bracketRuntime({ isRenewed = false }: Readonly<{ isRenewed?: boolean }> = {}) {
   const counts = { evaluations: 0, plain: 0, parametric: 0, stopped: 0 };
   const hold: { parametric: Promise<void> | undefined } = { parametric: undefined };
   const kernel = defineKernel({
@@ -600,14 +689,19 @@ function bracketRuntime() {
     },
   })();
   const runtime: AnyRuntimeDefinition = defineRuntime({ kernels: [kernel] });
-  const client = createRuntimeClient({
-    transport: inProcessTransport({ runtime, fileSystem: fromMemoryFs({ 'main.bracket': '' }) }),
-  });
+  const source = { text: '' };
+  const connect = () =>
+    createRuntimeClient({
+      transport: inProcessTransport({ runtime, fileSystem: fromMemoryFs({ 'main.bracket': source.text }) }),
+    });
+  let client = connect();
   const actor = createActor(
     cadMachine.provide({
       actors: {
         connectKernelActor: fromSafeAsync(
           async (): Promise<{ type: 'kernelConnected'; client: AppRuntimeClient; cleanups: Array<() => void> }> => {
+            // A parked unit comes back on another worker.
+            client = isRenewed ? connect() : client;
             await client.connect();
             return { type: 'kernelConnected', client, cleanups: [] };
           },
@@ -619,7 +713,7 @@ function bracketRuntime() {
     },
   );
   actor.start();
-  return { actor, counts, hold };
+  return { actor, counts, hold, source };
 }
 
 describe('the program lane over a real runtime', () => {
@@ -640,24 +734,27 @@ describe('the program lane over a real runtime', () => {
       throw new Error('The bracket renders.');
     }
     const { rendering } = outcome;
+    const documentId = opened.context.document!.id;
     const content = rendering.artifact.content as Uint8Array<ArrayBuffer>;
     const present = (bytes: Uint8Array<ArrayBuffer>, artifact?: TracedArtifact): void => {
       actor.send({
         type: 'tableShown',
         viewer: 'pane',
         shown: {
+          documentId,
           rendering,
           request: { view: 'brep' },
           content: bytes,
           table: (artifact ?? tracedArtifact()).table,
           record: {},
+          recordBytes: null,
           preview: { show: () => 'drawn', clear: vi.fn() },
           ...(artifact === undefined ? {} : { artifact }),
         },
       });
     };
     present(content);
-    return { present };
+    return { present, rendering, documentId };
   };
 
   it('should evaluate once for both requests, and never for a drag inside the guards', async () => {
@@ -709,6 +806,33 @@ describe('the program lane over a real runtime', () => {
         expect(counts).toMatchObject({ stopped: 1, evaluations: 2 });
       });
       expect(actor.getSnapshot().context.parameterLane.answers).toEqual({});
+    } finally {
+      disposeCadRuntime(actor.getSnapshot().context);
+      actor.stop();
+    }
+  });
+
+  it('should not take a closed document’s answer for the next one’s, whose worker starts its ids again', async () => {
+    const unit = bracketRuntime({ isRenewed: true });
+    const { actor, source } = unit;
+    try {
+      const { rendering, documentId, present } = await openPane(unit);
+      await waitFor(actor, ({ context }) => Object.keys(context.parameterLane.answers).length === 1);
+      actor.send({ type: 'parkRuntime' });
+      await waitFor(actor, (snapshot) => snapshot.value === 'parked');
+      const before = actor.getSnapshot().context.evaluation;
+      source.text = 'edited while parked';
+      actor.send({ type: 'resumeRuntime' });
+      const { context } = await waitFor(
+        actor,
+        (snapshot) => snapshot.value === 'idle' && snapshot.context.evaluation !== before,
+      );
+      // The collision itself: another document, the same evaluation id.
+      expect(context.document!.id).not.toBe(documentId);
+      expect(context.evaluation!.id).toBe(rendering.evaluationId);
+      expect(heldTables(context.parameterLane)).toEqual([]);
+      present(rendering.artifact.content as Uint8Array<ArrayBuffer>);
+      expect(heldTables(actor.getSnapshot().context.parameterLane)).toEqual([]);
     } finally {
       disposeCadRuntime(actor.getSnapshot().context);
       actor.stop();

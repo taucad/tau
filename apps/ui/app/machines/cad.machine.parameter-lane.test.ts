@@ -719,6 +719,29 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should end a drag whose last value failed to build with its release, and ask for the next build’s program', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 45 } });
+    await vi.waitFor(() => {
+      expect(unit.update).toHaveBeenCalledOnce();
+    });
+    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: true, issues: [] });
+    unit.runtime.emitDocumentStatus('error');
+    expect(unit.actor.getSnapshot().value).toBe('error');
+    unit.actor.send({ type: 'commitParameters', stage });
+    // The document watches the record, and builds it.
+    unit.evaluate('wide');
+    unit.runtime.emitDocumentStatus('ready');
+    unit.runtime.emitViewStatus('ready');
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.show('wide', { table: wideTable(), record: wide });
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(2);
+    });
+    unit.actor.stop();
+  });
+
   it('should end a released preview when the unit fails', async () => {
     const unit = await tableUnit();
     await unit.settle();

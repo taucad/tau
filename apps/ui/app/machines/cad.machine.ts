@@ -2095,6 +2095,9 @@ export const cadMachine = setup({
         initializeModel: renderRequest('connecting', { destroy: true }),
         setEntryPath: renderRequest('connecting', { destroy: true }),
         setPreviewParameters: renderRequest('connecting', { destroy: true }),
+        /* The watched document builds the committed record itself. What ends here is the drag whose last value failed:
+         * its successors would else keep the kernel lane, with no program asked for. */
+        commitParameters: ({ event }) => ({ context: { parameterRender: { kind: 'commit', stage: event.stage } } }),
         ...resultSignals,
       },
     },

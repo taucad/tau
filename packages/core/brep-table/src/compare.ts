@@ -436,6 +436,37 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     comparePoint(kind, 'curves', ends + 2, ends + 3);
   };
 
+  /**
+   * How many curves later the arrived loop starts. A kernel may start the same loop of the same lines at another of its
+   * corners, and where a loop starts draws nothing. 0 when no start puts every line on its own.
+   */
+  const laterStart = (kind: number, firstCurve: number, count: number): number => {
+    const at = (curve: number): number => (firstCurve + (curve % count)) * 8;
+    const isPlain = Array.from(
+      { length: count },
+      (_, curve) =>
+        (words.curves[at(curve)]! & 0xff) === curveType.line &&
+        [1, 2, 3, 4].every((word) => claims('curves', at(curve) + word)),
+    ).every(Boolean);
+    if (!isPlain || turned || slid || poses) {
+      return 0;
+    }
+    const starts = Array.from({ length: count }, (_, start) => start);
+    const fits = (start: number): boolean =>
+      starts.every((curve) =>
+        [1, 2, 3, 4].every((word) => {
+          const [from, to] = [predicted.curves[at(curve) + word]!, actual.curves[at(curve + start) + word]!];
+          // Not modulo a turn: a loop's two seams differ by one.
+          const line = (word % 2 === 1 ? angularU : angularV).has(kind) ? options.angle : options.length;
+          return Math.abs(from - to) <= line + 4 * Math.abs(to) * 2 ** -24;
+        }),
+      );
+    return Math.max(
+      0,
+      starts.findIndex((start) => fits(start)),
+    );
+  };
+
   const compareFace = (face: number, end: number): void => {
     const at = face * 16;
     const record = words.faces[at + 1]!;
@@ -486,7 +517,11 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     const firstLoop = words.faces[at + 2]!;
     for (let loop = firstLoop; loop < firstLoop + words.faces[at + 3]!; loop++) {
       const firstCurve = words.loops[loop * 4]!;
-      for (let curve = firstCurve; curve < firstCurve + words.loops[loop * 4 + 1]!; curve++) {
+      const count = words.loops[loop * 4 + 1]!;
+      if (laterStart(kind, firstCurve, count) > 0) {
+        continue;
+      }
+      for (let curve = firstCurve; curve < firstCurve + count; curve++) {
         compareCurve(kind, curve * 8);
       }
     }

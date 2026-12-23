@@ -40,6 +40,31 @@ describe('compareOutputs', () => {
     expect(off.differing.length > 0 || off.unattributed).toBe(true);
   });
 
+  it('agrees with a loop of the same lines that starts at another corner, and not with other lines', () => {
+    const artifact = tracedCube();
+    const plan = planAt(artifact, 12);
+    const arrivedWith = (change: (curves: Float32Array) => void) => {
+      const arrived = tracedCube();
+      applyOutputs(arrived.table, arrived.outputs, plan);
+      change(arrived.table.floats(0, 'curves') as Float32Array);
+      return compareOutputs({ ...artifact, values: plan.outputs }, arrived.table, options);
+    };
+    // The first face's loop: four lines of eight words.
+    const later = (curves: Float32Array): void => {
+      const loop = curves.slice(0, 32);
+      for (let line = 0; line < 4; line++) {
+        curves.set(loop.subarray(((line + 1) % 4) * 8 + 1, ((line + 1) % 4) * 8 + 5), line * 8 + 1);
+      }
+    };
+
+    expect(arrivedWith(later)).toMatchObject({ differing: [], unattributed: false });
+    const other = arrivedWith((curves) => {
+      later(curves);
+      curves[1]! += 1;
+    });
+    expect(other.differing.length > 0 || other.unattributed).toBe(true);
+  });
+
   it('refuses values of another program', () => {
     const artifact = tracedCube();
     expect(() => compareOutputs({ ...artifact, values: [1] }, artifact.table, options)).toThrow(RangeError);

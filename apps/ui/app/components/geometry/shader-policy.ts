@@ -219,12 +219,12 @@ export const shaderSites = [
       // The static text (analytic proxy and evaluated-grid programs) and the host packer that writes the blocks they read.
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
+      // The one ray of a pixel, from the camera and the viewport.
+      'packages/viewer/src/graphics/three/materials/brep-table-ray.ts',
       // How finely each Bézier set is evaluated, chosen on the host from its control net.
       'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
       // Which trim curves a point is tested against, built on the host from the written words (W45a).
       'packages/viewer/src/graphics/three/materials/brep-table-trims.ts',
-      // The one ray of a pixel, from the camera and the viewport.
-      'packages/viewer/src/graphics/three/materials/brep-table-ray.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],

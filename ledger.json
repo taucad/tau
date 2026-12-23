@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-23T03:13:53.330Z",
+  "updatedAt": "2026-12-23T03:22:02.215Z",
   "ingested": [
     {
       "run": 48212900090,
@@ -68,19 +68,6 @@
       "rejected": 0
     },
     {
-      "run": 48217582468,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "cef1482e4f719f7d3ee017a810f9f6fea06fe7db",
-      "at": "2026-12-09T03:15:44Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 48218513105,
       "attempt": 1,
       "event": "workflow_run",
@@ -89,19 +76,6 @@
       "conclusion": "failure",
       "artifacts": 4,
       "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48219341277,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3483",
-      "sha": "e8beba91e05fec1b5186ad6c4302f75141cdefe1",
-      "at": "2026-12-09T03:20:03Z",
-      "conclusion": "success",
-      "artifacts": 2,
-      "counted": 1810,
       "replayed": 0,
       "rejected": 0
     },
@@ -21021,6 +20995,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51236166162,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3958",
+      "sha": "361452f436d8d739623961ecf610f9fd4e7b2d70",
+      "at": "2026-12-23T03:21:43Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -164329,7 +164316,6 @@
     }
   },
   "shadowTimedRuns": [
-    49458501747,
     49461115500,
     49469993663,
     49470344376,
@@ -164728,7 +164714,8 @@
     51181282385,
     51231061734,
     51231590098,
-    51233421549
+    51233421549,
+    51236166162
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-23": {

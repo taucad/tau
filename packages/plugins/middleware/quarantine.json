@@ -7,9 +7,9 @@
       "issue": 360,
       "tracker": "taucad/tau-brain",
       "class": "unreproduced",
-      "created": "2026-12-09",
-      "expires": "2026-12-23",
-      "evidence": "2 flake events (retry 2) in its last 39 executions; runs 46772636248, 48231486127"
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "7 flake events (retry 7) in its last 140 executions; runs 46772636248, 48231486127, 49397258206, 49475793003, 50308158684, 50453457036, 50915909974"
     }
   ]
 }

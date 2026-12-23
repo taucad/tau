@@ -21,7 +21,7 @@ struct HomeScreen: View {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
                 }
             }
-            .safeAreaInset(edge: .bottom) { AgentBar(placeholder: "What do you want to make?") }
+            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: "What do you want to make?") }
             .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { Task { await app.close() } } })) {
                 if let document = app.document {
                     ProjectScreen(document: document)

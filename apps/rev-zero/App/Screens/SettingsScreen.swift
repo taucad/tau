@@ -35,7 +35,7 @@ struct SettingsScreen: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) { AgentBar() }
+            .safeAreaBar(edge: .bottom) { AgentBar() }
         }
     }
 

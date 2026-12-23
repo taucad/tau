@@ -25,7 +25,8 @@ struct ProjectScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .safeAreaInset(edge: .bottom) { dock }
+        // A panel brings its own bar; a second one would only show through it.
+        .safeAreaInset(edge: .bottom) { if app.panel == nil { dock } }
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -139,7 +140,7 @@ private struct PanelSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) { AgentBar() }
+            .safeAreaBar(edge: .bottom) { AgentBar() } // NATIVE: blurs what scrolls beneath
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))

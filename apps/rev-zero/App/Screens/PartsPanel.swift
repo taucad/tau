@@ -148,7 +148,8 @@ struct PartsPanel: View {
             let text = argument.editable ? argument.text : document.parameters.first { $0.name == argument.text }.map(document.literal(of:))
             guard let text, !argument.name.hasPrefix("$"), text != "true", text != "false" else { return nil }
             if let vector = Literal.vector(text) { return vector.map(Literal.format).joined(separator: " × ") }
-            return Literal.number(text).map(Literal.format) ?? Literal.text(text)
+            if let number = Literal.number(text) { return "\(Naming.argument(argument.name)) \(Literal.format(number))" }
+            return Literal.text(text)
         }
         return values.isEmpty ? nil : values.joined(separator: ", ")
     }

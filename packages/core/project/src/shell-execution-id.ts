@@ -10,7 +10,7 @@
  * other shape. A turn lease read its execution ids as any non-empty text, so a lease keeps reading one that is not a
  * UUID as a {@link LegacyShellExecutionId}; no build is known to have written one.
  */
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { idSchema, opaqueIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 
 /**
@@ -65,11 +65,5 @@ export type LeasedShellExecutionName = ShellExecutionId | LegacyShellExecutionId
  * @returns The execution's name, or `undefined` when the value is not text, is empty or is longer than 8192 characters.
  * @public
  */
-export const parseLeasedShellExecutionName = (value: unknown): LeasedShellExecutionName | undefined => {
-  const execution = shellExecutionIdSchema.safeParse(value);
-  if (execution.success) {
-    return execution.data;
-  }
-  const legacy = legacyShellExecutionIdSchema.safeParse(value);
-  return legacy.success ? legacy.data : undefined;
-};
+export const parseLeasedShellExecutionName = (value: unknown): LeasedShellExecutionName | undefined =>
+  readStored(shellExecutionIdSchema, value) ?? readStored(legacyShellExecutionIdSchema, value);

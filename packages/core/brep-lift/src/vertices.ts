@@ -5,11 +5,11 @@
  * unrolled from the base vertex, with a residual guard.
  */
 import type { BaseRecord } from '#base.js';
-import { distance3, dot3, length3, scale3, sub3 } from '#tape.js';
+import { dot3, length3, scale3, sub3 } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
-import { bestLinearTriple, lineQuadricOf, plainEquations } from '#topology.js';
+import { bestLinearTriple, distinctFaces, lineQuadricOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
 
 /** What `solveVertices` reads. */
@@ -46,10 +46,9 @@ export type VertexCounts = {
  * @param input - The equations, topology, records and auxiliary planes.
  * @returns The solved vertices by id and the counts by method.
  */
-export function solveVertices(input: VertexSolveInput): {
-  solved: Array<Vec | undefined>;
-  counts: VertexCounts;
-} {
+export function* solveVertices(
+  input: VertexSolveInput,
+): Generator<undefined, { solved: Array<Vec | undefined>; counts: VertexCounts }> {
   const { eq, part, topology, records, plain, auxPlanes, auxScalar, guard, coincidence } = input;
   const counts: VertexCounts = {
     vertices: 0,
@@ -61,23 +60,7 @@ export function solveVertices(input: VertexSolveInput): {
   const solved: Array<Vec | undefined> = topology.vertices.map(() => undefined);
   const scalarEquations = (vertex: Vertex): Equation[] => {
     const out: Equation[] = [];
-    const seen: BaseRecord[] = [];
-    for (const face of vertex.faces) {
-      const r = plain[face]!;
-      if (
-        seen.some(
-          (other) =>
-            other.kind === r.kind &&
-            distance3(other.origin, r.origin) < 1e-9 &&
-            distance3(other.z, r.z) < 1e-12 &&
-            Math.abs(other.radius - r.radius) < 1e-12 &&
-            Math.abs(other.major - r.major) < 1e-12 &&
-            Math.abs(other.minor - r.minor) < 1e-12,
-        )
-      ) {
-        continue;
-      }
-      seen.push(r);
+    for (const face of distinctFaces(vertex, plain)) {
       out.push(eq.surface(records[face]!));
     }
     for (const [a, b] of vertex.tangentPairs) {
@@ -95,6 +78,7 @@ export function solveVertices(input: VertexSolveInput): {
     return out;
   };
   for (const vertex of topology.vertices) {
+    yield;
     counts.vertices += 1;
     const label = `part ${String(part)} vertex ${String(vertex.id)}`;
     if (vertex.method === 'none') {

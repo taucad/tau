@@ -10,6 +10,7 @@ import type { UserConfig } from 'tsdown';
 const workerEntries = [
   'src/graphics/three/utils/measurement-features.worker.ts',
   'src/graphics/three/utils/section-surface-topology.worker.ts',
+  'src/graphics/three/workers/brep-table.worker.ts',
   'src/graphics/three/workers/bvh.worker.ts',
 ];
 
@@ -71,6 +72,8 @@ const baseConfig: UserConfig = {
     'src/graphics/three/field-bench-fixtures.ts',
     'src/graphics/three/gltf-world.ts',
     'src/graphics/world-conventions.ts',
+    'src/graphics/three/materials/brep-table-check.ts',
+    'src/graphics/three/materials/brep-table-preview-source.ts',
     'src/graphics/three/materials/infinite-grid-material.ts',
     'src/graphics/three/materials/infinite-grid-material.node.ts',
     'src/graphics/three/post-processing-settings.ts',

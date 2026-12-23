@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { parseAdviceFor } from '../utils/id-kinds.utils.js';
 import { idDeclarationRule } from './id-declaration.js';
 
 const ruleTester = new RuleTester({
@@ -40,6 +41,21 @@ describe('id-declaration', () => {
         { code: 'export type PaneId = (typeof paneIds)[number];', filename: owner },
         { code: 'export const paneIdSchema = z.enum(paneIds);', filename: owner },
         { code: 'const projectId = projectIdSchema.parse(value);', filename: test },
+        {
+          code: 'const [chat, setChat] = useState<ChatId>(); const last = useRef<RunId | undefined>(undefined); const Chat = React.createContext<ChatId | undefined>(undefined);',
+          filename: other,
+          name: 'React state that holds a kind',
+        },
+        {
+          code: 'const kernel = enumParameter<KernelId>(values); const labels = {} as Record<KernelId, string>;',
+          filename: other,
+          name: 'a closed set as a type argument, or as the keys of a record',
+        },
+        {
+          code: "import { z } from 'zod'; export type StoredRunId = RunId | LegacyRunId; export const storedRunIdSchema: z.ZodType<StoredRunId, string> = z.union([runIdSchema, legacyRunIdSchema]);",
+          filename: owner,
+          name: 'a stored kind: a union of a kind and its legacy kind',
+        },
         // Beyond the blueprint's cases:
         {
           code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; const format = opaqueIdFormat({ noun: 'key', maxLength: 64 }); const migrated: IdSchema<ProjectId> = idSchema(format);",
@@ -227,7 +243,7 @@ describe('id-declaration', () => {
           name: 'B a double cast reports once, at the kind',
         },
         {
-          code: 'export const p = cast<ProjectId>(raw); const [s] = useState<ChatId>(); export const q = new Thing<RunId>();',
+          code: 'export const p = cast<ProjectId>(raw); const s = hold<ChatId[]>(); export const q = new Thing<RunId>();',
           filename: owner,
           errors: [{ messageId: 'typeArgumentToId' }, { messageId: 'typeArgumentToId' }],
           name: 'B type arguments holding a kind on any callee',
@@ -242,13 +258,65 @@ describe('id-declaration', () => {
         {
           code: "import type { KernelId } from './kernels'; export const isKernelId = (x: string): x is KernelId => true;",
           filename: owner,
-          errors: [{ messageId: 'guardToId' }],
+          errors: [{ messageId: 'guardToSet', data: { type: 'KernelId', name: 'KernelId' } }],
+          name: 'a guard to a closed set, which says how to narrow to one',
         },
         {
           code: "export type PaneId = 'a' | 'b'; export const p = 'a' as PaneId;",
           filename: owner,
-          errors: [{ messageId: 'castToId' }],
+          errors: [{ messageId: 'castToSet', data: { type: 'PaneId', name: 'PaneId' } }],
           name: 'a cast to a local closed set',
+        },
+        {
+          code: 'const pane = raw as (readonly PaneId[]) | undefined;',
+          filename: owner,
+          errors: [{ messageId: 'castToSet' }],
+          name: 'a cast to values of a closed set',
+        },
+        {
+          code: 'const run = raw as RunId;',
+          filename: owner,
+          errors: [{ messageId: 'castToId', data: { type: 'RunId', advice: parseAdviceFor('RunId', owner, false) } }],
+          name: 'a cast to a kind, which names the schema to parse with',
+        },
+        {
+          code: "import type { ChatId as MyChatId } from '@taucad/project-core/chat-id'; const a = raw as MyChatId; const b = raw as { id: MyChatId }; const c = raw as Map<string, MyChatId>; export const d = cast<MyChatId>(raw); export const e = (x: object): x is { id: MyChatId } => true;",
+          filename: owner,
+          errors: [
+            {
+              messageId: 'castToId',
+              data: { type: 'MyChatId', advice: parseAdviceFor('ChatId', owner, false) },
+            },
+            { messageId: 'castToId' },
+            { messageId: 'castToId' },
+            { messageId: 'typeArgumentToId' },
+            { messageId: 'guardToId' },
+          ],
+          name: 'a kind imported under another name, bare, nested and as a type argument',
+        },
+        {
+          code: "import type { ChatId as Key } from '@taucad/project-core/chat-id'; const a = raw as Key;",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }],
+          name: 'a kind imported under a name that says nothing',
+        },
+        {
+          code: "import type { ChatIds } from './chats'; type OpenRunIds = readonly RunId[]; const a = raw as { ids: ChatIds }; const b = raw as { ids: OpenRunIds };",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }, { messageId: 'castToId' }],
+          name: 'a list of a kind, imported or an alias of this file',
+        },
+        {
+          code: 'const run = raw as RunId;',
+          filename: test,
+          errors: [{ messageId: 'castToId', data: { type: 'RunId', advice: parseAdviceFor('RunId', test, true) } }],
+          name: 'a cast in a test, which names exampleId',
+        },
+        {
+          code: "import { z } from 'zod'; export const storedRunIdSchema: z.ZodType<StoredRunId, string> = z.union([runIdSchema, z.string()]);",
+          filename: owner,
+          errors: [{ messageId: 'kindName' }, { messageId: 'zodKind' }],
+          name: 'a stored kind whose union holds a plain string',
         },
         // Re-review MINOR G: a kind schema's format.
         {
@@ -505,6 +573,12 @@ describe('id-declaration', () => {
           filename: owner,
           errors: [{ messageId: 'kindName' }],
           name: 'a bounded kind schema, which accepts less than its kind',
+        },
+        {
+          code: 'export const storedMessageIdSchema = absentIfRefused(messageIdSchema.max(64), warn);',
+          filename: owner,
+          errors: [{ messageId: 'kindName' }],
+          name: 'a bounded kind schema inside the stored-read helper',
         },
         {
           code: 'declare const brand: unique symbol; export type RevisionId = string & { readonly [brand]: true };',

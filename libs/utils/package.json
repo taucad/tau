@@ -34,7 +34,8 @@
     "./image-probe": "./src/image-probe.ts",
     "./attachment-media": "./src/attachment-media.ts",
     "./origin-answer": "./src/origin-answer.utils.ts",
-    "./deployment-mode": "./src/deployment-mode.utils.ts"
+    "./deployment-mode": "./src/deployment-mode.utils.ts",
+    "./one-of": "./src/one-of.utils.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -113,6 +114,11 @@
         "types": "./dist/deployment-mode.utils.d.mts",
         "import": "./dist/deployment-mode.utils.mjs",
         "default": "./dist/deployment-mode.utils.mjs"
+      },
+      "./one-of": {
+        "types": "./dist/one-of.utils.d.mts",
+        "import": "./dist/one-of.utils.mjs",
+        "default": "./dist/one-of.utils.mjs"
       }
     }
   },

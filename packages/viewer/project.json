@@ -113,7 +113,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The field presenter, harness, grazing and trace rows, the field render bench and the BRep table presenter's acceptance rows (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
+        "description": "The field presenter, harness, grazing and trace rows, the field render bench and the BRep table presenter's acceptance rows (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). A few minutes of tests, most of them the BRep reference intersector.",
         "browsers": ["chromium"]
       },
       "cache": false,
@@ -128,7 +128,7 @@
       "parallelism": false,
       "cache": false,
       "metadata": {
-        "description": "Gate GH's hardware bench (BRep WGSL field rendering blueprint, W20): H1 to H7 from the committed tables and GLBs in src/bench/brep-gh/fixtures on this machine's GPU, writing one results file to out/reports/benchmarks/brep-gh/. Requires BREP_GH_CLASS (HC1 to HC4); refuses to start without it. Operator-run only, never a CI or merge gate; see src/bench/brep-gh/run-sheet.md.",
+        "description": "Gate GH's hardware bench (BRep WGSL field rendering blueprint, W20): GH-2's two runs and H2 to H7 from the committed tables and GLBs in src/bench/brep-gh/fixtures on this machine's GPU, into one results file in out/reports/benchmarks/brep-gh/ that is saved after every row; run again, it goes on from there. Requires BREP_GH_CLASS (HC1 to HC4); refuses to start without it, or on a machine low on disk or memory. Stops after BREP_GH_BUDGET_MINUTES (20). Operator-run only, never a CI or merge gate; see src/bench/brep-gh/run-sheet.md.",
         "browsers": ["chromium"]
       },
       "options": {
@@ -165,6 +165,20 @@
         "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
       }
     },
+    "bench:brep-gh:recovery": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "The bench's recovery on SwiftShader WebGPU: a lost device, a submission that hangs, a run cut off and resumed, stages run apart read as one verdict, bands equal to whole frames, and the shipped programs' pixels. Several minutes.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "software", "BREP_GH_RECOVERY": "1" }
+      }
+    },
     "bench:brep-gh:fixtures": {
       "executor": "nx:run-commands",
       "parallelism": false,
@@ -187,7 +201,7 @@
       },
       "options": {
         "cwd": "{projectRoot}",
-        "command": "vite src/bench/brep-gh --port 5199 --strictPort"
+        "command": "VITE_BREP_GH_COMMIT=$(git rev-parse HEAD) vite src/bench/brep-gh --port 5199 --strictPort"
       }
     },
     "capture:viewer-parity": {

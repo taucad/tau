@@ -67,34 +67,80 @@ const plan = planPreview(subject, { '/width': 50 });
 // { lane: 'program', slots: [50], outputs: [25], moved: [0] }
 ```
 
-A kernel worker traces a build; the bundler rewrites project modules first:
+A kernel worker traces a build of a script whose operators, tests and calls go through the runtime:
 
 ```typescript
-import { parseAst } from 'rolldown/parseAst';
-import { rewriteScalarSource } from '@taucad/scalar-core/rewrite';
-import { createScalarTracer, installScalarRuntime } from '@taucad/scalar-core/tracer';
+import { createScalarTracer, observeScalarLeaks, scalarRuntime } from '@taucad/scalar-core/tracer';
 
-const code = 'export default (p) => p.width / 2 + 1;';
-const { code: traced, sites } = rewriteScalarSource({
-  code,
-  path: 'main.ts',
-  program: parseAst(code),
+const tracer = createScalarTracer();
+const stop = observeScalarLeaks((detail) => {
+  tracer.leak(detail); // out of the trace's sight: no parameter keeps a live level
 });
-
-installScalarRuntime();
-const tracer = createScalarTracer({ sites });
-// Run the rewritten module's main with tracer.parameters(defaults); the kernel's seam calls tracer.resolve
-// on every argument and tracer.read on every value read from evaluated geometry.
+const { width } = tracer.parameters({ width: 40 });
+// The kernel's seam calls tracer.resolve on every argument and tracer.read on every value read from evaluated geometry.
+const half = tracer.resolve(scalarRuntime.div(width, 2)); // 20
+stop();
 const report = tracer.report(); // levels' reasons, guards and escapes per parameter
 ```
 
+The rewrite that makes a script call the runtime belongs to the kernel plugin that traces (`@taucad/replicad`). Observe the
+modules' own evaluation as well as the run: what module scope sets up reaches the run.
+
+### What the tracer observes
+
+A level of `exact` or `pose` is a claim of proof, so the tracer has a list of what it observes and a default for the
+rest. Anything not listed here makes every parameter `structural`; a construct nobody thought of costs levels, never
+correctness.
+
+A traced number stays traced through:
+
+- **Operators and tests** of the script on numbers: arithmetic, comparison, equality, truthiness, `switch`, `typeof`,
+  `instanceof`. A test records a guard or a structural reason.
+- **`Math`**, `Number`, `Boolean`, `Number.isFinite`, `Number.isNaN`, `Number.isInteger`, `Number.isSafeInteger`,
+  `isFinite`, `isNaN` and `Object.is`.
+- **Functions, closures and classes of the script**, private members included. A class may extend another of the script,
+  `Object`, `Map`, `Set`, `WeakMap`, `Error`, `TypeError` or `RangeError`.
+- **Built-ins that only move values**: the array methods that copy, reorder, visit or select by a callback, `Array.from`,
+  `Object.entries`, `Object.assign` and their like, `Map`, `Set`, iterators and promises. `carriers` in
+  `src/tracer/runtime.ts` is the list, with the arguments each one reads.
+- **The kernel library**, which resolves scalars at its own seam and gives the numbers it reads from geometry back as
+  scalars. It must not hand a script a plain object that it reads again later.
+
+A test on a value the program would round otherwise than JavaScript does (`Math.hypot`, `Math.cbrt` and the other
+functions with no instruction, see below) makes its parameters `structural`: near equality its guard could pass where the
+script takes the other branch. Such a value stays traced everywhere else.
+
+A parameter alone becomes `structural` (it records an escape) where a value leaves in the open: into any other built-in,
+a template literal, a bitwise operator or a computed key. Such code may have primitives and plain data (objects, arrays,
+dates, regular expressions, buffers, with data properties only). The number takes the scalar's place in the script's own
+object; nothing is copied or wrapped, and a script cannot tell the two apart.
+
+What the kernel library answers other than a number is an answer too: a boolean, text, `null` or `undefined`, a thrown
+error, a list, which class an object has, whether two objects are the same. `observeKernelAnswers` reports each one
+that a script gets from a function, a constructor, a method or a member, and each member a script assigns; the plugin
+that knows the library decides what may change with a parameter and calls `tracer.leak(detail, indices)` with the
+parameters behind it. Without an observer these answers are not seen, so a plugin that claims `exact` or `pose` must
+install one. `@taucad/replicad` lets every answer escape that is not listed as the same for all parameters: an object
+of the library where a member always gives one, or a fixed set of reported numbers. Which parameters are behind an
+object, that plugin takes from where the object came from: the values the trace saw it made from. An object a script
+came by unseen (a pattern took it out of another one) has an unknown origin, which no later call changes, and every
+parameter is behind it.
+
+Every parameter becomes `structural` (a leak) when the trace cannot say what was read: another built-in is given a function,
+a class instance, an accessor, a frozen object that holds a scalar, or more than 262,144 objects and properties in one
+run; a well-known symbol (`Symbol.toPrimitive`, `Symbol.hasInstance`) or `__proto__` is used; an object is written to one
+the script did not make; a class extends another built-in; `Proxy`, `eval` or `Function` is used; an object of the
+kernel library is taken apart by a pattern, a spread, `in`, `for … in` or `Object.keys` and its like; or a library other than the kernel's is imported.
+
+Two assumptions remain. A platform function written in JavaScript is known only if it is a global, or a member of one,
+when the package loads. And a kernel library that breaks the rule above is not caught here.
+
 ## API
 
-| Entry                         | Purpose                                                                                                                                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@taucad/scalar-core`         | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview` |
-| `@taucad/scalar-core/tracer`  | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `report`, `compile`)                                        |
-| `@taucad/scalar-core/rewrite` | `rewriteScalarSource`: ESTree program in, rewritten text and sites out. The bundler supplies the parser (`rolldown/parseAst` or `oxc-parser`)                                                             |
+| Entry                        | Purpose                                                                                                                                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `scalarSlotMaskSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`    |
+| `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf` |
 
 ### Instruction set, version 0
 

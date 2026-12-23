@@ -18,7 +18,15 @@ import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-p
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { isUniformFieldSample, selectCadFieldRendering } from '#machines/cad.machine.js';
+import {
+  isKernelFreeSample,
+  isUncommittedPreview,
+  selectCadHasKernelFreeLane,
+  selectCadHasTable,
+  selectCadTablePreview,
+} from '#machines/cad.machine.js';
+import type { TableSample } from '#machines/parameter-lane.js';
+import { parameterRecordInputValues } from '@taucad/parameters';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -165,6 +173,27 @@ const scrubGenerationOf = (unit: WeakKey): { current: number } => {
   return generation;
 };
 
+type GeometryUnit = ActorRefFrom<typeof cadMachine>;
+
+/**
+ * What to send a unit for a sample, or `undefined` for one granted only without a kernel that would run it.
+ * The record and the grant matter to a table alone.
+ */
+const selectSampleToSend = (
+  unit: GeometryUnit,
+  { parameters, isKernelFree }: Readonly<{ parameters: Record<string, unknown>; isKernelFree: boolean }>,
+  readRecord: () => TableSample['record'],
+): TableSample | undefined => {
+  const snapshot = unit.getSnapshot();
+  const sample = selectCadHasTable(snapshot) ? { parameters, record: readRecord(), isKernelFree } : { parameters };
+  return isKernelFree && !isKernelFreeSample(snapshot, sample) ? undefined : sample;
+};
+
+const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
+
+const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
+  isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -176,14 +205,18 @@ const scrubGenerationOf = (unit: WeakKey): { current: number } => {
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
- * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05); a
- * sample they cannot hold (no slot, unit text, a fraction for an integer slot) would run the kernel, so
- * past the budget it is dropped and the row previews it alone. Otherwise `scrub` is absent and the row
- * previews the value on its own. `endScrub` stays, so a drag that loses the lane mid-gesture still ends
- * the samples it sent.
+ * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05), and
+ * so does a BRep table for the samples its program answers; a sample they cannot hold (no slot, unit
+ * text, a failed guard) would run the kernel, so past the budget it is dropped and the row previews it
+ * alone. Otherwise `scrub` is absent and the row previews the value on its own. `endScrub` stays, so a
+ * drag that loses the lane mid-gesture still ends the samples it sent.
+ *
+ * A table that comes on screen under a held drag, as an earlier release's does, ends the preview of the
+ * one before it. The held value is then sent again, so the picture does not wait for the pointer.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
+  readRecord: () => Readonly<Record<string, JSONValue>> | undefined,
 ): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
@@ -193,19 +226,20 @@ function useScrubDispatch(
     );
   });
   const isLastRenderWithinBudget = useLastRenderWithinBudget(cadRef);
-  const fieldRendering = useSelector(cadRef, (state) =>
-    state === undefined ? undefined : selectCadFieldRendering(state),
+  // With a table on screen and no program yet, a held drag's samples still say what to draw once it comes.
+  const hasKernelFreeLane = useSelector(
+    cadRef,
+    (state) => state !== undefined && (selectCadHasKernelFreeLane(state) || selectCadHasTable(state)),
   );
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
   const pending = useRef<
-    | Readonly<{
-        generation: number;
-        parameters: Record<string, unknown>;
-        isUniformOnly: boolean;
-      }>
-    | undefined
+    Readonly<{ generation: number; parameters: Record<string, unknown>; isKernelFree: boolean }> | undefined
   >(undefined);
+  /** The held gesture's last sample while a table draws it, and what stops watching that preview. */
+  const drawn = useRef<Readonly<{ sample: NonNullable<typeof pending.current>; unwatch: () => void }> | undefined>(
+    undefined,
+  );
   const frame = useRef<number | undefined>(undefined);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
 
@@ -221,6 +255,38 @@ function useScrubDispatch(
         frame.current = undefined;
       }
     };
+    const stopWatching = (): void => {
+      drawn.current?.unwatch();
+      drawn.current = undefined;
+    };
+    /** Keep a sample nothing can draw yet as the held value: the next table's program may be on its way. */
+    const holdSample = (sample: NonNullable<typeof pending.current>): void => {
+      if (drawn.current !== undefined) {
+        drawn.current = { ...drawn.current, sample };
+      }
+    };
+    const watchPreview = (sample: NonNullable<typeof pending.current>): void => {
+      if (unit === undefined || !selectIsTablePreviewed(unit)) {
+        stopWatching();
+        return;
+      }
+      if (drawn.current !== undefined) {
+        holdSample(sample);
+        return;
+      }
+      const subscription = unit.subscribe((snapshot) => {
+        if (selectCadTablePreview(snapshot) === undefined && drawn.current !== undefined) {
+          pending.current ??= drawn.current.sample;
+          frame.current ??= requestAnimationFrame(pump);
+        }
+      });
+      drawn.current = {
+        sample,
+        unwatch: () => {
+          subscription.unsubscribe();
+        },
+      };
+    };
     function pump(): void {
       frame.current = undefined;
       if (pending.current === undefined || unit === undefined) {
@@ -233,12 +299,15 @@ function useScrubDispatch(
       }
       const next = pending.current;
       pending.current = undefined;
-      // A sample granted on field grounds alone is checked again against the rendering it reaches: a rebuild while it
-      // waited may have changed the slots, and a sample they no longer hold would run the kernel.
-      if (next.isUniformOnly && !isUniformFieldSample(selectCadFieldRendering(snapshot), next.parameters)) {
+      const sample = selectSampleToSend(unit, next, readRecord);
+      // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
+      // have changed the slots or the program, and a sample they no longer hold would run the kernel.
+      if (sample === undefined) {
+        holdSample(next);
         return;
       }
-      unit.send({ type: 'scrubParameters', parameters: next.parameters });
+      unit.send({ type: 'scrubParameters', ...sample });
+      watchPreview(next);
       if (activeGeneration.current?.generation === next.generation) {
         activeGeneration.current = { ...activeGeneration.current, sent: true };
       }
@@ -246,20 +315,36 @@ function useScrubDispatch(
     return {
       scrub(
         field: Readonly<{ pointer: string; value: JSONValue }>,
-        options: Readonly<{ isUniformOnly?: boolean }> = {},
+        options: Readonly<{ isKernelFree?: boolean }> = {},
       ): void {
+        const parameters = withPointerValue({}, field.pointer, field.value);
+        const isKernelFree = options.isKernelFree === true;
+        // Dropped here, a sample no slot and no program holds leaves the one queued before it, and starts no gesture.
+        if (unit !== undefined && selectSampleToSend(unit, { parameters, isKernelFree }, readRecord) === undefined) {
+          holdSample({ generation: latestGeneration.current, parameters, isKernelFree });
+          return;
+        }
         activeGeneration.current ??= { generation: ++latestGeneration.current, sent: false };
         pending.current = {
           generation: activeGeneration.current.generation,
-          parameters: withPointerValue({}, field.pointer, field.value),
-          isUniformOnly: options.isUniformOnly === true,
+          parameters,
+          isKernelFree,
         };
         frame.current ??= requestAnimationFrame(pump);
       },
+      /** Whether a sample would be drawn with no kernel run, so the model follows the drag past the budget. */
+      follows: (field: Readonly<{ pointer: string; value: JSONValue }>): boolean =>
+        unit !== undefined &&
+        selectSampleToSend(
+          unit,
+          { parameters: withPointerValue({}, field.pointer, field.value), isKernelFree: true },
+          readRecord,
+        ) !== undefined,
       async stop(final?: Promise<boolean>): Promise<void> {
         const completed = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
+        stopWatching();
         if (completed?.sent !== true) {
           return;
         }
@@ -268,7 +353,11 @@ function useScrubDispatch(
           return;
         }
         const committed = await final;
-        if (!committed && latestGeneration.current === completed.generation) {
+        if (latestGeneration.current !== completed.generation) {
+          return;
+        }
+        // A final that found its value already in the record writes nothing, so no build ends the preview.
+        if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
         }
       },
@@ -278,12 +367,13 @@ function useScrubDispatch(
         const interrupted = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
+        stopWatching();
         if (interrupted?.sent === true) {
           unit?.send({ type: 'restoreParameters' });
         }
       },
     };
-  }, [cadRef]);
+  }, [cadRef, readRecord]);
 
   useEffect(() => {
     return () => {
@@ -298,19 +388,17 @@ function useScrubDispatch(
     if (isKernelLive) {
       return { scrub: lane.scrub, endScrub: lane.stop };
     }
-    if (fieldRendering === undefined) {
+    if (!hasKernelFreeLane) {
       return { endScrub: lane.stop };
     }
     return {
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
-        if (isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value))) {
-          lane.scrub(field, { isUniformOnly: true });
-        }
+        lane.scrub(field, { isKernelFree: true });
       },
-      followsScrub: (field) => isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value)),
+      followsScrub: lane.follows,
       endScrub: lane.stop,
     };
-  }, [cadRef, fieldRendering, isKernelLive, lane]);
+  }, [cadRef, hasKernelFreeLane, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------
@@ -341,8 +429,13 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
 }
 
 function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
-  const { geometryUnits } = useProject();
-  return useScrubDispatch(geometryUnits.get(entryPath));
+  const { geometryUnits, parameterService } = useProject();
+  // The whole record: a commit whose table is not on screen yet has already changed it.
+  const readRecord = useCallback(() => {
+    const current = parameterService.snapshot(entryPath);
+    return current === undefined ? undefined : parameterRecordInputValues(current.entry);
+  }, [entryPath, parameterService]);
+  return useScrubDispatch(geometryUnits.get(entryPath), readRecord);
 }
 
 /**

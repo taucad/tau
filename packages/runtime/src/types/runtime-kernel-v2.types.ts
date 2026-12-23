@@ -109,6 +109,8 @@ export type Artifact = Readonly<{
   content: Uint8Array<ArrayBuffer> | string;
   units?: Readonly<CadUnits>;
   tessellation?: TessellationReport;
+  /** `false` when the bytes depend on more than the request, so no cache may store them. */
+  reusable?: false;
 }>;
 /** A named export file with an open media type. @public */
 export type ExportFile = Omit<ExistingExportFile, 'mimeType'> & { readonly mimeType: MediaType };
@@ -211,6 +213,11 @@ export type RenderOutput = Readonly<{
   units?: Readonly<CadUnits>;
   /** Cost of the rendered mesh, reported to hosts and agents with the artifact. */
   tessellation?: TessellationReport;
+  /**
+   * `false` when the content depends on more than the source, parameters and options: a fallback after a failure, or
+   * knowledge of the session. The answer is delivered and no cache stores it.
+   */
+  reusable?: false;
   issues?: readonly KernelIssue[];
   mimeType?: never;
 }>;

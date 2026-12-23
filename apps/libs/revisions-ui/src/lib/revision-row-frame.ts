@@ -4,6 +4,7 @@
  * kind refuses is set aside with a warning and the rest of the row is kept; only a row whose own revision id is refused
  * is set aside, since nothing could address it.
  */
+import { readStored, warnSetAsideOnce } from '@taucad/ids';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
@@ -28,51 +29,22 @@ export type RevisionRowFrame = Omit<RevisionRow, KindedField> & {
   readonly [Key in keyof Pick<RevisionRow, KindedField>]: Textual<RevisionRow[Key]>;
 };
 
-/** The refused values already warned about, by field; at most {@link warnedLimit}, then it starts again. */
-const warned = new Set<string>();
-const warnedLimit = 256;
-
 /**
  * Warn that a field's value is set aside: once per field and value, since every read repeats the history.
  *
  * @param field - The field, for the warning.
- * @param value - The value it held.
+ * @returns The reporter for that field.
  */
-const warnSetAside = (field: string, value: unknown): void => {
-  const key = `${field}\u0000${JSON.stringify(value)}`;
-  if (warned.has(key)) {
-    return;
-  }
-  if (warned.size >= warnedLimit) {
-    warned.clear();
-  }
-  warned.add(key);
-  console.warn(`[revisions] a revision row's ${field} is not one, so it is set aside`);
-};
-
-/**
- * Parse one id field: its kind, or `undefined` set aside with a warning (once per field and value).
- *
- * @param schema - The id's schema.
- * @param schema.safeParse - Parses a value.
- * @param value - The text the row held, or `undefined` when it held none.
- * @param field - The field, for the warning.
- * @returns The id, or `undefined` when there was none or its kind refused it.
- */
-const idOf = <Kind>(
-  schema: Readonly<{ safeParse: (value: unknown) => { success: true; data: Kind } | { success: false } }>,
-  value: unknown,
-  field: string,
-): Kind | undefined => {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    warnSetAside(field, value);
-    return undefined;
-  }
-  return parsed.data;
+const setAsideAs = (field: string): ((value: unknown) => void) =>
+  warnSetAsideOnce(`[revisions] a revision row's ${field} is not one, so it is set aside`);
+const onSetAside = {
+  revisionId: setAsideAs('revision id'),
+  treeId: setAsideAs('tree id'),
+  turnId: setAsideAs('turn id'),
+  restoredFrom: setAsideAs('restore source'),
+  parent: setAsideAs('parent'),
+  otherParent: setAsideAs('other parent'),
+  otherParents: setAsideAs('other parents'),
 };
 
 /**
@@ -87,11 +59,11 @@ const otherParentsOf = (value: unknown): RevisionRow['otherParents'] => {
     return undefined;
   }
   if (!Array.isArray(value)) {
-    warnSetAside('other parents', value);
+    onSetAside.otherParents(value);
     return undefined;
   }
   return value.flatMap((other: unknown) => {
-    const id = idOf(revisionIdSchema, other, 'other parent');
+    const id = readStored(revisionIdSchema, other, onSetAside.otherParent);
     return id === undefined ? [] : [id];
   });
 };
@@ -108,18 +80,18 @@ export const parseRevisionRow = <Row extends RevisionRowFrame>(
   row: Row,
 ): (Omit<Row, KindedField> & RevisionRow) | undefined => {
   const { revisionId: revisionText, treeId, turnId, restoredFrom, parent, otherParents, ...rest } = row;
-  const revisionId = idOf(revisionIdSchema, revisionText, 'revision id');
+  const revisionId = readStored(revisionIdSchema, revisionText, onSetAside.revisionId);
   if (revisionId === undefined) {
     return undefined;
   }
-  const tree = idOf(treeIdSchema, treeId, 'tree id');
-  const source = idOf(revisionIdSchema, restoredFrom, 'restore source');
-  const first = idOf(revisionIdSchema, parent, 'parent');
+  const tree = readStored(treeIdSchema, treeId, onSetAside.treeId);
+  const source = readStored(revisionIdSchema, restoredFrom, onSetAside.restoredFrom);
+  const first = readStored(revisionIdSchema, parent, onSetAside.parent);
   const others = otherParentsOf(otherParents);
   return {
     ...rest,
     revisionId,
-    turnId: idOf(turnIdSchema, turnId, 'turn id'),
+    turnId: readStored(turnIdSchema, turnId, onSetAside.turnId),
     ...(tree === undefined ? {} : { treeId: tree }),
     ...(source === undefined ? {} : { restoredFrom: source }),
     ...(first === undefined ? {} : { parent: first }),

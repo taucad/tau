@@ -34,6 +34,7 @@ import type {
 } from '#types/runtime-client.alias.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
+import { sha256BytesSync } from '@taucad/utils/hash';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
@@ -43,6 +44,7 @@ import {
   leaveTable,
   planTableStep,
   showTable,
+  panesOfPreview,
   tableRequestKey,
   tableWithoutProgram,
   withoutTables,
@@ -407,6 +409,12 @@ const planScrub = (
 const isTablePreview = (preview: CadContext['preview']): preview is TablePreview =>
   preview !== undefined && 'plan' in preview;
 
+/** What a change of the panes' tables leaves of the preview: it ends in each pane alone, and with the last of them. */
+const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): CadPatch => ({
+  parameterLane,
+  ...(isTablePreview(preview) && panesOfPreview(parameterLane, preview).length === 0 ? { preview: undefined } : {}),
+});
+
 /** The evaluation of the unit's current values; `undefined` while an edit is on its way. */
 const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): Evaluation['id'] | undefined =>
   evaluation?.id === supersededEvaluationId ? undefined : evaluation?.id;
@@ -756,6 +764,36 @@ const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, s
 
 type TableProgramInput = Readonly<{ machineRef: AnyActorRef }>;
 
+/**
+ * Tells of an edit to a file the build read. The worker hears of one too, but evaluates it only after the render it is
+ * in, and the document stays `ready` until then. An echo of the bytes that were built is no edit.
+ */
+const watchBuiltFiles = (
+  { fileManagerRef }: CadContext,
+  { sourceRevision }: ShownTable['rendering'],
+  onEdited: () => void,
+): (() => void) => {
+  const files = fileManagerRef?.getSnapshot().context.contentService;
+  if (files === undefined || sourceRevision === undefined) {
+    return () => undefined;
+  }
+  const built = Object.keys(sourceRevision.files);
+  const isAsBuilt = async (path: string): Promise<boolean> => {
+    // Not the cached bytes: this event can come before the one that drops them.
+    const read = await files.rereadOutcome(path);
+    return read.kind === 'text' && sourceRevision.files[path] === `sha256:${sha256BytesSync(read.content)}`;
+  };
+  const watch = files.watchReady({ paths: built }, async (event) => {
+    const areAsBuilt = await Promise.all(('path' in event ? [event.path] : built).map(async (path) => isAsBuilt(path)));
+    if (areAsBuilt.includes(false)) {
+      onEdited();
+    }
+  });
+  return () => {
+    watch.dispose();
+  };
+};
+
 /** Render the build on screen once more with its program: the same evaluation, so no second kernel run (I8). */
 const requestTableProgram = async (
   context: CadContext,
@@ -771,20 +809,25 @@ const requestTableProgram = async (
     options: { ...request.options, parametric: true },
     ...(request.instance === undefined ? {} : { instance: request.instance }),
   });
+  const edited = new AbortController();
+  const stopWatching = watchBuiltFiles(context, rendering, () => {
+    edited.abort();
+  });
   try {
-    const outcome = await view.rendering({ signal });
+    const outcome = await view.rendering({ signal: AbortSignal.any([signal, edited.signal]) });
     return !outcome.superseded && outcome.rendering.success && outcome.rendering.evaluationId === rendering.evaluationId
       ? outcome.rendering
       : undefined;
   } finally {
-    // Closing the view is also what stops a render an edit has superseded.
+    // Closing the view is also what stops a render an edit has superseded: the runtime stops none by itself.
     view.close();
+    stopWatching();
   }
 };
 
 /**
- * Asks for the program of each committed table that comes on screen, for as long as the unit is idle: an edit leaves
- * `idle`, which stops this actor and its request with it.
+ * Asks for the program of each committed table that comes on screen, for as long as the unit is idle: an edit the unit
+ * sends leaves `idle`, which stops this actor and its request with it. An edited file ends the request alone.
  */
 const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input: { machineRef }, signal }) => {
   const nextTable = ({ context }: Readonly<{ context: CadContext }>): ShownTable | undefined =>
@@ -827,24 +870,30 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
 const drawTablePreviewActor = createCallbackLogic<EventObject, TableProgramInput>(({ input: { machineRef } }) => {
   let drawn: TablePreview | undefined;
   let panes: ReadonlyArray<ShownTable['preview']> = [];
-  const clear = (): void => {
+  /** The panes that draw the preview from here on; one that has left it gets its committed words back. */
+  const keep = (current: typeof panes): void => {
     for (const pane of panes) {
-      pane.clear();
+      if (!current.includes(pane)) {
+        pane.clear();
+      }
     }
-    panes = [];
+    panes = current;
   };
   const subscription = machineRef.subscribe(({ context }: Readonly<{ context: CadContext }>) => {
     const next = isTablePreview(context.preview) ? context.preview : undefined;
     const isDrawn = next?.plan === drawn?.plan;
     drawn = next;
     if (next === undefined) {
-      clear();
+      keep([]);
       return;
     }
-    const current = Object.values(context.parameterLane.shown).map(({ preview }) => preview);
+    // A pane that already has the next table on screen takes no step of the one before.
+    const current = panesOfPreview(context.parameterLane, next).map(
+      (viewer) => context.parameterLane.shown[viewer]!.preview,
+    );
     // A release keeps the plan on screen: only a pane that has come to show the table since still needs it.
     const waiting = isDrawn ? current.filter((pane) => !panes.includes(pane)) : current;
-    panes = current;
+    keep(current);
     const outcomes = waiting.map((pane) => pane.show(next));
     if (outcomes.some((outcome) => outcome !== 'drawn')) {
       machineRef.send({ type: 'previewRefused', preview: next });
@@ -852,7 +901,7 @@ const drawTablePreviewActor = createCallbackLogic<EventObject, TableProgramInput
   });
   return () => {
     subscription.unsubscribe();
-    clear();
+    keep([]);
   };
 });
 
@@ -1612,28 +1661,19 @@ export const cadMachine = setup({
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
     tableShown: ({ context, event }) => {
-      const { document, preview } = context;
-      if (event.shown.documentId !== document?.id) {
+      if (event.shown.documentId !== context.document?.id) {
         return {};
       }
-      const isPreviewEnded = isTablePreview(preview) && event.shown.content !== preview.content;
-      return {
-        context: {
-          parameterLane: showTable(context.parameterLane, event, {
-            evaluationId: currentEvaluationId(context),
-            defaults: context.parameterManifest?.defaults ?? {},
-            evaluateOptions: context.evaluateOptions,
-          }),
-          ...(isPreviewEnded ? { preview: undefined } : {}),
-        },
-      };
+      const parameterLane = showTable(context.parameterLane, event, {
+        evaluationId: currentEvaluationId(context),
+        defaults: context.parameterManifest?.defaults ?? {},
+        evaluateOptions: context.evaluateOptions,
+      });
+      return { context: tablesPatch(context, parameterLane) };
     },
     /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
     tableUnavailable: ({ context, event }) => ({
-      context: {
-        parameterLane: leaveTable(context.parameterLane, event.viewer),
-        ...(isTablePreview(context.preview) ? { preview: undefined } : {}),
-      },
+      context: tablesPatch(context, leaveTable(context.parameterLane, event.viewer)),
     }),
     gpuIssuesReported: ({ event }) => ({
       context: { gpuIssues: event.issues },
@@ -1671,8 +1711,7 @@ export const cadMachine = setup({
       }
       const parameterLane =
         event.isTable === true ? context.parameterLane : leaveTable(context.parameterLane, event.viewerId);
-      const isPreviewEnded = parameterLane !== context.parameterLane && isTablePreview(context.preview);
-      return { context: { edgeViewers, parameterLane, ...(isPreviewEnded ? { preview: undefined } : {}) } };
+      return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -2137,11 +2176,16 @@ export const selectCadFieldPreview = ({ context }: CadSnapshot): FieldPreview | 
 /** The words a table's program computed for the drag in hand: an unconfirmed picture, never the model. */
 export const selectCadTablePreview = ({ context }: CadSnapshot): TablePreview | undefined =>
   isTablePreview(context.preview) ? context.preview : undefined;
-/** Whether the picture is a drag no one has committed: a capture taken now would pass a preview off as the model (I3). */
-export const selectCadIsUncommittedPreview = (snapshot: CadSnapshot): boolean => {
+/** The preview one pane draws: none once its own next table is on screen, whatever the panes beside it still show. */
+export const selectCadPanePreview = (snapshot: CadSnapshot, viewer: string): TablePreview | undefined => {
   const preview = selectCadTablePreview(snapshot);
-  return preview !== undefined && preview.isReleased !== true;
+  return preview !== undefined && panesOfPreview(snapshot.context.parameterLane, preview).includes(viewer)
+    ? preview
+    : undefined;
 };
+/** Whether a preview is a drag no one has committed: a capture taken now would pass it off as the model (I3). */
+export const isUncommittedPreview = (preview: TablePreview | undefined): boolean =>
+  preview !== undefined && preview.isReleased !== true;
 /** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
 export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
   Object.keys(context.parameterLane.shown).length > 0;

@@ -24,9 +24,9 @@ import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
+  isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
-  selectCadIsUncommittedPreview,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
 import type { TableSample } from '#machines/parameter-lane.js';
@@ -177,7 +177,8 @@ const selectSampleToSend = (
 
 const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
 
-const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean => selectCadIsUncommittedPreview(unit.getSnapshot());
+const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
+  isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
 /**
  * Drag-time dispatch for one geometry unit (D2).

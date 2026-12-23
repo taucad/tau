@@ -199,6 +199,23 @@ describe('useTableLane', () => {
     expect(send).toHaveBeenLastCalledWith({ type: 'tableUnavailable', viewer: 'pane' });
   });
 
+  it('should go back to the plain table when the viewer refuses the one with its program', () => {
+    const { result, answer, send } = renderPane();
+    act(() => {
+      answer('one', withProgram);
+    });
+    expect(result.current.rendering).toBe(withProgram);
+    act(() => {
+      result.current.onRefused?.(contentOf(withProgram));
+    });
+    expect(result.current.rendering).toBe(plain);
+    expect(send).not.toHaveBeenCalled();
+    act(() => {
+      result.current.onPresented?.({ content: contentOf(plain), table });
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'tableShown' }));
+  });
+
   it('should report a new build that brings the bytes already on screen', () => {
     const { result, send, rerender } = renderPane();
     act(() => {

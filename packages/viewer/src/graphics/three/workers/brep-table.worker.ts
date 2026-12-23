@@ -61,6 +61,11 @@ const inSlices = async <Result>(id: number, steps: Generator<void, Result, void>
 };
 
 const findEdges = async ({ id, bytes }: EdgesJob): Promise<void> => {
+  // Its cancel may have come with it.
+  await turn();
+  if (!wanted.has(id)) {
+    return;
+  }
   const read = readBrepTable(bytes);
   if ('refusal' in read) {
     throw new TypeError(`the content is no table: ${read.refusal.detail}`);

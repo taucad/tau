@@ -421,11 +421,21 @@ describe('the BRep table worker', () => {
     const expected = finishSteps(brepTableEdgeAnchorSteps(read.value));
     expect(await find(bytes)).toEqual(expected);
 
-    // Cancelled as the worker searches: it answers the next request before it could have ended.
+    // Cancelled as soon as it is sent: the worker hears of it before it searches.
     const dropped = vi.fn<() => void>();
+    const { port } = started[0]!;
+    const post = port.postMessage.bind(port);
+    const cancelled = new Promise<void>((resolve) => {
+      vi.spyOn(port, 'postMessage').mockImplementationOnce((message, transfer) => {
+        post(message, transfer);
+        queueMicrotask(() => {
+          cancel();
+          resolve();
+        });
+      });
+    });
     const cancel = client.edges(bytes, { anchors: dropped, failed: dropped, unavailable: dropped });
-    await settle();
-    cancel();
+    await cancelled;
     const small = bytesOf('src/bench/brep-gh/fixtures/hollow-box.table.bin.gz');
     expect(await find(small)).toHaveLength(1);
     expect(dropped).not.toHaveBeenCalled();

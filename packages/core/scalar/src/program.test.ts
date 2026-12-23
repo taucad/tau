@@ -37,6 +37,37 @@ describe('createScalarProgramBuilder', () => {
     expect(builder.constantOf(builder.emit('mul', [x, builder.constant(0)]))).toBeUndefined();
   });
 
+  it('should share constants by value: one NaN, and a zero apart from its negative', () => {
+    const builder = createScalarProgramBuilder();
+    const [zero, negative, nan] = [0, -0, Number.NaN].map((value) => builder.constant(value));
+    expect(new Set([zero, negative, nan]).size).toBe(3);
+    expect([0, -0, Number.NaN].map((value) => builder.constant(value))).toEqual([zero, negative, nan]);
+    expect(Object.is(builder.constantOf(negative!), -0)).toBe(true);
+    expect([...builder.build().constants]).toEqual([0, -0, Number.NaN]);
+  });
+
+  it('should keep instructions of one, two and three operands apart, by opcode and by operand', () => {
+    const builder = createScalarProgramBuilder();
+    const slots = Array.from({ length: 40 }, (_, index) => builder.slot(index));
+    const emitAll = (): number[] =>
+      slots.flatMap((a) => [
+        builder.emit('sin', [a]),
+        builder.emit('cos', [a]),
+        ...slots.flatMap((b) => [
+          builder.emit('sub', [a, b]),
+          builder.emit('div', [a, b]),
+          builder.emit('sel', [a, b, slots[0]!]),
+          builder.emit('sel', [a, slots[1]!, b]),
+        ]),
+      ]);
+    const first = emitAll();
+    // `sel(a, 1, 0)` is written by both of its lines.
+    expect(new Set(first).size).toBe(first.length - slots.length);
+    const { length } = builder;
+    expect(emitAll()).toEqual(first);
+    expect(builder.length).toBe(length);
+  });
+
   it('should refuse a register that is not yet written and a wrong arity', () => {
     const builder = createScalarProgramBuilder();
     const x = builder.slot(0);

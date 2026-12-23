@@ -44,26 +44,35 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
   const ops: number[] = [];
   const args: number[] = [];
   const constants: number[] = [];
-  const constantOfRegister = new Map<number, number>();
-  const keys = new Map<string, number>();
+  /** The constant of each register; undefined for one that is computed. */
+  const constantOfRegister: Array<number | undefined> = [];
+  // The registers of each opcode by its operands. Two registers pack into one exact double while both are below 2^26,
+  // far past `scalarProgramLimits`; three keep a text key.
+  const keys = scalarOps.map(() => new Map<number | string, number>());
+  const constantKeys = new Map<number, number>();
+  let negativeZero: number | undefined;
 
   const push = (code: number, operands: readonly number[]): number => {
-    const key = `${String(code)}:${operands.join(',')}`;
-    const existing = keys.get(key);
+    const known = keys[code]!;
+    const key = operands.length > 2 ? operands.join(',') : operands[0]! * 2 ** 26 + (operands[1] ?? 0);
+    const existing = known.get(key);
     if (existing !== undefined) {
       return existing;
     }
     const register = ops.length;
     ops.push(code);
-    args.push(...operands);
-    keys.set(key, register);
+    constantOfRegister.push(undefined);
+    for (const operand of operands) {
+      args.push(operand);
+    }
+    known.set(key, register);
     return register;
   };
 
   const constant = (value: number): number => {
-    // Object.is keys keep -0 apart from 0 and give NaN one entry.
-    const key = `c:${Object.is(value, -0) ? '-0' : String(value)}`;
-    const existing = keys.get(key);
+    // A map gives NaN one entry and takes -0 for 0, so -0 is kept apart.
+    const isNegativeZero = Object.is(value, -0);
+    const existing = isNegativeZero ? negativeZero : constantKeys.get(value);
     if (existing !== undefined) {
       return existing;
     }
@@ -71,18 +80,22 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
     ops.push(scalarOpCode.const);
     args.push(constants.length);
     constants.push(value);
-    keys.set(key, register);
-    constantOfRegister.set(register, value);
+    if (isNegativeZero) {
+      negativeZero = register;
+    } else {
+      constantKeys.set(value, register);
+    }
+    constantOfRegister[register] = value;
     return register;
   };
 
   const identity = (code: number, operands: readonly number[]): number | undefined => {
     const [a = -1, b = -1] = operands;
-    const right = constantOfRegister.get(b);
+    const right = constantOfRegister[b];
     if ((code === scalarOpCode.mul || code === scalarOpCode.div) && right === 1) {
       return a;
     }
-    if (code === scalarOpCode.mul && constantOfRegister.get(a) === 1) {
+    if (code === scalarOpCode.mul && constantOfRegister[a] === 1) {
       return b;
     }
     if (code === scalarOpCode.sub && Object.is(right, 0)) {
@@ -91,10 +104,10 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
     if (code === scalarOpCode.add && Object.is(right, -0)) {
       return a;
     }
-    if (code === scalarOpCode.add && Object.is(constantOfRegister.get(a), -0)) {
+    if (code === scalarOpCode.add && Object.is(constantOfRegister[a], -0)) {
       return b;
     }
-    const condition = constantOfRegister.get(a);
+    const condition = constantOfRegister[a];
     if (code === scalarOpCode.sel && condition !== undefined) {
       return condition > 0 ? b : operands[2];
     }
@@ -119,9 +132,11 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
         throw new RangeError(`Register ${String(register)} is not written before instruction ${String(ops.length)}.`);
       }
     }
-    const values = registers.map((register) => constantOfRegister.get(register));
-    if (values.every((value) => value !== undefined)) {
-      return constant(applyCode(code, values[0]!, values[1] ?? Number.NaN, values[2] ?? Number.NaN));
+    if (registers.every((register) => constantOfRegister[register] !== undefined)) {
+      const [a = Number.NaN, b = Number.NaN, c = Number.NaN] = registers.map(
+        (register) => constantOfRegister[register],
+      );
+      return constant(applyCode(code, a, b, c));
     }
     const same = identity(code, registers);
     if (same !== undefined) {
@@ -151,14 +166,14 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
       return register;
     },
     emit,
-    constantOf: (register) => constantOfRegister.get(register),
+    constantOf: (register) => constantOfRegister[register],
     get length() {
       return ops.length;
     },
     build: () => ({
-      ops: Uint8Array.from(ops),
-      args: Uint32Array.from(args),
-      constants: Float64Array.from(constants),
+      ops: new Uint8Array(ops),
+      args: new Uint32Array(args),
+      constants: new Float64Array(constants),
     }),
   };
 }
@@ -379,9 +394,9 @@ function sweep(program: ScalarProgram, roots: readonly number[]): ScalarProgramO
   }
   return {
     program: {
-      ops: Uint8Array.from(ops),
-      args: Uint32Array.from(args),
-      constants: Float64Array.from(constants),
+      ops: new Uint8Array(ops),
+      args: new Uint32Array(args),
+      constants: new Float64Array(constants),
     },
     registers,
   };

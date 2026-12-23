@@ -118,6 +118,23 @@ const sources: Record<string, string> = {
       drawRoundedRectangle(p.width, 12, 2).sketchOnPlane().extrude(6).translate([p.shift, 0, 3]).rotate(p.turn),
     ];
   `,
+  // `raise > 0` is false at 0 and stays false below: the base stands on the edge of the test.
+  'held.ts': `
+    import { drawRoundedRectangle } from 'replicad';
+    export const defaultParams = { shift: 5, raise: 0 };
+    export default (p: typeof defaultParams) => {
+      const plate = drawRoundedRectangle(20, 12, 2).sketchOnPlane().extrude(6).translateX(p.shift);
+      return p.raise > 0 ? plate.translateZ(p.raise) : plate;
+    };
+  `,
+  'held-loft.ts': `
+    import { drawCircle, drawRectangle } from 'replicad';
+    export const defaultParams = { shift: 5, raise: 0 };
+    export default (p: typeof defaultParams) => {
+      const loft = drawRectangle(20, 20).sketchOnPlane('XY').loftWith(drawCircle(8).sketchOnPlane('XY', 15));
+      return p.raise > 0 ? loft.translate([p.shift, 0, p.raise]) : loft.translateX(p.shift);
+    };
+  `,
   'slid.ts': `
     import { drawRoundedRectangle } from 'replicad';
     export const defaultParams = { width: 20, shift: 5 };
@@ -404,6 +421,13 @@ describe('levels never fail a build', () => {
     expect(artifact.capability).toBe('anchors');
     expect(levelsOf(artifact)).toEqual(levels);
     expect(artifact.slots.every(({ detail }) => detail?.endsWith('(no rule)'))).toBe(true);
+  });
+
+  it.each(['held.ts', 'held-loft.ts'])('%s previews from a base on the edge of a script test', async (path) => {
+    const artifact = await tracedOf(path);
+    expect(artifact.guards.some(({ source }) => source === 'script')).toBe(true);
+    expect(planPreview(artifact, { '/shift': 9 }).lane).toBe('program');
+    expect(planPreview(artifact, { '/raise': 1 }).lane).toBe('kernel');
   });
 
   it('gives a posed part a pose program beside its lifted words', async () => {

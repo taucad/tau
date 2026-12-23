@@ -21,6 +21,7 @@ import {
   scalarProgramLimits,
 } from '@taucad/scalar-core';
 import type {
+  ScalarGuard,
   ScalarProgram,
   ScalarProgramBuilder,
   ScalarReason,
@@ -118,6 +119,26 @@ function* append(
 /** Slots in the order the artifact writes them, and the pose program over them. */
 type PoseInput = Readonly<{ pose: ReplicadPoseProgram; slots: readonly ScalarSlot[]; instances: readonly number[] }>;
 
+/**
+ * The script guards of a pose program in the joined one. As in the lift, a test the base holds at zero is one that
+ * equality keeps, and a guard fails at zero: the least double keeps it above.
+ */
+const heldGuards = (
+  builder: ScalarProgramBuilder,
+  { program, guards }: ReplicadPoseProgram,
+  { placed, order, base }: Readonly<{ placed: readonly number[]; order: readonly number[]; base: readonly number[] }>,
+): ScalarGuard[] => {
+  const registers = evaluateScalarProgram(program, base);
+  return guards.map((guard) => {
+    const reg = placed[guard.reg]!;
+    return {
+      ...guard,
+      reg: registers[guard.reg] === 0 ? builder.emit('add', [reg, builder.constant(Number.MIN_VALUE)]) : reg,
+      slots: guard.slots.map((slot) => order[slot]!).toSorted((a, b) => a - b),
+    };
+  });
+};
+
 /** Join the pose program to a lifted one (or to nothing). */
 function* withPose(
   { pose, slots, instances }: PoseInput,
@@ -128,6 +149,10 @@ function* withPose(
   const order = pose.slots.map((pointer) => slots.findIndex((slot) => slot.pointer === pointer));
   const placed = yield* append(builder, pose.program, (slot) => order[slot]!);
   yield;
+  // The lift writes the script's guards; without it the pose program's own copies hold them.
+  const guards = lifted
+    ? lifted.guards.map((guard) => ({ ...guard, reg: kept[guard.reg]! }))
+    : heldGuards(builder, pose, { placed, order, base: order.map((slot) => slots[slot]!.base) });
   const program = builder.build();
   const posed: ArtifactOutput[] = pose.outputs.map(({ reg, instance, component }) => ({
     reg: placed[reg]!,
@@ -146,14 +171,7 @@ function* withPose(
   return {
     program,
     outputs,
-    // The lift writes the script's guards; without it the pose program's own copies hold them.
-    guards: lifted
-      ? lifted.guards.map((guard) => ({ ...guard, reg: kept[guard.reg]! }))
-      : pose.guards.map((guard) => ({
-          ...guard,
-          reg: placed[guard.reg]!,
-          slots: guard.slots.map((slot) => order[slot]!).toSorted((a, b) => a - b),
-        })),
+    guards,
     checked: {
       base: { maxWordError: Math.max(lifted?.checked.base.maxWordError ?? 0, poseError), words: outputs.length },
     },

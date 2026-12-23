@@ -488,6 +488,7 @@ describe('levels never fail a build', () => {
     ['Object.values', 'Object.values(p).includes(30)'],
     ['JSON', "JSON.stringify(p).includes('30')"],
     ['a property key', '({ 30: true } as Record<number, boolean>)[p.width]'],
+    ['a length the program rounds otherwise', 'Math.hypot(p.width, 60) > 65'],
   ])('is not exact when the script compares by %s', async (_name, test) => {
     const path = `hidden-${String(Object.keys(sources).length)}.ts`;
     sources[path] = `
@@ -497,7 +498,9 @@ describe('levels never fail a build', () => {
     `;
     const from = clientFor({ compute: 'memory' });
     try {
-      expect(levelsOf(await artifactOf(path, { from }))['width']).toMatch(/^structural\/(?:escape|equality)$/u);
+      expect(levelsOf(await artifactOf(path, { from }))['width']).toMatch(
+        /^structural\/(?:escape|equality|rounding)$/u,
+      );
     } finally {
       await from.shutdown();
     }

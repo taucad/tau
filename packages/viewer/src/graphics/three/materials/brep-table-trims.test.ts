@@ -9,7 +9,11 @@ import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
 import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import { brepTrimPlanSteps, brepTrimSlotFinder } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimPlan } from '#graphics/three/materials/brep-table-trims.js';
-import { brepTrimIndexCountShift, brepTrimIndexHeaderWords } from '#graphics/three/materials/brep-table-wgsl.js';
+import {
+  brepTrimIndexCountShift,
+  brepTrimIndexHeaderWords,
+  brepTrimReach,
+} from '#graphics/three/materials/brep-table-wgsl.js';
 import { heldInBox, trimFaceOf, trimWalker, turned } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 import type { TrimWalk } from '#graphics/three/materials/brep-table-trims.test-utils.js';
 
@@ -462,7 +466,7 @@ describe('the trim index', { timeout: 30_000 }, () => {
       const { words } = readWords(`${bench}${name}.table.bin.gz`);
       const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
       const walker = trimWalker({ words, trims: new Uint32Array(0), ...exact });
-      let [judged, wrong, wrongUnheld] = [0, 0, 0];
+      let [judged, wrong, wrongUnheld, pastReach] = [0, 0, 0, 0];
       for (let part = 0; part < words[2]!; part++) {
         for (let face = 0; face < words[16 + 16 * part]!; face++) {
           const record = words[16 + 16 * part + 1]! + face * 16;
@@ -484,12 +488,16 @@ describe('the trim index', { timeout: 30_000 }, () => {
               wrong += held !== undefined && walker.whole(part, face, held).inside === inside ? 0 : 1;
               wrongUnheld += walker.whole(part, face, at(out)).inside === inside ? 0 : 1;
             }
+            // Past the reach, or 16 units where those are more, there is no face; the rest is what the words round by.
+            const reach = Math.max((brepTrimReach * Math.max(1, high - low)) / unit, 16);
+            pastReach += heldInBox(words, part, face, at(reach * 1.01 + 4)) === undefined ? 0 : 1;
           }
         }
       }
 
       expect(judged).toBeGreaterThan(5000);
       expect(wrong).toBe(0);
+      expect(pastReach).toBe(0);
       // Negative control: the half-open test alone loses the upper edges, and what is past any edge.
       expect(wrongUnheld).toBeGreaterThan(judged / 10);
     },

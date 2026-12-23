@@ -1417,6 +1417,8 @@ describe('BRep table presenter in the scene pass', () => {
     const { material } = presenter.mesh;
     const normalUp = cameraWorldMatrix.mul(vec4(hit.normalView, 0)).z;
     const hits = presenter.createHitMaterial(vec4(1, hit.world.z, normalUp, 1) as unknown as Node<'vec4'>, 'TauHits');
+    // At the lit pass's depth, which gives way to the edge lines: where two faces meet, both passes show the same one.
+    hits.depthNode = (material as typeof hits).depthNode;
     presenter.mesh.material = hits;
     rig.scene.clear();
     rig.scene.add(presenter.mesh);

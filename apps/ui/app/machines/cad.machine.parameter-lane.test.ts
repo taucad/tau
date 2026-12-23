@@ -26,6 +26,7 @@ import {
   cadMachine,
   disposeCadRuntime,
   isKernelFreeSample,
+  isSampleAwaitingCheck,
   selectCadHasKernelFreeLane,
   selectCadPanePreview,
   selectCadParameterLaneStep,
@@ -909,9 +910,15 @@ describe('the program lane of a table view', () => {
     const plans = (parameters: Record<string, unknown>) => isKernelFreeSample(unit.actor.getSnapshot(), { parameters });
     expect(plans({ h: 33 })).toBe(false);
     expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toMatchObject({ blocked: 'no-program' });
+    // The comparison is all that `h` waits for; a value past a guard is the kernel's whatever it finds.
+    const awaits = (parameters: Record<string, unknown>) =>
+      isSampleAwaitingCheck(unit.actor.getSnapshot(), { parameters });
+    expect(awaits({ h: 33 })).toBe(true);
+    expect(awaits({ t: 45 })).toBe(false);
     held.resolve();
     expect(await unit.compared()).toMatchObject({ check: { outcome: 'differs', demoted: ['/w'] } });
     expect(plans({ h: 33 })).toBe(true);
+    expect(awaits({ h: 33 })).toBe(false);
     expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({ reason: 'check-failed' });
     // The mask is the source's and the structure's, so it applies to the program that has just arrived too.
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
@@ -932,6 +939,64 @@ describe('the program lane of a table view', () => {
     unit.evaluate('base-again');
     unit.show('base-again', { table: artifact.table, artifact, record: base });
     expect(canPlan()).toBe(true);
+    unit.actor.stop();
+  });
+
+  it('should not take a build’s own program back once its comparison could not be made', async () => {
+    const unit = await tableUnit({ viewers: ['pane', 'second'] });
+    const wrong = await unit.settle(frozenWidth());
+    unit.show('base', { table: wrong.table, artifact: wrong, record: base, viewer: 'second' });
+    const canPlan = () => isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 } });
+    expect(canPlan()).toBe(true);
+    const own = wideArtifact();
+    const showOwn = (viewer: string, build = 'wide'): void => {
+      unit.show(build, { table: own.table, artifact: own, record: wide, viewer });
+    };
+
+    // The build's plain table is compared, and its program comes after.
+    comparison.before.mockRejectedValueOnce(new Error('No code.'));
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    await unit.compared();
+    showOwn('pane');
+    showOwn('second');
+    expect(canPlan()).toBe(false);
+    expect(unit.actor.getSnapshot().context.parameterLane.program).toBeUndefined();
+
+    // The next build's program is used, and dropped with its comparison when that one fails too.
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('base-again');
+    for (const viewer of ['pane', 'second']) {
+      unit.show('base-again', { table: wrong.table, artifact: wrong, record: base, viewer });
+    }
+    expect(canPlan()).toBe(true);
+    comparison.before.mockRejectedValueOnce(new Error('No code.'));
+    unit.evaluate('wide-again');
+    showOwn('pane', 'wide-again');
+    await unit.compared();
+    showOwn('second', 'wide-again');
+    expect(canPlan()).toBe(false);
+    unit.actor.stop();
+  });
+
+  it('should drop the program in hand for good when the comparison of an earlier build could not be made', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    const held = Promise.withResolvers<void>();
+    comparison.before.mockReturnValueOnce(held.promise);
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    unit.evaluate('base-again');
+    const showLatest = (): void => {
+      unit.show('base-again', { table: artifact.table, artifact, record: base });
+    };
+    showLatest();
+    held.reject(new Error('No code.'));
+    await unit.compared();
+    showLatest();
+    expect(unit.actor.getSnapshot().context.parameterLane.program).toBeUndefined();
     unit.actor.stop();
   });
 

@@ -2289,6 +2289,16 @@ const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | undefined =
  */
 export const isKernelFreeSample = ({ context }: CadSnapshot, sample: TableSample): boolean =>
   'preview' in planScrub(context, sample);
+/** Whether nothing but a check still to be answered keeps a drag sample from being drawn with no kernel run. */
+export const isSampleAwaitingCheck = (snapshot: CadSnapshot, sample: TableSample): boolean => {
+  const { context } = snapshot;
+  const { parameterLane } = context;
+  return (
+    parameterLane.comparisons.length > 0 &&
+    !isKernelFreeSample(snapshot, sample) &&
+    'preview' in planScrub({ ...context, parameterLane: { ...parameterLane, comparisons: [] } }, sample)
+  );
+};
 /** Whether some drag samples of this unit may need no kernel: what it shows is a field, or a table with its program. */
 export const selectCadHasKernelFreeLane = (snapshot: CadSnapshot): boolean => {
   const { shown, program } = snapshot.context.parameterLane;

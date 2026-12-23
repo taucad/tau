@@ -53,6 +53,7 @@ type TableProgram = Readonly<{
   artifact: TracedArtifact;
   values: Values;
   source: string;
+  build: string;
 }>;
 
 /** A committed table to compare with the program before it, by the bytes of both. */
@@ -143,6 +144,8 @@ export type ParameterLane = Readonly<{
   compared: Pick<TableComparison, 'previous' | 'build'> | undefined;
   /** What the last comparison found. */
   check: TableCheck | undefined;
+  /** Builds whose own program is not used: a comparison that would have vouched for it could not be made. */
+  unchecked: ReadonlyArray<Pick<TableComparison, 'source' | 'build'>>;
   /** Arrived tables that differed from the program. */
   mismatches: number;
 }>;
@@ -160,6 +163,7 @@ export const emptyParameterLane: ParameterLane = {
   comparisons: [],
   compared: undefined,
   check: undefined,
+  unchecked: [],
   mismatches: 0,
 };
 
@@ -357,17 +361,23 @@ export function showTable(
   const mask = lane.demotions[source] ?? {};
   let { comparisons, compared } = lane;
   const { engine } = lane;
+  const build = canonicalJson([shown.documentId, evaluationId]);
   if (program !== undefined) {
     const changed = changedValues(program.values, values);
-    const build = canonicalJson([shown.documentId, evaluationId]);
     // Where no value changed a program claims nothing, and a build's second answer has the table of its first.
     if (Object.keys(changed).length > 0 && (compared?.previous !== program.content || compared.build !== build)) {
       compared = { previous: program.content, build };
       comparisons = [...comparisons, { ...compared, arrived: shown.content, changed, source }];
     }
   }
-  if (engine !== undefined && shown.artifact?.capability === 'traced' && isBuiltAt(engine, shown.artifact, values)) {
-    program = { content: shown.content, artifact: shown.artifact, values, source };
+  const isUnchecked = lane.unchecked.some((known) => known.source === source && known.build === build);
+  if (
+    engine !== undefined &&
+    !isUnchecked &&
+    shown.artifact?.capability === 'traced' &&
+    isBuiltAt(engine, shown.artifact, values)
+  ) {
+    program = { content: shown.content, artifact: shown.artifact, values, source, build };
     // Planning nothing prepares the program's evaluator, so the first drag sample does not wait for it.
     engine.planPreview(engine.applyDemotions(shown.artifact, mask), {});
   }
@@ -385,7 +395,8 @@ export function showTable(
  *
  * @param lane - The unit's lane.
  * @param comparison - The comparison.
- * @param check - What it found, or `undefined` when it could not be made: a program nothing vouches for is not used.
+ * @param check - What it found, or `undefined` when it could not be made: a program nothing vouches for is not used,
+ *   the one in hand or the compared build's own, whenever it comes.
  * @returns The next lane.
  */
 export function answerComparison(
@@ -394,11 +405,14 @@ export function answerComparison(
   check: TableCheck | undefined,
 ): ParameterLane {
   const { engine, program, shown } = lane;
-  const { source } = comparison;
+  const { source, build } = comparison;
   const next: ParameterLane = { ...lane, comparisons: lane.comparisons.filter((other) => other !== comparison) };
   const isOfSource = program?.source === source;
   if (check === undefined) {
-    return isOfSource ? { ...next, program: undefined } : next;
+    const unchecked = [...lane.unchecked, { source, build }];
+    return isOfSource
+      ? { ...next, program: undefined, unchecked: [...unchecked, { source, build: program.build }] }
+      : { ...next, unchecked };
   }
   const known = lane.demotions[source] ?? {};
   const mask = engine?.addDemotions(known, check) ?? known;

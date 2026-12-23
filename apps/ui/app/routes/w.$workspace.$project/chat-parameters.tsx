@@ -24,6 +24,7 @@ import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
+  isSampleAwaitingCheck,
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
@@ -207,6 +208,10 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * A table that comes on screen under a held drag, as an earlier release's does, ends the preview of the
  * one before it. The held value is then sent again, so the picture does not wait for the pointer; nor does it
  * when the drag began before the table had its program.
+ *
+ * A drag that began while the table is being checked against the last program waits for the check, for at most
+ * {@link liveDragRenderBudget}: one the kernel has answered stays with it, because its own table is then on screen and
+ * the program draws only over the committed one.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -231,6 +236,8 @@ function useScrubDispatch(
   /** The held gesture's last sample while a table draws it or has yet to, and what stops watching for that. */
   const held = useRef<Readonly<{ sample: HeldSample; unwatch: () => void }> | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
+  /** The frame time at which the sample in hand began to wait for a table's check. Milliseconds. */
+  const checkAwaitedSince = useRef<number | undefined>(undefined);
   /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
   const latestGeneration = useRef(0);
   const activeGeneration = useRef<number | undefined>(undefined);
@@ -239,6 +246,7 @@ function useScrubDispatch(
     const unit = cadRef;
     const clearPending = (): void => {
       pending.current = undefined;
+      checkAwaitedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -273,7 +281,7 @@ function useScrubDispatch(
         },
       };
     };
-    function pump(): void {
+    function pump(now: DOMHighResTimeStamp): void {
       frame.current = undefined;
       if (pending.current === undefined || unit === undefined) {
         return;
@@ -284,8 +292,16 @@ function useScrubDispatch(
         return;
       }
       const next = pending.current;
-      pending.current = undefined;
       const sample = selectSampleToSend(unit, next, readRecord);
+      if (sample !== undefined && isSampleAwaitingCheck(snapshot, sample)) {
+        checkAwaitedSince.current ??= now;
+        if (now - checkAwaitedSince.current < liveDragRenderBudget) {
+          frame.current = requestAnimationFrame(pump);
+          return;
+        }
+      }
+      checkAwaitedSince.current = undefined;
+      pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.
       if (sample === undefined) {

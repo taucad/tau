@@ -166,18 +166,21 @@ const holdFrames = () => {
     frames.push(callback);
     return frames.length;
   });
-  const runFrame = (): void => {
+  const runFrame = (now = 0): void => {
     act(() => {
       for (const callback of frames.splice(0)) {
-        callback(0);
+        callback(now);
       }
     });
   };
   return { requestFrame, runFrame };
 };
 
-/** A unit past its kernel budget whose pane shows a BRep table; its program answers every sample. */
-function createTableCadRef() {
+/**
+ * A unit past its kernel budget whose pane shows a BRep table; its program answers every sample. A cooperative kernel
+ * is live whatever its budget.
+ */
+function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?: boolean }> = {}) {
   const plan: TablePreview['plan'] = {
     lane: 'program',
     slots: new Float64Array(),
@@ -190,7 +193,14 @@ function createTableCadRef() {
   } as unknown as ParameterLaneEngine;
   const unit = createUncancellableCadRef();
   const base = unit.ref.getSnapshot();
-  let context = { ...base.context, edgeViewers: { pane: false } };
+  const cooperative = {
+    renderCapabilities: { openscad: { cancellation: 'cooperative' } },
+  } as unknown as typeof base.context.capabilities;
+  let context = {
+    ...base.context,
+    edgeViewers: { pane: false },
+    ...(isCooperative ? { capabilities: cooperative } : {}),
+  };
   const listeners = new Set<(snapshot: unknown) => void>();
   const set = (patch: Partial<typeof context>): void => {
     context = { ...context, ...patch };
@@ -198,9 +208,13 @@ function createTableCadRef() {
       listener({ ...base, context });
     }
   };
-  const showTable = ({ hasProgram }: Readonly<{ hasProgram: boolean }>): void => {
+  const showTable = ({
+    hasProgram,
+    isChecking = false,
+  }: Readonly<{ hasProgram: boolean; isChecking?: boolean }>): void => {
     const content = new Uint8Array([1]);
     const shown = { content, rendering: { hash: 'table' } } as unknown as ShownTable;
+    const comparison = { previous: content, arrived: content, changed: {}, source: 'main.ts', build: 'build' };
     const program = { content, artifact: {}, values: {}, source: 'main.ts' } as unknown as ParameterLane['program'];
     set({
       preview: undefined,
@@ -209,6 +223,7 @@ function createTableCadRef() {
         engine,
         shown: { pane: shown },
         program: hasProgram ? program : undefined,
+        comparisons: isChecking ? [comparison] : [],
       },
     });
   };
@@ -1252,6 +1267,51 @@ describe('ChatParameters', () => {
       expect(unit.scrubs()).toEqual([[sample]]);
       fireEvent.click(screen.getByTestId('cancel-scrub'));
       expect(unit.ref.send).toHaveBeenLastCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should wait for the check of a table before a drag goes to a live kernel, and draw the newest value then', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const showTable = (isChecking: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram: true, isChecking });
+        });
+      };
+      showTable(true);
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      expect(unit.scrubs()).toEqual([]);
+      showTable(false);
+      runFrame();
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: false };
+      expect(unit.scrubs()).toEqual([[sample]]);
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+
+      // A drag that ends first sends nothing.
+      showTable(true);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      showTable(false);
+      runFrame();
+      expect(unit.scrubs()).toHaveLength(1);
+
+      // Past the budget the kernel's picture is no later than the check's, so the drag waits no longer.
+      showTable(true);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(2000);
+      runFrame(2249);
+      expect(unit.scrubs()).toHaveLength(1);
+      runFrame(2250);
+      expect(unit.scrubs()).toEqual([[sample], [sample]]);
     } finally {
       requestFrame.mockRestore();
     }

@@ -1,0 +1,73 @@
+/**
+ * How the table view loads (BRep WGSL blueprint, W41b): no step on the main thread is longer than a frame, whatever the
+ * table's size. A small table is read, packed and shown in the commit that brought it. A larger one is read and packed in
+ * a worker (`brep-table-worker-client.ts`), or in slices on the page where no worker can start, and a large pack is
+ * uploaded in slices before it is shown.
+ */
+import { loadBrepTableInSlices, loadFailure, runInSlices } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTableLoad, LoadBrepTableOptions } from '#graphics/three/materials/brep-table-pack.js';
+import { brepTableUploadSteps, isUploadedInSteps } from '#graphics/three/materials/brep-table-upload.js';
+import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
+import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
+import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
+
+/** Contents of at most this many bytes are read and packed on the page, sooner than a worker answers. */
+export const brepTablePageBytes = 2 ** 18;
+
+/** What a load needs of the viewer. */
+export type BrepTableLoadInput = Readonly<{
+  content: Uint8Array<ArrayBuffer>;
+  options: LoadBrepTableOptions;
+  /** The backend of the renderer that will draw the table. */
+  backend?: Partial<BrepTableUploadBackend>;
+  client?: BrepTableWorkerClient;
+}>;
+
+/**
+ * Loads a table.
+ *
+ * @param input - The content, the host's limits and the renderer's backend.
+ * @param onLoad - Called once with the result, unless cancelled first, and with the upload of a large pack, which the
+ *   caller then owns.
+ * @returns Cancels the load.
+ */
+export const startBrepTableLoad = (
+  { content, options, backend, client = brepTableWorkerClient }: BrepTableLoadInput,
+  onLoad: (load: BrepTableLoad, upload?: BrepTableUpload) => void,
+): (() => void) => {
+  const stops: Array<() => void> = [];
+  const upload = (load: BrepTableLoad): void => {
+    if (!load.ok || load.pack === options.shown || !isUploadedInSteps(load.pack, backend)) {
+      onLoad(load);
+      return;
+    }
+    const steps = brepTableUploadSteps(load.pack, backend);
+    stops.push(
+      runInSlices(steps, {
+        done(uploaded) {
+          onLoad(load, uploaded);
+        },
+        failed(error) {
+          onLoad({ ok: false, refusal: loadFailure(error), loadMilliseconds: load.loadMilliseconds });
+        },
+      }),
+      // Frees the buffers of an upload that did not end.
+      () => {
+        steps.return(undefined as unknown as BrepTableUpload);
+      },
+    );
+  };
+  const loadOnPage = (): void => {
+    stops.push(loadBrepTableInSlices(content, options, upload));
+  };
+  if (content.byteLength <= brepTablePageBytes) {
+    loadOnPage();
+  } else {
+    stops.push(client.load(content, options, { load: upload, unavailable: loadOnPage }));
+  }
+  return () => {
+    for (const stop of stops) {
+      stop();
+    }
+  };
+};

@@ -5,7 +5,7 @@ import type { FaceTable } from '@taucad/brep-table-core';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import type { BrepTableLoad, BrepTablePack, loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePresented } from '#graphics/three/materials/brep-table-preview-source.js';
-import type { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
+import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
 
 const slices = vi.hoisted(() => ({
@@ -191,6 +191,68 @@ describe('BrepTableMesh', () => {
     expect(onRefusal).toHaveBeenCalledOnce();
     expect(onRefusal.mock.calls[0]![1]).toBe(second);
     view.unmount();
+  });
+
+  it('should give the presenter the upload of a large pack, and free one whose table is never shown', () => {
+    const buffers: Array<{ isDestroyed: boolean }> = [];
+    const kept = canvas.backend;
+    const device = {
+      limits: {},
+      createBuffer() {
+        const buffer = {
+          isDestroyed: false,
+          destroy() {
+            buffer.isDestroyed = true;
+          },
+        };
+        buffers.push(buffer);
+        return buffer;
+      },
+      queue: { writeBuffer: () => undefined },
+    };
+    const backend = { ...kept, device, get: () => ({}) };
+    canvas.backend = backend;
+    // Each fits the slice that starts it.
+    const time = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const largeLoad = (): BrepTableLoad => ({
+      ok: true,
+      pack: Object.assign(mock<BrepTablePack>(), {
+        words: new Uint32Array(2 ** 19),
+        wordCount: 2 ** 19,
+        host: new Uint32Array(64),
+      }),
+      table: mock<FaceTable>(),
+      loadMilliseconds: 0,
+    });
+    const [first, second, third] = [new Uint8Array(1), new Uint8Array(1), new Uint8Array(1)];
+    slices.immediate.set(first, largeLoad());
+    slices.immediate.set(third, largeLoad());
+    const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
+    expect(vi.mocked(createBrepTablePresenter).mock.calls[0]![1]).toBeDefined();
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    // One batch: the second settles, and the third arrives and settles.
+    act(() => {
+      slices.waiting.get(second)!(largeLoad());
+      view.rerender(<BrepTableMesh artifact={artifactOf(third)} />);
+    });
+    const replaced = presenter.replace.mock.calls as unknown as ReadonlyArray<readonly [unknown, unknown]>;
+    expect(replaced.at(-1)![0]).toBe((slices.immediate.get(third) as { pack: unknown }).pack);
+    expect(replaced.every(([, upload]) => upload !== undefined)).toBe(true);
+    // Two buffers a table. The presenter owns what it was given, and this double frees none of it.
+    expect(buffers.map(({ isDestroyed }) => isDestroyed)).toEqual(Array.from({ length: 6 }, () => false));
+
+    // A load that settles as the view goes is never given to a presenter.
+    const last = new Uint8Array(1);
+    view.rerender(<BrepTableMesh artifact={artifactOf(last)} />);
+    act(() => {
+      slices.waiting.get(last)!(largeLoad());
+      view.unmount();
+    });
+    const given = presenter.replace.mock.calls.length + 1;
+    expect(buffers).toHaveLength(8);
+    expect(buffers.filter(({ isDestroyed }) => isDestroyed)).toHaveLength(2 * (4 - given));
+    time.mockRestore();
+    canvas.backend = kept;
   });
 
   it('should offer a load no pack that another device admitted, also after that device refused a table', () => {

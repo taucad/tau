@@ -8836,6 +8836,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../core/brep-table

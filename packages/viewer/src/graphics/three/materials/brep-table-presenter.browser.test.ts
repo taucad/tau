@@ -69,7 +69,12 @@ import { planPreview } from '@taucad/scalar-core';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
 import { brepGridChordCeiling } from '#graphics/three/materials/brep-table-grids.js';
 import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
-import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTableLoad, BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
+import { checkArrivedBrepTable } from '#graphics/three/materials/brep-table-check.js';
+import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.js';
+import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
+import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
+import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
@@ -2329,6 +2334,79 @@ describe('BRep table presenter in the scene pass', () => {
     expect(counts.bindGroups).toBeGreaterThan(0);
     expect(freedOnGrow).toBe(2);
     expect(freedOnDispose).toBe(2);
+  });
+
+  it('should draw a table a worker packed and steps uploaded as the page loader’s, and compile nothing for it (W41b)', async () => {
+    const content = await readTable(`${benchRoot}/v8-engine.table.bin.gz`);
+    const page = loadBrepTable(content);
+    if (!page.ok) {
+      throw new Error(page.refusal.message);
+    }
+    const camera = cameraFor(page.table, views[0]!);
+    const presenter = createBrepTablePresenter(page.pack);
+    showIds(rig, presenter);
+    const expected = await gpuPicture(rig, presenter, camera);
+
+    let isUnavailable = false;
+    const client: BrepTableWorkerClient = {
+      ...brepTableWorkerClient,
+      load: (bytes, options, on) =>
+        brepTableWorkerClient.load(bytes, options, {
+          ...on,
+          unavailable() {
+            isUnavailable = true;
+            on.unavailable();
+          },
+        }),
+    };
+    const before = { ...rig.instrumented.counts };
+    const { load, upload } = await new Promise<Readonly<{ load: BrepTableLoad; upload?: BrepTableUpload }>>(
+      (resolve) => {
+        const backend = rig.renderer.backend as unknown as BrepTableUploadBackend;
+        startBrepTableLoad({ content, options: {}, backend, client }, (settled, uploaded) => {
+          resolve({ load: settled, upload: uploaded });
+        });
+      },
+    );
+    if (!load.ok || upload === undefined) {
+      throw new Error('the table did not load in the worker and upload in steps');
+    }
+    // A worker of this browser, from its own script.
+    expect(isUnavailable).toBe(false);
+    expect(load.pack.words).toEqual(page.pack.words);
+    expect(load.pack.host).toEqual(page.pack.host);
+    expect(load.pack.counts).toEqual(page.pack.counts);
+    presenter.replace(load.pack, upload);
+    const drawn = await gpuPicture(rig, presenter, camera);
+    const counts = countsSince(before, rig.instrumented.counts);
+
+    expect(drawn).toEqual(expected);
+    expect(expected.ids.filter((id) => id >= 0).length).toBeGreaterThan(minimumInteriorHits);
+    expect(counts).toMatchObject({
+      shaderModules: 0,
+      renderPipelines: 0,
+      computePipelines: 0,
+      buffers: 2,
+      destroyed: 2,
+    });
+    const freed = rig.instrumented.counts.destroyed;
+    presenter.dispose();
+    expect(rig.instrumented.counts.destroyed - freed).toBeGreaterThanOrEqual(2);
+  });
+
+  it('should check a program against the table that arrived in the worker (PA-5 § 1.2)', async () => {
+    const previous = await readTable(`${exampleRoot}ibeam.tpa0.gz`);
+    const arrived = await readTable(`${exampleRoot}ibeam.1.tft1.gz`);
+    const manifest = JSON.parse(await commands.readFile(`${exampleRoot}manifest.json`)) as Record<
+      string,
+      ReadonlyArray<Readonly<{ file: string; values: Readonly<Record<string, number>> }>>
+    >;
+    const { values } = manifest['ibeam']!.find(({ file }) => file === 'ibeam.1.tft1.gz')!;
+    const changed = Object.fromEntries(Object.entries(values).map(([name, value]) => [`/${name}`, value]));
+    expect(await checkArrivedBrepTable({ previous, arrived, demotions: {}, changed })).toMatchObject({
+      outcome: 'agrees',
+      demoted: [],
+    });
   });
 
   it('should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)', async () => {

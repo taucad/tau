@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
+import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
@@ -446,6 +447,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       data-enable-search={String(enableSearch)}
       data-filter-term={filterTerm}
       data-display-symbol={units.length.displaySymbol}
+      data-has-levels={String(parameterEdit?.commit.levels !== undefined)}
       data-width-level={parameterEdit?.commit.levels?.level('/width')?.level}
     >
       <button
@@ -1127,7 +1129,7 @@ describe('ChatParameters', () => {
     }
   });
 
-  it('should give the rows their levels while a pane shows a table, and none without one', () => {
+  it('should give the rows their levels while a pane is on a table view, and observe no unit with the lane off', () => {
     const lane = { ...emptyParameterLane, levels: { '/width': { level: 'exact', reason: 'lifted' } } };
     const unitWith = (parameterLane: unknown) => {
       const snapshot = mockCadRef.getSnapshot();
@@ -1136,14 +1138,32 @@ describe('ChatParameters', () => {
         getSnapshot: () => ({ ...snapshot, context: { ...snapshot.context, parameterLane } }),
       } as unknown as typeof mockCadRef;
     };
-    mockGeometryUnits.set('main.ts', unitWith({ ...lane, shown: { 'view-1': {} } }));
-    const { unmount } = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-width-level', 'exact');
-    unmount();
+    const marksOf = (parameterLane: unknown): Readonly<{ isObserved?: string; width?: string }> => {
+      mockGeometryUnits.set('main.ts', unitWith(parameterLane));
+      const { unmount } = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const rows = screen.getByTestId('parameters-component');
+      const marks = {
+        isObserved: rows.dataset['hasLevels'],
+        width: rows.dataset['widthLevel'],
+      };
+      unmount();
+      return marks;
+    };
+    const onTable = { ...lane, tablePanes: ['view-1'] };
+    expect(marksOf(onTable)).toEqual({ isObserved: 'false', width: undefined });
 
-    mockGeometryUnits.set('main.ts', unitWith(lane));
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-    expect(screen.getByTestId('parameters-component')).not.toHaveAttribute('data-width-level');
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      expect(marksOf(onTable)).toEqual({ isObserved: 'true', width: 'exact' });
+      expect(marksOf(lane)).toEqual({ isObserved: 'true', width: undefined });
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+    }
   });
 
   it('should keep a queued field sample when a later one in its frame has no uniform slot', () => {

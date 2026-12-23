@@ -54,9 +54,24 @@ type TableProgram = Readonly<{
   source: string;
 }>;
 
+/**
+ * Why the kernel answers every drag for now, whatever the program can say of a parameter: `no-program`, the build on
+ * screen has none yet, or `other-view`, a pane beside the table shows something the program does not draw.
+ */
+export type LaneBlock = 'no-program' | 'other-view';
+
 /** How each parameter can be previewed, by JSON pointer: the program's own answer with this session's demotions. */
 export type ParameterLevels = Readonly<
-  Record<string, Readonly<{ level: ScalarLevel; reason: ScalarReason; detail?: string }>>
+  Record<
+    string,
+    Readonly<{
+      level: ScalarLevel;
+      reason: ScalarReason;
+      detail?: string;
+      /** Set on a parameter the program could answer while it cannot be used. */
+      blocked?: LaneBlock;
+    }>
+  >
 >;
 
 /** The lane of the last drag step, and why it was the kernel's. */
@@ -88,6 +103,8 @@ export type TablePreview = Readonly<{
 
 /** What a unit holds for its table views. */
 export type ParameterLane = Readonly<{
+  /** The panes on a table view, whether or not they have a table of the document on screen. */
+  tablePanes: readonly string[];
   /** The table each pane has on screen, by viewer id. */
   shown: Readonly<Record<string, ShownTable>>;
   /** The lane's arithmetic, once a program has been asked for; without it no table has a program to plan with. */
@@ -103,6 +120,7 @@ export type ParameterLane = Readonly<{
   >;
   /** Parameters that failed a check, by source and then by structure. */
   demotions: Readonly<Record<string, DemotionMask>>;
+  /** The levels of the last program or untraced artifact on screen: they stay while the next build has none yet. */
   levels: ParameterLevels;
   step: ParameterLaneStep | undefined;
   /** The last comparison of an arrived table with the program before it. */
@@ -113,6 +131,7 @@ export type ParameterLane = Readonly<{
 
 /** A unit with no table view. */
 export const emptyParameterLane: ParameterLane = {
+  tablePanes: [],
   shown: {},
   engine: undefined,
   program: undefined,
@@ -197,16 +216,21 @@ const levelsOf = ({ slots, structural }: Pick<ParametricArtifact, 'slots' | 'str
   return levels;
 };
 
-/** The levels of the program in hand, or of an answer with none, which says why every parameter is the kernel's. */
+/**
+ * The levels of the program in hand, or of an answer with none, which says why every parameter is the kernel's. A
+ * build with neither yet keeps the levels before it, so the controls do not change with each edit.
+ */
 const levelsFor = (
-  { engine, program }: ParameterLane,
+  { engine, program, levels }: ParameterLane,
   { artifact }: ShownTable,
   mask: DemotionMask,
 ): ParameterLevels => {
   if (artifact !== undefined && artifact.capability !== 'traced') {
     return levelsOf(artifact);
   }
-  return engine === undefined || program === undefined ? {} : levelsOf(engine.applyDemotions(program.artifact, mask));
+  return engine === undefined || program === undefined
+    ? levels
+    : levelsOf(engine.applyDemotions(program.artifact, mask));
 };
 
 /**
@@ -252,8 +276,8 @@ type BuildFacts = Readonly<{
  * @param lane - The unit's lane.
  * @returns The next lane.
  */
-export function withoutTables({ engine, demotions }: ParameterLane): ParameterLane {
-  return { ...emptyParameterLane, engine, demotions };
+export function withoutTables({ engine, demotions, tablePanes }: ParameterLane): ParameterLane {
+  return { ...emptyParameterLane, engine, demotions, tablePanes };
 }
 
 /**
@@ -391,6 +415,68 @@ export function answerTable(
   };
 }
 
+/**
+ * A pane came to a table view, or left it for another view or for good. One that leaves shows no table any more.
+ *
+ * @param lane - The unit's lane.
+ * @param viewer - The pane.
+ * @param isTable - Whether the pane is on a table view now.
+ * @returns The next lane; the same one when nothing changed.
+ */
+export function setTablePane(lane: ParameterLane, viewer: string, isTable: boolean): ParameterLane {
+  const isKnown = lane.tablePanes.includes(viewer);
+  if (isTable) {
+    return isKnown ? lane : { ...lane, tablePanes: [...lane.tablePanes, viewer] };
+  }
+  const left = leaveTable(lane, viewer);
+  return isKnown ? { ...left, tablePanes: left.tablePanes.filter((pane) => pane !== viewer) } : left;
+}
+
+/** Whether every pane has the program's table on screen: the only time the program can answer a drag. */
+const isProgramShown = ({ program, shown }: ParameterLane, viewers: readonly string[]): boolean =>
+  program !== undefined &&
+  Object.values(shown).some(({ content }) => content === program.content) &&
+  viewers.every((viewer) => shown[viewer]?.content === program.content);
+
+const noLevels: ParameterLevels = {};
+/** Kept by the levels they come from: a row reads its level on every snapshot, and compares it by identity. */
+const blockedLevels = new WeakMap<ParameterLevels, Partial<Record<LaneBlock, ParameterLevels>>>();
+const withBlock = (levels: ParameterLevels, blocked: LaneBlock): ParameterLevels => {
+  const known = blockedLevels.get(levels);
+  const next =
+    known?.[blocked] ??
+    Object.fromEntries(
+      Object.entries(levels).map(([pointer, entry]) => [
+        pointer,
+        entry.level === 'exact' || entry.level === 'pose' ? { ...entry, blocked } : entry,
+      ]),
+    );
+  blockedLevels.set(levels, { ...known, [blocked]: next });
+  return next;
+};
+
+/**
+ * What a drag of each parameter does at this moment, on the terms {@link planTableStep} plans one.
+ *
+ * @param lane - The unit's lane.
+ * @param viewers - Every pane that presents the unit.
+ * @returns The levels, the same object while nothing changes; empty while no pane is on a table view.
+ */
+export function currentLevels(lane: ParameterLane, viewers: readonly string[]): ParameterLevels {
+  const { levels, tablePanes, shown } = lane;
+  if (tablePanes.length === 0) {
+    return noLevels;
+  }
+  if (isProgramShown(lane, viewers)) {
+    return levels;
+  }
+  // Tables asked for with other options are never the program's; a table on its way to a pane soon is.
+  const isOtherView =
+    viewers.some((viewer) => !tablePanes.includes(viewer)) ||
+    new Set(Object.values(shown).map(({ request }) => tableRequestKey(request))).size > 1;
+  return withBlock(levels, isOtherView ? 'other-view' : 'no-program');
+}
+
 /** One drag sample. */
 export type TableSample = Readonly<{
   parameters: Record<string, unknown>;
@@ -415,12 +501,7 @@ export function planTableStep(
 ): Readonly<{ preview: TablePreview }> | Readonly<{ step: ParameterLaneStep }> | undefined {
   const { engine, program } = lane;
   const shown = Object.values(lane.shown).find(({ content }) => content === program?.content);
-  if (
-    engine === undefined ||
-    program === undefined ||
-    shown === undefined ||
-    !viewers.every((viewer) => lane.shown[viewer]?.content === program.content)
-  ) {
+  if (engine === undefined || program === undefined || shown === undefined || !isProgramShown(lane, viewers)) {
     return undefined;
   }
   const committed = record === undefined ? program.values : (merged(defaults, record) as Values);

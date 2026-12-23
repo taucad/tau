@@ -490,6 +490,48 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should say of each parameter what a drag does now, and keep its level while a build has no program yet', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    const says = (parameters: Record<string, unknown>, record: Record<string, unknown> = base) => {
+      const snapshot = unit.actor.getSnapshot();
+      const levels = selectCadParameterLevels(snapshot);
+      // The rows compare by identity.
+      expect(selectCadParameterLevels(snapshot)).toBe(levels);
+      return [levels['/h'], isKernelFreeSample(snapshot, { parameters, record })];
+    };
+    const instant = { level: 'exact', reason: 'lifted' };
+    const [before] = says({ h: 33 });
+    expect(says({ h: 33 })).toEqual([instant, true]);
+
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: true });
+    expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'other-view' }, false]);
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
+    expect(says({ h: 33 })).toEqual([instant, true]);
+    expect(says({ h: 33 })[0]).toBe(before);
+
+    // A second pane on the table view, whose table is still on its way.
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: true, isTable: true });
+    expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: undefined });
+
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    expect(says({ h: 33 }, wide)).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+
+    // Another source, first with no table that can be drawn, then without its program, then with it.
+    const sources = { 'main.ts': 'sha256:edited' };
+    unit.evaluate('edited');
+    unit.actor.send({ type: 'tableUnavailable', viewer: 'pane' });
+    expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    unit.show('edited', { table: artifact.table, record: base, sources });
+    expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    unit.show('edited', { table: artifact.table, artifact, record: base, sources });
+    expect(says({ h: 33 })).toEqual([instant, true]);
+    unit.actor.stop();
+  });
+
   it('should leave the drag to the kernel while another pane shows the mesh', async () => {
     const unit = await tableUnit({ viewers: ['pane', 'mesh'] });
     await unit.settle();

@@ -5,7 +5,7 @@
  * kernel plugin maps its operations to the rule vocabulary. The checks that compare a program with kernel words in
  * continuous integration are on the `/check` subpath.
  */
-export { lift } from '#lift.js';
+export { lift, liftSteps } from '#lift.js';
 export { liftRuleFamilies, liftRuleNames } from '#rules.js';
 export type {
   LiftedArtifact,

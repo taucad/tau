@@ -26,6 +26,8 @@ const calls = vi.hoisted(() => ({
   lifts: 0,
   failLift: false,
   failMemo: false,
+  /** Called by a lift that then never ends. */
+  stalled: undefined as (() => void) | undefined,
   /** Comparisons that demote every moved parameter. */
   demote: undefined as string | undefined,
 }));
@@ -34,12 +36,18 @@ vi.mock('@taucad/brep-lift-core', async (importOriginal) => {
   const original = await importOriginal<typeof LiftCore>();
   return {
     ...original,
-    lift(input: LiftCore.LiftInput) {
+    *liftSteps(input: LiftCore.LiftInput) {
       calls.lifts++;
       if (calls.failLift) {
         throw new Error('lift fault');
       }
-      return original.lift(input);
+      if (calls.stalled) {
+        calls.stalled();
+        for (;;) {
+          yield;
+        }
+      }
+      return yield* original.liftSteps(input);
     },
   };
 });
@@ -52,11 +60,11 @@ vi.mock('#parametric/commit-check.js', async (importOriginal) => {
       const memo = original.createCommitMemo();
       return {
         ...memo,
-        compare(commit) {
+        *compare(commit) {
           if (calls.failMemo) {
             throw new Error('memo fault');
           }
-          return memo.compare(commit);
+          return yield* memo.compare(commit);
         },
         demoted: (structure) => (calls.demote === undefined ? memo.demoted(structure) : new Set([calls.demote])),
       };
@@ -174,7 +182,7 @@ describe('stored artifacts', () => {
 });
 
 describe('an aborted request', () => {
-  it('stops after the trace, before the synchronous lift', async () => {
+  it('stops after the trace, before the assembly', async () => {
     const controller = new AbortController();
     const untouched = calls.lifts;
     const answer = renderParametricArtifact(
@@ -185,9 +193,9 @@ describe('an aborted request', () => {
           program: {},
           async trace() {
             // The abort is a message the worker reads only when it yields.
-            setTimeout(() => {
+            setImmediate(() => {
               controller.abort();
-            }, 0);
+            });
             return { outcome: 'answered', replayTime: 0, escapes: [], instances: 0, slots: [], structural: [] };
           },
         },
@@ -202,5 +210,36 @@ describe('an aborted request', () => {
     );
     await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
     expect(calls.lifts).toBe(untouched);
+  });
+
+  it('lets the edit in that arrives during the assembly', async () => {
+    const client = createRuntimeClient({
+      transport: inProcessTransport({
+        runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
+        fileSystem: fromMemoryFs({ 'box.ts': box }),
+        compute: { mode: 'memory' },
+      }),
+    });
+    try {
+      const document = client.open({ source: { path: 'box.ts' }, watch: false, parameters: base });
+      const view = document.view('brep', { options: { parametric: true } });
+      const started = new Promise<void>((resolve) => {
+        calls.stalled = resolve;
+      });
+      const first = Promise.allSettled([view.rendering()]);
+      await started;
+      calls.stalled = undefined;
+      const { lifts } = calls;
+      // The host drops the view with the edit. The lift would go on for ever: only the abort lets the edit in.
+      view.close();
+      const edited = await document.update({ parameters: { width: 30, height: 9 } });
+      expect(edited).toMatchObject({ superseded: false, evaluation: { success: true } });
+      const outcome = await document.view('brep', { options: { parametric: true } }).rendering();
+      expect(!outcome.superseded && outcome.rendering.success).toBe(true);
+      expect(calls.lifts).toBe(lifts + 1);
+      await first;
+    } finally {
+      await client.shutdown();
+    }
   });
 });

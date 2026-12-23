@@ -16,6 +16,7 @@ import { createScalarEvaluator, planPreview } from '@taucad/scalar-core';
 import type { AssembledProgram } from '#parametric/assemble.js';
 import { compareSurfaces } from '#parametric/compare-surfaces.js';
 import type { SurfaceComparison } from '#parametric/compare-surfaces.js';
+import type { Steps } from '#parametric/steps.js';
 
 /** A build the comparison can judge or be judged by. @internal */
 export type Commit = Readonly<{
@@ -36,7 +37,7 @@ export type CommitComparison = Readonly<{
 /** The demotions of one document's program source. @internal */
 export type CommitMemo = {
   /** Compare the last kept artifact with a new commit; undefined when it makes no claim there. */
-  compare: (commit: Commit) => CommitComparison | undefined;
+  compare: (commit: Commit) => Steps<CommitComparison | undefined>;
   /** Keep the artifact of the latest commit; without a program nothing is compared next time. */
   keep: (commit: Commit, traced: AssembledProgram | undefined) => void;
   /** Parameters demoted for a structure. */
@@ -80,11 +81,11 @@ const partOf = (table: FaceTable, instance: number): number => table.header.inst
 type Previous = Readonly<{ commit: Commit; traced: AssembledProgram }>;
 
 /** The predicted words and transforms against the kernel's, for two builds of one structure. */
-const disagreements = (
+function* disagreements(
   { traced, commit: before }: Previous,
   commit: Commit,
   { registers, everyWord }: Readonly<{ registers: ArrayLike<number>; everyWord: boolean }>,
-): SurfaceComparison => {
+): Steps<SurfaceComparison> {
   const poses = Map.groupBy(
     traced.outputs.flatMap((output) => (output.instance === undefined ? [] : [output])),
     ({ instance }) => partOf(before.table, instance),
@@ -102,7 +103,7 @@ const disagreements = (
       for (const { reg, component } of posed ?? []) {
         values[component] = registers[reg]!;
       }
-      const compared = compareSurfaces({
+      const compared = yield* compareSurfaces({
         table: before.table,
         part,
         base,
@@ -119,7 +120,7 @@ const disagreements = (
     }
   }
   return found;
-};
+}
 
 /**
  * The comparison memo of one document's program source. A source edit starts a new one.
@@ -152,7 +153,7 @@ export const createCommitMemo = (): CommitMemo => {
     keep(commit, traced) {
       previous = traced ? { commit, traced } : undefined;
     },
-    compare(commit) {
+    *compare(commit) {
       if (previous === undefined) {
         return undefined;
       }
@@ -176,7 +177,7 @@ export const createCommitMemo = (): CommitMemo => {
         return { words: 0, maxWordError: 0, demoted: pointers };
       }
       const evaluator = createScalarEvaluator({ program: traced.program, slots: plan.slots });
-      const { registers, unwritten, maxWordError, words } = disagreements(previous, commit, {
+      const { registers, unwritten, maxWordError, words } = yield* disagreements(previous, commit, {
         registers: evaluator.registers,
         everyWord: plan.lane === 'program',
       });

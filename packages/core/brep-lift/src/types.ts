@@ -38,8 +38,8 @@ export type TracedOperation = Readonly<{
 export type Shadows = readonly PartShadows[];
 
 /**
- * A guard the script took at the base: `value` keeps the outcome while it stays above zero. It becomes a `script`
- * guard.
+ * A guard the script took at the base: `value` keeps the outcome while it stays above zero, and at zero too when it is
+ * zero at the base. It becomes a `script` guard.
  * @public
  */
 export type LiftScriptGuard = Readonly<{

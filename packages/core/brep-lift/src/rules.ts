@@ -257,12 +257,12 @@ class NoRule extends Error {}
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- one interpreter over the vocabulary.
 // oxlint-disable-next-line max-params -- the tape, the input, the slot resolver and the controls.
-export function interpret(
+export function* interpret(
   tape: Tape,
   input: LiftInput,
   resolve: SlotResolver,
   controls: LiftControls = {},
-): Interpretation {
+): Generator<undefined, Interpretation> {
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, neg, sqrt, abs, vadd, vmul, kv } = math;
   const lower = createLowering(math, resolve);
@@ -547,7 +547,7 @@ export function interpret(
     return { surfaces, aux: operand.aux };
   };
 
-  const fillet = (operand: RuleSolid, radius: Term): RuleSolid => {
+  const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
     guard('fillet: radius > 0', radius);
     const tori: RuleSurface[] = [];
     const axes: Axis[] = [];
@@ -562,6 +562,7 @@ export function interpret(
       const members = operand.surfaces.filter((surface) => revolvesAbout(math, surface.shape, axis));
       for (let i = 0; i < members.length; i += 1) {
         for (let j = i + 1; j < members.length; j += 1) {
+          yield;
           const first = meridianIn(math, members[i]!.shape, axis);
           const second = meridianIn(math, members[j]!.shape, axis);
           if (first.kind !== 'line' || second.kind !== 'line') {
@@ -662,6 +663,7 @@ export function interpret(
   // Set by the first operation with no rule: the kernel's shapes are then no longer what the stacks model.
   let opaque: string | undefined;
   for (let index = 0; index < operations.length; index += 1) {
+    yield;
     const operation: TracedOperation = operations[index]!;
     const rule = input.rules.get(operation.op);
     const { args } = operation;
@@ -900,7 +902,7 @@ export function interpret(
               consumes: [amount],
             });
           }
-          solids.push(rule === 'solid.shell' ? shell(operand, amount) : fillet(operand, amount));
+          solids.push(rule === 'solid.shell' ? shell(operand, amount) : yield* fillet(operand, amount));
           break;
         }
         case 'solid.translate': {

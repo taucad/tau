@@ -216,7 +216,7 @@ const commonOf = ({ table, trace, kernelVersion }: TableInput) =>
  * @internal
  */
 export const writeTableArtifact = (input: TableInput): Uint8Array<ArrayBuffer> => {
-  const written = writeParametricArtifact({ ...commonOf(input), capability: 'table' });
+  const written = writeParametricArtifact({ ...commonOf(input), capability: 'table' }, { trusted: true });
   if (!written.ok) {
     throw new Error(`No parametric artifact could be written: ${written.issues[0].message}`);
   }
@@ -275,7 +275,7 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
   const demoted = input.demoted(table.header.structure);
   let reusable = demoted.size === 0 && trace.outcome === 'answered';
   const write = function* (artifact: ParametricInput, traced?: AssembledProgram): Steps<AssembledArtifact | undefined> {
-    const written = yield* writeParametricArtifactSteps(artifact);
+    const written = yield* writeParametricArtifactSteps(artifact, { trusted: true });
     return written.ok
       ? { content: written.value, table, capability: artifact.capability, reusable, ...(traced ? { traced } : {}) }
       : undefined;

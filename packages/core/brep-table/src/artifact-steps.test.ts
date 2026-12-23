@@ -45,13 +45,13 @@ const inputs: ReadonlyArray<readonly [string, () => ParametricInput]> = [
   ['traced', tracedCubeInput],
 ];
 
-describe('a table that was read already', () => {
+describe('a table the caller vouches for', () => {
   it.each(inputs)('gives a %s artifact with the same bytes, valid strict, and no check of its records', (_, make) => {
     const input = make();
     const fromBytes = writeParametricArtifact(input);
     expect(calls.records).toBe(1);
     const table = trusted(input.table as Uint8Array<ArrayBuffer>);
-    const fromTable = writeParametricArtifact({ ...input, table });
+    const fromTable = writeParametricArtifact({ ...input, table }, { trusted: true });
     expect(calls.records).toBe(1);
     expect(fromBytes.ok && fromTable.ok).toBe(true);
     if (fromBytes.ok && fromTable.ok) {
@@ -64,8 +64,17 @@ describe('a table that was read already', () => {
     const input = tracedCubeInput();
     const table = trusted(input.table as Uint8Array<ArrayBuffer>);
     const guards = [{ reg: 99, margin: 1e-4, source: 'rule', slots: [0] }] as const;
-    const written = writeParametricArtifact({ ...input, table, guards });
+    const written = writeParametricArtifact({ ...input, table, guards }, { trusted: true });
     expect(written.issues.map((issue) => issue.code)).toEqual(['GUARD_INVALID']);
+  });
+
+  it('is checked when the caller does not', () => {
+    const input = tracedCubeInput();
+    const table = trusted(input.table as Uint8Array<ArrayBuffer>);
+    expect(writeParametricArtifact({ ...input, table }).ok).toBe(true);
+    expect(calls.records).toBe(1);
+    table.floats(0, 'surfaces')[0] = Number.NaN;
+    expect(writeParametricArtifact({ ...input, table }).issues.map(({ code }) => code)).toContain('TABLE_NONFINITE');
   });
 
   it('reads as the full read does', () => {

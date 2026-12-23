@@ -88,9 +88,11 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
-The table may also be given as `readFaceTable` returned it, so a producer reads it once. For bytes `writeFaceTable`
-just returned in the same process, `readFaceTable(bytes, { trusted: true })` reads the header and the section directory
-without checking every record again; never use it for bytes from a store or a wire. `writeParametricArtifactSteps` is
+The table may also be given as `readFaceTable` returned it. Its records are checked either way. A producer that holds
+bytes `writeFaceTable` just returned in the same process can vouch for them instead, once for the read and once for the
+write: `readFaceTable(bytes, { trusted: true })` reads the header and the section directory alone, and
+`writeParametricArtifact(input, { trusted: true })` checks what it adds alone. Never use either for a table from a store
+or a wire, or one whose words a host edited. `writeParametricArtifactSteps` is
 the same writer as a generator, for a thread that must stay responsive.
 
 Each step of a parameter drag writes the plan into the table of the artifact that was read, in `f32`, and says what to upload:

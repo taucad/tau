@@ -2,7 +2,7 @@
  * `writeParametricArtifact`: lays out a `TPA0` container (parametric-v0.md § 2) around a `TFT1` table the writer of
  * this package wrote, appends the program sections after the table's sections, outside both blocks, and validates what
  * it added before it returns it (PA-1 Q6: a producer never emits an artifact the validator refuses). The table is read
- * once: its records are not checked again inside the artifact, which holds them unchanged.
+ * at most once: its records are not checked again inside the artifact, which holds them unchanged.
  */
 
 import { artifactRule, guardSources, outputBits, outputSections } from '#artifact.js';
@@ -16,19 +16,36 @@ import type { ContractIssue, Read } from '#issues.js';
 import { finish } from '#steps.js';
 import type { Steps } from '#steps.js';
 import type { FaceTable } from '#table.js';
-import { readFaceTable } from '#validate.js';
+import { readFaceTable, validateFaceTable } from '#validate.js';
 
 const align8 = (value: number): number => Math.ceil(value / 8) * 8;
 
 const bytesOf = (view: ArrayBufferView): Uint8Array<ArrayBuffer> =>
   new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer);
 
+/**
+ * Options of the artifact writer.
+ *
+ * @public
+ */
+export type WriteArtifactOptions = Readonly<{
+  /**
+   * The input's table holds the words this package's writer validated in this process, and nothing wrote into them
+   * since: its records are not checked again. Never for a table from a store or a wire, or one a host edited.
+   */
+  trusted?: boolean;
+}>;
+
 /** A traced input's fields, read loosely so the unchecked encoder can lay out what a negative fixture needs. */
 type LooseInput = Readonly<Record<string, unknown>> & Readonly<{ table: Uint8Array<ArrayBuffer> | FaceTable }>;
 
-/** The table to write: as given when it was read already, else read strict. */
-const tableOf = (table: LooseInput['table']): Read<FaceTable> =>
-  table instanceof Uint8Array ? readFaceTable(table, { strict: true }) : { ok: true, value: table, issues: [] };
+/** The table to write: bytes are read strict, and a table is checked again unless the caller vouches for its words. */
+const tableOf = (table: LooseInput['table'], { trusted = false }: WriteArtifactOptions = {}): Read<FaceTable> => {
+  if (table instanceof Uint8Array) {
+    return readFaceTable(table, { strict: true });
+  }
+  return toRead(table, trusted ? [] : validateFaceTable(table, { strict: true }));
+};
 
 /**
  * Encodes outputs as 4 `u32` words each (parametric-v0.md § 5).
@@ -103,7 +120,7 @@ const copyChunk = 2 ** 20;
 // oxlint-disable-next-line max-lines-per-function -- The container is laid out in § 2 order.
 function* encodeSteps(input: ParametricInput | LooseInput): Steps<Uint8Array<ArrayBuffer>> {
   const loose = input as LooseInput;
-  const read = tableOf(loose.table);
+  const read = tableOf(loose.table, { trusted: true });
   if (!read.ok) {
     throw new TypeError(`The artifact's table does not read: ${read.issues[0].code} ${read.issues[0].message}`);
   }
@@ -223,31 +240,36 @@ const fieldIssues = (input: ParametricInput): Array<ContractIssue<ParametricIssu
 
 /**
  * Writes a `TPA0` parametric artifact around a `TFT1` table from `writeFaceTable`, then validates what it added: the
- * header, the slots, the program, its outputs and its guards. A table given as bytes is read once, strict; one given
- * as `readFaceTable` returned it is not read again. The artifact's `structure` is the table's. A traced artifact's
+ * header, the slots, the program, its outputs and its guards. The table is checked strict, unless `trusted` says its
+ * words were checked before. The artifact's `structure` is the table's. A traced artifact's
  * program, outputs and guards become the program sections; guard names become the header's `guardNames`.
  *
  * @param input - The artifact and its table.
+ * @param options - Writer options.
  * @returns The container bytes, or the issues the written artifact fails with.
  * @public
  */
-export function writeParametricArtifact(input: ParametricInput): Read<Uint8Array<ArrayBuffer>, ParametricIssueCode> {
-  return finish(writeParametricArtifactSteps(input));
+export function writeParametricArtifact(
+  input: ParametricInput,
+  options: WriteArtifactOptions = {},
+): Read<Uint8Array<ArrayBuffer>, ParametricIssueCode> {
+  return finish(writeParametricArtifactSteps(input, options));
 }
 
 /**
  * {@link writeParametricArtifact} in steps, for a producer whose thread must stay responsive: each `next()` does a
- * small piece of the work and the last one returns the result. Give the table as `readFaceTable` returned it: a table
- * given as bytes is read in one piece.
+ * small piece of the work and the last one returns the result. A table that is not `trusted` is checked in one piece.
  *
  * @param input - The artifact and its table.
+ * @param options - Writer options.
  * @returns The steps.
  * @public
  */
 export function* writeParametricArtifactSteps(
   input: ParametricInput,
+  options: WriteArtifactOptions = {},
 ): Generator<undefined, Read<Uint8Array<ArrayBuffer>, ParametricIssueCode>> {
-  const table = tableOf(input.table);
+  const table = tableOf(input.table, options);
   if (!table.ok) {
     return table;
   }

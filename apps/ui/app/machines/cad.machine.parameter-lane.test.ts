@@ -510,6 +510,14 @@ describe('the program lane of a table view', () => {
     expect(says({ h: 33 })).toEqual([instant, true]);
     expect(says({ h: 33 })[0]).toBe(before);
 
+    // Past a guard the kernel has the drag, and keeps it until it ends.
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 45 } });
+    expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.actor.send({ type: 'restoreParameters' });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(says({ h: 33 })).toEqual([instant, true]);
+
     // A second pane on the table view, whose table is still on its way.
     unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: true, isTable: true });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);

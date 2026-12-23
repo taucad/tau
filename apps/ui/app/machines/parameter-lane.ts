@@ -56,7 +56,7 @@ type TableProgram = Readonly<{
 
 /**
  * Why the kernel answers every drag for now, whatever the program can say of a parameter: `no-program`, the build on
- * screen has none yet, or `other-view`, a pane beside the table shows something the program does not draw.
+ * screen has none yet or the drag in hand has left it, or `other-view`, a pane beside the table shows something the program does not draw.
  */
 export type LaneBlock = 'no-program' | 'other-view';
 
@@ -459,15 +459,18 @@ const withBlock = (levels: ParameterLevels, blocked: LaneBlock): ParameterLevels
  * What a drag of each parameter does at this moment, on the terms {@link planTableStep} plans one.
  *
  * @param lane - The unit's lane.
- * @param viewers - Every pane that presents the unit.
+ * @param facts - Every pane that presents the unit, and whether the drag in hand has gone to the kernel, where it stays.
  * @returns The levels, the same object while nothing changes; empty while no pane is on a table view.
  */
-export function currentLevels(lane: ParameterLane, viewers: readonly string[]): ParameterLevels {
+export function currentLevels(
+  lane: ParameterLane,
+  { viewers, isKernelDrag }: Readonly<{ viewers: readonly string[]; isKernelDrag: boolean }>,
+): ParameterLevels {
   const { levels, tablePanes, shown } = lane;
   if (tablePanes.length === 0) {
     return noLevels;
   }
-  if (isProgramShown(lane, viewers)) {
+  if (!isKernelDrag && isProgramShown(lane, viewers)) {
     return levels;
   }
   // Tables asked for with other options are never the program's; a table on its way to a pane soon is.

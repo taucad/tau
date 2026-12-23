@@ -8927,6 +8927,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../runtime-testing
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../core/scalar
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types

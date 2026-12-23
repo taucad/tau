@@ -187,6 +187,13 @@ export type BrepTablePresenter = Readonly<{
    */
   writeHost: (start: number, values: Uint32Array) => void;
   /**
+   * Move the bounds the stage frames and the picker culls by, in table millimetres: they are the packed table's until a
+   * step moves its geometry. The meshes themselves are never culled.
+   *
+   * @param bounds - The world bounds of the drawn instances, minimums then maximums.
+   */
+  setBounds: (bounds: FaceTable['header']['bounds']) => void;
+  /**
    * Present another packed table: the same buffers when it fits them, grown buffers otherwise; the draw count follows.
    * Creates no shader module or pipeline.
    *
@@ -659,7 +666,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     createFreeformHitMaterial,
     pack: () => current,
     // The grids keep the split chosen when the table was packed. An edit that bends a Bézier set further than its
-    // control net was then is drawn over the chord until the next `replace` (W43 re-plans the set it drags).
+    // control net was then is drawn over the chord until the next `replace`, so `createBrepTablePreview` refuses such a step.
     writeWords: (start, values) => {
       // The pack is the host copy an edit keeps (so a later `replace` with it shows the edit); the buffer uploads from
       // the presenter's own array.
@@ -677,6 +684,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       }
     },
     writeHost,
+    setBounds,
     replace: (next) => {
       current = next;
       slotsOver = brepTrimSlotFinder(next.trims);

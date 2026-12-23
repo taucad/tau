@@ -1,22 +1,31 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { FaceTable } from '@taucad/brep-table-core';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import type { BrepTableLoad, BrepTablePack, loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTablePresented } from '#graphics/three/materials/brep-table-preview-source.js';
 import type { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
 
 const slices = vi.hoisted(() => ({
   /** Loads that have started and not finished, by their bytes. */
   waiting: new Map<Uint8Array<ArrayBuffer>, (load: BrepTableLoad) => void>(),
+  /** Loads that finish in the slice that starts them. */
+  immediate: new Map<Uint8Array<ArrayBuffer>, BrepTableLoad>(),
+  /** The pack on screen each load was offered. */
+  shown: new Map<Uint8Array<ArrayBuffer>, unknown>(),
 }));
+
+/** The canvas's device, which a test can replace. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
+const canvas = vi.hoisted(() => ({ backend: { isWebGPUBackend: true, device: { limits: {} } } }));
 
 const frame = vi.hoisted(() => ({ run: (): void => undefined }));
 
 vi.mock('@react-three/fiber', () => {
   const state = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's own field.
-    gl: { backend: { isWebGPUBackend: true, device: { limits: {} } } },
+    gl: canvas,
     invalidate: vi.fn<() => void>(),
   };
   return {
@@ -32,7 +41,13 @@ vi.mock('@react-three/fiber', () => {
 
 vi.mock('#graphics/three/materials/brep-table-pack.js', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
-  loadBrepTableInSlices: ((bytes, _options, onLoad) => {
+  loadBrepTableInSlices: ((bytes, options, onLoad) => {
+    slices.shown.set(bytes, options.shown);
+    const load = slices.immediate.get(bytes);
+    if (load !== undefined) {
+      onLoad(load);
+      return () => undefined;
+    }
     slices.waiting.set(bytes, onLoad);
     return () => slices.waiting.delete(bytes);
   }) satisfies typeof loadBrepTableInSlices,
@@ -42,15 +57,33 @@ const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }))
 
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
-const presenter = vi.hoisted(() => ({
-  mesh: {},
-  replace: vi.fn<(pack: unknown) => void>(),
-  dispose: vi.fn<() => void>(),
-}));
+const presenter = vi.hoisted(() => {
+  let current: unknown;
+  return {
+    mesh: {},
+    show(pack: unknown) {
+      current = pack;
+    },
+    pack: () => current,
+    replace: vi.fn<(pack: unknown) => void>((pack) => {
+      current = pack;
+    }),
+    dispose: vi.fn<() => void>(),
+  };
+});
 
 vi.mock('#graphics/three/materials/brep-table-presenter.node.js', () => ({
-  createBrepTablePresenter: vi.fn<() => unknown>(() => presenter) as unknown as typeof createBrepTablePresenter,
+  createBrepTablePresenter: vi.fn<(pack: unknown) => unknown>((pack) => {
+    presenter.show(pack);
+    return presenter;
+  }) as unknown as typeof createBrepTablePresenter,
 }));
+
+const refused: BrepTableLoad = {
+  ok: false,
+  refusal: { code: 'BREP_TABLE_INVALID', detail: '', message: '', issues: [] },
+  loadMilliseconds: 0,
+};
 
 const artifactOf = (content: Uint8Array<ArrayBuffer>): BrepTableArtifact => ({
   mimeType: 'model/vnd.tau.brep-table',
@@ -60,20 +93,22 @@ const artifactOf = (content: Uint8Array<ArrayBuffer>): BrepTableArtifact => ({
 describe('BrepTableMesh', () => {
   beforeEach(() => {
     slices.waiting.clear();
+    slices.immediate.clear();
+    slices.shown.clear();
     vi.clearAllMocks();
   });
 
   it('should keep the table on screen while a later one loads over several frames, and drop a load it outran', () => {
     const [first, second, third] = [new Uint8Array(1), new Uint8Array(1), new Uint8Array(1)];
-    const load: BrepTableLoad = {
-      ok: true,
-      pack: mock<BrepTablePack>(),
-      loadMilliseconds: 0,
-    };
     const onRefusal = vi.fn<() => void>();
     const finish = (bytes: Uint8Array<ArrayBuffer>): void => {
       act(() => {
-        slices.waiting.get(bytes)!({ ...load });
+        slices.waiting.get(bytes)!({
+          ok: true,
+          pack: mock<BrepTablePack>(),
+          table: mock<FaceTable>(),
+          loadMilliseconds: 0,
+        });
       });
       frame.run();
     };
@@ -104,5 +139,75 @@ describe('BrepTableMesh', () => {
 
     view.unmount();
     expect(presenter.dispose).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { outcome: 'is drawn', isRefused: false },
+    { outcome: 'is refused', isRefused: true },
+  ])('should present a load with its own bytes when the next artifact $outcome in the same commit', ({ isRefused }) => {
+    const [second, third] = [new Uint8Array(1), new Uint8Array(1)];
+    const [secondPack, thirdPack] = [mock<BrepTablePack>(), mock<BrepTablePack>()];
+    const secondTable = mock<FaceTable>();
+    const presented: Array<Pick<BrepTablePresented, 'content' | 'table'>> = [];
+    const mesh = (content: Uint8Array<ArrayBuffer>, key: string): React.JSX.Element => (
+      <BrepTableMesh
+        artifact={artifactOf(content)}
+        artifactKey={key}
+        onPresented={(next) => {
+          presented.push(next);
+        }}
+      />
+    );
+    const view = render(mesh(second, 'second'));
+    slices.immediate.set(
+      third,
+      isRefused ? refused : { ok: true, pack: thirdPack, table: mock<FaceTable>(), loadMilliseconds: 0 },
+    );
+    // One batch: the load of the second settles, and the third arrives.
+    act(() => {
+      slices.waiting.get(second)!({ ok: true, pack: secondPack, table: secondTable, loadMilliseconds: 0 });
+      view.rerender(mesh(third, 'third'));
+    });
+    frame.run();
+
+    expect(presented.map(({ content }) => (content === second ? 'second' : 'third'))).toEqual(
+      isRefused ? ['second'] : ['second', 'third'],
+    );
+    expect(presented[0]!.table).toBe(secondTable);
+    expect(graphics.send.mock.calls).toEqual([[{ type: 'brepTablePresented', key: 'third' }]]);
+    view.unmount();
+  });
+
+  it('should report a refusal with the bytes refused when the next artifact is already on its way', () => {
+    const [second, third] = [new Uint8Array(1), new Uint8Array(1)];
+    const onRefusal = vi.fn<(refusal: unknown, content: unknown) => void>();
+    const view = render(<BrepTableMesh artifact={artifactOf(second)} onRefusal={onRefusal} />);
+    act(() => {
+      slices.waiting.get(second)!(refused);
+      view.rerender(<BrepTableMesh artifact={artifactOf(third)} onRefusal={onRefusal} />);
+    });
+
+    expect(slices.waiting.has(third)).toBe(true);
+    expect(onRefusal).toHaveBeenCalledOnce();
+    expect(onRefusal.mock.calls[0]![1]).toBe(second);
+    view.unmount();
+  });
+
+  it('should offer a load no pack that another device admitted, also after that device refused a table', () => {
+    const [first, second, third] = [new Uint8Array(1), new Uint8Array(1), new Uint8Array(1)];
+    slices.immediate.set(first, {
+      ok: true,
+      pack: mock<BrepTablePack>(),
+      table: mock<FaceTable>(),
+      loadMilliseconds: 0,
+    });
+    slices.immediate.set(second, refused);
+    const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
+    canvas.backend = { ...canvas.backend, device: { limits: {} } };
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    view.rerender(<BrepTableMesh artifact={artifactOf(third)} />);
+
+    expect([...slices.shown.values()]).toEqual([undefined, undefined, undefined]);
+    view.unmount();
   });
 });

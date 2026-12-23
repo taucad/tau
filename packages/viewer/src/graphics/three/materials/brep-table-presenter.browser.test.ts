@@ -12,6 +12,8 @@
  *   of a Bézier set, silhouettes included: the drawn point is within 0.01 mm of the surface (PA-4 § 3).
  * - W45a: the trim index against the full walk it replaces, on every committed table and every view these rows draw: the
  *   same face and the same hit, bit for bit, at every pixel.
+ * - W43: a step of a parameter's program against a fresh table at the same values, bit for bit, and against the kernel's
+ *   own table there (A1, A2); the committed picture back after it.
  * - A3 and invariant I2 (no compile on an edit): shader modules and pipelines created after warm-up, across a drag of
  *   sub-range writes, a pose, a table swap and topology changes. Line 0. Counts come from the device, wrapped before
  *   Three sees it; no row reads a clock.
@@ -61,13 +63,16 @@ import {
   wgslFn,
 } from 'three/tsl';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import { intersectRay, readFaceTable, recomputeDerived } from '@taucad/brep-table-core';
-import type { FaceTable } from '@taucad/brep-table-core';
+import { intersectRay, readFaceTable, readParametricArtifact, recomputeDerived } from '@taucad/brep-table-core';
+import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
+import { planPreview } from '@taucad/scalar-core';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
 import { brepGridChordCeiling } from '#graphics/three/materials/brep-table-grids.js';
 import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
+import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import { setModelPickId } from '#graphics/three/materials/model-pick.material.js';
@@ -235,6 +240,13 @@ const everyTable: readonly Fixture[] = [
     'step-planetary-gearbox',
   ].map((name) => ({ name: `bench ${name}`, path: `${benchRoot}/${name}.table.bin.gz` })),
 ];
+
+/**
+ * The example models whose every parameter the program lane drags, as traced artifacts, each with the kernel's own
+ * tables at other values of every parameter (W43; the three of @taucad/brep-lift-core's lift fixtures).
+ */
+const exampleModels = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
+const exampleRoot = 'src/graphics/three/materials/brep-table-fixtures/';
 
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -1602,8 +1614,8 @@ describe('BRep table presenter in the scene pass', () => {
 
   /**
    * The trim test itself on the device, a pixel a point. x: on an edge of the face's parameter box and four steps past
-   * it (bits 0 and 1), against 64 steps inside (bit 2), for the pixel's draw, side and place along the side. y: the
-   * crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
+   * it (bits 0 and 1), against 64 steps inside (bit 2), and just beyond the reach, where the face has ended (bit 3), for
+   * the pixel's draw, side and place along the side. y: the crossings of a ray that starts left of a loop, at the v of one of its joints as the device evaluates it. z: 1, or 2
    * for a face with an arc: the line after it starts where the device's cosine puts the arc's end, up to r × 2⁻¹¹ off the
    * box's edge.
    */
@@ -1621,10 +1633,12 @@ describe('BRep table presenter in the scene pass', () => {
     let out = select(-unit, unit, isUpper);
     let middle = mix(f.box.xz, f.box.yw, along);
     let axis = vec2<bool>(!isAlongU, isAlongU);
+    let reach = max(TB_TRIM_REACH * max(vec2f(1.0), f.box.yw - f.box.xz) * 1.01, 16.0 * unit) + 4.0 * unit;
     var bits = 0u;
     if (tb_trim(f, select(middle, edge, axis))) { bits |= 1u; }
     if (tb_trim(f, select(middle, edge + 4.0 * out, axis))) { bits |= 2u; }
     if (tb_trim(f, select(middle, edge - 64.0 * out, axis))) { bits |= 4u; }
+    if (tb_trim(f, select(middle, edge + select(-reach, reach, isUpper), axis))) { bits |= 8u; }
     if (f.loopCount == 0u) { return vec4f(f32(bits), 0.0, 1.0, 0.0); }
     let lr = f.loops + f.firstLoop * 4u;
     let first = f.curves + tb_w(lr) * 8u;
@@ -1658,7 +1672,7 @@ describe('BRep table presenter in the scene pass', () => {
     'should leave no hole on the edges of a parameter box, and cross every loop an even number of times at its joints, on $name',
     async (fixture) => {
       const pack = await loadPack(fixture);
-      const counts = { judged: 0, withoutArc: 0, edge: 0, past: 0, odd: 0 };
+      const counts = { judged: 0, withoutArc: 0, edge: 0, past: 0, beyond: 0, odd: 0 };
       for (let page = 0; page * ((size * size) / 32) < pack.counts.draws; page++) {
         // oxlint-disable-next-line no-await-in-loop -- One pass after another on one device.
         const pixels = await probePass(
@@ -1668,7 +1682,8 @@ describe('BRep table presenter in the scene pass', () => {
         );
         for (let at = 0; at < pixels.length; at += 4) {
           const [bits, crossings, isJudged] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!];
-          const isInside = bits >= 4;
+          const isInside = Math.floor(bits / 4) % 2 === 1;
+          counts.beyond += bits >= 8 ? 1 : 0;
           counts.judged += isJudged > 0 ? 1 : 0;
           counts.withoutArc += isJudged === 1 ? 1 : 0;
           counts.edge += isJudged === 1 && (bits % 2 === 1) !== isInside ? 1 : 0;
@@ -1680,7 +1695,278 @@ describe('BRep table presenter in the scene pass', () => {
 
       expect(rig.instrumented.errors).toEqual([]);
       expect(counts.withoutArc).toBeGreaterThan(2000);
-      expect(counts).toMatchObject({ judged: pack.counts.draws * 32, edge: 0, past: 0, odd: 0 });
+      expect(counts).toMatchObject({ judged: pack.counts.draws * 32, edge: 0, past: 0, beyond: 0, odd: 0 });
+    },
+  );
+
+  /**
+   * Joints pixel by pixel: where the reference shows a face, on the pixel's ray and on every ray a fiftieth of a pixel
+   * off, and the presenter shows what is behind it. A face that ends sooner past its box than `brepTrimReach` opens more
+   * (2 and 12 in these views with the reach at `brepTrimEdgeRounding`). `known` are open with either reach: each face is
+   * traced along a ray interpolated from its own proxy box, about 0.02 pixel off the pixel's centre and differently for
+   * each box, so both faces of a joint can miss. Lower it when they close.
+   */
+  it.each([
+    {
+      name: 'hollow-box',
+      azimuth: 90,
+      elevation: 10,
+      near: 1,
+      known: 0,
+      tiles: [
+        [256, 192],
+        [640, 192],
+        [256, 448],
+      ],
+    },
+    {
+      name: 'hollow-box',
+      azimuth: 300,
+      elevation: 20,
+      near: 0.35,
+      known: 9,
+      tiles: [
+        [576, 0],
+        [768, 0],
+        [448, 0],
+      ],
+    },
+  ])('should open no more pixels along joints than are known, on $name from $azimuth°', async (view) => {
+    const pack = await loadPack({ name: view.name, path: `${benchRoot}/${view.name}.table.bin.gz` });
+    const presenter = createBrepTablePresenter(pack);
+    showIds(rig, presenter);
+    const [x0, y0, z0, x1, y1, z1] = pack.table.header.bounds;
+    const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const [azimuth, elevation] = [(view.azimuth * Math.PI) / 180, (view.elevation * Math.PI) / 180];
+    const distance = ((0.5 * Math.hypot(x1 - x0, y1 - y0, z1 - z0)) / Math.sin(Math.PI / 12)) * 1.02 * view.near;
+    const camera = new PerspectiveCamera(30, 1024 / 768, distance * 0.01, distance * 8);
+    camera.up.set(0, 0, 1);
+    camera.position
+      .set(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+      .multiplyScalar(distance)
+      .add(center);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+    const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+    const depthOf = (points: Float64Array, index: number): number =>
+      new Vector3()
+        .fromArray(points, index * 3)
+        .sub(camera.position)
+        .dot(forward);
+    const open: Array<readonly [number, number]> = [];
+    let shown = 0;
+    for (const [left, top] of view.tiles) {
+      camera.setViewOffset(1024, 768, left!, top!, size, size);
+      // oxlint-disable-next-line no-await-in-loop -- One tile after another on one device.
+      const gpu = await gpuPicture(rig, presenter, camera);
+      const reference = cpuPicture(pack.table, camera);
+      for (const [index, id] of reference.ids.entries()) {
+        shown += id >= 0 ? 1 : 0;
+        const isBehind = (depth: number): boolean =>
+          gpu.ids[index]! < 0 ? Number.isFinite(depth) : depthOf(gpu.points, index) > depth + 0.2;
+        const [x, y] = [index % size, Math.floor(index / size)];
+        const isOpen =
+          id >= 0 &&
+          isBehind(depthOf(reference.points, index)) &&
+          neighbours.every(([dx, dy]) => {
+            const { origin, direction } = pixelRay(camera, x + dx / 50, y + dy / 50);
+            const hit = intersectRay(pack.table, origin.toArray(), direction.toArray());
+            return isBehind(hit ? depthOf(Float64Array.from(hit.point), 0) : Number.POSITIVE_INFINITY);
+          });
+        if (isOpen) {
+          open.push([left! + x, top! + y]);
+        }
+      }
+    }
+    evidence[`joints/${view.name}-${view.azimuth}`] = { open, shown };
+    presenter.dispose();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    expect(shown).toBeGreaterThan(5000);
+    expect(open.length, JSON.stringify(open)).toBeLessThanOrEqual(view.known);
+  });
+
+  /** A traced artifact on a presenter that draws ids, its preview, and plans of it at a share of the way to some values. */
+  const previewRig = async (name: string, root: string) => {
+    const load = loadBrepTable(await readTable(`${root}${name}.tpa0.gz`));
+    if (!load.ok || load.artifact?.capability !== 'traced') {
+      throw new Error(`${name}: no traced artifact`);
+    }
+    const { artifact, pack } = load;
+    const presenter = createBrepTablePresenter(pack);
+    showIds(rig, presenter);
+    const planAt = (values: Readonly<Record<string, number>>, share = 1): Parameters<BrepTablePreview['draw']>[0] => {
+      const plan = planPreview(artifact, changedTo(artifact, values, share));
+      if (plan.lane !== 'program') {
+        throw new Error(`${name}: ${JSON.stringify(plan)}`);
+      }
+      return plan;
+    };
+    const manifest = JSON.parse(await commands.readFile(`${root}manifest.json`)) as Record<
+      string,
+      ReadonlyArray<Readonly<{ file: string; values: Readonly<Record<string, number>> }>>
+    >;
+    return {
+      pack,
+      presenter,
+      preview: createBrepTablePreview(presenter, artifact.outputs),
+      planAt,
+      // Some of the bracket's parameters are not the program lane's.
+      builds: manifest[name]!.filter(
+        ({ values }) => planPreview(artifact, changedTo(artifact, values, 1)).lane === 'program',
+      ),
+    };
+  };
+  const changedTo = (
+    { slots }: TracedArtifact,
+    values: Readonly<Record<string, number>>,
+    share: number,
+  ): Record<string, number> =>
+    Object.fromEntries(
+      Object.entries(values).map(([name, value]) => {
+        const { base } = slots.find(({ pointer }) => pointer === `/${name}`)!;
+        return [`/${name}`, base + (value - base) * share];
+      }),
+    );
+  /** The table a pack draws now, read afresh from a copy of its words. */
+  const freshTable = ({ table, words }: BrepTablePack): FaceTable => {
+    const bytes = new Uint8Array(table.bytes);
+    const start = table.surfaceBlock.byteOffset - table.bytes.byteOffset;
+    bytes.set(new Uint8Array(words.buffer, words.byteOffset, table.surfaceBlock.byteLength), start);
+    const read = readParametricArtifact(bytes, { strict: true });
+    if (!read.ok) {
+      throw new Error(read.issues[0].code);
+    }
+    return read.value.table;
+  };
+
+  it.each([
+    ...exampleModels.map((name) => ({ name, root: exampleRoot })),
+    { name: 'posed-bracket', root: '../core/brep-lift/src/fixtures/check/' },
+  ])(
+    'should draw a step of a parameter as a fresh table at the same values, in every pixel, $name (W43)',
+    { timeout: 180_000 },
+    async ({ name, root }) => {
+      const { pack, presenter, preview, planAt, builds } = await previewRig(name, root);
+      const committed = await gpuPicture(rig, presenter, cameraFor(pack.table, views[0]!));
+      const rows: Array<Record<string, unknown>> = [];
+      for (const { file, values } of builds) {
+        // Through other values first: a step stands on the base, not on the step before it.
+        expect(preview.draw(planAt(values, 0.4))).toBe('drawn');
+        expect(preview.draw(planAt(values))).toBe('drawn');
+        // oxlint-disable-next-line no-await-in-loop -- One build after another on one device.
+        const kernel = readFaceTable(await readTable(`${root}${file}`));
+        if (!kernel.ok) {
+          throw new Error(file);
+        }
+        const fresh = createBrepTablePresenter(packBrepTable(freshTable(pack)));
+        for (const view of views) {
+          const camera = cameraFor(kernel.value, view);
+          showIds(rig, presenter);
+          // oxlint-disable-next-line no-await-in-loop -- One view after another.
+          const drawn = await gpuPicture(rig, presenter, camera);
+          showIds(rig, fresh);
+          // oxlint-disable-next-line no-await-in-loop -- One view after another.
+          const { different, drawn: pixels } = differences(drawn, await gpuPicture(rig, fresh, camera));
+          // The kernel's own table at these values, through the CPU reference (A1, A2).
+          const { interiorMismatches, maxDepthErrorMm, nearBoundary } = compare(
+            view.name,
+            drawn,
+            cpuPicture(kernel.value, camera),
+            kernel.value,
+            camera,
+          );
+          rows.push({
+            file,
+            view: view.name,
+            different,
+            pixels,
+            interiorMismatches,
+            maxDepthErrorMm,
+            nearBoundary: nearBoundary.length,
+          });
+        }
+        fresh.dispose();
+      }
+      // The committed picture comes back, bit for bit.
+      preview.clear();
+      showIds(rig, presenter);
+      const cleared = await gpuPicture(rig, presenter, cameraFor(pack.table, views[0]!));
+      evidence[`preview/${name}`] = rows;
+      presenter.dispose();
+
+      expect(rig.instrumented.errors).toEqual([]);
+      expect(rows.map(({ different }) => different)).toEqual(rows.map(() => 0));
+      expect(Math.min(...rows.map(({ pixels }) => pixels as number))).toBeGreaterThan(minimumInteriorHits);
+      expect(rows.map((row) => [row['interiorMismatches'], row['nearBoundary']])).toEqual(rows.map(() => [0, 0]));
+      expect(Math.max(...rows.map((row) => row['maxDepthErrorMm'] as number))).toBeLessThanOrEqual(0.05);
+      expect(differences(cleared, committed).different).toBe(0);
+    },
+  );
+
+  it.each(exampleModels)(
+    'should compile, allocate and bind nothing in a drag of every parameter, %s (A3, W43)',
+    { timeout: 180_000 },
+    async (name) => {
+      const { pack, presenter, preview, planAt, builds } = await previewRig(name, exampleRoot);
+      const camera = cameraFor(pack.table, views[0]!);
+      await gpuPicture(rig, presenter, camera);
+      // The time a step's writes take of the queue, for the evidence: no row judges a clock.
+      const { queue } = rig.instrumented.device;
+      const writeBuffer = queue.writeBuffer.bind(queue);
+      let uploading = 0;
+      queue.writeBuffer = (...parameters: any[]): void => {
+        const started = performance.now();
+        writeBuffer(...parameters);
+        uploading += performance.now() - started;
+      };
+      const warm = { ...rig.instrumented.counts };
+      const steps: number[] = [];
+      const parts = { plan: [] as number[], draw: [] as number[], upload: [] as number[] };
+      const stepCount = inject('brepPresenterEvidence') ? 200 : 12;
+      for (let nth = 0; nth < stepCount; nth++) {
+        const { values } = builds[nth % builds.length]!;
+        uploading = 0;
+        const started = performance.now();
+        const plan = planAt(values, ((nth * 7) % 40) / 40);
+        const planned = performance.now();
+        const outcome = preview.draw(plan);
+        const drawn = performance.now();
+        expect(outcome).toBe('drawn');
+        // oxlint-disable-next-line no-await-in-loop -- One frame a step.
+        await gpuPicture(rig, presenter, camera);
+        // A frame writes its camera's uniforms too, so this is a little over the step's own.
+        parts.plan.push(planned - started);
+        parts.draw.push(drawn - planned);
+        parts.upload.push(uploading);
+        steps.push(drawn - started + uploading);
+      }
+      const counts = countsSince(warm, rig.instrumented.counts);
+      queue.writeBuffer = writeBuffer;
+      const at = (times: readonly number[], share: number): number =>
+        times.toSorted((a, b) => a - b)[Math.floor(times.length * share)]!;
+      evidence[`preview-drag/${name}`] = {
+        counts,
+        first: steps.slice(0, 10),
+        p50: at(steps, 0.5),
+        p95: at(steps, 0.95),
+        warmP95: at(steps.slice(steps.length / 4), 0.95),
+        parts: Object.fromEntries(
+          Object.entries(parts).map(([part, times]) => [part, [at(times, 0.5), at(times, 0.95)]]),
+        ),
+        tableBytes: pack.wordCount * 4,
+      };
+      presenter.dispose();
+
+      expect(rig.instrumented.errors).toEqual([]);
+      expect(counts).toMatchObject({
+        shaderModules: 0,
+        renderPipelines: 0,
+        computePipelines: 0,
+        buffers: 0,
+        bindGroups: 0,
+      });
+      expect(counts.writes).toBeGreaterThan(stepCount);
     },
   );
 

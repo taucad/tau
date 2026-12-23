@@ -443,11 +443,28 @@ describe('loadBrepTable', () => {
     expect(Math.max(...Object.values(timings))).toBeLessThan(16);
   });
 
-  it('should refuse a parametric artifact until the artifact reader reads it', () => {
-    const bytes = new Uint8Array(32);
-    new DataView(bytes.buffer).setUint32(0, 0x30_41_50_54, true);
+  it('should pack the table of a parametric artifact, and answer the pack on screen for the same table', () => {
+    const plain = loaded('corpus/positive/cube.tft1.gz');
+    const bytes = read('artifact/positive/traced-cube.tpa0.gz');
+    const alone = loadBrepTable(bytes);
+    const second = loadBrepTable(bytes, { shown: plain });
 
-    expect(loadBrepTable(bytes).ok).toBe(false);
+    expect(alone).toMatchObject({ ok: true, artifact: { capability: 'traced' }, pack: { words: plain.words } });
+    expect(alone.ok && alone.pack.host).toEqual(plain.host);
+    expect(second.ok && second.pack).toBe(plain);
+    expect(second.ok && second.artifact?.capability).toBe('traced');
+    // Another table on screen, or one whose words a drag has changed since, is judged by its committed words.
+    const other = loadBrepTable(bytes, { shown: loaded('tables/hollow-box.tft1.gz') });
+    expect(other.ok && other.pack.words).toEqual(plain.words);
+    plain.words.fill(7, 100, 200);
+    const during = loadBrepTable(bytes, { shown: plain });
+    expect(during.ok && during.pack).toBe(plain);
+  });
+
+  it('should refuse a parametric artifact its reader refuses, with the first code', () => {
+    const load = loadBrepTable(read('artifact/negative/program-invalid.tpa0.gz'));
+
+    expect(load).toMatchObject({ ok: false, refusal: { code: 'BREP_TABLE_INVALID', detail: 'PROGRAM_INVALID' } });
   });
 
   it('should repack to the same blocks', () => {

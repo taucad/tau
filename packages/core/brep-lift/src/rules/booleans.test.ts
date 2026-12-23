@@ -177,6 +177,27 @@ describe('guardBooleans', () => {
     expect(model.coincidences).toHaveLength(1);
   });
 
+  it('buries no end that another outline of its drawing shares', () => {
+    // One circle stands on the plate, the other beside it: their common end is a face there.
+    const model = guard({ h: 10, z: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), p['h']!),
+      ...solid(
+        [
+          op('drawing.circle', 3),
+          op('draw', [30, 0]),
+          op('pen.hLine', 5),
+          op('pen.vLine', 5),
+          op('pen.close'),
+          op('drawing.fuse'),
+        ],
+        5,
+        [0, 0, p['z']!],
+      ),
+      fuse,
+    ]);
+    expect(model.buried.size).toBe(0);
+  });
+
   it.each([
     ['a cylinder through a wall', op('drawing.circle', 4), [10, 0, 0]],
     [

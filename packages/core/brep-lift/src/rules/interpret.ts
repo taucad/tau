@@ -109,8 +109,8 @@ export type Leaf = Readonly<{
   depth: Term;
   /** The translations after the extrusion, first to last. */
   moves: readonly Vec[];
-  /** The surfaces of its two ends, at the plane and at the depth. */
-  caps: readonly [RuleSurface, RuleSurface];
+  /** The surfaces of its two ends, at the plane and at the depth; undefined where another outline shares them. */
+  caps?: readonly [RuleSurface, RuleSurface] | undefined;
   /** The leaf before any translation. */
   source?: Leaf;
 }>;
@@ -434,7 +434,7 @@ export function* interpret(
     const aux = sketch.drawing.construction.map(([a, b], index) =>
       side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
     );
-    const caps: Leaf['caps'] = [surfaces.at(-2)!, surfaces.at(-1)!];
+    const caps: Leaf['caps'] = sketch.drawing.outlines.length === 1 ? [surfaces.at(-2)!, surfaces.at(-1)!] : undefined;
     let region: Region | undefined;
     for (const outline of sketch.drawing.outlines) {
       const leaf: Leaf = { outline, plane, depth, moves: [], caps };
@@ -674,7 +674,7 @@ export function* interpret(
         : {
             ...region,
             moves: [...region.moves, d],
-            caps: [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
+            caps: region.caps && [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
             source: region.source ?? region,
           };
     return {

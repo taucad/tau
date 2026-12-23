@@ -225,7 +225,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
     (surface) => surface.shape.kind,
   );
-  const auxSurfaces = interpretation.solids.flatMap((solid) => [
+  let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
     ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
   ]);
@@ -260,6 +260,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   }
   marks.push(...separation.marks);
   coincidences.push(...separation.identities);
+  // A buried end is no face, though it lies on one at the base.
+  auxSurfaces = auxSurfaces.filter((surface) => !separation.buried.has(surface));
   if (separation.coincidences.length > 0) {
     // Surfaces that coincide at the base alone: a parameter that parts them is `equality`, so no program ever moves it,
     // and everything after this reads it as the constant it is.

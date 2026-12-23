@@ -435,7 +435,8 @@ export function* guardBooleans({
     const at = valuesOf(g.hull[0]!.p);
     const far = body.faces.slice(body.walls).find((end) => end !== g);
     const side = Math.sign(dot3(n, sub3(valuesOf(g.p), valuesOf(far!.p))));
-    if (contains(region, add3(at, scale3(n, (side * leastGap) / 2))) !== isFull) {
+    const cap = body.leaf.caps?.[body.faces.indexOf(g) - body.walls];
+    if (!cap || contains(region, add3(at, scale3(n, (side * leastGap) / 2))) !== isFull) {
       return false;
     }
     for (const leaf of new Set(leavesOf(region))) {
@@ -462,7 +463,7 @@ export function* guardBooleans({
     // On the plane or past it, to the kernel's contact distance.
     const past = side === 1 ? sub(along(g.p, n), along(f.p, n)) : sub(along(f.p, n), along(g.p, n));
     push(`${name}: an end stays buried`, add(mul(past, 1000), leastGap));
-    buried.add(body.leaf.caps[body.faces.indexOf(g) - body.walls]!);
+    buried.add(cap);
     return true;
   };
   // oxlint-disable-next-line max-params -- two faces, what they belong to and whether they share an edge.

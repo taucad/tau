@@ -112,12 +112,15 @@ dates, regular expressions, buffers, with data properties only). The number take
 object; nothing is copied or wrapped, and a script cannot tell the two apart.
 
 What the kernel library answers other than a number is an answer too: a boolean, text, `null` or `undefined`, a thrown
-error, a list, which class an object has, whether two objects are the same. `observeKernelAnswers` reports each one that a
-script gets from a function, a constructor, a method or a member, and the plugin that knows the library decides what may
-change with a parameter and calls `tracer.leak(detail, indices)` with the parameters behind it. Without an observer these
-answers are not seen, so a plugin that claims `exact` or `pose` must install one. `@taucad/replicad` lets every answer
-escape that is not listed as the same for all parameters: an object of the library where a member always gives one, or a
-fixed set of reported numbers.
+error, a list, which class an object has, whether two objects are the same. `observeKernelAnswers` reports each one
+that a script gets from a function, a constructor, a method or a member, and each member a script assigns; the plugin
+that knows the library decides what may change with a parameter and calls `tracer.leak(detail, indices)` with the
+parameters behind it. Without an observer these answers are not seen, so a plugin that claims `exact` or `pose` must
+install one. `@taucad/replicad` lets every answer escape that is not listed as the same for all parameters: an object
+of the library where a member always gives one, or a fixed set of reported numbers. Which parameters are behind an
+object, that plugin takes from where the object came from: the values the trace saw it made from. An object a script
+came by unseen (a pattern took it out of another one) has an unknown origin, which no later call changes, and every
+parameter is behind it.
 
 Every parameter becomes `structural` (a leak) when the trace cannot say what was read: another built-in is given a function,
 a class instance, an accessor, a frozen object that holds a scalar, or more than 262,144 objects and properties in one

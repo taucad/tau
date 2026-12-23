@@ -26,8 +26,10 @@ export type ScalarSite = Readonly<{
 export type ScalarTracerOptions = Readonly<{
   /** The rewrite's site table, so a loop-bound test is told from a branch. */
   sites?: readonly ScalarSite[];
-  /** Called with the parameters of what a callback of the script returned to the kernel library. */
-  onReturn?: (parameters: ReadonlySet<number>) => void;
+  /** Called with what the kernel library gives a callback of the script, before it runs. */
+  onCall?: (values: readonly unknown[]) => void;
+  /** Called with what a callback of the script returned to the kernel library, and the parameters in it. */
+  onReturn?: (parameters: ReadonlySet<number>, returned: unknown) => void;
 }>;
 
 /**
@@ -347,6 +349,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       if (!wrapped) {
         const original = value as (...values: unknown[]) => unknown;
         wrapped = function (this: unknown, ...values: unknown[]): unknown {
+          options.onCall?.(values);
           const returned = original.apply(this, values);
           if (options.onReturn) {
             const carried = new Set<number>();
@@ -356,7 +359,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
               return resolve(returned, 0);
             } finally {
               carrying = outer;
-              options.onReturn(carried);
+              options.onReturn(carried, returned);
             }
           }
           return resolve(returned, 0);

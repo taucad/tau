@@ -127,8 +127,11 @@ export type KernelAnswer = Readonly<{
   receiver: unknown;
   /** What the script gave, or compares the object with. */
   values: readonly unknown[];
-  /** `read`: a member that is not called. `call`: a function, a method or a constructor. `test`: what the object is. */
-  kind: 'read' | 'call' | 'test';
+  /**
+   * `read`: a member that is not called. `call`: a function, a method or a constructor. `test`: what the object is.
+   * `write`: a member that is assigned.
+   */
+  kind: 'read' | 'call' | 'test' | 'write';
   answer?: unknown;
   hasThrown?: boolean;
 }>;
@@ -157,15 +160,18 @@ export const answered = <T>(event: Omit<KernelAnswer, 'answer'>, answer: T): T =
   return answer;
 };
 /** Call the kernel library and report what it answers. */
-export const askKernel = (event: Omit<KernelAnswer, 'answer' | 'kind'>, ask: () => unknown): unknown => {
+export const askKernel = (
+  { kind = 'call', ...event }: Omit<KernelAnswer, 'answer' | 'kind'> & Partial<Pick<KernelAnswer, 'kind'>>,
+  ask: () => unknown,
+): unknown => {
   let answer: unknown;
   try {
     answer = ask();
   } catch (error) {
-    kernelObserver?.({ ...event, kind: 'call', hasThrown: true });
+    kernelObserver?.({ ...event, kind, hasThrown: true });
     throw error;
   }
-  return answered({ ...event, kind: 'call' }, answer);
+  return answered({ ...event, kind }, answer);
 };
 /** A value whose members are about to be taken unseen (a spread, a pattern, `in`): not one of the library's objects. */
 export const open = <T>(value: T): T => {
@@ -318,6 +324,13 @@ export const write = (target: unknown, key: PropertyKey, value: unknown): unknow
       given = cross(value, 'built-in', String(at));
     }
   }
-  (target as Record<PropertyKey, unknown>)[at] = given;
+  if (isKernelObject(target)) {
+    // Whatever its setter does with the value, the object is another one after it.
+    askKernel({ member: at, receiver: target, values: [value], kind: 'write' }, () => {
+      (target as Record<PropertyKey, unknown>)[at] = given;
+    });
+  } else {
+    (target as Record<PropertyKey, unknown>)[at] = given;
+  }
   return value;
 };

@@ -50,6 +50,7 @@ import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 't
 import type { Node } from 'three/webgpu';
 import {
   attribute,
+  cameraProjectionMatrix,
   cameraWorldMatrix,
   float,
   int,
@@ -57,6 +58,7 @@ import {
   screenCoordinate,
   storage,
   uint,
+  vec2,
   vec3,
   vec4,
   wgsl,
@@ -214,20 +216,9 @@ const closeViews: ReadonlyArray<Fixture & Readonly<{ faces: readonly number[]; w
 /**
  * The most pixels that may see through a joint in one view (`cracks` of {@link Agreement}). The count is reported, and
  * bounded so that it cannot grow unseen: a joint is drawn by two faces, each to its own trim or chord, and nothing welds
- * them yet. The analytic tables show up to 5, and the grids' chord hardly moves the freeform ones' 14.
+ * them yet. The analytic tables show up to 2, and the freeform ones up to 11, along their grids' chords.
  */
-const maximumCracks = 16;
-
-/**
- * The disagreeing pixels a view leaves out of A1 (`isNearBoundary`), by table and view: none, but for these. A second
- * pixel, or one in another view, fails (PA-4 § 5).
- *
- * - `bottle`, iso, one pixel: an open joint. Four faces meet inside the pixel at the thread's run-out, and the presenter
- *   shows the fourth through a crack 0.8 mm deep. Welded edges (O7) would close it.
- */
-const openJoints: Readonly<Record<string, ReadonlyArray<readonly [x: number, y: number]>>> = {
-  'bottle/iso': [[61, 25]],
-};
+const maximumCracks = 12;
 
 /** Every committed table the presenter draws. */
 const everyTable: readonly Fixture[] = [
@@ -687,7 +678,7 @@ type Agreement = Readonly<{
   /** Interior pixels where the reference shows a face: what A1 judges beyond background. */
   interiorHits: number;
   interiorMismatches: number;
-  /** Disagreeing pixels at a boundary the neighbourhood cannot see (`isNearBoundary`): none but the known `openJoints`. */
+  /** Disagreeing pixels at a boundary the neighbourhood cannot see (`isNearBoundary`): none. */
   nearBoundary: ReadonlyArray<readonly [x: number, y: number]>;
   boundaryMismatches: number;
   /**
@@ -1529,7 +1520,7 @@ describe('BRep table presenter in the scene pass', () => {
         // A2 is a maximum. A grid's depth error is its chord over the sine of the ray's angle to the surface.
         expect(agreement.freeformMaxDepthErrorMm).toBeLessThanOrEqual(0.05);
         expect(agreement.cracks).toBeLessThanOrEqual(maximumCracks);
-        expect(agreement.nearBoundary).toEqual(openJoints[`${fixture.name}/${view.name}`] ?? []);
+        expect(agreement.nearBoundary).toEqual([]);
       },
     );
   });
@@ -2129,6 +2120,272 @@ describe('BRep table presenter in the scene pass', () => {
     expect(worst).toBe(0);
   });
 
+  /**
+   * One ray a pixel: every analytic face is traced along the ray through the pixel's centre, not one interpolated from its
+   * own proxy box, so two faces that meet are asked about the same point.
+   */
+  describe('one ray a pixel', () => {
+    /**
+     * Joints pixel by pixel, in tiles of a 1,024 × 768 view: where the reference shows a face, on the pixel's ray and on
+     * every ray a fiftieth of a pixel off, and the presenter shows what is behind it. With a ray interpolated from each
+     * box, about 0.02 pixel off the centre, 9 and 12 pixels were open here.
+     *
+     * In the `known` ones a Bézier set meets a plane: the centre is within 0.01 pixel of the set's edge, so its rasterised
+     * grid does not cover it, and the plane ends at its own trim (O7).
+     */
+    it.each([
+      {
+        name: 'hollow-box',
+        known: [],
+        tiles: [
+          [576, 0],
+          [768, 0],
+          [448, 0],
+        ],
+      },
+      {
+        name: 'spur-gearbox',
+        known: [
+          [88, 275],
+          [60, 282],
+          [65, 307],
+        ],
+        tiles: [
+          [256, 0],
+          [0, 192],
+          [0, 384],
+        ],
+      },
+    ])(
+      'should leave no pixel open along the joints of $name but the known',
+      async ({ name, known, tiles }) => {
+        const pack = await loadPack({ name, path: `${benchRoot}/${name}.table.bin.gz` });
+        const presenter = createBrepTablePresenter(pack);
+        showIds(rig, presenter);
+        const [x0, y0, z0, x1, y1, z1] = pack.table.header.bounds;
+        const [azimuth, elevation] = [(300 * Math.PI) / 180, (20 * Math.PI) / 180];
+        const distance = ((0.5 * Math.hypot(x1 - x0, y1 - y0, z1 - z0)) / Math.sin(Math.PI / 12)) * 1.02 * 0.35;
+        const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        const camera = new PerspectiveCamera(30, 1024 / 768, distance * 0.01, distance * 8);
+        camera.up.set(0, 0, 1);
+        camera.position
+          .set(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
+          .multiplyScalar(distance)
+          .add(center);
+        camera.lookAt(center);
+        camera.updateMatrixWorld(true);
+        const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+        const depthOf = (point: Vector3): number => point.sub(camera.position).dot(forward);
+        const open: Array<readonly number[]> = [];
+        let shown = 0;
+        for (const [left, top] of tiles) {
+          camera.setViewOffset(1024, 768, left!, top!, size, size);
+          // oxlint-disable-next-line no-await-in-loop -- One tile after another on one device.
+          const gpu = await gpuPicture(rig, presenter, camera);
+          const reference = cpuPicture(pack.table, camera);
+          for (const [index, id] of reference.ids.entries()) {
+            if (id < 0) {
+              continue;
+            }
+            shown += 1;
+            const drawn =
+              gpu.ids[index]! < 0 ? Number.POSITIVE_INFINITY : depthOf(new Vector3().fromArray(gpu.points, index * 3));
+            const [x, y] = [index % size, Math.floor(index / size)];
+            const isOpen =
+              drawn > depthOf(new Vector3().fromArray(reference.points, index * 3)) + 0.2 &&
+              neighbours.every(([dx, dy]) => {
+                const { origin, direction } = pixelRay(camera, x + dx / 50, y + dy / 50);
+                const hit = intersectRay(pack.table, origin.toArray(), direction.toArray());
+                return hit !== undefined && drawn > depthOf(new Vector3(...hit.point)) + 0.2;
+              });
+            if (isOpen) {
+              open.push([left! + x, top! + y]);
+            }
+          }
+        }
+        evidence[`one-ray/joints/${name}`] = { open, shown };
+        presenter.dispose();
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(shown).toBeGreaterThan(30_000);
+        expect(known).toEqual(expect.arrayContaining(open));
+      },
+      180_000,
+    );
+
+    /** Where the table is, in what part of which target it is drawn, and how far off its pixel's centre a hit may be. */
+    type Placed = Readonly<{
+      name: string;
+      fixture?: string;
+      /** The table's place in the world: a turn about `z`, a scale and an offset. */
+      place?: Readonly<{ turn?: number; scale?: number; offset?: readonly [number, number, number] }>;
+      viewport?: readonly [number, number, number, number];
+      tile?: readonly [number, number, number, number];
+    }>;
+    const placed: readonly Placed[] = [
+      { name: 'at the origin' },
+      { name: 'under the stage’s metres', place: { scale: 0.001 } },
+      { name: 'turned, enlarged and moved', place: { turn: 0.7, scale: 20, offset: [300, -200, 100] } },
+      { name: 'of posed instances', fixture: 'corpus/positive/posed-instance' },
+      { name: 'in a tile of a view', tile: [512, 512, 200, 150] },
+      { name: 'in a part of its target', viewport: [24, 40, 96, 72] },
+      { name: '100 m from the origin', place: { offset: [80_000.3, -60_000.7, 10_000.9] } },
+    ];
+    it.each(placed.flatMap((row) => [views[0]!, views[2]!].map((view) => ({ ...row, view }))))(
+      'should trace a table $name along the ray through the centre of its pixel, $view.name',
+      async (row) => {
+        const pack = await loadPack({
+          name: 'table',
+          path: `${fixtureRoot}/${row.fixture ?? 'tables/hollow-box'}.tft1.gz`,
+        });
+        const presenter = createBrepTablePresenter(pack);
+        const { turn = 0, scale = 1, offset = [0, 0, 0] } = row.place ?? {};
+        const { mesh, hit } = presenter;
+        mesh.rotation.z = turn;
+        mesh.scale.setScalar(scale);
+        mesh.position.set(...(offset as [number, number, number]));
+        mesh.updateMatrixWorld(true);
+        // The camera of the table where it is modelled, moved with it: the picture is the same in every place.
+        const camera = cameraFor(pack.table, row.view) as PerspectiveCamera;
+        const inTable = camera.clone();
+        camera.position.applyMatrix4(mesh.matrixWorld);
+        camera.quaternion.premultiply(mesh.quaternion);
+        camera.near *= scale;
+        camera.far *= scale;
+        if (camera instanceof OrthographicCamera) {
+          camera.zoom /= scale;
+        }
+        if (row.tile) {
+          camera.setViewOffset(
+            ...(row.tile.slice(0, 2) as [number, number]),
+            ...(row.tile.slice(2) as [number, number]),
+            size,
+            size,
+          );
+          inTable.setViewOffset(
+            ...(row.tile.slice(0, 2) as [number, number]),
+            ...(row.tile.slice(2) as [number, number]),
+            size,
+            size,
+          );
+        }
+        camera.updateProjectionMatrix();
+        inTable.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        inTable.updateMatrixWorld(true);
+        const [left, top, width, height] = row.viewport ?? [0, 0, size, size];
+        // Relative to the eye, so a hit far from the origin is read as the depth is written.
+        const seen = presenter.createHitMaterial(vec4(hit.view, hit.depth) as unknown as Node<'vec4'>, 'TauViewHits');
+        mesh.material = seen;
+        rig.scene.clear();
+        rig.scene.add(mesh);
+        rig.target.viewport.set(left, top, width, height);
+        rig.renderer.setRenderTarget(rig.target);
+        rig.renderer.render(rig.scene, camera);
+        rig.renderer.setRenderTarget(null);
+        rig.target.viewport.set(0, 0, size, size);
+        const drawn = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
+
+        const eyeward = inTable.matrixWorldInverse;
+        let hits = 0;
+        let offCentre = 0;
+        let depthError = 0;
+        let distanceMm = 0;
+        for (let index = 0; index < size * size; index++) {
+          const view = new Vector3().fromArray(drawn, index * 4);
+          if (view.z === 0) {
+            continue;
+          }
+          hits += 1;
+          const [x, y] = [index % size, Math.floor(index / size)];
+          const clip = view.clone().applyMatrix4(camera.projectionMatrix);
+          offCentre = Math.max(
+            offCentre,
+            Math.hypot(left + ((clip.x + 1) / 2) * width - x - 0.5, top + ((1 - clip.y) / 2) * height - y - 0.5),
+          );
+          depthError = Math.max(depthError, Math.abs(clip.z - drawn[index * 4 + 3]!));
+          // The reference on the pixel's ray, in the table's own space and 64 bits, away from edges by its neighbours.
+          const [u, v] = [((x + 0.5 - left) / width) * size - 0.5, ((y + 0.5 - top) / height) * size - 0.5];
+          const rays = [0, -0.05, 0.05].flatMap((dy) =>
+            [0, -0.05, 0.05].map((dx) => pixelRay(inTable, u + dx, v + dy)),
+          );
+          const found = rays.map(({ origin, direction }) =>
+            intersectRay(pack.table, origin.toArray(), direction.toArray()),
+          );
+          const [middle] = found;
+          if (
+            middle !== undefined &&
+            found.every((other) => other?.face === middle.face && other.instance === middle.instance)
+          ) {
+            const reference = new Vector3(...middle.point).applyMatrix4(eyeward);
+            distanceMm = Math.max(distanceMm, view.divideScalar(scale).distanceTo(reference));
+          }
+        }
+        evidence[`one-ray/${row.name}/${row.view.name}`] = { hits, offCentre, depthError, distanceMm };
+        seen.dispose();
+        presenter.dispose();
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(hits).toBeGreaterThan(500);
+        expect(offCentre).toBeLessThan(0.001);
+        expect(depthError).toBeLessThan(1e-6);
+        expect(distanceMm).toBeLessThan(0.05);
+      },
+    );
+
+    it.each([1, 1.5, 2])(
+      'should trace the pixels of a canvas with %d device pixels a CSS pixel',
+      async (pixelRatio) => {
+        const { renderer } = rig;
+        const pack = await loadPack(benchTables[0]!);
+        const presenter = createBrepTablePresenter(pack);
+        const { hit, mesh } = presenter;
+        // Green where the hit projects to the middle of its pixel of the canvas, and red where it does not. At 1.5, 85 CSS
+        // pixels are 127 device pixels and a half that is not drawn.
+        const css = 85;
+        const width = Math.floor(css * pixelRatio);
+        const clip = cameraProjectionMatrix.mul(vec4(hit.view, 1)) as any;
+        const at = vec2(
+          clip.x
+            .div(clip.w)
+            .add(1)
+            .mul(width / 2),
+          float(1)
+            .sub(clip.y.div(clip.w))
+            .mul(width / 2),
+        ) as any;
+        const isCentred = at.sub(screenCoordinate.xy).length().lessThan(0.002);
+        const judged = presenter.createHitMaterial(
+          vec4(isCentred.select(0, 1), isCentred.select(1, 0), 0, 1) as unknown as Node<'vec4'>,
+          'TauCentred',
+        );
+        mesh.material = judged;
+        rig.scene.clear();
+        rig.scene.add(mesh);
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(css, css, false);
+        renderer.render(rig.scene, cameraFor(pack.table, views[0]!));
+        const copy = new OffscreenCanvas(width, width).getContext('2d')!;
+        copy.drawImage(renderer.domElement, 0, 0);
+        const { data } = copy.getImageData(0, 0, width, width);
+        renderer.setPixelRatio(1);
+        renderer.setSize(size, size, false);
+        judged.dispose();
+        presenter.dispose();
+        let [centred, off] = [0, 0];
+        for (let index = 0; index < data.length; index += 4) {
+          centred += data[index + 1]! > 200 ? 1 : 0;
+          off += data[index]! > 200 ? 1 : 0;
+        }
+        evidence[`one-ray/canvas/${pixelRatio}`] = { width: renderer.domElement.width, centred, off };
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(centred).toBeGreaterThan(500);
+        expect(off).toBe(0);
+      },
+    );
+  });
+
   it('should shade an edge collapsed to a point by the surface beside it, not by rounding noise', async () => {
     const pack = await loadPack({
       name: 'heat-exchanger',
@@ -2287,7 +2544,7 @@ describe('BRep table presenter in the scene pass', () => {
         expect(rig.instrumented.errors).toEqual([]);
         expect(interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
         expect(mismatches).toBe(0);
-        expect(nearBoundary).toEqual(openJoints[`${name}/${view.name}`] ?? []);
+        expect(nearBoundary).toEqual([]);
       },
     );
   });

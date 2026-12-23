@@ -39,6 +39,11 @@ export type OutputComparison = Readonly<{
   /** Indices of the outputs whose word differs. */
   differing: readonly number[];
   /**
+   * Those of `differing` with a difference that only their own word explains: not a trim in a plane that moved, a frame
+   * under an instance that moved, or a length where the two instances scale differently.
+   */
+  attributed: readonly number[];
+  /**
    * Whether there is a difference no single output explains: a pose, a trim on a plane that moved, or a word the
    * program holds still.
    */
@@ -48,7 +53,12 @@ export type OutputComparison = Readonly<{
 type Values = Readonly<Record<WritableSection, ArrayLike<number>>>;
 
 /** What a comparison has seen so far. */
-type Findings = { maxError: number; readonly differing: number[]; unattributed: boolean };
+type Findings = {
+  maxError: number;
+  readonly differing: number[];
+  readonly attributed: number[];
+  unattributed: boolean;
+};
 
 const sections: readonly WritableSection[] = ['faces', 'surfaces', 'curves', 'trimPoles'];
 /** Words of a record's frame: origin, x, y, z. */
@@ -140,13 +150,18 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     const turn = Math.abs(x - y) % tau;
     return near(Math.min(turn, tau - turn), options.angle, x);
   };
-  const differs = (section: WritableSection, word: number): void => {
+  /** Record that a word differs; `alone` is false when something other than the word may be why. */
+  const differs = (section: WritableSection, word: number, alone = true): void => {
     const writer = writers[section]?.[word] ?? 0;
+    // Where the two instances scale differently, the scale may be what is wrong.
+    const attributed = alone && writer > 0 && Math.abs(scaleA - scaleB) <= options.angle;
     if (writer > 0) {
       findings.differing.push(writer - 1);
     }
-    // Where the two instances scale differently, the scale may be what is wrong.
-    findings.unattributed ||= writer === 0 || Math.abs(scaleA - scaleB) > options.angle;
+    if (attributed) {
+      findings.attributed.push(writer - 1);
+    }
+    findings.unattributed ||= !attributed;
   };
   const plainLength = (x: number, y: number): boolean => sameLength(x, y);
   const scaledLength =
@@ -154,12 +169,17 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       ? plainLength
       : (x: number, y: number): boolean => sameLength(x * scaleA, y * scaleB);
   /** Compare one word where the program promises it. */
-  // oxlint-disable-next-line max-params -- a word's address, and how two values of it compare.
-  const compare = (section: WritableSection, word: number, same: (x: number, y: number) => boolean): void => {
+  // oxlint-disable-next-line max-params -- a word's address, how two values of it compare, and as `differs` takes it.
+  const compare = (
+    section: WritableSection,
+    word: number,
+    same: (x: number, y: number) => boolean,
+    alone = true,
+  ): void => {
     const x = predicted[section][word]!;
     const y = actual[section][word]!;
     if (!(x === y && same === plainLength) && claims(section, word) && !same(x, y)) {
-      differs(section, word);
+      differs(section, word, alone);
     }
   };
 
@@ -186,8 +206,7 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       b[word] = placed(poseB, row, actual.surfaces, record + vector, w) / (w === 1 ? 1 : scaleB);
     }
     const failed = (word: number): void => {
-      findings.unattributed ||= poses !== undefined;
-      differs('surfaces', record + word);
+      differs('surfaces', record + word, poses === undefined);
     };
     reach = 0;
     for (let row = 0; row < 3; row++) {
@@ -340,12 +359,11 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
           : (angularV.has(kind) ? sameAngle : sameLength)(y0, y1);
       goodV = !claimsV || sameV();
     }
-    findings.unattributed ||= slid && !(goodU && goodV);
     if (!goodU) {
-      differs(section, u);
+      differs(section, u, !slid);
     }
     if (!goodV) {
-      differs(section, v);
+      differs(section, v, !slid);
     }
   };
 
@@ -406,10 +424,10 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       }
       const starts = (x: number): number =>
         turned ? Math.atan2(xv * Math.cos(x) + yv * Math.sin(x), xu * Math.cos(x) + yu * Math.sin(x)) : x;
-      compare('curves', word + 4, (x, y) => sameAngle(starts(x), y));
+      compare('curves', word + 4, (x, y) => sameAngle(starts(x), y), !turned);
       // A sweep is no angle modulo a turn: a full circle is not an empty arc. A plane turned round reverses it.
       const sense = turned && xu * yv < xv * yu ? -1 : 1;
-      compare('curves', word + 5, (x, y) => near(Math.abs(sense * x - y), options.angle, x));
+      compare('curves', word + 5, (x, y) => near(Math.abs(sense * x - y), options.angle, x), !turned);
       return;
     }
     // A line's two ends, or the two stored ends of an intersection curve.
@@ -509,7 +527,7 @@ export function compareOutputs(
   if (arrived.header.structure !== previous.header.structure || values.length !== outputs.length) {
     throw new RangeError('compareOutputs needs a table of the same structure and one value for each output.');
   }
-  const findings: Findings = { maxError: 0, differing: [], unattributed: false };
+  const findings: Findings = { maxError: 0, differing: [], attributed: [], unattributed: false };
   const writers = new Map<string, Int32Array>();
   const drawn = new Map<string, Float64Array>();
   const key = (part: number, section: string): string => `${part} ${section}`;

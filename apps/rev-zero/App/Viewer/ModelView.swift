@@ -63,7 +63,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
         let fit = UITapGestureRecognizer(target: self, action: #selector(fit(_:)))
         fit.numberOfTapsRequired = 2
-        let select = UITapGestureRecognizer(target: self, action: #selector(select(_:)))
+        let select = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
         select.require(toFail: fit)
         for recognizer in [orbit, pan, pinch, fit, select] {
             recognizer.delegate = self
@@ -195,7 +195,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if !drawing.isEmpty { frameModel(animated: true) }
     }
 
-    @objc private func select(_ recognizer: UITapGestureRecognizer) {
+    @objc private func pick(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: self)
         let place = SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2))
         var shown = shownCamera

@@ -53,7 +53,7 @@ final class Renderer {
     private static let samples = 4
 
     /// One mesh drawn some number of times, from `first` in the instance buffer.
-    private struct Batch {
+    fileprivate struct Batch {
         var mesh: GPUMesh
         var first: Int
         var count: Int

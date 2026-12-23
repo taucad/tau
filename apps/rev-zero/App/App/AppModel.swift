@@ -45,7 +45,7 @@ final class AppModel {
     let dictation = Dictation()
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
-    @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap(Renderer.init)
+    @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
 
     // MARK: - Life cycle

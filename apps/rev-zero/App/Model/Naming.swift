@@ -47,6 +47,7 @@ nonisolated enum Naming {
 
     static func argument(_ name: String) -> String {
         switch name {
+        case "": "When"
         case "h", "height": "Height"
         case "r": "Radius"
         case "r1": "Bottom radius"

@@ -74,9 +74,9 @@ final class Account {
     }
 
     private func step(_ event: SessionEvent, arrived: Tokens? = nil) {
-        let step = sessionStep(state: state, event: event)
-        state = step.next
-        switch step.effect {
+        let result = sessionStep(state: state, event: event)
+        state = result.next
+        switch result.effect {
         case .none: break
         case .store:
             tokens = arrived

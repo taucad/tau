@@ -4,9 +4,10 @@ import simd
 
 /// One part's triangles and feature edges in buffers both the CPU and GPU can read.
 nonisolated final class GPUMesh: Sendable {
-    let vertices: any MTLBuffer
-    let indices: any MTLBuffer
-    let edges: (any MTLBuffer)?
+    // Written once, here, before anyone else can see them, and only read after that.
+    nonisolated(unsafe) let vertices: any MTLBuffer // lint: allow never written after init
+    nonisolated(unsafe) let indices: any MTLBuffer // lint: allow never written after init
+    nonisolated(unsafe) let edges: (any MTLBuffer)? // lint: allow never written after init
     let indexCount: Int
     let edgeCount: Int
     let byteCount: Int

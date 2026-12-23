@@ -26,9 +26,16 @@ const large = contentOf(40);
 type TestBuffer = { label: string; words: Uint32Array<ArrayBuffer>; isDestroyed: boolean; destroy: () => void };
 
 /** A device whose buffers can be read, and Three's record of what belongs to an attribute. */
-const createBackend = (): Readonly<{ backend: BrepTableUploadBackend; buffers: TestBuffer[]; writes: number[] }> => {
+const createBackend = (): Readonly<{
+  backend: BrepTableUploadBackend;
+  buffers: TestBuffer[];
+  writes: number[];
+  /** What the device answers, later, for a buffer it has no memory for. */
+  memory: { failure: string | undefined };
+}> => {
   const buffers: TestBuffer[] = [];
   const writes: number[] = [];
+  const memory = { failure: undefined as string | undefined };
   const records = new Map<StorageBufferAttribute, { buffer?: TestBuffer }>();
   const backend = {
     device: {
@@ -44,6 +51,8 @@ const createBackend = (): Readonly<{ backend: BrepTableUploadBackend; buffers: T
         buffers.push(buffer);
         return buffer;
       },
+      pushErrorScope: () => undefined,
+      popErrorScope: async () => (memory.failure === undefined ? undefined : { message: memory.failure }),
       queue: {
         writeBuffer(buffer: TestBuffer, offset: number, data: Uint32Array) {
           buffer.words.set(data, offset / 4);
@@ -57,7 +66,7 @@ const createBackend = (): Readonly<{ backend: BrepTableUploadBackend; buffers: T
       return record;
     },
   };
-  return { backend: backend as unknown as BrepTableUploadBackend, buffers, writes };
+  return { backend: backend as unknown as BrepTableUploadBackend, buffers, writes, memory };
 };
 
 /** A worker that answers with the page's own loader when it is told to. */
@@ -182,6 +191,36 @@ describe('startBrepTableLoad', () => {
     });
     expect(load).toMatchObject({ ok: false, refusal: { code: 'BREP_TABLE_LOAD_FAILED' } });
   });
+
+  it('should refuse a pack the device says later it had no memory for, and free its buffers', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { client, waiting } = createClient();
+    const { backend, buffers, memory } = createBackend();
+    memory.failure = 'out of memory';
+    const { load, upload } = await loaded({ content: large, backend, client }, () => {
+      waiting.get(large)!.load();
+    });
+    expect(load).toMatchObject({ ok: false, refusal: { code: 'BREP_TABLE_LOAD_FAILED' } });
+    expect(upload).toBeUndefined();
+    expect(buffers.map(({ isDestroyed }) => isDestroyed)).toEqual([true, true]);
+  });
+
+  it('should free an upload cancelled while the device has not answered, and report nothing', async () => {
+    const { client, waiting } = createClient();
+    const { backend, buffers } = createBackend();
+    // Every step in one slice.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const onLoad = vi.fn<() => void>();
+    const cancel = startBrepTableLoad({ content: large, options: {}, backend, client }, onLoad);
+    waiting.get(large)!.load();
+    expect(buffers.map(({ isDestroyed }) => isDestroyed)).toEqual([false, false]);
+    cancel();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(onLoad).not.toHaveBeenCalled();
+    expect(buffers.map(({ isDestroyed }) => isDestroyed)).toEqual([true, true]);
+  });
 });
 
 describe('a presenter given an upload', () => {
@@ -204,6 +243,11 @@ describe('a presenter given an upload', () => {
     presenter.replace(pack, upload);
     expect(presenter.pack()).toBe(pack);
     expect(freed()).toEqual([0, 1]);
+    // An edit before the first draw is on the device, which Three would have left as it found it.
+    const edit = Uint32Array.of(pack.words.at(-1)! + 1);
+    presenter.writeWords(pack.words.length - 1, edit);
+    expect(buffers[2]!.words.at(-1)).toBe(edit[0]);
+    expect(upload!.words.updateRanges).toEqual([]);
     presenter.dispose();
     expect(freed()).toEqual([0, 1, 2, 3]);
   });

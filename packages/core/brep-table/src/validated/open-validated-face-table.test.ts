@@ -2,10 +2,11 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import * as root from '@taucad/brep-table-core';
+import { openValidatedFaceTable } from '@taucad/brep-table-core/validated';
+
 import { readGzippedTable } from '#checks.test-support.js';
 import type { SectionName } from '#constants.js';
-import * as root from '#index.js';
-import { openValidatedFaceTable } from '#validated/index.js';
 
 const read = readGzippedTable(join(import.meta.dirname, '../fixtures/tables/hollow-box.tft1.gz'));
 /** What crosses a thread boundary, and comes out of a structured clone. */

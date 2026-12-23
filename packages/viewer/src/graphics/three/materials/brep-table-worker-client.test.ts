@@ -240,6 +240,31 @@ describe('the BRep table worker', () => {
     expect(await load(client, bytes)).toMatchObject({ ok: true });
   });
 
+  it('should hand back no load that another cancelled as the worker stopped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const bytes = bytesOf(`${own}/ibeam.0.tft1.gz`);
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    const handedBack: string[] = [];
+    let cancelSecond = (): void => undefined;
+    const loadAs = (name: string): (() => void) =>
+      client.load(
+        bytes,
+        {},
+        {
+          load: () => undefined,
+          unavailable() {
+            handedBack.push(name);
+            cancelSecond();
+          },
+        },
+      );
+    loadAs('first');
+    cancelSecond = loadAs('second');
+    started[0]!.crash();
+    expect(handedBack).toEqual(['first']);
+  });
+
   it('should stop the worker a minute after its last request', async () => {
     const { start, started } = workerStarter();
     const client = createBrepTableWorkerClient(start);

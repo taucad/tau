@@ -36,20 +36,37 @@ export const startBrepTableLoad = (
   onLoad: (load: BrepTableLoad, upload?: BrepTableUpload) => void,
 ): (() => void) => {
   const stops: Array<() => void> = [];
+  let isCancelled = false;
   const upload = (load: BrepTableLoad): void => {
     if (!load.ok || load.pack === options.shown || !isUploadedInSteps(load.pack, backend)) {
       onLoad(load);
       return;
     }
     const steps = brepTableUploadSteps(load.pack, backend);
+    const failed = (error: unknown): void => {
+      onLoad({ ok: false, refusal: loadFailure(error), loadMilliseconds: load.loadMilliseconds });
+    };
+    /** Reports the upload once the device has said that it has the memory: until then the table on screen stays. */
+    const settle = async (uploaded: BrepTableUpload): Promise<void> => {
+      const failure = await uploaded.failure;
+      if (isCancelled || failure !== undefined) {
+        uploaded.dispose();
+      }
+      if (isCancelled) {
+        return;
+      }
+      if (failure === undefined) {
+        onLoad(load, uploaded);
+      } else {
+        failed(new Error(`the device has no memory for it: ${failure}`));
+      }
+    };
     stops.push(
       runInSlices(steps, {
         done(uploaded) {
-          onLoad(load, uploaded);
+          void settle(uploaded);
         },
-        failed(error) {
-          onLoad({ ok: false, refusal: loadFailure(error), loadMilliseconds: load.loadMilliseconds });
-        },
+        failed,
       }),
       // Frees the buffers of an upload that did not end.
       () => {
@@ -66,6 +83,7 @@ export const startBrepTableLoad = (
     stops.push(client.load(content, options, { load: upload, unavailable: loadOnPage }));
   }
   return () => {
+    isCancelled = true;
     for (const stop of stops) {
       stop();
     }

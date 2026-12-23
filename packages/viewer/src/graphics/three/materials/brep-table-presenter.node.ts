@@ -638,8 +638,10 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
 
   const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
     (attribute.array as Uint32Array).set(values, start);
-    attribute.addUpdateRange(start, values.length);
-    attribute.needsUpdate = true;
+    if (uploaded?.write(attribute, start, values) !== true) {
+      attribute.addUpdateRange(start, values.length);
+      attribute.needsUpdate = true;
+    }
     revision += 1;
   };
 

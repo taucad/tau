@@ -157,10 +157,13 @@ export const createBrepTableWorkerClient = (
     worker?.terminate();
     worker = undefined;
     isUnavailable ||= !hasAnswered;
-    const lost = [...pending.values()];
-    pending.clear();
-    for (const { lost: tell } of lost) {
-      tell();
+    // Not those a fallback starts meanwhile.
+    const all = [...pending];
+    for (const [id, { lost }] of all) {
+      // One that is told may cancel another.
+      if (pending.delete(id)) {
+        lost();
+      }
     }
   };
 

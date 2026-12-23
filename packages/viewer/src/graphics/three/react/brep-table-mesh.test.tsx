@@ -193,7 +193,12 @@ describe('BrepTableMesh', () => {
     view.unmount();
   });
 
-  it('should give the presenter the upload of a large pack, and free one whose table is never shown', () => {
+  it('should give the presenter the upload of a large pack, and free one whose table is never shown', async () => {
+    /** Lets the device answer whether it had the memory. */
+    const answered = async (): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     const buffers: Array<{ isDestroyed: boolean }> = [];
     const kept = canvas.backend;
     const device = {
@@ -208,6 +213,8 @@ describe('BrepTableMesh', () => {
         buffers.push(buffer);
         return buffer;
       },
+      pushErrorScope: () => undefined,
+      popErrorScope: async () => undefined,
       queue: { writeBuffer: () => undefined },
     };
     const backend = { ...kept, device, get: () => ({}) };
@@ -228,12 +235,15 @@ describe('BrepTableMesh', () => {
     slices.immediate.set(first, largeLoad());
     slices.immediate.set(third, largeLoad());
     const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
+    await act(answered);
     expect(vi.mocked(createBrepTablePresenter).mock.calls[0]![1]).toBeDefined();
     view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
     // One batch: the second settles, and the third arrives and settles.
-    act(() => {
+    await act(async () => {
       slices.waiting.get(second)!(largeLoad());
+      await answered();
       view.rerender(<BrepTableMesh artifact={artifactOf(third)} />);
+      await answered();
     });
     const replaced = presenter.replace.mock.calls as unknown as ReadonlyArray<readonly [unknown, unknown]>;
     expect(replaced.at(-1)![0]).toBe((slices.immediate.get(third) as { pack: unknown }).pack);
@@ -244,8 +254,9 @@ describe('BrepTableMesh', () => {
     // A load that settles as the view goes is never given to a presenter.
     const last = new Uint8Array(1);
     view.rerender(<BrepTableMesh artifact={artifactOf(last)} />);
-    act(() => {
+    await act(async () => {
       slices.waiting.get(last)!(largeLoad());
+      await answered();
       view.unmount();
     });
     const given = presenter.replace.mock.calls.length + 1;

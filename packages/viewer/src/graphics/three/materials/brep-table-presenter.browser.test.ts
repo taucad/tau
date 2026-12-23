@@ -2646,6 +2646,24 @@ describe('BRep table presenter in the scene pass', () => {
       buffers: 2,
       destroyed: 2,
     });
+    // An edit before the first draw of an upload, as a drag's first step is: Three finds the buffer there and writes nothing.
+    const again = await new Promise<BrepTableUpload | undefined>((resolve) => {
+      const backend = rig.renderer.backend as unknown as BrepTableUploadBackend;
+      startBrepTableLoad({ content, options: {}, backend, client }, (_, uploaded) => {
+        resolve(uploaded);
+      });
+    });
+    if (again === undefined) {
+      throw new Error('the table did not upload in steps');
+    }
+    presenter.replace(load.pack, again);
+    const last = load.pack.wordCount - 1;
+    const edit = Uint32Array.of(load.pack.words[last]! + 1);
+    presenter.writeWords(last, edit);
+    await gpuPicture(rig, presenter, camera);
+    const onDevice = new Uint32Array(await rig.renderer.getArrayBufferAsync(again.words));
+    expect(onDevice[last]).toBe(edit[0]);
+
     const freed = rig.instrumented.counts.destroyed;
     presenter.dispose();
     expect(rig.instrumented.counts.destroyed - freed).toBeGreaterThanOrEqual(2);

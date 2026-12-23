@@ -39,21 +39,22 @@ export type TableCheck = Readonly<{
 }>;
 
 /**
- * The moved parameters behind the differences: those in the cones of the differing words. A difference that a parameter
- * demoted by an earlier check may explain is no evidence against another.
+ * The moved parameters behind the differences: those in the cones of the differing words, or all of them when no single
+ * word explains a difference. A difference that a parameter demoted by an earlier check may explain is no evidence
+ * against another, so beside one only the words that differ by themselves count.
  */
 const causesOf = (
   { program, slots, outputs }: CheckedArtifact,
   moved: readonly number[],
-  { differing, unattributed }: OutputComparison,
+  { attributed, unattributed }: OutputComparison,
 ): readonly number[] => {
   const failed = moved.filter((slot) => slots[slot]!.reason === 'check-failed');
-  if (unattributed || moved.length === 1) {
-    return failed.length > 0 ? [] : moved;
+  if (failed.length === 0 && (unattributed || moved.length === 1)) {
+    return moved;
   }
   const evaluator = createScalarEvaluator({ program, slots: slots.map((slot) => slot.base) });
   const causes = new Set<number>();
-  for (const output of differing) {
+  for (const output of attributed) {
     const reaching = moved.filter((slot) => evaluator.dependsOn(outputs[output]!.reg, slot));
     // A word no moved parameter reaches is one the program should have moved: any of them may be why.
     const suspects = reaching.length === 0 ? moved : reaching;

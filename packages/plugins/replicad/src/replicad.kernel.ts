@@ -536,7 +536,7 @@ export const replicadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: {
     replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.5' },
+    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.6' },
   },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text

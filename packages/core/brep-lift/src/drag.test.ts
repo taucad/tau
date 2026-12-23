@@ -265,7 +265,10 @@ describe('the check of an arriving table', () => {
     expect(checkArrivedTable(artifact, { ...changed, '/height': 50 }, other).demoted).toEqual(['/width']);
     expect(checkArrivedTable(artifact, changed, other)).toMatchObject({ outcome: 'differs', demoted: ['/width'] });
     const mask = addDemotions({}, { structure: artifact.structure, demoted: ['/width'] });
-    expect(checkArrivedTable(applyDemotions(artifact, mask), changed, other).outcome).toBe('no-claim');
+    const masked = applyDemotions(artifact, mask);
+    expect(checkArrivedTable(masked, changed, other).outcome).toBe('no-claim');
+    // A masked parameter given at its base takes no promise back.
+    expect(checkArrivedTable(masked, { '/width': base, '/height': 51 }, other).demoted).toEqual(['/height']);
   });
 });
 

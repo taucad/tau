@@ -21,10 +21,16 @@ const words = (values: readonly number[], integers: readonly number[] = []): Uin
 
 type Face = Readonly<{ kind: number; surface: Uint32Array; box: readonly number[]; curves: readonly Uint32Array[] }>;
 
-/** A table of one face, placed once. */
-const tableWith = ({ kind, surface, box, curves }: Face, transform: Transform = identityTransform): FaceTable => {
-  const faces = words([kind, 0, 0, curves.length > 0 ? 1 : 0, 0, 0, 0, ...box, 0, 0, 0, 0, 0], [0, 3]);
-  faces[4] = curves.length > 0 ? 0 : faceFlag.untrimmed;
+/** A table of one part of these faces, placed once; only the first may have curves. */
+const tableOfFaces = (list: readonly Face[], transform: Transform = identityTransform): FaceTable => {
+  const [{ curves }] = list as [Face];
+  let record = 0;
+  const faces = list.flatMap(({ kind, surface, box, curves: own }, face) => {
+    const loops = own.length > 0 ? 1 : 0;
+    const head = [kind, record, 0, loops, loops > 0 ? 0 : faceFlag.untrimmed, face, 0];
+    record += surface.length;
+    return [...words([...head, ...box, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5])];
+  });
   const part: FaceTablePartInput = {
     name: 'face',
     componentId: 'face',
@@ -33,8 +39,8 @@ const tableWith = ({ kind, surface, box, curves }: Face, transform: Transform = 
     material: 0,
     tolerance: { surfaceFit: 0, trimApproximation: 0 },
     sections: {
-      faces,
-      surfaces: surface,
+      faces: Uint32Array.from(faces),
+      surfaces: Uint32Array.from(list.flatMap(({ surface }) => [...surface])),
       loops: curves.length > 0 ? Uint32Array.of(0, curves.length, 1, 0) : new Uint32Array(0),
       curves: Uint32Array.from(curves.flatMap((curve) => [...curve])),
       trimPoles: new Float32Array(0),
@@ -51,6 +57,9 @@ const tableWith = ({ kind, surface, box, curves }: Face, transform: Transform = 
   }
   return tableOf(written.value);
 };
+
+/** A table of one face, placed once. */
+const tableWith = (face: Face, transform?: Transform): FaceTable => tableOfFaces([face], transform);
 
 /** A program of one slot, `/s` (base 0), that writes `outputs` from it and promises every other word holds still. */
 const programOn = (table: FaceTable, outputs: TracedArtifact['outputs'] = []): TracedArtifact => {
@@ -172,6 +181,9 @@ describe("a plane's in-plane axes", () => {
     expect(checkArrivedTable(base, changed, sheet(Math.PI / 2, [0, 4, 0, 3])).outcome).toBe('differs');
     expect(checkArrivedTable(base, changed, sheet(Math.PI / 2, [0, 3, -4, 0])).outcome).toBe('agrees');
     expect(checkArrivedTable(base, changed, sheet(Math.PI, [-4, 0, -3, 0])).outcome).toBe('agrees');
+    // A strip thinner than the tolerance: its corners fall on two of the other's, whose other two are far away.
+    const strip = programOn(sheet(0, [0, 1, 0, 1e-5]));
+    expect(checkArrivedTable(strip, changed, sheet(Math.PI / 2, [0, 10, -1, 0])).outcome).toBe('differs');
   });
 
   it('allow the rounding of two f32 frames of one plane at 5 m', () => {
@@ -241,6 +253,28 @@ describe('a cylinder', () => {
     expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(0, 3 * half)).outcome).toBe('differs');
     expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(2 * half, 3 * half)).outcome).toBe('agrees');
     expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(-2 * half, -half)).outcome).toBe('agrees');
+  });
+});
+
+describe('an offset face', () => {
+  /** A base plane with its frame at `x`, from 0 to 10 in the world, and a face 2 above it from `low` to `low + 10`. */
+  const pair = (x: number, low: number): FaceTable => {
+    const frame = [x, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+    return tableOfFaces([
+      { kind: faceKind.plane, surface: words(frame), box: [-x, 10 - x, 0, 5], curves: [] },
+      {
+        kind: faceKind.offsetOf,
+        surface: words([...frame, 0, 2, 0, 0], [12, 14, 15]),
+        box: [low, low + 10, 0, 5],
+        curves: [],
+      },
+    ]);
+  };
+
+  it('is trimmed in the frame of its base', () => {
+    const base = programOn(pair(0, 0));
+    expect(checkArrivedTable(base, changed, pair(5, -5)).outcome).toBe('agrees');
+    expect(checkArrivedTable(base, changed, pair(5, 0)).outcome).toBe('differs');
   });
 });
 
@@ -332,6 +366,21 @@ describe('a scaled instance', () => {
     expect(checkArrivedTable(artifact, changed, tableWith(sphere(1), scaled(1000))).outcome).toBe('agrees');
     // 0.05 mm of a sphere of 1 m.
     expect(checkArrivedTable(artifact, changed, tableWith(sphere(1.00005), scaled(1000))).outcome).toBe('differs');
+    const tall: Transform = [1, 0, 0, 0, 1000, 0, 0, 0, 1, 0, 0, 0];
+    const stretched = programOn(tableWith(sphere(1), tall));
+    expect(checkArrivedTable(stretched, changed, tableWith(sphere(1), tall)).outcome).toBe('agrees');
+    expect(checkArrivedTable(stretched, changed, tableWith(sphere(1.00005), tall)).outcome).toBe('differs');
+  });
+
+  it('differs with an arc on a cylinder, whose height scales and whose angle does not', () => {
+    const drum = (size: number, radius = 1): Face => ({
+      kind: faceKind.cylinder,
+      surface: words([...frame, size]),
+      box: [0, 2 * Math.PI, -size, size],
+      curves: [words([1, Math.PI, 0, radius, 0, 2 * Math.PI, 0, 0], [0])],
+    });
+    const artifact = programOn(tableWith(drum(1)), growing);
+    expect(checkArrivedTable(artifact, { '/s': 1 }, tableWith(drum(2))).outcome).toBe('differs');
   });
 
   it('blames the scale with the radius when either may be wrong', () => {

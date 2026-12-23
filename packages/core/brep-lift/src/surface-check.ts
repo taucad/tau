@@ -110,23 +110,25 @@ export function checkArrivedTable(
   if (plan.lane === 'kernel') {
     return { outcome: 'no-claim', ...nothing };
   }
-  const moved = artifact.slots.flatMap(({ base }, index) => (plan.slots[index] === base ? [] : [index]));
+  const moved = artifact.slots.flatMap(({ base }, index) => (Object.is(plan.slots[index], base) ? [] : [index]));
   if (moved.length === 0) {
     return { outcome: 'no-claim', ...nothing };
   }
   const pointersOf = (slots: readonly number[]): string[] => [
     ...new Set(slots.map((slot) => artifact.slots[slot]!.pointer)),
   ];
+  // A first-order parameter promises the words it writes, and never the structure or the others. One given at its base
+  // plans `anchors` too, but takes no promise back.
+  const partial = moved.some((slot) => artifact.slots[slot]!.level === 'first-order');
   if (table.header.structure !== structure) {
-    // A first-order parameter never promised the structure.
-    return plan.lane === 'anchors'
+    return partial
       ? { outcome: 'no-claim', ...nothing }
       : { outcome: 'differs', ...nothing, demoted: pointersOf(moved) };
   }
   const findings = compareOutputs({ ...artifact, values: plan.outputs }, table, {
     length: liftWordTolerance,
     angle: liftAngleTolerance,
-    everyWord: plan.lane === 'program',
+    everyWord: !partial,
   });
   const { maxError } = findings;
   if (findings.differing.length === 0 && !findings.unattributed) {

@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import os
 import RevZeroCore
+import UIKit
 
 nonisolated struct Tokens: Codable, Sendable {
     var access: String
@@ -38,7 +39,8 @@ final class Account {
     @ObservationIgnored private var tokens: Tokens?
     @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "account")
-    @ObservationIgnored private let presenter = PresentationAnchor()
+    /// The sheet closes if nobody holds these.
+    @ObservationIgnored private var browser: (session: ASWebAuthenticationSession, window: PresentationWindow)?
 
     var isSignedIn: Bool { state.signedIn }
 
@@ -147,11 +149,17 @@ final class Account {
     }
 
     private func browse(to page: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else {
+            throw AccountError.refused("The sign-in page could not be shown.")
+        }
+        let presenter = PresentationWindow(window)
+        defer { browser = nil }
+        return try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(url: page, callback: .customScheme("revzero")) { @Sendable url, error in
                 if let url { continuation.resume(returning: url) } else { continuation.resume(throwing: error ?? AccountError.unreachable) }
             }
             session.presentationContextProvider = presenter
+            browser = (session, presenter)
             if !session.start() { continuation.resume(throwing: AccountError.refused("The sign-in page could not be shown.")) }
         }
     }
@@ -212,11 +220,10 @@ nonisolated extension Data {
     }
 }
 
-private final class PresentationAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.keyWindow ?? scene.map(ASPresentationAnchor.init(windowScene:)) ?? ASPresentationAnchor()
-    }
+private final class PresentationWindow: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private let window: UIWindow
+    init(_ window: UIWindow) { self.window = window }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
 }
 
 /// The one stored secret. It never leaves this device and is unreadable while the phone is locked after a restart.

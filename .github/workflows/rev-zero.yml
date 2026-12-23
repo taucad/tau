@@ -55,14 +55,17 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Hashed once, before a build adds files under core/.
+      - id: core-key
+        run: echo "key=${{ hashFiles('apps/rev-zero/core/**') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             apps/rev-zero/core/target
             apps/rev-zero/core/bindgen/target
-          key: rev-zero-core-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
+          key: rev-zero-core-${{ runner.os }}-${{ steps.core-key.outputs.key }}
           restore-keys: rev-zero-core-${{ runner.os }}-
       - name: Toolchain
         run: |
@@ -71,6 +74,15 @@ jobs:
           command -v xcodegen || brew install xcodegen
       - name: Build the core
         run: scripts/build-core.sh simulator
+      # Kept even when the app itself does not build yet.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+            apps/rev-zero/core/bindgen/target
+          key: rev-zero-core-${{ runner.os }}-${{ steps.core-key.outputs.key }}
       - name: Build the app
         run: |
           xcodegen generate

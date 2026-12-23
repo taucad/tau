@@ -51,7 +51,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         colorPixelFormat = Renderer.pixelFormat
         isPaused = true
         enableSetNeedsDisplay = true
-        preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
         isAccessibilityElement = true
         accessibilityLabel = "Model"
         accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it"
@@ -74,6 +73,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("Never loaded from a nib") } // lint: allow required by UIKit, unavailable to call
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let screen = window?.windowScene?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
+    }
 
     func stop() {
         isPaused = true

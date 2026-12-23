@@ -41,6 +41,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.taucad.tau.revzero
             CFBundleURLSchemes: [revzero]
+        CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         NSCameraUsageDescription: Rev Zero uses the camera to show your model in the room.

@@ -95,7 +95,7 @@ const createStage = async ({ isStrict = false } = {}) => {
     preview,
     presented,
     counts,
-    async show(artifact: BrepTableArtifact, key: string, { isFramed = true } = {}): Promise<void> {
+    async show(artifact: BrepTableArtifact, key: string, { isFramed = true, isHeard = true } = {}): Promise<void> {
       const mesh = (
         <Profiler
           id='table'
@@ -107,9 +107,13 @@ const createStage = async ({ isStrict = false } = {}) => {
             artifact={artifact}
             artifactKey={key}
             preview={preview}
-            onPresented={(next) => {
-              presented.push(next);
-            }}
+            onPresented={
+              isHeard
+                ? (next) => {
+                    presented.push(next);
+                  }
+                : undefined
+            }
           />
         </Profiler>
       );
@@ -123,7 +127,11 @@ const createStage = async ({ isStrict = false } = {}) => {
             setTimeout(resolve, 0);
           });
         });
-        expect(presented.at(-1)?.content).toBe(artifact.content);
+        if (isHeard) {
+          expect(presented.at(-1)?.content).toBe(artifact.content);
+        } else {
+          expect(presenters.last).toBeDefined();
+        }
       });
       if (isFramed) {
         await act(async () => {
@@ -190,6 +198,19 @@ describe('BrepTableMesh with a parameter preview', () => {
     expect(presenters.last!.pack()).toBe(pack);
     // The name and build metadata in the header can differ where the drawn words do not.
     expect(stage.presented[1]!.table.bytes.buffer).toBe(again.content.buffer);
+    await stage.close();
+  });
+
+  it('should report the table already on screen once a host starts to listen, and not again for a new callback', async () => {
+    presenters.last = undefined;
+    const stage = await createStage();
+    const plain = plainCube();
+    await stage.show(plain, 'plain', { isHeard: false });
+    expect(stage.presented).toEqual([]);
+    await stage.show(plain, 'plain');
+    expect(stage.presented.map(({ content }) => content)).toEqual([plain.content]);
+    await stage.show(plain, 'plain');
+    expect(stage.presented).toHaveLength(1);
     await stage.close();
   });
 

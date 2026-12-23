@@ -123,7 +123,7 @@ describe('writeParametricArtifact and readParametricArtifact', () => {
     expect(artifact.producer).toEqual(input.producer);
     expect(artifact.structure).toBe(artifact.table.header.structure);
     // The nested table is the written table: same header fields and the same table body bytes.
-    const table = readFaceTable(input.table);
+    const table = readFaceTable(input.table as Uint8Array<ArrayBuffer>);
     expect(table.ok && artifact.table.header.structure).toBe(table.ok && table.value.header.structure);
     expect(validateFaceTable(artifact.table, { strict: true })).toEqual([]);
     // Program sections follow the table's, outside both blocks, 8-byte aligned, f64 constants viewable in place.

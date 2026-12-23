@@ -97,7 +97,7 @@ vi.mock('#graphics/three/three-context.jsx', async (importOriginal) => {
   };
 });
 
-// The viewer takes no preview yet (W43's drag reaches it through the host); the tests hand the table view a source.
+// The host's drag feeds the viewer's own preview (W43); the tests hand the table view a source of theirs.
 const preview = createBrepTablePreviewSource();
 vi.mock('#graphics/three/react/brep-table-mesh.jsx', async (importOriginal) => {
   const actual = await importOriginal<typeof tableMeshModule>();

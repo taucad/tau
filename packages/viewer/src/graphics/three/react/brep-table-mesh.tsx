@@ -107,7 +107,10 @@ export type BrepTableMeshProperties = Readonly<{
    * screen. A later artifact replaces whatever is previewed. Keep one source for the life of the viewer.
    */
   preview?: BrepTablePreviewSource;
-  /** Called once for each artifact's content whose table is on screen, with what was read from it. */
+  /**
+   * Called once for each artifact's content whose table is on screen, with what was read from it, and once for the
+   * table already there when this comes to be set.
+   */
   onPresented?: (presented: BrepTablePresented) => void;
 }>;
 
@@ -211,15 +214,19 @@ export function BrepTableMesh({
     }
     const { load, content: loaded } = settled;
     refusalRef.current?.(load.ok ? undefined : load.refusal, loaded);
-    if (load.ok) {
-      const { artifact: read } = load;
+  }, [settled]);
+  // A host can start to listen after the table is on screen; a new callback for the one before it is not told again.
+  const isPresentedHeard = onPresented !== undefined;
+  useEffect(() => {
+    if (settled?.load.ok === true && isPresentedHeard) {
+      const { artifact: read, table } = settled.load;
       presentedRef.current?.({
-        content: loaded,
-        table: load.table,
+        content: settled.content,
+        table,
         ...(read === undefined ? {} : { artifact: read }),
       });
     }
-  }, [settled]);
+  }, [settled, isPresentedHeard]);
 
   /** Moves the edge lines and the emphasis with a step; the interaction below owns them. */
   const followRef = useRef<((moved: BrepTableMoved) => void) | undefined>(undefined);

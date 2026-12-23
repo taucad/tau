@@ -6,8 +6,17 @@ import { evaluateScalarProgram } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
-import { lift } from '#lift.js';
-import { arithmetic, createTape } from '#tape.js';
+import { finish, lift } from '#lift.js';
+import { arithmetic, createTape, hiddenOf, isNear } from '#tape.js';
+
+describe('nearness', () => {
+  it('is a distance, not a box', () => {
+    expect(isNear([0, 0, 0], [0.9, 0, 0], 1)).toBe(true);
+    expect(isNear([0, 0, 0], [0.9, 0.9, 0], 1)).toBe(false);
+    expect(isNear([0, 0, 0], [0, 1, 0], 1)).toBe(false);
+    expect(isNear([Number.NaN, 0, 0], [Number.NaN, 0, 0], 1)).toBe(false);
+  });
+});
 
 describe('folded products', () => {
   it('carry the live operand a fold dropped through later arithmetic', () => {
@@ -17,9 +26,9 @@ describe('folded products', () => {
     const root = sqrt(x);
     const folded = mul(0, root);
     expect(tape.live(folded)).toBe(false);
-    expect([...(folded.h ?? [])]).toEqual([root.r]);
+    expect([...finish(hiddenOf([folded]))]).toEqual([root.r]);
     const y = add(folded, mul(x, 2));
-    expect([...(y.h ?? [])]).toEqual([root.r]);
+    expect([...finish(hiddenOf([y]))]).toEqual([root.r]);
     expect(mul(term(0), term(3)).h).toBeUndefined();
   });
 

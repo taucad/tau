@@ -70,6 +70,7 @@ const plan = planPreview(applyDemotions(arrived, mask), { '/width': 46 });
 | Export                                                   | Purpose                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `lift(input)`                                            | The artifact without its table, the demoted slots and statistics                      |
+| `liftSteps(input)`                                       | The same lift in small steps, for a thread that must stay responsive                  |
 | `liftRuleNames`, `liftRuleFamilies`                      | The rule vocabulary and the guard set each family declares                            |
 | `/check`: `compareLiftedWords(artifact, slots, shadows)` | Every output against kernel words, with the guards that fail there                    |
 | `/check`: `checkAllParametersMoved(...)`                 | The all-parameters-moved check; returns the pointers to demote (`check-failed`)       |
@@ -77,6 +78,22 @@ const plan = planPreview(applyDemotions(arrived, mask), { '/width': 46 });
 | `/check`: `addDemotions`, `applyDemotions`               | A host's demotion mask: add a check's result, apply it before `planPreview`           |
 | `/check`: `demoteSlots(slots, pointers, reason?)`        | Slots demoted to `first-order` for the life of a structure                            |
 | `/check`: `liftWordTolerance`, `liftAngleTolerance`      | The comparison's pass lines: 1e-4 mm for lengths, 1e-6 rad for angle outputs          |
+
+A large model takes a while to lift. `liftSteps` is a generator that returns what `lift` returns and yields after each
+small piece, so a worker can read its messages in between and drop the lift when a newer edit aborts it:
+
+```typescript
+import { liftSteps } from '@taucad/brep-lift-core';
+
+const steps = liftSteps(input);
+let step = steps.next();
+while (!step.done) {
+  await yieldToMessages(); // the host's own, once a time slice is used up
+  signal.throwIfAborted();
+  step = steps.next();
+}
+const { artifact } = step.value;
+```
 
 The `/check` subpath holds the continuous-integration checks and the host's check of an arriving table; a host that
 only lifts imports the root. On

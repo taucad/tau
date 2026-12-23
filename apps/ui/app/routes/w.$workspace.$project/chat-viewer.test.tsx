@@ -875,9 +875,8 @@ describe('ChatViewer reopen-renderer overlay', () => {
       });
       return viewer.unmount;
     };
-    const mark = (): HTMLElement | null => screen.queryByText('Unconfirmed preview');
     let unmount = renderPane({ rendering: table, preview });
-    expect(mark()).not.toBeInTheDocument();
+    expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
     unmount();
 
     act(() => {
@@ -886,14 +885,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
     try {
       // Released, and still a preview: the kernel's table is not on screen yet.
       unmount = renderPane({ rendering: table, preview });
-      expect(mark()).toBeInTheDocument();
+      expect(screen.queryByText('Unconfirmed preview')).toBeInTheDocument();
       unmount();
       unmount = renderPane({ rendering: table });
-      expect(mark()).not.toBeInTheDocument();
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
       unmount();
       // The mesh view beside it shows the last build.
       unmount = renderPane({ preview });
-      expect(mark()).not.toBeInTheDocument();
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
       unmount();
     } finally {
       act(() => {

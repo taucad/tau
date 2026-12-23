@@ -20,7 +20,7 @@ import type {
   ParametersSource,
 } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
-import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
+import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
@@ -397,14 +397,17 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
   return useMemo(() => ({ manifest, entry, failure }), [entry, failure, manifest]);
 }
 
+const selectParameterLevel = (unit: GeometryUnit, pointer: string): ParameterLevel | undefined =>
+  selectCadParameterLevels(unit.getSnapshot())[pointer];
+
 /** The unit's levels, which it has only while the program lane is on and a pane shows its table. */
-function useParameterLevels(cadRef: ActorRefFrom<typeof cadMachine> | undefined): ParameterCommit['levels'] {
+function useParameterLevels(cadRef: GeometryUnit | undefined): ParameterCommit['levels'] {
   return useMemo(
     () =>
       cadRef === undefined
         ? undefined
         : {
-            level: (pointer) => selectCadParameterLevels(cadRef.getSnapshot())[pointer],
+            level: (pointer) => selectParameterLevel(cadRef, pointer),
             subscribe(listener) {
               const subscription = cadRef.subscribe(listener);
               return () => {

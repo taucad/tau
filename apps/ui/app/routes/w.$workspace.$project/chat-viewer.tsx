@@ -76,6 +76,7 @@ import {
   selectCadGpuIssues,
   selectIsCadLoading,
 } from '#machines/cad.machine.js';
+import type { cadMachine } from '#machines/cad.machine.js';
 import { useViewerPartMenu } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
 import type { ViewerPartMenuDecorator } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
 import { ViewerCommentHeads, ViewerComments } from '#components/comments/viewer-comments.js';

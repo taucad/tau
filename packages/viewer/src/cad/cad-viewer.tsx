@@ -1,5 +1,5 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
@@ -44,6 +44,8 @@ type CadViewerProperties = Omit<ThreeViewerProperties, 'graphicsBackend'> &
     readonly brepTablePreview?: BrepTableMeshProperties['preview'];
     /** What the table view read of each BRep table, once it is on screen. */
     readonly onBrepTablePresented?: BrepTableMeshProperties['onPresented'];
+    /** Called with the bytes of a BRep table this viewer does not draw: refused on load, or no WebGPU here. */
+    readonly onBrepTableRefused?: (content: Uint8Array<ArrayBuffer>) => void;
   };
 
 /**
@@ -162,6 +164,7 @@ export const CadViewer = memo(
     onFieldGpuIssues,
     brepTablePreview,
     onBrepTablePresented,
+    onBrepTableRefused,
     ...properties
   }: CadViewerProperties): React.JSX.Element => {
     const { graphicsBackend } = useViewerEnvironment();
@@ -197,6 +200,17 @@ export const CadViewer = memo(
       },
       [onFieldGpuIssues],
     );
+    const hasNoTablePresenter =
+      !hasBrepTablePresenter ||
+      refusedFieldArtifact === artifact ||
+      (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu');
+    const undrawnTable =
+      known?.mimeType === 'model/vnd.tau.brep-table' && hasNoTablePresenter ? known.content : undefined;
+    useEffect(() => {
+      if (undrawnTable !== undefined) {
+        onBrepTableRefused?.(undrawnTable);
+      }
+    }, [onBrepTableRefused, undrawnTable]);
     if (known?.mimeType === 'image/svg+xml') {
       return (
         <SvgViewer
@@ -261,7 +275,7 @@ export const CadViewer = memo(
             </ViewerStatus>
           );
         }
-        if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
+        if (hasNoTablePresenter) {
           // The table presenter is a WebGPU program; WebGL2 sessions keep the mesh view (blueprint D8).
           return (
             <ViewerStatus>
@@ -270,7 +284,6 @@ export const CadViewer = memo(
             </ViewerStatus>
           );
         }
-        const { content } = known;
         scene = (
           <BrepTableMesh
             artifact={known}
@@ -278,8 +291,11 @@ export const CadViewer = memo(
             preview={brepTablePreview}
             onPresented={onBrepTablePresented}
             onBackendUnsupported={refuseFieldBackend}
-            onRefusal={(refusal) => {
+            onRefusal={(refusal, content) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });
+              if (refusal !== undefined) {
+                onBrepTableRefused?.(content);
+              }
             }}
           />
         );

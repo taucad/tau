@@ -14,7 +14,7 @@ import type { Evaluation, Rendering } from '@taucad/runtime';
 import type { BrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { parameterEntryPath } from '@taucad/types';
 import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
-import { canonicalJson } from '@taucad/utils/hash';
+import { canonicalJson, sha256BytesSync } from '@taucad/utils/hash';
 
 type Values = Readonly<Record<string, unknown>>;
 type SuccessfulRendering = Extract<Rendering, { success: true }>;
@@ -27,6 +27,8 @@ export type TableRequest = Readonly<{ view: string; options?: Values; instance?:
 
 /** A table a pane has on screen, as its mesh read it. */
 export type ShownTable = Readonly<{
+  /** The document that built it. Evaluation ids start again in each worker, so one alone names no build. */
+  documentId: string;
   /** The pane's own rendering: the plain table, also while the mesh shows the same table with its program. */
   rendering: SuccessfulRendering;
   request: TableRequest;
@@ -37,6 +39,9 @@ export type ShownTable = Readonly<{
   artifact?: ParametricArtifact;
   /** The values of the parameter record when the table came on screen, over the source's defaults. */
   record: Values;
+  /** The bytes those values were read from: `null` when there is no record file, `undefined` when they are not known. */
+  // oxlint-disable-next-line typescript/no-restricted-types -- the parameter authority's own word for an absent file.
+  recordBytes: Uint8Array<ArrayBuffer> | null | undefined;
   /** Where the pane's view takes the steps of a drag. */
   preview: Pick<BrepTablePreviewSource, 'show' | 'clear'>;
 }>;
@@ -90,7 +95,9 @@ export type ParameterLane = Readonly<{
   /** The newest program. It stays after its table is replaced, to check the tables that follow. */
   program: TableProgram | undefined;
   /** What the second request answered, by table request: `rendering` is absent when it gave nothing to show. */
-  answers: Readonly<Record<string, Readonly<{ evaluationId: Evaluation['id']; rendering?: SuccessfulRendering }>>>;
+  answers: Readonly<
+    Record<string, Readonly<{ documentId: string; evaluationId: Evaluation['id']; rendering?: SuccessfulRendering }>>
+  >;
   /** Parameters that failed a check, by source and then by structure. */
   demotions: Readonly<Record<string, DemotionMask>>;
   levels: ParameterLevels;
@@ -213,6 +220,17 @@ const sourceOf = ({ rendering, request }: ShownTable, evaluateOptions: Values): 
   return canonicalJson({ entry, files: sources, request, evaluateOptions });
 };
 
+/**
+ * Whether a table was built from the parameter record its values were read from. An agent or another tab can write the
+ * record while a build is on its way to the screen, and that build's table says nothing of the new values.
+ */
+const isBuiltFromRecord = ({ rendering: { sourceRevision }, recordBytes }: ShownTable): boolean =>
+  sourceRevision !== undefined &&
+  recordBytes !== undefined &&
+  // A build that found no record names none.
+  (sourceRevision.files[parameterEntryPath(sourceRevision.entry)] ?? 'missing') ===
+    (recordBytes === null ? 'missing' : `sha256:${sha256BytesSync(recordBytes)}`);
+
 /** The key a table request's answer is held under. */
 export const tableRequestKey = (request: TableRequest): string => canonicalJson(request);
 
@@ -225,8 +243,8 @@ type BuildFacts = Readonly<{
 }>;
 
 /**
- * The lane of another entry: its tables have nothing to do with this one's, and what this session learnt of its sources
- * stays.
+ * The lane once its document has closed: no table, program or answer outlives the document that made it, and what this
+ * session learnt of its sources stays.
  *
  * @param lane - The unit's lane.
  * @returns The next lane.
@@ -264,7 +282,12 @@ export function showTable(
   const next: ParameterLane = { ...lane, shown: { ...lane.shown, [viewer]: shown } };
   const source = sourceOf(shown, evaluateOptions);
   // A drag's table, or one an edit has already superseded, was not built at the record's values.
-  if (shown.rendering.transient || shown.rendering.evaluationId !== evaluationId || source === undefined) {
+  if (
+    shown.rendering.transient ||
+    shown.rendering.evaluationId !== evaluationId ||
+    source === undefined ||
+    !isBuiltFromRecord(shown)
+  ) {
     return next;
   }
   const values = merged(defaults, shown.record) as Values;
@@ -336,13 +359,16 @@ export function answerTable(
   lane: ParameterLane,
   { asked, rendering, engine = lane.engine }: TableAnswer,
 ): ParameterLane {
-  const { evaluationId } = asked.rendering;
+  const {
+    documentId,
+    rendering: { evaluationId },
+  } = asked;
   return {
     ...lane,
     engine,
     answers: {
       ...lane.answers,
-      [tableRequestKey(asked.request)]: { evaluationId, ...(rendering === undefined ? {} : { rendering }) },
+      [tableRequestKey(asked.request)]: { documentId, evaluationId, ...(rendering === undefined ? {} : { rendering }) },
     },
   };
 }

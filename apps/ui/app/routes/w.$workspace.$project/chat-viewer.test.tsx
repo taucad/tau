@@ -866,8 +866,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     const { result: setFlag } = renderHook(() => useSetFeatureFlag());
     const renderPane = (options: MockCadActorOptions): (() => void) => {
-      mockGeometryUnits.set(helperEntryPath, createMockCadActor(options));
-      return renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />).unmount;
+      const runtime = createMockRuntimeDocument();
+      mockGeometryUnits.set(helperEntryPath, createMockCadActor({ ...options, runtime }));
+      const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+      // Only what the document's own view drew takes part in the lane.
+      act(() => {
+        runtime.emitRendered(options.rendering ?? mockRendering);
+      });
+      return viewer.unmount;
     };
     const mark = (): HTMLElement | null => screen.queryByText('Unconfirmed preview');
     let unmount = renderPane({ rendering: table, preview });

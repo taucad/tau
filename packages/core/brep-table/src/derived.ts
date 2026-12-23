@@ -32,6 +32,9 @@ const productRange = (a0: number, a1: number, b0: number, b1: number): [number, 
   return [Math.min(...products), Math.max(...products)];
 };
 
+/** Beyond this many radians a double no longer places the extrema within the interval, so the whole turn is taken. */
+const largestAngle = 2 ** 30;
+
 /**
  * The range of `f(θ) = p cos θ + q sin θ` over `θ ∈ [low, high]`. The ends are evaluated as written, so an end on a
  * zero of `f` gives exactly `0`; the interior extrema `±hypot(p, q)` sit at `θ = atan2(q, p) + kπ`, `+` for even `k`.
@@ -48,7 +51,7 @@ const axisRange = (p: number, q: number, low: number, high: number): [number, nu
     return [0, 0];
   }
   const amplitude = Math.hypot(p, q);
-  if (!(high - low < 2 * Math.PI)) {
+  if (!(high - low < 2 * Math.PI) || !(Math.abs(low) + Math.abs(high) < largestAngle)) {
     return [-amplitude, amplitude];
   }
   const values = [p * Math.cos(low) + q * Math.sin(low), p * Math.cos(high) + q * Math.sin(high)];

@@ -123,14 +123,14 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
     }: {
       readonly artifact: { readonly content: Uint8Array<ArrayBuffer> };
       readonly onBackendUnsupported?: () => void;
-      readonly onRefusal?: (refusal: typeof brepTableMesh.refusal) => void;
+      readonly onRefusal?: (refusal: typeof brepTableMesh.refusal, content: Uint8Array<ArrayBuffer>) => void;
     }) => {
       const { content } = artifact;
       useEffect(() => {
         if (brepTableMesh.backendUnsupported) {
           onBackendUnsupported?.();
         }
-        onRefusal?.(brepTableMesh.refusal);
+        onRefusal?.(brepTableMesh.refusal, content);
         // The real mesh reports once for each table's bytes.
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the table's bytes alone.
       }, [content]);
@@ -387,6 +387,25 @@ describe('CadViewer capability wait', () => {
     rerender(<CadViewer artifact={createTableArtifact()} />);
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBe(canvas);
+  });
+
+  it('should tell the host of each table it does not draw, by its bytes', () => {
+    const artifact = createTableArtifact();
+    const onBrepTableRefused = vi.fn();
+    graphics.probing = false;
+    // No WebGPU: the table's mesh is never mounted.
+    render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />).unmount();
+    expect(onBrepTableRefused.mock.calls).toEqual([[artifact.content]]);
+
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    onBrepTableRefused.mockClear();
+    const { unmount } = render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />);
+    expect(onBrepTableRefused).not.toHaveBeenCalled();
+    unmount();
+
+    brepTableMesh.refusal = { code: 'BREP_TABLE_INVALID', detail: '', message: '', issues: [] };
+    render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />);
+    expect(onBrepTableRefused.mock.calls).toEqual([[artifact.content]]);
   });
 
   it('should name the first validator code of an invalid table', () => {

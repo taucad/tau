@@ -14,7 +14,8 @@ import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 type Context = Readonly<{ parameterLane: ParameterLane }>;
 
 const request = { view: 'brep' };
-const readRecord = (): Readonly<Record<string, unknown>> => ({ width: 40 });
+const recordBytes = new Uint8Array([7]);
+const readRecord = () => ({ record: { width: 40 }, recordBytes });
 const table = mock<FaceTable>();
 const artifact = mock<TracedArtifact>();
 const renderingOf = (
@@ -53,16 +54,27 @@ function createUnit() {
       listener(snapshot);
     }
   };
-  const answer = (evaluationId: string, rendering: Extract<Rendering, { success: true }>): void => {
+  const answer = (
+    evaluationId: string,
+    rendering: Extract<Rendering, { success: true }>,
+    documentId = 'document',
+  ): void => {
     set({
       parameterLane: {
         ...emptyParameterLane,
-        answers: { [tableRequestKey(request)]: { evaluationId, rendering } },
+        answers: { [tableRequestKey(request)]: { documentId, evaluationId, rendering } },
       },
     });
   };
   return { unit, answer, send };
 }
+
+type PaneProperties = Readonly<{
+  rendering: Rendering | undefined;
+  /** `none` for a pane that shows a picture no open document made. */
+  documentId?: string;
+  isFailed?: boolean;
+}>;
 
 function renderPane({ isEnabled = true, initial = plain as Rendering | undefined } = {}) {
   const cad = createUnit();
@@ -70,9 +82,18 @@ function renderPane({ isEnabled = true, initial = plain as Rendering | undefined
     <CadProvider cadRef={cad.unit}>{children}</CadProvider>
   );
   const pane = renderHook(
-    ({ rendering }: { readonly rendering: Rendering | undefined }) =>
-      useTableLane({ isEnabled, viewer: 'pane', cadRef: cad.unit, rendering, request, readRecord }),
-    { wrapper, initialProps: { rendering: initial } },
+    ({ rendering, documentId = 'document', isFailed = false }: PaneProperties) =>
+      useTableLane({
+        isEnabled,
+        viewer: 'pane',
+        cadRef: cad.unit,
+        documentId: documentId === 'none' ? undefined : documentId,
+        rendering,
+        isFailed,
+        request,
+        readRecord,
+      }),
+    { wrapper, initialProps: { rendering: initial } as PaneProperties },
   );
   return { ...cad, ...pane };
 }
@@ -104,7 +125,15 @@ describe('useTableLane', () => {
     });
     const { preview } = result.current;
     expect(preview).toBeDefined();
-    const shown = { rendering: plain, request, content: contentOf(plain), table, record: { width: 40 }, preview };
+    const shown = {
+      documentId: 'document',
+      rendering: plain,
+      request,
+      content: contentOf(plain),
+      table,
+      ...readRecord(),
+      preview,
+    };
     expect(send.mock.calls).toEqual([[{ type: 'tableShown', viewer: 'pane', shown }]]);
 
     act(() => {
@@ -134,5 +163,49 @@ describe('useTableLane', () => {
       result.current.onPresented?.({ content: contentOf(plain), table });
     });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('should not show the program of a closed document whose evaluation had the same id', () => {
+    const { result, answer, rerender } = renderPane();
+    act(() => {
+      answer('one', withProgram);
+    });
+    expect(result.current.rendering).toBe(withProgram);
+    const edited = renderingOf('one', new Uint8Array([9]));
+    rerender({ rendering: edited, documentId: 'reopened' });
+    expect(result.current.rendering).toBe(edited);
+  });
+
+  it('should leave the lane while the pane still shows a closed document’s table', () => {
+    const { result, send, rerender } = renderPane();
+    rerender({ rendering: plain, documentId: 'none' });
+    expect(result.current).toEqual({ rendering: plain });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('should tell the unit when the build’s view fails, and when the viewer refuses its table', () => {
+    const { result, send, rerender } = renderPane();
+    act(() => {
+      result.current.onRefused?.(new Uint8Array([8]));
+    });
+    expect(send).not.toHaveBeenCalled();
+    act(() => {
+      result.current.onRefused?.(contentOf(plain));
+    });
+    expect(send.mock.calls).toEqual([[{ type: 'tableUnavailable', viewer: 'pane' }]]);
+    rerender({ rendering: plain, isFailed: true });
+    expect(send.mock.calls).toHaveLength(2);
+    expect(send).toHaveBeenLastCalledWith({ type: 'tableUnavailable', viewer: 'pane' });
+  });
+
+  it('should report a new build that brings the bytes already on screen', () => {
+    const { result, send, rerender } = renderPane();
+    act(() => {
+      result.current.onPresented?.({ content: contentOf(plain), table });
+    });
+    const again = renderingOf('two', contentOf(plain));
+    rerender({ rendering: again });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.lastCall?.[0]).toMatchObject({ type: 'tableShown', shown: { rendering: again } });
   });
 });

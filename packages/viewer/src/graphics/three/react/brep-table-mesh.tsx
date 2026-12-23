@@ -5,6 +5,7 @@ import { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack
 import type {
   BrepTableDeviceLimits,
   BrepTableLoad,
+  BrepTablePack,
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
@@ -35,11 +36,22 @@ const millimetresToMetres = 0.001;
 /** Runs before the stage's own frame callback, which measures the bounds: this module's report comes first. */
 const reportPriority = -1;
 
+type WebGpuDeviceLike = Readonly<{ limits?: BrepTableDeviceLimits }>;
+
 type WebGpuRendererLike = Readonly<{
   backend?: Readonly<{
     isWebGPUBackend?: boolean;
-    device?: Readonly<{ limits?: BrepTableDeviceLimits }>;
+    device?: WebGpuDeviceLike;
   }>;
+}>;
+
+/** A load that settled, with what it was started from: the props can already hold the next artifact. */
+type SettledLoad = Readonly<{
+  load: BrepTableLoad;
+  content: BrepTableArtifact['content'];
+  /** The key the artifact had when the load started. */
+  key: string | undefined;
+  device: WebGpuDeviceLike;
 }>;
 
 /**
@@ -59,15 +71,19 @@ export type BrepTableMeshProperties = Readonly<{
   onBackendUnsupported?: () => void;
   /**
    * Called once for each artifact's content after it is validated: the refusal when the table is not presented
-   * (`BREP_TABLE_INVALID` or a host code), `undefined` when it is.
+   * (`BREP_TABLE_INVALID` or a host code), `undefined` when it is. `content` is what was validated: by then the
+   * viewer can already hold the next artifact.
    */
-  onRefusal?: (refusal: BrepTableRefusal | undefined) => void;
+  onRefusal?: (refusal: BrepTableRefusal | undefined, content: BrepTableArtifact['content']) => void;
   /**
    * The steps of a parameter drag (W43), drawn without a React render while the artifact they were planned from is on
    * screen. A later artifact replaces whatever is previewed. Keep one source for the life of the viewer.
    */
   preview?: BrepTablePreviewSource;
-  /** Called once for each artifact's content whose table is on screen, with what was read from it. */
+  /**
+   * Called once for each artifact's content whose table is on screen, with what was read from it, and once for the
+   * table already there when this comes to be set.
+   */
   onPresented?: (presented: BrepTablePresented) => void;
 }>;
 
@@ -130,38 +146,45 @@ export function BrepTableMesh({
   // Validated once for each content (PA-1 § 6): the viewer narrows a new artifact object on every render, the bytes
   // stay the same array.
   const { content } = artifact;
-  const [load, setLoad] = useState<BrepTableLoad | undefined>(undefined);
-  /** What `load` is the result of, with the key its artifact had when the load started. */
-  const loadedRef = useRef<
-    Readonly<{ content: typeof content; device: typeof device; key: typeof artifactKey }> | undefined
-  >(undefined);
+  const [settled, setSettled] = useState<SettledLoad | undefined>(undefined);
+  /** The last load that settled. It can be ahead of the one rendered, so it only answers whether to load again. */
+  const lastRef = useRef<SettledLoad | undefined>(undefined);
+  /** The load whose pack is on the presenter. */
+  const shownRef = useRef<Readonly<{ pack: BrepTablePack; device: WebGpuDeviceLike }> | undefined>(undefined);
   // Before the presenter's effect, so a table that fits one slice is on the presenter in the commit that brought it.
   useLayoutEffect(() => {
-    if (device === undefined || (loadedRef.current?.content === content && loadedRef.current.device === device)) {
+    if (device === undefined || (lastRef.current?.content === content && lastRef.current.device === device)) {
       return undefined;
     }
     const key = keyRef.current;
     // Another device can have lower limits than the one the pack on screen was admitted for.
-    const shown = loadedRef.current?.device === device ? presenterRef.current?.pack() : undefined;
-    return loadBrepTableInSlices(content, { limits: device.limits ?? {}, shown }, (next) => {
-      loadedRef.current = { content, device, key };
-      setLoad(next);
+    const shown = shownRef.current?.device === device ? shownRef.current.pack : undefined;
+    return loadBrepTableInSlices(content, { limits: device.limits ?? {}, shown }, (load) => {
+      const next = { load, content, key, device };
+      lastRef.current = next;
+      setSettled(next);
     });
   }, [content, device]);
 
   useEffect(() => {
-    if (load !== undefined) {
-      refusalRef.current?.(load.ok ? undefined : load.refusal);
-      if (load.ok && loadedRef.current !== undefined) {
-        const { artifact: read } = load;
-        presentedRef.current?.({
-          content: loadedRef.current.content,
-          table: read?.table ?? load.pack.table,
-          ...(read === undefined ? {} : { artifact: read }),
-        });
-      }
+    if (settled === undefined) {
+      return;
     }
-  }, [load]);
+    const { load, content: loaded } = settled;
+    refusalRef.current?.(load.ok ? undefined : load.refusal, loaded);
+  }, [settled]);
+  // A host can start to listen after the table is on screen; a new callback for the one before it is not told again.
+  const isPresentedHeard = onPresented !== undefined;
+  useEffect(() => {
+    if (settled?.load.ok === true && isPresentedHeard) {
+      const { artifact: read, table } = settled.load;
+      presentedRef.current?.({
+        content: settled.content,
+        table,
+        ...(read === undefined ? {} : { artifact: read }),
+      });
+    }
+  }, [settled, isPresentedHeard]);
 
   const drawStep = useCallback((): BrepTablePreviewOutcome => {
     const [step, program] = [stepRef.current, programRef.current];
@@ -189,13 +212,15 @@ export function BrepTableMesh({
       programRef.current = undefined;
       presenterRef.current?.dispose();
       presenterRef.current = undefined;
+      shownRef.current = undefined;
     },
     [],
   );
   useLayoutEffect(() => {
-    if (load === undefined) {
+    if (settled === undefined) {
       return;
     }
+    const { load, content: loaded, key, device: loadedFor } = settled;
     const kept = presenterRef.current;
     if (kept !== undefined && (!load.ok || kept.pack() === load.pack)) {
       // The pack stays: a preview of the artifact before this one ends. A new pack replaces its words instead.
@@ -208,20 +233,18 @@ export function BrepTableMesh({
         kept.replace(load.pack);
       }
       presenterRef.current = current;
+      shownRef.current = { pack: load.pack, device: loadedFor };
       setPresenter(current);
-      if (loadedRef.current !== undefined && load.artifact?.capability === 'traced') {
-        programRef.current = {
-          content: loadedRef.current.content,
-          preview: createBrepTablePreview(current, load.artifact.outputs),
-        };
+      if (load.artifact?.capability === 'traced') {
+        programRef.current = { content: loaded, preview: createBrepTablePreview(current, load.artifact.outputs) };
       }
     }
     // Not the current key: the next artifact can arrive between this load settling and its commit. An attached program
     // changes no pixel, but the stage measures a new key in a frame of its own, and this is that frame.
-    unreportedRef.current = loadedRef.current?.key;
+    unreportedRef.current = key;
     invalidate();
     drawStep();
-  }, [load, invalidate, drawStep, endPreview]);
+  }, [settled, invalidate, drawStep, endPreview]);
 
   // After the load's effect: a source that already holds a step finds the program it belongs to.
   useLayoutEffect(() => {
@@ -256,7 +279,7 @@ export function BrepTableMesh({
   }, reportPriority);
 
   // A refused table draws nothing; the presenter keeps its buffers for the next table that loads.
-  const isDrawn = isWebGpu && presenter !== undefined && load?.ok === true;
+  const isDrawn = isWebGpu && presenter !== undefined && settled?.load.ok === true;
   return (
     <group scale={millimetresToMetres} name='TauBrepTable'>
       {isDrawn ? <primitive object={presenter.mesh} /> : undefined}

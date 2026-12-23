@@ -159,6 +159,8 @@ type CadEvent =
   | { type: 'previewRefused'; preview: TablePreview }
   /** A BRep table came on screen in a pane. It leaves when `setViewerEdges` reports the pane without one. */
   | { type: 'tableShown'; viewer: string; shown: ShownTable }
+  /** A pane's table view has nothing to put on screen for its build: the view failed, or the viewer refused the table. */
+  | { type: 'tableUnavailable'; viewer: string }
   /** The program asked for beside a table on screen, or that there is none. */
   | ({ type: 'tableProgramAnswered' } & TableAnswer)
   | { type: 'restoreParameters' }
@@ -1011,6 +1013,12 @@ const notifyKernelRefusal = (
   }
 };
 
+/** What a unit no longer holds once its document closes: nothing of its tables, whose ids the next worker uses again. */
+const withoutDocumentTables = ({ parameterLane, preview }: CadContext): CadPatch => ({
+  parameterLane: withoutTables(parameterLane),
+  ...(isTablePreview(preview) ? { preview: undefined } : {}),
+});
+
 /** Release the kernel. The disposal runs as an effect; the refs clear with the transition. */
 const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
   const { eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient } = context;
@@ -1032,6 +1040,7 @@ const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
     kernelClient: undefined,
     connectingClient: undefined,
     heapWatch: undefined,
+    ...withoutDocumentTables(context),
   };
 };
 
@@ -1107,6 +1116,7 @@ const destroyDocument = (context: CadContext, enq: CadEnqueue): CadPatch => {
     defaultView: undefined,
     evaluation: undefined,
     lastProjection: undefined,
+    ...withoutDocumentTables(context),
   };
 };
 
@@ -1116,16 +1126,10 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
     openAttempt: context.openAttempt + 1,
     ...(event.type === 'scrubParameters' ? {} : { supersededEvaluationId: context.evaluation?.id }),
   };
-  /* Another entry's tables have nothing to do with this one's; what this session learnt of its sources stays. */
-  const entryChange =
-    (event.type === 'initializeModel' || event.type === 'setEntryPath') && event.entryPath !== context.entryPath
-      ? { preview: undefined, parameterLane: withoutTables(context.parameterLane) }
-      : {};
   switch (event.type) {
     case 'initializeModel': {
       return {
         ...bumped,
-        ...entryChange,
         entryPath: event.entryPath,
         // Evaluate options belong to the entry's kernel; another entry starts from its defaults.
         ...(event.entryPath === context.entryPath ? {} : { evaluateOptions: {} }),
@@ -1148,7 +1152,6 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
       kernelIssues.delete(event.entryPath);
       return {
         ...bumped,
-        ...entryChange,
         entryPath: event.entryPath,
         // Evaluate options belong to the entry's kernel; another entry starts from its defaults.
         ...(event.entryPath === context.entryPath ? {} : { evaluateOptions: {} }),
@@ -1173,6 +1176,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
       return {
         ...bumped,
         parameterRender: { kind: 'preview', parameters: event.parameters },
+        ...(isTablePreview(context.preview) ? { preview: { ...context.preview, isReleased: true } } : {}),
         latestRenderingOutcome: undefined,
       };
     }
@@ -1239,7 +1243,8 @@ const scrubRequest =
       };
     }
     const requested = renderRequest(target, options)(args, enq);
-    return { ...requested, context: { ...requested.context, ...withLaneStep(context, planned.step) } };
+    const next = { ...context, ...requested.context };
+    return { ...requested, context: { ...requested.context, ...withLaneStep(next, planned.step) } };
   };
 
 /** The step a pane refused, rendered by the kernel instead; dropped when only a kernel-free sample was allowed. */
@@ -1253,15 +1258,16 @@ const refusedPreview =
     if (context.preview !== event.preview || context.parameterRender?.kind === 'scrub') {
       return {};
     }
-    const step = withLaneStep(context, { lane: 'kernel', causes: [], refused: true });
+    const step: ParameterLaneStep = { lane: 'kernel', causes: [], refused: true };
     if (event.preview.isKernelFree) {
-      return { context: { ...step, preview: undefined } };
+      return { context: { ...withLaneStep(context, step), preview: undefined } };
     }
     const requested = renderRequest(target, options)(
       { context, event: { type: 'scrubParameters', parameters: event.preview.parameters } },
       enq,
     );
-    return { ...requested, context: { ...requested.context, ...step } };
+    const next = { ...context, ...requested.context };
+    return { ...requested, context: { ...requested.context, ...withLaneStep(next, step) } };
   };
 
 /** Record issues against the entry this unit renders; nothing to key them by without one. */
@@ -1414,7 +1420,12 @@ const resultSignals = {
           }
         : {}),
       // A failed build brings no table to end the preview with.
-      ...(event.evaluation.success ? {} : { latestRenderingOutcome: 'failure', preview: undefined }),
+      ...(event.evaluation.success
+        ? {}
+        : {
+            latestRenderingOutcome: 'failure',
+            ...(isTablePreview(context.preview) ? { preview: undefined } : {}),
+          }),
       supersededEvaluationId: undefined,
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
         if (event.evaluation.issues.length > 0) {
@@ -1432,9 +1443,10 @@ const resultSignals = {
       ...(event.description.success ? { parameterManifest: event.description.parameters } : {}),
     },
   }),
-  tableProgramAnswered: ({ context, event }: CadArgs<'tableProgramAnswered'>) => ({
-    context: { parameterLane: answerTable(context.parameterLane, event) },
-  }),
+  tableProgramAnswered: ({ context, event }: CadArgs<'tableProgramAnswered'>) =>
+    event.asked.documentId === context.document?.id
+      ? { context: { parameterLane: answerTable(context.parameterLane, event) } }
+      : {},
   parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({
     context: { parameterManifest: event.manifest },
   }),
@@ -1600,7 +1612,10 @@ export const cadMachine = setup({
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
     tableShown: ({ context, event }) => {
-      const { preview } = context;
+      const { document, preview } = context;
+      if (event.shown.documentId !== document?.id) {
+        return {};
+      }
       const isPreviewEnded = isTablePreview(preview) && event.shown.content !== preview.content;
       return {
         context: {
@@ -1613,6 +1628,13 @@ export const cadMachine = setup({
         },
       };
     },
+    /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
+    tableUnavailable: ({ context, event }) => ({
+      context: {
+        parameterLane: leaveTable(context.parameterLane, event.viewer),
+        ...(isTablePreview(context.preview) ? { preview: undefined } : {}),
+      },
+    }),
     gpuIssuesReported: ({ event }) => ({
       context: { gpuIssues: event.issues },
     }),
@@ -2010,6 +2032,8 @@ export const cadMachine = setup({
 
     error: {
       tags: ['cad-runtime-error'],
+      /* No table will come to end the preview with. */
+      entry: ({ context }) => (isTablePreview(context.preview) ? { context: { preview: undefined } } : {}),
       always: ({ context }, enq) =>
         context.parkWhenIdle
           ? {
@@ -2118,6 +2142,9 @@ export const selectCadIsUncommittedPreview = (snapshot: CadSnapshot): boolean =>
   const preview = selectCadTablePreview(snapshot);
   return preview !== undefined && preview.isReleased !== true;
 };
+/** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
+export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
+  Object.keys(context.parameterLane.shown).length > 0;
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>

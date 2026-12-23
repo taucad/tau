@@ -340,7 +340,7 @@ type ReplicadLibrary = typeof ReplicadModule;
 const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.3' } as const;
 
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
-const replicadKernelVersion = '1.9.0';
+const replicadKernelVersion = '1.10.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -546,6 +546,7 @@ export const replicadKernel = defineKernel({
   // 1.8.0: the `brep` view (the face table, kind `brep-table`) is offered after `model`; offers are part of every cached
   // evaluation, so entries without it stop matching and age out.
   // 1.9.0: the `brep` view takes `parametric`.
+  // 1.10.0: a GLB's edge groups count XYZ scalars, as their unit says; entries that counted vertices age out.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {

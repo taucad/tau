@@ -8,6 +8,7 @@ import type {
   BrepTablePack,
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
+import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type {
@@ -30,6 +31,15 @@ import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-pr
  */
 // oxlint-disable-next-line typescript/no-inferrable-types -- widened: the mesh-only module's value is the other one.
 export const hasBrepTablePresenter: boolean = true;
+
+/**
+ * Starts the worker that loads large tables, while the canvas that will draw one is still being made.
+ *
+ * @public
+ */
+export const warmBrepTables = (): void => {
+  brepTableWorkerClient.warm();
+};
 
 /** Table millimetres to Tau's world metres; the stage's render frame sits above this group (as for a field). */
 const millimetresToMetres = 0.001;

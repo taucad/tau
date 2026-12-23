@@ -27,6 +27,12 @@ import type { BrepTableCheckInput } from '#graphics/three/materials/brep-table-c
 /** Milliseconds without a request after which the worker is terminated. */
 export const brepTableWorkerIdleMilliseconds = 60_000;
 
+/**
+ * Milliseconds without a word from a worker that owes one, its script's start included, after which it is given up.
+ * Its longest silence is the validation of one table: under a second for 40 MB on a desktop.
+ */
+export const brepTableWorkerSilentMilliseconds = 10_000;
+
 /** What of an artifact's bytes the worker read crosses back: everything but the functions and the bytes. */
 export type BrepTableReadMessage = Omit<ValidatedFaceTable, 'bytes'> &
   Readonly<{ artifact?: Omit<TracedArtifact, 'table'> | Omit<Exclude<ParametricArtifact, TracedArtifact>, 'table'> }>;
@@ -49,11 +55,15 @@ export type BrepTableWorkerRequest =
 
 /** What the worker posts. */
 export type BrepTableWorkerMessage =
+  /** Its script has run: it loads here. */
+  | Readonly<{ type: 'ready' }>
   /** The table has the size and bounds of the one on screen: only the page can compare their words. */
   | Readonly<{ type: 'like'; id: number; read: BrepTableReadMessage }>
   | Readonly<{ type: 'loaded'; id: number; read: BrepTableReadMessage; pack: Omit<BrepTablePack, 'table'> }>
   | Readonly<{ type: 'refused'; id: number; refusal: BrepTableRefusal }>
   | Readonly<{ type: 'checked'; id: number; check: TableCheck }>
+  /** The last word on a cancelled load. */
+  | Readonly<{ type: 'dropped'; id: number }>
   | Readonly<{ type: 'failed'; id: number; message: string }>;
 
 /** The part of a `Worker` the client uses, so tests can supply a double. */
@@ -71,6 +81,8 @@ type Handlers = Readonly<{
 
 /** The page's side of the worker. */
 export type BrepTableWorkerClient = Readonly<{
+  /** Starts the worker ahead of the first load, whose table then does not wait for its script. */
+  warm: () => void;
   /**
    * Loads a table in the worker, to the same result as `loadBrepTable`.
    *
@@ -84,7 +96,10 @@ export type BrepTableWorkerClient = Readonly<{
     options: LoadBrepTableOptions,
     on: Readonly<{ load: (load: BrepTableLoad) => void; unavailable: () => void }>,
   ) => () => void;
-  /** Runs the host's check in the worker, or answers `undefined` when there is none. Rejects when the check throws. */
+  /**
+   * Runs the host's check in the worker, or answers `undefined` when there is none. Rejects when the check throws, or when
+   * the input cannot be posted.
+   */
   check: (input: BrepTableCheckInput) => Promise<TableCheck | undefined>;
 }>;
 
@@ -136,8 +151,9 @@ const likenessOf = ({ surfaceBlock, header }: FaceTable): BrepTableLikeness => (
 });
 
 /**
- * Creates a client. The worker starts with the first request, takes them one at a time, and is terminated after a minute
- * without one. A worker that fails before it ever answered is not started again: its script does not load here.
+ * Creates a client. The worker starts with the first request or `warm`, takes requests one at a time, and is terminated
+ * after a minute without one. One that fails, or says nothing for {@link brepTableWorkerSilentMilliseconds} while the page
+ * waits for it, is terminated and its requests are handed back. If its script had not run by then, none is started again.
  *
  * @param createWorker - Starts a worker; `undefined` or a throw where there is none.
  * @returns The client.
@@ -146,17 +162,27 @@ export const createBrepTableWorkerClient = (
   createWorker: () => BrepTableWorkerPort | undefined,
 ): BrepTableWorkerClient => {
   let worker: BrepTableWorkerPort | undefined;
-  let hasAnswered = false;
+  /** The script of some worker has run on this page. */
+  let hasRun = false;
   let isUnavailable = false;
   let nextId = 1;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   const pending = new Map<number, Handlers>();
+  /** What the worker owes a word: its start, and each request posted to it, until it answers or says it dropped it. */
+  const owed = new Set<number | 'start'>();
 
-  const lose = (): void => {
+  const stop = (): void => {
     clearTimeout(idleTimer);
+    clearTimeout(silenceTimer);
+    owed.clear();
     worker?.terminate();
     worker = undefined;
-    isUnavailable ||= !hasAnswered;
+  };
+
+  const lose = (): void => {
+    stop();
+    isUnavailable ||= !hasRun;
     // Not those a fallback starts meanwhile.
     const all = [...pending];
     for (const [id, { lost }] of all) {
@@ -164,6 +190,40 @@ export const createBrepTableWorkerClient = (
       if (pending.delete(id)) {
         lost();
       }
+    }
+  };
+
+  /** Starts the silence over. */
+  const listen = (): void => {
+    clearTimeout(silenceTimer);
+    // Two waits: after a page that was frozen or blocked, the first can end before the answers that came are read.
+    let waits = 2;
+    const wait = (): void => {
+      if (waits === 0) {
+        console.warn('The BRep table worker says nothing; its tables load on the page');
+        lose();
+        return;
+      }
+      waits -= 1;
+      silenceTimer = setTimeout(wait, brepTableWorkerSilentMilliseconds / 2);
+    };
+    if (owed.size > 0) {
+      wait();
+    }
+  };
+  const owe = (what: number | 'start'): void => {
+    owed.add(what);
+    // A later request does not start the silence over: a drag would put the end off for as long as it lasts.
+    if (owed.size === 1) {
+      listen();
+    }
+  };
+
+  /** Starts the minute after which a worker without a request is stopped. */
+  const rest = (): void => {
+    clearTimeout(idleTimer);
+    if (pending.size === 0) {
+      idleTimer = setTimeout(stop, brepTableWorkerIdleMilliseconds);
     }
   };
 
@@ -186,9 +246,13 @@ export const createBrepTableWorkerClient = (
       if (worker !== created) {
         return;
       }
-      hasAnswered = true;
       const { data } = event as MessageEvent<BrepTableWorkerMessage>;
-      pending.get(data.id)?.answer(data);
+      hasRun = true;
+      owed.delete(data.type === 'ready' ? 'start' : data.id);
+      listen();
+      if (data.type !== 'ready') {
+        pending.get(data.id)?.answer(data);
+      }
     });
     const onFailure = (event: Event): void => {
       // Handled here: every request falls back, so the error does not reach the page as uncaught.
@@ -200,6 +264,7 @@ export const createBrepTableWorkerClient = (
     };
     created.addEventListener('error', onFailure);
     created.addEventListener('messageerror', onFailure);
+    owe('start');
     return created;
   };
 
@@ -210,26 +275,24 @@ export const createBrepTableWorkerClient = (
     return id;
   };
   const end = (id: number): void => {
-    if (pending.delete(id) && pending.size === 0) {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        worker?.terminate();
-        worker = undefined;
-      }, brepTableWorkerIdleMilliseconds);
+    if (pending.delete(id)) {
+      rest();
     }
   };
 
-  /** Posts a request, or loses the worker that cannot take it. */
+  /** Posts a request. Throws for one that cannot be cloned, which says nothing of the worker or of other requests. */
   const post = (message: BrepTableWorkerRequest, transfer: Transferable[] = []): void => {
-    try {
-      worker?.postMessage(message, transfer);
-    } catch (error) {
-      console.warn('The BRep table worker took no request', error);
-      lose();
-    }
+    worker?.postMessage(message, transfer);
+    owe(message.id);
   };
 
   return {
+    warm() {
+      if (acquire() !== undefined) {
+        rest();
+      }
+    },
+
     // oxlint-disable-next-line max-lines-per-function -- One load: the copy, the question and the answer.
     load(bytes, options, on) {
       const started = performance.now();
@@ -290,7 +353,8 @@ export const createBrepTableWorkerClient = (
               refuse(loadFailure(message.message));
               break;
             }
-            case 'checked': {
+            case 'checked':
+            case 'dropped': {
               break;
             }
           }
@@ -299,18 +363,24 @@ export const createBrepTableWorkerClient = (
       cancelSteps = runInSlices(loadCopySteps(bytes), {
         done(copies) {
           own = copies.own;
-          isPosted = true;
-          post(
-            {
-              type: 'load',
-              id,
-              bytes: copies.sent,
-              budgetBytes,
-              limits: plainLimits(limits),
-              shown: shown === undefined ? undefined : likenessOf(shown.table),
-            },
-            [copies.sent.buffer],
-          );
+          try {
+            post(
+              {
+                type: 'load',
+                id,
+                bytes: copies.sent,
+                budgetBytes,
+                limits: plainLimits(limits),
+                shown: shown === undefined ? undefined : likenessOf(shown.table),
+              },
+              [copies.sent.buffer],
+            );
+            isPosted = true;
+          } catch (error) {
+            console.warn('The BRep table worker took no request; the table loads on the page', error);
+            end(id);
+            on.unavailable();
+          }
         },
         failed,
       });
@@ -346,21 +416,26 @@ export const createBrepTableWorkerClient = (
             }
           },
         });
+        const failed = (error: unknown): void => {
+          end(id);
+          reject(error instanceof Error ? error : new Error(String(error)));
+        };
         cancelSteps = runInSlices(
           (function* copyBoth(): Generator<void, Readonly<Record<'before' | 'after', Uint8Array<ArrayBuffer>>>, void> {
             return { before: yield* copySteps(previous), after: yield* copySteps(arrived) };
           })(),
           {
             done({ before, after }) {
-              post({ type: 'check', id, previous: before, arrived: after, demotions, changed }, [
-                before.buffer,
-                after.buffer,
-              ]);
+              try {
+                post({ type: 'check', id, previous: before, arrived: after, demotions, changed }, [
+                  before.buffer,
+                  after.buffer,
+                ]);
+              } catch (error) {
+                failed(error);
+              }
             },
-            failed(error) {
-              end(id);
-              reject(error instanceof Error ? error : new Error(String(error)));
-            },
+            failed,
           },
         );
       });

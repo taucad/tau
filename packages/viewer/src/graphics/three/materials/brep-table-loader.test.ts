@@ -73,6 +73,7 @@ const createBackend = (): Readonly<{
 const createClient = () => {
   const waiting = new Map<Uint8Array<ArrayBuffer>, Readonly<{ load: () => void; unavailable: () => void }>>();
   const client: BrepTableWorkerClient = {
+    warm: () => undefined,
     load(bytes, options, on) {
       waiting.set(bytes, {
         load() {

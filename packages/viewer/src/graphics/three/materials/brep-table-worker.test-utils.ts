@@ -15,6 +15,8 @@ export type StartedWorker = Readonly<{
   isTerminated: () => boolean;
   /** Reports the failure a browser reports for a script that does not load, or a worker that dies. */
   crash: () => void;
+  /** Withholds what it says from now on, and returns what lets all of it through. */
+  hush: () => () => void;
 }>;
 
 const booting = new Set<Promise<void>>();
@@ -40,6 +42,8 @@ export const workerStarter = (): Readonly<{ start: () => BrepTableWorkerPort; st
       }
     };
     let isTerminated = false;
+    /** What a hushed worker said. */
+    let withheld: unknown[] | undefined;
     const requests: Array<BrepTableWorkerRequest['type']> = [];
     const messages: string[] = [];
     let receive: ((event: unknown) => void) | undefined;
@@ -64,7 +68,9 @@ export const workerStarter = (): Readonly<{ start: () => BrepTableWorkerPort; st
         const data = structuredClone(message, { transfer });
         messages.push(message.type);
         setTimeout(() => {
-          if (!isTerminated) {
+          if (withheld !== undefined) {
+            withheld.push({ data });
+          } else if (!isTerminated) {
             tell('message', { data });
           }
         }, 0);
@@ -98,6 +104,17 @@ export const workerStarter = (): Readonly<{ start: () => BrepTableWorkerPort; st
       isTerminated: () => isTerminated,
       crash() {
         tell('error', new Event('error', { cancelable: true }));
+      },
+      hush() {
+        const said: unknown[] = [];
+        withheld = said;
+        return () => {
+          withheld = undefined;
+          // Terminated or not: a message can be on its way when the page gives the worker up.
+          for (const event of said) {
+            tell('message', event);
+          }
+        };
       },
     });
     return port;

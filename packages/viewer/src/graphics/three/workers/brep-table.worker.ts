@@ -105,7 +105,9 @@ const run = async (): Promise<void> => {
     } catch (error) {
       context.postMessage({ type: 'failed', id, message: error instanceof Error ? error.message : String(error) });
     }
-    wanted.delete(id);
+    if (!wanted.delete(id)) {
+      context.postMessage({ type: 'dropped', id });
+    }
     if (queue.length > 0) {
       // The next job may have been cancelled while this one ran.
       // oxlint-disable-next-line no-await-in-loop -- As above.
@@ -141,3 +143,4 @@ context.addEventListener('message', (event) => {
     }
   }
 });
+context.postMessage({ type: 'ready' });

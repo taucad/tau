@@ -1,8 +1,8 @@
 /**
  * How the table view loads (BRep WGSL blueprint, W41b): no step on the main thread is longer than a frame, whatever the
  * table's size. A small table is read, packed and shown in the commit that brought it. A larger one is read and packed in
- * a worker (`brep-table-worker-client.ts`), or in slices on the page where no worker can start, and a large pack is
- * uploaded in slices before it is shown.
+ * a worker (`brep-table-worker-client.ts`), or in slices on the page where no worker can start or the worker falls
+ * silent, and a large pack is uploaded in slices before it is shown.
  */
 import { loadBrepTableInSlices, loadFailure, runInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableLoad, LoadBrepTableOptions } from '#graphics/three/materials/brep-table-pack.js';

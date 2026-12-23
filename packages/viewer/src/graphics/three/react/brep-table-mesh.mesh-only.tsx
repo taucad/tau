@@ -12,6 +12,15 @@ import type { BrepTableMeshProperties } from '#graphics/three/react/brep-table-m
 export const hasBrepTablePresenter: boolean = false;
 
 /**
+ * Starts nothing: the host loads no table.
+ *
+ * @public
+ */
+export const warmBrepTables = (): void => {
+  // No table, no worker.
+};
+
+/**
  * Draws nothing: the host has no table presenter.
  *
  * @param _props - The props of the real component, unused.

@@ -9,10 +9,12 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.js';
 import { loadBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableLoad, LoadBrepTableOptions } from '#graphics/three/materials/brep-table-pack.js';
 import {
   brepTableWorkerIdleMilliseconds,
+  brepTableWorkerSilentMilliseconds,
   createBrepTableWorkerClient,
 } from '#graphics/three/materials/brep-table-worker-client.js';
 import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
@@ -136,7 +138,7 @@ describe('the BRep table worker', () => {
     expect(attached).toMatchObject({ ok: true, artifact: { capability: 'traced' } });
     expect(attached?.ok === true && attached.pack).toBe(shown.pack);
     await settle();
-    expect(started[0]!.messages).toEqual(['like']);
+    expect(started[0]!.messages).toEqual(['ready', 'like', 'dropped']);
 
     // One word of a colour: the size and the bounds stay.
     const recoloured = new Uint8Array(shown.table.bytes);
@@ -148,7 +150,7 @@ describe('the BRep table worker', () => {
     const packed = await load(client, recoloured, { shown: shown.pack });
     expect(plain(packed)).toEqual(plain(loadBrepTable(recoloured)));
     expect(packed?.ok === true && packed.pack).not.toBe(shown.pack);
-    expect(started[0]!.messages).toEqual(['like', 'like', 'loaded']);
+    expect(started[0]!.messages).toEqual(['ready', 'like', 'dropped', 'like', 'loaded']);
   });
 
   it('should drop cancelled loads, before and after they are sent, and load the last on the same worker', async () => {
@@ -265,6 +267,102 @@ describe('the BRep table worker', () => {
     expect(handedBack).toEqual(['first']);
   });
 
+  it.each(['before', 'after'] as const)(
+    'should reject a check that cannot be posted, %s the worker answered, and leave the other requests alone',
+    async (when) => {
+      const { start, started } = workerStarter();
+      const client = createBrepTableWorkerClient(start);
+      const bytes = bytesOf(`${own}/ibeam.0.tft1.gz`);
+      if (when === 'after') {
+        await load(client, bytes);
+      }
+      const other = load(client, bytes);
+      const input = { previous: bytes, arrived: bytes, demotions: {} };
+      await expect(client.check({ ...input, changed: Object.fromEntries([['/width', () => 1]]) })).rejects.toThrow(
+        expect.objectContaining({ name: 'DataCloneError' }),
+      );
+      expect(await other).toMatchObject({ ok: true });
+      expect(await load(client, bytes)).toMatchObject({ ok: true });
+      expect(started.map((worker) => worker.isTerminated())).toEqual([false]);
+    },
+  );
+
+  it('should give up a worker that says nothing, load on the page once, and drop what it says later', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    // Over the size that is read on the page.
+    const bytes = bytesOf('src/bench/brep-gh/fixtures/spur-gearbox.table.bin.gz');
+    vi.useFakeTimers();
+    client.warm();
+    const speak = started[0]!.hush();
+    await started[0]!.booted;
+    const onLoad = vi.fn<(result: BrepTableLoad) => void>();
+    startBrepTableLoad({ content: bytes, options: {}, client }, onLoad);
+    await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds - 1000);
+    expect(started[0]!.messages).toEqual(['ready', 'loaded']);
+    expect(onLoad).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(onLoad).toHaveBeenCalledOnce();
+    speak();
+    await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds * 3);
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(plain(onLoad.mock.calls[0]![0])).toEqual(plain(loadBrepTable(bytes)));
+    expect(started[0]!.isTerminated()).toBe(true);
+    expect(warned).toHaveBeenCalled();
+    // Its script never ran, as far as the page knows: the next load does not wait for another.
+    expect(await load(client, bytes)).toBeUndefined();
+    expect(started).toHaveLength(1);
+  }, 20_000);
+
+  it('should count the silence from the first request a worker left unanswered, whatever is cancelled and asked since', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    const bytes = bytesOf(`${own}/ibeam.0.tft1.gz`);
+    await load(client, bytes);
+    vi.useFakeTimers();
+    const on = { load: vi.fn<(result: BrepTableLoad) => void>(), unavailable: vi.fn<() => void>() };
+    // A worker that answers is kept, however long the page goes on replacing its load.
+    let cancel = (): void => undefined;
+    const drag = async (milliseconds: number): Promise<void> => {
+      for (let passed = 0; passed < milliseconds; passed += 500) {
+        cancel();
+        cancel = client.load(bytes, {}, on);
+        // oxlint-disable-next-line no-await-in-loop -- One step of the drag after another.
+        await vi.advanceTimersByTimeAsync(500);
+      }
+    };
+    await drag(brepTableWorkerSilentMilliseconds * 2);
+    expect(started[0]!.isTerminated()).toBe(false);
+    started[0]!.hush();
+    await drag(brepTableWorkerSilentMilliseconds + 500);
+    expect(started[0]!.isTerminated()).toBe(true);
+    expect(on.unavailable).toHaveBeenCalledOnce();
+    // It ran once: another is started.
+    vi.useRealTimers();
+    expect(await load(client, bytes)).toMatchObject({ ok: true });
+    expect(started).toHaveLength(2);
+  });
+
+  it('should start one worker ahead of the first load, and stop it after a minute without one', async () => {
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    client.warm();
+    client.warm();
+    expect(await load(client, bytesOf(`${own}/ibeam.0.tft1.gz`))).toMatchObject({ ok: true });
+    expect(started).toHaveLength(1);
+
+    const unused = workerStarter();
+    vi.useFakeTimers();
+    createBrepTableWorkerClient(unused.start).warm();
+    await unused.started[0]!.booted;
+    await vi.advanceTimersByTimeAsync(brepTableWorkerIdleMilliseconds - 1);
+    expect(unused.started[0]!.isTerminated()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(unused.started[0]!.isTerminated()).toBe(true);
+  });
+
   it('should stop the worker a minute after its last request', async () => {
     const { start, started } = workerStarter();
     const client = createBrepTableWorkerClient(start);
@@ -273,9 +371,9 @@ describe('the BRep table worker', () => {
     vi.useFakeTimers();
     // Settling another load starts the minute over, under the fake clock.
     client.load(bytes, {}, { load: () => undefined, unavailable: () => undefined })();
-    vi.advanceTimersByTime(brepTableWorkerIdleMilliseconds - 1);
+    await vi.advanceTimersByTimeAsync(brepTableWorkerIdleMilliseconds - 1);
     expect(started[0]!.isTerminated()).toBe(false);
-    vi.advanceTimersByTime(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(started[0]!.isTerminated()).toBe(true);
   });
 

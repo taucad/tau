@@ -20,7 +20,10 @@
  *
  * The scene materials write their depth a little behind the surface, as Tau's glTF surfaces do for their edge lines: the
  * lines are drawn at their own depth, half a stroke wide of the edge and, being chords, up to `tolerance.edge` inside a
- * curved face. The pick, the emphasis passes and the hit materials keep the surface's own depth.
+ * curved face. The pick, the emphasis passes and the hit materials keep the surface's own depth. Where a ray leaves a closed
+ * part, that surface goes back at least as far as the one it entered by, so the part's own back never comes forward. What is
+ * left is what the mesh view has too: beside an outline, another surface that starts within the depth given up is drawn
+ * while the pick answers the one in front of it.
  *
  * Not here yet (W42): authored opacity (`color.w`) is not applied by the scene material, and there is no section clip.
  * Normals use the forward instance transform, which is right for the rigid and similarity transforms the contract
@@ -456,11 +459,15 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   material.normalNode = Fn(() => normalView)();
   material.depthNode = Fn(() => {
     // The view distance the surface gives up to a line on it: the line's chord depth, and the depth the surface runs
-    // through under half a stroke, both along the ray.
+    // through under half a stroke, both along the ray. Where the ray leaves a closed part it gives up the most any
+    // surface does, or beside a rim it would be drawn over the surface in front of it, which the pick answers.
     const facing = hitRay.dot(normalView).abs().clamp(leastFacing, 1).toVar() as unknown as Node<'float'>;
     const sheer = facing.mul(facing).oneMinus().sqrt();
+    const chord = sag.mul(modelScale);
     const across = pixelSize.mul(mix(view.z.negate(), 1, orthographic)).mul(strokeMargin);
-    const behind = sag.mul(modelScale).add(across.mul(sheer)).div(facing).add(view.length().mul(depthRounding));
+    const isExit = traced.yzw.length().greaterThan(1.5);
+    const given = select(isExit, chord.add(across).div(leastFacing), chord.add(across.mul(sheer)).div(facing));
+    const behind = given.add(view.length().mul(depthRounding));
     const pushed = view.add(hitRay.mul(behind));
     const clip = cameraProjectionMatrix.mul(vec4(pushed, 1));
     return clip.z.div(clip.w);
@@ -670,7 +677,16 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     .dot((gridEvaluation.element(int(1)) as unknown as Node<'vec3'>).normalize())
     .abs()
     .clamp(leastFacing, 1);
-  freeformMaterial.positionNode = gridPosition.add(gridRay.mul(sag.div(gridFacing)));
+  // Where the ray leaves a closed part, the most any surface gives up, as the analytic faces do.
+  const gridOutward = (gridEvaluation.element(int(2)) as unknown as Node<'vec3'>).z;
+  const isGridExit = gridRay
+    .dot(gridEvaluation.element(int(1)) as unknown as Node<'vec3'>)
+    .mul(gridOutward)
+    .greaterThan(0);
+  const gridDistance = gridPosition.sub(eyeInTable).dot(forwardInTable);
+  const gridStroke = pixelSize.mul(mix(gridDistance, modelScale.reciprocal(), orthographic)).mul(strokeMargin);
+  const gridGiven = select(isGridExit, sag.add(gridStroke).div(leastFacing), sag.div(gridFacing));
+  freeformMaterial.positionNode = gridPosition.add(gridRay.mul(gridGiven));
   applyGltfSurfaceDepthBias(freeformMaterial, 'webgpu');
   freeformMaterial.maskNode = freeformMask;
   const freeformColor = (colorOf({ draw: freeformDraw }) as unknown as Node<'vec4'>).toVar('tauBrepGridColor');

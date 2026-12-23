@@ -77,6 +77,8 @@ import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.
 import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
 import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
 import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
+import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
+import { applyGltfSurfaceDepthBias } from '#graphics/three/materials/gltf-surface-depth-bias.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
@@ -1463,6 +1465,85 @@ describe('BRep table presenter in the scene pass', () => {
     expect(judged).toBeGreaterThanOrEqual(minimumInteriorHits);
     expect(darkest).toBeLessThan(0.75);
     expect(worst).toBeLessThan(0.01);
+  });
+
+  /**
+   * The scene material gives up depth to the edge lines and the pick does not, so beside a rim they can answer different
+   * surfaces. A part's own back never comes forward of its front; what is left is another surface that starts within the
+   * depth given up: another tooth or another body. The bench's exporter wrote every part as open; these are solids.
+   */
+  it.each([
+    { name: 'hollow-box', share: 0.001 },
+    { name: 'helical-gear', share: 0.01 },
+    { name: 'six-axis-arm', share: 0.02 },
+  ])('should light the face the pick answers, but for one within the depth given to the lines, $name', async (row) => {
+    const pack = await loadPack({ name: row.name, path: `${benchRoot}/${row.name}.table.bin.gz` });
+    for (const part of pack.table.header.parts.keys()) {
+      // The part's `closed` word in the directory (face-table-v1.md § 4).
+      pack.words[16 + 16 * part + 11] = 1;
+    }
+    const presenter = createBrepTablePresenter(pack);
+    const lit = presenter.mesh.material as MeshBasicNodeMaterial;
+    const litGrids = presenter.freeformMeshes[0]!.material as MeshBasicNodeMaterial;
+    const idMaterials = (): readonly [MeshBasicNodeMaterial, MeshBasicNodeMaterial] => {
+      showIds(rig, presenter);
+      return [presenter.mesh.material, presenter.freeformMeshes[0]!.material] as [
+        MeshBasicNodeMaterial,
+        MeshBasicNodeMaterial,
+      ];
+    };
+    const picture = async ([analytic, grids]: ReturnType<typeof idMaterials>, camera: Camera): Promise<Picture> => {
+      presenter.mesh.material = analytic;
+      for (const levelMesh of presenter.freeformMeshes) {
+        levelMesh.material = grids;
+      }
+      return gpuPicture(rig, presenter, camera);
+    };
+    const atPickDepth = idMaterials();
+    const atLitDepth = idMaterials();
+    atLitDepth[0].depthNode = lit.depthNode;
+    atLitDepth[1].positionNode = litGrids.positionNode;
+    applyGltfSurfaceDepthBias(atLitDepth[1], 'webgpu');
+    const rows: Array<Readonly<{ view: string; covered: number; other: number; deepest: number; most: number }>> = [];
+    for (const view of [views[0]!, views[2]!]) {
+      const camera = cameraFor(pack.table, view);
+      // oxlint-disable-next-line no-await-in-loop -- One picture after another.
+      const picked = await picture(atPickDepth, camera);
+      // oxlint-disable-next-line no-await-in-loop -- One picture after another.
+      const drawn = await picture(atLitDepth, camera);
+      const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+      const depthAt = ({ points }: Picture, index: number): number =>
+        new Vector3()
+          .fromArray(points, index * 3)
+          .sub(camera.position)
+          .dot(forward);
+      let [covered, other, deepest, most] = [0, 0, 0, 0];
+      for (const [index, id] of picked.ids.entries()) {
+        covered += id >= 0 ? 1 : 0;
+        if (id === drawn.ids[index]) {
+          continue;
+        }
+        other += 1;
+        const front = depthAt(picked, index);
+        const behind = depthAt(drawn, index) - front;
+        const scale = camera.projectionMatrix.elements[5] * size;
+        // Half a stroke and half a pixel, in millimetres there, and the chords' depth, over the least facing.
+        const stroke = (2 * (gltfEdgeLineWidth / 2 + 0.5) * (view.orthographic ? 1 : front)) / scale;
+        const given = ((pack.table.header.tolerance.edge?.linear ?? 0) + stroke) / 0.02;
+        [deepest, most] = behind / given > deepest / (most || 1) ? [behind, given] : [deepest, most];
+      }
+      rows.push({ view: view.name, covered, other, deepest, most });
+    }
+    evidence[`lit/${row.name}`] = rows;
+    presenter.dispose();
+    rig.scene.clear();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    for (const { covered, other, deepest, most } of rows) {
+      expect(covered).toBeGreaterThanOrEqual(minimumInteriorHits);
+      expect(other / covered).toBeLessThanOrEqual(row.share);
+      expect(deepest).toBeLessThanOrEqual(most);
+    }
   });
 
   describe.each([...benchTables, ...corpusTables, hemisphere, ...referenceBenchTables])(

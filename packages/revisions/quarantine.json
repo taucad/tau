@@ -26,6 +26,45 @@
       "created": "2026-12-17",
       "expires": "2026-12-31",
       "evidence": "3 flake events (retry 3) in its last 230 executions; runs 49071682924, 49668040793, 49785371995"
+    },
+    {
+      "test": "src/apply-tree.test.ts > a deferred tree write (STO-25) > should replace a deferred file the checkout holds at another size, or at the same size with other bytes",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 391,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "3 flake events (retry 1, same-hash 2) in its last 196 executions; runs 49078348428, 50080402811, 50170978994"
+    },
+    {
+      "test": "src/ops-undo.integration.test.ts > Undo through the tree (D15) > row 1b: an undo reads and writes by oid diff",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 392,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "3 flake events (retry 2, same-hash 1) in its last 175 executions; runs 49234858018, 50257580473, 50307555346"
+    },
+    {
+      "test": "src/apply-tree.test.ts > a cold open written from its listing (STO-25) > should keep a same-size edit someone made to a landed file when the store cannot be read to roll back (I5)",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 394,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "2 flake events (retry 2) in its last 53 executions; runs 50231603129, 50317344072"
     }
   ]
 }

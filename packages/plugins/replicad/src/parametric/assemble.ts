@@ -8,9 +8,9 @@
  *
  * @internal
  */
-import { readFaceTable, writeParametricArtifact } from '@taucad/brep-table-core';
+import { writeParametricArtifact, writeParametricArtifactSteps } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, ParametricInput, TracedArtifact } from '@taucad/brep-table-core';
-import { lift } from '@taucad/brep-lift-core';
+import { liftSteps } from '@taucad/brep-lift-core';
 import type { Shadows } from '@taucad/brep-lift-core';
 import { demoteSlots } from '@taucad/brep-lift-core/check';
 import {
@@ -28,6 +28,7 @@ import type {
   ScalarSlot,
 } from '@taucad/scalar-core';
 import { replicadLiftRules } from '#parametric/lift-operations.js';
+import type { Steps } from '#parametric/steps.js';
 import type { ReplicadPoseProgram, ReplicadTrace } from '#tracer/trace.js';
 
 /** A table with what the lift reads beside it. @internal */
@@ -39,9 +40,12 @@ export type ParametricTable = Readonly<{
   parameterMaps: ReadonlyArray<Uint8Array<ArrayBuffer> | undefined>;
 }>;
 
+/** The table as the request read it: once, for everything the assembly does. @internal */
+export type ReadTable = ParametricTable & Readonly<{ read: FaceTable }>;
+
 /** What the assembly reads. @internal */
 export type AssembleInput = Readonly<{
-  table: ParametricTable;
+  table: ReadTable;
   trace: ReplicadTrace;
   /** The table instance of each shape `main` returned, in order; -1 for one the table does not hold. */
   instances: readonly number[];
@@ -71,6 +75,9 @@ export type AssembledArtifact = Readonly<{
 
 const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] as const;
 
+/** Instructions appended between yields. */
+const appendChunk = 1024;
+
 /**
  * Append a program to a builder.
  * @param builder - The builder.
@@ -78,10 +85,17 @@ const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] as const;
  * @param slotOf - The joined program's slot for each of its slots.
  * @returns The joined register of each of its registers.
  */
-const append = (builder: ScalarProgramBuilder, program: ScalarProgram, slotOf: (slot: number) => number): number[] => {
+function* append(
+  builder: ScalarProgramBuilder,
+  program: ScalarProgram,
+  slotOf: (slot: number) => number,
+): Steps<number[]> {
   const registers: number[] = [];
   let cursor = 0;
   for (const code of program.ops) {
+    if (registers.length % appendChunk === appendChunk - 1) {
+      yield;
+    }
     const op = scalarOps[code]!;
     const args = program.args.subarray(cursor, cursor + scalarOpArity[op]);
     cursor += args.length;
@@ -99,20 +113,21 @@ const append = (builder: ScalarProgramBuilder, program: ScalarProgram, slotOf: (
     }
   }
   return registers;
-};
+}
 
 /** Slots in the order the artifact writes them, and the pose program over them. */
 type PoseInput = Readonly<{ pose: ReplicadPoseProgram; slots: readonly ScalarSlot[]; instances: readonly number[] }>;
 
 /** Join the pose program to a lifted one (or to nothing). */
-const withPose = (
+function* withPose(
   { pose, slots, instances }: PoseInput,
   lifted?: AssembledProgram,
-): Pick<AssembledProgram, 'program' | 'outputs' | 'guards' | 'checked'> => {
+): Steps<Pick<AssembledProgram, 'program' | 'outputs' | 'guards' | 'checked'>> {
   const builder = createScalarProgramBuilder();
-  const kept = lifted ? append(builder, lifted.program, (slot) => slot) : [];
+  const kept = lifted ? yield* append(builder, lifted.program, (slot) => slot) : [];
   const order = pose.slots.map((pointer) => slots.findIndex((slot) => slot.pointer === pointer));
-  const placed = append(builder, pose.program, (slot) => order[slot]!);
+  const placed = yield* append(builder, pose.program, (slot) => order[slot]!);
+  yield;
   const program = builder.build();
   const posed: ArtifactOutput[] = pose.outputs.map(({ reg, instance, component }) => ({
     reg: placed[reg]!,
@@ -143,7 +158,7 @@ const withPose = (
       base: { maxWordError: Math.max(lifted?.checked.base.maxWordError ?? 0, poseError), words: outputs.length },
     },
   };
-};
+}
 
 const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): ScalarSlot =>
   slot.level === 'structural' ? slot : { ...slot, level: 'first-order', reason, detail };
@@ -159,7 +174,7 @@ const curveLimit = 8192;
 const curveWords = 8;
 
 type TableInput = Readonly<{
-  table: ParametricTable;
+  table: ReadTable;
   trace: Pick<ReplicadTrace, 'slots' | 'structural'> | undefined;
   kernelVersion: string;
 }>;
@@ -169,7 +184,7 @@ const commonOf = ({ table, trace, kernelVersion }: TableInput) =>
   ({
     format: 'tau.parametric/0',
     producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/0' },
-    table: table.content,
+    table: table.read,
     slots: trace?.slots ?? [],
     structural: trace?.structural ?? [],
   }) as const;
@@ -231,28 +246,24 @@ const limited = (
 /**
  * Assemble the artifact of one build.
  * @param input - The table, the trace and what earlier commits demoted.
- * @returns The artifact, or undefined when the table does not read or no writer accepts it.
+ * @returns The artifact, or undefined when no writer accepts it. It yields wherever it may be interrupted.
  * @internal
  */
-export const assembleParametricArtifact = (input: AssembleInput): AssembledArtifact | undefined => {
+export function* assembleParametricArtifact(input: AssembleInput): Steps<AssembledArtifact | undefined> {
   const { trace, instances } = input;
-  const read = readFaceTable(input.table.content);
-  if (!read.ok) {
-    return undefined;
-  }
-  const table = read.value;
+  const table = input.table.read;
   const common = commonOf(input);
   const demoted = input.demoted(table.header.structure);
   let reusable = demoted.size === 0 && trace.outcome === 'answered';
-  const write = (artifact: ParametricInput, traced?: AssembledProgram): AssembledArtifact | undefined => {
-    const written = writeParametricArtifact(artifact);
+  const write = function* (artifact: ParametricInput, traced?: AssembledProgram): Steps<AssembledArtifact | undefined> {
+    const written = yield* writeParametricArtifactSteps(artifact);
     return written.ok
       ? { content: written.value, table, capability: artifact.capability, reusable, ...(traced ? { traced } : {}) }
       : undefined;
   };
   const { stream } = trace;
   if (stream === undefined) {
-    return write({ ...common, capability: 'table' });
+    return yield* write({ ...common, capability: 'table' });
   }
 
   const placeable =
@@ -264,13 +275,13 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
     : { reason: 'no-rule', detail: 'the table does not hold the shapes the trace returned' };
 
   /** Write a traced artifact, or note why it was refused. */
-  const writeTraced = (program: Omit<AssembledProgram, 'structural'>): AssembledArtifact | undefined => {
+  const writeTraced = function* (program: Omit<AssembledProgram, 'structural'>): Steps<AssembledArtifact | undefined> {
     const traced = {
       ...program,
       slots: limited(program.slots, stream.limits, demoted),
       structural: common.structural,
     };
-    const written = write({ ...common, ...traced, capability: 'traced' }, traced);
+    const written = yield* write({ ...common, ...traced, capability: 'traced' }, traced);
     if (written === undefined) {
       refusal =
         program.program.ops.length > scalarProgramLimits.instructions
@@ -282,7 +293,7 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
 
   if (refusal === undefined) {
     try {
-      const { artifact } = lift({
+      const { artifact } = yield* liftSteps({
         table,
         shadows: input.table.shadows,
         parameterMaps: input.table.parameterMaps,
@@ -299,7 +310,10 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
         return own.level === 'pose' && (slot.level !== 'structural' || slot.reason === 'unused-at-base') ? own : slot;
       });
       const program = { ...artifact, slots };
-      const written = writeTraced(pose ? { ...program, ...withPose({ pose, slots, instances }, program) } : program);
+      yield;
+      const written = yield* writeTraced(
+        pose ? { ...program, ...(yield* withPose({ pose, slots, instances }, program)) } : program,
+      );
       if (written) {
         return written;
       }
@@ -314,7 +328,7 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
   const { reason, detail } = refusal ?? { reason: 'no-rule', detail: 'the lift gave no program' };
   if (pose) {
     const slots = trace.slots.map((slot) => (slot.level === 'pose' ? slot : lowered(slot, reason, detail)));
-    const written = writeTraced({ slots, ...withPose({ pose, slots, instances }) });
+    const written = yield* writeTraced({ slots, ...(yield* withPose({ pose, slots, instances })) });
     if (written) {
       return written;
     }
@@ -324,5 +338,5 @@ export const assembleParametricArtifact = (input: AssembleInput): AssembledArtif
     stream.limits,
     demoted,
   );
-  return write({ ...common, slots, capability: 'anchors' });
-};
+  return yield* write({ ...common, slots, capability: 'anchors' });
+}

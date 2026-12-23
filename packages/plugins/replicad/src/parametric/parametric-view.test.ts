@@ -53,8 +53,8 @@ vi.mock('@taucad/brep-lift-core', async (importOriginal) => {
   const original = await importOriginal<typeof LiftCore>();
   return {
     ...original,
-    lift(input: LiftCore.LiftInput) {
-      const result = original.lift(input);
+    *liftSteps(input: LiftCore.LiftInput) {
+      const result = yield* original.liftSteps(input);
       return calls.corrupt ? calls.corrupt(result) : result;
     },
   };
@@ -68,8 +68,8 @@ vi.mock('#parametric/commit-check.js', async (importOriginal) => {
       const memo = original.createCommitMemo();
       return {
         ...memo,
-        compare(commit) {
-          const comparison = memo.compare(commit);
+        *compare(commit) {
+          const comparison = yield* memo.compare(commit);
           calls.comparisons.push(comparison);
           return comparison;
         },

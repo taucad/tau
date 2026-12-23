@@ -19,7 +19,7 @@ export default defineConfig({
   test: {
     reporters: testReporters('default'),
     retry: testRetry(),
-    include: ['src/parameters/rjsf-theme.browser.test.tsx'],
+    include: ['src/parameters/rjsf-theme.browser.test.tsx', 'src/parameters/parameter-marks.browser.test.tsx'],
     fileParallelism: false,
     browser: {
       locators: { exact: false },

@@ -144,8 +144,9 @@ function readCurve(words: Uint32Array, shadow: Float64Array, poles: Float64Array
  * @param shadows - Its shadows.
  * @returns The parts.
  */
-export function readBase(table: FaceTable, shadows: readonly PartShadows[]): BasePart[] {
-  return table.header.parts.map((_, part) => {
+export function* readBase(table: FaceTable, shadows: readonly PartShadows[]): Generator<undefined, BasePart[]> {
+  const parts: BasePart[] = [];
+  for (const part of table.header.parts.keys()) {
     const faces = table.words(part, 'faces');
     const surfaces = table.words(part, 'surfaces');
     const loops = table.words(part, 'loops');
@@ -156,12 +157,15 @@ export function readBase(table: FaceTable, shadows: readonly PartShadows[]): Bas
         `Part ${String(part)} has no shadows; a traced producer requires them (face-table-v1.md § 12).`,
       );
     }
-    const poles = Float64Array.from(table.floats(part, 'trimPoles'), (value, index) =>
-      Number.isNaN(shadow.trimPoles[index] ?? Number.NaN) ? value : shadow.trimPoles[index]!,
-    );
+    const poles = Float64Array.from(table.floats(part, 'trimPoles'));
+    for (let index = 0; index < poles.length; index += 1) {
+      const value = shadow.trimPoles[index] ?? Number.NaN;
+      poles[index] = Number.isNaN(value) ? poles[index]! : value;
+    }
     const count = faces.length / 16;
     const baseFaces: BaseFace[] = [];
     for (let face = 0; face < count; face += 1) {
+      yield;
       const kind = faces[face * 16]!;
       const offset = faces[face * 16 + 1]!;
       const firstLoop = faces[face * 16 + 2]!;
@@ -205,13 +209,14 @@ export function readBase(table: FaceTable, shadows: readonly PartShadows[]): Bas
         loops: faceLoops,
       });
     }
-    return {
+    parts.push({
       index: part,
       faces: baseFaces,
       words: { faces, surfaces, curves },
       shadows: shadow,
-    };
-  });
+    });
+  }
+  return parts;
 }
 
 /**

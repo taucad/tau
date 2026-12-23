@@ -6,7 +6,7 @@
  */
 import { evaluateRecord, gradientOf, implicitOf, localOf } from '#base.js';
 import type { BaseCurve, BasePart, BaseRecord } from '#base.js';
-import { add3, cross3, distance3, dot3, length3, scale3, sub3, unit3 } from '#tape.js';
+import { cross3, distance3, dot3, isNear, length3, sub3, unit3 } from '#tape.js';
 import type { Vec3 } from '#tape.js';
 
 /** A trim curve with its vertices and neighbour face. */
@@ -240,6 +240,52 @@ function conditioning(list: readonly PlainEquation[], x: Vec3): number {
   return det / (trace * trace * trace || 1);
 }
 
+/** Trim end points and midpoints within this distance (mm) are one. */
+const joinTolerance = 1e-5;
+/** The grid's cell: several tolerances wide, so most points look into one cell. */
+const joinCell = 8 * joinTolerance;
+
+/**
+ * Join points to the first known point within the tolerance, found through a hash grid.
+ * @param points - The known points; a point that joins none is appended.
+ * @returns The index of a point's vertex.
+ */
+export function createJoin(points: Vec3[]): (p: Vec3) => number {
+  const grid = new Map<number, number[]>();
+  // Cells may share a key: the distance decides, the key only narrows.
+  const keyOf = (x: number, y: number, z: number): number =>
+    (x * 73_856_093 + y * 19_349_663 + z * 83_492_791) % 2 ** 32;
+  const cellOf = (value: number, side = 0): number => Math.floor((value + side * joinTolerance) / joinCell);
+  return (p) => {
+    // Every cell within the tolerance, and half of it again for the rounding of the division.
+    const [x, y, z] = [cellOf(p[0], -1.5), cellOf(p[1], -1.5), cellOf(p[2], -1.5)];
+    const [nx, ny, nz] = [cellOf(p[0], 1.5) - x, cellOf(p[1], 1.5) - y, cellOf(p[2], 1.5) - z];
+    let found = points.length;
+    for (let i = 0; i <= nx; i += 1) {
+      for (let j = 0; j <= ny; j += 1) {
+        for (let k = 0; k <= nz; k += 1) {
+          for (const index of grid.get(keyOf(x + i, y + j, z + k)) ?? []) {
+            if (index < found && isNear(points[index]!, p, joinTolerance)) {
+              found = index;
+            }
+          }
+        }
+      }
+    }
+    if (found === points.length) {
+      points.push(p);
+      const key = keyOf(cellOf(p[0]), cellOf(p[1]), cellOf(p[2]));
+      const cell = grid.get(key);
+      if (cell) {
+        cell.push(found);
+      } else {
+        grid.set(key, [found]);
+      }
+    }
+    return found;
+  };
+}
+
 /**
  * Read the topology of a part at the base and choose each vertex's method.
  * @param part - The base part.
@@ -249,27 +295,18 @@ function conditioning(list: readonly PlainEquation[], x: Vec3): number {
  * @returns The topology.
  */
 // oxlint-disable-next-line max-lines-per-function -- the topology pass in one place.
-export function readTopology(
+export function* readTopology(
   part: BasePart,
   records: ReadonlyArray<BaseRecord | undefined>,
   aux: readonly PlainPlane[],
-): Topology {
+): Generator<undefined, Topology> {
   const points: Vec3[] = [];
-  const vertexOf = (p: Vec3, tolerance: number): number => {
-    for (const [index, q] of points.entries()) {
-      if (distance3(q, p) < tolerance) {
-        return index;
-      }
-    }
-    points.push(p);
-    return points.length - 1;
-  };
+  const vertexOf = createJoin(points);
   const kernelRecord = (face: number): BaseRecord | undefined => part.faces[face]!.record;
   const at = (face: number, uv: readonly [number, number]): Vec3 | undefined => {
     const r = kernelRecord(face);
     return r ? evaluateRecord(r, uv[0], uv[1]) : undefined;
   };
-  const mids: Array<Vec3 | undefined> = [];
   const flat: Array<{
     ref: {
       face: number;
@@ -281,45 +318,51 @@ export function readTopology(
     };
     mid?: Vec3;
   }> = [];
-  const curves = part.faces.map((face) =>
-    face.loops.map((loop, loopIndex) =>
-      loop.map((curve) => {
-        const start = at(face.index, curve.start);
-        const end = at(face.index, curve.end);
-        const ref = {
-          face: face.index,
-          loop: loopIndex,
-          curve,
-          v0: start ? vertexOf(start, 1e-5) : -1,
-          v1: end ? vertexOf(end, 1e-5) : -1,
-          neighbour: -1,
-        };
-        const mid = at(face.index, curve.mid);
-        mids.push(mid);
-        flat.push({ ref, mid });
-        return ref;
-      }),
-    ),
-  );
-  for (const item of flat) {
-    if (!item.mid || item.ref.v0 < 0) {
-      continue;
-    }
-    for (const other of flat) {
-      if (other === item || !other.mid) {
-        continue;
-      }
-      const sameEnds =
-        (other.ref.v0 === item.ref.v0 && other.ref.v1 === item.ref.v1) ||
-        (other.ref.v0 === item.ref.v1 && other.ref.v1 === item.ref.v0);
-      if (sameEnds && distance3(other.mid, item.mid) < 1e-5) {
-        item.ref.neighbour = other.ref.face;
-        break;
-      }
+  const curves: CurveRef[][][] = [];
+  for (const face of part.faces) {
+    curves.push(
+      face.loops.map((loop, loopIndex) =>
+        loop.map((curve) => {
+          const start = at(face.index, curve.start);
+          const end = at(face.index, curve.end);
+          const ref = {
+            face: face.index,
+            loop: loopIndex,
+            curve,
+            v0: start ? vertexOf(start) : -1,
+            v1: end ? vertexOf(end) : -1,
+            neighbour: -1,
+          };
+          flat.push({ ref, mid: at(face.index, curve.mid) });
+          return ref;
+        }),
+      ),
+    );
+    yield;
+  }
+  // Curves by vertex pair, whichever way they run, and by vertex; both in curve order.
+  const pairOf = ({ v0, v1 }: { v0: number; v1: number }): number =>
+    Math.min(v0, v1) * points.length + Math.max(v0, v1);
+  const byPair = Map.groupBy(flat, ({ ref }) => pairOf(ref));
+  for (const { ref, mid } of flat) {
+    if (mid && ref.v0 >= 0) {
+      const twin = byPair
+        .get(pairOf(ref))!
+        .find((other) => other.ref !== ref && other.mid && isNear(other.mid, mid, joinTolerance));
+      ref.neighbour = twin?.ref.face ?? -1;
     }
   }
-  const vertices: Vertex[] = points.map((point, id) => {
-    const incident = flat.map((item) => item.ref).filter((ref) => ref.v0 === id || ref.v1 === id);
+  yield;
+  const byVertex = points.map((): CurveRef[] => []);
+  for (const { ref } of flat) {
+    for (const id of new Set([ref.v0, ref.v1])) {
+      byVertex[id]?.push(ref);
+    }
+  }
+  const vertices: Vertex[] = [];
+  for (const [id, point] of points.entries()) {
+    yield;
+    const incident = byVertex[id]!;
     const faces = [...new Set(incident.map((ref) => ref.face))];
     const seamFaces = [...new Set(incident.filter((ref) => ref.neighbour === ref.face).map((ref) => ref.face))];
     const tangentPairs: Array<[number, number]> = [];
@@ -341,18 +384,9 @@ export function readTopology(
         }
       }
     }
-    return {
-      id,
-      point,
-      faces,
-      seamFaces,
-      tangentPairs,
-      aux: [],
-      method: 'none',
-    };
-  });
-  for (const vertex of vertices) {
-    if (!vertex.faces.every((face) => records[face] !== undefined)) {
+    const vertex: Vertex = { id, point, faces, seamFaces, tangentPairs, aux: [], method: 'none' };
+    vertices.push(vertex);
+    if (!faces.every((face) => records[face] !== undefined)) {
       continue;
     }
     let list = plainEquations(vertex, records, aux);
@@ -385,7 +419,5 @@ export function readTopology(
       }
     }
   }
-  void add3;
-  void scale3;
   return { curves, vertices };
 }

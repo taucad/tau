@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluateRecord, readBase } from '#base.js';
 import type { BasePart } from '#base.js';
 import { loadModel } from '#fixtures.test-support.js';
+import { finish } from '#steps.js';
 import { arithmetic, createTape } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { equations } from '#solve.js';
@@ -42,7 +43,7 @@ function compile(fixture: ReturnType<typeof loadModel>) {
   }> = [];
   const parts: Compiled[] = [];
   const coincidences: Array<{ value: Term; detail: string }> = [];
-  for (const part of readBase(fixture.table, fixture.shadows)) {
+  for (const part of finish(readBase(fixture.table, fixture.shadows))) {
     const word = (index: number): Term => {
       const key = `${String(part.index)}:${String(index)}`;
       let slot = slotOf.get(key);
@@ -72,22 +73,24 @@ function compile(fixture: ReturnType<typeof loadModel>) {
       };
     });
     const plain = part.faces.map((face) => face.record);
-    const topology = readTopology(part, plain, []);
-    const { solved } = solveVertices({
-      eq,
-      part: part.index,
-      topology,
-      records,
-      plain,
-      auxPlanes: [],
-      auxScalar: [],
-      guard: (name, value, source) => {
-        if (tape.live(value)) {
-          pending.push({ name, value, source });
-        }
-      },
-      coincidence: (value, detail) => coincidences.push({ value, detail }),
-    });
+    const topology = finish(readTopology(part, plain, []));
+    const { solved } = finish(
+      solveVertices({
+        eq,
+        part: part.index,
+        topology,
+        records,
+        plain,
+        auxPlanes: [],
+        auxScalar: [],
+        guard: (name, value, source) => {
+          if (tape.live(value)) {
+            pending.push({ name, value, source });
+          }
+        },
+        coincidence: (value, detail) => coincidences.push({ value, detail }),
+      }),
+    );
     const ids = (method: string): number[] => topology.vertices.filter((v) => v.method === method).map((v) => v.id);
     parts.push({
       part,
@@ -160,7 +163,7 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
     let worst = 0;
     let compared = 0;
     for (const sample of [{ shadows: fixture.shadows }, ...moved]) {
-      const parts = readBase(fixture.table, sample.shadows!);
+      const parts = finish(readBase(fixture.table, sample.shadows!));
       const slots = compiled.baseSlots.map((_, slot) => slot);
       for (const [key, slot] of compiled.slotOf) {
         const [part, word] = key.split(':').map(Number) as [number, number];

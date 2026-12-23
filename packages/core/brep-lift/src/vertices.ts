@@ -46,10 +46,9 @@ export type VertexCounts = {
  * @param input - The equations, topology, records and auxiliary planes.
  * @returns The solved vertices by id and the counts by method.
  */
-export function solveVertices(input: VertexSolveInput): {
-  solved: Array<Vec | undefined>;
-  counts: VertexCounts;
-} {
+export function* solveVertices(
+  input: VertexSolveInput,
+): Generator<undefined, { solved: Array<Vec | undefined>; counts: VertexCounts }> {
   const { eq, part, topology, records, plain, auxPlanes, auxScalar, guard, coincidence } = input;
   const counts: VertexCounts = {
     vertices: 0,
@@ -95,6 +94,7 @@ export function solveVertices(input: VertexSolveInput): {
     return out;
   };
   for (const vertex of topology.vertices) {
+    yield;
     counts.vertices += 1;
     const label = `part ${String(part)} vertex ${String(vertex.id)}`;
     if (vertex.method === 'none') {

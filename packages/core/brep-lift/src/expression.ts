@@ -94,9 +94,10 @@ export function createLowering(math: Arithmetic, resolve: SlotResolver): (value:
     } else if (value.op === 'read') {
       throw new Unliftable('geometry-read', `A value read from evaluated geometry (${String(value.label)}).`);
     } else if (value.op in unary) {
-      out = math.tape.op(unary[value.op as keyof typeof unary], ...operands().slice(0, 1));
+      out = math.tape.op(unary[value.op as keyof typeof unary], operands()[0]!);
     } else if (value.op in binary) {
-      out = math.tape.op(binary[value.op as keyof typeof binary], ...operands().slice(0, 2));
+      const [a, b] = operands();
+      out = math.tape.op(binary[value.op as keyof typeof binary], a!, b);
     } else if (value.op === 'min' || value.op === 'max') {
       const items = operands();
       const pick = math[value.op];

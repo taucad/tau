@@ -1,0 +1,91 @@
+name: Rev Zero
+
+# The native iOS app in apps/rev-zero. It lives on its own trunk, `rev-zero`, and shares no build with the
+# rest of the repository. There are no unit tests by design: rules are proved with Kani, and the app is built and
+# photographed so a person can look at it (apps/rev-zero/AGENTS.md).
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+  push:
+    branches: [rev-zero]
+    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+
+concurrency:
+  group: rev-zero-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  proofs:
+    name: Proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-${{ runner.os }}-0.69.0
+      - name: Install Kani
+        run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      - name: Rules of the house
+        run: scripts/lint.sh
+      - name: Prove the core's rules
+        working-directory: apps/rev-zero/core/proofs
+        run: cargo kani
+
+  app:
+    name: App
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-core-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
+          restore-keys: rev-zero-core-${{ runner.os }}-
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          rustc --version
+          command -v xcodegen || brew install xcodegen
+      - name: Build the core
+        run: scripts/build-core.sh simulator
+      - name: Build the app
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project RevZero.xcodeproj -scheme RevZero -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - name: Photograph every screen
+        run: scripts/screens.sh build/Build/Products/Debug-iphonesimulator/RevZero.app screens
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: |
+            apps/rev-zero/screens
+            apps/rev-zero/build.log
+          if-no-files-found: ignore
+          retention-days: 14

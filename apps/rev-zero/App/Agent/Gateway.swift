@@ -1,0 +1,128 @@
+import Foundation
+
+nonisolated struct ToolCall: Sendable {
+    var id: String
+    var name: String
+    /// `nil` when the reply ended before the input was complete.
+    var input: JSONValue?
+}
+
+/// One finished reply. `content` goes back to the model as it came, thinking signatures included.
+nonisolated struct Reply: Sendable {
+    var content: [JSONValue] = []
+    var text = ""
+    var calls: [ToolCall] = []
+    var stopReason: String?
+}
+
+nonisolated enum GatewayError: LocalizedError {
+    case status(Int, String?)
+    case stream(String?)
+    case unfinished
+
+    var errorDescription: String? {
+        switch self {
+        case .status(429, let reason): reason ?? "Too many requests just now. Wait a moment and try again."
+        case .status(let code, let reason): reason ?? "Tau answered with an error (\(code)). Try again."
+        case .stream(let reason): reason ?? "The assistant stopped part way. Try again."
+        case .unfinished: "The connection dropped before the assistant finished. Try again."
+        }
+    }
+}
+
+/// Tau's model gateway: the Anthropic Messages wire, streamed, billed to the signed-in account.
+nonisolated enum Gateway {
+    static func reply(
+        to body: JSONValue, token: String, project: UUID?, onText: @MainActor @Sendable (String) -> Void
+    ) async throws -> Reply {
+        var request = URLRequest(url: Configuration.api.appending(path: "v1/llm/anthropic/v1/messages"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 300
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
+        request.setValue("openscad", forHTTPHeaderField: "x-tau-kernel")
+        if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            var data = Data()
+            for try await byte in bytes.prefix(16_384) { data.append(byte) }
+            let answer = try? JSONDecoder().decode(JSONValue.self, from: data)
+            throw GatewayError.status(status, answer?["error"]?["message"]?.string ?? answer?["message"]?.string)
+        }
+
+        var assembler = ReplyAssembler()
+        for try await line in bytes.lines where line.hasPrefix("data:") {
+            let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
+            if let text = try assembler.take(event) { await onText(text) }
+            if assembler.isFinished { return assembler.reply }
+        }
+        throw GatewayError.unfinished
+    }
+}
+
+/// Puts a streamed reply back together. Pure, so the order of events is its only input.
+nonisolated struct ReplyAssembler {
+    private(set) var reply = Reply()
+    private(set) var isFinished = false
+    private var block: [String: JSONValue] = [:]
+    private var json = ""
+
+    /// Returns new text to show, if the event carries any.
+    mutating func take(_ event: JSONValue) throws -> String? {
+        switch event["type"]?.string {
+        case "content_block_start":
+            if case .object(let members) = event["content_block"] { block = members }
+            json = ""
+        case "content_block_delta":
+            guard let delta = event["delta"] else { return nil }
+            switch delta["type"]?.string {
+            case "text_delta":
+                append(delta["text"]?.string, to: "text")
+                reply.text += delta["text"]?.string ?? ""
+                return delta["text"]?.string
+            case "thinking_delta": append(delta["thinking"]?.string, to: "thinking")
+            case "signature_delta": append(delta["signature"]?.string, to: "signature")
+            case "input_json_delta": json += delta["partial_json"]?.string ?? ""
+            default: break
+            }
+        case "content_block_stop": finishBlock()
+        case "message_delta":
+            if let reason = event["delta"]?["stop_reason"]?.string { reply.stopReason = reason }
+        case "message_stop": isFinished = true
+        case "error": throw GatewayError.stream(event["error"]?["message"]?.string)
+        default: break
+        }
+        return nil
+    }
+
+    private mutating func append(_ text: String?, to key: String) {
+        block[key] = .string((block[key]?.string ?? "") + (text ?? ""))
+    }
+
+    private mutating func finishBlock() {
+        defer { block = [:] }
+        switch block["type"]?.string {
+        case "tool_use":
+            let input = json.isEmpty ? .object([:]) : try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+            block["input"] = input ?? .object([:])
+            reply.calls.append(ToolCall(id: block["id"]?.string ?? "", name: block["name"]?.string ?? "", input: input))
+            // Only the fields the gateway accepts back.
+            reply.content.append(.object(block.filter { ["type", "id", "name", "input"].contains($0.key) }))
+        case "text":
+            // An empty text block is refused when it is sent back.
+            guard let text = block["text"], text.string?.isEmpty == false else { return }
+            reply.content.append(["type": "text", "text": text])
+        case "thinking":
+            reply.content.append(.object(block.filter { ["type", "thinking", "signature"].contains($0.key) }))
+        case "redacted_thinking":
+            reply.content.append(.object(block.filter { ["type", "data"].contains($0.key) }))
+        default: break
+        }
+    }
+}

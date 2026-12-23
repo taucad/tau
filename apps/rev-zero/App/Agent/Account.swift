@@ -1,0 +1,244 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import Observation
+import os
+import RevZeroCore
+
+nonisolated struct Tokens: Codable, Sendable {
+    var access: String
+    var refresh: String
+    var expiresAt: Date
+}
+
+nonisolated enum AccountError: LocalizedError {
+    case signedOut
+    case refused(String)
+    case unreachable
+
+    var errorDescription: String? {
+        switch self {
+        case .signedOut: "Sign in to ask for changes."
+        case .refused(let reason): reason
+        case .unreachable: "Tau could not be reached. Check your connection and try again."
+        }
+    }
+}
+
+/// Sign-in with a Tau account, through the browser sheet, and custody of the resulting tokens.
+///
+/// A refresh token works once. When to send it and what a late answer may do is decided by
+/// `sessionStep`, which is proved in `core/proofs`; this class only performs the effects.
+@Observable
+final class Account {
+    private(set) var name: String?
+    private(set) var isSigningIn = false
+    private var state: SessionState
+
+    @ObservationIgnored private var tokens: Tokens?
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "account")
+    @ObservationIgnored private let presenter = PresentationAnchor()
+
+    var isSignedIn: Bool { state.signedIn }
+
+    private static let client = "tau-desktop"
+    private static let scopes = "openid profile email offline_access"
+
+    init() {
+        let stored = Keychain.read()
+        tokens = stored
+        state = SessionState(epoch: 0, signedIn: stored != nil, refreshing: false)
+        name = UserDefaults.standard.string(forKey: "accountName")
+    }
+
+    // MARK: - Tokens
+
+    /// An access token good for at least another minute.
+    func accessToken() async throws -> String {
+        for _ in 0..<2 {
+            guard state.signedIn, let tokens else { throw AccountError.signedOut }
+            if tokens.expiresAt.timeIntervalSinceNow > 60 { return tokens.access }
+            // Everyone who needs a token waits for the same exchange.
+            step(.tokenNeeded)
+            await refreshing?.value
+        }
+        throw state.signedIn ? AccountError.unreachable : AccountError.signedOut
+    }
+
+    /// The API refused this token before its time; ask for a new one next time.
+    func reject(_ access: String) {
+        if tokens?.access == access { tokens?.expiresAt = .distantPast }
+    }
+
+    private func step(_ event: SessionEvent, arrived: Tokens? = nil) {
+        let step = sessionStep(state: state, event: event)
+        state = step.next
+        switch step.effect {
+        case .none: break
+        case .store:
+            tokens = arrived
+            if let arrived { Keychain.write(arrived) }
+        case .erase:
+            tokens = nil
+            name = nil
+            Keychain.erase()
+            UserDefaults.standard.removeObject(forKey: "accountName")
+        case .refresh(let epoch):
+            guard let token = tokens?.refresh else { return step(.signedOut) }
+            refreshing = Task { await refresh(token, epoch: epoch) }
+        }
+    }
+
+    private func refresh(_ token: String, epoch: UInt64) async {
+        do {
+            let fresh = try await exchange(["grant_type": "refresh_token", "refresh_token": token, "client_id": Self.client])
+            step(.refreshEnded(epoch: epoch, outcome: .renewed), arrived: fresh)
+        } catch AccountError.refused {
+            step(.refreshEnded(epoch: epoch, outcome: .refused))
+        } catch {
+            log.notice("Refresh did not finish: \(error, privacy: .public)")
+            step(.refreshEnded(epoch: epoch, outcome: .unreachable))
+        }
+    }
+
+    // MARK: - Signing in and out
+
+    func signIn() async throws {
+        guard !isSigningIn else { return }
+        isSigningIn = true
+        defer { isSigningIn = false }
+
+        // The API accepts only a loopback redirect, so a tiny listener on this phone turns that
+        // redirect into the app's own scheme, which closes the browser sheet.
+        let relay = try await LoopbackRelay.start()
+        defer { relay.stop() }
+        let verifier = Self.random()
+        let state = Self.random()
+        let redirect = "http://127.0.0.1:\(relay.port)/cb/\(Self.random())"
+        let query = [
+            "response_type": "code", "client_id": Self.client, "redirect_uri": redirect, "scope": Self.scopes,
+            "state": state, "code_challenge_method": "S256", "prompt": "consent",
+            "code_challenge": Data(SHA256.hash(data: Data(verifier.utf8))).base64URL,
+        ]
+        let page = Configuration.api.appending(path: "v1/auth/oauth2/authorize")
+            .appending(queryItems: query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+
+        let callback = try await browse(to: page)
+        let answer = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { answer.first { $0.name == name }?.value }
+        guard value("state") == state else { throw AccountError.refused("That sign-in answer was not for this app. Try again.") }
+        guard let code = value("code") else { throw AccountError.refused(value("error_description") ?? "Sign-in was not completed.") }
+
+        let fresh = try await exchange([
+            "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
+            "redirect_uri": redirect, "client_id": Self.client,
+        ])
+        step(.signedIn, arrived: fresh)
+        await loadName()
+    }
+
+    func signOut() async {
+        let token = tokens?.refresh
+        step(.signedOut)
+        guard let token else { return }
+        // Best effort: the phone has already forgotten the token.
+        _ = try? await URLSession.shared.data(for: Self.form("v1/auth/oauth2/revoke", ["token": token, "client_id": Self.client]))
+    }
+
+    private func browse(to page: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: page, callback: .customScheme("revzero")) { @Sendable url, error in
+                if let url { continuation.resume(returning: url) } else { continuation.resume(throwing: error ?? AccountError.unreachable) }
+            }
+            session.presentationContextProvider = presenter
+            if !session.start() { continuation.resume(throwing: AccountError.refused("The sign-in page could not be shown.")) }
+        }
+    }
+
+    private func loadName() async {
+        do {
+            var request = URLRequest(url: Configuration.api.appending(path: "v1/account/session"))
+            request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let user = try JSONDecoder().decode(JSONValue.self, from: data)["user"]
+            name = user?["name"]?.string ?? user?["email"]?.string
+            UserDefaults.standard.set(name, forKey: "accountName")
+        } catch {
+            log.notice("Account name not loaded: \(error, privacy: .public)")
+        }
+    }
+
+    // MARK: - Wire
+
+    private nonisolated struct TokenAnswer: Decodable {
+        var access_token: String
+        var refresh_token: String
+        var expires_in: Double
+    }
+
+    private func exchange(_ fields: [String: String]) async throws -> Tokens {
+        let (data, response) = try await URLSession.shared.data(for: Self.form("v1/auth/oauth2/token", fields))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        switch status {
+        case 200:
+            let answer = try JSONDecoder().decode(TokenAnswer.self, from: data)
+            return Tokens(access: answer.access_token, refresh: answer.refresh_token, expiresAt: .now.addingTimeInterval(answer.expires_in))
+        case 400, 401: throw AccountError.refused("Your sign-in has ended. Sign in again.")
+        default: throw AccountError.unreachable
+        }
+    }
+
+    private static func form(_ path: String, _ fields: [String: String]) -> URLRequest {
+        var request = URLRequest(url: Configuration.api.appending(path: path))
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        // Everything outside the unreserved set is escaped: `+` and `&` mean something in a form.
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        request.httpBody = Data(fields.sorted { $0.key < $1.key }.map { key, value in
+            "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: safe) ?? "")"
+        }.joined(separator: "&").utf8)
+        return request
+    }
+
+    private static func random() -> String {
+        Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
+    }
+}
+
+nonisolated extension Data {
+    var base64URL: String {
+        base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+    }
+}
+
+private final class PresentationAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.keyWindow ?? scene.map(ASPresentationAnchor.init(windowScene:)) ?? ASPresentationAnchor()
+    }
+}
+
+/// The one stored secret. It never leaves this device and is unreadable while the phone is locked after a restart.
+nonisolated enum Keychain {
+    private static var query: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.tau.revzero", kSecAttrAccount: "tokens"]
+    }
+
+    static func read() -> Tokens? {
+        var result: CFTypeRef?
+        let search = query.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 }
+        guard SecItemCopyMatching(search as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(Tokens.self, from: data)
+    }
+
+    static func write(_ tokens: Tokens) {
+        guard let data = try? JSONEncoder().encode(tokens) else { return }
+        SecItemDelete(query as CFDictionary)
+        SecItemAdd(query.merging([
+            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]) { $1 } as CFDictionary, nil)
+    }
+
+    static func erase() { SecItemDelete(query as CFDictionary) }
+}

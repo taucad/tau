@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "rev-zero",
+  "projectType": "application",
+  "sourceRoot": "apps/rev-zero/App",
+  "tags": ["scope:rev-zero"],
+  "targets": {
+    "prove": {
+      "command": "cargo kani",
+      "options": { "cwd": "{projectRoot}/core/proofs" }
+    },
+    "house-rules": {
+      "command": "scripts/lint.sh",
+      "options": { "cwd": "{projectRoot}" }
+    }
+  }
+}

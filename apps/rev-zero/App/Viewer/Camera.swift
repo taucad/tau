@@ -1,0 +1,100 @@
+import simd
+
+/// Where to look from, in words the assistant can use too.
+nonisolated enum ViewDirection: String, CaseIterable, Sendable {
+    case corner, front, back, left, right, top, bottom
+
+    /// Turn around the vertical axis, then tilt up, in radians.
+    var angles: (yaw: Float, pitch: Float) {
+        switch self {
+        case .corner: (-.pi / 5, .pi / 7)
+        case .front: (0, 0)
+        case .back: (.pi, 0)
+        case .left: (-.pi / 2, 0)
+        case .right: (.pi / 2, 0)
+        case .top: (0, .pi / 2 - 0.001)
+        case .bottom: (0, -.pi / 2 + 0.001)
+        }
+    }
+}
+
+/// A turntable around a point, Z up, as OpenSCAD models are.
+nonisolated struct Camera: Equatable, Sendable {
+    var target = SIMD3<Float>(0, 0, 10)
+    var distance: Float = 160
+    var yaw = ViewDirection.corner.angles.yaw
+    var pitch = ViewDirection.corner.angles.pitch
+
+    static let fieldOfView: Float = 32 * .pi / 180
+
+    var forward: SIMD3<Float> { SIMD3(-sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), -sin(pitch)) }
+    var right: SIMD3<Float> { SIMD3(cos(yaw), sin(yaw), 0) }
+    var up: SIMD3<Float> { cross(right, forward) }
+    var position: SIMD3<Float> { target - forward * distance }
+
+    mutating func orbit(by delta: SIMD2<Float>) {
+        yaw -= delta.x
+        pitch = min(max(pitch + delta.y, -.pi / 2 + 0.001), .pi / 2 - 0.001)
+    }
+
+    /// Slide so the point under the finger stays under it. `points` is the drag, `height` the view's height.
+    mutating func pan(by points: SIMD2<Float>, height: Float) {
+        let scale = 2 * distance * tan(Self.fieldOfView / 2) / max(height, 1)
+        target += (up * points.y - right * points.x) * scale
+    }
+
+    mutating func zoom(by factor: Float) { distance = min(max(distance / max(factor, 0.01), 0.5), 100_000) }
+
+    /// Frame a box from the current direction, with room around it.
+    func framing(low: SIMD3<Float>, high: SIMD3<Float>, aspect: Float) -> Camera {
+        var camera = self
+        camera.target = (low + high) / 2
+        let radius = max(length(high - low) / 2, 0.5)
+        let half = Self.fieldOfView / 2
+        // The narrower side of the view decides.
+        let narrow = atan(tan(half) * min(aspect, 1))
+        camera.distance = radius / sin(narrow) * 1.05
+        return camera
+    }
+
+    func facing(_ direction: ViewDirection) -> Camera {
+        var camera = self
+        (camera.yaw, camera.pitch) = direction.angles
+        return camera
+    }
+
+    /// Reversed depth with an infinite far plane: precise near and far, and nothing is ever cut off behind.
+    func viewProjection(aspect: Float) -> simd_float4x4 {
+        let (r, u, f, p) = (right, up, forward, position)
+        let view = simd_float4x4(rows: [
+            SIMD4(r, -dot(r, p)), SIMD4(u, -dot(u, p)), SIMD4(-f, dot(f, p)), SIMD4(0, 0, 0, 1),
+        ])
+        let scale = 1 / tan(Self.fieldOfView / 2)
+        let near = max(distance * 0.01, 0.01)
+        let projection = simd_float4x4(rows: [
+            SIMD4(scale / aspect, 0, 0, 0), SIMD4(0, scale, 0, 0), SIMD4(0, 0, 0, near), SIMD4(0, 0, -1, 0),
+        ])
+        return projection * view
+    }
+
+    /// The ray through a point of the view, from -1 to 1 on both axes.
+    func ray(through point: SIMD2<Float>, aspect: Float) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
+        let scale = tan(Self.fieldOfView / 2)
+        return (position, normalize(forward + right * (point.x * scale * aspect) + up * (point.y * scale)))
+    }
+
+    /// Part of the way to another camera, turning the short way round.
+    func moved(towards goal: Camera, by amount: Float) -> Camera {
+        var camera = self
+        camera.target = mix(target, goal.target, t: amount)
+        camera.distance += (goal.distance - distance) * amount
+        camera.yaw += remainder(goal.yaw - yaw, 2 * .pi) * amount
+        camera.pitch += (goal.pitch - pitch) * amount
+        return camera
+    }
+
+    func isClose(to goal: Camera) -> Bool {
+        length(goal.target - target) < distance * 0.0005 && abs(goal.distance - distance) < distance * 0.0005
+            && abs(remainder(goal.yaw - yaw, 2 * .pi)) < 0.0005 && abs(goal.pitch - pitch) < 0.0005
+    }
+}

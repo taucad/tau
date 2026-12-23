@@ -1,0 +1,76 @@
+#if DEBUG
+import Foundation
+
+/// Opens a known project on a known view, so CI can photograph every screen. Debug builds only.
+///
+/// `simctl launch booted com.taucad.tau.revzero --demo parts`
+enum Demo {
+    static func run(in app: AppModel) async {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return }
+        let view = arguments[flag + 1]
+        for project in app.projects where project.name == name { await app.delete(project) }
+        if view == "welcome" { return }
+        do {
+            try await app.create(named: name)
+            app.document?.write(source)
+            app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
+            app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out."))
+            await app.document?.settled()
+            switch view {
+            case "projects": await app.close()
+            case "settings":
+                await app.close()
+                app.showsSettings = true
+            case "selection":
+                app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
+                    part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
+                }
+            default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
+            }
+            print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+        } catch {
+            print("demo failed: \(error)") // lint: allow read by CI
+        }
+    }
+
+    private static let name = "Desk tidy"
+    private static let source = """
+    /* [Cup] */
+    // How tall the pen cup is
+    cup_height = 80; // [40:1:140]
+    // Across the outside of the cup
+    cup_width = 64; // [40:1:100]
+    /* [Tray] */
+    // Length of the tray
+    tray_length = 120; // [80:1:200]
+    // Show the divider
+    divider = true;
+    // Wall thickness everywhere
+    wall = 2.4; // [1.2:0.2:5]
+    /* [Hidden] */
+    $fn = 72;
+
+    module pen_cup() {
+        difference() {
+            cylinder(h = cup_height, d = cup_width);
+            translate([0, 0, wall]) cylinder(h = cup_height, d = cup_width - wall * 2);
+            for (angle = [0:60:300]) rotate([0, 0, angle]) translate([cup_width / 2, 0, cup_height / 2])
+                rotate([0, 90, 0]) cylinder(h = 20, d = 14, center = true);
+        }
+    }
+    module rounded(size, height) {
+        linear_extrude(height) offset(r = 8) offset(delta = -8) square(size, center = true);
+    }
+    module tray() {
+        difference() {
+            rounded([tray_length, 70], 22);
+            translate([0, 0, wall]) rounded([tray_length - wall * 2, 70 - wall * 2], 30);
+        }
+    }
+    color("SteelBlue") translate([-50, 0, 0]) pen_cup();
+    color("Gainsboro") translate([50, 0, 0]) tray();
+    if (divider) color("Tomato") translate([50, 0, 0]) translate([-wall / 2, -33, 1]) cube([wall, 66, 18]);
+    """
+}
+#endif

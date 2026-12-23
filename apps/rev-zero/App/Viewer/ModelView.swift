@@ -1,0 +1,224 @@
+import MetalKit
+import RevZeroCore
+import SwiftUI
+
+/// The model, full screen, turned and zoomed by hand.
+// CUSTOM: SceneKit is deprecated and RealityKit has no crisp feature edges or on-demand drawing.
+struct ModelView: UIViewRepresentable {
+    let document: ModelDocument
+    let renderer: Renderer
+    /// Points covered by floating controls, so the model is centred in what is left.
+    var bottomInset: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeUIView(context: Context) -> ModelCanvas {
+        ModelCanvas(renderer: renderer) { [document] in document.selection = $0 }
+    }
+
+    func updateUIView(_ canvas: ModelCanvas, context: Context) {
+        canvas.show(document.scene, selection: document.selection, palette: colorScheme == .dark ? .dark : .light)
+        canvas.bottomInset = bottomInset
+    }
+
+    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+}
+
+/// Draws only when something changed: a still model uses no GPU and no battery.
+final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
+    private let renderer: Renderer
+    private let onSelect: (Range<UInt32>?) -> Void
+    private var scene: ModelScene?
+    private var selection: Range<UInt32>?
+    private var palette = Renderer.Palette.light
+    private var drawing = Renderer.Drawing()
+    private var targets: Renderer.Targets?
+    private var shownCamera = Camera()
+    private var goal = Camera()
+    private var spin = SIMD2<Float>.zero
+    private var isTouched = false
+    private var hasFramed = false
+    private var lastFrame = CACurrentMediaTime()
+
+    var bottomInset: CGFloat = 0 {
+        didSet { if bottomInset != oldValue { setNeedsDisplay() } }
+    }
+
+    init(renderer: Renderer, onSelect: @escaping (Range<UInt32>?) -> Void) {
+        self.renderer = renderer
+        self.onSelect = onSelect
+        super.init(frame: .zero, device: renderer.device)
+        delegate = self
+        colorPixelFormat = Renderer.pixelFormat
+        isPaused = true
+        enableSetNeedsDisplay = true
+        preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
+        isAccessibilityElement = true
+        accessibilityLabel = "Model"
+        accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it"
+        accessibilityTraits = .allowsDirectInteraction
+
+        let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
+        orbit.maximumNumberOfTouches = 1
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+        pan.minimumNumberOfTouches = 2
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+        let fit = UITapGestureRecognizer(target: self, action: #selector(fit(_:)))
+        fit.numberOfTapsRequired = 2
+        let select = UITapGestureRecognizer(target: self, action: #selector(select(_:)))
+        select.require(toFail: fit)
+        for recognizer in [orbit, pan, pinch, fit, select] {
+            recognizer.delegate = self
+            addGestureRecognizer(recognizer)
+        }
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("Never loaded from a nib") } // lint: allow required by UIKit, unavailable to call
+
+    func stop() {
+        isPaused = true
+        delegate = nil
+        scene = nil
+        drawing = Renderer.Drawing()
+        targets = nil
+        releaseDrawables()
+    }
+
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, palette: Renderer.Palette) {
+        let wasEmpty = drawing.isEmpty
+        self.scene = scene
+        self.selection = selection
+        self.palette = palette
+        drawing = renderer.drawing(of: scene, selection: selection, palette: palette)
+        // The view follows a model that appears; after that the person holds the camera.
+        if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
+        setNeedsDisplay()
+    }
+
+    private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
+
+    private func frameModel(animated: Bool) {
+        goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: aspect)
+        if !animated { shownCamera = goal }
+        hasFramed = bounds.width > 0
+        wake()
+    }
+
+    /// Draw every frame until the camera rests.
+    private func wake() {
+        lastFrame = CACurrentMediaTime()
+        isPaused = false
+    }
+
+    // MARK: - Drawing
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        targets = nil
+        if !hasFramed, !drawing.isEmpty { frameModel(animated: false) }
+        setNeedsDisplay()
+    }
+
+    func draw(in view: MTKView) {
+        let now = CACurrentMediaTime()
+        let elapsed = Float(min(now - lastFrame, 0.05))
+        lastFrame = now
+        if !isTouched, spin != .zero {
+            goal.orbit(by: spin * elapsed)
+            spin *= exp(-4 * elapsed)
+            if length(spin) < 0.02 { spin = .zero }
+        }
+        shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
+        if !isTouched, spin == .zero, shownCamera == goal { isPaused = true }
+
+        guard let drawable = currentDrawable else { return }
+        let (width, height) = (drawable.texture.width, drawable.texture.height)
+        if targets?.width != width || targets?.height != height {
+            targets = Renderer.Targets(device: renderer.device, width: width, height: height)
+        }
+        guard let targets else { return }
+        var shown = shownCamera
+        shown.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
+        renderer.draw(
+            drawing, camera: shown, palette: palette, scale: Float(contentScaleFactor), targets: targets,
+            into: drawable.texture, presenting: drawable
+        )
+    }
+
+    // MARK: - Gestures
+
+    func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
+    }
+
+    private func track(_ recognizer: UIGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            isTouched = true
+            spin = .zero
+            wake()
+        case .ended, .cancelled, .failed: isTouched = false
+        default: break
+        }
+    }
+
+    @objc private func orbit(_ recognizer: UIPanGestureRecognizer) {
+        track(recognizer)
+        let perPoint = Float.pi / 360
+        let moved = recognizer.translation(in: self)
+        recognizer.setTranslation(.zero, in: self)
+        goal.orbit(by: SIMD2(Float(moved.x), Float(moved.y)) * perPoint)
+        if recognizer.state == .ended, !UIAccessibility.isReduceMotionEnabled {
+            let velocity = recognizer.velocity(in: self)
+            spin = SIMD2(Float(velocity.x), Float(velocity.y)) * perPoint * 0.6
+            wake()
+        }
+    }
+
+    @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
+        track(recognizer)
+        let moved = recognizer.translation(in: self)
+        recognizer.setTranslation(.zero, in: self)
+        goal.pan(by: SIMD2(Float(moved.x), Float(moved.y)), height: Float(bounds.height))
+    }
+
+    @objc private func pinch(_ recognizer: UIPinchGestureRecognizer) {
+        track(recognizer)
+        goal.zoom(by: Float(recognizer.scale))
+        recognizer.scale = 1
+    }
+
+    @objc private func fit(_ recognizer: UITapGestureRecognizer) {
+        if !drawing.isEmpty { frameModel(animated: true) }
+    }
+
+    @objc private func select(_ recognizer: UITapGestureRecognizer) {
+        let point = recognizer.location(in: self)
+        let place = SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2))
+        var shown = shownCamera
+        shown.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
+        let ray = shown.ray(through: place, aspect: aspect)
+        let hit = scene?.hit(origin: ray.origin, direction: ray.direction)
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+        onSelect(hit)
+    }
+}
+
+nonisolated extension ModelScene {
+    /// The statement behind the part a ray meets first.
+    func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Range<UInt32>? {
+        var nearest: (distance: Float, range: Range<UInt32>)?
+        for instance in build.instances where instance.mode != .background {
+            guard let mesh = meshes[instance.meshKey], let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { continue }
+            let inverse = simd_float4x4(columnMajor: instance.transform).inverse
+            let localOrigin = inverse * SIMD4(origin, 1)
+            // Not normalised, so distances of differently scaled parts compare.
+            let localDirection = inverse * SIMD4(direction, 0)
+            let from = SIMD3(localOrigin.x, localOrigin.y, localOrigin.z)
+            let along = SIMD3(localDirection.x, localDirection.y, localDirection.z)
+            if let distance = mesh.hit(origin: from, direction: along), distance < nearest?.distance ?? .infinity {
+                nearest = (distance, start..<end)
+            }
+        }
+        return nearest?.range
+    }
+}

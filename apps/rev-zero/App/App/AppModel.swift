@@ -1,0 +1,169 @@
+import Metal
+import Observation
+import os
+import SwiftUI
+
+/// Views the assistant can take the person to.
+enum Destination: String, CaseIterable {
+    case model, sliders, parts, conversation, room, projects
+}
+
+/// What can cover the lower half of the model.
+enum Panel: String, Identifiable {
+    case sliders, parts, conversation
+    var id: String { rawValue }
+}
+
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+/// The app's one root of state: which project is open, what is on screen, and who can change it.
+@Observable
+final class AppModel {
+    private(set) var projects: [Project] = []
+    private(set) var isLoaded = false
+    private(set) var document: ModelDocument?
+    var panel: Panel?
+    var isInRoom = false
+    var showsSettings = false
+    var problem: String?
+    var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
+    }
+
+    let content = ContentLibrary()
+    let account = Account()
+    let dictation = Dictation()
+    @ObservationIgnored let store = ProjectStore()
+    /// `nil` only where Metal is missing, which no supported device is.
+    @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap(Renderer.init)
+    @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+
+    // MARK: - Life cycle
+
+    func start() async {
+        await reload()
+        #if DEBUG
+        await Demo.run(in: self)
+        #endif
+        await content.refresh()
+    }
+
+    func enterBackground() async {
+        // A few seconds are enough to write the project and its cache.
+        let task = UIApplication.shared.beginBackgroundTask()
+        await keep()
+        UIApplication.shared.endBackgroundTask(task)
+    }
+
+    func releaseMemory() {
+        guard let engine = document?.engine else { return }
+        Task { await engine.releaseMemory() }
+    }
+
+    // MARK: - Projects
+
+    func reload() async {
+        projects = await store.all()
+        isLoaded = true
+    }
+
+    func create(named name: String) async throws {
+        try await open(Project(name: name), source: "")
+    }
+
+    func open(_ project: Project) async throws {
+        try await open(project, source: store.source(of: project.id))
+    }
+
+    private func open(_ project: Project, source: String) async throws {
+        guard let renderer else { throw AppError.noGraphics }
+        await close()
+        try await store.save(project, source: source)
+        let document = ModelDocument(project: project, source: source, store: store, device: renderer.device)
+        self.document = document
+        await document.open()
+        await reload()
+    }
+
+    /// Leave the open project and give back all of its memory.
+    func close() async {
+        guard document != nil else { return }
+        panel = nil
+        isInRoom = false
+        await keep()
+        document = nil
+        await reload()
+    }
+
+    private func keep() async {
+        guard let document else { return }
+        let picture = document.scene.flatMap { renderer?.picture(of: $0, from: .corner, size: 512) }
+        await document.close(thumbnail: picture)
+    }
+
+    func delete(_ project: Project) async {
+        if document?.id == project.id { document = nil }
+        do { try await store.delete(project.id) } catch { problem = message(for: error) }
+        await reload()
+    }
+
+    // MARK: - Getting around
+
+    /// Returns false when the view needs an open project and there is none.
+    func go(to destination: Destination) async -> Bool {
+        showsSettings = false
+        if destination == .projects {
+            await close()
+            return true
+        }
+        guard document != nil else { return false }
+        isInRoom = destination == .room
+        switch destination {
+        case .sliders: panel = .sliders
+        case .parts: panel = .parts
+        case .conversation: panel = .conversation
+        case .model, .room, .projects: panel = nil
+        }
+        return true
+    }
+
+    /// What the person is looking at, for the assistant.
+    var screenDescription: String {
+        var lines: [String] = []
+        if let document {
+            let view = isInRoom ? "the model standing in their room, through the camera" : switch panel {
+            case .sliders: "the model and its sliders"
+            case .parts: "the model and the tree of its parts"
+            case .conversation: "the model and this conversation"
+            case nil: "the model"
+            }
+            lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
+            lines.append(document.summary(withSource: true))
+            if let selected = document.selectedText {
+                lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
+            }
+        } else {
+            lines.append("The person is on their project list; no project is open. To make something new, create a project first.")
+            if !projects.isEmpty {
+                lines.append("Their projects, newest first:\n" + projects.prefix(30).map { "\($0.id.uuidString) \($0.name)" }.joined(separator: "\n"))
+            }
+        }
+        if showsSettings { lines.append("The settings are open on top: account and appearance.") }
+        return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
+    }
+}
+
+nonisolated enum AppError: LocalizedError {
+    case noGraphics
+    var errorDescription: String? { "This device cannot draw 3D models." }
+}

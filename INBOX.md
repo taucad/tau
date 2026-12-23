@@ -1,19 +1,11 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-23T02:48:46.573Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-23T02:54:56.707Z. Do not edit: the next run rewrites it.
 
-## Quarantined (17 of 20)
+## Quarantined (9 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| `e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#354](https://github.com/taucad/tau-brain/issues/354) | timing-budget | rifont | 2026-12-23 (0 d) |
-| `src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch` | `packages/filesystem/quarantine.json` | [taucad/tau-brain#355](https://github.com/taucad/tau-brain/issues/355) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#351](https://github.com/taucad/tau-brain/issues/351) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the ope…` | `packages/plugins/middleware/quarantine.json` | [taucad/tau-brain#360](https://github.com/taucad/tau-brain/issues/360) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#350](https://github.com/taucad/tau-brain/issues/350) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts` | `packages/host/quarantine.json` | [taucad/tau-brain#359](https://github.com/taucad/tau-brain/issues/359) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real…` | `packages/host/quarantine.json` | [taucad/tau-brain#358](https://github.com/taucad/tau-brain/issues/358) | unreproduced | rifont | 2026-12-23 (0 d) |
-| `src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#352](https://github.com/taucad/tau-brain/issues/352) | unreproduced | rifont | 2026-12-23 (0 d) |
 | `src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref` | `packages/revisions/quarantine.json` | [taucad/tau-brain#363](https://github.com/taucad/tau-brain/issues/363) | unreproduced | rifont | 2026-12-24 (1 d) |
 | `app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed` | `apps/ui/quarantine.json` | [taucad/tau-brain#353](https://github.com/taucad/tau-brain/issues/353) | unreproduced | rifont | 2026-12-25 (2 d) |
 | `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2026-12-28 (5 d) |
@@ -29,11 +21,6 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | Test | Why | Owner issue |
 | --- | --- | --- |
 | `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
-| `revisions › src/apply-tree.test.ts > a deferred tree write (STO-25) > should replace a deferred file the checkout holds at another size, or at the same size with other bytes` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `revisions › src/ops-undo.integration.test.ts > Undo through the tree (D15) > row 1b: an undo reads and writes by oid diff` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `host › src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is un…` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `revisions › src/apply-tree.test.ts > a cold open written from its listing (STO-25) > should keep a same-size edit someone made to a landed file when the store cannot be read to roll back (I5)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/revision-effects.working-copy.test.ts > a working copy beside its project > should keep a 'tau' remote saved under an earlier API address that names this project (W9 review H1)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |

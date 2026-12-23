@@ -184,6 +184,14 @@ describe('guardBooleans', () => {
     }
   });
 
+  it('should compare no more pairs than its count allows', () => {
+    // 230 solids apart are 26,335 pairs.
+    const model = row(230);
+    expect(model.marks).toContainEqual(
+      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 24576 pairs of faces' }),
+    );
+  });
+
   it('takes a contact that is an identity, and none that holds at the base alone', () => {
     const stacked = (top: (p: Scalars) => LiftExpression) =>
       guard({ h: 10, z: 10, w: 8 }, (p) => [

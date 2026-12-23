@@ -101,6 +101,8 @@ const contact = 1e-7;
 
 /** Raised for a leaf or a pair no guard describes. */
 class Uncertified extends Error {}
+/** Raised past the count of pairs. */
+class TooManyPairs extends Uncertified {}
 
 /** Two numbers of the program that keep two things apart while the first is under the second. */
 type Way = Readonly<Record<'low' | 'high', () => Term>>;
@@ -151,6 +153,14 @@ const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] =>
   }
   return [low, high];
 };
+
+/**
+ * Pairs the guards of a build compare at most: of two extrusions, one from each operand, and of two faces where those
+ * are not apart. The largest count measured under one second (rules alone, a fresh process, median of three): 18,725
+ * pairs of a 96-sided tube 0.51 s, 23,700 of a plate with 200 holes 0.57 to 0.70 s, 27,300 with 200 slots 1.14 s. A
+ * count, never a clock: the bytes of an artifact depend on the build alone.
+ */
+const pairLimit = 24_576;
 
 /** An arc over this angle, in radians, is bounded by its whole circle: its end tangents meet too far away. */
 const longArc = 2.8;
@@ -594,6 +604,15 @@ export function* guardBooleans({
     return undefined;
   };
 
+  let pairs = 0;
+  /** Count a pair before it is compared. */
+  const count = (): void => {
+    pairs += 1;
+    if (pairs > pairLimit) {
+      throw new TooManyPairs(`over ${String(pairLimit)} pairs of faces`);
+    }
+  };
+
   const coincide = (values: readonly Term[], name: string): void => {
     for (const value of values) {
       coincidences.set(value.r, { value, detail: `${name}: two faces on one surface at the base` });
@@ -616,6 +635,7 @@ export function* guardBooleans({
       for (let i = 0; i < body.walls; i += 1) {
         yield;
         for (let j = i + 1; j < body.walls; j += 1) {
+          count();
           const [f, g] = [body.faces[i]!, body.faces[j]!];
           coincide(guardFaces(f, g, 'profile', f.neighbours.has(g)) ?? [], 'profile');
         }
@@ -636,6 +656,7 @@ export function* guardBooleans({
         const first = yield* keep(a);
         for (const b of others) {
           yield;
+          count();
           const second = yield* keep(b);
           if (apart(first, second, `${name}: solids stay apart`)) {
             for (const [one, other] of [
@@ -649,6 +670,7 @@ export function* guardBooleans({
           for (const f of first.faces) {
             yield;
             for (const g of second.faces) {
+              count();
               const values = guardFaces(f, g, name) ?? [];
               if (values.length === 1 && isEnd(first, f) && isEnd(second, g)) {
                 contacts.push({ first, f, second, g, value: values[0]! });
@@ -672,7 +694,7 @@ export function* guardBooleans({
       marks.push({
         values: operands.flatMap((solid) => numbersOf(solid)),
         pointers: [],
-        reason: 'no-guard',
+        reason: error instanceof TooManyPairs ? 'program-too-large' : 'no-guard',
         detail: `boolean:${operation}: ${error.message}`,
       });
     }

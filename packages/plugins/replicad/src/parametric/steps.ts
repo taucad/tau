@@ -9,8 +9,8 @@
 /** Work that yields wherever it may be put down. @internal */
 export type Steps<Result> = Generator<undefined, Result>;
 
-/** How long a step takes new pieces, in ms: with its last piece it stays within one 16 ms frame. */
-const stepBudget = 10;
+/** How long a step takes new pieces, in ms: most of a 16 ms frame is left for the last one, which may be a long one. */
+const stepBudget = 4;
 
 /**
  * Let the worker read its messages, then stop if this request was aborted.

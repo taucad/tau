@@ -186,10 +186,10 @@ type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 /**
  * Trim curves of a table the lift is asked about at most: the largest count whose assembly was measured under one
  * second. The densest example, `staircase`, built with more steps and assembled in a fresh process (median of five):
- * 6,132 curves 0.79 s, 7,332 curves 0.98 s, 8,132 curves 1.10 s, 10,132 curves 1.62 s. A count, never a clock: the bytes
+ * 6,132 curves 0.65 s, 7,332 curves 0.76 s, 8,132 curves 0.92 s, 8,932 curves 1.12 s. A count, never a clock: the bytes
  * of an artifact depend on the build alone.
  */
-const curveLimit = 7168;
+const curveLimit = 8192;
 const curveWords = 8;
 
 type TableInput = Readonly<{

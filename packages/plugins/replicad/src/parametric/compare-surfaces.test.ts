@@ -74,4 +74,10 @@ describe('compareSurfaces', () => {
     const found = compare(planar({ x: 7, radius: 3 }), [output], [2]);
     expect(found).toMatchObject({ registers: [0], unwritten: false, maxWordError: 1 });
   });
+
+  it("finds a pole's weight that nothing wrote", () => {
+    const kernel = planar({ x: 7 });
+    kernel.trimPoles[5]! += 0.25;
+    expect(compare(kernel)).toMatchObject({ unwritten: true, maxWordError: 0.25 });
+  });
 });

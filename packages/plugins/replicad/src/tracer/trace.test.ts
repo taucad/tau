@@ -73,13 +73,16 @@ import { makeCylinder } from 'replicad';
 export const defaultParams = { radius: 10 };
 export default function main(p = defaultParams) {
   // The script reads its own source, which the trace rewrote: the traced run asks for a cylinder the build never made.
-  const radius = String(main).includes('__tauScalar') ? 20 : 10;
+  // Its marker is in two parts, so that the build does not hold it.
+  const radius = String(main).includes(['__tau', 'Scalar'].join('')) ? 20 : 10;
   return makeCylinder(radius + 0 * p.radius, 5);
 }
 `;
     const vm = await createProjectVm({ 'project/main.ts': divergent });
     const tier = freshTier();
     const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
+    // The build took the branch of 10.
+    expect((build.value as Shape3D).boundingBox.width).toBeCloseTo(20, 3);
     const { misses } = tier.stats();
     const trace = await traceLastBuild(vm, tier, build);
     expect(trace.outcome).toBe('trace-diverged');

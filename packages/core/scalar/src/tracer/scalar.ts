@@ -45,7 +45,7 @@ export type TraceOp =
  * Where a scalar escaped to a plain number or string. `built-in`: into one that compares values, or that is not
  * known to leave them alone.
  */
-export type ScalarEscapeCategory = 'coercion' | 'string' | 'json' | 'bitwise' | 'key' | 'library' | 'built-in';
+export type ScalarEscapeCategory = 'coercion' | 'string' | 'bitwise' | 'key' | 'built-in';
 
 /**
  * A test on scalars whose outcome the script branched on. `less`, `less-equal`, `truthy` and `sign` are inequality
@@ -133,61 +133,45 @@ export let nodeOf: (value: unknown) => ScalarNode | undefined;
 /**
  * A traced number as a script holds it. Arithmetic through the scalar runtime builds a node and computes its value at
  * once; anything that coerces it to a primitive outside the runtime records an escape and receives the plain value. It has
- * no field a script could read where a number has none: `nodeOf` reads its node.
+ * no field a script could read where a number has none, and it has those a script gave to numbers: `nodeOf` reads its node.
  * @public
  */
-export class Scalar {
+export class Scalar extends Number {
   static {
-    nodeOf = (value) => (value instanceof Scalar ? value.#node : undefined);
+    nodeOf = (value) => (typeof value === 'object' && value !== null && #node in value ? value.#node : undefined);
     // A number's own answer, for scripts that ask it.
     Object.defineProperty(this.prototype, 'constructor', { value: Number });
+    for (const name of ['toExponential', 'toFixed', 'toLocaleString', 'toPrecision', 'toString', 'valueOf'] as const) {
+      Object.defineProperty(this.prototype, name, {
+        value(this: Scalar, ...values: unknown[]): unknown {
+          return Reflect.apply(Number.prototype[name], this.#escape(name), values);
+        },
+      });
+    }
   }
 
   readonly #node: ScalarNode;
 
   /** Internal: the runtime and the tracer build nodes. */
   public constructor(fields: Omit<ScalarNode, 'id'>) {
+    super(fields.value);
     this.#node = { ...fields, id: nextId };
     nextId += 1;
     fields.owner.nodeCreated();
   }
 
-  public valueOf(): number {
-    return this.#escape('coercion', 'valueOf');
-  }
-
   public [Symbol.toPrimitive](hint: string): number | string {
-    const value = this.#escape(hint === 'string' ? 'string' : 'coercion', `Symbol.toPrimitive(${hint})`);
+    const value = this.#escape(`Symbol.toPrimitive(${hint})`);
     return hint === 'string' ? String(value) : value;
-  }
-
-  public toString(radix?: number): string {
-    return this.#escape('string', 'toString').toString(radix);
-  }
-
-  public toFixed(digits?: number): string {
-    return this.#escape('string', 'toFixed').toFixed(digits);
-  }
-
-  public toPrecision(precision?: number): string {
-    return this.#escape('string', 'toPrecision').toPrecision(precision);
-  }
-
-  public toExponential(digits?: number): string {
-    return this.#escape('string', 'toExponential').toExponential(digits);
-  }
-
-  public toLocaleString(locales?: Intl.LocalesArgument, options?: Intl.NumberFormatOptions): string {
-    return this.#escape('string', 'toLocaleString').toLocaleString(locales, options);
   }
 
   // eslint-disable-next-line @typescript-eslint/naming-convention -- the name JSON.stringify calls.
   public toJSON(): number {
-    return this.#escape('json', 'toJSON');
+    return this.#escape('toJSON');
   }
 
-  #escape(category: ScalarEscapeCategory, detail: string): number {
-    this.#node.owner.escape(this.#node, category, detail);
+  #escape(detail: string): number {
+    this.#node.owner.escape(this.#node, 'coercion', detail);
     return this.#node.value;
   }
 }

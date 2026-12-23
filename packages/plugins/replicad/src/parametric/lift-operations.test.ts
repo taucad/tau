@@ -3,8 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { createScalarTracer, nodeOf } from '@taucad/scalar-core/tracer';
 import type { Scalar } from '@taucad/scalar-core/tracer';
-import { liftStream, replicadLiftRules } from '#parametric/lift-operations.js';
+import { liftStream, reachOf, replicadLiftRules } from '#parametric/lift-operations.js';
 import type { LiftStreamInput, TracedOperation } from '#parametric/lift-operations.js';
+import type { Origins } from '#tracer/object-origins.js';
 
 /** A shape, sketch or pen, by identity. */
 class Item {
@@ -30,10 +31,12 @@ const record = (op: string, fields: Fields = {}): TracedOperation => ({
 const streamOf = (
   operations: readonly TracedOperation[],
   delivered: readonly unknown[],
-  rest: Partial<LiftStreamInput> = {},
+  { origins = new Map(), ...rest }: Partial<LiftStreamInput> & { readonly origins?: Origins } = {},
 ) =>
   liftStream({
     operations,
+    reach: reachOf({ operations, origins, count: 2 }),
+    asked: [],
     delivered,
     looseClauses: [],
     elementOwners: [],
@@ -81,9 +84,45 @@ describe('liftStream', () => {
     ]);
   });
 
-  it('leaves out operations that reach no delivered shape', () => {
+  it('leaves out operations that reach no delivered shape, and limits their parameters: one may fail and be caught', () => {
     const [kept, dropped] = [box('kept', a), box('dropped', b)];
-    expect(streamOf([...dropped.records, ...kept.records], [kept.solid]).operations).toHaveLength(3);
+    const { operations, limits } = streamOf([...dropped.records, ...kept.records], [kept.solid]);
+    expect(operations).toHaveLength(3);
+    expect(new Set(limits.map(({ pointer, level, reason }) => `${pointer} ${level} ${reason}`))).toEqual(
+      new Set(['/b first-order no-guard']),
+    );
+    const copies = [...kept.records, record('Shape.clone', { receiver: kept.solid, result: item('copy') })];
+    expect(streamOf(copies, [kept.solid]).limits).toEqual([]);
+  });
+
+  it('follows an object no operation made to what the library was asked for it', () => {
+    const [body, other] = [box('body', a), box('other', b)];
+    const [plane, unknown] = [item('plane'), item('unknown')];
+    const operations = [...body.records, ...other.records];
+    const { reaching } = reachOf({ operations, origins: new Map([[plane, new Set([body.solid, 5])]]), count: 2 });
+    expect([...reaching([plane])]).toEqual([0]);
+    expect([...reaching([[other.solid], { at: plane }])].toSorted((x, y) => x - y)).toEqual([0, 1]);
+    expect([...reaching([unknown])]).toEqual([0, 1]);
+    // An object seen before an operation gave it: the operation did not make it.
+    const origins: Origins = new Map<unknown, 'unknown'>([[body.solid, 'unknown']]);
+    expect([...reachOf({ operations, origins, count: 2 }).reaching([body.solid])]).toEqual([0, 1]);
+    expect(labelsOf(streamOf(operations, [body.solid], { origins }).operations.at(-1)!.args)).toEqual([0, 1]);
+  });
+
+  it('carries what a callback of an operation returned', () => {
+    const { solid, records } = box('body', 5);
+    const result = item('result');
+    const fillet = record('Shape.fillet', { receiver: solid, args: [() => b], returned: new Set([1]), result });
+    expect(labelsOf(streamOf([...records, fillet], [result]).operations.at(-1)!.args)).toEqual([1]);
+    const [drawing, swept] = [item('drawing'), item('swept')];
+    const inner = record('drawCircle', { args: [a], result: drawing });
+    const sweep = record('Sketch.sweepSketch', {
+      receiver: solid,
+      args: [() => drawing],
+      handed: [drawing],
+      result: swept,
+    });
+    expect(labelsOf(streamOf([...records, inner, sweep], [swept]).operations.at(-1)!.args)).toEqual([0]);
   });
 
   it('writes a pen in one run, and as one unknown operation when a step has no rule', () => {
@@ -155,16 +194,6 @@ describe('liftStream', () => {
     const { solid, records } = box('body', a);
     const operations = [...records, record('set:Shape.wrapped', { receiver: solid, args: [b] })];
     expect(streamOf(operations, [solid]).operations.map(({ op }) => op)).toEqual(['Sketch.extrude (no rule)']);
-  });
-
-  it('carries the parameters of an operation whose failure the script caught', () => {
-    const { solid, records } = box('body', 5);
-    const last = streamOf(
-      [...records, record('Shape.fillet', { receiver: solid, args: [b], failed: true })],
-      [solid],
-    ).operations.at(-1)!;
-    expect(last.op).toBe('Shape.fillet failed and was caught (no rule)');
-    expect(labelsOf(last.args)).toEqual([1]);
   });
 
   it('limits the parameters of selections the script made and of values beside the shape', () => {

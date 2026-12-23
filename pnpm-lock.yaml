@@ -7023,9 +7023,6 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.10.2
-      rolldown:
-        specifier: 'catalog:'
-        version: 1.2.3
 
   packages/electrical:
     devDependencies:
@@ -7942,6 +7939,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../../core/brep-table
@@ -7994,9 +7994,15 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       geist:
         specifier: 'catalog:'
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.2.3
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0

@@ -250,6 +250,23 @@ describe('document protocol payload-shape coverage (C18)', () => {
     ).toBe(false);
   });
 
+  it('tells a client that no cache may keep an artifact', () => {
+    const rendered = {
+      subscriptionId: 'view',
+      requestId: 'request',
+      evaluationId: 'evaluation-1',
+      intent: 0,
+      success: true,
+      view: 'brep',
+      artifact: { mimeType: 'application/vnd.taucad.brep-table', content: 'table', reusable: false },
+      hash: 'view-hash',
+      transient: false,
+      issues: [],
+    } as const;
+    const parsed = wire.notifies.rendered.safeParse(rendered);
+    expect(parsed.success && parsed.data.success ? parsed.data.artifact : undefined).toEqual(rendered.artifact);
+  });
+
   it('preserves a rendered mesh tessellation report, with its adaptive meshing, and rejects invalid values', () => {
     const rendered = {
       subscriptionId: 'view',

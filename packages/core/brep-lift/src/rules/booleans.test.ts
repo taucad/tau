@@ -10,6 +10,7 @@ import { loadModel } from '#fixtures.test-support.js';
 import { guardBooleans } from '#rules/booleans.js';
 import type { BooleanGuards } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
+import { liftInterpreter } from '#rules/interpreter.js';
 import { createTape } from '#tape.js';
 import type { Term } from '#tape.js';
 import type { LiftExpression, LiftNode, LiftRuleName, TracedOperation } from '#types.js';
@@ -67,7 +68,7 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   const operations = model(scalars);
   const rules = new Map(operations.map(({ op: rule }) => [rule, rule as LiftRuleName]));
   const interpretation = run(
-    interpret(tape, { table, shadows, slots: [], operations, rules } as never, ({ label }) => {
+    interpret(tape, { table, shadows, slots: [], operations, rules, interpreter: liftInterpreter }, ({ label }) => {
       const slot = slots.find(({ name }) => name === label);
       return slot && tape.slot(slot.index, base[slot.name]!);
     }),

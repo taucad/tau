@@ -219,6 +219,8 @@ export const shaderSites = [
       // The static text (analytic proxy and evaluated-grid programs) and the host packer that writes the blocks they read.
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
+      // The one ray of a pixel, from the camera and the viewport.
+      'packages/viewer/src/graphics/three/materials/brep-table-ray.ts',
       // How finely each Bézier set is evaluated, chosen on the host from its control net.
       'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
       // Which trim curves a point is tested against, built on the host from the written words (W45a).
@@ -304,6 +306,12 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
       "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
+      // One ray a pixel, whatever box it is asked through: every hit projects to its pixel's centre, in tiles, viewports,
+      // scaled and far places and at fractional device pixel ratios, and the joints of two tables are closed.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should trace a table $name along the ray through the centre of its pixel, $view.name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should trace the pixels of a canvas with %d device pixels a CSS pixel',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should leave no pixel open along the joints of $name but the known',
+      'packages/viewer/src/graphics/three/materials/brep-table-ray.test.ts::should be the whole view’s ray in a tile of it, and in a crop to one pixel as the picker draws',
       // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
       // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',

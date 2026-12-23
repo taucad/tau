@@ -26,7 +26,7 @@ import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settin
 import type { GraphicsViewSettings, PinnedMeasurement } from '@taucad/viewer/graphics/graphics-settings';
 import type { cadMachine, FieldPreview } from '#machines/cad.machine.js';
 import { emptyParameterLane } from '#machines/parameter-lane.js';
-import type { TablePreview } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
 import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
@@ -264,6 +264,7 @@ type MockCadActorOptions = {
   /** `undefined` stands for an opened document whose first evaluation has not landed. */
   readonly evaluation?: Evaluation | undefined;
   readonly preview?: FieldPreview | TablePreview;
+  readonly parameterLane?: ParameterLane;
 };
 
 function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typeof cadMachine> {
@@ -290,7 +291,7 @@ function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typ
         activeKernelId: undefined,
         capabilities: undefined,
         preview: options.preview,
-        parameterLane: emptyParameterLane,
+        parameterLane: options.parameterLane ?? emptyParameterLane,
         gpuIssues: [],
       },
       matches: (state: string) => state === 'rendering' && tags.has('cad-loading'),
@@ -824,7 +825,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
       parameters: { width: 45 },
       isKernelFree: false,
     };
-    const actor = createMockCadActor({ preview });
+    const parameterLane = {
+      ...emptyParameterLane,
+      shown: { 'view-1': { content: preview.content } as unknown as ShownTable },
+    };
+    const actor = createMockCadActor({ preview, parameterLane });
     mockGeometryUnits.set(helperEntryPath, actor);
     const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
@@ -864,6 +869,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
       isKernelFree: false,
       isReleased: true,
     };
+    const laneWith = (viewer: string): ParameterLane => ({
+      ...emptyParameterLane,
+      shown: { [viewer]: { content: preview.content } as unknown as ShownTable },
+    });
+    const parameterLane = laneWith('view-1');
     const { result: setFlag } = renderHook(() => useSetFeatureFlag());
     const renderPane = (options: MockCadActorOptions): (() => void) => {
       const runtime = createMockRuntimeDocument();
@@ -875,7 +885,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       });
       return viewer.unmount;
     };
-    let unmount = renderPane({ rendering: table, preview });
+    let unmount = renderPane({ rendering: table, preview, parameterLane });
     expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
     unmount();
 
@@ -884,14 +894,15 @@ describe('ChatViewer reopen-renderer overlay', () => {
     });
     try {
       // Released, and still a preview: the kernel's table is not on screen yet.
-      unmount = renderPane({ rendering: table, preview });
+      unmount = renderPane({ rendering: table, preview, parameterLane });
       expect(screen.queryByText('Unconfirmed preview')).toBeInTheDocument();
       unmount();
-      unmount = renderPane({ rendering: table });
+      // The built table is on this pane's screen, and not yet on the one's beside it.
+      unmount = renderPane({ rendering: table, preview, parameterLane: laneWith('view-2') });
       expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
       unmount();
       // The mesh view beside it shows the last build.
-      unmount = renderPane({ preview });
+      unmount = renderPane({ preview, parameterLane: laneWith('view-2') });
       expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
       unmount();
     } finally {

@@ -63,8 +63,11 @@ export function useTableLane({
   const selectAnswer = useMemo(() => (isJoined ? selectCadTableAnswer(request) : () => undefined), [isJoined, request]);
   const answer = useCadSelector(selectAnswer, undefined);
   // An answer belongs to one build of one document: evaluation ids start again in each worker.
-  const program =
+  const answered =
     answer?.documentId === documentId && answer?.evaluationId === table?.evaluationId ? answer?.rendering : undefined;
+  // One the viewer cannot draw takes nothing from the plain table, which it can.
+  const [refusedProgram, setRefusedProgram] = useState<Uint8Array<ArrayBuffer> | undefined>(undefined);
+  const program = answered?.artifact.content === refusedProgram ? undefined : answered;
   // What the viewer last read, and the rendering it was reported for.
   const reportedRef = useRef<Readonly<{ presented: BrepTablePresented; table: Rendering }> | undefined>(undefined);
   // Content read while its successor was on the way is not the pane's any more.
@@ -102,11 +105,13 @@ export function useTableLane({
   }, [cadRef, viewer]);
   const onRefused = useCallback(
     (content: Uint8Array<ArrayBuffer>): void => {
-      if (isShown(content)) {
+      if (content === program?.artifact.content) {
+        setRefusedProgram(content);
+      } else if (isShown(content)) {
         leaveLane();
       }
     },
-    [isShown, leaveLane],
+    [isShown, leaveLane, program],
   );
   // The viewer reads each content once, and a build can bring the bytes that are already on screen.
   useEffect(() => {

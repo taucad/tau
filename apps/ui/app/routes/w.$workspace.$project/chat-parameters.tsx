@@ -24,13 +24,14 @@ import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
+  isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
-  selectCadIsUncommittedPreview,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
 import type { TableSample } from '#machines/parameter-lane.js';
+import { useFeature } from '#flags/use-feature.js';
 import { parameterRecordInputValues } from '@taucad/parameters';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
@@ -178,7 +179,8 @@ const selectSampleToSend = (
 
 const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
 
-const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean => selectCadIsUncommittedPreview(unit.getSnapshot());
+const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
+  isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
 /**
  * Drag-time dispatch for one geometry unit (D2).
@@ -400,7 +402,7 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
 const selectParameterLevel = (unit: GeometryUnit, pointer: string): ParameterLevel | undefined =>
   selectCadParameterLevels(unit.getSnapshot())[pointer];
 
-/** The unit's levels, which it has only while the program lane is on and a pane shows its table. */
+/** The unit's levels, which it has only while a pane shows its table; `undefined` without a unit to ask. */
 function useParameterLevels(cadRef: GeometryUnit | undefined): ParameterCommit['levels'] {
   return useMemo(
     () =>
@@ -428,7 +430,8 @@ function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scr
   }, [entryPath, parameterService]);
   const cadRef = geometryUnits.get(entryPath);
   const scrub = useScrubDispatch(cadRef, readRecord);
-  const levels = useParameterLevels(cadRef);
+  // Off, no row observes the unit.
+  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined);
   return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 

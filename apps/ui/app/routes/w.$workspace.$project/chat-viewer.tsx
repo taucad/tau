@@ -68,8 +68,8 @@ import {
   selectCadActiveKernelId,
   selectCadRendering,
   selectCadFieldPreview,
-  selectCadIsUncommittedPreview,
-  selectCadTablePreview,
+  isUncommittedPreview,
+  selectCadPanePreview,
   selectCadDocument,
   selectCadBuildStep,
   selectCadFailureIssues,
@@ -949,11 +949,14 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 }
 
 /**
- * The preview the unit's tables show, a word and not the step, so a drag renders the pane once. The unit keeps the
- * preview until the kernel's table is on screen. It is never `approximate`: the program computes every word it draws.
+ * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
+ * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
  */
-const selectPreviewKind = (snapshot: SnapshotFrom<typeof cadMachine>): ParameterPreviewKind | undefined =>
-  selectCadTablePreview(snapshot) === undefined ? undefined : 'unconfirmed';
+const selectPreviewKind = (
+  snapshot: SnapshotFrom<typeof cadMachine>,
+  viewer: string,
+): ParameterPreviewKind | undefined =>
+  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
 
 /**
  * Inner content of a viewer panel with an active file.
@@ -1102,15 +1105,24 @@ const ViewerContent = memo(function ({
       ...(isTable ? { isTable } : {}),
     });
   }, [cadRef, viewId, enableLines, isTable]);
-  const previewKind = useCadSelector(selectPreviewKind, undefined);
+  const previewKind = useCadSelector(
+    useCallback((snapshot: SnapshotFrom<typeof cadMachine>) => selectPreviewKind(snapshot, viewId), [viewId]),
+    undefined,
+  );
   // A capture shows the committed build, so one asked for in the middle of a drag would not be what is on screen.
-  const isUncommittedPreview = useCadSelector(selectCadIsUncommittedPreview, false);
+  const isDragged = useCadSelector(
+    useCallback(
+      (snapshot: SnapshotFrom<typeof cadMachine>) => isUncommittedPreview(selectCadPanePreview(snapshot, viewId)),
+      [viewId],
+    ),
+    false,
+  );
   const captureCommitted = useCallback(async (): Promise<Rendering> => {
-    if (isUncommittedPreview) {
+    if (isDragged) {
       throw new Error('This view shows a parameter preview. Release the parameter, then capture.');
     }
     return captureRendering();
-  }, [captureRendering, isUncommittedPreview]);
+  }, [captureRendering, isDragged]);
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
   /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
    * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */

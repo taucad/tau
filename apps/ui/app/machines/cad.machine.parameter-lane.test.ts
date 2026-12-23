@@ -15,6 +15,7 @@ import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
 import { sha256BytesSync } from '@taucad/utils/hash';
+import type { WatchEvent } from '@taucad/filesystem';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { z } from 'zod';
@@ -25,10 +26,12 @@ import {
   disposeCadRuntime,
   isKernelFreeSample,
   selectCadHasKernelFreeLane,
+  selectCadPanePreview,
   selectCadParameterLaneStep,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
+import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
@@ -88,7 +91,10 @@ const recordBytesOf = (record: Record<string, unknown>): Uint8Array<ArrayBuffer>
 type Successful = Extract<Rendering, { success: true }>;
 
 /** A unit with one pane on the BRep view. `update` calls are the kernel runs; `asked` are the second requests. */
-async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly string[] }> = {}) {
+async function tableUnit({
+  viewers = ['pane'],
+  fileManagerRef,
+}: Readonly<{ viewers?: readonly string[]; fileManagerRef?: CadContext['fileManagerRef'] }> = {}) {
   const client = createMockRuntimeClient();
   const runtime = createMockRuntimeDocument();
   vi.mocked(client.open).mockReturnValue(runtime.document);
@@ -124,7 +130,14 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
         ),
       },
     }),
-    { input: { shouldInitializeKernelOnStart: false, fileSystemRoot: '/projects/test', kernelOptionsFactory } },
+    {
+      input: {
+        shouldInitializeKernelOnStart: false,
+        fileSystemRoot: '/projects/test',
+        kernelOptionsFactory,
+        ...(fileManagerRef === undefined ? {} : { fileManagerRef }),
+      },
+    },
   );
   actor.start();
   for (const viewerId of viewers) {
@@ -160,7 +173,15 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
   const renderingOf = (
     evaluationId: string,
     content: Uint8Array<ArrayBuffer>,
-    { transient = false, built = base }: Readonly<{ transient?: boolean; built?: Record<string, unknown> }> = {},
+    {
+      transient = false,
+      built = base,
+      sources = { 'main.ts': 'missing' },
+    }: Readonly<{
+      transient?: boolean;
+      built?: Record<string, unknown>;
+      sources?: Readonly<Record<string, string>>;
+    }> = {},
   ): Successful => ({
     success: true,
     requestId: `request-${evaluationId}`,
@@ -174,7 +195,7 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
     sourceRevision: {
       entry: 'main.ts',
       files: {
-        'main.ts': 'missing',
+        ...sources,
         ...recordRevision(built),
       },
     },
@@ -200,6 +221,7 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       preview = view,
       content = table.bytes,
       transient,
+      sources,
     }: Readonly<
       Pick<ShownTable, 'table' | 'artifact'> & {
         preview?: ShownTable['preview'];
@@ -210,6 +232,8 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
         viewer?: string;
         content?: Uint8Array<ArrayBuffer>;
         transient?: boolean;
+        /** The other files the build read. */
+        sources?: Readonly<Record<string, string>>;
       }
     >,
   ): void => {
@@ -218,7 +242,11 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       viewer,
       shown: {
         documentId,
-        rendering: renderingOf(evaluationId, content, { ...(transient === undefined ? {} : { transient }), built }),
+        rendering: renderingOf(evaluationId, content, {
+          ...(transient === undefined ? {} : { transient }),
+          ...(sources === undefined ? {} : { sources }),
+          built,
+        }),
         request: { view: 'brep' },
         content,
         table,
@@ -468,6 +496,113 @@ describe('the program lane of a table view', () => {
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(true);
+    unit.actor.stop();
+  });
+
+  /** Two panes on the bracket with its program, dragged to a width of 45. */
+  const draggedPanes = async () => {
+    const unit = await tableUnit({ viewers: ['pane', 'second'] });
+    const artifact = await unit.settle();
+    const second = { show: vi.fn((): BrepTablePreviewOutcome => 'drawn'), clear: vi.fn<() => void>() };
+    unit.show('base', { table: artifact.table, artifact, record: base, viewer: 'second', preview: second });
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 } });
+    expect([unit.view.show, second.show].map(({ mock: { calls } }) => calls.length)).toEqual([1, 1]);
+    const previewed = () =>
+      ['pane', 'second'].filter((viewer) => selectCadPanePreview(unit.actor.getSnapshot(), viewer) !== undefined);
+    return { ...unit, artifact, second, previewed };
+  };
+
+  it('should keep the preview in each pane until its own table is on screen', async () => {
+    const unit = await draggedPanes();
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    expect(unit.previewed()).toEqual(['second']);
+    expect(unit.second.clear).not.toHaveBeenCalled();
+    // The pane that has the new table is sent no step of the old one.
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    unit.show('wide', { table: wideTable(), record: wide, viewer: 'second', preview: unit.second });
+    expect(unit.previewed()).toEqual([]);
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    expect(unit.second.clear).toHaveBeenCalledOnce();
+    expect(unit.actor.getSnapshot().context.parameterLane.mismatches).toBe(0);
+    unit.actor.stop();
+  });
+
+  it('should keep a released preview in the other pane when one has no table for the new build', async () => {
+    const unit = await draggedPanes();
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.actor.send({ type: 'tableUnavailable', viewer: 'pane' });
+    expect(unit.previewed()).toEqual(['second']);
+    expect(unit.view.clear).toHaveBeenCalledOnce();
+    expect(unit.second.clear).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
+  it('should go on with a drag in the other pane when one closes, with no kernel run', async () => {
+    const unit = await draggedPanes();
+    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: undefined });
+    expect(unit.previewed()).toEqual(['second']);
+    expect(unit.view.clear).toHaveBeenCalledOnce();
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 46 } });
+    expect(unit.second.show).toHaveBeenCalledTimes(2);
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    expect(unit.second.clear).not.toHaveBeenCalled();
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(unit.second.clear).toHaveBeenCalledOnce();
+    unit.actor.stop();
+  });
+
+  it('should close the request when a file of the build is edited, and not for an echo of the bytes it read', async () => {
+    const source = { bytes: new TextEncoder().encode('built') };
+    const digest = `sha256:${sha256BytesSync(source.bytes)}` as const;
+    const watches: Array<{ paths: readonly string[]; tell: () => Promise<void>; dispose: ReturnType<typeof vi.fn> }> =
+      [];
+    const contentService = {
+      watchReady: vi.fn(({ paths }: { paths: string[] }, handler: (event: WatchEvent) => unknown) => {
+        const dispose = vi.fn();
+        watches.push({
+          paths,
+          tell: async () => {
+            await handler({ type: 'change', path: 'main.ts' });
+          },
+          dispose,
+        });
+        return { ready: Promise.resolve(), closed: Promise.withResolvers<unknown>().promise, dispose };
+      }),
+      rereadOutcome: vi.fn(async () => ({ kind: 'text', content: source.bytes })),
+    };
+    const unit = await tableUnit({
+      fileManagerRef: { getSnapshot: () => ({ context: { contentService } }) } as unknown as NonNullable<
+        CadContext['fileManagerRef']
+      >,
+    });
+    unit.evaluate('base');
+    unit.show('base', { table: tracedArtifact().table, record: base, sources: { 'main.ts': digest } });
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(1);
+    });
+    expect(watches.map(({ paths }) => paths)).toEqual([['main.ts']]);
+    await watches[0]!.tell();
+    expect(unit.asked[0]!.close).not.toHaveBeenCalled();
+
+    source.bytes = new TextEncoder().encode('edited');
+    await watches[0]!.tell();
+    await vi.waitFor(() => {
+      expect(unit.asked[0]!.close).toHaveBeenCalledOnce();
+    });
+    expect(watches[0]!.dispose).toHaveBeenCalledOnce();
+    // The unit is still idle: the worker says nothing of the edit before the render it was in has stopped.
+    expect(unit.actor.getSnapshot().value).toBe('idle');
+    unit.show('base', { table: tracedArtifact().table, record: base, sources: { 'main.ts': digest } });
+    expect(unit.asked).toHaveLength(1);
+    unit.evaluate('edited');
+    unit.show('edited', { table: tracedArtifact().table, record: base });
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(2);
+    });
     unit.actor.stop();
   });
 

@@ -269,6 +269,21 @@ export function leaveTable(lane: ParameterLane, viewer: string): ParameterLane {
 }
 
 /**
+ * The panes that draw a preview: those with the table it was planned from on screen. Panes get a new build's table one
+ * by one, and each keeps the preview until its own.
+ *
+ * @param lane - The unit's lane.
+ * @param preview - The preview.
+ * @returns The panes.
+ */
+export function panesOfPreview(
+  { shown }: ParameterLane,
+  { content }: Pick<TablePreview, 'content'>,
+): readonly string[] {
+  return Object.keys(shown).filter((viewer) => shown[viewer]?.content === content);
+}
+
+/**
  * A pane's table came on screen. A committed table is compared with the program before it, whether it was
  * just built or came from a cache; one that carries its own program is planned with from here on.
  *

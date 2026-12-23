@@ -5,7 +5,7 @@
  * numbers. Every output is checked against the kernel's word at the base (`checked.base`).
  */
 /* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
-import { scalarGuardMargins, scalarProgramLimits } from '@taucad/scalar-core';
+import { pruneScalarProgramSteps, scalarGuardMargins, scalarProgramLimits } from '@taucad/scalar-core';
 import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
@@ -16,7 +16,7 @@ import { guardFinders } from '#finder.js';
 import { finish } from '#steps.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { dependencies, prune } from '#prune.js';
+import { dependencies } from '#dependencies.js';
 import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftControls, LiftMark } from '#rules.js';
@@ -702,32 +702,18 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
 
   // ---- notLifted: float words of the table that are no output, by reason
   yield;
-  /** The words some outputs write, by part and section. */
-  const wordsOf = (list: readonly PendingOutput[]): Map<string, Set<number>> => {
-    const words = new Map<string, Set<number>>();
-    for (const { part, section, word } of list) {
-      const key = `${String(part)} ${section}`;
-      const known = words.get(key);
-      if (known) {
-        known.add(word);
-      } else {
-        words.set(key, new Set([word]));
-      }
-    }
-    return words;
-  };
-  const allLifted = wordsOf(kept);
-  const allRefused = wordsOf(failed);
+  const written = [kept, failed].map((list) => Map.groupBy(list, ({ part, section }) => `${String(part)} ${section}`));
   const notLifted: Record<string, number> = {};
   for (const part of base) {
     for (const section of ['faces', 'surfaces', 'curves', 'trimPoles'] as const) {
-      const lifted = allLifted.get(`${String(part.index)} ${section}`);
-      const refused = allRefused.get(`${String(part.index)} ${section}`);
+      const [lifted, refused] = written.map(
+        (groups) => new Set(groups.get(`${String(part.index)} ${section}`)?.map(({ word }) => word)),
+      );
       for (const [word, element] of part.shadows[section].entries()) {
-        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10)) || lifted?.has(word)) {
+        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10)) || lifted!.has(word)) {
           continue;
         }
-        const reason = refused?.has(word) ? 'check-failed' : 'no-rule';
+        const reason = refused!.has(word) ? 'check-failed' : 'no-rule';
         notLifted[reason] = (notLifted[reason] ?? 0) + 1;
       }
       yield;
@@ -793,7 +779,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   // ---- program: keep what outputs and guards read
   yield;
   const roots = [...kept.map((output) => output.value.r), ...guards.map((item) => item.value.r)];
-  const optimized = yield* prune(built, roots);
+  const optimized = yield* pruneScalarProgramSteps({ program: built, roots });
   const remap = (register: number): number => optimized.registers[register]!;
   const tooLarge = optimized.program.ops.length > scalarProgramLimits.instructions;
   if (tooLarge) {

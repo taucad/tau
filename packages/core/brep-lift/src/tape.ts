@@ -172,17 +172,14 @@ export function arithmetic(tape: Tape) {
     return constant(right) === 1 ? withHidden(left, union(left.h, right.h)) : tape.op('mul', left, right);
   };
   const div = (a: Term | number, b: Term | number): Term => tape.op('div', term(a), term(b));
-  const neg = (a: Term): Term => tape.op('neg', a);
-  const sqrt = (a: Term): Term => tape.op('sqrt', a);
-  const abs = (a: Term): Term => tape.op('abs', a);
-  const sin = (a: Term): Term => tape.op('sin', a);
-  const cos = (a: Term): Term => tape.op('cos', a);
-  const tan = (a: Term): Term => tape.op('tan', a);
-  const atan = (a: Term): Term => tape.op('atan', a);
+  const unary =
+    (op: ScalarRegisterOp) =>
+    (a: Term): Term =>
+      tape.op(op, a);
+  const sqrt = unary('sqrt');
   const atan2 = (y: Term, x: Term | number): Term => tape.op('atan2', y, term(x));
   const min = (a: Term, b: Term): Term => tape.op('min', a, b);
   const max = (a: Term, b: Term): Term => tape.op('max', a, b);
-  const floor = (a: Term): Term => tape.op('floor', a);
   const hypot = (a: Term, b: Term): Term => sqrt(add(mul(a, a), mul(b, b)));
   const vec = (x: Term | number, y: Term | number, z: Term | number): Vec => [term(x), term(y), term(z)];
   const kv = (a: Vec3): Vec => [tape.k(a[0]), tape.k(a[1]), tape.k(a[2])];
@@ -204,17 +201,17 @@ export function arithmetic(tape: Tape) {
     sub,
     mul,
     div,
-    neg,
+    neg: unary('neg'),
     sqrt,
-    abs,
-    sin,
-    cos,
-    tan,
-    atan,
+    abs: unary('abs'),
+    sin: unary('sin'),
+    cos: unary('cos'),
+    tan: unary('tan'),
+    atan: unary('atan'),
     atan2,
     min,
     max,
-    floor,
+    floor: unary('floor'),
     hypot,
     vec,
     kv,

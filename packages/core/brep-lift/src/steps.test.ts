@@ -1,14 +1,14 @@
 /* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 /**
- * What makes the lift fast and interruptible changes none of its answers: the join grid is the linear scan, the
- * stepwise prune is the scalar core's optimizer, and a lift put down after every piece is the lift done in one go.
+ * What makes the lift fast and interruptible changes none of its answers: the join grid is the linear scan, and a
+ * lift put down after every piece is the lift done in one go.
  */
-import { createScalarProgramBuilder, optimizeScalarProgram } from '@taucad/scalar-core';
+import { createScalarProgramBuilder } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
 import { lift, liftSteps } from '#lift.js';
-import { dependencies, prune } from '#prune.js';
+import { dependencies } from '#dependencies.js';
 import { finish } from '#steps.js';
 import { distance3 } from '#tape.js';
 import type { Vec3 } from '#tape.js';
@@ -63,31 +63,8 @@ describe('the join grid', () => {
   });
 });
 
-/** A program over three slots with shared, folded and unread instructions. */
-const programOf = (seed: number) => {
-  const random = createRandom(seed);
-  const builder = createScalarProgramBuilder();
-  const registers = [builder.slot(0), builder.slot(1), builder.slot(2), builder.constant(2), builder.constant(-0)];
-  const pick = (): number => registers[Math.floor(random() * registers.length)]!;
-  for (let index = 0; index < 9000; index += 1) {
-    const op = (['add', 'mul', 'sub', 'min', 'sin', 'sel'] as const)[Math.floor(random() * 6)]!;
-    registers.push(
-      builder.emit(op, op === 'sin' ? [pick()] : op === 'sel' ? [pick(), pick(), pick()] : [pick(), pick()]),
-    );
-  }
-  return { program: builder.build(), roots: [pick(), pick(), registers.at(-1)!] };
-};
-
-describe('the stepwise program passes', () => {
-  it.each([3, 5, 8])('prune what the optimizer prunes (seed %d)', (seed) => {
-    const { program, roots } = programOf(seed);
-    const pruned = finish(prune(program, roots));
-    const optimized = optimizeScalarProgram({ program, roots });
-    expect(pruned.program).toEqual(optimized.program);
-    expect(roots.map((root) => pruned.registers[root])).toEqual(roots.map((root) => optimized.registers[root]));
-  });
-
-  it('give the slots each register reads', () => {
+describe('slot dependence', () => {
+  it('gives the slots each register reads', () => {
     const builder = createScalarProgramBuilder();
     const [a, b, k] = [builder.slot(0), builder.slot(40), builder.constant(3)];
     const product = builder.emit('mul', [a, k]);

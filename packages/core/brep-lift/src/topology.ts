@@ -275,12 +275,7 @@ export function createJoin(points: Vec3[]): (p: Vec3) => number {
     if (found === points.length) {
       points.push(p);
       const key = keyOf(cellOf(p[0]), cellOf(p[1]), cellOf(p[2]));
-      const cell = grid.get(key);
-      if (cell) {
-        cell.push(found);
-      } else {
-        grid.set(key, [found]);
-      }
+      grid.set(key, [...(grid.get(key) ?? []), found]);
     }
     return found;
   };

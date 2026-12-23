@@ -8,7 +8,7 @@
  * App-private: no published package names it.
  */
 import { Logger } from '@nestjs/common';
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import { idSchema, opaqueIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
@@ -73,10 +73,8 @@ export const storableProjectId = (value: string): ProjectRepositoryId => {
  * @param value - The stored text.
  * @returns The id, or `undefined` for a value the caller sets aside.
  */
-export const parseStoredRepositoryId = (value: string): ProjectRepositoryId | undefined => {
-  const parsed = projectRepositoryIdSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-};
+export const parseStoredRepositoryId = (value: string): ProjectRepositoryId | undefined =>
+  readStored(projectRepositoryIdSchema, value);
 
 const storedLogger = new Logger('ProjectRepositoryId');
 

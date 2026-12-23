@@ -950,6 +950,47 @@ describe('buildPresentationBoard', () => {
       expect(covers(document, 'top-mask', { x: -1, y: 0 })).toBe(false);
     });
 
+    it('should widen a trace along its taper, and only there', async () => {
+      const document = new Document();
+      const tapered: Array<{ type: string } & Record<string, unknown>> = [
+        { type: 'pcb_board', center: { x: 0, y: 0 }, width: 10, height: 6, thickness: 1.6 },
+        {
+          type: 'pcb_trace',
+          route: [
+            { route_type: 'wire', x: -3, y: 0, width: 0.2, layer: 'top' },
+            {
+              route_type: 'wire',
+              x: 0,
+              y: 0,
+              width: 0.2,
+              start_width: 0.2,
+              end_width: 1.2,
+              width_interpolation_mode: 'quadratic',
+              layer: 'top',
+            },
+            { route_type: 'wire', x: 2, y: 0, width: 0.2, layer: 'top' },
+          ],
+        },
+      ];
+      await buildPresentationBoard(document, tapered);
+
+      // Three quarters along, the half width is (0.2 + 1 × 0.75²) / 2 = 0.38 mm; the plain run stays 0.1 mm.
+      expect(covers(document, 'top-mask-copper', { x: 1.5, y: 0.35 })).toBe(true);
+      expect(covers(document, 'top-mask-copper', { x: 1.5, y: 0.41 })).toBe(false);
+      expect(covers(document, 'top-mask-copper', { x: -1.5, y: 0.13 })).toBe(false);
+    });
+
+    it('should open the mask where the circuit places a solder mask opening', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        ...circuitJson,
+        { type: 'pcb_soldermask_opening', layer: 'top', shape: 'rect', x: -1, y: 0, width: 0.4, height: 0.4 },
+      ]);
+
+      expect(covers(document, 'top-mask-copper', { x: -1, y: 0 })).toBe(false);
+      expect(covers(document, 'top-finish', { x: -1, y: 0 })).toBe(true);
+    });
+
     it('should mirror the conformal mask on the bottom side', async () => {
       const document = new Document();
       await buildPresentationBoard(document, [

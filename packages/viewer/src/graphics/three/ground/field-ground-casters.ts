@@ -54,6 +54,11 @@ export class FieldGroundCasters {
     return this.#entries.length;
   }
 
+  /** The fields themselves, in field order. */
+  public sources(): FieldGroundCaster[] {
+    return this.#entries.map(({ source }) => source);
+  }
+
   /** Traces started since the casters were created. Diagnostics and tests. */
   public get traces(): number {
     return this.#traces;

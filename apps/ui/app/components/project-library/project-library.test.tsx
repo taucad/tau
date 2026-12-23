@@ -2079,7 +2079,7 @@ describe('ProjectLibrary', () => {
       const { header } = renderSlot({ clock: { at: 30_000 } });
       const body = header().querySelector<HTMLElement>('[data-slot="wait-indicator-body"]');
       expect(body?.style.getPropertyValue('--wait-slow-delay')).toBe('10000ms');
-      expect(body?.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+      expect(body?.style.getPropertyValue('--wait-reveal-delay')).toBe('300ms');
     });
 
     /* D21 rounds 1 and 6: each Tau Cloud wait is one announcement group; the sidebar only announces the local listing. */
@@ -2349,8 +2349,8 @@ describe('ProjectLibrary', () => {
       cloudListing.isFailed = false;
       cloudListing.isFetching = true;
       slot.rerender();
-      /* Shown at 1,000 ms, answered with a failure at 1,100 ms. */
-      clock.at = 1100;
+      /* Shown at 300 ms, answered with a failure at 400 ms. */
+      clock.at = 400;
       cloudListing.isFetching = false;
       cloudListing.isFailed = true;
       slot.rerender();
@@ -2433,12 +2433,12 @@ describe('ProjectLibrary', () => {
       cloudListing.isFetching = true;
       slot.rerender();
       expect(slot.header().querySelector('[data-slot="wait-indicator-body"]')).toBeNull();
-      clock.at = 2200;
+      clock.at = 1900;
       mockUseProjectsResult = createUseProjectsResult();
       slot.rerender();
       expect(slot.header()).toHaveTextContent('Loading cloud projects');
       const body = slot.header().querySelector<HTMLElement>('[data-slot="wait-indicator-body"]');
-      expect(Number.parseFloat(body?.style.getPropertyValue('--wait-reveal-delay') ?? 'NaN')).toBe(600);
+      expect(Number.parseFloat(body?.style.getPropertyValue('--wait-reveal-delay') ?? 'NaN')).toBe(200);
     });
 
     /* D21 round 2: Retry on a failure keeps its focus while the wait it starts runs. */

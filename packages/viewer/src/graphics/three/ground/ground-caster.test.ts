@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial } from 'three';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import {
+  blocksLight,
   collectFieldGroundCasters,
   collectGroundCasters,
   createHeightfieldCaster,
@@ -61,6 +62,15 @@ describe('simplifyGroundCaster', () => {
   });
 });
 
+describe('blocksLight', () => {
+  it('should leave out surfaces that let light through, however tinted', () => {
+    const geometry = new BoxGeometry();
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial()))).toBe(true);
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial({ transparent: true, opacity: 0.8 })))).toBe(false);
+    expect(blocksLight(new Mesh(geometry, new MeshPhysicalMaterial({ transmission: 0.9 })))).toBe(false);
+  });
+});
+
 describe('collectGroundCasters', () => {
   it('should cast no mesh shadow from the proxy box of a field presenter, and cast the field through its own caster', () => {
     const root = new Group();
@@ -71,9 +81,15 @@ describe('collectGroundCasters', () => {
     hiddenBox.userData[sceneTag.fieldPresentation] = true;
     hiddenBox.visible = false;
     root.add(solid, fieldBox, hiddenBox);
-    const caster: FieldGroundCaster = { revision: () => 0, trace: async () => undefined };
+    const createCaster = (): FieldGroundCaster => ({
+      revision: () => 0,
+      trace: async () => undefined,
+      bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }),
+      drawKeyTile: () => undefined,
+    });
+    const caster = createCaster();
     setFieldGroundCaster(fieldBox, caster);
-    setFieldGroundCaster(hiddenBox, { revision: () => 0, trace: async () => undefined });
+    setFieldGroundCaster(hiddenBox, createCaster());
 
     expect(collectGroundCasters(root)).toEqual([solid]);
     expect(collectFieldGroundCasters(root)).toEqual([caster]);

@@ -433,6 +433,10 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     ]);
   });
 
+  it('should leave out the link preview cards', () => {
+    expect(catalogueExclusion('/share-cards/replicad/turbofan.jpg')).toBe('share-card');
+  });
+
   it("should make a kernel's wasm, its twins and the C# bundle packs, and tool wasm S4", () => {
     for (const pack of [
       '/assets/opencascade_multi-mmm.wasm',

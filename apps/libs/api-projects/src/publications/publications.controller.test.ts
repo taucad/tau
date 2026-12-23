@@ -15,6 +15,7 @@ import {
   ifNoneMatchSatisfied,
 } from '#publications/publications.controller.js';
 import { PublicationsService } from '#publications/publications.service.js';
+import { ShareCardCache } from '#publications/share-card-cache.js';
 import { ViewerIdentityInterceptor } from '#publications/viewer-identity.interceptor.js';
 import { ViewerIdentityService } from '#publications/viewer-identity.service.js';
 import type { PublicationWireRow } from '#publications/publications.dto.js';
@@ -76,12 +77,16 @@ describe('PublicationsController', () => {
         },
         {
           provide: MetricsService,
-          useValue: { publicationFileRequestsTotal: { add: fileRequestMetricAdd } },
+          useValue: {
+            publicationFileRequestsTotal: { add: fileRequestMetricAdd },
+            shareCardRequestsTotal: { add: vi.fn() },
+          },
         },
         {
           provide: ViewerIdentityService,
           useValue: { resolveForRequest: vi.fn(() => ({ viewerHash: 'h-mock' })) },
         },
+        ShareCardCache,
         ViewerIdentityInterceptor,
         Reflector,
       ],

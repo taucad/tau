@@ -1,0 +1,75 @@
+diff --git a/dist/index.js b/dist/index.js
+index 2e2a100b78af10c38a9ca80970cb4d46189627d5..63471bc84a27b3f05ab7741af1be0d0c9e5156bb 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6530,13 +6530,26 @@ function addTraceTeardrops(route, contacts) {
+     const length9 = Math.hypot(end.x - start.x, end.y - start.y);
+     const startDiameter = contactDiameter(start);
+     const endDiameter = contactDiameter(end);
+-    const size2 = (diameter) => {
+-      const width = diameter * 0.8;
+-      const taperLength = Math.min(diameter * 1.5, length9 * 0.45);
+-      return width > start.width && taperLength > diameter / 2 ? { width, length: taperLength } : void 0;
+-    };
+-    const startTaper = size2(startDiameter);
+-    const endTaper = size2(endDiameter);
++    // Curved sides, a parabola each, that leave the pad's circle at a tangent and settle onto the trace's edge at a
++    // tangent, 1.4 pad diameters from the pad's centre: visibly wider than the trace for about half a diameter past the pad.
++    const size2 = (diameter, otherDiameter) => {
++      const radius = diameter / 2;
++      const half = start.width / 2;
++      const taperLength = Math.min(diameter * 1.4, length9 * (otherDiameter > 0 ? 0.45 : 0.9));
++      if (start.width >= diameter * 0.8 || taperLength <= diameter * 0.65) return void 0;
++      // The curve's reach falls as it leaves the circle at a steeper slope; bisect for the slope that reaches the end.
++      let low = 0;
++      let high = Math.acos(half / radius);
++      for (let step = 0; step < 50; step++) {
++        const slope = (low + high) / 2;
++        const reach = radius * Math.sin(slope) + 2 * (radius * Math.cos(slope) - half) / Math.tan(slope);
++        if (reach > taperLength) low = slope;
++        else high = slope;
++      }
++      return { width: diameter * Math.cos(high), length: taperLength, inset: radius * Math.sin(high) };
++    };
++    const startTaper = size2(startDiameter, endDiameter);
++    const endTaper = size2(endDiameter, startDiameter);
+     if (!startTaper && !endTaper) {
+       result.push(start);
+       continue;
+@@ -6549,8 +6562,9 @@ function addTraceTeardrops(route, contacts) {
+       layer: start.layer
+     });
+     if (startTaper) {
++      result.push(start);
+       result.push({
+-        ...start,
++        ...atDistance(startTaper.inset),
+         width: startTaper.width,
+         start_width: startTaper.width,
+         end_width: start.width,
+@@ -6565,6 +6579,7 @@ function addTraceTeardrops(route, contacts) {
+         end_width: endTaper.width,
+         width_interpolation_mode: "quadratic"
+       });
++      result.push(atDistance(length9 - endTaper.inset));
+     }
+   }
+   return result;
+@@ -6807,9 +6822,14 @@ function getTeardropContacts({
+   enableUnmatchedVias
+ }) {
+   const contacts = [...padContacts];
+-  for (const via of root.db.pcb_via.list({
+-    pcb_trace_id: pcbTrace.pcb_trace_id
+-  })) {
++  const connectivityKey = pcbTrace.source_trace_id ? root.db.source_trace.get(pcbTrace.source_trace_id)?.subcircuit_connectivity_map_key : void 0;
++  const standaloneVias = connectivityKey ? root.db.pcb_via.list({ subcircuit_connectivity_map_key: connectivityKey }).filter((via) => !via.pcb_trace_id) : [];
++  for (const via of [
++    ...root.db.pcb_via.list({
++      pcb_trace_id: pcbTrace.pcb_trace_id
++    }),
++    ...standaloneVias
++  ]) {
+     const endpoint = enabledPorts.find(({ port }) => {
+       const position2 = port._getGlobalPcbPositionAfterLayout();
+       return Math.hypot(position2.x - via.x, position2.y - via.y) < 1e-6;

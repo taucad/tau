@@ -1141,6 +1141,57 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
   });
 });
 
+describe('PublicationsService.getShareCard', () => {
+  const thumbnailKey = `blobs/${servedBlobKey('c'.repeat(64), 'image/webp')}`;
+  const publicLink = { link: { visibility: 'public' }, publication: { title: 'Détente Spring', thumbnailKey } };
+
+  it('gives a public link with a thumbnail a card named after its project', async () => {
+    const storage = createManifestStorageStub();
+    vi.mocked(storage.publicUrl).mockImplementation(() => 'https://cdn.example/blob');
+    const service = createLinkService(seedLink(publicLink), { storage });
+
+    const { urls } = await service.getShareForViewer({ shareId: shareIdOf('test') });
+    const card = await service.getShareCard({ shareId: shareIdOf('test') });
+
+    expect(new URL(urls.card ?? '').pathname).toBe(`/v1/shares/${shareIdOf('test')}/card/detente-spring.jpg`);
+    expect(new URL(urls.card ?? '').searchParams.get('v')).toMatch(/^\d+-[\da-f]{8}$/u);
+    expect(card.fileName).toBe('detente-spring.jpg');
+    expect(card.key).toMatch(/^1-cc\/c{62}/u);
+  });
+
+  it('names no card for a private link, even to its owner', async () => {
+    const storage = createManifestStorageStub();
+    vi.mocked(storage.publicUrl).mockImplementation(() => 'https://cdn.example/blob');
+    const service = createLinkService(seedLink({ ...publicLink, link: { visibility: 'private' } }), { storage });
+
+    const { urls } = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
+
+    expect(urls).not.toHaveProperty('card');
+  });
+
+  it.each([
+    ['a private link', { ...publicLink, link: { visibility: 'private' } }, UnauthorizedException],
+    ['a stopped link', { ...publicLink, link: { visibility: 'public', disabledAt: new Date() } }, GoneException],
+    ['a version without a thumbnail', { link: { visibility: 'public' } }, NotFoundException],
+  ])('refuses the card of %s', async (_state, link, refusal) => {
+    const service = createLinkService(seedLink(link));
+
+    await expect(service.getShareCard({ shareId: shareIdOf('test') })).rejects.toBeInstanceOf(refusal);
+  });
+
+  it('draws a card even when the stored thumbnail is not a picture', async () => {
+    const service = createLinkService(seedLink(publicLink));
+    const card = await service.getShareCard({ shareId: shareIdOf('test') });
+
+    /* A JPEG's first bytes. */
+    const bytes = await card.render();
+    expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  });
+});
+
 describe('PublicationsService.getShareForViewer', () => {
   const createStorageForManifest = (): PublicationsServiceDeps[1] => {
     const storage = createManifestStorageStub();
@@ -1264,7 +1315,7 @@ describe('PublicationsService.getShareForViewer', () => {
     const service = createLinkService(seedLink({ link: { disabledAt: new Date() } }));
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') }),
     ).rejects.toBeInstanceOf(GoneException);
   });
 
@@ -1272,7 +1323,7 @@ describe('PublicationsService.getShareForViewer', () => {
     const service = createLinkService(seedLink({ publication: { unpublishedAt: new Date() } }));
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -1301,7 +1352,10 @@ describe('PublicationsService.getShareForViewer', () => {
   it('marks the link owner with viewerRole owner', async () => {
     const service = createLinkService(seedLink(), { storage: createStorageForManifest() });
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.viewerRole).toBe('owner');
   });
@@ -1323,7 +1377,10 @@ describe('PublicationsService.getShareForViewer', () => {
       { storage: createStorageForManifest() },
     );
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_friend' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_friend'),
+    });
 
     expect(result.viewerRole).toBe('grantee');
   });
@@ -1341,7 +1398,7 @@ describe('PublicationsService.getShareForViewer', () => {
     );
 
     await expect(
-      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_friend' }),
+      service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_friend') }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
@@ -2176,6 +2233,134 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     expect(txInserts.find((entry) => entry.table === schema.publication)?.payload['manifestKey']).toBe(manifestKey);
   });
 
+  describe('the generated thumbnail', () => {
+    /** The smallest WebP the preview check admits: a lossy keyframe header. */
+    const picture = (width: number): Uint8Array<ArrayBuffer> => {
+      const bytes = Buffer.alloc(30);
+      bytes.write('RIFF');
+      bytes.writeUInt32LE(22, 4);
+      bytes.write('WEBP', 8);
+      bytes.write('VP8 ', 12);
+      bytes.writeUInt32LE(10, 16);
+      bytes.set([0x9d, 0x01, 0x2a], 23);
+      bytes.writeUInt16LE(width, 26);
+      bytes.writeUInt16LE(480, 28);
+      return new Uint8Array(bytes);
+    };
+    const base64 = (bytes: Uint8Array<ArrayBuffer>): string => Buffer.from(bytes).toString('base64');
+
+    /** Publishes over whatever row exists and answers what was written. */
+    const publish = async (args: {
+      readonly thumbnail: string;
+      readonly files?: Map<string, Uint8Array<ArrayBuffer>>;
+      readonly visibility?: 'private' | 'public';
+      readonly heldManifestKey?: string;
+      readonly repositoryPath?: string;
+    }) => {
+      const repositoryPath =
+        args.repositoryPath ?? seedRepository(args.files ?? new Map([['main.ts', encodeUtf8('code')]]));
+      const { databaseService, txInserts } = createPublishDatabase({
+        existingRows: [
+          {
+            id: publicationIdOf('existing'),
+            projectId: projectIdOf('1'),
+            tag: 'v1',
+            manifestKey:
+              args.heldManifestKey ??
+              `publications/${publicationIdOf('existing')}/${seededRevision(repositoryPath)}.json`,
+            visibility: 'public',
+            entryPath: 'main.ts',
+          },
+        ],
+      });
+      const storage = createManifestStorageStub();
+      const service = createTestService(
+        databaseService,
+        storage,
+        createConfigStub(),
+        createRedisStub(),
+        createRateLimiterStub(),
+        createMetricsStub(),
+        createEmailStub(),
+        createBillingStub(),
+        ...leaseDependencies(repositoryPath),
+      );
+      await service.publishFromRevision({
+        ownerId: testUserId('user_1'),
+        request: publishRequest(repositoryPath, {
+          visibility: args.visibility ?? 'public',
+          thumbnail: args.thumbnail,
+        }),
+      });
+      const puts = vi.mocked(storage.putBlob).mock.calls.map(([put]) => put);
+      const manifestPut = puts.find((put) => put.namespace === 'derivatives');
+      return {
+        repositoryPath,
+        row: txInserts.find((entry) => entry.table === schema.publication)?.payload,
+        references: txInserts.filter((entry) => entry.table === schema.blobRef).map((entry) => entry.payload['sha256']),
+        blobs: puts.filter((put) => put.namespace === 'blobs'),
+        files: (JSON.parse(new TextDecoder().decode(manifestPut?.body)) as { files: Record<string, string> }).files,
+      };
+    };
+
+    it.each(['public', 'private'] as const)('is a file of a %s version like any other', async (visibility) => {
+      const sent = picture(640);
+      const sha = sha256HexFromBytes(sent);
+      const { row, references, blobs, files } = await publish({ thumbnail: base64(sent), visibility });
+
+      expect(files['thumbnail.webp']).toBe(`sha256:${sha}`);
+      expect(references).toContain(sha);
+      expect(row?.['thumbnailKey']).toBe(`blobs/${servedBlobKey(sha, 'image/webp')}`);
+      expect(blobs).toContainEqual(
+        expect.objectContaining({ key: servedBlobKey(sha, 'image/webp'), tier: visibility, contentType: 'image/webp' }),
+      );
+    });
+
+    it('makes the same revision a new manifest only when the picture changes', async () => {
+      const first = await publish({ thumbnail: base64(picture(640)) });
+      const heldManifestKey = String(first.row?.['manifestKey']);
+      const again = await publish({
+        thumbnail: base64(picture(640)),
+        heldManifestKey,
+        repositoryPath: first.repositoryPath,
+      });
+      const redrawn = await publish({
+        thumbnail: base64(picture(800)),
+        heldManifestKey,
+        repositoryPath: first.repositoryPath,
+      });
+
+      /* The name a deleted project's retirement accepts (`publication-deletion.ts`). */
+      expect(heldManifestKey).toMatch(/\/[\da-f]{64}\.json$/u);
+      expect(first.references).toHaveLength(2);
+      expect(again.row?.['manifestKey']).toBe(heldManifestKey);
+      expect(again.references).toEqual([]);
+      expect(redrawn.row?.['manifestKey']).not.toBe(heldManifestKey);
+      expect(redrawn.references).toHaveLength(2);
+    });
+
+    it('gives way to a thumbnail the version itself holds', async () => {
+      const own = validWebpSignature();
+      const { files, row, repositoryPath } = await publish({
+        thumbnail: base64(picture(640)),
+        files: new Map([
+          ['main.ts', encodeUtf8('code')],
+          ['thumbnail.webp', own],
+        ]),
+      });
+
+      expect(files['thumbnail.webp']).toBe(`sha256:${sha256HexFromBytes(own)}`);
+      expect(row?.['manifestKey']).toContain(seededRevision(repositoryPath));
+    });
+
+    it('never costs the publish when it is not a preview', async () => {
+      const { files, row } = await publish({ thumbnail: base64(encodeUtf8('not a picture')) });
+
+      expect(files).not.toHaveProperty('thumbnail.webp');
+      expect(row?.['thumbnailKey']).toBe('defaults/thumb.webp');
+    });
+  });
+
   it('should re-point an existing publication rather than creating a second one (AC13)', async () => {
     const existing = {
       id: publicationIdOf('existing'),
@@ -2695,7 +2880,10 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
       },
     });
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.files['main.ts']).toBe(
       `http://api.test/v1/publications/${publicationIdOf('test')}/files?path=main.ts`,
@@ -2749,7 +2937,10 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
   it('should expose neither raw storage keys nor a manifest URL on the wire', async () => {
     const { service } = createViewerService({});
 
-    const result = await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    const result = await service.getShareForViewer({
+      shareId: shareIdOf('test'),
+      viewerUserId: testUserId('user_owner'),
+    });
 
     expect(result.publication).not.toHaveProperty('manifestKey');
     expect(result.publication).not.toHaveProperty('ogImageKey');
@@ -2760,7 +2951,7 @@ describe('PublicationsService.getShareForViewer tiered file URLs (R4/R6)', () =>
   it('should read the manifest from the private tier before falling back to the public bucket', async () => {
     const { service, storage } = createViewerService({});
 
-    await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: 'user_owner' });
+    await service.getShareForViewer({ shareId: shareIdOf('test'), viewerUserId: testUserId('user_owner') });
 
     expect(vi.mocked(storage.getBlob)).toHaveBeenCalledWith({
       namespace: 'derivatives',

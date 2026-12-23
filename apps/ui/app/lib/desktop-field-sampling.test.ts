@@ -73,7 +73,20 @@ describe('serveDesktopFieldSampling', () => {
     expect(createWorker).toHaveBeenCalledOnce();
   });
 
-  it('closes the channels held for a worker whose code never loaded, and starts another for the next', async () => {
+  it.each([
+    [
+      'whose code never loaded',
+      (_worker: EventTarget, onCodeLoadFailure: () => void) => {
+        onCodeLoadFailure();
+      },
+    ],
+    [
+      'that threw before it was ready',
+      (worker: EventTarget) => {
+        worker.dispatchEvent(new ErrorEvent('error', { message: 'boom' }));
+      },
+    ],
+  ])('closes the channels held for a worker %s, and starts another for the next', async (_case, failWorker) => {
     const { worker, createWorker, ready, awaitPort, relay } = harness();
     serveDesktopFieldSampling({ awaitPort, createWorker });
     const stranded = await relay();
@@ -82,7 +95,7 @@ describe('serveDesktopFieldSampling', () => {
     });
     expect(worker.postMessage).not.toHaveBeenCalled();
 
-    createWorker.mock.calls[0]![0]();
+    failWorker(worker, createWorker.mock.calls[0]![0]);
     expect(stranded.close).toHaveBeenCalledOnce();
     const next = await relay();
     await vi.waitFor(() => {

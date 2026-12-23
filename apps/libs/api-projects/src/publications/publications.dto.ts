@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { projectPreviewMaximumBytes } from '@taucad/api-git-core/project-preview-key';
 import { inviteEmailSkipReasons } from '@taucad/types/constants';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -18,8 +19,8 @@ export const publicationVisibilitySchema = z.enum(['private', 'public']);
  * description become the link's title and description (stable cloud link
  * blueprint D3). `visibility` sets who can open the project's one cloud link;
  * without it a live or stopped link keeps its setting and a new link takes
- * `defaultVisibility`, else private. Nothing is uploaded: the bytes arrived with the push and the server
- * materializes the tagged tree.
+ * `defaultVisibility`, else private. The version's bytes arrived with the push and the server materializes the
+ * tagged tree; only the generated thumbnail, which no revision holds, travels here.
  */
 export const publishRequestSchema = z
   .object({
@@ -42,6 +43,13 @@ export const publishRequestSchema = z
      * client last looked keeps its own setting.
      */
     defaultVisibility: publicationVisibilitySchema.optional(),
+    /** The project's generated `thumbnail.webp`, base64: the picture the link's preview card shows. */
+    thumbnail: z
+      .string()
+      .min(1)
+      .max(Math.ceil(projectPreviewMaximumBytes / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u)
+      .optional(),
   })
   .meta({ id: 'PublishRequest' });
 
@@ -98,6 +106,8 @@ export const publicationUrlsSchema = z
     share: z.url(),
     og: z.url(),
     thumbnail: z.url(),
+    /** The link's preview card, for a public link whose version has a thumbnail. */
+    card: z.url().optional(),
   })
   .meta({ id: 'PublicationUrls' });
 

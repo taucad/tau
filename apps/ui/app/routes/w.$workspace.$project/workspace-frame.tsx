@@ -3,11 +3,11 @@ import { Share2 } from 'lucide-react';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { floatingChromeClass } from '@taucad/ui/components/tab-bar.variants';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
 import { cn } from '@taucad/ui/utils/cn';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { createOpenWaitRecord, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
+import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import {
   ProjectComposerHandOff,
@@ -15,6 +15,7 @@ import {
   servedComposerBoxClassName,
   useProjectComposerHandOff,
 } from '#components/chat/project-composer-hand-off.js';
+import { focusTextOnPress } from '#components/chat/composer-press.js';
 import { useHandOffAdopted } from '#components/hand-off/hand-off-store.js';
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { useDepartingFirstMessage } from '#lib/departing-first-message.js';
@@ -158,7 +159,10 @@ export function WorkspaceFrame({
   readonly pathname?: string;
 }): React.JSX.Element {
   const openStartedAt = useFrameOpenStart(isDrawn, pathname);
-  const open = useMemo<OpenWait>(() => ({ startedAt: openStartedAt, isRevealed: false }), [openStartedAt]);
+  const open = useMemo<OpenWait>(
+    () => ({ startedAt: openStartedAt, isRevealed: false, record: createOpenWaitRecord() }),
+    [openStartedAt],
+  );
   const wide = useSyncExternalStore(subscribeToNothing, () => readDocumentFrameHint(pathname), noHintOnServer);
   const phone = useSyncExternalStore(
     subscribeToNothing,
@@ -328,9 +332,15 @@ function WorkspaceFrameLanes({
             <div className='pointer-events-auto mx-auto mb-2 w-[calc(100%_-_1rem)] max-w-xl shrink-0 max-md:mx-[calc(var(--spacing)*5_+_1px)] max-md:mb-0 max-md:w-auto max-md:max-w-none'>
               <div
                 {...servedComposerBox}
+                onMouseDown={(event) => {
+                  const box = event.currentTarget;
+                  focusTextOnPress(event, () => {
+                    box.querySelector('textarea')?.focus();
+                  });
+                }}
                 className={cn(
                   /* The anchor the phone frame's transcript ends at (`frameTranscriptClassName`). */
-                  'flex min-h-20.5 w-full flex-col rounded-2xl border bg-background shadow-md [anchor-name:--frame-composer] has-[textarea:focus-visible]:focus-outline',
+                  'flex min-h-20.5 w-full cursor-text flex-col rounded-2xl border bg-background shadow-md [anchor-name:--frame-composer] has-[textarea:focus-visible]:focus-outline',
                   /* On a phone at rest (empty and unfocused) the box is the live phone composer's one row, from the
                    * same shared classes. */
                   servedComposerBoxClassName,
@@ -520,7 +530,7 @@ function FrameTabStrip({ label }: { readonly label: string }): React.JSX.Element
 
 /**
  * The viewer's status slot in the frame: the open's one status (Progressive Loading Policy rule 17), the viewer pill
- * with the open's label from 1,000 ms after the open began, centred where the live stage places its status before a
+ * with the open's label and percentage from 300 ms after the open began, centred where the live stage places its status before a
  * model is drawn. It is not live: the route's busy state and announcement speak for the open (rule 22).
  *
  * @returns The status slot.
@@ -533,7 +543,7 @@ function FrameViewerStatus(): React.JSX.Element {
         data-slot='frame-viewer-status'
         className='absolute top-1/2 right-2 left-2 mx-auto flex w-fit max-w-full -translate-y-1/2'
       >
-        <WaitIndicator active variant='pill' live={false} label={projectOpenCopy.label} startedAt={open?.startedAt} />
+        <OpeningPill startedAt={open?.startedAt} />
       </div>
     </div>
   );

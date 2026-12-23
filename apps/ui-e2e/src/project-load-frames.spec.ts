@@ -1411,7 +1411,7 @@ const measureHeldTranscript = async (label: string): Promise<ProjectLoadRecord> 
 };
 
 knownDefect(
-  'F6 (A15d): with the agent host 3 s late, the chat lane shows no empty state or skeleton, its header indicator shows from 1,000 ms for at least 500 ms, and the composer keeps its box',
+  'F6 (A15d): with the agent host 3 s late, the chat lane shows no empty state or skeleton, its header indicator shows from 300 ms for at least 500 ms, and the composer keeps its box',
   {
     artifact: 'f6-wide',
     expectedFailure: false,
@@ -1428,7 +1428,7 @@ knownDefect(
           emptyState: empty.slice(0, 3).map((entry) => describeEntry(entry)),
           skeletons: skeletons.slice(0, 3).map((entry) => describeEntry(entry)),
           indicatorShown: shown.length > 0,
-          indicatorEarly: shown.filter((span) => span.from < 1000).map((span) => span.from),
+          indicatorEarly: shown.filter((span) => span.from < 300).map((span) => span.from),
           indicatorShort: shown.filter((span) => span.longest < 500).map((span) => span.longest),
           composer: composerChanges.map((entry) => `${describeFrame(entry)}: y ${entry.y}, ${entry.height} px`),
         },
@@ -1863,7 +1863,7 @@ const assertViewerStage = ({ record, backend }: ViewerStageLoad, strict: boolean
       canvases: canvases.length,
       defaultSize: firstCanvas?.width === 300 && firstCanvas.height === 150,
       pillShown: pill.length > 0,
-      pillEarly: pill.filter((span) => span.from < 1000).map((span) => span.from),
+      pillEarly: pill.filter((span) => span.from < 300).map((span) => span.from),
     },
     `F8: the viewer stage during the held file check (canvases created in ${describeFrames(canvases) || 'no frame'}, last on ${backend.backend}; a WebGPU adapter ${backend.hasWebGpuAdapter ? 'answers' : 'does not answer'})`,
     {
@@ -1879,7 +1879,7 @@ const assertViewerStage = ({ record, backend }: ViewerStageLoad, strict: boolean
 };
 
 knownDefect(
-  'F8 (A14, A15e): with the first file check 3 s late, no "Preparing model" block shows, the stage mounts once with one canvas per renderer backend at a real size, and the pill shows from 1,000 ms',
+  'F8 (A14, A15e): with the first file check 3 s late, no "Preparing model" block shows, the stage mounts once with one canvas per renderer backend at a real size, and the pill shows from 300 ms',
   {
     artifact: 'f8-wide',
     expectedFailure: false,
@@ -2184,19 +2184,19 @@ const measureSourceOpen = async (
   return { record, clicked: clicked!, sentAt: first!.sentAt, answeredAt: first!.t };
 };
 
-/* The read is answered 600 ms after the page's click (`fromClick`), so every sample answers inside the reveal; a send
+/* The read is answered 150 ms after the page's click (`fromClick`), so every sample answers inside the reveal; a send
    300 ms or more after the click is a product delay before the read, and fails the row (A15f2). */
-knownDefect('F12 source pane (A15f): a file opened from the tree with its read 600 ms late shows no wait indicator', {
-  artifact: 'f12-600-wide',
+knownDefect('F12 source pane (A15f): a file opened from the tree with its read 150 ms late shows no wait indicator', {
+  artifact: 'f12-150-wide',
   expectedFailure: false,
   budget: loadBudget,
-  measure: async () => measureSourceOpen('f12-600-wide', 600, { fromClick: true }),
+  measure: async () => measureSourceOpen('f12-150-wide', 150, { fromClick: true }),
   assert: ({ record, clicked, sentAt, answeredAt }) => {
     const shown = shownSpans(regionsOf(record, 'fileIndicator')).filter((span) => span.from >= clicked.t);
     expectMeasured(
       {
         sentPromptly: sentAt - clicked.t < 300,
-        answeredBeforeReveal: answeredAt - clicked.t < 1000,
+        answeredBeforeReveal: answeredAt - clicked.t < 300,
         drawn: shown.map((span) => `from ${span.from - clicked.t} ms`),
       },
       `F12: the read was sent ${sentAt - clicked.t} ms and answered ${answeredAt - clicked.t} ms after the page's click; the indicator showed ${shown.map((span) => `from ${span.from - clicked.t} ms`).join(', ') || 'never'}`,
@@ -2206,12 +2206,12 @@ knownDefect('F12 source pane (A15f): a file opened from the tree with its read 6
 });
 
 knownDefect(
-  'F12 source pane (A15f): a file opened from the tree with its read 1,100 ms late shows its indicator from 1,000 ms after the click until at least 1,500 ms',
+  'F12 source pane (A15f): a file opened from the tree with its read 500 ms late shows its indicator from 300 ms after the click until at least 800 ms',
   {
-    artifact: 'f12-1100-wide',
+    artifact: 'f12-500-wide',
     expectedFailure: false,
     budget: loadBudget,
-    measure: async () => measureSourceOpen('f12-1100-wide', 1100),
+    measure: async () => measureSourceOpen('f12-500-wide', 500),
     assert: ({ record, clicked: click, answeredAt }) => {
       const shown = shownSpans(regionsOf(record, 'fileIndicator'), record.frameTimes).filter(
         (span) => span.from >= click.t,
@@ -2224,17 +2224,17 @@ knownDefect(
       expectMeasured(
         {
           spans: shown.length,
-          revealAfterClick: first === undefined ? undefined : first.from - click.t >= 1000,
+          revealAfterClick: first === undefined ? undefined : first.from - click.t >= 300,
           revealBeforeAnswer: first === undefined ? undefined : first.from <= answeredAt + 20,
-          /* The blueprint's row: visible from 1,000 ms to 1,500 ms after the wait starts. `to` is the first frame without it. */
-          heldTo1500: first === undefined ? undefined : first.to - click.t >= 1500,
+          /* The blueprint's row: visible from 300 ms to 800 ms after the wait starts. `to` is the first frame without it. */
+          heldTo800: first === undefined ? undefined : first.to - click.t >= 800,
           /* In frames: a frame painted after the answer without the text is a late render, a frame a loaded runner paints
              late is not; the reply renders in the next task, so at most two go by. 500 ms bounds a long task that holds
              the text back with no frame at all (a loaded runner was seen at 334 ms). */
           textAtAnswer: text === undefined ? undefined : afterAnswer.length <= 2 && text.t - answeredAt < 500,
         },
         `F12: after the click at ${click.t} ms the indicator showed ${shown.map((span) => `${span.from}-${span.to} (at most ${span.longest} ms)`).join(', ') || 'never'}; the read answered at ${answeredAt} ms and the text showed at ${String(text?.t)} ms, ${afterAnswer.length} frames after the answer without it (the longest ${longestFrame} ms)`,
-        { spans: 1, revealAfterClick: true, revealBeforeAnswer: true, heldTo1500: true, textAtAnswer: true },
+        { spans: 1, revealAfterClick: true, revealBeforeAnswer: true, heldTo800: true, textAtAnswer: true },
       );
     },
   },

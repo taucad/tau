@@ -44,6 +44,12 @@ export type RenderTierFeatures = Readonly<{
    * 70 to 140 ms. Orbiting never re-bakes on either.
    */
   groundShadow: 'full' | 'coarse';
+  /**
+   * The world-fixed key light and the shadows it casts on the model: `full` (1024² atlas tiles) on a hardware GPU with a
+   * fine pointer, `coarse` (512² tiles, fewer reads) on a phone or tablet, `off` on a software rasterizer, where the
+   * atlas reads per lit fragment cost every frame.
+   */
+  selfShadow: 'full' | 'coarse' | 'off';
 }>;
 
 /**
@@ -113,6 +119,7 @@ export const renderTierFeatures = (
         ? coarsePointerEnvironmentResolution
         : defaultEnvironmentResolution,
     groundShadow: reduced || isCoarsePointerDevice() ? 'coarse' : 'full',
+    selfShadow: reduced ? 'off' : isCoarsePointerDevice() ? 'coarse' : 'full',
   };
 };
 

@@ -8,24 +8,18 @@ import {
 import { fieldFrameBudgetMilliseconds, fieldStepRungs } from '#graphics/three/materials/field-guards.js';
 
 describe('BRep table governor', () => {
-  it('should have one rung for each of the field governor, the first at full resolution with Newton', () => {
+  it('should have one rung for each of the field governor, the first at full resolution', () => {
     expect(brepTableRungs).toHaveLength(fieldStepRungs.length);
-    expect(brepTableRungOf(initialBrepTableGovernor)).toEqual({
-      resolutionScale: 1,
-      freeform: 'newton',
-    });
+    expect(brepTableRungOf(initialBrepTableGovernor)).toEqual({ resolutionScale: 1 });
   });
 
-  it('should step down a rung after two slow frames, lowering resolution and drawing freeform faces as grids', () => {
+  it('should step down a rung after two slow frames, lowering resolution', () => {
     const slow = fieldFrameBudgetMilliseconds + 1;
     const once = governBrepTableFrame(initialBrepTableGovernor, slow);
     const twice = governBrepTableFrame(once, slow);
 
     expect(brepTableRungOf(once).resolutionScale).toBe(1);
-    expect(brepTableRungOf(twice)).toEqual({
-      resolutionScale: 0.75,
-      freeform: 'grid',
-    });
+    expect(brepTableRungOf(twice)).toEqual({ resolutionScale: 0.75 });
   });
 
   it('should exhaust at the last rung and never index past it', () => {

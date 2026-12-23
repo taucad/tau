@@ -364,6 +364,11 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   const app = express();
   app.disable('x-powered-by');
   app.use(coiMiddleware());
+  /* Link preview cards are shown by other origins, as netlify.toml allows on the hosted site. */
+  app.use('/share-cards', (_request, response, next) => {
+    response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  });
   app.use('/assets', compressedStatic('build/client/assets', 'public, max-age=31536000, immutable'));
   app.use('/assets', express.static('build/client/assets', { immutable: true, maxAge: '1y' }));
   app.get(serviceWorkerPaths, serveServiceWorker('build/client'));

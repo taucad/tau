@@ -31,12 +31,29 @@ describe('viewerRenderProfile', () => {
   });
 
   it('should light with the softbox studio, a camera-relative headlamp and a low ambient fill', () => {
-    const { softbox: _softbox, ...lighting } = viewerRenderProfile.lighting;
+    const { softbox: _softbox, key: _key, ...lighting } = viewerRenderProfile.lighting;
     expect(lighting).toStrictEqual({
       environmentIntensity: 1,
       ambientIntensity: 0.1,
       headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2, targetRightSkew: 0, targetUpSkew: 0, targetDistance: 2 },
       environmentResolution: { default: 512, coarsePointer: 256, softwareRasterizer: 64 },
+    });
+  });
+
+  it('should cast the soft shadows with a raised key that takes over part of the environment', () => {
+    expect(viewerRenderProfile.lighting.key).toStrictEqual({
+      azimuthDegrees: 165,
+      elevationDegrees: 50,
+      coneDegrees: 10,
+      intensity: 5.8,
+      environment: 0.55,
+      samples: 12,
+      tile: { full: 1024, coarse: 512 },
+      taps: { full: 4, coarse: 2 },
+      bias: 0.5,
+      soft: 1,
+      wallOffset: 1,
+      filter: 1,
     });
   });
 

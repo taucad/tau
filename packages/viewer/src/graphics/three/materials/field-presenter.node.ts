@@ -26,7 +26,7 @@ import {
 } from 'three';
 import type { Material, MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, UniformNode } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
+import type { Node, Renderer } from 'three/webgpu';
 import {
   Fn,
   OnBeforeMaterialUpdate,
@@ -51,11 +51,13 @@ import { decodeFieldTexels, fieldLimits, fieldMarchProfile } from '@taucad/field
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { createFieldFrame, fieldConePrepass } from '#graphics/three/materials/field-frame.js';
-import type { FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
+import type { FieldPixelRay, FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
+import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { setFieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
 import type { FieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
 import { createFieldGroundTrace } from '#graphics/three/materials/field-ground-trace.js';
+import { createFieldKeyTrace } from '#graphics/three/materials/field-key-trace.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
@@ -141,8 +143,9 @@ export type FieldPresenter = Readonly<{
    */
   countConePasses: () => number;
   /**
-   * How the field casts the ground shadow (registered on {@link FieldPresenter.mesh} for the ground shadow to find):
-   * its solid traced top down and bottom up over its footprint, once per change of its shape, never per frame.
+   * How the field casts shadows (registered on {@link FieldPresenter.mesh} for the ground shadow to find):
+   * its solid traced top down and bottom up over its footprint for the floor, and along the key light's samples for the
+   * shadow on the model, once per change of its shape, never per frame.
    */
   ground: FieldGroundCaster;
   /** Ground trace passes drawn since the presenter was created. Diagnostics and tests. */
@@ -628,6 +631,12 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const isResolvedHit = resolvedKind.greaterThan(0.5);
   const isResolvedCap = resolvedKind.greaterThan(1.5).and(resolvedKind.lessThan(2.5));
   material.maskNode = (options.sceneCap ?? true) ? isResolvedHit : isResolvedHit.and(isResolvedCap.not());
+  // Lights read the marched hit, never the proxy box fragment behind it.
+  material.contextNode = hitSurfaceContext({
+    world: resolvedWorld as unknown as Node<'vec3'>,
+    view: resolvedView as unknown as Node<'vec3'>,
+    normalView: resolvedNormal as unknown as Node<'vec3'>,
+  });
   material.colorNode = Fn(() => {
     // The scene pass owns the trace: before the box draws, the G-buffer is brought to this camera and state.
     OnBeforeMaterialUpdate((update: FieldTraceFrame) => {
@@ -831,40 +840,46 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
   adopt(program);
 
-  // The ground trace: the same march, step cap and bounds clip as the picture, down and up vertical lines over the
-  // footprint, with no section (a mesh casts its whole shape through a cut too) and the full step cap whatever the
-  // frame governor allows. Its pipeline is built on the first ground trace and never again.
+  // The shadow traces: the same march, step cap and bounds clip as the picture, with no section (a mesh casts its whole
+  // shape through a cut too) and the full step cap whatever the frame governor allows. The floor's goes down and up
+  // vertical lines over the footprint, the key light's along each of its samples. Each builds its pipeline on its first
+  // draw and never again.
   const groundSteps = new UniformNode(stepCap, 'uint');
   const noSection = uniform(new Vector2());
   const noHalfSpace = uniform(new Vector4());
-  const groundTrace = createFieldGroundTrace(
-    { moduleToWorld: () => moduleToWorld.value, boundsMin, boundsMax },
-    (ray) =>
-      trace({
-        ro: ray.ro,
-        rd: ray.rd,
-        tFar: ray.far,
-        tStart: float(0),
-        boundsMin,
-        boundsMax,
-        march,
-        flags,
-        maxSteps: groundSteps,
-        cone: ray.cone,
-        toWorld: moduleToWorld,
-        section: noSection,
-        ...Object.fromEntries(Object.keys(sectionArguments).map((name) => [name, noHalfSpace])),
-        ...(program.time ? { clock: time } : {}),
-        ...slotArguments,
-        ...textureArguments,
-      }) as unknown as Node<'vec4'>,
-  );
+  const shadowSource = { moduleToWorld: () => moduleToWorld.value, boundsMin, boundsMax };
+  const traceShadowRay = (ray: FieldPixelRay): Node<'vec4'> =>
+    trace({
+      ro: ray.ro,
+      rd: ray.rd,
+      tFar: ray.far,
+      tStart: float(0),
+      boundsMin,
+      boundsMax,
+      march,
+      flags,
+      maxSteps: groundSteps,
+      cone: ray.cone,
+      toWorld: moduleToWorld,
+      section: noSection,
+      ...Object.fromEntries(Object.keys(sectionArguments).map((name) => [name, noHalfSpace])),
+      ...(program.time ? { clock: time } : {}),
+      ...slotArguments,
+      ...textureArguments,
+    }) as unknown as Node<'vec4'>;
+  const groundTrace = createFieldGroundTrace(shadowSource, traceShadowRay);
+  const keyTrace = createFieldKeyTrace(shadowSource, traceShadowRay);
+  const canTrace = (renderer: unknown): renderer is Renderer =>
+    (renderer as Partial<{ backend: { isWebGPUBackend?: boolean } }> | undefined)?.backend?.isWebGPUBackend === true;
   const ground: FieldGroundCaster = {
     revision: () => shapeRevision,
-    trace: async (renderer, basis) =>
-      (renderer as Partial<{ backend: { isWebGPUBackend?: boolean } }> | undefined)?.backend?.isWebGPUBackend === true
-        ? groundTrace.trace(renderer as Parameters<typeof groundTrace.trace>[0], basis)
-        : undefined,
+    trace: async (renderer, basis) => (canTrace(renderer) ? groundTrace.trace(renderer, basis) : undefined),
+    bounds: () => groundTrace.measured() ?? keyTrace.bounds(),
+    drawKeyTile(renderer, tile) {
+      if (canTrace(renderer)) {
+        keyTrace.draw(renderer, tile);
+      }
+    },
   };
   setFieldGroundCaster(mesh, ground);
 
@@ -923,6 +938,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       setFieldGroundCaster(mesh, undefined);
       frame.dispose();
       groundTrace.dispose();
+      keyTrace.dispose();
       mesh.geometry.dispose();
       material.dispose();
       pickMaterial.dispose();

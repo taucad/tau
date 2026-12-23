@@ -13,7 +13,6 @@ vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', async (load
   ...(await loadOriginal<typeof SyncPlaceholder>()),
   useIsOpenBoundWait: () => false,
   useProjectOpenRetry: () => () => undefined,
-  useStageWaitStart: () => 0,
 }));
 
 /**

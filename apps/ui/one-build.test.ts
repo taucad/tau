@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 // oxlint-disable-next-line no-restricted-imports -- this test reads the build's own chunk rule.
-import { cloudCoreModulePattern, githubConnectionIdModulePattern } from './vite.config.js';
+import { cloudCoreModulePattern, isIdKindModule, shareCardModulePattern } from './vite.config.js';
 import { zooNeutralCloseMessages } from '#cloud/zoo-close-messages.js';
 
 /*
@@ -83,11 +83,27 @@ describe('cloudCoreModulePattern', () => {
   });
 });
 
-describe('githubConnectionIdModulePattern', () => {
-  it('should hold the GitHub connection id kind only', () => {
-    expect(githubConnectionIdModulePattern.test('/repo/libs/types/src/github-connection-id.ts')).toBe(true);
-    expect(githubConnectionIdModulePattern.test(String.raw`C:\repo\libs\types\src\github-connection-id.ts`)).toBe(true);
-    expect(githubConnectionIdModulePattern.test('/repo/libs/types/src/github-connection-id.test.ts')).toBe(false);
-    expect(githubConnectionIdModulePattern.test('/repo/apps/ui/app/lib/github-connections.ts')).toBe(false);
+describe('isIdKindModule', () => {
+  it('should hold the modules that declare id kinds, wherever they are, and nothing else', () => {
+    const held = (path: string): boolean => isIdKindModule(join(workspace, path));
+    expect(held('libs/types/src/github-connection-id.ts')).toBe(true);
+    expect(held('packages/core/project/src/chat-history-id.ts')).toBe(true);
+    expect(isIdKindModule(`${join(workspace, 'packages/core/cache/src/digest-kinds.ts')}?v=1`)).toBe(true);
+    // Named like a kind module, and declares none.
+    expect(held('apps/libs/ui-core/src/lib/api-request-id.ts')).toBe(false);
+    // Declares a kind among other code.
+    expect(held('apps/ui/app/workers/agent-host.contract.ts')).toBe(false);
+    expect(held('libs/types/src/github-connection-id.test.ts')).toBe(false);
+    expect(isIdKindModule('/elsewhere/libs/types/src/github-connection-id.ts')).toBe(false);
+  });
+});
+
+describe('shareCardModulePattern', () => {
+  it('should hold the link preview tags only, never the renderer', () => {
+    expect(shareCardModulePattern.test('/repo/apps/libs/share-card/src/index.ts')).toBe(true);
+    expect(shareCardModulePattern.test(String.raw`C:\repo\apps\libs\share-card\src\share-card.ts`)).toBe(true);
+    expect(shareCardModulePattern.test('/repo/apps/ui/app/lib/site-origin.ts')).toBe(true);
+    expect(shareCardModulePattern.test('/repo/apps/libs/share-card/src/render.ts')).toBe(false);
+    expect(shareCardModulePattern.test('/repo/apps/ui/app/lib/website-origin.ts')).toBe(false);
   });
 });

@@ -837,9 +837,9 @@ describe('project open order (A0.7)', () => {
       expect(facts.viewer).toEqual({ mounts: 1, removals: 0 });
       expect(preparing.read().map((node) => node.getAttribute('aria-label'))).toEqual([]);
       /* T9: the check began on the mounted stage, so its indicator counts the full delay from now and the 200 ms check
-       * never shows it: no wait indicator before 1 s. */
+       * never shows it: no wait indicator before 300 ms. */
       expect(indicators.read().length, 'the stage mounted its wait indicator for the check').toBeGreaterThan(0);
-      expect(reveals.filter((revealDelay) => revealDelay === 'none' || Number.parseFloat(revealDelay) < 1000)).toEqual(
+      expect(reveals.filter((revealDelay) => revealDelay === 'none' || Number.parseFloat(revealDelay) < 300)).toEqual(
         [],
       );
     } finally {
@@ -863,18 +863,20 @@ describe('viewer stage through the file check (A15e; C11, P-j, U13 remainder)', 
   };
   /** The entry's geometry unit, as the adapter creates it once the files settle: idle, with nothing built yet. */
   const admitGeometryUnit = (): void => {
+    const snapshot = {
+      status: 'active',
+      context: {
+        entryPath: mainEntryPath,
+        kernelIssues: new Map(),
+        gpuIssues: [],
+        units: { length: 'mm' },
+      },
+      hasTag: () => false,
+      matches: () => false,
+    };
     projectValue.geometryUnits.set(mainEntryPath, {
       id: 'cad-main',
-      getSnapshot: () => ({
-        status: 'active',
-        context: {
-          entryPath: mainEntryPath,
-          kernelIssues: new Map(),
-          units: { length: 'mm' },
-        },
-        hasTag: () => false,
-        matches: () => false,
-      }),
+      getSnapshot: () => snapshot,
       subscribe: () => ({ unsubscribe: () => undefined }),
       on: () => ({ unsubscribe: () => undefined }),
       send: () => undefined,

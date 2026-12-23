@@ -7,7 +7,7 @@ import { publicationApiCode } from '@taucad/types/constants';
 import {
   createPublicationLoader,
   PublicationInteractiveSurface,
-  publicationMeta as meta,
+  publicationMeta,
 } from '#components/share/tau-publication.js';
 import type { PublicationRouteLoaderData } from '#components/share/tau-publication.js';
 import type { PublicationLockReason } from '#components/share/publication-lock-screen.js';
@@ -38,18 +38,17 @@ const loaderHeaders = (result: unknown): Headers => {
   return new Headers(init?.headers);
 };
 
-// eslint-disable-next-line @typescript-eslint/naming-convention -- mock mirrors the module's exported component.
 vi.mock('@taucad/ui/components/client-only', () => ({ ClientOnly: () => null }));
 
 const sharedProjectWorkbench = vi.fn(() => null);
 const viewerServices: PublicationViewerServices = {
   sharedProjectWorkbench,
+  openingScreen: () => null,
   workerGate: () => null,
   errorPage: () => null,
   useAuthLinks: () => ({ magicLink: '/auth/magic-link', signUp: '/auth/sign-up', signOut: '/auth/sign-out' }),
   useSession: () => ({ data: undefined, isPending: false }),
 };
-const thumbnailPath = 'thumbnail.webp';
 
 const sampleLoaderData: PublicationRouteLoaderData = {
   publication: {
@@ -435,56 +434,68 @@ describe('Tau publication client environment', () => {
  * The meta function's arguments with only what it reads: the cast stands in for the location and matches it never
  * reads.
  */
-const metaArgs = (loaderData: Parameters<typeof meta>[0]['loaderData']): Parameters<typeof meta>[0] =>
-  ({ loaderData, params: { id: 'shr_1' }, location: {}, matches: [] }) as unknown as Parameters<typeof meta>[0];
-
 describe('Tau publication metadata', () => {
-  it('emits social image metadata only when the canonical thumbnail is present in files', () => {
-    const thumbnail = 'https://cdn.example/blobs/thumb.webp';
-    const loaderData = {
-      ...sampleLoaderData,
-      files: { ...sampleLoaderData.files, [thumbnailPath]: thumbnail },
-    };
-
-    const tags = meta(metaArgs(loaderData));
-
-    expect(tags).toEqual(
-      expect.arrayContaining([
-        { property: 'og:image', content: thumbnail },
-        { name: 'twitter:card', content: 'summary_large_image' },
-        { name: 'twitter:image', content: thumbnail },
-      ]),
+  const page = { origin: 'https://tau.example', url: 'https://tau.example/s/tau~shr_1' };
+  const publicData = {
+    ...sampleLoaderData,
+    publication: { ...sampleLoaderData.publication, visibility: 'public', description: 'A demo.' },
+  };
+  const contentOf = (tags: ReturnType<typeof publicationMeta>, key: string): string | undefined => {
+    const tag = tags.find(
+      (entry) => ('property' in entry && entry.property === key) || ('name' in entry && entry.name === key),
     );
+    return tag && 'content' in tag ? tag.content : undefined;
+  };
+
+  it('names a public project and shows its card', () => {
+    const card = 'https://api.example/v1/shares/shr_1/card/demo-pub.jpg?v=1-00000000';
+    const tags = publicationMeta({
+      ...page,
+      loaderData: { ...publicData, urls: { ...publicData.urls, card } },
+    });
+
+    expect(tags).toContainEqual({ title: 'Demo Pub · Tau' });
+    expect(contentOf(tags, 'og:title')).toBe('Demo Pub');
+    expect(contentOf(tags, 'og:description')).toBe('A demo.');
+    expect(contentOf(tags, 'og:image')).toBe(card);
+    expect(contentOf(tags, 'og:image:alt')).toBe('Preview of Demo Pub');
+    expect(contentOf(tags, 'twitter:card')).toBe('summary_large_image');
+    expect(contentOf(tags, 'robots')).toBeUndefined();
   });
 
-  it('does not treat the API fallback thumbnail URL as evidence of a published thumbnail', () => {
-    const tags = meta(metaArgs(sampleLoaderData));
+  it('shows the wordmark card for a public project without a thumbnail, never the raw or default image', () => {
+    const tags = publicationMeta({
+      ...page,
+      loaderData: { ...publicData, files: { ...publicData.files, 'thumbnail.webp': 'https://cdn.example/t.webp' } },
+    });
 
-    expect(tags?.some((tag) => 'property' in tag && tag.property === 'og:image')).toBe(false);
-    expect(tags?.some((tag) => 'name' in tag && typeof tag.name === 'string' && tag.name.startsWith('twitter:'))).toBe(
-      false,
-    );
+    expect(contentOf(tags, 'og:image')).toMatch(/^https:\/\/tau\.example\/share-cards\/tau\.jpg\?v=/u);
   });
 
-  it('adds noindex and no-referrer for private publications', () => {
-    const tags = meta(metaArgs(sampleLoaderData));
+  it('keeps a private project’s name to the viewer’s own tab', () => {
+    const tags = publicationMeta({ ...page, loaderData: sampleLoaderData });
 
-    expect(tags).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'robots', content: 'noindex' }),
-        expect.objectContaining({ name: 'referrer', content: 'no-referrer' }),
-      ]),
-    );
+    expect(tags).toContainEqual({ title: 'Demo Pub · Tau' });
+    expect(JSON.stringify(tags.filter((tag) => !('title' in tag)))).not.toContain('Demo Pub');
+    expect(contentOf(tags, 'og:title')).toBe('Private project');
+    expect(contentOf(tags, 'og:image')).toContain('/share-cards/tau.jpg');
+    expect(contentOf(tags, 'robots')).toBe('noindex, nofollow');
+    expect(contentOf(tags, 'referrer')).toBe('no-referrer');
   });
 
-  it('does not emit noindex for public publications', () => {
-    const loaderData = {
-      ...sampleLoaderData,
-      publication: { ...sampleLoaderData.publication, visibility: 'public' },
-    };
+  it.each([
+    [401, 'Private project'],
+    [403, 'Private project'],
+    [404, 'Project not available'],
+    [410, 'Project not available'],
+    [429, 'Shared project'],
+    [503, 'Shared project'],
+  ])('answers a link refused with %i as "%s"', (status, title) => {
+    const error = { status, statusText: '', internal: false, data: '{}' };
+    const tags = publicationMeta({ ...page, loaderData: undefined, error });
 
-    const tags = meta(metaArgs(loaderData));
-
-    expect(tags?.some((t) => 'name' in t && t.name === 'robots')).toBe(false);
+    expect(contentOf(tags, 'og:title')).toBe(title);
+    expect(contentOf(tags, 'robots')).toBe('noindex, nofollow');
+    expect(contentOf(tags, 'og:image')).toContain('/share-cards/tau.jpg');
   });
 });

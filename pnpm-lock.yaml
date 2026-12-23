@@ -757,11 +757,11 @@ catalogs:
       specifier: ^5.1.16
       version: 5.1.16
     nanoraster:
-      specifier: ^0.13.2
-      version: 0.13.2
+      specifier: ^0.13.3
+      version: 0.13.3
     nanoraster-darwin-arm64:
-      specifier: 0.13.2
-      version: 0.13.2
+      specifier: 0.13.3
+      version: 0.13.3
     netlify-cli:
       specifier: ^27.12.0
       version: 27.12.0
@@ -1062,7 +1062,7 @@ overrides:
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
   replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1077,14 +1077,16 @@ patchedDependencies:
   '@radix-ui/react-focus-guards@1.2.0': 434c26b253835197c034ac40a29dbf36383ad0e7e5116950091074e9705d85c6
   '@react-router/dev@8.5.1': 86e3078c6a1fb1b68b7449039726334f5fcd7640514a672f32c78b2d468db996
   '@react-router/fs-routes@8.5.1': b44264b6c993f0838c896f37482192fdfb55b5ec1392fb69cb0ff380075432e3
+  '@tscircuit/core@0.0.2509': 675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce
   '@tscircuit/jscad@0.0.6': 6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40
-  circuit-json-to-gerber@0.0.132: 51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579
+  circuit-json-to-gerber@0.0.132: 072abc836df754049c76f5c422a39e762c47c24655b50e60ad6d86015c7332e9
   circuit-json-to-gltf@0.0.169: de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440
   n8ao@1.10.2: 7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887
   react-remove-scroll-bar@2.3.8: b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013
   react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
   three@0.184.0: af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358
+  uint8array-extras@1.6.0: 5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445
   vaul@1.1.2: c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd
   vite-plugin-mkcert@2.0.0: 03b480d5b58a772a5b8d09aa61601839139c389c323e1d4fe6e70d399a4a2128
   zod@4.4.3: d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315
@@ -1460,8 +1462,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -1491,7 +1493,7 @@ importers:
         version: 8.71.2(eslint@9.32.0(jiti@2.7.0)(supports-color@11.0.0))(typescript@5.9.3)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -1970,6 +1972,9 @@ importers:
       resend:
         specifier: 'catalog:'
         version: 6.32.1(@react-email/render@2.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.0.15)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -2237,13 +2242,13 @@ importers:
         version: 0.5.0
       nanoraster:
         specifier: 'catalog:'
-        version: 0.13.2
+        version: 0.13.3
       pino-pretty:
         specifier: 'catalog:'
         version: 13.2.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -3397,6 +3402,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../share-card
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -3765,7 +3773,7 @@ importers:
         version: 11.0.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4157,7 +4165,7 @@ importers:
         version: 2.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4398,7 +4406,7 @@ importers:
         version: 1.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vscode-languageserver-protocol:
         specifier: ^3.18.0
         version: 3.18.4
@@ -4512,7 +4520,7 @@ importers:
         version: 4.41.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4605,6 +4613,9 @@ importers:
       '@taucad/share':
         specifier: workspace:*
         version: link:../share
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../share-card
       '@taucad/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -4628,7 +4639,7 @@ importers:
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4672,6 +4683,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
@@ -4794,6 +4808,16 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
+    devDependencies:
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  apps/libs/share-card:
+    dependencies:
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.0.15)
     devDependencies:
       vitest:
         specifier: 5.1.2
@@ -5465,6 +5489,9 @@ importers:
       '@taucad/share':
         specifier: workspace:*
         version: link:../libs/share
+      '@taucad/share-card':
+        specifier: workspace:*
+        version: link:../libs/share-card
       '@taucad/skills':
         specifier: workspace:*
         version: link:../../packages/skills
@@ -5602,7 +5629,7 @@ importers:
         version: 2.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -6153,7 +6180,7 @@ importers:
     dependencies:
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   libs/fs-bridge:
     dependencies:
@@ -6386,8 +6413,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -6494,7 +6521,7 @@ importers:
         version: 5.1.16
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -6597,7 +6624,7 @@ importers:
         version: 0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -7618,7 +7645,7 @@ importers:
         version: 3.4.1(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.0.15))(esbuild-wasm@0.28.2)
       nanoraster:
         specifier: 'catalog:'
-        version: 0.13.2
+        version: 0.13.3
       omggif:
         specifier: 'catalog:'
         version: 1.0.10
@@ -7646,7 +7673,7 @@ importers:
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
       nanoraster-darwin-arm64:
         specifier: 'catalog:'
-        version: 0.13.2
+        version: 0.13.3
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -7834,7 +7861,7 @@ importers:
         version: 3.10.2
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -7864,7 +7891,7 @@ importers:
         version: link:../../parameters
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/assimp':
         specifier: workspace:*
@@ -7949,8 +7976,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -7993,7 +8020,7 @@ importers:
         version: link:../../core/bundler
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*
@@ -8191,7 +8218,7 @@ importers:
         version: 0.0.74(typescript@5.9.3)
       '@tscircuit/core':
         specifier: 'catalog:'
-        version: 0.0.2509(ee8518437d2ea680c4f3f862d8077ee2)
+        version: 0.0.2509(patch_hash=675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce)(ee8518437d2ea680c4f3f862d8077ee2)
       '@tscircuit/create-fdm-enclosure':
         specifier: 'catalog:'
         version: 0.0.7(@resvg/resvg-js@2.6.2)(@tscircuit/image-utils@0.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -8251,7 +8278,7 @@ importers:
         version: 0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3)
       circuit-json-to-gerber:
         specifier: 'catalog:'
-        version: 0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
+        version: 0.0.132(patch_hash=072abc836df754049c76f5c422a39e762c47c24655b50e60ad6d86015c7332e9)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
       circuit-json-to-gltf:
         specifier: 'catalog:'
         version: 0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(169ac1c4da06b0779675e24926c86c42)
@@ -8438,6 +8465,9 @@ importers:
       nanoid:
         specifier: 'catalog:'
         version: 5.1.16
+      uint8array-extras:
+        specifier: 'catalog:'
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -9195,6 +9225,9 @@ importers:
       '@taucad/nx':
         specifier: workspace:*
         version: link:../tools/nx
+      '@taucad/oxlint':
+        specifier: workspace:*
+        version: link:../libs/oxlint
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../libs/telemetry
@@ -16722,8 +16755,8 @@ packages:
     resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4':
-    resolution: {integrity: sha512-+g+EbW6p/4p3Q7yWBKvq9DR3rM/iIJ3pW5lfG99SSZAYsykNuYDY6EmudzSy/kyTIF8hfuC+Dk/fBg2CgirNkQ==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5':
+    resolution: {integrity: sha512-2iHEi3aQHjoPZQNEQOa8BxDDSZ6rbyY0X7FXlqRm1T40WteDdnOzy4/+49j6r7Rv/P0gNvcv+YIGhR/UEvcG3A==}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
@@ -24427,110 +24460,110 @@ packages:
     engines: {node: ^18 || >=20}
     hasBin: true
 
-  nanoraster-android-arm-eabi@0.13.2:
-    resolution: {integrity: sha512-9TAv5tc+6N/+Xmywm5T9m8cR1QMvCQ5dXxzWg61dfdNhGugAN4qjag/EELoqy6adRXW2RCLpX+8nSsoKC/ZnNQ==}
+  nanoraster-android-arm-eabi@0.13.3:
+    resolution: {integrity: sha512-s0+scDY/hBLixKb13rE2dm3J78Jl1bwWwh2T2hhQxRfgxXx2cGRCo+0ySdMQQHGPKecj9EwU/AFvawa2M7FTaQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [android]
 
-  nanoraster-android-arm64@0.13.2:
-    resolution: {integrity: sha512-fh3BtIGnj/hKfPg1DbREf6IAEr1wCplSaz1euGHSIJl/fAC799q6vt+P30bqzeZWUDZ0WOyVnoq3PEw59Hch8g==}
+  nanoraster-android-arm64@0.13.3:
+    resolution: {integrity: sha512-OJHk7oOKUayo9uKH1E49j0d1D0UA7X7mwPvQXIfk1w9Mc/JoI0XAKISa/piFn7NjZcTJIC5fa+D5EOH2R3uRoQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [android]
 
-  nanoraster-darwin-arm64@0.13.2:
-    resolution: {integrity: sha512-j6q2W8TX0JlwobdHvvEilRmoxQp4EcV26O3NRadjIqGfUwGe02auuzImW4JfN6sFKbtT/lEkGimTmcGvh/HJEA==}
+  nanoraster-darwin-arm64@0.13.3:
+    resolution: {integrity: sha512-f7YQL8VeK07yQxEyhMhwHdhL4VirNtJCByAzgPC2f/hMEZsggZBM1kJnAAwytqXH/vklHye34zu6NWst6fcHKA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [darwin]
 
-  nanoraster-darwin-x64@0.13.2:
-    resolution: {integrity: sha512-Aq+hba+TcXA1uUinnZpbjO/2sT+sZz2r1ZUldgWgbW5bpOwzW/AtfuokTZFleAlawAtbc+BSVWyyHUz+0/Cn5w==}
+  nanoraster-darwin-x64@0.13.3:
+    resolution: {integrity: sha512-dE76uAA2b/JAJ9i63EwbY4NfM7VPBIv8b8AhfX6HObC7HI2eCaYMaOcEecirynbs2ELwPn8YdkVNahnmpC/KIQ==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [darwin]
 
-  nanoraster-freebsd-x64@0.13.2:
-    resolution: {integrity: sha512-zhGGS0vPshtTzlgVVU4CqSsX/+y9YSW/3Yln5tVY5IICoBGYfxhLsLq4ctfH53bpTHeEzbPXgNpYzNGltzKbMQ==}
+  nanoraster-freebsd-x64@0.13.3:
+    resolution: {integrity: sha512-ank2NkPvfqE4mx+6kPag5TKyBv6hJwKlS5KrSP0K9rd3SuOmdipbU2OgSwh9rSagAmhteHRC3IZGzviL4M3A1Q==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [freebsd]
 
-  nanoraster-linux-arm-gnueabihf@0.13.2:
-    resolution: {integrity: sha512-0pZbf+soaUTwkP/E5xydQoMYKzKCV5VdrGGIv5p0uTBcrkftbAgJCtgY3eNmOekLwhNmVwSEAIKFRKyRkiDRhQ==}
+  nanoraster-linux-arm-gnueabihf@0.13.3:
+    resolution: {integrity: sha512-WMbZD+AcINhm+AgZ0p4yCUpw+EYrGkNYYVqkeFiv5hyMf5xlIFrJ2p0P2hOW6wxEGxORtHvio+O1mgch5IjANA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm-musleabihf@0.13.2:
-    resolution: {integrity: sha512-mS2DVcLbe1L+A19IZe1Kd6TeUVeNlyz5ewDda8czeZcykUJk7qkjhTrBNfiF1iNOc5LXM7oRM+Q7TwmZN9gICA==}
+  nanoraster-linux-arm-musleabihf@0.13.3:
+    resolution: {integrity: sha512-PHO0+YxoR6ctfpJBLh5FINizk27OwBdzjcePeAuhO0e1hX8wWptsV5OvUMTrZVbcai82Jcx/dFOyBsPl/SbNFw==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm64-gnu@0.13.2:
-    resolution: {integrity: sha512-aNhBha5P91Rb6UjLcvXvh/tkwh7rpFbUKrhu7rR4X+P05rW2KeZCXrb41v3qGgYxLY6leNIUu0b/HxR/lWh5ng==}
+  nanoraster-linux-arm64-gnu@0.13.3:
+    resolution: {integrity: sha512-epb47P3i/nDqW+Jzqu2g4ZB+IRvLxd2W/vIpJogifhxAZHcdm9RHjMoXLBr6rgoOUkSS6iDqFY/SZfnRGleuwg==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-arm64-musl@0.13.2:
-    resolution: {integrity: sha512-CjbZftjIDs1BfdQ0y6AXLDdT0BmXo4GUgWisTWdFkiPjg1RHZT0H5LYXQz/CXc6OZxrdW2f1tr85TgZj9VIgOQ==}
+  nanoraster-linux-arm64-musl@0.13.3:
+    resolution: {integrity: sha512-zspmJ1o2hfORyvkOLNv7UEg1X0Cby3lcvmW2tYhdPZS4AWqU/LoEVB3WLu56EZGRhnlEafH3gI1GRjjBDhDiYA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-linux-ppc64-gnu@0.13.2:
-    resolution: {integrity: sha512-i9gw01YEU3mJeChL5FAZ8IZMNd0xv/IXX49dq+RrP1XIsjMeuHKY2uYolb0QhGPQVAId6TJEV4cBYV7ntbN+Kg==}
+  nanoraster-linux-ppc64-gnu@0.13.3:
+    resolution: {integrity: sha512-nGSPqmkcFMyb2wB1kH6sk/tu69YFxXsiNUNPLgKjc6Q0VW26u7I3rMP7/M+dKeT3wrARuAt23tcOgmo3DVvUaA==}
     engines: {node: '>=22.13.0'}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-s390x-gnu@0.13.2:
-    resolution: {integrity: sha512-I4WGVx+uJb1HTNyDC+1rilW7ZGOPzV4yzgd1Njqc4E5h7RkVD93qZgLTxmtFpSuFIoQ8lOobwa2igaOzHGxmzQ==}
+  nanoraster-linux-s390x-gnu@0.13.3:
+    resolution: {integrity: sha512-Q0J3QEsJN+jW1m8Xuu1E8D9EjETb628EuU2wYem2w98GwXwOgT+umNffkPk/+3NAh+seH7lUAAy5rU7HsKg41g==}
     engines: {node: '>=22.13.0'}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-gnu@0.13.2:
-    resolution: {integrity: sha512-p1WAm0HW1BqW2+iNXjyJN+mhmIwuxk1xyFt/ptJVWmilYPI5oHlYSjNEvVNhSYw3uBx1pjCFuL37xkyTIM/i3w==}
+  nanoraster-linux-x64-gnu@0.13.3:
+    resolution: {integrity: sha512-I6LjgaoQI+AjcgGCQcVKRFDGDyEDrwLPcghlh/jFmD4c7TPg4eGw5N1FL2jHYXetek1kuAkm2vZN+o6/TsPMzg==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-musl@0.13.2:
-    resolution: {integrity: sha512-fK8OYkMMLbNsOQtO98PaOjaHzBVlQn5O/bwLQvQismg31Tr8cNicwVURSJj8KiJpwf/JH+IAK3kn96/kux1UgA==}
+  nanoraster-linux-x64-musl@0.13.3:
+    resolution: {integrity: sha512-ZUj1l2Cg34EfJ/PCItqCQ6Wh3KlPwZrNPyZF+uyPVocRjwzydNVqW+nQMkhNog2eQZL2u41IFkHVYusSaERO/w==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-win32-arm64-msvc@0.13.2:
-    resolution: {integrity: sha512-/0/MdB01NP2n8Q5bhYlQeTMIniIT5P4NvpB/D/i/ZHAf45j3DWszZNKFCznM0jhqFtO4qO1zSkwSDqWrC5ia2A==}
+  nanoraster-win32-arm64-msvc@0.13.3:
+    resolution: {integrity: sha512-ibjoBeoiDUnoZbfsraU+rhqzaq+/lE+HsrFBtlyafH/p8S9NmKx6yC7PD5Nf6kQKBMWsZhfgbjSTSec26MR0ZA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [win32]
 
-  nanoraster-win32-ia32-msvc@0.13.2:
-    resolution: {integrity: sha512-QntAk3ZWFSuvRkNBg/BdLUip4XgGstaMy7CNygpNcrV7ytoFt4CTkGQeuHQzpl3+WUyg6s88vMGuZfGhWsZFvQ==}
+  nanoraster-win32-ia32-msvc@0.13.3:
+    resolution: {integrity: sha512-s/Zt0Uuue8Jm8negsypy4Id7il2ednzot1g1kTjF/7ESLuiqQhuF+nTgdh5504juI+Fa98zbhksYd6+VGRTWYQ==}
     engines: {node: '>=22.13.0'}
     cpu: [ia32]
     os: [win32]
 
-  nanoraster-win32-x64-msvc@0.13.2:
-    resolution: {integrity: sha512-D1JV+Ywaky/+KwoxMGKXFs3G/zOG5g++A4paqqpHwvsVtUDSRVNXuQPoRttoul+fdTylgioT90a4zseFKAbdyA==}
+  nanoraster-win32-x64-msvc@0.13.3:
+    resolution: {integrity: sha512-uppcLRcaDCCKbGmt7zhglC58Kk/bH6ZKjHabbrd3ZnxUSwUB/eYG8swmV49CU+Ty8plwnuaNmT1HjxeRdagrtA==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [win32]
 
-  nanoraster@0.13.2:
-    resolution: {integrity: sha512-78OBIe6LbvP34UfSuWQpPxOEmU480C1siZ6tGK2o8tDOgrzneZCbSPS3yrvbSaQ5llN07yvum7t8PHCQSdY8vA==}
+  nanoraster@0.13.3:
+    resolution: {integrity: sha512-4Tr4A3LK4k5Tj0v+ME54a5MxnBopBtREkkP/DWc9gWEqskw4rYBIskng4FwFero1+m9QQrU3kV9m4xokL+g0rg==}
     engines: {node: '>=22.13.0'}
 
   nanospinner@1.2.2:
@@ -37373,7 +37406,7 @@ snapshots:
       '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
       '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5': {}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     dependencies:
@@ -37588,7 +37621,7 @@ snapshots:
       '@tscircuit/manifold-2d': 0.0.6
       typescript: 5.9.3
 
-  '@tscircuit/core@0.0.2509(ee8518437d2ea680c4f3f862d8077ee2)':
+  '@tscircuit/core@0.0.2509(patch_hash=675663104c3523893fe2bcf3f82bf07301fcd6b1f90a39276e28dcab35bd7cce)(ee8518437d2ea680c4f3f862d8077ee2)':
     dependencies:
       '@dagrejs/dagre': 2.0.4
       '@flatten-js/core': 1.7.0
@@ -40087,7 +40120,7 @@ snapshots:
       - circuit-json
       - transformation-matrix
 
-  circuit-json-to-gerber@0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
+  circuit-json-to-gerber@0.0.132(patch_hash=072abc836df754049c76f5c422a39e762c47c24655b50e60ad6d86015c7332e9)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
     dependencies:
       '@tscircuit/alphabet': 0.0.26(typescript@5.9.3)
       '@tscircuit/circuit-json-util': 0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)
@@ -40459,7 +40492,7 @@ snapshots:
       env-paths: 3.0.0
       json-schema-typed: 8.0.2
       semver: 7.8.5
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   confbox@0.3.1: {}
 
@@ -42444,7 +42477,7 @@ snapshots:
       '@tokenizer/inflate': 0.4.1(supports-color@11.0.0)
       strtok3: 10.4.1
       token-types: 6.1.2
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     transitivePeerDependencies:
       - supports-color
 
@@ -46216,71 +46249,71 @@ snapshots:
 
   nanoid@5.1.16: {}
 
-  nanoraster-android-arm-eabi@0.13.2:
+  nanoraster-android-arm-eabi@0.13.3:
     optional: true
 
-  nanoraster-android-arm64@0.13.2:
+  nanoraster-android-arm64@0.13.3:
     optional: true
 
-  nanoraster-darwin-arm64@0.13.2: {}
+  nanoraster-darwin-arm64@0.13.3: {}
 
-  nanoraster-darwin-x64@0.13.2:
+  nanoraster-darwin-x64@0.13.3:
     optional: true
 
-  nanoraster-freebsd-x64@0.13.2:
+  nanoraster-freebsd-x64@0.13.3:
     optional: true
 
-  nanoraster-linux-arm-gnueabihf@0.13.2:
+  nanoraster-linux-arm-gnueabihf@0.13.3:
     optional: true
 
-  nanoraster-linux-arm-musleabihf@0.13.2:
+  nanoraster-linux-arm-musleabihf@0.13.3:
     optional: true
 
-  nanoraster-linux-arm64-gnu@0.13.2:
+  nanoraster-linux-arm64-gnu@0.13.3:
     optional: true
 
-  nanoraster-linux-arm64-musl@0.13.2:
+  nanoraster-linux-arm64-musl@0.13.3:
     optional: true
 
-  nanoraster-linux-ppc64-gnu@0.13.2:
+  nanoraster-linux-ppc64-gnu@0.13.3:
     optional: true
 
-  nanoraster-linux-s390x-gnu@0.13.2:
+  nanoraster-linux-s390x-gnu@0.13.3:
     optional: true
 
-  nanoraster-linux-x64-gnu@0.13.2:
+  nanoraster-linux-x64-gnu@0.13.3:
     optional: true
 
-  nanoraster-linux-x64-musl@0.13.2:
+  nanoraster-linux-x64-musl@0.13.3:
     optional: true
 
-  nanoraster-win32-arm64-msvc@0.13.2:
+  nanoraster-win32-arm64-msvc@0.13.3:
     optional: true
 
-  nanoraster-win32-ia32-msvc@0.13.2:
+  nanoraster-win32-ia32-msvc@0.13.3:
     optional: true
 
-  nanoraster-win32-x64-msvc@0.13.2:
+  nanoraster-win32-x64-msvc@0.13.3:
     optional: true
 
-  nanoraster@0.13.2:
+  nanoraster@0.13.3:
     optionalDependencies:
-      nanoraster-android-arm-eabi: 0.13.2
-      nanoraster-android-arm64: 0.13.2
-      nanoraster-darwin-arm64: 0.13.2
-      nanoraster-darwin-x64: 0.13.2
-      nanoraster-freebsd-x64: 0.13.2
-      nanoraster-linux-arm-gnueabihf: 0.13.2
-      nanoraster-linux-arm-musleabihf: 0.13.2
-      nanoraster-linux-arm64-gnu: 0.13.2
-      nanoraster-linux-arm64-musl: 0.13.2
-      nanoraster-linux-ppc64-gnu: 0.13.2
-      nanoraster-linux-s390x-gnu: 0.13.2
-      nanoraster-linux-x64-gnu: 0.13.2
-      nanoraster-linux-x64-musl: 0.13.2
-      nanoraster-win32-arm64-msvc: 0.13.2
-      nanoraster-win32-ia32-msvc: 0.13.2
-      nanoraster-win32-x64-msvc: 0.13.2
+      nanoraster-android-arm-eabi: 0.13.3
+      nanoraster-android-arm64: 0.13.3
+      nanoraster-darwin-arm64: 0.13.3
+      nanoraster-darwin-x64: 0.13.3
+      nanoraster-freebsd-x64: 0.13.3
+      nanoraster-linux-arm-gnueabihf: 0.13.3
+      nanoraster-linux-arm-musleabihf: 0.13.3
+      nanoraster-linux-arm64-gnu: 0.13.3
+      nanoraster-linux-arm64-musl: 0.13.3
+      nanoraster-linux-ppc64-gnu: 0.13.3
+      nanoraster-linux-s390x-gnu: 0.13.3
+      nanoraster-linux-x64-gnu: 0.13.3
+      nanoraster-linux-x64-musl: 0.13.3
+      nanoraster-win32-arm64-msvc: 0.13.3
+      nanoraster-win32-ia32-msvc: 0.13.3
+      nanoraster-win32-x64-msvc: 0.13.3
 
   nanospinner@1.2.2:
     dependencies:
@@ -50662,7 +50695,7 @@ snapshots:
     dependencies:
       '@lukeed/csprng': 1.1.0
 
-  uint8array-extras@1.6.0: {}
+  uint8array-extras@1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445): {}
 
   ulid@3.0.2: {}
 

@@ -816,7 +816,11 @@ export function* interpret(
         case 'pen.closeWithMirror': {
           const p = needPen();
           const [a, b] = [p.start, p.current];
-          const mirrored = p.segments.map((segment) => mapSegment(segment, (q) => mirrorAcross(q, a, b), -1));
+          // Back from the end to the start, so that the outline goes round once.
+          const mirrored = p.segments.toReversed().map((segment) => {
+            const back = mapSegment(segment, (q) => mirrorAcross(q, a, b));
+            return { ...back, a: back.b, b: back.a };
+          });
           finish([...p.segments, ...mirrored], false, [[a, b]]);
           break;
         }

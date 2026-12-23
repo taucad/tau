@@ -192,6 +192,26 @@ describe('guardBooleans', () => {
     );
   });
 
+  it('should not bury an end in a mirrored outline that is full there', () => {
+    // The pocket opens as soon as its floor sinks into the block.
+    const model = guard({ z: 10 }, (p) => [
+      ...solid(
+        [
+          op('draw', [-10, 0]),
+          op('pen.vLine', 10),
+          op('pen.hLine', 20),
+          op('pen.vLine', -10),
+          op('pen.closeWithMirror'),
+        ],
+        10,
+      ),
+      ...solid(op('drawing.rectangle', 2, 2), 5, [0, 3, p['z']!]),
+      cut,
+    ]);
+    expect(model.buried.size).toBe(0);
+    expect(model.coincides({ z: 9 })).toBe(false);
+  });
+
   it('takes a contact that is an identity, and none that holds at the base alone', () => {
     const stacked = (top: (p: Scalars) => LiftExpression) =>
       guard({ h: 10, z: 10, w: 8 }, (p) => [

@@ -138,9 +138,7 @@ final class Dictation {
         into feed: AsyncStream<AnalyzerInput>.Continuation, levels: AsyncStream<Update>.Continuation
     ) throws {
         let native = engine.inputNode.outputFormat(forBus: 0)
-        guard native.sampleRate > 0, let made = AVAudioConverter(from: native, to: format) else { throw DictationError.noMicrophone }
-        // The tap is this converter's only user, and the audio thread calls it one buffer at a time.
-        nonisolated(unsafe) let converter = made // lint: allow confined to the audio tap
+        guard native.sampleRate > 0, let converter = AVAudioConverter(from: native, to: format) else { throw DictationError.noMicrophone }
         converter.primeMethod = .none
         engine.inputNode.installTap(onBus: 0, bufferSize: 4_096, format: native) { @Sendable buffer, _ in
             let capacity = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / native.sampleRate).rounded(.up)) + 16

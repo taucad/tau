@@ -184,11 +184,12 @@ const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): Scalar
 type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 
 /**
- * Trim curves of a table the lift is asked about at most. It joins every curve end to its vertex by a search over the
- * vertices found so far, so its time grows with the square of the curves, on the kernel's own thread: past this size it is
- * seconds, longer than the build that made the table (charter W33's census of the examples).
+ * Trim curves of a table the lift is asked about at most: the largest count whose assembly was measured under one
+ * second. The densest example, `staircase`, built with more steps and assembled in a fresh process (median of five):
+ * 6,132 curves 0.79 s, 7,332 curves 0.98 s, 8,132 curves 1.10 s, 10,132 curves 1.62 s. A count, never a clock: the bytes
+ * of an artifact depend on the build alone.
  */
-const curveLimit = 8192;
+const curveLimit = 7168;
 const curveWords = 8;
 
 type TableInput = Readonly<{

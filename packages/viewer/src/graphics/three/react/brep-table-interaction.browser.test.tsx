@@ -373,7 +373,7 @@ const viewerPick = async (kind: ViewKind, x: number, y: number): Promise<Interse
   throw new Error('The pick never landed');
 };
 
-type MeshFace = Readonly<{ componentId: string; faceId: string }>;
+type MeshFace = Readonly<{ componentId: string; faceId: number }>;
 
 /** The mesh view's component and face along a pixel's ray, from the triangles on screen and their face groups. */
 const createMeshReference = () => {
@@ -420,7 +420,7 @@ const createMeshReference = () => {
         const distance = point.distanceTo(raycaster.ray.origin);
         if (distance < nearest) {
           nearest = distance;
-          found = { componentId, faceId: `face:${faceOf(hit.faceIndex!)}` };
+          found = { componentId, faceId: faceOf(hit.faceIndex!) };
         }
       }
     }
@@ -428,7 +428,8 @@ const createMeshReference = () => {
   };
 };
 
-const idOf = (face: MeshFace | undefined): string => (face === undefined ? '' : `${face.componentId}/${face.faceId}`);
+const idOf = (face: MeshFace | undefined): string =>
+  face === undefined ? '' : `${face.componentId}/face:${face.faceId}`;
 
 /** Which pixels change when the lines are shown: the lines on screen. */
 const linePixels = (
@@ -582,7 +583,7 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
   for (let edge = 0; edge < records.length / 4; edge++) {
     const segment = Math.floor((firsts[edge]! + firsts[edge + 1]!) / 2);
     const { x, y } = onScreen(segment * 6).lerp(onScreen(segment * 6 + 3), 0.5);
-    const faces = new Set([...records.subarray(edge * 4, edge * 4 + 2)].map((face) => `face:${face}`));
+    const faces = new Set(records.subarray(edge * 4, edge * 4 + 2));
     for (const [dx, dy] of [
       [1, 0],
       [-1, 0],
@@ -596,11 +597,11 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
       if (pick !== undefined && faces.has(pick.faceId)) {
         edges += 1;
         const answered = pick.edge()?.edgeId;
-        const nearest = Number(answered?.slice('edge:'.length));
+
         // Two edges of a thin wall are a pixel apart: the answer can be the nearer one.
         const pixel = new Vector2(x + dx, y + dy);
-        if (!(distanceTo(nearest, pixel) <= distanceTo(edge, pixel) + 0.01)) {
-          wrong.push(`edge:${edge} beside ${pick.faceId}: ${answered}`);
+        if (answered === undefined || !(distanceTo(answered, pixel) <= distanceTo(edge, pixel) + 0.01)) {
+          wrong.push(`edge:${edge} beside face:${pick.faceId}: ${answered}`);
         }
         break;
       }

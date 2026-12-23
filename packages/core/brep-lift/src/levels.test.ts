@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { TraceInput } from '#fixtures.test-support.js';
 import { lift } from '#lift.js';
-import type { LiftResult, TracedOperation } from '#types.js';
+import type { LiftExpression, LiftResult, TracedOperation } from '#types.js';
 
 const models = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
 const box = loadModel('hollow-box');
@@ -164,6 +164,36 @@ describe('a script guard the lift cannot lower', () => {
     };
     const geometry = lift(liftInputOf(box, { ...boxTrace, guards: [read] }));
     expect(geometry.artifact.guards.filter((item) => item.source === 'script')).toEqual([]);
+  });
+});
+
+describe('a script test the base holds at equality', () => {
+  const width = { value: 100, op: 'parameter', operands: [], label: '/width' };
+  /** Whether the script guards of `value` pass at a width. */
+  const passes = (value: LiftExpression, at: number): boolean => {
+    const { artifact } = lift(liftInputOf(box, { ...boxTrace, guards: [{ value, detail: 'test' }] }));
+    const guards = artifact.guards.filter((item) => item.source === 'script');
+    expect(guards).toHaveLength(1);
+    expect(guards[0]!.margin).toBe(0);
+    const registers = evaluateScalarProgram(artifact.program, slotValuesOf(artifact.slots, { width: at }));
+    return failedScalarGuards(guards, registers).length === 0;
+  };
+
+  it('passes at the base and on the side that keeps the outcome, by the last bit', () => {
+    // `width < 100` is false at 100: the value that keeps it is `width - 100`.
+    const value = { value: 0, op: 'sub', operands: [width, 100] };
+    expect(passes(value, 100)).toBe(true);
+    expect(passes(value, 100 + 2 ** -46)).toBe(true);
+    expect(passes(value, 130)).toBe(true);
+    expect(passes(value, 100 - 2 ** -46)).toBe(false);
+    expect(passes(value, 70)).toBe(false);
+  });
+
+  it('still fails at equality when the base is off it', () => {
+    // `width > 90` is true at 100 and false at 90.
+    const value = { value: 10, op: 'sub', operands: [width, 90] };
+    expect(passes(value, 100)).toBe(true);
+    expect(passes(value, 90)).toBe(false);
   });
 });
 

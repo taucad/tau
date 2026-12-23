@@ -628,7 +628,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     yield;
     const name = item.detail ?? `script guard ${String(index)}`;
     try {
-      guard(name, lower(item.value), 'script');
+      const held = lower(item.value);
+      // A guard fails at zero (its margin is 0, D30), and a build cannot fail its own tests: a value of zero at the
+      // base is a test that equality keeps (`height > 0`, false at 0). With the least double added it is above zero
+      // exactly where it was zero or more.
+      guard(name, held.v === 0 ? add(held, Number.MIN_VALUE) : held, 'script');
     } catch (error) {
       if (!(error instanceof Unliftable)) {
         throw error;

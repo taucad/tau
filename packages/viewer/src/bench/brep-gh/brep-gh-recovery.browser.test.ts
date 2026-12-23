@@ -733,7 +733,8 @@ describe('Bounded frames and the shipped programs', () => {
   });
 
   it('should draw the same pixels in bands as in one submission', { timeout: 240_000 }, async () => {
-    const host = await createBenchHost({ measureCached: false });
+    // Here and below, the dry run's limit: a software adapter on a busy machine is slow, not hung.
+    const host = await createBenchHost({ measureCached: false, hungMilliseconds: dryBounds.hungMilliseconds });
     try {
       const { packed } = await host.loadTable(await committedFixtures.table('bottle'));
       await host.loadShipped(await committedFixtures.table('bottle'));
@@ -769,7 +770,7 @@ describe('Bounded frames and the shipped programs', () => {
   });
 
   it('should cap a cut as the mesh does, in a check frame too', { timeout: 240_000 }, async () => {
-    const host = await createBenchHost({ measureCached: false });
+    const host = await createBenchHost({ measureCached: false, hungMilliseconds: dryBounds.hungMilliseconds });
     try {
       const { packed } = await host.loadTable(await committedFixtures.table('six-axis-arm'));
       await host.loadShipped(await committedFixtures.table('six-axis-arm'));
@@ -798,7 +799,7 @@ describe('Bounded frames and the shipped programs', () => {
   });
 
   it("should draw the mesh's faces with the shipped programs on every fixture", { timeout: 600_000 }, async () => {
-    const host = await createBenchHost({ measureCached: false });
+    const host = await createBenchHost({ measureCached: false, hungMilliseconds: dryBounds.hungMilliseconds });
     try {
       const interior: Record<string, number> = {};
       for (const fixture of benchFixtures.gate) {

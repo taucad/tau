@@ -1,6 +1,6 @@
 ---
 viewer: minor
-workbench-panes: patch
+workbench-panes: minor
 ---
 
 The table view of a BRep model picks, highlights and outlines like the mesh view. Its components have the mesh view's ids, so hover, selection, the context menu, the model tree and Hide and Isolate work on them, and a selection survives a switch between the two views of one source file. Edge lines are drawn in the mesh view's line material and follow the trims during a parameter preview. A line that is not where the step put it yet is hidden: while the lines' places on the trims are found, in the table worker, until the drag rests when a step moves many of them, and for the preview when no trim was found for it. Of two lines over each other on screen, the one nearer the eye is picked. Hover and selection compile no shader.

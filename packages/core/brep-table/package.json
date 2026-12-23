@@ -36,6 +36,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./validated": "./src/validated/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -45,6 +46,11 @@
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs",
         "default": "./dist/index.mjs"
+      },
+      "./validated": {
+        "types": "./dist/validated/index.d.mts",
+        "import": "./dist/validated/index.mjs",
+        "default": "./dist/validated/index.mjs"
       },
       "./package.json": "./package.json"
     },

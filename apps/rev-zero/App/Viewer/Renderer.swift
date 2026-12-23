@@ -180,7 +180,7 @@ final class Renderer {
     @discardableResult
     func draw(
         _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
-        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil
+        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -188,9 +188,9 @@ final class Renderer {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .multisampleResolve
         let background = palette.background
-        pass.colorAttachments[0].clearColor = MTLClearColor(
+        pass.colorAttachments[0].clearColor = isOpaque ? MTLClearColor(
             red: Self.linear(background.x), green: Self.linear(background.y), blue: Self.linear(background.z), alpha: 1
-        )
+        ) : MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.depthAttachment.texture = targets.depth
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.storeAction = .dontCare
@@ -244,8 +244,8 @@ final class Renderer {
         return commands
     }
 
-    /// A square PNG, for the assistant and the project list.
-    func picture(of scene: ModelScene, from direction: ViewDirection, size: Int, palette: Palette = .light) -> Data? {
+    /// A square PNG: opaque for the assistant, see-through for the project list so it suits light and dark.
+    func picture(of scene: ModelScene, from direction: ViewDirection, size: Int, palette: Palette = .light, isOpaque: Bool = true) -> Data? {
         let drawing = drawing(of: scene, selection: nil, palette: palette)
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size) else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
@@ -254,7 +254,7 @@ final class Renderer {
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         let camera = Camera().facing(direction).framing(low: drawing.low, high: drawing.high, aspect: 1)
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, camera: camera, palette: palette, scale: 2, targets: targets, into: texture)?.waitUntilCompleted()
+        draw(drawing, camera: camera, palette: palette, scale: 2, targets: targets, into: texture, isOpaque: isOpaque)?.waitUntilCompleted()
 
         var pixels = Data(count: size * size * 4)
         pixels.withUnsafeMutableBytes { bytes in
@@ -264,7 +264,7 @@ final class Renderer {
         guard let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
               let image = CGImage(
                   width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
-                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                  bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
               ) else { return nil }
         return UIImage(cgImage: image).pngData()

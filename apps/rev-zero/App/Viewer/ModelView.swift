@@ -37,10 +37,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
     private var hasFramed = false
+    /// Something changed that no presented frame shows yet.
+    private var isStale = true
     private var lastFrame = CACurrentMediaTime()
 
     var bottomInset: CGFloat = 0 {
-        didSet { if bottomInset != oldValue { setNeedsDisplay() } }
+        didSet { if bottomInset != oldValue { redraw() } }
     }
 
     init(renderer: Renderer, onSelect: @escaping (Range<UInt32>?) -> Void) {
@@ -50,7 +52,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         delegate = self
         colorPixelFormat = Renderer.pixelFormat
         isPaused = true
-        enableSetNeedsDisplay = true
+        enableSetNeedsDisplay = false
         isAccessibilityElement = true
         accessibilityLabel = "Model"
         accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it"
@@ -96,7 +98,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         drawing = renderer.drawing(of: scene, selection: selection, palette: palette)
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
-        setNeedsDisplay()
+        redraw()
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
@@ -110,8 +112,15 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// Draw every frame until the camera rests.
     private func wake() {
+        guard isPaused else { return }
         lastFrame = CACurrentMediaTime()
         isPaused = false
+    }
+
+    /// Keep trying until a frame really reaches the screen: one asked for during a transition can be dropped.
+    private func redraw() {
+        isStale = true
+        wake()
     }
 
     // MARK: - Drawing
@@ -119,7 +128,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         targets = nil
         if !hasFramed, !drawing.isEmpty { frameModel(animated: false) }
-        setNeedsDisplay()
+        redraw()
     }
 
     func draw(in view: MTKView) {
@@ -132,7 +141,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if length(spin) < 0.02 { spin = .zero }
         }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
-        if !isTouched, spin == .zero, shownCamera == goal { isPaused = true }
+        let isResting = !isTouched && spin == .zero && shownCamera == goal
 
         guard let drawable = currentDrawable else { return }
         let (width, height) = (drawable.texture.width, drawable.texture.height)
@@ -146,6 +155,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             drawing, camera: shown, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable
         )
+        // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
+        if isResting, !isStale { isPaused = true }
+        isStale = false
     }
 
     // MARK: - Gestures

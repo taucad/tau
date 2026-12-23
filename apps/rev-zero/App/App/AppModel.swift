@@ -107,7 +107,7 @@ final class AppModel {
 
     private func keep() async {
         guard let document else { return }
-        let picture = document.scene.flatMap { renderer?.picture(of: $0, from: .corner, size: 512) }
+        let picture = document.scene.flatMap { renderer?.picture(of: $0, from: .corner, size: 512, isOpaque: false) }
         await document.close(thumbnail: picture)
     }
 

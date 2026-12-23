@@ -17,7 +17,8 @@ struct AgentBar: View {
             }
             .padding(6)
             .frame(minHeight: 56)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28)) // NATIVE: Liquid Glass
+            // Tinted, so the words stay readable over a scrolling panel.
+            .glassEffect(.regular.tint(Theme.card.opacity(0.8)).interactive(), in: .rect(cornerRadius: 28)) // NATIVE: Liquid Glass
         }
         .padding(.horizontal, Theme.pad)
         .padding(.bottom, 8)

@@ -17,8 +17,15 @@
  * stays.
  */
 
-import { curveType, faceKind, faceTableMagic, hostTableIssueCodes, readFaceTable } from '@taucad/brep-table-core';
-import type { ContractIssue, FaceTable, TableIssueCode } from '@taucad/brep-table-core';
+import {
+  curveType,
+  faceKind,
+  faceTableMagic,
+  hostTableIssueCodes,
+  readFaceTable,
+  readParametricArtifact,
+} from '@taucad/brep-table-core';
+import type { ContractIssue, FaceTable, ParametricArtifact, ParametricIssueCode } from '@taucad/brep-table-core';
 
 import {
   brepGridMaxTriangles,
@@ -41,7 +48,7 @@ import {
  *
  * @public
  */
-export type BrepTableIssue = ContractIssue<TableIssueCode | BrepTableHostCode>;
+export type BrepTableIssue = ContractIssue<ParametricIssueCode | BrepTableHostCode>;
 
 /**
  * A host-level code of `hostTableIssueCodes`: a valid table this host does not present.
@@ -184,6 +191,11 @@ export type LoadBrepTableOptions = Readonly<{
   budgetBytes?: number;
   /** The device's limits: binding and buffer sizes, and storage buffers in the vertex and fragment stages. */
   limits?: BrepTableDeviceLimits;
+  /**
+   * The pack on screen. When the bytes hold its committed table, the load answers this same pack, not a new one: there
+   * is nothing to pack, upload or draw. It is not admitted again: pass one that was loaded with the same limits.
+   */
+  shown?: BrepTablePack;
 }>;
 
 /**
@@ -192,7 +204,15 @@ export type LoadBrepTableOptions = Readonly<{
  * @public
  */
 export type BrepTableLoad =
-  | Readonly<{ ok: true; pack: BrepTablePack; loadMilliseconds: number }>
+  | Readonly<{
+      ok: true;
+      pack: BrepTablePack;
+      /** The table these bytes hold. A pack that was on screen already keeps the one it was packed from. */
+      table: FaceTable;
+      /** The artifact, when the bytes are a parametric one (`TPA0`) of any capability. */
+      artifact?: ParametricArtifact;
+      loadMilliseconds: number;
+    }>
   | Readonly<{
       ok: false;
       refusal: BrepTableRefusal;
@@ -367,6 +387,33 @@ export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
   });
 };
 
+/**
+ * An instance's record of the host block: its transform, then the inverse.
+ *
+ * @param transform - The 12 components.
+ * @returns The record's words.
+ */
+export const brepInstanceWords = (transform: Float32Array): Uint32Array<ArrayBuffer> => {
+  const out = new Float32Array(brepHostTransformWords);
+  out.set(transform);
+  out.set(invertTransform(transform), transform.length);
+  return new Uint32Array(out.buffer);
+};
+
+/** Whether two tables draw the same: every word the programs read is in the `surface` block. */
+const isSameTable = (a: FaceTable, b: FaceTable): boolean => {
+  const [one, other] = [a.surfaceBlock, b.surfaceBlock];
+  if (one.length !== other.length || a.header.bounds.some((value, axis) => value !== b.header.bounds[axis])) {
+    return false;
+  }
+  // A loop, not `every`: that takes ten times as long, and a table has hundreds of thousands of words.
+  let word = one.length - 1;
+  while (word >= 0 && one[word] === other[word]) {
+    word -= 1;
+  }
+  return word < 0;
+};
+
 /** Words of the host block without its trim indices, from counts alone. */
 const hostWordsOf = (table: FaceTable, drawn: readonly BrepDrawnInstance[], plan: BrepGridPlan): number =>
   brepHostHeaderWords +
@@ -455,7 +502,6 @@ export function* brepHostSteps(
   const trimsOffset = transformsOffset + instanceCount * brepHostTransformWords;
   const gridsOffset = trimsOffset + trims.words.length;
   const host = new Uint32Array(gridsOffset + plan.grids * brepHostGridWords);
-  const hostFloats = new Float32Array(host.buffer);
   host[0] = drawCount;
   host[1] = instanceCount;
   host[2] = brepHostHeaderWords;
@@ -469,10 +515,10 @@ export function* brepHostSteps(
   host.set(freeform, brepHostHeaderWords + analytic.length);
   for (let instance = 0; instance < instanceCount; instance++) {
     const at = instance * recordWords.instance + 4;
-    const transform = instanceFloats.subarray(at, at + 12);
-    const base = transformsOffset + instance * brepHostTransformWords;
-    hostFloats.set(transform, base);
-    hostFloats.set(invertTransform(transform), base + 12);
+    host.set(
+      brepInstanceWords(instanceFloats.subarray(at, at + 12)),
+      transformsOffset + instance * brepHostTransformWords,
+    );
   }
   // Grids in level order: each level is one draw over a contiguous range. The freeform draws run instance by instance in
   // face order, as the plan lists each part's faces.
@@ -569,32 +615,43 @@ function* loadSteps(
   options: LoadBrepTableOptions,
 ): Generator<void, BrepTableLoad, void> {
   const started = performance.now();
-  const done = (result: Readonly<{ pack: BrepTablePack } | { refusal: BrepTableRefusal }>): BrepTableLoad => {
+  let artifact: ParametricArtifact | undefined;
+  const done = (
+    result: Readonly<{ pack: BrepTablePack; table: FaceTable } | { refusal: BrepTableRefusal }>,
+  ): BrepTableLoad => {
     const loadMilliseconds = performance.now() - started;
     return 'pack' in result
-      ? { ok: true, pack: result.pack, loadMilliseconds }
+      ? {
+          ok: true,
+          pack: result.pack,
+          table: result.table,
+          ...(artifact === undefined ? {} : { artifact }),
+          loadMilliseconds,
+        }
       : { ok: false, refusal: result.refusal, loadMilliseconds };
   };
+  let table: FaceTable;
   if (
     bytes.byteLength >= 4 &&
     new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) === faceTableMagic.artifact
   ) {
-    return done({
-      refusal: refuse([
-        {
-          code: 'TABLE_VERSION_UNSUPPORTED',
-          rule: 1,
-          message:
-            'a valid tau.parametric/0 (TPA0) artifact is not presented yet: it is read by the artifact reader, which lands with W43',
-        },
-      ]),
-    });
+    const read = readParametricArtifact(bytes);
+    if (!read.ok) {
+      return done({ refusal: refuse(read.issues) });
+    }
+    artifact = read.value;
+    table = artifact.table;
+  } else {
+    const read = readFaceTable(bytes);
+    if (!read.ok) {
+      return done({ refusal: refuse(read.issues) });
+    }
+    table = read.value;
   }
-  const read = readFaceTable(bytes);
-  if (!read.ok) {
-    return done({ refusal: refuse(read.issues) });
+  const { shown } = options;
+  if (shown !== undefined && isSameTable(shown.table, table)) {
+    return done({ pack: shown, table });
   }
-  const table = read.value;
   const unsupported = unsupportedFace(table) ?? unsupportedCurve(table) ?? unsupportedDevice(options.limits ?? {});
   if (unsupported) {
     return done({ refusal: refuse([unsupported]) });
@@ -652,12 +709,12 @@ function* loadSteps(
   const isIndexed = brepHostCapacity(hostWords + trims.words.length) * 4 <= budget;
   const hostBlock = yield* brepHostSteps(table, plan, isIndexed ? trims : withoutBrepTrimIndices(trims));
   const wordBlock = yield* wordsSteps(table);
-  return done({ pack: { table, ...wordBlock, ...hostBlock } });
+  return done({ pack: { table, ...wordBlock, ...hostBlock }, table });
 }
 
 /**
- * Reads, validates once and packs a `brep-table` artifact's bytes. A `TPA0` artifact is refused here until the
- * artifact reader lands with W43 (it would validate its program sections too).
+ * Reads, validates once and packs a `brep-table` artifact's bytes: a face table (`TFT1`), or a parametric artifact
+ * (`TPA0`) with its program, whose table is packed as a face table is.
  *
  * @param bytes - The artifact's content.
  * @param options - The host's budget.

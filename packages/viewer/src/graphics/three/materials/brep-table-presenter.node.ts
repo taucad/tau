@@ -30,10 +30,12 @@ import {
   Color,
   DoubleSide,
   InstancedBufferGeometry,
+  Matrix3,
   Mesh,
   NoBlending,
   Sphere,
   Vector3,
+  Vector4,
 } from 'three';
 import type { Material, MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
@@ -55,6 +57,7 @@ import {
   positionView,
   positionViewDirection,
   positionWorld,
+  screenCoordinate,
   select,
   storage,
   uniform,
@@ -68,6 +71,7 @@ import type { FaceTable } from '@taucad/brep-table-core';
 import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
 import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
+import { brepPixelRay, brepRenderViewport } from '#graphics/three/materials/brep-table-ray.js';
 import { brepTrimSlotFinder, rebuildBrepTrimIndex } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimSlot } from '#graphics/three/materials/brep-table-trims.js';
 import {
@@ -187,6 +191,13 @@ export type BrepTablePresenter = Readonly<{
    */
   writeHost: (start: number, values: Uint32Array) => void;
   /**
+   * Move the bounds the stage frames and the picker culls by, in table millimetres: they are the packed table's until a
+   * step moves its geometry. The meshes themselves are never culled.
+   *
+   * @param bounds - The world bounds of the drawn instances, minimums then maximums.
+   */
+  setBounds: (bounds: FaceTable['header']['bounds']) => void;
+  /**
    * Present another packed table: the same buffers when it fits them, grown buffers otherwise; the draw count follows.
    * Creates no shader module or pipeline.
    *
@@ -301,8 +312,10 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     fraction: positionGeometry.add(0.5),
   }) as unknown as Node<'vec3'>;
 
-  // The eye ray through the fragment in world space: from the eye (perspective) or from the eye's plane along the
-  // view direction (orthographic), chosen at run time so one shader serves both projections.
+  // One ray a pixel, from the pixel's centre and the camera alone: every face of a pixel is asked about the same point. A
+  // ray interpolated from the proxy boxes is about 0.02 pixel off, differently for each, so both faces of a joint can miss.
+  // Perspective rays start at the eye and orthographic ones on the eye's plane, chosen at run time so one shader serves
+  // both.
   const orthographic = uniform(0).onRenderUpdate(({ camera, renderer }) => {
     if (renderer) {
       renderers.add(renderer);
@@ -310,15 +323,19 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     return (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0;
   });
   const forward = cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz.normalize() as unknown as Node<'vec3'>;
-  const towardFragment = positionWorld.sub(cameraPosition).normalize() as unknown as Node<'vec3'>;
   const isOrthographic = orthographic.greaterThan(0.5);
-  const rayDirection = select(isOrthographic, forward, towardFragment).toVar('tauBrepRayDirection');
-  const rayOrigin = select(
-    isOrthographic,
-    positionWorld.add(forward.mul(cameraPosition.sub(positionWorld).dot(forward))) as unknown as Node<'vec3'>,
-    cameraPosition as unknown as Node<'vec3'>,
-  ).toVar('tauBrepRayOrigin');
-  const localOrigin = modelWorldMatrixInverse.mul(vec4(rayOrigin, 1)).xyz;
+  const viewport = new Vector4();
+  const rayOfPixel = new Matrix3();
+  const pixelRay = uniform(rayOfPixel).onRenderUpdate(({ camera, renderer }) =>
+    camera && renderer ? brepPixelRay(camera, brepRenderViewport(renderer, viewport), rayOfPixel) : rayOfPixel,
+  );
+  const toPixel = pixelRay.mul(vec3(screenCoordinate.xy, 1)).toVar('tauBrepToPixel') as unknown as Node<'vec3'>;
+  const rayDirection = select(isOrthographic, forward, toPixel.normalize() as unknown as Node<'vec3'>).toVar(
+    'tauBrepRayDirection',
+  );
+  /** Where the ray starts, from the eye: small however far from the world's origin the eye is. */
+  const rayStart = select(isOrthographic, toPixel, vec3(0) as unknown as Node<'vec3'>).toVar('tauBrepRayStart');
+  const localOrigin = modelWorldMatrixInverse.mul(vec4(cameraPosition.add(rayStart), 1)).xyz;
   const localDirection = modelWorldMatrixInverse.mul(vec4(rayDirection, 0)).xyz;
   // The ray starts at the near plane, as a mesh is clipped there: a hit between the eye and the near plane would
   // otherwise be drawn at the nearest depth (WebGPU clamps fragment depth). Along the unit world ray, the near plane is
@@ -333,8 +350,10 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     }) as unknown as Node<'vec4'>
   ).toVar('tauBrepHit');
   const mask = traced.x.greaterThanEqual(0) as unknown as Node<'bool'>;
-  const world = rayOrigin.add(rayDirection.mul(traced.x)).toVar('tauBrepWorld');
-  const view = cameraViewMatrix.mul(vec4(world, 1)).xyz.toVar('tauBrepView') as unknown as Node<'vec3'>;
+  // The hit from the eye, which the depth and the lighting read: a world position far from the origin has lost its digits.
+  const fromEye = rayStart.add(rayDirection.mul(traced.x)).toVar('tauBrepFromEye');
+  const world = cameraPosition.add(fromEye).toVar('tauBrepWorld');
+  const view = cameraViewMatrix.mul(vec4(fromEye, 0)).xyz.toVar('tauBrepView') as unknown as Node<'vec3'>;
   const normalView = cameraViewMatrix
     .mul(vec4(modelWorldMatrix.mul(vec4(traced.yzw, 0)).xyz, 0))
     .xyz.normalize()
@@ -553,7 +572,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     depth: fragmentDepth as unknown as Node<'float'>,
     distance: select(
       isOrthographic,
-      freeformWorld.sub(rayOrigin).dot(forward),
+      freeformWorld.sub(cameraPosition).dot(forward),
       freeformWorld.sub(cameraPosition).length(),
     ) as unknown as Node<'float'>,
   };
@@ -659,7 +678,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     createFreeformHitMaterial,
     pack: () => current,
     // The grids keep the split chosen when the table was packed. An edit that bends a Bézier set further than its
-    // control net was then is drawn over the chord until the next `replace` (W43 re-plans the set it drags).
+    // control net was then is drawn over the chord until the next `replace`, so `createBrepTablePreview` refuses such a step.
     writeWords: (start, values) => {
       // The pack is the host copy an edit keeps (so a later `replace` with it shows the edit); the buffer uploads from
       // the presenter's own array.
@@ -677,6 +696,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       }
     },
     writeHost,
+    setBounds,
     replace: (next) => {
       current = next;
       slotsOver = brepTrimSlotFinder(next.trims);

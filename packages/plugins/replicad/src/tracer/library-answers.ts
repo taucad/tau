@@ -85,7 +85,7 @@ export const judgeAnswer = (
   if (hasThrown === true || kind === 'test') {
     return 'escapes';
   }
-  if (isScalar(answer)) {
+  if (kind === 'write' || isScalar(answer)) {
     return 'settled';
   }
   if (typeof answer === 'object' && answer !== null && isListed(answer)) {

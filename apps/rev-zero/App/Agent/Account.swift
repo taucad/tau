@@ -38,7 +38,7 @@ final class Account {
 
     @ObservationIgnored private var tokens: Tokens?
     @ObservationIgnored private var refreshing: Task<Void, Never>?
-    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "account")
+    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "account")
     /// The sheet closes if nobody holds these.
     @ObservationIgnored private var browser: (session: ASWebAuthenticationSession, window: PresentationWindow)?
 
@@ -229,7 +229,7 @@ private final class PresentationWindow: NSObject, ASWebAuthenticationPresentatio
 /// The one stored secret. It never leaves this device and is unreadable while the phone is locked after a restart.
 nonisolated enum Keychain {
     private static var query: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.tau.revzero", kSecAttrAccount: "tokens"]
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: "tokens"]
     }
 
     static func read() -> Tokens? {

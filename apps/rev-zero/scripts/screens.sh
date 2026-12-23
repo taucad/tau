@@ -6,7 +6,7 @@ set -euo pipefail
 
 app="$1"
 out="$2"
-bundle=com.taucad.tau.revzero
+bundle=com.taucad.revzero
 mkdir -p "$out"
 
 device="$(xcrun simctl list devices available --json | python3 -c '

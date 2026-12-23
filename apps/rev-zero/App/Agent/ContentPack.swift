@@ -32,7 +32,7 @@ final class ContentLibrary {
     private(set) var pack: ContentPack
     @ObservationIgnored private var checkedAt: Date?
     @ObservationIgnored private let saved: URL = .applicationSupportDirectory.appending(path: "pack.json")
-    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "content")
+    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "content")
 
     init() {
         let bundled = Bundle.main.url(forResource: "pack", withExtension: "json").flatMap { try? Self.read(Data(contentsOf: $0)) }

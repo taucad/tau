@@ -18,7 +18,7 @@ final class Dictation {
     private static let pause = Duration.seconds(1.8)
 
     @ObservationIgnored private var session: Task<Void, Never>?
-    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "voice")
+    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "voice")
 
     /// Listen until a pause, `finish` or `cancel`. `done` gets the words, unless cancelled or empty.
     func start(done: @escaping (String) -> Void) {

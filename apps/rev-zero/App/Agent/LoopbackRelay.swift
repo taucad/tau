@@ -8,7 +8,7 @@ import Network
 nonisolated final class LoopbackRelay: Sendable {
     let port: UInt16
     private let listener: NWListener
-    private static let queue = DispatchQueue(label: "com.taucad.tau.revzero.sign-in")
+    private static let queue = DispatchQueue(label: "com.taucad.revzero.sign-in")
 
     private init(listener: NWListener, port: UInt16) {
         self.listener = listener

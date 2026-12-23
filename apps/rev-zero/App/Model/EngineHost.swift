@@ -14,7 +14,7 @@ nonisolated struct ModelScene: Sendable {
 actor EngineHost {
     /// Engine calls block for as long as a boolean takes. They get a thread of their own, because
     /// blocking one of Swift's shared threads would stall unrelated work.
-    private let queue = DispatchSerialQueue(label: "com.taucad.tau.revzero.engine", qos: .userInitiated)
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.engine", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private let engine: Engine

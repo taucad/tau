@@ -7,7 +7,7 @@ import os
 actor ProjectStore {
     private let root: URL
     private let caches: URL
-    private let log = Logger(subsystem: "com.taucad.tau.revzero", category: "store")
+    private let log = Logger(subsystem: "com.taucad.revzero", category: "store")
 
     init(root: URL = .documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)) {
         self.root = root

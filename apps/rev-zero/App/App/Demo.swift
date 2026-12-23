@@ -3,7 +3,7 @@ import Foundation
 
 /// Opens a known project on a known view, so CI can photograph every screen. Debug builds only.
 ///
-/// `simctl launch booted com.taucad.tau.revzero --demo parts`
+/// `simctl launch booted com.taucad.revzero --demo parts`
 enum Demo {
     static func run(in app: AppModel) async {
         let arguments = ProcessInfo.processInfo.arguments

@@ -15,6 +15,7 @@ import { curveType, faceKind } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 import { liftAngleTolerance, liftWordTolerance } from '@taucad/brep-lift-core/check';
 import type { LiftOutput, Shadows } from '@taucad/brep-lift-core';
+import type { Steps } from '#parametric/steps.js';
 
 /** A 4 by 3 transform: the x, y and z axes, then the translation. @internal */
 export type SurfaceTransform = Readonly<{
@@ -119,7 +120,7 @@ const predict = ({ base, outputs, registers }: SurfaceComparisonInput) => {
  * @returns What disagreed.
  * @internal
  */
-export const compareSurfaces = (input: SurfaceComparisonInput): SurfaceComparison => {
+export function* compareSurfaces(input: SurfaceComparisonInput): Steps<SurfaceComparison> {
   const { table, part, base, kernel, everyWord, pose } = input;
   const { words, writers } = predict(input);
   const found: SurfaceComparison = { registers: [], unwritten: false, words: 0, maxWordError: 0 };
@@ -250,6 +251,7 @@ export const compareSurfaces = (input: SurfaceComparisonInput): SurfaceCompariso
   };
 
   for (let face = 0; face * faceStride < faces.length; face++) {
+    yield;
     const kind = faces[face * faceStride]!;
     const tail = tailWords.get(kind);
     if (tail === undefined) {
@@ -306,4 +308,4 @@ export const compareSurfaces = (input: SurfaceComparisonInput): SurfaceCompariso
     }
   }
   return found;
-};
+}

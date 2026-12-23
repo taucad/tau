@@ -106,6 +106,10 @@ A traced number stays traced through:
 - **The kernel library**, which resolves scalars at its own seam and gives the numbers it reads from geometry back as
   scalars. It must not hand a script a plain object that it reads again later.
 
+A test on a value the program would round otherwise than JavaScript does (`Math.hypot`, `Math.cbrt` and the other
+functions with no instruction, see below) makes its parameters `structural`: near equality its guard could pass where the
+script takes the other branch. Such a value stays traced everywhere else.
+
 A parameter alone becomes `structural` (it records an escape) where a value leaves in the open: into any other built-in,
 a template literal, a bitwise operator or a computed key. Such code may have primitives and plain data (objects, arrays,
 dates, regular expressions, buffers, with data properties only). The number takes the scalar's place in the script's own
@@ -135,7 +139,7 @@ when the package loads. And a kernel library that breaks the rule above is not c
 
 | Entry                        | Purpose                                                                                                                                                                                                                                                        |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`                                                      |
+| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `scalarSlotMaskSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`    |
 | `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf` |
 
 ### Instruction set, version 0

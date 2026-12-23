@@ -53,8 +53,8 @@ vi.mock('@taucad/brep-lift-core', async (importOriginal) => {
   const original = await importOriginal<typeof LiftCore>();
   return {
     ...original,
-    lift(input: LiftCore.LiftInput) {
-      const result = original.lift(input);
+    *liftSteps(input: LiftCore.LiftInput) {
+      const result = yield* original.liftSteps(input);
       return calls.corrupt ? calls.corrupt(result) : result;
     },
   };
@@ -68,8 +68,8 @@ vi.mock('#parametric/commit-check.js', async (importOriginal) => {
       const memo = original.createCommitMemo();
       return {
         ...memo,
-        compare(commit) {
-          const comparison = memo.compare(commit);
+        *compare(commit) {
+          const comparison = yield* memo.compare(commit);
           calls.comparisons.push(comparison);
           return comparison;
         },
@@ -117,6 +117,23 @@ const sources: Record<string, string> = {
     export default (p: typeof defaultParams) => [
       drawRoundedRectangle(p.width, 12, 2).sketchOnPlane().extrude(6).translate([p.shift, 0, 3]).rotate(p.turn),
     ];
+  `,
+  // `raise > 0` is false at 0 and stays false below: the base stands on the edge of the test.
+  'held.ts': `
+    import { drawRoundedRectangle } from 'replicad';
+    export const defaultParams = { shift: 5, raise: 0 };
+    export default (p: typeof defaultParams) => {
+      const plate = drawRoundedRectangle(20, 12, 2).sketchOnPlane().extrude(6).translateX(p.shift);
+      return p.raise > 0 ? plate.translateZ(p.raise) : plate;
+    };
+  `,
+  'held-loft.ts': `
+    import { drawCircle, drawRectangle } from 'replicad';
+    export const defaultParams = { shift: 5, raise: 0 };
+    export default (p: typeof defaultParams) => {
+      const loft = drawRectangle(20, 20).sketchOnPlane('XY').loftWith(drawCircle(8).sketchOnPlane('XY', 15));
+      return p.raise > 0 ? loft.translate([p.shift, 0, p.raise]) : loft.translateX(p.shift);
+    };
   `,
   'slid.ts': `
     import { drawRoundedRectangle } from 'replicad';
@@ -406,6 +423,13 @@ describe('levels never fail a build', () => {
     expect(artifact.slots.every(({ detail }) => detail?.endsWith('(no rule)'))).toBe(true);
   });
 
+  it.each(['held.ts', 'held-loft.ts'])('%s previews from a base on the edge of a script test', async (path) => {
+    const artifact = await tracedOf(path);
+    expect(artifact.guards.some(({ source }) => source === 'script')).toBe(true);
+    expect(planPreview(artifact, { '/shift': 9 }).lane).toBe('program');
+    expect(planPreview(artifact, { '/raise': 1 }).lane).toBe('kernel');
+  });
+
   it('gives a posed part a pose program beside its lifted words', async () => {
     const artifact = await tracedOf('posed.ts');
     expect(levelsOf(artifact)).toMatchObject({ shift: 'pose/transform-only', turn: 'pose/transform-only' });
@@ -464,6 +488,7 @@ describe('levels never fail a build', () => {
     ['Object.values', 'Object.values(p).includes(30)'],
     ['JSON', "JSON.stringify(p).includes('30')"],
     ['a property key', '({ 30: true } as Record<number, boolean>)[p.width]'],
+    ['a length the program rounds otherwise', 'Math.hypot(p.width, 60) > 65'],
   ])('is not exact when the script compares by %s', async (_name, test) => {
     const path = `hidden-${String(Object.keys(sources).length)}.ts`;
     sources[path] = `
@@ -473,7 +498,9 @@ describe('levels never fail a build', () => {
     `;
     const from = clientFor({ compute: 'memory' });
     try {
-      expect(levelsOf(await artifactOf(path, { from }))['width']).toMatch(/^structural\/(?:escape|equality)$/u);
+      expect(levelsOf(await artifactOf(path, { from }))['width']).toMatch(
+        /^structural\/(?:escape|equality|rounding)$/u,
+      );
     } finally {
       await from.shutdown();
     }

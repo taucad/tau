@@ -13,8 +13,10 @@ export type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
 export {
   createScalarProgramBuilder,
   optimizeScalarProgram,
+  pruneScalarProgramSteps,
   scalarProgramOps,
   scalarProgramLimits,
+  scalarSlotMaskSteps,
   validateScalarProgram,
 } from '#program.js';
 export type {

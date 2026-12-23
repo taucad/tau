@@ -5,7 +5,10 @@
  * a part's records that the program holds in an instance transform; none of these is a difference.
  */
 import type { TracedArtifact, WritableSection } from '#artifact.js';
+import { angularU, angularV, dot, frameWords, lengthV, placed, placeFrame, tau, twoSteps } from '#compare-numbers.js';
+import type { Numbers } from '#compare-numbers.js';
 import { curveType, faceKind } from '#constants.js';
+import { matchFaces } from '#match-faces.js';
 import type { PartWords } from '#records.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
@@ -48,6 +51,8 @@ export type OutputComparison = Readonly<{
    * program holds still.
    */
   unattributed: boolean;
+  /** Whether the tables agree on their faces and not on how they list them: the kernel's order, loops or corners differ. */
+  relisted: boolean;
 }>;
 
 type Values = Readonly<Record<WritableSection, ArrayLike<number>>>;
@@ -58,36 +63,20 @@ type Findings = {
   readonly differing: number[];
   readonly attributed: number[];
   unattributed: boolean;
+  relisted: boolean;
 };
 
+const nothingFound = (): Findings => ({
+  maxError: 0,
+  differing: [],
+  attributed: [],
+  unattributed: false,
+  relisted: false,
+});
+
 const sections: readonly WritableSection[] = ['faces', 'surfaces', 'curves', 'trimPoles'];
-/** Words of a record's frame: origin, x, y, z. */
-const frameWords = 12;
 /** Words of an instance, and of its header before the transform. */
 const [instanceWords, instanceHead] = [16, 4];
-const tau = 2 * Math.PI;
-
-/** Two `f32` steps at a magnitude: more than the word tolerance above 1,024 mm. */
-const twoSteps = (magnitude: number): number => 2 ** (Math.floor(Math.log2(Math.abs(magnitude))) - 22);
-
-/** Kinds whose `u`, and whose `v`, is an angle. */
-const angularU: ReadonlySet<number> = new Set([
-  faceKind.cylinder,
-  faceKind.cone,
-  faceKind.sphere,
-  faceKind.torus,
-  faceKind.revgen,
-]);
-const angularV: ReadonlySet<number> = new Set([faceKind.sphere, faceKind.torus]);
-/** Kinds whose `v` is a length on the surface, so it scales with the instance. */
-const lengthV: ReadonlySet<number> = new Set([faceKind.plane, faceKind.cylinder, faceKind.cone]);
-
-type Numbers = ArrayLike<number>;
-
-// oxlint-disable-next-line max-params -- two vectors, each by its words and where it starts.
-const dot = (a: Numbers, from: number, b: Numbers, at: number): number =>
-  a[from]! * b[at]! + a[from + 1]! * b[at + 1]! + a[from + 2]! * b[at + 2]!;
-
 /** Whether two sections hold equal numbers. */
 const sameNumbers = (a: Numbers, b: Numbers): boolean => {
   let word = 0;
@@ -97,17 +86,11 @@ const sameNumbers = (a: Numbers, b: Numbers): boolean => {
   return word === b.length;
 };
 
-/** One coordinate of a vector of a record under an instance transform; `w` is 1 for a point, 0 for a direction. */
-// oxlint-disable-next-line max-params -- a transform, a row of it, where the vector is and its weight.
-const placed = (transform: Numbers, row: number, words: Numbers, at: number, w: number): number =>
-  transform[row]! * words[at]! +
-  transform[3 + row]! * words[at + 1]! +
-  transform[6 + row]! * words[at + 2]! +
-  transform[9 + row]! * w;
-
 /** One part as the program draws it and as the new table does. */
 type PartPair = Readonly<{
   words: PartWords;
+  /** The new table's; the same layout, unless its structure is another. */
+  newWords: PartWords;
   predicted: Values;
   actual: Values;
   /** Undefined for a part whose instance neither moved nor scales it: both are then compared in the part's own frame. */
@@ -120,10 +103,39 @@ type PartPair = Readonly<{
 const sizedBy = (scale: number): readonly number[] => [scale, 0, 0, 0, scale, 0, 0, 0, scale, 0, 0, 0];
 const identity = sizedBy(1);
 
-/** The run of one part: its faces in turn, with the present face's frames in `a` (predicted) and `b` (new). */
-const comparePart = ({ words, predicted, actual, poses, writers, options }: PartPair, findings: Findings): void => {
+/** Where the two sides of a part are drawn, and at what size. */
+const placesOf = ({ poses }: Pick<PartPair, 'poses'>) => {
   const [poseA, poseB] = poses ?? [identity, identity];
-  const [scaleA, scaleB] = [poseA, poseB].map((pose) => Math.sqrt(dot(pose, 0, pose, 0))) as [number, number];
+  return { poseA, poseB, scaleA: Math.sqrt(dot(poseA, 0, poseA, 0)), scaleB: Math.sqrt(dot(poseB, 0, poseB, 0)) };
+};
+
+/**
+ * Pair the faces of a part off with the new table's as a set.
+ * @param pair - The part.
+ * @param faces - The faces to pair, for a part whose order already pairs the others; all of them, between two structures.
+ * @returns The largest difference, or undefined when they are other faces.
+ */
+const matchPart = (pair: PartPair, faces?: readonly number[]): number | undefined => {
+  const { words, newWords, predicted, actual, options } = pair;
+  const { poseA, poseB, scaleA, scaleB } = placesOf(pair);
+  const all = ({ faces: list }: PartWords): number[] => Array.from({ length: list.length / 16 }, (_, face) => face);
+  return matchFaces(
+    { words, values: predicted, pose: poseA, scale: scaleA },
+    { words: newWords, values: actual, pose: poseB, scale: scaleB },
+    { from: faces ?? all(words), to: faces ?? all(newWords) },
+    // The kernel moves a seam only with the structure; where that holds, the word that places it is wrong.
+    { ...options, anySeam: faces === undefined },
+  );
+};
+
+/** The run of one part: its faces in turn, with the present face's frames in `a` (predicted) and `b` (new). */
+const comparePart = (pair: PartPair, total: Findings): void => {
+  const { words, predicted, actual, poses, writers, options } = pair;
+  const { poseA, poseB, scaleA, scaleB } = placesOf(pair);
+  let findings = nothingFound();
+  /** Whether one difference of a face is enough: it may yet be listed elsewhere. */
+  let isFirstEnough = true;
+  const isDone = (): boolean => isFirstEnough && (findings.unattributed || findings.differing.length > 0);
   const a = new Float64Array(frameWords);
   const b = new Float64Array(frameWords);
   // Where a predicted (u, v) of the present face falls in the new frame: a plane's `x` is `(xu, xv)` there and its `y`
@@ -198,13 +210,8 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
 
   const compareFrame = (record: number, kind: number): void => {
     const plane = kind === faceKind.plane;
-    for (let word = 0; word < frameWords; word++) {
-      const row = word % 3;
-      const vector = word - row;
-      const w = word < 3 ? 1 : 0;
-      a[word] = placed(poseA, row, predicted.surfaces, record + vector, w) / (w === 1 ? 1 : scaleA);
-      b[word] = placed(poseB, row, actual.surfaces, record + vector, w) / (w === 1 ? 1 : scaleB);
-    }
+    placeFrame(a, poseA, scaleA, predicted.surfaces, record);
+    placeFrame(b, poseB, scaleB, actual.surfaces, record);
     const failed = (word: number): void => {
       differs('surfaces', record + word, poses === undefined);
     };
@@ -436,47 +443,6 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     comparePoint(kind, 'curves', ends + 2, ends + 3);
   };
 
-  /**
-   * How many curves later the arrived loop starts. A kernel may start the same loop of the same lines at another of its
-   * corners, and where a loop starts draws nothing. 0 when no start puts every line on its own.
-   */
-  const laterStart = (kind: number, firstCurve: number, count: number): number => {
-    const at = (curve: number): number => (firstCurve + (curve % count)) * 8;
-    const isPlain = Array.from(
-      { length: count },
-      (_, curve) =>
-        (words.curves[at(curve)]! & 0xff) === curveType.line &&
-        [1, 2, 3, 4].every((word) => claims('curves', at(curve) + word)),
-    ).every(Boolean);
-    if (!isPlain || turned || slid || poses) {
-      return 0;
-    }
-    const starts = Array.from({ length: count }, (_, start) => start);
-    // Not modulo a turn: a loop's two seams differ by one.
-    const ends = starts.flatMap((curve) =>
-      [1, 2, 3, 4].map((word) => ({
-        curve,
-        word,
-        line: (word % 2 === 1 ? angularU : angularV).has(kind) ? options.angle : options.length,
-      })),
-    );
-    const valuesAt = (start: number, { curve, word }: Readonly<{ curve: number; word: number }>) =>
-      [predicted.curves[at(curve) + word]!, actual.curves[at(curve + start) + word]!] as const;
-    const found = starts.findIndex((start) =>
-      ends.every((item) => {
-        const [from, to] = valuesAt(start, item);
-        return Math.abs(from - to) <= Math.max(item.line, twoSteps(from));
-      }),
-    );
-    if (found > 0) {
-      for (const item of ends) {
-        const [from, to] = valuesAt(found, item);
-        near(Math.abs(from - to), item.line, from);
-      }
-    }
-    return Math.max(0, found);
-  };
-
   const compareFace = (face: number, end: number): void => {
     const at = face * 16;
     const record = words.faces[at + 1]!;
@@ -506,9 +472,12 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
         }
       }
       compareFrame(frame, kind);
+      if (isDone()) {
+        return;
+      }
     }
     compareScalars(record, end, own);
-    if (trimsHeld && !slid) {
+    if (isDone() || (trimsHeld && !slid)) {
       return;
     }
     if (!turned) {
@@ -525,13 +494,10 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       compareCorners(at + 7);
     }
     const firstLoop = words.faces[at + 2]!;
-    for (let loop = firstLoop; loop < firstLoop + words.faces[at + 3]!; loop++) {
+    for (let loop = firstLoop; loop < firstLoop + words.faces[at + 3]! && !isDone(); loop++) {
       const firstCurve = words.loops[loop * 4]!;
       const count = words.loops[loop * 4 + 1]!;
-      if (laterStart(kind, firstCurve, count) > 0) {
-        continue;
-      }
-      for (let curve = firstCurve; curve < firstCurve + count; curve++) {
+      for (let curve = firstCurve; curve < firstCurve + count && !isDone(); curve++) {
         compareCurve(kind, curve * 8);
       }
     }
@@ -544,24 +510,61 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     return;
   }
   const faceCount = words.faces.length / 16;
-  for (let face = 0; face < faceCount; face++) {
-    // Records are contiguous in face order (face-table-v1.md § 5.11).
+  // Records are contiguous in face order (face-table-v1.md § 5.11).
+  const compareAt = (face: number): void => {
     compareFace(face, face + 1 < faceCount ? words.faces[face * 16 + 17]! : words.surfaces.length);
+  };
+  const others: number[] = [];
+  for (let face = 0; face < faceCount; face++) {
+    const { maxError } = findings;
+    compareAt(face);
+    if (isDone()) {
+      others.push(face);
+      findings = { ...nothingFound(), maxError };
+    }
   }
+  // What differs in its place in the list may be listed elsewhere, or another way.
+  const matched = others.length === 0 ? 0 : matchPart(pair, others);
+  if (matched === undefined) {
+    isFirstEnough = false;
+    for (const face of others) {
+      compareAt(face);
+    }
+  }
+  total.maxError = Math.max(total.maxError, findings.maxError, matched ?? 0);
+  total.relisted ||= matched !== undefined && others.length > 0;
+  total.differing.push(...findings.differing);
+  total.attributed.push(...findings.attributed);
+  total.unattributed ||= findings.unattributed;
+};
+
+/** Whether two tables of other structures place as many parts the same way, so that only faces can be listed otherwise. */
+const placesAlike = (a: FaceTable, b: FaceTable): boolean => {
+  const [some, others] = [a, b].map((table) => table.words(-1, 'instances')) as [Uint32Array, Uint32Array];
+  return (
+    a.header.parts.length === b.header.parts.length &&
+    some.length === others.length &&
+    a.words(-1, 'materials').length === b.words(-1, 'materials').length &&
+    a.header.booleans === undefined &&
+    b.header.booleans === undefined &&
+    some.every((value, word) => word % instanceWords >= 2 || value === others[word])
+  );
 };
 
 /**
- * Compare what an artifact's program would draw with a table of the same structure: every part, once for each way an
- * instance places it. A plane is compared without regard to where its frame sits inside it, and a cylinder to where its
- * origin sits on its axis (their trims are compared where they fall), and a part whose instance moved by where its
- * transform puts it, radii included.
+ * Compare what an artifact's program would draw with a table a kernel built: every part, once for each way an instance
+ * places it. The faces of a part are compared as a set: in their order first, then those that differ there, or all of
+ * them between two structures, are paired one to one on the same surface with the same trims. A loop may start at any of
+ * its corners and run either way, and neighbouring lines of one line count as one (`relisted`). A plane is compared
+ * without regard to where its frame sits inside it, and a cylinder to where its origin sits on its axis (their trims are
+ * compared where they fall), and a part whose instance moved by where its transform puts it, radii included.
  *
  * The words {@link applyOutputs} wrote into the artifact's table do not change the answer: every output is replaced.
  * @param drawn - The artifact's table and outputs, with the outputs' values.
- * @param arrived - The table to compare with; its structure signature must be the artifact's.
+ * @param arrived - The table to compare with.
  * @param options - Tolerances, and what the program promises.
- * @returns The differences, by output where one output explains them.
- * @throws RangeError When the structures differ or `values` is not one number an output.
+ * @returns The differences, by output where one output explains them; none does between two structures.
+ * @throws RangeError When `values` is not one number an output.
  * @public
  */
 export function compareOutputs(
@@ -569,10 +572,14 @@ export function compareOutputs(
   arrived: FaceTable,
   options: CompareOptions,
 ): OutputComparison {
-  if (arrived.header.structure !== previous.header.structure || values.length !== outputs.length) {
-    throw new RangeError('compareOutputs needs a table of the same structure and one value for each output.');
+  if (values.length !== outputs.length) {
+    throw new RangeError('compareOutputs needs one value for each output.');
   }
-  const findings: Findings = { maxError: 0, differing: [], attributed: [], unattributed: false };
+  const findings = nothingFound();
+  const isListedAlike = arrived.header.structure === previous.header.structure;
+  if (!isListedAlike && !placesAlike(previous, arrived)) {
+    return { ...findings, unattributed: true };
+  }
   const writers = new Map<string, Int32Array>();
   const drawn = new Map<string, Float64Array>();
   const key = (part: number, section: string): string => `${part} ${section}`;
@@ -618,17 +625,25 @@ export function compareOutputs(
     }
     const bySection = <V>(from: (section: WritableSection) => V) =>
       Object.fromEntries(sections.map((section) => [section, from(section)])) as Record<WritableSection, V>;
-    comparePart(
-      {
-        words: partWordsOf(previous, part),
-        predicted: bySection((section) => drawn.get(key(part, section)) ?? previous.floats(part, section)),
-        actual: bySection((section) => arrived.floats(part, section)),
-        poses: posed ? pair : scaled ? [sizedBy(scale), sizedBy(scale)] : undefined,
-        writers: bySection((section) => writers.get(key(part, section))) as PartPair['writers'],
-        options,
-      },
-      findings,
-    );
+    const sides: PartPair = {
+      words: partWordsOf(previous, part),
+      newWords: partWordsOf(arrived, part),
+      predicted: bySection((section) => drawn.get(key(part, section)) ?? previous.floats(part, section)),
+      actual: bySection((section) => arrived.floats(part, section)),
+      poses: posed ? pair : scaled ? [sizedBy(scale), sizedBy(scale)] : undefined,
+      writers: bySection((section) => writers.get(key(part, section))) as PartPair['writers'],
+      options,
+    };
+    if (isListedAlike) {
+      comparePart(sides, findings);
+      continue;
+    }
+    const matched = matchPart(sides);
+    if (matched === undefined) {
+      return { ...nothingFound(), unattributed: true };
+    }
+    findings.maxError = Math.max(findings.maxError, matched);
+    findings.relisted = true;
   }
   return findings;
 }

@@ -135,7 +135,7 @@ recomputeDerived(table, [[part, face]]);
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
-| `compareOutputs`                                                           | What a program draws against a table a kernel built        |
+| `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

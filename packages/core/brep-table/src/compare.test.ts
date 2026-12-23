@@ -7,6 +7,8 @@ import type { TracedArtifact } from '#artifact.js';
 import { tracedCubeInput } from '#artifact.test-support.js';
 import { encodeParametricArtifact } from '#artifact-write.js';
 import { compareOutputs } from '#compare.js';
+import { relisted } from '#relisted.test-support.js';
+import type { FaceTable } from '#table.js';
 
 const tracedCube = (): TracedArtifact => {
   const read = readParametricArtifact(encodeParametricArtifact(tracedCubeInput()));
@@ -70,6 +72,66 @@ describe('compareOutputs', () => {
       curves[1]! += 1;
     });
     expect(other.differing.length > 0 || other.unattributed).toBe(true);
+  });
+
+  describe('with the faces listed another way', () => {
+    const artifact = tracedCube();
+    const plan = planAt(artifact, 12);
+    const compareWith = (table: FaceTable, width = 12) =>
+      compareOutputs({ ...artifact, values: planAt(artifact, width).outputs }, table, options);
+    const arrivedAt = (change?: (table: FaceTable) => void): FaceTable => {
+      const { table, outputs } = tracedCube();
+      applyOutputs(table, outputs, plan);
+      change?.(table);
+      return table;
+    };
+
+    it.each([
+      ['in another order', { faces: true }],
+      ['with loops from another corner, the other way round', { loops: true }],
+      ['with planes turned by a quarter', { turn: Math.PI / 2 }],
+      ['with planes turned by any angle', { turn: 0.7 }],
+      ['with corners on straight edges', { split: true }],
+      ['in all these ways', { faces: true, loops: true, turn: -2.1, split: true }],
+    ] as const)('should agree %s, and still tell another width', (_, how) => {
+      const arrived = relisted(arrivedAt(), how);
+      expect(compareWith(arrived)).toMatchObject({ differing: [], unattributed: false });
+      const other = compareWith(arrived, 12.001);
+      expect(other.differing.length > 0 || other.unattributed).toBe(true);
+      expect(other.relisted).toBe(false);
+    });
+
+    it('should say that the listing changed, and only then', () => {
+      expect(compareWith(relisted(arrivedAt(), { faces: true })).relisted).toBe(true);
+      expect(compareWith(relisted(arrivedAt(), { split: true })).relisted).toBe(true);
+      expect(compareWith(arrivedAt()).relisted).toBe(false);
+    });
+
+    it('should differ where one end of an edge slid along it', () => {
+      const arrived = arrivedAt((table) => {
+        const curves = table.floats(0, 'curves') as Float32Array;
+        // The first line's end, a tenth of the way back.
+        curves[3]! += (curves[1]! - curves[3]!) / 10;
+        curves[4]! += (curves[2]! - curves[4]!) / 10;
+      });
+      const found = compareWith(arrived);
+      expect(found.differing.length > 0 || found.unattributed).toBe(true);
+    });
+
+    it('should differ where a face is listed twice and another not at all', () => {
+      const arrived = arrivedAt((table) => {
+        const [faces, surfaces] = [table.floats(0, 'faces'), table.floats(0, 'surfaces')] as [
+          Float32Array,
+          Float32Array,
+        ];
+        const curves = table.floats(0, 'curves') as Float32Array;
+        surfaces.copyWithin(12, 0, 12);
+        faces.copyWithin(16 + 7, 7, 11);
+        curves.copyWithin(32, 0, 32);
+      });
+      const found = compareWith(arrived);
+      expect(found.differing.length > 0 || found.unattributed).toBe(true);
+    });
   });
 
   it('refuses values of another program', () => {

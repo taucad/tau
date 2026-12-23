@@ -346,27 +346,50 @@ export function optimizeScalarProgram(input: ScalarProgramOptimizeInput): Scalar
   // Folding can leave instructions that only fed a folded one: a second sweep removes them.
   const intermediate = builder.build();
   const rootsAfter = roots.map((root) => rebuilt[root]!);
-  const swept = sweep(intermediate, rootsAfter);
+  const steps = pruneScalarProgramSteps({ program: intermediate, roots: rootsAfter });
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  const swept = step.value;
   return {
     program: swept.program,
     registers: Int32Array.from(rebuilt, (register) => (register < 0 ? -1 : swept.registers[register]!)),
   };
 }
 
-/** Remove instructions that feed no root, keeping order. */
-function sweep(program: ScalarProgram, roots: readonly number[]): ScalarProgramOptimization {
-  const offsets = argumentOffsets(program);
+/** Instructions between yields. */
+const pruneChunk = 4096;
+
+/**
+ * Remove the instructions that feed no root and keep the rest in order, in steps: it yields every few thousand
+ * instructions and the last `next()` returns the result. A program as the builder built it has nothing else to
+ * optimize, so for one this is `optimizeScalarProgram` without its rebuild.
+ * @param input - The program and its roots.
+ * @returns The steps; the last one gives the smaller program and the register map.
+ * @public
+ */
+export function* pruneScalarProgramSteps({
+  program,
+  roots,
+}: ScalarProgramOptimizeInput): Generator<undefined, ScalarProgramOptimization> {
   const count = program.ops.length;
   const live = new Uint8Array(count);
   for (const root of roots) {
     live[root] = 1;
   }
+  let offset = program.args.length;
   for (let index = count - 1; index >= 0; index -= 1) {
     const code = program.ops[index]!;
+    const arity = arityByCode[code]!;
+    offset -= arity;
     if (live[index] === 1 && code !== scalarOpCode.const && code !== scalarOpCode.slot) {
-      for (let k = 0; k < arityByCode[code]!; k += 1) {
-        live[program.args[offsets[index]! + k]!] = 1;
+      for (let k = 0; k < arity; k += 1) {
+        live[program.args[offset + k]!] = 1;
       }
+    }
+    if (index % pruneChunk === 0) {
+      yield;
     }
   }
   const registers = new Int32Array(count).fill(-1);
@@ -374,22 +397,25 @@ function sweep(program: ScalarProgram, roots: readonly number[]): ScalarProgramO
   const args: number[] = [];
   const constants: number[] = [];
   for (let index = 0; index < count; index += 1) {
-    if (live[index] === 0) {
-      continue;
-    }
     const code = program.ops[index]!;
-    const offset = offsets[index]!;
-    registers[index] = ops.length;
-    ops.push(code);
-    if (code === scalarOpCode.const) {
-      args.push(constants.length);
-      constants.push(program.constants[program.args[offset]!]!);
-    } else if (code === scalarOpCode.slot) {
-      args.push(program.args[offset]!);
-    } else {
-      for (let k = 0; k < arityByCode[code]!; k += 1) {
-        args.push(registers[program.args[offset + k]!]!);
+    const arity = arityByCode[code]!;
+    if (live[index] === 1) {
+      registers[index] = ops.length;
+      ops.push(code);
+      if (code === scalarOpCode.const) {
+        args.push(constants.length);
+        constants.push(program.constants[program.args[offset]!]!);
+      } else if (code === scalarOpCode.slot) {
+        args.push(program.args[offset]!);
+      } else {
+        for (let k = 0; k < arity; k += 1) {
+          args.push(registers[program.args[offset + k]!]!);
+        }
       }
+    }
+    offset += arity;
+    if (index % pruneChunk === 0) {
+      yield;
     }
   }
   return {

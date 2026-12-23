@@ -4,6 +4,7 @@ import { scalarOpArity, scalarOps } from '#instruction.js';
 import {
   createScalarProgramBuilder,
   optimizeScalarProgram,
+  pruneScalarProgramSteps,
   scalarProgramLimits,
   scalarProgramOps,
   validateScalarProgram,
@@ -256,5 +257,34 @@ describe('program sections (parametric § 2 and § 4)', () => {
     expect([...read.args]).toEqual([...program.args]);
     expect(evaluateScalarProgram(read, [2])).toEqual(evaluateScalarProgram(program, [2]));
     expect(validateScalarProgram({ ...read, ops: read.ops.with(-1, 200) }, 1)).toHaveLength(1);
+  });
+});
+
+describe('pruneScalarProgramSteps', () => {
+  it.each([3, 5, 8])('should prune a built program as the optimizer does, in steps (seed %d)', (seed) => {
+    let state = seed;
+    const below = (limit: number): number => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % limit;
+    };
+    const builder = createScalarProgramBuilder();
+    const registers = [builder.slot(0), builder.slot(1), builder.slot(2), builder.constant(2), builder.constant(-0)];
+    const pick = (): number => registers[below(registers.length)]!;
+    for (let index = 0; index < 9000; index += 1) {
+      const op = (['add', 'mul', 'sub', 'min', 'sin', 'sel'] as const)[below(6)]!;
+      registers.push(builder.emit(op, Array.from({ length: scalarOpArity[op] }, pick)));
+    }
+    const program = builder.build();
+    const roots = [pick(), pick(), registers.at(-1)!];
+    const steps = pruneScalarProgramSteps({ program, roots });
+    let yields = 0;
+    let step = steps.next();
+    while (!step.done) {
+      yields += 1;
+      step = steps.next();
+    }
+    expect(yields).toBeGreaterThan(2);
+    expect(step.value).toEqual(optimizeScalarProgram({ program, roots }));
+    expect(step.value.program.ops.length).toBeLessThan(program.ops.length);
   });
 });

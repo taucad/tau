@@ -149,10 +149,16 @@ const readerOf = (side: PartSide, faces: readonly number[]) => {
       const row = (axis: number): number => placed(pose, axis, values.surfaces, pole, w) / w;
       return row(0) * probe[0] + row(1) * probe[1] + row(2) * probe[2];
     }
+    if (kind === faceKind.offsetOf) {
+      // Drawn in the frame of its base, which may sit elsewhere in the same surface.
+      const base = words.surfaces[record + frameWords]!;
+      placeFrame(frames, pose, scale, values.surfaces, words.faces[base * 16 + 1]!, base * frameWords);
+      return 0;
+    }
     if (kind !== faceKind.plane) {
       const [u, v] = [values.faces[at + 7]!, values.faces[at + 10]!];
       const z = dot(frames, frame + 9, probe, 0);
-      if (kind === faceKind.revgen || kind === faceKind.offsetOf) {
+      if (kind === faceKind.revgen) {
         return o + Math.cos(u) * x + Math.sin(u) * y + v * z;
       }
       const radius = values.surfaces[record + frameWords]! * scale;
@@ -259,25 +265,74 @@ export function matchFaces(
     near(x, y, Math.abs(x - y) <= tolerances.length ? tolerances.length : twoSteps(magnitude));
   const sameAngle = (x: number, y: number): boolean => near(x - Math.round((x - y) / tau) * tau, y, tolerances.angle);
 
-  /** Whether two records hold the same numbers, but for a face's place in the list. */
-  const sameWords = (face: number, other: number): boolean => {
-    const [at, twin] = [face * 16, other * 16];
-    const kind = a.words.faces[at]!;
-    const [first, second] = [a.words.faces[at + 1]!, b.words.faces[twin + 1]!];
-    const length = surfaceRecordLength(kind, a.words.surfaces, first)!;
-    const isOffset = kind === faceKind.offsetOf;
-    for (let word = 0; word < length; word++) {
-      const [x, y] = [a.values.surfaces[first + word]!, b.values.surfaces[second + word]!];
+  /** Whether two coordinates of a point in part space are one, where an instance moved the part by `by`. */
+  const samePlace = (x: number, y: number, by: number): boolean => sameLength(x, y, Math.abs(x) + Math.abs(by));
+  /** Whether two poles are one point, each coordinate as the length it is; `count` coordinates come before the weight. */
+  const samePole = (pole: number, twin: number, count: 2 | 3): boolean => {
+    const [some, others] = [a.values.surfaces, b.values.surfaces];
+    const [w, z] = [some[pole + count]!, others[twin + count]!];
+    if (!near(w, z, Math.max(tolerances.length, twoSteps(w)))) {
+      return false;
+    }
+    for (let row = 0; row < count; row++) {
+      // A Bézier set is in part space, a meridian in the plane of its face's axis.
       const isSame =
-        a.words.surfaces[first + word] === b.words.surfaces[second + word]
-          ? Math.fround(x) === y || Number.isNaN(y)
-          : false;
-      if (!(isSame || (isOffset && word === frameWords) || near(x, y, twoSteps(x)))) {
+        count === 3
+          ? samePlace(
+              placed(a.pose, row, some, pole, w) / w,
+              placed(b.pose, row, others, twin, z) / z,
+              a.pose[9 + row]!,
+            )
+          : sameLength((some[pole + row]! * a.scale) / w, (others[twin + row]! * b.scale) / z);
+      if (!isSame) {
         return false;
       }
     }
-    const [base, twinBase] = [a.words.surfaces[first + frameWords]!, b.words.surfaces[second + frameWords]!];
-    return !isOffset || (a.words.faces[base * 16] === b.words.faces[twinBase * 16] && sameWords(base, twinBase));
+    return true;
+  };
+  /** Whether two Bézier sets have the same patches. */
+  const samePatches = (first: number, second: number): boolean => {
+    const [words, twins] = [a.words.surfaces, b.words.surfaces];
+    // Degrees, flags and the count of patches.
+    for (let word = frameWords; word < frameWords + 4; word++) {
+      if (words[first + word] !== twins[second + word]) {
+        return false;
+      }
+    }
+    const poles = 4 * (words[first + 12]! + 1) * (words[first + 13]! + 1);
+    const end = 16 + words[first + 15]! * (4 + poles);
+    for (let patch = 16; patch < end; patch += 4 + poles) {
+      for (let word = patch; word < patch + 4; word++) {
+        if (!sameLength(a.values.surfaces[first + word]!, b.values.surfaces[second + word]!)) {
+          return false;
+        }
+      }
+      for (let pole = patch + 4; pole < patch + 4 + poles; pole += 4) {
+        if (!samePole(first + pole, second + pole, 3)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  /** Whether two surfaces of revolution have the same meridian. */
+  const sameMeridian = (first: number, second: number): boolean => {
+    const [words, twins] = [a.words.surfaces, b.words.surfaces];
+    const length = surfaceRecordLength(faceKind.revgen, words, first)!;
+    // Pieces, degree, offset, a reserved word, then the poles.
+    if (
+      words[first + 12] !== twins[second + 12] ||
+      words[first + 13] !== twins[second + 13] ||
+      !sameLength(a.values.surfaces[first + 14]! * a.scale, b.values.surfaces[second + 14]! * b.scale)
+    ) {
+      return false;
+    }
+    for (let pole = 16; pole < length; pole += 3) {
+      if (!samePole(first + pole, second + pole, 2)) {
+        return false;
+      }
+    }
+    return true;
   };
 
   /** How a face's parameters read in those of another on the same surface; undefined on different surfaces. */
@@ -285,14 +340,20 @@ export function matchFaces(
     const [p, q] = [a.frames, b.frames];
     const [f, g] = [face * frameWords, other * frameWords];
     const kind = a.words.faces[face * 16]!;
-    if (kind >= faceKind.bezierSet) {
-      size = Math.max(Math.abs(p[f]!), Math.abs(p[f + 1]!), Math.abs(p[f + 2]!));
-      for (let word = 0; word < 12; word++) {
-        if (!near(a.pose[word]!, b.pose[word]!, twoSteps(a.pose[word]!))) {
-          return undefined;
-        }
-      }
-      return sameWords(face, other) ? unmoved : undefined;
+    const first = a.words.faces[face * 16 + 1]!;
+    const second = b.words.faces[other * 16 + 1]!;
+    const [some, others] = [a.values.surfaces, b.values.surfaces];
+    if (kind === faceKind.offsetOf) {
+      // It is drawn, and its trims are read, in the frame of its base (face-table-v1.md § 6).
+      const [base, twin] = [a.words.surfaces[first + frameWords]!, b.words.surfaces[second + frameWords]!];
+      return a.words.faces[base * 16] === b.words.faces[twin * 16] &&
+        sameLength(some[first + 13]! * a.scale, others[second + 13]! * b.scale)
+        ? mapBetween(base, twin)
+        : undefined;
+    }
+    if (kind === faceKind.bezierSet) {
+      size = 0;
+      return samePatches(first, second) ? unmoved : undefined;
     }
     const isSpun = tolerances.anySeam && isRound(kind);
     for (let word = kind === faceKind.plane || isSpun ? 9 : 3; word < frameWords; word++) {
@@ -342,13 +403,12 @@ export function matchFaces(
         return undefined;
       }
     }
-    const first = a.words.faces[face * 16 + 1]! + frameWords;
-    const second = b.words.faces[other * 16 + 1]! + frameWords;
-    const [some, others] = [a.values.surfaces, b.values.surfaces];
     const isSame =
-      sameLength(some[first]! * a.scale, others[second]! * b.scale) &&
-      (kind !== faceKind.cone || sameAngle(some[first + 1]!, others[second + 1]!)) &&
-      (kind !== faceKind.torus || sameLength(some[first + 1]! * a.scale, others[second + 1]! * b.scale));
+      kind === faceKind.revgen
+        ? sameMeridian(first, second)
+        : sameLength(some[first + 12]! * a.scale, others[second + 12]! * b.scale) &&
+          (kind !== faceKind.cone || sameAngle(some[first + 13]!, others[second + 13]!)) &&
+          (kind !== faceKind.torus || sameLength(some[first + 13]! * a.scale, others[second + 13]! * b.scale));
     return isSame ? [1, 0, Math.atan2(sine, cosine), 0, lengthV.has(kind) ? a.scale : 1, along] : undefined;
   };
 

@@ -576,6 +576,45 @@ describe('faces listed another way', () => {
     expect(checkArrivedTable(askew, changed, tableOfFaces([cut, sheet(0), sheet(5)])).outcome).toBe('differs');
   });
 
+  it('should hold a freeform face to the tolerance of its poles, where its instance puts them', () => {
+    /** A bilinear patch with a corner at `x`. */
+    const patch = (x: number): Face => ({
+      kind: faceKind.bezierSet,
+      surface: words(
+        [
+          [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1],
+          [x, 0, 0, 1, 4, 0, 0, 1, 0, 3, 1, 1, 4, 3, 2, 1],
+        ].flat(),
+        [12, 13, 14, 15],
+      ),
+      box: [0, 1, 0, 1],
+      curves: [],
+    });
+    const slid = programOn(tableOfFaces([tube(2), patch(0)]), [{ reg: 0, instance: 0, component: 9 }]);
+    const compareAt = (x: number) =>
+      checkArrivedTable(slid, changed, tableOfFaces([patch(x), tube(2)], [1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0]));
+    expect(compareAt(0)).toMatchObject({ outcome: 'agrees', relisted: true });
+    expect(compareAt(5e-5)).toMatchObject({ outcome: 'agrees', relisted: true });
+    expect(compareAt(1e-3).outcome).toBe('differs');
+  });
+
+  it('should pair an offset face by the frame of its base', () => {
+    const plane = (x: number): Face => ({ ...sheet(0), surface: words([x, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]) });
+    const offset = (base: number, distance: number, box: readonly number[]): Face => ({
+      kind: faceKind.offsetOf,
+      surface: words([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, base, distance, 0, 0], [12, 14, 15]),
+      box,
+      curves: [],
+    });
+    const drawn = programOn(tableOfFaces([plane(0), offset(0, 2, [0, 4, 0, 3])]));
+    const compareWith = (distance: number, box: readonly number[]) =>
+      checkArrivedTable(drawn, changed, tableOfFaces([offset(1, distance, box), { ...plane(5), box: [-5, -1, 0, 3] }]))
+        .outcome;
+    expect(compareWith(2, [-5, -1, 0, 3])).toBe('agrees');
+    expect(compareWith(2, [0, 4, 0, 3])).toBe('differs');
+    expect(compareWith(2.001, [-5, -1, 0, 3])).toBe('differs');
+  });
+
   it('should make no claim about the faces of a first-order parameter', () => {
     const [slot] = base.slots;
     const partial: TracedArtifact = { ...base, slots: [{ ...slot!, level: 'first-order' }] };

@@ -645,5 +645,7 @@ export function compareOutputs(
     findings.maxError = Math.max(findings.maxError, matched);
     findings.relisted = true;
   }
+  // Tables that differ in one part are not the same faces listed otherwise, whatever the other parts are.
+  findings.relisted &&= findings.differing.length === 0 && !findings.unattributed;
   return findings;
 }

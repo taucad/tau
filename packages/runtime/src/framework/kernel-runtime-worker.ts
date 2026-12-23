@@ -828,7 +828,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
         services: KernelRuntime,
         context: unknown,
       ) => Promise<RenderOutput>;
-      const output = await renderSelected(
+      const { issues, ...output } = await renderSelected(
         {
           handle: input.nativeHandle,
           view: input.view,
@@ -842,12 +842,10 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
       return {
         success: true,
         data: {
-          content: output.content,
+          ...output,
           mimeType: declaration.mimeType,
-          ...(output.units ? { units: output.units } : {}),
-          ...(output.tessellation ? { tessellation: output.tessellation } : {}),
         },
-        issues: [...(output.issues ?? [])],
+        issues: [...(issues ?? [])],
       };
     } catch (error) {
       if (isRenderAbortedError(error)) {

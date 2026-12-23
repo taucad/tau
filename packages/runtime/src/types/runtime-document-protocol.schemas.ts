@@ -178,6 +178,7 @@ const artifact = z
       .strip()
       .optional(),
     tessellation: tessellationReport.optional(),
+    reusable: z.literal(false).optional(),
   })
   .strip();
 const rendering = discriminatedWireUnion('success', [

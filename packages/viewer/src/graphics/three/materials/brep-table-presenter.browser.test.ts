@@ -1929,8 +1929,9 @@ describe('BRep table presenter in the scene pass', () => {
         const started = performance.now();
         const plan = planAt(values, ((nth * 7) % 40) / 40);
         const planned = performance.now();
-        preview.draw(plan);
+        const outcome = preview.draw(plan);
         const drawn = performance.now();
+        expect(outcome).toBe('drawn');
         // oxlint-disable-next-line no-await-in-loop -- One frame a step.
         await gpuPicture(rig, presenter, camera);
         // A frame writes its camera's uniforms too, so this is a little over the step's own.

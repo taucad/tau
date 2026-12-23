@@ -193,7 +193,7 @@ export type LoadBrepTableOptions = Readonly<{
   limits?: BrepTableDeviceLimits;
   /**
    * The pack on screen. When the bytes hold its committed table, the load answers this same pack, not a new one: there
-   * is nothing to pack, upload or draw.
+   * is nothing to pack, upload or draw. It is not admitted again: pass one that was loaded with the same limits.
    */
   shown?: BrepTablePack;
 }>;

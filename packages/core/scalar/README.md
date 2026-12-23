@@ -132,7 +132,7 @@ when the package loads. And a kernel library that breaks the rule above is not c
 
 | Entry                        | Purpose                                                                                                                                                                                                                                                        |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`                           |
+| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `scalarSlotMaskSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`    |
 | `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf` |
 
 ### Instruction set, version 0

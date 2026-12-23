@@ -1,3 +1,4 @@
+/* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 import { applyCode, arityByCode, commutativeCodes, scalarOpCode, scalarOps } from '#instruction.js';
 import type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
 import type { ScalarIssue } from '#contract.js';
@@ -31,6 +32,11 @@ export type ScalarProgramBuilder = {
   emit(op: ScalarRegisterOp, registers: readonly number[]): number;
   /** The constant a register holds, or `undefined` when it is not a constant. */
   constantOf(register: number): number | undefined;
+  /**
+   * The registers at some slot values, following the program as it grows: each call computes only the instructions
+   * added since the last one, so asking often costs no more than asking once at the end. Read, do not write.
+   */
+  follow(slots: ArrayLike<number>): () => readonly number[];
   /** The program built so far. The builder can keep going. */
   build(): ScalarProgram;
 };
@@ -169,6 +175,25 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
     constantOf: (register) => constantOfRegister[register],
     get length() {
       return ops.length;
+    },
+    follow(slots) {
+      const registers: number[] = [];
+      let offset = 0;
+      return () => {
+        while (registers.length < ops.length) {
+          const code = ops[registers.length]!;
+          const [a = Number.NaN, b = Number.NaN, c = Number.NaN] = [args[offset], args[offset + 1], args[offset + 2]];
+          offset += arityByCode[code]!;
+          registers.push(
+            code === scalarOpCode.const
+              ? constants[a]!
+              : code === scalarOpCode.slot
+                ? slots[a]!
+                : applyCode(code, registers[a]!, registers[b]!, registers[c]!),
+          );
+        }
+        return registers;
+      };
     },
     build: () => ({
       ops: new Uint8Array(ops),
@@ -359,7 +384,7 @@ export function optimizeScalarProgram(input: ScalarProgramOptimizeInput): Scalar
 }
 
 /** Instructions between yields. */
-const pruneChunk = 4096;
+const stepChunk = 4096;
 
 /**
  * Remove the instructions that feed no root and keep the rest in order, in steps: it yields every few thousand
@@ -388,7 +413,7 @@ export function* pruneScalarProgramSteps({
         live[program.args[offset + k]!] = 1;
       }
     }
-    if (index % pruneChunk === 0) {
+    if (index % stepChunk === 0) {
       yield;
     }
   }
@@ -414,7 +439,7 @@ export function* pruneScalarProgramSteps({
       }
     }
     offset += arity;
-    if (index % pruneChunk === 0) {
+    if (index % stepChunk === 0) {
       yield;
     }
   }
@@ -426,6 +451,36 @@ export function* pruneScalarProgramSteps({
     },
     registers,
   };
+}
+
+/**
+ * The slots each register reads, as a bit mask over slot indices, in steps: it yields every few thousand instructions.
+ * @param program - The program.
+ * @returns The steps; the last one gives one mask for each register.
+ * @public
+ */
+export function* scalarSlotMaskSteps(program: ScalarProgram): Generator<undefined, bigint[]> {
+  const masks: bigint[] = [];
+  let offset = 0;
+  for (const code of program.ops) {
+    const arity = arityByCode[code]!;
+    let mask = 0n;
+    if (code === scalarOpCode.slot) {
+      mask = 1n << BigInt(program.args[offset]!);
+    } else if (code !== scalarOpCode.const) {
+      for (let k = 0; k < arity; k += 1) {
+        const from = masks[program.args[offset + k]!]!;
+        // Most operands add nothing: no new number is made for them.
+        mask = mask === from ? mask : mask | from;
+      }
+    }
+    masks.push(mask);
+    offset += arity;
+    if (masks.length % stepChunk === 0) {
+      yield;
+    }
+  }
+  return masks;
 }
 
 /**

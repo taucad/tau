@@ -16,6 +16,7 @@ export {
   pruneScalarProgramSteps,
   scalarProgramOps,
   scalarProgramLimits,
+  scalarSlotMaskSteps,
   validateScalarProgram,
 } from '#program.js';
 export type {

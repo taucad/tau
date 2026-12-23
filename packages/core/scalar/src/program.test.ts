@@ -7,6 +7,7 @@ import {
   pruneScalarProgramSteps,
   scalarProgramLimits,
   scalarProgramOps,
+  scalarSlotMaskSteps,
   validateScalarProgram,
 } from '#program.js';
 import type { ScalarProgram } from '#program.js';
@@ -74,6 +75,23 @@ describe('createScalarProgramBuilder', () => {
     const x = builder.slot(0);
     expect(() => builder.emit('add', [x, 7])).toThrow(RangeError);
     expect(() => builder.emit('add', [x])).toThrow(RangeError);
+  });
+});
+
+describe('ScalarProgramBuilder.follow', () => {
+  it('should give the registers the program evaluates to, however often it is asked as the program grows', () => {
+    const builder = createScalarProgramBuilder();
+    const slots = [3.7, -0.25];
+    const registers = builder.follow(slots);
+    expect(registers()).toEqual([]);
+    const [x, y] = [builder.slot(0), builder.slot(1)];
+    const sum = builder.emit('add', [builder.emit('mul', [x, y]), builder.constant(0.5)]);
+    expect(registers()[sum]).toBe(3.7 * -0.25 + 0.5);
+    const angle = builder.emit('atan2', [builder.emit('sqrt', [x]), builder.emit('div', [sum, y])]);
+    builder.emit('sel', [y, angle, sum]);
+    builder.emit('sqrt', [y]);
+    expect([...registers()]).toEqual([...evaluateScalarProgram(builder.build(), slots)]);
+    expect(registers()).toHaveLength(builder.length);
   });
 });
 
@@ -286,5 +304,23 @@ describe('pruneScalarProgramSteps', () => {
     expect(yields).toBeGreaterThan(2);
     expect(step.value).toEqual(optimizeScalarProgram({ program, roots }));
     expect(step.value.program.ops.length).toBeLessThan(program.ops.length);
+  });
+});
+
+describe('scalarSlotMaskSteps', () => {
+  it('should give the slots each register reads', () => {
+    const builder = createScalarProgramBuilder();
+    const [a, b, k] = [builder.slot(0), builder.slot(40), builder.constant(3)];
+    const product = builder.emit('mul', [a, k]);
+    const both = builder.emit('add', [product, b]);
+    const step = scalarSlotMaskSteps(builder.build()).next();
+    expect(step.done).toBe(true);
+    expect([a, b, k, product, both].map((register) => step.value![register])).toEqual([
+      1n,
+      2n ** 40n,
+      0n,
+      1n,
+      1n + 2n ** 40n,
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-23T03:12:03.919Z",
+  "updatedAt": "2026-12-23T03:13:53.330Z",
   "ingested": [
     {
       "run": 48212900090,
@@ -25,18 +25,6 @@
       "conclusion": "success",
       "artifacts": 59,
       "counted": 22478,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48215387194,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "345b4e9568dc17c7a631f2066e944a1e3062ee3e",
-      "at": "2026-12-09T03:12:03Z",
-      "conclusion": "failure",
-      "artifacts": 4,
-      "counted": 334,
       "replayed": 0,
       "rejected": 0
     },
@@ -20999,6 +20987,18 @@
       "rejected": 0
     },
     {
+      "run": 51232550807,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "0905d71187b3c0c62487b0d021c12d3fdfc07810",
+      "at": "2026-12-23T03:12:21Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 51233421549,
       "attempt": 1,
       "event": "merge_group",
@@ -21008,6 +21008,19 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51234283318,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "8c7e7e0d74f8c1626d565c6fada733a8e917a395",
+      "at": "2026-12-23T03:12:18Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -21356,14 +21369,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 819,
-      "tests": 819,
+      "executions": 820,
+      "tests": 820,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-23T02:54:37Z",
+      "lastSeen": "2026-12-23T03:12:18Z",
       "targets": {
-        "vitest linux-x64 project=suites": 786
+        "vitest linux-x64 project=suites": 787
       }
     },
     "archive-core:test": {

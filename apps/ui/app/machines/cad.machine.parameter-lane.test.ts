@@ -11,6 +11,7 @@ import type {
   BrepTablePreviewOutcome,
   BrepTablePreviewStep,
 } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
+import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
@@ -57,6 +58,14 @@ const wideTable = () => {
   }
   return read.value;
 };
+/** The wide bracket with the program of its own build. */
+const wideArtifact = (): TracedArtifact => {
+  const right = tracedArtifact();
+  const slots = right.slots.map((slot) => (slot.pointer === '/w' ? { ...slot, base: 45 } : slot));
+  const artifact = { ...right, table: wideTable(), slots };
+  comparison.made.set(artifact.table.bytes, artifact);
+  return artifact;
+};
 /** A program that says the bracket does not follow its width: right at the base and wrong everywhere else. */
 const frozenWidth = (): TracedArtifact => {
   const artifact = tracedArtifact();
@@ -75,8 +84,40 @@ const frozenWidth = (): TracedArtifact => {
     }
     cursor += scalarOpArity[op];
   }
-  return { ...artifact, program: { ...artifact.program, ops: nextOps, args: nextArguments, constants } };
+  const wrong = { ...artifact, program: { ...artifact.program, ops: nextOps, args: nextArguments, constants } };
+  comparison.made.set(artifact.table.bytes, wrong);
+  return wrong;
 };
+
+/**
+ * The comparison of the table worker, which a test can hold back or fail. It reads both contents from their bytes; an
+ * artifact made here has no bytes of its own, and is compared as the object it is.
+ */
+const comparison = vi.hoisted(() => ({
+  before: vi.fn(async (): Promise<void> => undefined),
+  /** The artifacts made here, by the content they are shown with. */
+  made: new WeakMap<Uint8Array, unknown>(),
+}));
+vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), async (importOriginal) => {
+  const { checkArrivedBrepTable } = await importOriginal();
+  return {
+    async checkArrivedBrepTable(input) {
+      await comparison.before();
+      const [previous, arrived] = [input.previous, input.arrived].map(
+        (content) => comparison.made.get(content) as TracedArtifact | undefined,
+      );
+      if (previous === undefined) {
+        return checkArrivedBrepTable(input);
+      }
+      const read = arrived === undefined ? readFaceTable(input.arrived) : undefined;
+      const table = read?.ok ? read.value : arrived!.table;
+      return checkArrivedTable(applyDemotions(previous, input.demotions), input.changed, table);
+    },
+  };
+});
+
+// The suite's stand-in for a worker never answers; without one the comparison runs here.
+vi.stubGlobal('Worker', undefined);
 
 const kernelOptionsFactory: LazyKernelOptionsFactory = async () => () =>
   mock<ReturnType<KernelOptionsFactory>>({
@@ -277,10 +318,16 @@ async function tableUnit({
     vi.mocked(runtime.document.update).mockClear();
     return artifact;
   };
+  /** The lane once every table that came on screen has been compared. */
+  const compared = async (): Promise<ParameterLane> => {
+    const { context } = await waitFor(actor, (snapshot) => snapshot.context.parameterLane.comparisons.length === 0);
+    return context.parameterLane;
+  };
   return {
     actor,
     runtime,
     asked,
+    compared,
     evaluate,
     show,
     settle,
@@ -799,8 +846,7 @@ describe('the program lane of a table view', () => {
     unit.show('wide', { table: wideTable(), record: wide });
     const { context } = unit.actor.getSnapshot();
     expect(context.preview).toBeUndefined();
-    expect(context.parameterLane.check?.outcome).toBe('agrees');
-    expect(context.parameterLane.mismatches).toBe(0);
+    expect(await unit.compared()).toMatchObject({ check: { outcome: 'agrees' }, mismatches: 0 });
     // The old program never writes the new table.
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     unit.actor.stop();
@@ -827,15 +873,18 @@ describe('the program lane of a table view', () => {
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
     unit.show('wide', { table: wideTable(), record: wide });
-    let { parameterLane } = unit.actor.getSnapshot().context;
-    expect(parameterLane.check).toMatchObject({ outcome: 'differs', demoted: ['/w'] });
-    expect(parameterLane.mismatches).toBe(1);
+    expect(await unit.compared()).toMatchObject({ check: { outcome: 'differs', demoted: ['/w'] }, mismatches: 1 });
+    // The build's own program asks for no second comparison.
+    const own = wideArtifact();
+    unit.show('wide', { table: own.table, artifact: own, record: wide });
+    expect(unit.actor.getSnapshot().context.parameterLane.comparisons).toEqual([]);
 
     // Back at the base, the cached artifact still says `exact`; the mask does not.
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('base-again');
     unit.show('base-again', { table: wrong.table, artifact: wrong, record: base });
+    const lane = await unit.compared();
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({
       level: 'first-order',
@@ -843,8 +892,7 @@ describe('the program lane of a table view', () => {
     });
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 } })).toBe(true);
-    ({ parameterLane } = unit.actor.getSnapshot().context);
-    expect(parameterLane.mismatches).toBe(1);
+    expect(lane.mismatches).toBe(1);
     unit.actor.stop();
   });
 
@@ -853,17 +901,37 @@ describe('the program lane of a table view', () => {
     await unit.settle(frozenWidth());
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('cached');
-    const table = wideTable();
-    const right = tracedArtifact();
-    const slots = right.slots.map((slot) => (slot.pointer === '/w' ? { ...slot, base: 45 } : slot));
-    unit.show('cached', { table, artifact: { ...right, table, slots }, record: wide });
-    expect(unit.actor.getSnapshot().context.parameterLane.check).toMatchObject({
-      outcome: 'differs',
-      demoted: ['/w'],
-    });
+    const artifact = wideArtifact();
+    const held = Promise.withResolvers<void>();
+    comparison.before.mockReturnValueOnce(held.promise);
+    unit.show('cached', { table: artifact.table, artifact, record: wide });
+    // Nothing plans a drag before the comparison has answered, and the rows say so.
+    const plans = (parameters: Record<string, unknown>) => isKernelFreeSample(unit.actor.getSnapshot(), { parameters });
+    expect(plans({ h: 33 })).toBe(false);
+    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toMatchObject({ blocked: 'no-program' });
+    held.resolve();
+    expect((await unit.compared()).check).toMatchObject({ outcome: 'differs', demoted: ['/w'] });
+    expect(plans({ h: 33 })).toBe(true);
+    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({ reason: 'check-failed' });
     // The mask is the source's and the structure's, so it applies to the program that has just arrived too.
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
+    unit.actor.stop();
+  });
+
+  it('should use no program of a source whose comparison could not be made, and the next build’s again', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    const canPlan = () => isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 } });
+    expect(canPlan()).toBe(true);
+    comparison.before.mockRejectedValueOnce(new Error('No code.'));
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    expect(await unit.compared()).toMatchObject({ program: undefined, check: undefined, demotions: {} });
+    unit.evaluate('base-again');
+    unit.show('base-again', { table: artifact.table, artifact, record: base });
+    expect(canPlan()).toBe(true);
     unit.actor.stop();
   });
 
@@ -878,7 +946,7 @@ describe('the program lane of a table view', () => {
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
     unit.show('wide', { table: wideTable(), record: wide });
-    expect(unit.actor.getSnapshot().context.parameterLane.check?.outcome).toBe('agrees');
+    expect((await unit.compared()).check?.outcome).toBe('agrees');
     unit.actor.stop();
   });
 
@@ -938,7 +1006,7 @@ describe('the program lane of a table view', () => {
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
     unit.show('wide', { table: wideTable(), record: wide });
-    const { demotions } = unit.actor.getSnapshot().context.parameterLane;
+    const { demotions } = await unit.compared();
     expect(Object.keys(demotions)).toHaveLength(1);
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 } });
@@ -952,6 +1020,21 @@ describe('the program lane of a table view', () => {
     // The pane still draws the closed document's table; it reaches no build of the next one.
     unit.show('wide', { table: wrong.table, record: wide });
     expect(heldTables(unit.actor.getSnapshot().context.parameterLane)).toEqual([]);
+    unit.actor.stop();
+  });
+
+  it('should keep what a comparison finds although its document has closed meanwhile', async () => {
+    const unit = await tableUnit();
+    await unit.settle(frozenWidth());
+    const held = Promise.withResolvers<void>();
+    comparison.before.mockReturnValueOnce(held.promise);
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    unit.actor.send({ type: 'parkRuntime' });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'parked');
+    held.resolve();
+    expect(Object.values((await unit.compared()).demotions)).toEqual([{ [tracedArtifact().structure]: ['/w'] }]);
     unit.actor.stop();
   });
 

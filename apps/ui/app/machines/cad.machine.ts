@@ -35,10 +35,12 @@ import type {
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
 import { sha256BytesSync } from '@taucad/utils/hash';
+import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
 import {
+  answerComparison,
   answerTable,
   currentLevels,
   emptyParameterLane,
@@ -58,6 +60,7 @@ import type {
   ParameterLevels,
   ShownTable,
   TableAnswer,
+  TableComparison,
   TablePreview,
   TableRequest,
   TableSample,
@@ -166,6 +169,8 @@ type CadEvent =
   | { type: 'tableShown'; viewer: string; shown: ShownTable }
   /** A pane's table view has nothing to put on screen for its build: the view failed, or the viewer refused the table. */
   | { type: 'tableUnavailable'; viewer: string }
+  /** A table that came on screen was compared with the program before it, or could not be. */
+  | { type: 'tableCompared'; comparison: TableComparison; check: TableCheck | undefined }
   /** The program asked for beside a table on screen, or that there is none. */
   | ({ type: 'tableProgramAnswered' } & TableAnswer)
   | { type: 'restoreParameters' }
@@ -888,6 +893,35 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
   }
 });
 
+/** Makes the lane's comparisons in the table worker, one at a time, each with what the one before it found. */
+const compareTablesActor = createCallbackLogic<EventObject, TableProgramInput>(({ input: { machineRef } }) => {
+  let current: TableComparison | undefined;
+  let isStopped = false;
+  const compare = async ({ comparisons: [next], engine, demotions }: ParameterLane): Promise<void> => {
+    if (next === undefined || next === current || engine === undefined) {
+      return;
+    }
+    current = next;
+    const { previous, arrived, changed, source } = next;
+    let check: TableCheck | undefined;
+    try {
+      check = await engine.checkArrivedBrepTable({ previous, arrived, changed, demotions: demotions[source] ?? {} });
+    } catch {
+      // The lane then lets go of the program.
+    }
+    if (!isStopped) {
+      machineRef.send({ type: 'tableCompared', comparison: next, check });
+    }
+  };
+  const subscription = machineRef.subscribe(({ context }: Readonly<{ context: CadContext }>) => {
+    void compare(context.parameterLane);
+  });
+  return () => {
+    isStopped = true;
+    subscription.unsubscribe();
+  };
+});
+
 /**
  * Draws the unit's table preview in every pane that shows the table, within the send that made the step and with no
  * React render. A step some pane does not draw goes back to the unit in the same turn, so the kernel answers that step
@@ -961,6 +995,7 @@ const cadActors = {
   renderModelActor,
   tableProgramActor,
   drawTablePreviewActor,
+  compareTablesActor,
   shutdownKernelActor: createAsyncLogic<
     {
       clientClosed: boolean;
@@ -1616,10 +1651,10 @@ export const cadMachine = setup({
     workerReplacements: 0,
     workerReplacementDelay: 0,
   }),
-  invoke: {
-    src: 'drawTablePreviewActor',
-    input: ({ self }) => ({ machineRef: self }),
-  },
+  invoke: [
+    { src: 'drawTablePreviewActor', input: ({ self }) => ({ machineRef: self }) },
+    { src: 'compareTablesActor', input: ({ self }) => ({ machineRef: self }) },
+  ],
   exit: ({ context }, enq) => ({ context: destroyKernel(context, enq) }),
   on: {
     closeRuntime: {
@@ -1696,6 +1731,9 @@ export const cadMachine = setup({
     /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
     tableUnavailable: ({ context, event }) => ({
       context: tablesPatch(context, leaveTable(context.parameterLane, event.viewer)),
+    }),
+    tableCompared: ({ context, event }) => ({
+      context: { parameterLane: answerComparison(context.parameterLane, event.comparison, event.check) },
     }),
     gpuIssuesReported: ({ event }) => ({
       context: { gpuIssues: event.issues },

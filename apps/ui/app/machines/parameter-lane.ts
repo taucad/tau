@@ -5,7 +5,8 @@
  * The program comes from a second request for the build on screen (`parametric: true`), never from another build. Its
  * outputs apply only to its own table, so a pane showing any other content takes the kernel lane. Every committed
  * table that arrives is compared with the program before it, and a parameter whose words differ is demoted for the
- * life of its source and structure. Demotions are session knowledge and never enter an artifact's bytes.
+ * life of its source and structure. Demotions are session knowledge and never enter an artifact's bytes. The comparison
+ * runs in a worker, and until it has answered no program of that source plans a drag.
  */
 import type { DemotionMask, TableCheck } from '@taucad/brep-lift-core/check';
 import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
@@ -54,10 +55,22 @@ type TableProgram = Readonly<{
   source: string;
 }>;
 
+/** A committed table to compare with the program before it, by the bytes of both. */
+export type TableComparison = Readonly<{
+  /** The program's artifact. */
+  previous: Uint8Array<ArrayBuffer>;
+  arrived: Uint8Array<ArrayBuffer>;
+  /** Every parameter whose value differs between the two builds. */
+  changed: Values;
+  source: string;
+  /** The arrived table's build: its other answers have the same table. */
+  build: string;
+}>;
+
 /**
  * Why the kernel answers every drag for now, whatever the program can say of a parameter: `no-program`, the build on
- * screen has none yet or the drag in hand has left it, or `other-view`, a pane beside the table shows something the
- * program does not draw. `failed-build`: nothing answers a drag until a build succeeds.
+ * screen has none yet or none that is checked, or the drag in hand has left it; `other-view`, a pane beside the table
+ * shows something the program does not draw; or `failed-build`, nothing answers a drag until a build succeeds.
  */
 export type LaneBlock = 'no-program' | 'other-view' | 'failed-build';
 
@@ -124,7 +137,11 @@ export type ParameterLane = Readonly<{
   /** The levels of the last program or untraced artifact on screen: they stay while the next build has none yet. */
   levels: ParameterLevels;
   step: ParameterLaneStep | undefined;
-  /** The last comparison of an arrived table with the program before it. */
+  /** Comparisons still to be made, oldest first. They outlive their document, as what they find does. */
+  comparisons: readonly TableComparison[];
+  /** The last comparison asked for. */
+  compared: Pick<TableComparison, 'previous' | 'build'> | undefined;
+  /** What the last comparison found. */
   check: TableCheck | undefined;
   /** Arrived tables that differed from the program. */
   mismatches: number;
@@ -140,6 +157,8 @@ export const emptyParameterLane: ParameterLane = {
   demotions: {},
   levels: {},
   step: undefined,
+  comparisons: [],
+  compared: undefined,
   check: undefined,
   mismatches: 0,
 };
@@ -277,8 +296,8 @@ export type BuildFacts = Readonly<{
  * @param lane - The unit's lane.
  * @returns The next lane.
  */
-export function withoutTables({ engine, demotions, tablePanes }: ParameterLane): ParameterLane {
-  return { ...emptyParameterLane, engine, demotions, tablePanes };
+export function withoutTables({ engine, demotions, tablePanes, comparisons }: ParameterLane): ParameterLane {
+  return { ...emptyParameterLane, engine, demotions, tablePanes, comparisons };
 }
 
 /**
@@ -309,8 +328,8 @@ export function panesOfPreview(
 }
 
 /**
- * A pane's table came on screen. A committed table is compared with the program before it, whether it was
- * just built or came from a cache; one that carries its own program is planned with from here on.
+ * A pane's table came on screen. A committed table is to be compared with the program before it, whether it was
+ * just built or came from a cache; one that carries its own program is planned with once that is done.
  *
  * @param lane - The unit's lane.
  * @param change - The pane, and its table.
@@ -335,17 +354,17 @@ export function showTable(
   }
   const values = merged(defaults, shown.record) as Values;
   let program = lane.program?.source === source ? lane.program : undefined;
-  let mask = lane.demotions[source] ?? {};
-  let { check, mismatches } = lane;
+  const mask = lane.demotions[source] ?? {};
+  let { comparisons, compared } = lane;
   const { engine } = lane;
-  if (engine !== undefined && program !== undefined) {
-    check = engine.checkArrivedTable(
-      engine.applyDemotions(program.artifact, mask),
-      changedValues(program.values, values),
-      shown.table,
-    );
-    mask = engine.addDemotions(mask, check);
-    mismatches += check.outcome === 'differs' ? 1 : 0;
+  if (program !== undefined) {
+    const changed = changedValues(program.values, values);
+    const build = canonicalJson([shown.documentId, evaluationId]);
+    // Where no value changed a program claims nothing, and a build's second answer has the table of its first.
+    if (Object.keys(changed).length > 0 && (compared?.previous !== program.content || compared.build !== build)) {
+      compared = { previous: program.content, build };
+      comparisons = [...comparisons, { ...compared, arrived: shown.content, changed, source }];
+    }
   }
   if (engine !== undefined && shown.artifact?.capability === 'traced' && isBuiltAt(engine, shown.artifact, values)) {
     program = { content: shown.content, artifact: shown.artifact, values, source };
@@ -355,10 +374,52 @@ export function showTable(
   return {
     ...next,
     program,
-    check,
-    mismatches,
-    demotions: mask === lane.demotions[source] ? lane.demotions : { ...lane.demotions, [source]: mask },
+    comparisons,
+    compared,
     levels: levelsFor({ ...lane, program }, shown, mask),
+  };
+}
+
+/**
+ * A comparison has ended. The parameters it blames are demoted for the source, in the program on screen too.
+ *
+ * @param lane - The unit's lane.
+ * @param comparison - The comparison.
+ * @param check - What it found, or `undefined` when it could not be made: a program nothing vouches for is not used.
+ * @returns The next lane.
+ */
+export function answerComparison(
+  lane: ParameterLane,
+  comparison: TableComparison,
+  check: TableCheck | undefined,
+): ParameterLane {
+  const { engine, program, shown } = lane;
+  const { source } = comparison;
+  const next: ParameterLane = { ...lane, comparisons: lane.comparisons.filter((other) => other !== comparison) };
+  const isOfSource = program?.source === source;
+  if (check === undefined) {
+    return isOfSource ? { ...next, program: undefined } : next;
+  }
+  const known = lane.demotions[source] ?? {};
+  const mask = engine?.addDemotions(known, check) ?? known;
+  const answered: ParameterLane = {
+    ...next,
+    check,
+    mismatches: lane.mismatches + (check.outcome === 'differs' ? 1 : 0),
+  };
+  if (mask === known) {
+    return answered;
+  }
+  // The levels of an artifact with no program are its own, whatever the program before it is found to do.
+  const isUntraced = Object.values(shown).some(
+    ({ artifact }) => artifact !== undefined && artifact.capability !== 'traced',
+  );
+  return {
+    ...answered,
+    demotions: { ...lane.demotions, [source]: mask },
+    ...(engine !== undefined && isOfSource && !isUntraced
+      ? { levels: levelsOf(engine.applyDemotions(program.artifact, mask)) }
+      : {}),
   };
 }
 
@@ -441,9 +502,10 @@ export function setTablePane(lane: ParameterLane, viewer: string, isTable: boole
   return isKnown ? { ...left, tablePanes: left.tablePanes.filter((pane) => pane !== viewer) } : left;
 }
 
-/** Whether every pane has the program's table on screen: the only time the program can answer a drag. */
-const isProgramShown = ({ program, shown }: ParameterLane, viewers: readonly string[]): boolean =>
+/** Whether every pane has the program's table on screen, and no check of its source is owed: the only time it can plan. */
+const isProgramShown = ({ program, shown, comparisons }: ParameterLane, viewers: readonly string[]): boolean =>
   program !== undefined &&
+  !comparisons.some(({ source }) => source === program.source) &&
   Object.values(shown).some(({ content }) => content === program.content) &&
   viewers.every((viewer) => shown[viewer]?.content === program.content);
 

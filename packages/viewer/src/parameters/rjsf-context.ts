@@ -37,7 +37,7 @@ export type ParameterLevel = Readonly<{
   reason: string;
   /**
    * Why a drag rebuilds the model for now although the level says the view can follow it. `no-program`: the build on
-   * screen has no quick preview yet. `other-view`: another view of the model cannot follow a drag. Absent when it can.
+   * screen has no quick preview yet, or the drag in hand has gone past it. `other-view`: another view of the model cannot follow a drag. Absent when it can.
    */
   blocked?: 'no-program' | 'other-view';
 }>;

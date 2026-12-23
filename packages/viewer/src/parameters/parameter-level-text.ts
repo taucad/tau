@@ -41,7 +41,7 @@ export const describeParameterLevel = ({
     return {
       isPreviewable,
       title: 'No quick preview right now',
-      why: 'A drag rebuilds the model until there is one for this build.',
+      why: 'A drag rebuilds the model until there is one again.',
     };
   }
   if (isPreviewable && blocked === 'other-view') {

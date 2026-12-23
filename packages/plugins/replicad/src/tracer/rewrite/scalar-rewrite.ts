@@ -4,8 +4,8 @@
  * nodes included) and rewrites by splicing text, so everything it does not rewrite keeps its bytes. Promoted from
  * X1's TypeScript-compiler rewrite (`x1-traced-scalars/evidence/transform.ts`), which stays its test oracle.
  */
-import { scalarRuntimeGlobal } from '#tracer/runtime.js';
-import type { ScalarSite } from '#tracer/tracer.js';
+import { scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
+import type { ScalarSite } from '@taucad/scalar-core/tracer';
 
 /**
  * An ESTree node with source offsets. Every other field is read by name.
@@ -26,6 +26,8 @@ export type ScalarRewriteInput = Readonly<{
   program: EstreeNode;
   /** The global name of the runtime. Default `__tauScalar`. */
   runtime?: string;
+  /** Members of the kernel library's objects whose answers its seam does not report: a pattern that reads one hides it. */
+  hiddenMembers?: ReadonlySet<string>;
   /** The id of this module's first site: a bundle numbers its sites across modules. Default 0. */
   firstSite?: number;
   /** Name bare-specifier imports to `runtime.foreign`, so scalars given to other libraries escape. Default `true`. */
@@ -97,22 +99,28 @@ const typeKeys = new Set([
   'superTypeArguments',
   'superTypeParameters',
   'implements',
-  'decorators',
 ]);
 const typeOnlyNodes = new Set([
   'TSTypeAliasDeclaration',
   'TSInterfaceDeclaration',
-  'TSEnumDeclaration',
-  'TSModuleDeclaration',
   'TSDeclareFunction',
   'TSAbstractMethodDefinition',
   'TSAbstractPropertyDefinition',
   'TSIndexSignature',
-  'TSImportEqualsDeclaration',
-  'TSExportAssignment',
   'TSNamespaceExportDeclaration',
 ]);
-const sideEffects = 'on a target with side effects (left as is)';
+/** What the rewrite was read against. Anything newer or rarer (`with`, a decorator, an enum) is a leak until it is read. */
+const known =
+  /^(?:Program|(?:Expression|Block|Empty|Debugger|Return|Labeled|Break|Continue|If|Switch|Throw|Try|While|DoWhile|For|ForIn|ForOf)Statement|(?:Function|Variable|Class|Import|ExportNamed|ExportDefault|ExportAll)Declaration|(?:This|Array|Object|Function|Unary|Update|Binary|Assignment|Logical|Member|Conditional|Call|New|Sequence|ArrowFunction|Yield|TaggedTemplate|Class|Chain|Import|Await|Parenthesized|TSAs|TSSatisfies|TSNonNull|TSInstantiation)Expression|(?:Object|Array|Assignment)Pattern|(?:Import|ImportDefault|ImportNamespace|Export)Specifier|(?:Method|Property)Definition|VariableDeclarator|SwitchCase|CatchClause|Property|SpreadElement|RestElement|Template(?:Literal|Element)|ClassBody|MetaProperty|StaticBlock|FunctionBody|Super|(?:Private)?Identifier|Literal|ImportAttribute|TSTypeAssertion|TSParameterProperty)$/u;
+/** What a member can follow without parentheses. */
+const primary = new Set([
+  'Identifier',
+  'ThisExpression',
+  'ArrayExpression',
+  'TemplateLiteral',
+  'MetaProperty',
+  'NewExpression',
+]);
 const functionNodes = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const testKeys: ReadonlyMap<string, Readonly<{ key: string; context: Context }>> = new Map([
   ['IfStatement', { key: 'test', context: 'branch' }],
@@ -176,6 +184,21 @@ const chainCalls = (raw: Node): boolean => {
   return node.type === 'CallExpression' || (node.type === 'MemberExpression' && chainCalls(node['object'] as Node));
 };
 
+/** Whether a chain ends early around something that awaits or yields: it cannot move into a function. */
+const suspendsInside = (raw: Node): boolean => {
+  const node = unwrapCallee(raw);
+  return (
+    node.type === 'MemberExpression' &&
+    ((node['computed'] === true && suspends(node['property'] as Node)) || suspendsInside(node['object'] as Node))
+  );
+};
+
+/** `this.#name`: read twice, it is the same. */
+const isOwnPrivate = (node: Node): boolean =>
+  node.type === 'MemberExpression' &&
+  (node['object'] as Node).type === 'ThisExpression' &&
+  (node['property'] as Node).type === 'PrivateIdentifier';
+
 const isBooleanValued = (raw: Node): boolean => {
   const node = unwrapParentheses(raw);
   if (node.type === 'BinaryExpression') {
@@ -186,26 +209,6 @@ const isBooleanValued = (raw: Node): boolean => {
     return true;
   }
   return node.type === 'Literal' && typeof node['value'] === 'boolean';
-};
-
-/** A target that can be read and written twice without side effects. */
-const isSimpleTarget = (raw: Node): boolean => {
-  const node = unwrapParentheses(raw);
-  if (node.type === 'Identifier' || node.type === 'ThisExpression') {
-    return true;
-  }
-  if (node.type === 'TSNonNullExpression' || node.type === 'TSAsExpression') {
-    return isSimpleTarget(node['expression'] as Node);
-  }
-  if (node.type === 'MemberExpression') {
-    const object = node['object'] as Node;
-    const property = node['property'] as Node;
-    if (!node['computed']) {
-      return isSimpleTarget(object);
-    }
-    return isSimpleTarget(object) && (isLiteral(property) || property.type === 'Identifier');
-  }
-  return false;
 };
 
 /**
@@ -228,6 +231,14 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       lineStarts.push(index + 1);
     }
   }
+  /** Members that a pattern or a loop assigns to. */
+  const targets = new Set<Node>();
+  /** Members that are not read: they are assigned to or deleted. */
+  const places = new Set<Node>();
+  /** Patterns whose value is given to the runtime first. */
+  const opened = new Set<Node>();
+  /** Parts of an object literal: a spread among them copies the members of an object. */
+  const spreads = new Set<Node>();
   let namespaces = 0;
   let temporaries = 0;
 
@@ -303,7 +314,10 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       if (child.node.start < cursor || child.node.end > range[1]) {
         continue;
       }
-      out += code.slice(cursor, child.node.start) + render(child);
+      out += code.slice(cursor, child.node.start);
+      const text = render(child);
+      // `return-x` becomes a call, which needs the space the operator did not.
+      out += /[\w$]$/u.test(out) && /^[\w$]/u.test(text) ? ` ${text}` : text;
       cursor = child.node.end;
     }
     return out + code.slice(cursor, range[1]);
@@ -391,71 +405,183 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     const text = operandOf(property, member, context);
     return isLiteral(property) ? text : call('key', [text, site(property, 'key', context)]);
   };
+  /** Code left as it was. */
+  const leave = (node: Node, construct: string): string => {
+    gap(node, construct, true);
+    return code.slice(node.start, node.end);
+  };
+  const arrow = (helper: string, value: string, then: (name: string) => string): string => {
+    const name = `${runtime}Value${String(temporaries)}`;
+    temporaries += 1;
+    return call(helper, [value, `(${name}) => ${then(name)}`]);
+  };
+
+  /** `object.name` or `object[key]`, read through the runtime: what an object of the kernel library holds is its answer. */
+  const readOf = (node: Node, object: string, context: Context): string => {
+    const property = node['property'] as Node;
+    // A bundler looks for `import.meta.url` and `process.env.NODE_ENV` as they are written.
+    const isKept =
+      property.type === 'PrivateIdentifier' ||
+      /^(?:import\.meta|new\.target|process\.env)\b/u.test(code.slice(node.start, node.end));
+    if (!isKept) {
+      return call('get', [object, keyOf(node, context)]);
+    }
+    return node['computed']
+      ? `${object}[${keyOf(node, context)}]`
+      : `${object}.${code.slice(property.start, property.end)}`;
+  };
+
+  /** A member as a reference: its object, its key and what it holds, each read once and before the arguments. */
+  const referTo = (raw: Node, context: Context): string => {
+    const node = unwrapCallee(raw);
+    const member = node.type === 'ChainExpression' ? (node['expression'] as Node) : node;
+    const property = member['property'] as Node;
+    const object = member['object'] as Node;
+    if (object.type === 'Super') {
+      return `[this, 0, super${member['computed'] ? `[${keyOf(member, context)}]` : `.${String(property['name'])}`}]`;
+    }
+    const refer = (receiver: string): string =>
+      property.type === 'PrivateIdentifier'
+        ? arrow('pass', receiver, (name) => `[${name}, 0, ${name}.#${String(property['name'])}]`)
+        : call('ref', [receiver, keyOf(member, context)]);
+    return route(object, context, (receiver) =>
+      member['optional'] ? arrow('chain', receiver, refer) : refer(receiver),
+    );
+  };
 
   /**
    * A call, a member or what they start from, with every call routed through the runtime and `?.` written out:
-   * `a?.b(c)` becomes `((t) => t == null ? undefined : R.method(t, "b", [c], 0))(a)`. `then` prints what follows.
+   * `a?.b(c)` becomes `R.chain(a, (t) => R.method(R.ref(t, "b"), [c], 0))`. `then` prints what follows. The text starts
+   * as the source does, with a name, so a line before it with no semicolon still ends where it did.
    */
   const route = (raw: Node, context: Context, then: (text: string) => string): string => {
     const node = unwrapCallee(raw);
-    const settled = (value: string, next: (name: string) => string): string => {
-      const name = `${runtime}Chain${String(temporaries)}`;
-      temporaries += 1;
-      return `((${name}) => ${name} == null ? undefined : ${next(name)})(${value})`;
-    };
-    const read = (member: Node, object: string): string => {
-      const property = member['property'] as Node;
-      return member['computed']
-        ? `${object}[${keyOf(member, context)}]`
-        : `${object}.${code.slice(property.start, property.end)}`;
-    };
     if (node.type === 'MemberExpression' && (node['object'] as Node).type !== 'Super') {
+      const read = (object: string): string => then(readOf(node, object, context));
       return route(node['object'] as Node, context, (object) =>
-        node['optional'] ? settled(object, (name) => then(read(node, name))) : then(read(node, object)),
+        node['optional'] ? arrow('chain', object, read) : read(object),
       );
     }
+    if (node.type === 'CallExpression' && !node['optional']) {
+      // A call whose meaning is in its form: `eval` sees the names around it, and a bundler looks for `require`.
+      const [first] = node['arguments'] as Node[];
+      const { name } = node['callee'] as Node;
+      if (name === 'require' && typeof first?.['value'] === 'string') {
+        const text = code.slice(node.start, node.end);
+        return then(isLocal(first['value']) ? text : call('foreign', [text, JSON.stringify(first['value'])]));
+      }
+      if (name === 'eval' || name === 'require') {
+        return then(leave(node, name));
+      }
+    }
     if (node.type !== 'CallExpression') {
-      return then(operandOf(node, raw, context));
+      const text = operandOf(node, raw, context);
+      return then(primary.has(node.type) ? text : `(${text})`);
     }
     const calleeNode = node['callee'] as Node;
     const callee = unwrapCallee(calleeNode);
     const id = site(node, 'call', context);
+    const isOptional = node['optional'] === true;
     const values = (): string => listOf(node, calleeNode, context);
     bump('call');
-    if (callee.type !== 'MemberExpression') {
-      return route(callee, context, (target) =>
-        node['optional']
-          ? settled(target, (name) => then(call('call', [name, 'undefined', values(), id])))
-          : then(call('call', [target, 'undefined', values(), id])),
-      );
+    const inner = callee.type === 'ChainExpression' ? (callee['expression'] as Node) : callee;
+    if (inner !== callee && suspends(inner)) {
+      return then(leave(node, 'optional member that awaits'));
     }
-    const object = callee['object'] as Node;
-    const property = callee['property'] as Node;
-    const isPrivate = property.type === 'PrivateIdentifier';
-    if (object.type === 'Super') {
-      return then(call('call', [read(callee, 'super'), 'this', values(), id]));
+    if (inner.type !== 'MemberExpression') {
+      const invoked = (target: string): string => then(call('call', [target, values(), id]));
+      return route(callee, context, (target) => (isOptional ? arrow('chain', target, invoked) : invoked(target)));
     }
-    const invoked = (receiver: string): string => {
-      if (node['optional']) {
-        return settled(read(callee, receiver), (name) => then(call('call', [name, receiver, values(), id])));
-      }
-      return then(
-        isPrivate
-          ? call('call', [read(callee, receiver), receiver, values(), id])
-          : call('method', [receiver, keyOf(callee, context), values(), id]),
-      );
+    const invoked = (reference: string): string => then(call('method', [reference, values(), id]));
+    const isSuper = (inner['object'] as Node).type === 'Super';
+    if (isSuper || inner !== callee) {
+      return isOptional ? arrow('opt', referTo(callee, context), invoked) : invoked(referTo(callee, context));
+    }
+    // The chain the callee is part of ends with this call.
+    const property = inner['property'] as Node;
+    const refer = (receiver: string): string => {
+      const reference =
+        property.type === 'PrivateIdentifier'
+          ? arrow('pass', receiver, (name) => `[${name}, 0, ${name}.#${String(property['name'])}]`)
+          : call('ref', [receiver, keyOf(inner, context)]);
+      return isOptional ? arrow('opt', reference, invoked) : invoked(reference);
     };
-    return route(object, context, (receiver) => {
-      if (callee['optional']) {
-        return settled(receiver, invoked);
+    return route(inner['object'] as Node, context, (receiver) =>
+      inner['optional'] ? arrow('chain', receiver, refer) : refer(receiver),
+    );
+  };
+
+  /** A member of an object of the script or another, not of `super` and not private: those are the script's own. */
+  const isWritable = (node: Node): boolean =>
+    node.type === 'MemberExpression' &&
+    (node['object'] as Node).type !== 'Super' &&
+    (node['property'] as Node).type !== 'PrivateIdentifier';
+
+  /** Note the members a pattern assigns to. */
+  const markTargets = (raw: Node): void => {
+    const node = unwrapCallee(raw);
+    if (isWritable(node)) {
+      targets.add(node);
+    }
+    for (const [key, part] of Object.entries(node)) {
+      if (['elements', 'properties', 'value', 'argument', 'left'].includes(key) && node.type !== 'MemberExpression') {
+        for (const item of [part].flat()) {
+          if (isNode(item)) {
+            markTargets(item);
+          }
+        }
       }
-      if (node['optional'] && !isSimpleTarget(object)) {
-        const name = `${runtime}Chain${String(temporaries)}`;
-        temporaries += 1;
-        return `((${name}) => ${invoked(name)})(${receiver})`;
+    }
+  };
+
+  /** `target = value`, `target += value` and the like, or an increment. */
+  const printAssignment = (node: Node, context: Context): string | undefined => {
+    const operator = node['operator'] as string;
+    const target = unwrapCallee(node['left'] as Node);
+    const right = node['right'] as Node;
+    places.add(target);
+    const isName = target.type === 'Identifier';
+    const value = (): string => operandOf(right, node, context);
+    if (operator === '=') {
+      if (target.type.endsWith('Pattern')) {
+        markTargets(target);
+        if (target.type === 'ObjectPattern') {
+          opened.add(target);
+        }
       }
-      return invoked(receiver);
-    });
+      return isWritable(target) && !isLiteral(right) && !isBooleanValued(right)
+        ? route(target['object'] as Node, context, (object) => call('set', [object, keyOf(target, context), value()]))
+        : undefined;
+    }
+    const base = operator.slice(0, -1);
+    const id = site(node, arithmetic[base] ?? base, context);
+    if (['||', '&&', '??'].includes(base)) {
+      bump('logical assignment');
+      const test = (held: string): string => (base === '??' ? held : call('tv', [held, id]));
+      if (isName) {
+        const name = String(target['name']);
+        return `${test(name)} ${base} (${name} = ${value()})`;
+      }
+      return isWritable(target) && !suspends(right)
+        ? arrow(
+            'pass',
+            referTo(target, context),
+            (name) => `${test(`${name}[2]`)} ${base} ${call('set', [`${name}[0]`, `${name}[1]`, value()])}`,
+          )
+        : leave(node, 'logical assignment to a private member, or of an awaited value');
+    }
+    bump('compound assignment');
+    const helper = arithmetic[base]
+      ? `${runtime}.${arithmetic[base]}`
+      : `(a, b, id) => ${call('bit', [JSON.stringify(base), 'a', 'b', 'id'])}`;
+    if (isWritable(target)) {
+      return call('put', [referTo(target, context), helper, value(), id]);
+    }
+    if (!isName && !isOwnPrivate(target)) {
+      return leave(node, 'compound assignment to a member of super, or a private one of another object');
+    }
+    const name = code.slice(target.start, target.end);
+    return `${name} = ${arithmetic[base] ? call(arithmetic[base], [name, value(), id]) : call('bit', [JSON.stringify(base), name, value(), id])}`;
   };
 
   /** An import or a re-export as it is and, from a bare module, its namespace named to the runtime. */
@@ -521,35 +647,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
         return undefined;
       }
       case 'AssignmentExpression': {
-        const operator = node['operator'] as string;
-        if (operator === '=') {
-          return undefined;
-        }
-        const left = node['left'] as Node;
-        const right = node['right'] as Node;
-        const base = operator.slice(0, -1);
-        const isLogical = base === '||' || base === '&&';
-        if (base === '??') {
-          return undefined;
-        }
-        if (!isSimpleTarget(left)) {
-          gap(node, `${isLogical ? 'logical' : 'compound'} assignment ${sideEffects}`, isLogical);
-          return undefined;
-        }
-        bump(isLogical ? 'logical assignment' : 'compound assignment');
-        const operatorAt = findOperator([left.end, right.start], operator);
-        const children = childrenOf(node);
-        const target = inside(node, context, [node.start, operatorAt], children).trim();
-        const value = inside(node, context, [operatorAt + operator.length, node.end], children);
-        if (isLogical) {
-          return `(${call('tv', [target, site(node, 'truthiness', context)])} ${base} (${target} = ${value}))`;
-        }
-        const helper = arithmetic[base];
-        const id = site(node, helper ?? base, context);
-        const computed = helper
-          ? call(helper, [target, value, id])
-          : call('bit', [JSON.stringify(base), target, value, id]);
-        return `(${target} = ${computed})`;
+        return printAssignment(node, context);
       }
       case 'UnaryExpression': {
         const operator = node['operator'] as string;
@@ -580,15 +678,19 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
             const id = site(node, '~', context);
             return call('bit', ['"~"', operand(), 'undefined', id]);
           }
+          case 'delete': {
+            places.add(unwrapCallee(argument));
+            return undefined;
+          }
           case 'typeof': {
             bump('typeof');
             const inner = operand();
             const target = unwrapParentheses(argument);
-            if (target.type === 'Identifier') {
-              const name = target['name'] as string;
-              return `(typeof ${name} === "undefined" ? "undefined" : ${call('typeOf', [inner])})`;
-            }
-            return call('typeOf', [inner]);
+            const name = String(target['name']);
+            // The name may be undeclared.
+            return call('typeOf', [
+              target.type === 'Identifier' ? `typeof ${name} === "undefined" ? undefined : ${name}` : inner,
+            ]);
           }
           default: {
             return undefined;
@@ -598,52 +700,82 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       case 'UpdateExpression': {
         const operator = node['operator'] as string;
         const argument = node['argument'] as Node;
-        if (!isSimpleTarget(argument)) {
-          gap(node, `increment ${sideEffects}`);
-          return undefined;
-        }
+        const target = unwrapCallee(argument);
         bump('increment');
-        const prefix = node['prefix'] === true;
-        const range: readonly [number, number] = prefix
-          ? [findOperator([node.start, argument.start], operator) + 2, node.end]
-          : [node.start, findOperator([argument.end, node.end], operator)];
-        const target = inside(node, context, range).trim();
-        const id = site(node, 'increment', context);
-        const assignment = `${target} = ${call(operator === '++' ? 'add' : 'sub', [target, '1', id])}`;
-        if (prefix) {
-          return `(${assignment})`;
-        }
+        const step = operator === '++' ? '1' : '-1';
         const unused = parent?.type === 'ExpressionStatement' || (parent?.type === 'ForStatement' && key === 'update');
-        return unused ? assignment : call('first', [target, assignment]);
+        const isPostfix = node['prefix'] !== true && !unused;
+        const id = site(node, 'increment', context);
+        if (isWritable(target)) {
+          return call('put', [referTo(target, context), `${runtime}.inc`, step, id, ...(isPostfix ? ['true'] : [])]);
+        }
+        if (target.type !== 'Identifier' && !isOwnPrivate(target)) {
+          return leave(node, 'increment of a member of super, or a private one of another object');
+        }
+        const name = code.slice(target.start, target.end);
+        const assign = (from: string): string => `${name} = ${call('inc', [from, step, id])}`;
+        // The value is converted once: what a postfix increment gives is the number before.
+        return isPostfix
+          ? arrow('pass', call('first', [name]), (before) => `(${assign(before)}, ${before})`)
+          : assign(name);
       }
       case 'ChainExpression': {
         const chain = node['expression'] as Node;
-        if (!chainCalls(chain)) {
-          return undefined;
-        }
-        if (suspends(chain) || (parent?.type === 'UnaryExpression' && parent['operator'] === 'delete')) {
-          gap(node, 'optional call that awaits or is deleted (left as is)', true);
-          return code.slice(node.start, node.end);
+        const isDeleted = parent?.type === 'UnaryExpression' && parent['operator'] === 'delete';
+        if (isDeleted || (chainCalls(chain) ? suspends(chain) : suspendsInside(chain))) {
+          return leave(node, 'optional chain that awaits or is deleted');
         }
         return route(chain, context, (text) => text);
       }
+      case 'MemberExpression': {
+        if (targets.has(node)) {
+          return `${route(node['object'] as Node, context, (object) => call('at', [object, keyOf(node, context)]))}.v`;
+        }
+        return places.has(node) || (node['object'] as Node).type === 'Super'
+          ? undefined
+          : route(node, context, (text) => text);
+      }
+      case 'ForInStatement':
+      case 'ForOfStatement': {
+        markTargets(node['left'] as Node);
+        places.add(unwrapCallee(node['left'] as Node));
+        return undefined;
+      }
+      case 'ObjectPattern': {
+        const hides = (property: Node): boolean => {
+          const name = property['key'] as Node | undefined;
+          // The rest of an object, a computed name, or the name of an answer the kernel library's seam does not report.
+          return (
+            !name ||
+            (property['computed'] === true && !isLiteral(name)) ||
+            input.hiddenMembers?.has(String(name['name'] ?? name['value'])) === true
+          );
+        };
+        if (!opened.has(node) && (node['properties'] as Node[]).some((property) => hides(property))) {
+          gap(node, 'pattern that may take an object of the kernel library apart', true);
+        }
+        return undefined;
+      }
+      case 'VariableDeclarator': {
+        if (node['init'] && (node['id'] as Node).type === 'ObjectPattern') {
+          opened.add(node['id'] as Node);
+        }
+        return undefined;
+      }
+      case 'ObjectExpression': {
+        for (const property of node['properties'] as Node[]) {
+          spreads.add(property);
+        }
+        return undefined;
+      }
+      case 'ClassBody': {
+        return `{ static { ${call('own', ['this'])}; }${inside(node, context, [node.start + 1, node.end])}`;
+      }
       case 'CallExpression': {
         const callee = node['callee'] as Node;
-        const target = unwrapCallee(callee);
-        if (target.type === 'Super') {
+        if (callee.type === 'Super') {
           bump('super');
           return `super(...${call('parent', ['new.target', listOf(node, callee, context), site(node, 'super', context)])})`;
-        }
-        if (target['name'] === 'eval') {
-          gap(node, 'eval');
-        }
-        if (
-          target.type === 'MemberExpression' &&
-          (target['property'] as Node).type === 'PrivateIdentifier' &&
-          !isSimpleTarget(target['object'] as Node)
-        ) {
-          gap(node, `private call ${sideEffects}`, true);
-          return code.slice(node.start, node.end);
         }
         return route(node, context, (text) => text);
       }
@@ -665,23 +797,17 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
           : `${code.slice(node.start, node.end)}.then((module) => ${call('foreign', ['module', JSON.stringify(specifier)])})`;
       }
       case 'TaggedTemplateExpression': {
-        const tag = unwrapCallee(node['tag'] as Node);
-        const isRouted = isSimpleTarget(tag);
-        gap(node, 'tagged template (holes are the arguments of its tag)', !isRouted);
+        const tag = node['tag'] as Node;
+        if (tag.type !== 'Identifier') {
+          return leave(node, 'tag of a template that is not a name');
+        }
         // The holes are the tag's arguments, not string conversions: print them without the template wrapper.
         return splice([node.start, node.end], childrenOf(node), (child) =>
           child.key === 'quasi'
-            ? splice([child.node.start, child.node.end], childrenOf(child.node), (hole) => {
-                const text = operandOf(hole.node, child.node, context);
-                return isRouted && hole.key === 'expressions'
-                  ? call('hole', [code.slice(tag.start, tag.end), text])
-                  : text;
-              })
-            : print(child.node, {
-                context: contextOfChild(node, child.key, context),
-                parent: node,
-                key: child.key,
-              }),
+            ? splice([child.node.start, child.node.end], childrenOf(child.node), (hole) =>
+                operandOf(hole.node, child.node, context),
+              )
+            : call('tag', [code.slice(tag.start, tag.end)]),
         );
       }
       default: {
@@ -692,6 +818,18 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
 
   const print = (node: Node, at: Position): string => {
     const { context } = at;
+    if (
+      node.type.startsWith('JSX') ||
+      !(known.test(node.type) || typeOnlyNodes.has(node.type)) ||
+      (node['decorators'] as unknown[] | undefined)?.length
+    ) {
+      return leave(node, node.type);
+    }
+    if (
+      [node['name'], node['value'], (node['value'] as { cooked?: unknown } | undefined)?.cooked].includes('__proto__')
+    ) {
+      gap(node, '__proto__', true);
+    }
     const rewritten = rewrite(node, at);
     if (rewritten !== undefined) {
       return rewritten;
@@ -724,14 +862,16 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
       test: boolean;
     }>,
   ): string => {
-    const { parent, child, text, context } = input;
+    const { parent, child, context } = input;
+    // As an argument of a runtime call.
+    const text = child.node.type === 'SequenceExpression' ? `(${input.text})` : input.text;
     if (input.test) {
       if (parent.type === 'SwitchStatement') {
         bump('switch');
         return call('disc', [text, site(child.node, 'switch', context)]);
       }
       if (isBooleanValued(child.node)) {
-        return text;
+        return input.text;
       }
       bump('truthiness test');
       return call('tv', [text, site(child.node, 'truthiness', context)]);
@@ -741,25 +881,32 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     }
     if (parent.type === 'LogicalExpression' && child.key === 'left' && parent['operator'] !== '??') {
       if (isBooleanValued(child.node)) {
-        return text;
+        return input.text;
       }
       bump('logical operand');
       return call('tv', [text, site(child.node, 'truthiness', context)]);
+    }
+    if (
+      (child.key === 'init' && opened.has(parent['id'] as Node)) ||
+      (child.key === 'right' && (opened.has(parent['left'] as Node) || parent['operator'] === 'in')) ||
+      (child.key === 'right' && parent.type === 'ForInStatement') ||
+      (child.key === 'argument' && parent.type === 'SpreadElement' && spreads.has(parent))
+    ) {
+      return call('open', [text]);
     }
     if (parent.type === 'TemplateLiteral' && child.key === 'expressions') {
       bump('template hole');
       return call('str', [text, site(child.node, 'template', context)]);
     }
-    if (
-      parent.type === 'MemberExpression' &&
-      child.key === 'property' &&
-      parent['computed'] &&
-      !isLiteral(child.node)
-    ) {
+    // `[key]` of a member, an object, a class or a pattern, and the name before `in`.
+    const isKey = parent['computed']
+      ? ['property', 'key'].includes(child.key)
+      : parent['operator'] === 'in' && child.key === 'left';
+    if (isKey && !isLiteral(child.node) && child.node.type !== 'PrivateIdentifier') {
       bump('computed key');
       return call('key', [text, site(child.node, 'key', context)]);
     }
-    return text;
+    return input.text;
   };
 
   const program = input.program as Node;

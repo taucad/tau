@@ -254,6 +254,7 @@ export const traceLastBuild = async (
     parameters,
     sites: transform.sites,
     gaps: transform.gaps,
+    leaks: executed.leaks,
     firstArg: replicad,
   });
   return { ...trace, transform, bundleTime };

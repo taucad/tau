@@ -1,6 +1,7 @@
 import type { ScalarGuard, ScalarReason } from '#contract.js';
 import { createScalarProgramBuilder } from '#program.js';
 import type { ScalarProgram, ScalarProgramBuilder } from '#program.js';
+import { isObject, isOpaque, leak } from '#tracer/boundary.js';
 import { lastScalarSite } from '#tracer/runtime.js';
 import { Scalar, emptySet, node, nodeOf, unionOf } from '#tracer/scalar.js';
 import type { GuardEvent, ScalarEscapeCategory, ScalarNode, ScalarOwner } from '#tracer/scalar.js';
@@ -25,6 +26,10 @@ export type ScalarSite = Readonly<{
 export type ScalarTracerOptions = Readonly<{
   /** The rewrite's site table, so a loop-bound test is told from a branch. */
   sites?: readonly ScalarSite[];
+  /** Called with what the kernel library gives a callback of the script, before it runs. */
+  onCall?: (values: readonly unknown[]) => void;
+  /** Called with what a callback of the script returned to the kernel library, and the parameters in it. */
+  onReturn?: (parameters: ReadonlySet<number>, returned: unknown) => void;
 }>;
 
 /**
@@ -121,11 +126,13 @@ export type ScalarTracer = {
    * every parameter that reached the kernel before the read. The seam's `read`.
    */
   read(value: unknown, label: string): unknown;
+  /** The library's own objects in place of those `read` wrapped: `value` itself, or in a list. */
+  unwrap(value: unknown): unknown;
   /**
-   * Note that the run holds code the trace cannot follow (a rewrite gap that `leaks`): no parameter that is used can then
-   * be better than structural.
+   * Note that the run holds code the trace cannot follow (a rewrite gap that `leaks`, or what `observeScalarLeaks` tells):
+   * no parameter can then be better than structural. With `indices` (into the report's parameters), only those cannot.
    */
-  leak(detail: string): void;
+  leak(detail: string, indices?: Iterable<number>): void;
   /** What the trace found so far. */
   report(): ScalarTraceReport;
   /** Compile traced values into a word program over the numeric parameters. */
@@ -169,7 +176,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     }
   >();
   const guards = new Map<string, ScalarTraceGuard>();
-  const leaks = new Set<string>();
+  const leaks = new Map<string, Set<number> | undefined>();
   let nodes = 0;
 
   const reason = (indices: Iterable<number>, code: ScalarReason): void => {
@@ -316,6 +323,8 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     return value;
   };
 
+  /** Collects the parameters of what is being resolved. */
+  let carrying: Set<number> | undefined;
   const proxies = new WeakMap<WeakKey, unknown>();
   const callbacks = new WeakMap<WeakKey, unknown>();
 
@@ -323,6 +332,9 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     const traced = nodeOf(value);
     if (traced) {
       touch(traced);
+      for (const index of traced.parameters) {
+        carrying?.add(index);
+      }
       return traced.value;
     }
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
@@ -337,7 +349,20 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       if (!wrapped) {
         const original = value as (...values: unknown[]) => unknown;
         wrapped = function (this: unknown, ...values: unknown[]): unknown {
-          return resolve(original.apply(this, values), 0);
+          options.onCall?.(values);
+          const returned = original.apply(this, values);
+          if (options.onReturn) {
+            const carried = new Set<number>();
+            const outer = carrying;
+            carrying = carried;
+            try {
+              return resolve(returned, 0);
+            } finally {
+              carrying = outer;
+              options.onReturn(carried, returned);
+            }
+          }
+          return resolve(returned, 0);
         };
         Object.defineProperty(wrapped, 'length', { value: original.length });
         callbacks.set(value, wrapped);
@@ -345,7 +370,9 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       }
       return wrapped;
     }
-    if (depth > 6) {
+    if (depth > 6 || isOpaque(value)) {
+      // The kernel would read what it holds with no seam between.
+      leak('the kernel library is given an object of a class of the script, or a deeper one than it is read to');
       return value;
     }
     if (Array.isArray(value)) {
@@ -386,7 +413,11 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         label,
       });
     }
-    if (depth > 3 || value === null || typeof value !== 'object') {
+    if (!isObject(value) || typeof value === 'function') {
+      return value;
+    }
+    if (depth > 3 || isOpaque(value) || ArrayBuffer.isView(value)) {
+      leak(`${label} holds numbers read from evaluated geometry out of sight`);
       return value;
     }
     if (Array.isArray(value)) {
@@ -417,12 +448,17 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     parameters: <T>(value: T): T => scalarise(value, '') as T,
     resolve: (value) => resolve(value, 0),
     read: (value, label) => opaque(value, label, 0),
-    leak(detail) {
-      leaks.add(detail);
+    unwrap: (value) => {
+      const own = (item: unknown): unknown => (isObject(item) ? proxies.get(item) : undefined) ?? item;
+      return Array.isArray(value) ? value.map((item) => own(item)) : own(value);
+    },
+    leak(detail, indices) {
+      const known = leaks.has(detail) ? leaks.get(detail) : new Set<number>();
+      leaks.set(detail, indices && known && new Set([...known, ...indices]));
     },
     report() {
-      if (leaks.size > 0) {
-        reason(reached, 'escape');
+      for (const indices of leaks.values()) {
+        reason(indices ?? parameters.keys(), 'escape');
       }
       return {
         parameters: parameters.map((parameter, index) => {
@@ -444,12 +480,14 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         escapes: [
           ...escapes.values(),
           ...[...leaks].map(
-            (detail): Omit<ScalarTraceReport['escapes'][number], 'pointers'> & { parameters: ReadonlySet<number> } => ({
+            ([detail, indices]): Omit<ScalarTraceReport['escapes'][number], 'pointers'> & {
+              parameters: ReadonlySet<number>;
+            } => ({
               category: 'coercion',
               detail,
               site: -1,
               count: 1,
-              parameters: reached,
+              parameters: indices ?? new Set(parameters.keys()),
             }),
           ),
         ].map(({ parameters: indices, ...entry }) => ({

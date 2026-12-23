@@ -94,6 +94,7 @@ export const recordBuildTrace = (input: BuildTraceInput): BuildTrace => {
         parameters,
         sites: transform.sites,
         gaps: transform.gaps,
+        leaks: executed.leaks,
         firstArg: input.firstArg,
       });
       span.end({

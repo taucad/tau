@@ -36,7 +36,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./tracer": "./src/tracer/index.ts",
-    "./rewrite": "./src/rewrite/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -52,11 +51,6 @@
         "import": "./dist/tracer/index.mjs",
         "default": "./dist/tracer/index.mjs"
       },
-      "./rewrite": {
-        "types": "./dist/rewrite/index.d.mts",
-        "import": "./dist/rewrite/index.mjs",
-        "default": "./dist/rewrite/index.mjs"
-      },
       "./package.json": "./package.json"
     },
     "imports": {}
@@ -67,8 +61,7 @@
   },
   "devDependencies": {
     "@taucad/field-core": "workspace:*",
-    "fast-check": "catalog:",
-    "rolldown": "catalog:"
+    "fast-check": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"

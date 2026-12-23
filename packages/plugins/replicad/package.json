@@ -102,7 +102,9 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/utils": "workspace:*",
+    "fast-check": "catalog:",
     "geist": "catalog:",
+    "rolldown": "catalog:",
     "type-fest": "catalog:",
     "zod": "catalog:"
   },

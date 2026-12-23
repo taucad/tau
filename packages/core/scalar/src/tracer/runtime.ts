@@ -3,12 +3,34 @@
  * the fast path first, so plain operands behave exactly as the operator they replace. A scalar operand builds a node
  * (arithmetic), records a guard on its tracer (tests) or records an escape (coercion). Promoted from X1's helper object.
  */
+/* oxlint-disable typescript/no-restricted-types -- what a script can hold: any object. */
+import {
+  answered,
+  asClass,
+  asOutside,
+  asScript,
+  askKernel,
+  cross,
+  crossKey,
+  crossReceiver,
+  extendsBuiltIn,
+  isBuiltIn,
+  isKernelObject,
+  isObject,
+  isOrdinary,
+  kernelFunctions,
+  leak,
+  open,
+  own,
+  trustKernel,
+  write,
+} from '#tracer/boundary.js';
+import type { AnyFunction } from '#tracer/boundary.js';
 import { Scalar, node, nodeOf, plain } from '#tracer/scalar.js';
-import type { GuardKind, ScalarEscapeCategory, ScalarNode, TraceOp } from '#tracer/scalar.js';
+import type { GuardKind, ScalarNode, TraceOp } from '#tracer/scalar.js';
 
 type Arithmetic = (a: unknown, b: unknown, site?: number) => unknown;
 type Test = (a: unknown, b: unknown, site?: number) => boolean;
-type AnyFunction = (...values: unknown[]) => unknown;
 
 /** The last rewritten site that saw a scalar, for escapes that have no site of their own. */
 let lastSite = -1;
@@ -18,35 +40,20 @@ export function lastScalarSite(): number {
   return lastSite;
 }
 
-/** The plain value of a scalar that leaves the trace, recorded; any other value as it is. */
-const leave = (value: unknown, category: ScalarEscapeCategory, detail: string): unknown => {
-  const traced = nodeOf(value);
-  traced?.owner.escape(traced, category, detail);
-  return traced ? traced.value : value;
-};
-
 const arithmetic = (op: TraceOp, apply: (a: number, b: number) => number): Arithmetic =>
   function (a, b, site = -1) {
     if (typeof a === 'number' && typeof b === 'number') {
       return apply(a, b);
     }
-    const aScalar = a instanceof Scalar;
-    const bScalar = b instanceof Scalar;
-    if (!aScalar && !bScalar) {
-      // The operator's own semantics for every other operand type (strings, objects): the cast is erased.
-      return apply(a as number, b as number);
-    }
     lastSite = site;
     const left = plain(a);
     const right = plain(b);
-    if (typeof left !== 'number' || typeof right !== 'number') {
-      // A scalar meets a string or an object: the operator coerces, so the scalar leaves the trace.
-      for (const operand of [a, b]) {
-        leave(operand, typeof left === 'string' || typeof right === 'string' ? 'string' : 'coercion', op);
-      }
-      return apply(left as number, right as number);
+    if (typeof left === 'number' && typeof right === 'number') {
+      return node(apply(left, right), op, [a, b]);
     }
-    return node(apply(left, right), op, [a, b]);
+    // The operator coerces: what it reads leaves the trace. The casts are erased.
+    const category = typeof left === 'string' || typeof right === 'string' ? 'string' : 'coercion';
+    return apply(cross(a, category, op) as number, cross(b, category, op) as number);
   };
 
 /** Record a test on its tracer; `left` or `right` is a scalar. */
@@ -95,63 +102,57 @@ const recordFinite = (value: Scalar): void => {
   }
 };
 
-/** `a < b` (`swap`: `b < a`), `a <= b` (`swap`: `b <= a`), recorded as `less` or `less-equal` of left and right. */
-const comparison = (kind: 'less' | 'less-equal', swap: boolean): Test =>
+/** `a < b`, or `swap` for `a > b`: recorded as `less` or `less-equal` of the smaller side and the larger. */
+const comparison = (kind: 'less' | 'less-equal', swap: boolean, apply: (a: number, b: number) => boolean): Test =>
   function (a, b, site = -1) {
-    const left = swap ? b : a;
-    const right = swap ? a : b;
-    const leftScalar = left instanceof Scalar;
-    const rightScalar = right instanceof Scalar;
-    if (!leftScalar && !rightScalar) {
-      // The relational operators accept any operands: the casts are erased.
-      return kind === 'less' ? (left as number) < (right as number) : (left as number) <= (right as number);
+    if (typeof a === 'number' && typeof b === 'number') {
+      return apply(a, b);
     }
     lastSite = site;
-    const leftValue = plain(left);
-    const rightValue = plain(right);
-    const outcome =
-      kind === 'less'
-        ? (leftValue as number) < (rightValue as number)
-        : (leftValue as number) <= (rightValue as number);
-    if (typeof leftValue === 'number' && typeof rightValue === 'number') {
-      record({ kind, site, outcome, left, right });
-    } else {
-      leave(left, 'coercion', kind);
-      leave(right, 'coercion', kind);
-    }
-    return outcome;
-  };
-
-const equality = (strict: boolean, negate: boolean): Test =>
-  function (a, b, site = -1) {
-    const aScalar = a instanceof Scalar;
-    const bScalar = b instanceof Scalar;
-    if (!aScalar && !bScalar) {
-      // oxlint-disable-next-line eqeqeq -- the rewrite replaces `==` and `!=` with this helper.
-      const same = strict ? a === b : a == b;
-      return negate ? !same : same;
-    }
-    if (a === b) {
-      // Only NaN differs from itself.
-      const same = !Number.isNaN(plain(a));
-      recordFinite(a as Scalar);
-      return negate ? !same : same;
-    }
     const left = plain(a);
     const right = plain(b);
-    // A scalar against a non-number keeps the identity semantics of the operator it replaces.
-    if (strict && (typeof left !== 'number' || typeof right !== 'number')) {
-      return negate;
+    if (typeof left === 'number' && typeof right === 'number') {
+      const outcome = apply(left, right);
+      record({ kind, site, outcome, left: swap ? b : a, right: swap ? a : b });
+      return outcome;
     }
-    if (!strict && (left === null || left === undefined || right === null || right === undefined)) {
-      return negate;
-    }
-    lastSite = site;
-    // oxlint-disable-next-line eqeqeq -- as above.
-    const same = strict ? left === right : left == right;
-    record({ kind: 'equal', site, outcome: same, left: a, right: b });
-    return negate ? !same : same;
+    // The relational operators accept any operands: the casts are erased.
+    return apply(cross(a, 'coercion', kind) as number, cross(b, 'coercion', kind) as number);
   };
+
+const equality =
+  (strict: boolean, negate: boolean): Test =>
+  (a, b, site = -1) =>
+    same(a, b, strict, site) !== negate;
+
+// oxlint-disable-next-line max-params -- two operands, the operator and its site.
+const same = (a: unknown, b: unknown, strict: boolean, site: number): boolean => {
+  if (isKernelObject(a) && isKernelObject(b)) {
+    return answered({ member: 'identity', receiver: a, values: [b], kind: 'test' }, a === b);
+  }
+  const left = plain(a);
+  const right = plain(b);
+  const isTraced = a instanceof Scalar || b instanceof Scalar;
+  if (isTraced && a === b) {
+    // Only NaN differs from itself.
+    recordFinite(a as Scalar);
+  } else if (isTraced && typeof left === 'number' && typeof right === 'number') {
+    lastSite = site;
+    record({ kind: 'equal', site, outcome: left === right, left: a, right: b });
+  } else if (
+    !strict &&
+    isObject(a) !== isObject(b) &&
+    (a ?? undefined) !== undefined &&
+    (b ?? undefined) !== undefined
+  ) {
+    // One side is converted to compare it.
+    lastSite = site;
+    // oxlint-disable-next-line eqeqeq -- the rewrite replaces `==` and `!=` with this helper.
+    return cross(a, 'coercion', 'equal') == cross(b, 'coercion', 'equal');
+  }
+  // oxlint-disable-next-line eqeqeq -- as above.
+  return strict ? left === right : left == right;
+};
 
 /** Truthiness: a scalar records a guard and answers as its number would; a falsy scalar becomes its plain value. */
 function truthy(value: unknown, site = -1): unknown {
@@ -192,7 +193,9 @@ const stepOps = new Set<string>(['floor', 'ceil', 'round', 'trunc', 'fround', 'c
 const mathFunction = (name: string, original: (...values: number[]) => number) =>
   function (...values: unknown[]): unknown {
     const first = values.find((value) => value instanceof Scalar);
-    const plainValues = values.map((value) => plain(value)) as number[];
+    const plainValues = values.map((value) =>
+      value instanceof Scalar ? plain(value) : cross(value, 'coercion', `Math.${name}`),
+    ) as number[];
     const result = original(...plainValues);
     if (!first || name === 'random') {
       return result;
@@ -224,7 +227,7 @@ const mathFunction = (name: string, original: (...values: number[]) => number) =
         : node(result, name as TraceOp, operands);
     }
     for (const value of values) {
-      leave(value, 'coercion', `Math.${name}`);
+      cross(value, 'coercion', `Math.${name}`);
     }
     return result;
   };
@@ -255,16 +258,34 @@ const finiteTest =
     return test(plain(value));
   };
 
-/** Built-ins with a traced counterpart. A scalar given to any other escapes. */
+/** The number of a scalar whose identity a built-in compares; anything else as it is. */
+const asNumber = (value: unknown, name: string): unknown => {
+  if (isKernelObject(value)) {
+    // Whether the library gives the same object again.
+    answered({ member: name, receiver: value, values: [], kind: 'test' }, true);
+  }
+  return value instanceof Scalar ? cross(value, 'built-in', name) : value;
+};
+
+/** Built-ins with a traced counterpart. */
 const counterparts = new Map<unknown, AnyFunction>([
   [Number.isFinite, finiteTest((value) => Number.isFinite(value))],
   [Number.isNaN, finiteTest((value) => Number.isNaN(value))],
   // The globals coerce their argument first; a scalar answers for its value.
-  [globalThis.isFinite, finiteTest((value) => Number.isFinite(Number(value)))],
-  [globalThis.isNaN, finiteTest((value) => Number.isNaN(Number(value)))],
+  [globalThis.isFinite, finiteTest((value) => Number.isFinite(Number(cross(value, 'coercion', 'isFinite'))))],
+  [globalThis.isNaN, finiteTest((value) => Number.isNaN(Number(cross(value, 'coercion', 'isNaN'))))],
   [Number.isInteger, integerTest((value) => Number.isInteger(value))],
   [Number.isSafeInteger, integerTest((value) => Number.isSafeInteger(value))],
-  [Number, (...values) => (values[0] instanceof Scalar ? values[0] : Number(...(values as [unknown])))],
+  [
+    Number,
+    (...values) =>
+      values.length === 0
+        ? 0
+        : values[0] instanceof Scalar
+          ? values[0]
+          : Number(cross(values[0], 'coercion', 'Number')),
+  ],
+  [Object.is, (a, b) => Object.is(asNumber(a, 'is'), asNumber(b, 'is'))],
   [Boolean, (value) => Boolean(truthy(value, lastSite))],
   ...Object.entries(tracedMath).map(
     ([name, value]) => [(Math as unknown as Record<string, unknown>)[name], value as AnyFunction] as const,
@@ -283,285 +304,253 @@ const bitwise: ReadonlyMap<string, (a: number, b: number) => number> = new Map([
 ]);
 /* oxlint-enable no-bitwise */
 
+type Carrier = Readonly<{
+  /** Whether a call with this receiver and first argument is the one that was read. */
+  accepts: (self: unknown, first: unknown) => boolean;
+  /** The arguments it reads as an index, a depth or a key; it moves every other. */
+  reads?: (index: number) => boolean;
+  /** What it does with the answer of its callback, when it does more than move it. */
+  judges?: (answer: unknown) => unknown;
+  /** Its first argument is compared with keys. */
+  isKeyed?: boolean;
+}>;
 /**
- * The boundary of the trace. Rewritten code reaches other code by calls alone, and all of them come through `invoke` or
- * `construct`. A function the script wrote, or the kernel library's (it resolves scalars at its own seam), is called as it
- * is. Any other code sees a scalar as an object, and what it decides from one it decides wrongly and in silence. So a
- * built-in receives scalars only if it is known to move values without looking at them (`carriers`), and every other
- * built-in and library receives their numbers, each recorded as an escape: a built-in nobody thought of costs a level,
- * never a wrong one.
+ * Built-ins that move values without looking at them, so a scalar stays traced through them. Read in the language's
+ * specification one by one: what each converts to a number records its own escape.
  */
-type Kind = 'script' | 'built-in' | 'library';
-const kinds = new WeakMap<WeakKey, Kind>();
-const libraryNames = new WeakMap<WeakKey, string>();
-const nativeText = /\{\s*\[native code\]\s*\}\s*$/u;
-
-const isObject = (value: unknown): value is WeakKey =>
-  (typeof value === 'object' && value !== null) || typeof value === 'function';
-
-const kindOf = (target: WeakKey): Kind => {
-  let kind = kinds.get(target);
-  if (!kind) {
-    kind = nativeText.test(Function.prototype.toString.call(target)) ? 'built-in' : 'script';
-    kinds.set(target, kind);
-  }
-  return kind;
-};
-
-/** Mark every function a library's value reaches as the library's. */
-const markLibrary = (value: unknown, name: string): unknown => {
-  if (value instanceof Promise) {
-    return value.then((settled: unknown) => markLibrary(settled, name));
-  }
-  const pending: Array<readonly [value: unknown, name: string]> = [[value, name]];
-  const seen = new Set<unknown>();
-  for (const [item, label] of pending) {
-    if (!isObject(item) || seen.has(item) || ArrayBuffer.isView(item) || kinds.get(item) === 'script') {
-      continue;
-    }
-    seen.add(item);
-    if (typeof item === 'function' && kindOf(item) !== 'built-in') {
-      if (kinds.get(item) === 'library' && libraryNames.has(item)) {
-        continue;
-      }
-      kinds.set(item, 'library');
-      libraryNames.set(item, label);
-    }
-    if (Array.isArray(item)) {
-      pending.push(...item.filter((held) => isObject(held)).map((held) => [held, label] as const));
-      continue;
-    }
-    pending.push([Object.getPrototypeOf(item), label]);
-    // Module namespaces export through accessors; those of a prototype have no receiver here.
-    const isPrototype = Object.hasOwn(item as Record<string, unknown>, 'constructor');
-    for (const [key, { value: held, get, enumerable }] of Object.entries(Object.getOwnPropertyDescriptors(item))) {
-      pending.push([get && enumerable && !isPrototype ? get.call(item) : held, `${label}.${key}`]);
-    }
-  }
-  return value;
-};
-
-// A platform writes some of its globals in JavaScript (Node: `structuredClone`, `URL`): nothing in their text tells them
-// from a script's.
-for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(globalThis))) {
-  if (typeof value === 'function' && kindOf(value as WeakKey) === 'script') {
-    kinds.delete(value as WeakKey);
-    markLibrary(value, name);
-  }
-}
-
-const isPlain = (value: WeakKey): boolean =>
-  Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value) as typeof Object.prototype);
-
-/**
- * A value as outside code may have it: scalars become their numbers through `scalar`, and a function answers with plain
- * values. Arrays and plain objects are copied only where that changes them; any other object is passed as it is, with
- * `scalar` told of what it holds.
- */
-const outsideValue = (
-  value: unknown,
-  scalar: (value: unknown) => unknown,
-  { library, receiver = false }: Readonly<{ library?: string | undefined; receiver?: boolean }> = {},
-): unknown => {
-  const known = new Map<unknown, unknown>();
-  const convert = (item: unknown): unknown => {
-    if (item instanceof Scalar) {
-      return scalar(item);
-    }
-    if (typeof item === 'function' && !receiver) {
-      return function (this: unknown, ...values: unknown[]): unknown {
-        if (library !== undefined) {
-          markLibrary(values, library);
-        }
-        return outsideValue(invoke(item as AnyFunction, this, values), scalar, { library });
-      };
-    }
-    if (!isObject(item) || ArrayBuffer.isView(item) || kernelClasses.has(item.constructor)) {
-      return item;
-    }
-    if (!known.has(item)) {
-      known.set(item, item);
-      if (isPlain(item)) {
-        const copy = Array.isArray(item)
-          ? []
-          : (Object.create(Object.getPrototypeOf(item) as typeof Object.prototype) as Record<string, unknown>);
-        known.set(item, copy);
-        let changed = false;
-        for (const [key, held] of Object.entries(item)) {
-          const converted = convert(held);
-          changed ||= converted !== held;
-          Reflect.set(copy, key, converted);
-        }
-        if (!changed) {
-          known.set(item, item);
-        }
-      } else {
-        for (const held of item instanceof Map || item instanceof Set ? [...item].flat() : Object.values(item)) {
-          // Told of its scalars; a function it holds is not wrapped in place.
-          if (typeof held !== 'function') {
-            convert(held);
-          }
-        }
-      }
-    }
-    return known.get(item);
-  };
-  return convert(value);
-};
-
-/** Built-ins that move values without looking at them, by owner. What they coerce records its own escape. */
-const carriers = new Set<unknown>();
-const carry = (owner: WeakKey, names: string): void => {
+const carriers = new Map<unknown, Carrier>();
+const carry = (owner: object, names: string, how: Partial<Carrier> = {}): void => {
   for (const name of names.split(' ')) {
-    carriers.add((owner as Record<string, unknown>)[name]);
+    carriers.set((owner as Record<string, unknown>)[name], {
+      accepts: (self) => self === owner || self === undefined,
+      ...how,
+    });
   }
 };
+const isArray = {
+  accepts: (self: unknown): boolean => Array.isArray(self) && Object.getPrototypeOf(self) === Array.prototype,
+};
+const isAny = { accepts: (): boolean => true };
 carry(
   Array.prototype,
-  'at concat entries every fill filter find findIndex findLast findLastIndex flat flatMap forEach map pop push reduce reduceRight reverse shift slice some sort splice toReversed toSorted toSpliced unshift values with',
+  'concat entries flatMap forEach keys map pop push reduce reduceRight reverse shift toReversed unshift values',
+  isArray,
 );
+carry(Array.prototype, 'every filter find findIndex findLast findLastIndex some', {
+  ...isArray,
+  judges: (answer) => truthy(answer, lastSite),
+});
+carry(Array.prototype, 'sort toSorted', {
+  // With no comparison it reads text.
+  accepts: (self, first) => isArray.accepts(self) && first !== undefined,
+  judges: (answer) => cross(answer, 'coercion', 'sort'),
+});
+carry(Array.prototype, 'at flat slice splice toSpliced', { ...isArray, reads: (index) => index < 2 });
+carry(Array.prototype, 'with', { ...isArray, reads: (index) => index === 0 });
+carry(Array.prototype, 'fill', { ...isArray, reads: (index) => index > 0 });
+carry(Array.prototype, 'includes indexOf lastIndexOf', {
+  // Only a number can equal a number: a search for anything else reads no scalar.
+  accepts: (self, first) => isArray.accepts(self) && typeof plain(first) !== 'number',
+  reads: (index) => index > 0,
+});
 carry(Array, 'from isArray of');
-carry(Object, 'assign defineProperty entries freeze fromEntries hasOwn keys seal values');
-carry(Object.prototype, 'hasOwnProperty');
-/** Their first argument is compared with the keys. */
-const keys = 'add delete get has set';
-carry(Map.prototype, `${keys} clear entries forEach keys values`);
-carry(Set.prototype, `${keys} clear entries forEach keys values`);
-const searches = new Set<unknown>([Array.prototype.includes, Array.prototype.indexOf, Array.prototype.lastIndexOf]);
-const identity = (value: unknown, name: string): unknown => leave(value, 'built-in', name);
-
-/** What the outside code `target` gets for a value: an argument, or its receiver. */
-const crossing = (target: AnyFunction, value: unknown, receiver = false): unknown => {
-  const library = kindOf(target) === 'library' ? (libraryNames.get(target) ?? target.name) : undefined;
-  const scalar = (item: unknown): unknown =>
-    leave(item, library === undefined ? 'built-in' : 'library', library ?? target.name);
-  if (receiver && library !== undefined && isObject(value) && !(value instanceof Scalar)) {
-    // Its own object, which the script may have written to.
-    for (const held of Object.values(value)) {
-      scalar(held);
-    }
-    return value;
+carry(Object, 'entries freeze keys seal values');
+carry(Object, 'hasOwn', { reads: (index) => index > 0 });
+carry(Object, 'assign', { accepts: (_, first) => isObject(first) && !Array.isArray(first) && isOrdinary(first) });
+carry(Object.prototype, 'hasOwnProperty', { ...isAny, reads: () => true });
+for (const { prototype } of [Map, Set, WeakMap, WeakSet]) {
+  carry(prototype, 'add delete get has set', { ...isAny, isKeyed: true });
+  carry(prototype, 'clear entries forEach keys values', isAny);
+}
+for (const iterator of [
+  [].values(),
+  new Map().keys(),
+  new Set().keys(),
+  /* oxlint-disable eslint/no-empty-function -- made for their prototypes. */
+  (function* () {})(),
+  (async function* () {})(),
+  /* oxlint-enable eslint/no-empty-function */
+]) {
+  for (let holder: unknown = iterator; holder !== Object.prototype; holder = Object.getPrototypeOf(holder)) {
+    carry(holder as object, 'next return throw', isAny);
   }
-  return outsideValue(value, scalar, { library, receiver });
+}
+carry(Promise, 'all allSettled any race reject resolve');
+carry(Promise.prototype, 'catch finally then', isAny);
+carriers.delete(undefined);
+
+/** A callback of a carrier, with what the carrier does with its answer. */
+const callback = (value: AnyFunction, { judges }: Carrier): AnyFunction =>
+  judges !== undefined || isBuiltIn(value) || kernelFunctions.has(value)
+    ? function (this: unknown, ...items) {
+        const answer = invoke(value, this, items);
+        return judges ? judges(answer) : answer;
+      }
+    : value;
+
+/** Entries for a built-in that makes keys of them. */
+const entriesOf = (entries: unknown, key: (value: unknown) => unknown): unknown =>
+  isObject(entries) && Symbol.iterator in entries
+    ? Array.from(entries as Iterable<Readonly<Record<number, unknown>>>, (entry) =>
+        isObject(entry) && !(entry instanceof Scalar) ? [key(entry[0]), entry[1]] : asNumber(entry, 'entries'),
+      )
+    : entries;
+
+/** An array-like as the list of arguments a call makes of it. */
+const listFrom = (list: unknown): unknown[] => {
+  if (isObject((list as { length?: unknown } | undefined)?.length)) {
+    cross(list, 'coercion', 'length');
+  }
+  return Reflect.apply((...items: unknown[]) => items, undefined, list as unknown[]);
 };
 
-/** What outside code returned: code it compiled, and anything a library made, is the library's. */
-const outsideResult = (target: AnyFunction, result: unknown): unknown =>
-  // oxlint-disable-next-line no-eval -- compared, never called.
-  kindOf(target) === 'library' || typeof result === 'function' || target === globalThis.eval
-    ? markLibrary(result, libraryNames.get(target) ?? target.name)
-    : result;
+const isOneOf = (target: unknown, list: readonly unknown[]): boolean => list.includes(target);
 
-/** Call `target` as the script would, across the boundary when it is not the script's. */
-function invoke(target: AnyFunction, self: unknown, values: unknown[]): unknown {
-  if (self === globalThis.console) {
-    // It gives nothing back.
-    return Reflect.apply(
-      target,
-      self,
-      values.map((value) => outsideValue(value, plain)),
+/** Whether a built-in runs text or puts script code behind plain syntax. */
+const isUnseen = (target: AnyFunction): boolean =>
+  // oxlint-disable-next-line no-eval -- compared, never called.
+  isOneOf(target, [globalThis.eval, Function, Proxy, Proxy.revocable]) || Object.getPrototypeOf(target) === Function;
+
+/** Call `target` as the script would, across the boundary when it is a built-in. */
+// oxlint-disable-next-line max-params, complexity -- a call, the name it was read by, and one case per kind of target.
+function invoke(target: AnyFunction, self: unknown, values: unknown[], key?: PropertyKey): unknown {
+  const member = isObject(target) ? kernelFunctions.get(target) : undefined;
+  if (member !== undefined || isKernelObject(self)) {
+    return askKernel({ member: member ?? key ?? '', receiver: self, values }, () =>
+      Reflect.apply(target, self, values),
     );
   }
-  if (typeof target !== 'function' || kindOf(target) === 'script') {
+  if (typeof target !== 'function' || !isBuiltIn(target)) {
     return Reflect.apply(target, self, values);
+  }
+  if (self === globalThis.console) {
+    // It gives nothing back, and the build has printed.
+    return undefined;
   }
   const counterpart = counterparts.get(target);
   if (counterpart) {
     return counterpart(...values);
   }
+  const { name } = target;
   const [first, second, third] = values;
   switch (target) {
     case Function.prototype.call: {
       return invoke(self as AnyFunction, first, values.slice(1));
     }
     case Function.prototype.apply: {
-      return invoke(self as AnyFunction, first, [...((second ?? []) as unknown[])]);
-    }
-    case Reflect.apply: {
-      return invoke(first as AnyFunction, second, [...(third as unknown[])]);
-    }
-    case Reflect.construct: {
-      return construct(first as AnyFunction, [...(second as unknown[])]);
+      return invoke(self as AnyFunction, first, listFrom(second ?? []));
     }
     case Function.prototype.bind: {
-      if (kindOf(self as WeakKey) === 'script') {
-        const bound = Reflect.apply(target, self, values) as AnyFunction;
-        kinds.set(bound, 'script');
-        return bound;
-      }
-      return (...rest: unknown[]) => invoke(self as AnyFunction, first, [...values.slice(1), ...rest]);
+      return isBuiltIn(self as object) || kernelFunctions.has(self as object)
+        ? function (...rest: unknown[]): unknown {
+            const all = [...values.slice(1), ...rest];
+            // oxlint-disable-next-line typescript/no-unnecessary-condition -- undefined in a plain call.
+            return new.target ? construct(self as AnyFunction, all) : invoke(self as AnyFunction, first, all);
+          }
+        : asScript(Reflect.apply(target, self, values) as AnyFunction);
+    }
+    case Reflect.apply: {
+      return invoke(first as AnyFunction, second, listFrom(third));
+    }
+    case Reflect.construct: {
+      return construct(first as AnyFunction, listFrom(second), values.length > 2 ? (third as AnyFunction) : undefined);
+    }
+    case Object.fromEntries: {
+      return Object.fromEntries(entriesOf(first, crossKey) as Iterable<[string, unknown]>);
+    }
+    case Array: {
+      return construct(target, values);
     }
     default: {
       break;
     }
   }
-  if (target === Object.is || searches.has(target)) {
-    // Only a number can equal a number: a search for anything else reads no scalar.
-    const wanted = typeof plain(first) === 'number' || target === Object.is;
-    const list = (item: unknown): unknown => (wanted ? identity(item, target.name) : item);
+  if (isUnseen(target)) {
+    leak(name);
+  }
+  const carrier = carriers.get(target);
+  if (carrier?.accepts(self, first)) {
+    if (self === Object) {
+      for (const value of values) {
+        open(value);
+      }
+    }
     return Reflect.apply(
       target,
-      Array.isArray(self) ? self.map((item) => list(item)) : self,
-      values.map((item) => list(item)),
+      self,
+      values.map((value, index) => {
+        if (index === 0 && carrier.isKeyed) {
+          return asNumber(value, name);
+        }
+        if (index === 0 && typeof value === 'function' && target !== Array.prototype.push) {
+          return callback(value as AnyFunction, carrier);
+        }
+        const isLength = target === Array.from && index === 0 && isObject(value) && !(Symbol.iterator in value);
+        return isLength || carrier.reads?.(index) === true ? cross(value, 'built-in', name) : value;
+      }),
     );
   }
-  if (carriers.has(target)) {
-    const isKeyed = self instanceof Map || self instanceof Set;
-    const isPredicate = /^(?:every|filter|find|some)/u.test(target.name);
-    const carried = values.map((value, index) => {
-      if (index === 0 && isKeyed) {
-        return identity(value, target.name);
-      }
-      if (typeof value !== 'function' || (!isPredicate && kindOf(value) === 'script')) {
-        return value;
-      }
-      return function (this: unknown, ...items: unknown[]): unknown {
-        const answer = invoke(value as AnyFunction, this, items);
-        return isPredicate ? truthy(answer, lastSite) : answer;
-      };
-    });
-    return Reflect.apply(target, self, carried);
-  }
-  return outsideResult(
+  return Reflect.apply(
     target,
-    Reflect.apply(
-      target,
-      crossing(target, self, true),
-      values.map((value) => crossing(target, value)),
-    ),
+    crossReceiver(self, name),
+    values.map((value) => cross(value, 'built-in', name)),
   );
 }
 
-/** The arguments `new target(...)` or `super(...)` hands to `target`. */
-const constructorArguments = (target: AnyFunction, values: unknown[]): unknown[] => {
-  if (kindOf(target) === 'script' || carriers.has(target) || (target === Array && values.length > 1)) {
-    return values;
+function construct(target: AnyFunction, values: unknown[], newTarget: AnyFunction = target): unknown {
+  let given = values;
+  const { name } = target;
+  const [first, ...rest] = values;
+  const kernelClass = isObject(target) ? kernelFunctions.get(target) : undefined;
+  if (kernelClass !== undefined) {
+    return askKernel({ member: `new ${kernelClass}`, receiver: undefined, values }, () =>
+      Reflect.construct(target, values, newTarget),
+    );
   }
-  const [entries] = values;
-  if ((target as unknown) === Set && isObject(entries)) {
-    return [Array.from(entries as Iterable<unknown>, (item) => identity(item, 'Set'))];
+  if (typeof target !== 'function' || !isBuiltIn(target)) {
+    asClass(target);
+    given = parent(target, values);
+  } else if (isOneOf(target, [Map, WeakMap])) {
+    given = [entriesOf(first, (key) => asNumber(key, name))];
+  } else if (isOneOf(target, [Set, WeakSet])) {
+    given =
+      isObject(first) && Symbol.iterator in first
+        ? [Array.from(first as Iterable<unknown>, (item) => asNumber(item, name))]
+        : values;
+  } else if ((target as unknown) === Array) {
+    given = rest.length > 0 ? values : values.map((value) => asNumber(value, name));
+  } else if ((target as unknown) !== Promise) {
+    if (isUnseen(target)) {
+      leak(name);
+    }
+    given = values.map((value) => cross(value, 'built-in', name));
   }
-  if ((target as unknown) === Map && isObject(entries)) {
-    return [
-      Array.from(entries as Iterable<Readonly<Record<number, unknown>>>, (entry) => [
-        identity(entry[0], 'Map'),
-        entry[1],
-      ]),
-    ];
-  }
-  return values.map((value) => crossing(target, value));
+  return Reflect.construct(target, given, newTarget);
+}
+
+/** The arguments of `super(...values)`: a class over a built-in may hand them on to it. */
+const parent = (target: object, values: unknown[]): unknown[] =>
+  extendsBuiltIn(target) ? values.map((value) => cross(value, 'built-in', 'super')) : values;
+
+/** `object[key]`; what an object of the kernel library holds is its answer, unless it is about to be called. */
+const read = (object: unknown, key: PropertyKey, isCalled: boolean): unknown => {
+  const held = (object as Record<PropertyKey, unknown>)[key];
+  return isKernelObject(object) && !(isCalled && typeof held === 'function')
+    ? answered({ member: key, receiver: object, values: [], kind: 'read' }, held)
+    : held;
 };
 
-const construct = (target: AnyFunction, values: unknown[]): unknown =>
-  outsideResult(target, Reflect.construct(target, constructorArguments(target, values)));
+/** A member as a call or an assignment needs it: its object, its key and what it holds. */
+type Reference = readonly [object: unknown, key: PropertyKey, held: unknown];
 
-/** Coerce an operand at `site`: a scalar leaves the trace there. */
-const coerceAt =
-  (category: 'string' | 'key', detail: string) =>
-  (value: unknown, site = -1): unknown => {
-    lastSite = site;
-    return leave(value, category, detail);
-  };
+/** The number an increment starts from. */
+const numeric = (value: unknown): unknown =>
+  typeof value === 'number' || typeof value === 'bigint' || value instanceof Scalar
+    ? value
+    : // oxlint-disable-next-line eslint/no-implicit-coercion -- `Number` takes a big integer, the operator throws.
+      +(cross(value, 'coercion', 'increment') as number);
+
+const add = arithmetic('add', (a, b) => a + b);
 
 /**
  * The helper object rewritten source calls. Install it once per realm with `installScalarRuntime`; the rewrite names
@@ -569,46 +558,46 @@ const coerceAt =
  * @public
  */
 export const scalarRuntime = {
-  add: arithmetic('add', (a, b) => a + b),
+  add,
   sub: arithmetic('sub', (a, b) => a - b),
   mul: arithmetic('mul', (a, b) => a * b),
   div: arithmetic('div', (a, b) => a / b),
   mod: arithmetic('mod', (a, b) => a % b),
   pow: arithmetic('pow', (a, b) => a ** b),
-  lt: comparison('less', false),
-  le: comparison('less-equal', false),
-  gt: comparison('less', true),
-  ge: comparison('less-equal', true),
+  lt: comparison('less', false, (a, b) => a < b),
+  le: comparison('less-equal', false, (a, b) => a <= b),
+  gt: comparison('less', true, (a, b) => a > b),
+  ge: comparison('less-equal', true, (a, b) => a >= b),
   seq: equality(true, false),
   sne: equality(true, true),
   eq: equality(false, false),
   ne: equality(false, true),
-  neg(value: unknown): unknown {
-    if (typeof value === 'number') {
-      return -value;
-    }
+  neg: (value: unknown): unknown =>
     // Unary minus on any other operand: the cast is erased.
-    return value instanceof Scalar ? node(-(plain(value) as number), 'neg', [value]) : -(value as number);
-  },
-  pos(value: unknown): unknown {
-    return value instanceof Scalar ? value : Number(value);
-  },
+    value instanceof Scalar
+      ? node(-(plain(value) as number), 'neg', [value])
+      : -(cross(value, 'coercion', 'neg') as number),
+  pos: (value: unknown): unknown =>
+    // oxlint-disable-next-line eslint/no-implicit-coercion -- `Number` takes a big integer, the operator throws.
+    value instanceof Scalar ? value : +(cross(value, 'coercion', 'pos') as number),
   /** Truthiness of a test or of a `&&`/`||` left operand. */
   tv: truthy,
   not: (value: unknown, site?: number): boolean => !truthy(value, site),
   // oxlint-disable-next-line max-params -- the rewrite's call shape: operator, two operands and the site.
   bit(op: string, a: unknown, b: unknown, site = -1): unknown {
-    const apply = bitwise.get(op);
-    if (!apply) {
-      throw new RangeError(`"${op}" is not a bitwise operator.`);
-    }
     lastSite = site;
-    return apply(leave(a, 'bitwise', op) as number, leave(b, 'bitwise', op) as number);
+    return bitwise.get(op)!(cross(a, 'bitwise', op) as number, cross(b, 'bitwise', op) as number);
   },
   /** A template literal hole. */
-  str: coerceAt('string', 'template literal'),
+  str(value: unknown, site = -1): unknown {
+    lastSite = site;
+    return cross(value, 'string', 'template literal');
+  },
   /** A computed member key or array index. */
-  key: coerceAt('key', 'computed key'),
+  key(value: unknown, site = -1): unknown {
+    lastSite = site;
+    return crossKey(value);
+  },
   /** A `switch` discriminant: compared by equality, so the parameter is structural. */
   disc(value: unknown, site = -1): unknown {
     if (value instanceof Scalar) {
@@ -616,55 +605,112 @@ export const scalarRuntime = {
     }
     return plain(value);
   },
-  /** A call: `target(...values)` with `this` as `self`. */
-  // oxlint-disable-next-line max-params -- the rewrite's call shape, as for the operators.
-  call(target: unknown, self: unknown, values: unknown[], site = -1): unknown {
+  /** `object[key]`, read before what is done with it. */
+  ref: (object: unknown, key: PropertyKey): Reference => [
+    object,
+    key,
+    object instanceof Scalar ? Reflect.get(Number.prototype, key, object) : read(object, key, true),
+  ],
+  /** `object[key]` as a value. */
+  get: (object: unknown, key: PropertyKey): unknown => read(object, key, false),
+  /** A value a pattern, a spread, `in` or `for (… in …)` takes apart. */
+  open,
+  /** `target(...values)`. */
+  call(target: unknown, values: unknown[], site = -1): unknown {
     lastSite = site;
-    return invoke(target as AnyFunction, self, values);
+    // The script's own functions first, in one frame: they are most calls, and may recurse.
+    return typeof target === 'function' && !isBuiltIn(target) && !kernelFunctions.has(target)
+      ? (target as AnyFunction)(...values)
+      : invoke(target as AnyFunction, undefined, values);
   },
-  /** A method call: `receiver[key](...values)`. */
-  // oxlint-disable-next-line max-params -- as above.
-  method(receiver: unknown, key: PropertyKey, values: unknown[], site = -1): unknown {
+  /** `object[key](...values)`; an optional chain that ended early leaves no reference, and nothing to call. */
+  method(reference: Reference | undefined, values: unknown[], site = -1): unknown {
     lastSite = site;
-    return invoke((receiver as Record<PropertyKey, AnyFunction>)[key]!, receiver, values);
+    return invoke(reference?.[2] as AnyFunction, reference?.[0], values, reference?.[1]);
   },
   /** `new target(...values)`. */
   make(target: unknown, values: unknown[], site = -1): unknown {
     lastSite = site;
     return construct(target as AnyFunction, values);
   },
-  /** The arguments of `super(...values)`: a class chain that ends in a built-in or a library hands them on to it. */
-  parent(target: WeakKey, values: unknown[], site = -1): unknown[] {
+  /** The arguments of `super(...values)`. */
+  parent(target: object, values: unknown[], site = -1): unknown[] {
     lastSite = site;
-    let base = Object.getPrototypeOf(target) as AnyFunction;
-    while (base !== Function.prototype && kindOf(base) === 'script') {
-      base = Object.getPrototypeOf(base) as AnyFunction;
-    }
-    return base === Function.prototype ? values : constructorArguments(base, values);
+    return parent(target, values);
   },
-  /** A hole of a tagged template: an argument of its tag. */
-  hole: (tag: unknown, value: unknown): unknown =>
-    typeof tag === 'function' && kindOf(tag) !== 'script' ? crossing(tag as AnyFunction, value) : value,
+  /** The first thing a class of the script does. */
+  own,
+  /** The tag of a template: a function of the script takes the holes as they are. */
+  tag<T>(tag: T): T {
+    if (!isObject(tag) || isBuiltIn(tag)) {
+      leak('a tagged template of a built-in');
+    }
+    return tag;
+  },
+  /** `object[key] = value`. */
+  set: (object: unknown, key: PropertyKey, value: unknown): unknown => write(plain(object), key, value),
+  /** `object[key] op= value`, or an increment, whose value after a postfix one is the number before. */
+  // oxlint-disable-next-line max-params -- the rewrite's call shape.
+  put(
+    [object, key, held]: Reference,
+    apply: (a: unknown, b: unknown, site?: number) => unknown,
+    value: unknown,
+    site?: number,
+    isPostfix?: boolean,
+  ): unknown {
+    const before = isPostfix ? numeric(held) : held;
+    const after = write(plain(object), key, apply(before, value, site));
+    return isPostfix ? before : after;
+  },
+  /** `value + 1` or `value - 1` of an increment. */
+  inc(value: unknown, step: number, site?: number): unknown {
+    const from = numeric(value);
+    return typeof from === 'bigint' ? from + BigInt(step) : add(from, step, site);
+  },
+  /** A member a pattern or a loop assigns to: assign to its `v`. */
+  at: (object: unknown, key: PropertyKey): { v: unknown } => ({
+    // oxlint-disable-next-line eslint/accessor-pairs -- a pattern only assigns to it.
+    set v(value: unknown) {
+      write(plain(object), key, value);
+    },
+  }),
+  /** The rest of an optional chain, unless `value` ends it. */
+  chain: <T>(value: T, rest: (value: T) => unknown): unknown =>
+    (value ?? undefined) === undefined ? undefined : rest(value),
+  /** The rest of an optional call, unless the method is missing. */
+  opt: (reference: Reference | undefined, rest: (reference: Reference) => unknown): unknown =>
+    (reference![2] ?? undefined) === undefined ? undefined : rest(reference!),
+  /** Something done to a value named once. */
+  pass: <T>(value: T, rest: (value: T) => unknown): unknown => rest(value),
   /** `value instanceof target`: a number is an instance of nothing. */
-  inst: (value: unknown, target: unknown): boolean => plain(value) instanceof (target as AnyFunction),
+  inst(value: unknown, target: unknown): boolean {
+    if ((target as AnyFunction | undefined)?.[Symbol.hasInstance] !== Function.prototype[Symbol.hasInstance]) {
+      leak('Symbol.hasInstance');
+    }
+    const is = plain(value) instanceof (target as AnyFunction);
+    return isKernelObject(value)
+      ? answered({ member: 'instanceof', receiver: value, values: [], kind: 'test' }, is)
+      : is;
+  },
   typeOf: (value: unknown): string => (value instanceof Scalar ? 'number' : typeof value),
-  /** The value of a postfix increment: its first argument. */
-  first: (value: unknown): unknown => value,
+  /** The number a postfix increment starts from, and gives. */
+  first: numeric,
   /**
-   * A bare-specifier import. The kernel library resolves scalars at its own seam; every function of any other library
-   * is called with plain values, and the scalars passed to it escape.
+   * A bare-specifier import. The kernel library resolves scalars at its own seam and its answers are observed; what any
+   * other does with a value it is given, or later finds in an object it made or kept, is unseen.
    */
   foreign<T>(namespace: T, specifier: string): T {
     if (scalarRuntimeKernelModules.has(specifier)) {
-      for (const value of Object.values(namespace as Record<string, unknown>)) {
-        if (typeof value === 'function') {
-          kinds.set(value, 'script');
-          kernelClasses.add(value);
-        }
-      }
+      trustKernel(namespace as object);
       return namespace;
     }
-    return markLibrary(namespace, specifier) as T;
+    for (const value of Object.values(namespace as Record<string, unknown>)) {
+      if (typeof value === 'function') {
+        asOutside(value);
+      }
+    }
+    leak(`${specifier} is imported`);
+    return namespace;
   },
   math: tracedMath,
 } as const;
@@ -676,14 +722,11 @@ export const scalarRuntime = {
 export type ScalarRuntime = typeof scalarRuntime;
 
 /**
- * Modules whose namespaces `foreign` passes through unchanged: the kernel library, which resolves scalars at its
- * seam. A kernel plugin adds its library's specifier.
+ * Modules `foreign` trusts: the kernel library, which resolves scalars at its seam. A kernel plugin adds its library's
+ * specifier.
  * @public
  */
 export const scalarRuntimeKernelModules = new Set<string>();
-
-/** Classes of the kernel library: an escape does not look inside their objects. */
-const kernelClasses = new WeakSet();
 
 /**
  * The global name the rewrite calls the runtime by, unless the rewrite is told another.

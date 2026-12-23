@@ -910,6 +910,20 @@ describe('Rows', () => {
     expect(restLines(results())).toEqual([]);
   });
 
+  it("should leave out an untimed frame the row's clock has no time for", () => {
+    const row = {
+      samples: [timing(16), timing(16)],
+      untimed: [
+        { before: 0, timing: { ...timing(40), gpuMilliseconds: undefined } },
+        { before: 1, timing: timing(18) },
+      ],
+    };
+
+    expect(packSamples(row)).toBe('1600 r1800 1600');
+    expect(restEffectOf(row)).toMatchObject({ count: 1, untimedMedian: 18 });
+    expect(restEffectOf({ ...row, untimed: row.untimed.slice(0, 1) })).toBeUndefined();
+  });
+
   it('should time every other frame where one alone is a burst', async () => {
     const row = await sampleRow(async () => timing(400), {
       warmupFrames: 3,

@@ -18,6 +18,7 @@ import {
   benchResultsSchema,
   errorLines,
   gateLines,
+  h7Failures,
   h7Notes,
   h7Problems,
   parseDeviceClass,
@@ -98,12 +99,13 @@ describe('BRep hardware bench (Gate GH)', () => {
     expect(errorLines(results, results.sessions.at(-1)?.startedAt)).toEqual([]);
     // H7 (A1, A2, A4 and the shaders' own atan2): S6's and S7's counts, unchanged. An empty H7, an empty atan2 probe,
     // a blank frame or a view with no A2 sample fails here instead of passing vacuously.
-    // A run that stopped before H7's end leaves that to the run that ends it.
-    if ((!selected || selected.includes('H7')) && results.sessions.at(-1)?.stopped === undefined) {
+    // A run that stopped early leaves what is missing to the run that ends it; what is measured wrong fails either way.
+    if (!selected || selected.includes('H7')) {
       for (const note of h7Notes(results)) {
         await commands.brepGhProgress(`H7 note: ${note}`);
       }
-      expect(h7Problems(results)).toEqual([]);
+      const isStopped = results.sessions.at(-1)?.stopped !== undefined;
+      expect(isStopped ? h7Failures(results) : h7Problems(results)).toEqual([]);
     }
   });
 });

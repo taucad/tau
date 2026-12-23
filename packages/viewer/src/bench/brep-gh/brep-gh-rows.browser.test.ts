@@ -228,9 +228,15 @@ export type RowSamples = Readonly<{
   stopped: StopReason | undefined;
 }>;
 
-/** A frame's milliseconds by a row's clock. */
-const clocked = (timing: FrameTiming, clock: 'timestamp-query' | 'submitted-work-done'): number =>
-  clock === 'timestamp-query' ? (timing.gpuMilliseconds ?? timing.submittedMilliseconds) : timing.submittedMilliseconds;
+/** The untimed frames' milliseconds by a row's clock. One the GPU gave no time for is left out, not timed by the other. */
+const untimedBy = (
+  untimed: RowSamples['untimed'],
+  clock: 'timestamp-query' | 'submitted-work-done',
+): Array<{ before: number; milliseconds: number }> =>
+  untimed.flatMap(({ before, timing }) => {
+    const milliseconds = clock === 'timestamp-query' ? timing.gpuMilliseconds : timing.submittedMilliseconds;
+    return milliseconds === undefined ? [] : [{ before, milliseconds }];
+  });
 
 /** The nearest-rank percentile of some numbers, or undefined of none. */
 const percentileOf = (values: readonly number[], share: number): number | undefined =>
@@ -254,16 +260,17 @@ export type RestEffect = Readonly<{
  * @returns The effect, or undefined for a row with no rest among its measured frames.
  */
 export const restEffectOf = ({ samples, untimed }: Pick<RowSamples, 'samples' | 'untimed'>): RestEffect | undefined => {
-  if (untimed.length === 0) {
+  const { timing, milliseconds } = rowMilliseconds(samples);
+  const rested = untimedBy(untimed, timing);
+  if (rested.length === 0) {
     return undefined;
   }
-  const { timing, milliseconds } = rowMilliseconds(samples);
-  const after = untimed.map((frame) => clocked(frame.timing, timing));
+  const after = rested.map((frame) => frame.milliseconds);
   return {
-    count: untimed.length,
+    count: rested.length,
     untimedMedian: percentileOf(after, 0.5)!,
     nextMedian: percentileOf(
-      untimed.map(({ before }) => milliseconds[before]!),
+      rested.map(({ before }) => milliseconds[before]!),
       0.5,
     )!,
     p95Counted: percentileOf([...milliseconds, ...after], 0.95)!,
@@ -279,7 +286,7 @@ export const restEffectOf = ({ samples, untimed }: Pick<RowSamples, 'samples' | 
  */
 export const packSamples = ({ samples, untimed }: Pick<RowSamples, 'samples' | 'untimed'>): string => {
   const { timing, milliseconds } = rowMilliseconds(samples);
-  const rested = new Map(untimed.map((frame) => [frame.before, clocked(frame.timing, timing)]));
+  const rested = new Map(untimedBy(untimed, timing).map((frame) => [frame.before, frame.milliseconds]));
   const inHundredths = (value: number): string => String(Math.round(value * 100));
   return milliseconds
     .flatMap((value, index) => {

@@ -1455,6 +1455,9 @@ const measureWith = async (
     }
   };
 
+  /** What the GPU works on now, and since when its row runs. */
+  const watch: { technique: string | undefined; rowStarted: number } = { technique: undefined, rowStarted: 0 };
+
   type Loaded = { packed: PackedTable; bounds: number[] };
   let loadedTable: { id: string; loaded: Loaded } | undefined;
   let loadedShipped: { id: string; cost: StaticCost; counts: BrepTablePackCounts } | undefined;
@@ -1482,7 +1485,11 @@ const measureWith = async (
     if (loadedMesh === id) {
       return;
     }
-    await run.host.loadMesh(meshBaselineOf(await options.source.glb(id)));
+    const baseline = meshBaselineOf(await options.source.glb(id));
+    // A device lost in the upload is the mesh's.
+    watch.technique = 'mesh';
+    await run.host.loadMesh(baseline);
+    watch.technique = undefined;
     loadedMesh = id;
   };
 
@@ -1547,8 +1554,7 @@ const measureWith = async (
     await renewHost();
   };
 
-  /** What draws now, and since when: the watch every frame of every stage passes. */
-  const watch: { technique: string | undefined; rowStarted: number } = { technique: undefined, rowStarted: 0 };
+  /** Every frame of every stage passes here: it says what is drawn, and ends a row past its time. */
   const watched = (technique: string): void => {
     const milliseconds = performance.now() - watch.rowStarted;
     if (milliseconds > bounds.rowLimitMilliseconds) {
@@ -1612,9 +1618,9 @@ const measureWith = async (
   };
 
   /** Why a row about to be drawn is left out instead, if it is; what it draws is then retired on its fixture. */
-  const refusalOf = (id: string, uses: RowUse): { reason: string; after: LeftOut } | undefined => {
+  const refusalOf = (id: string, uses: RowUse, isAgain: boolean): { reason: string; after: LeftOut } | undefined => {
     const stops = results.stops[id] ?? 0;
-    if (Object.hasOwn(results.starts, id) || stops >= stopsPerRow) {
+    if (!isAgain && (Object.hasOwn(results.starts, id) || stops >= stopsPerRow)) {
       retire(id, 'cut-off', uses);
       return {
         reason:
@@ -1685,8 +1691,8 @@ const measureWith = async (
     if (performance.now() - started > budget) {
       throw new StopRunError(`the time budget of ${options.budgetMinutes} minutes is spent`);
     }
-    // Drawn again only when asked, whatever an earlier run ended in; but never after a lost device.
-    const refusal = isAgain ? undefined : refusalOf(id, uses);
+    // Drawn again only when asked, whatever an earlier run ended in; but never after a lost device, in this pass too.
+    const refusal = refusalOf(id, uses, isAgain);
     if (refusal) {
       if (refusal.after.row === id) {
         onEnd?.('cut-off');
@@ -2166,6 +2172,7 @@ const measureWith = async (
           guardFailures += 1;
           continue;
         }
+        watched(techniqueName('table', proxy, false));
         upload.push(await run.host.writeWords(first, new Uint32Array(block.buffer)));
         const timed = await draw('table', view, { technique: proxy, bands });
         evaluate.push(evaluated - stepStarted);
@@ -2177,6 +2184,7 @@ const measureWith = async (
       await run.host.writeWords(first, new Uint32Array(block.buffer));
       for (let index = 0; index < (dry ? 1 : 10); index += 1) {
         const stepStarted = performance.now();
+        watched('mesh');
         await run.host.loadMesh(meshBaseline);
         await draw('mesh', view);
         meshCost.push(performance.now() - stepStarted);
@@ -2477,7 +2485,7 @@ const h7Gaps = ({ h7: { rows, atan2 } }: Pick<BenchResults, 'h7'>): string[] => 
  * @param results - The measured results.
  * @returns One line a failure.
  */
-const h7Failures = (results: Pick<BenchResults, 'h7'>): string[] => {
+export const h7Failures = (results: Pick<BenchResults, 'h7'>): string[] => {
   const problems: string[] = [];
   const { rows, atan2 } = results.h7;
   for (const probe of atan2) {

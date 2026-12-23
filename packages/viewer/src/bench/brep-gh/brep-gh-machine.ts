@@ -144,7 +144,7 @@ export const readMachine = (directory: string): MachineReading => {
   if (platform() === 'darwin') {
     // The percentage `memory_pressure` prints: free and reclaimable pages over all pages.
     const level = attempt(() => Number(sysctl('kern.memorystatus_level')));
-    const share = level !== undefined && Number.isFinite(level) && level > 0 ? level / 100 : undefined;
+    const share = level !== undefined && Number.isFinite(level) && level >= 0 ? level / 100 : undefined;
     return {
       freeDiskBytes,
       availableMemoryShare: share,

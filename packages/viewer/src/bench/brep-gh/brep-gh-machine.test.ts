@@ -58,6 +58,8 @@ describe('Bench preflight', () => {
       '3.0 GB of memory (19%) is available and the bench takes up to 2.0 GB; close other programs first',
     ]);
     expect(judgeMachine(sixteen(3.7 * gigabyte), taken).refusals).toEqual([]);
+    expect(judgeMachine(sixteen(0), taken).refusals).toHaveLength(1);
+    expect(judgeMachine(sixteen(0)).refusals).toHaveLength(1);
     // The same machine during the run, the bench's memory taken.
     expect(judgeMachine(sixteen(1.7 * gigabyte)).refusals).toEqual([]);
     expect(judgeMachine(sixteen(1.5 * gigabyte)).refusals).toHaveLength(1);

@@ -21,7 +21,7 @@ import type { BenchOptions, BenchResults, BenchStore, FrameRow } from '#bench/br
 import { dryBounds, hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
-import type { TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
+import type { BenchHost, TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import { stoppedByHand } from '#bench/brep-gh/brep-gh-stop.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import { committedFixtures } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
@@ -241,6 +241,50 @@ describe('Bench recovery', () => {
       expect(savedIn(store)).toEqual(again);
     },
   );
+
+  it('should retire a technique that loses the device when drawn again', { timeout: 240_000 }, async () => {
+    const store = memoryStore();
+    const cut = 'GH2 run 1 ibeam shipped+grids x1';
+    const started: string[] = [];
+    const run = async (onCut: (host: BenchHost) => void, retry = false): Promise<BenchResults> => {
+      started.length = 0;
+      return runBrepGhBench(
+        optionsOf(store, {
+          only: ['GH2', 'H7'],
+          fixtures: ['ibeam'],
+          retry,
+          onRow: (row, host) => {
+            started.push(row);
+            if (row === cut) {
+              onCut(host);
+            }
+          },
+        }),
+      );
+    };
+    const crash = (): void => {
+      throw new Error('killed');
+    };
+
+    await expect(run(crash)).rejects.toThrow('killed');
+    await run(crash);
+    const again = await run((host) => {
+      host.loseDevice();
+    }, true);
+
+    // The other rows the crash left out are not drawn after the loss, though they were asked for.
+    expect(started).toEqual([cut]);
+    expect(again.gate.filter((row) => row.technique === 'shipped+grids').map((row) => row.outcome)).toEqual([
+      'device-lost',
+    ]);
+    expect(again.h7.rows).toEqual([]);
+    expect(again.retired).toMatchObject([{ row: cut, outcome: 'device-lost' }]);
+    const leftOut = again.skipped.filter((entry) => entry.after !== undefined);
+    expect(leftOut).toHaveLength(6);
+    expect(leftOut.every((entry) => entry.after?.outcome === 'device-lost')).toBe(true);
+    await run(crash, true);
+    expect(started).toEqual([]);
+  });
 
   it(
     'should draw a row the operator stopped once more, and leave it out after the second',

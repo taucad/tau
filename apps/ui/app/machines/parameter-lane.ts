@@ -56,9 +56,10 @@ type TableProgram = Readonly<{
 
 /**
  * Why the kernel answers every drag for now, whatever the program can say of a parameter: `no-program`, the build on
- * screen has none yet or the drag in hand has left it, or `other-view`, a pane beside the table shows something the program does not draw.
+ * screen has none yet or the drag in hand has left it, or `other-view`, a pane beside the table shows something the
+ * program does not draw. `failed-build`: nothing answers a drag until a build succeeds.
  */
-export type LaneBlock = 'no-program' | 'other-view';
+export type LaneBlock = 'no-program' | 'other-view' | 'failed-build';
 
 /** How each parameter can be previewed, by JSON pointer: the program's own answer with this session's demotions. */
 export type ParameterLevels = Readonly<
@@ -262,7 +263,7 @@ const isBuiltFromRecord = ({ rendering: { sourceRevision }, recordBytes }: Shown
 export const tableRequestKey = (request: TableRequest): string => canonicalJson(request);
 
 /** What the unit knows of the build a table belongs to. */
-type BuildFacts = Readonly<{
+export type BuildFacts = Readonly<{
   /** The evaluation the unit's current values were built by, or `undefined` while an edit is on its way. */
   evaluationId: Evaluation['id'] | undefined;
   defaults: Values;
@@ -363,7 +364,8 @@ export function showTable(
 
 /**
  * The table whose program is still to be asked for: on screen, committed, current, plain and within
- * {@link parametricTableLimit}. One answer is kept for each request, so a request is made once for a build.
+ * {@link parametricTableLimit}. One answer is kept for each request, so a request is made once for a build. A table that
+ * came with its program counts too, until the lane has the arithmetic to use it.
  *
  * @param lane - The unit's lane.
  * @param evaluationId - The evaluation of the unit's current values, or `undefined` while an edit is on its way.
@@ -375,10 +377,11 @@ export function tableWithoutProgram(
 ): ShownTable | undefined {
   return Object.values(lane.shown).find(
     ({ rendering, request, content, artifact }) =>
-      artifact === undefined &&
+      (artifact === undefined
+        ? content.byteLength <= parametricTableLimit
+        : artifact.capability === 'traced' && lane.engine === undefined) &&
       !rendering.transient &&
       rendering.evaluationId === evaluationId &&
-      content.byteLength <= parametricTableLimit &&
       lane.answers[tableRequestKey(request)]?.evaluationId !== evaluationId,
   );
 }
@@ -391,21 +394,24 @@ export type TableAnswer = Readonly<{
 }>;
 
 /**
- * Keep what the second request answered; the pane shows it in place of the plain table.
+ * Keep what the second request answered; the pane shows it in place of the plain table. A table that came with its
+ * program is planned with from here on, if a pane still shows it.
  *
  * @param lane - The unit's lane.
  * @param answer - The table asked for, its rendering with a program when there is one, and the arithmetic to use it.
+ * @param facts - What the unit knows of the build.
  * @returns The next lane.
  */
 export function answerTable(
   lane: ParameterLane,
   { asked, rendering, engine = lane.engine }: TableAnswer,
+  facts: BuildFacts,
 ): ParameterLane {
   const {
     documentId,
     rendering: { evaluationId },
   } = asked;
-  return {
+  const next: ParameterLane = {
     ...lane,
     engine,
     answers: {
@@ -413,6 +419,9 @@ export function answerTable(
       [tableRequestKey(asked.request)]: { documentId, evaluationId, ...(rendering === undefined ? {} : { rendering }) },
     },
   };
+  const viewer =
+    asked.artifact === undefined ? undefined : Object.keys(lane.shown).find((pane) => lane.shown[pane] === asked);
+  return viewer === undefined ? next : showTable(next, { viewer, shown: asked }, facts);
 }
 
 /**
@@ -459,16 +468,24 @@ const withBlock = (levels: ParameterLevels, blocked: LaneBlock): ParameterLevels
  * What a drag of each parameter does at this moment, on the terms {@link planTableStep} plans one.
  *
  * @param lane - The unit's lane.
- * @param facts - Every pane that presents the unit, and whether the drag in hand has gone to the kernel, where it stays.
+ * @param facts - Every pane that presents the unit, whether the drag in hand has gone to the kernel, where it stays, and
+ *   whether the last build failed, after which the unit follows no drag.
  * @returns The levels, the same object while nothing changes; empty while no pane is on a table view.
  */
 export function currentLevels(
   lane: ParameterLane,
-  { viewers, isKernelDrag }: Readonly<{ viewers: readonly string[]; isKernelDrag: boolean }>,
+  {
+    viewers,
+    isKernelDrag,
+    isFailed,
+  }: Readonly<{ viewers: readonly string[]; isKernelDrag: boolean; isFailed: boolean }>,
 ): ParameterLevels {
   const { levels, tablePanes, shown } = lane;
   if (tablePanes.length === 0) {
     return noLevels;
+  }
+  if (isFailed) {
+    return withBlock(levels, 'failed-build');
   }
   if (!isKernelDrag && isProgramShown(lane, viewers)) {
     return levels;

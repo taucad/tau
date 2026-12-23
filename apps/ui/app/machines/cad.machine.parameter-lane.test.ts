@@ -290,6 +290,10 @@ async function tableUnit({
   };
 }
 
+/** A file manager with nothing but the content service a source watch uses. */
+const fileManagerOf = (contentService: Readonly<Record<string, unknown>>) =>
+  ({ getSnapshot: () => ({ context: { contentService } }) }) as unknown as NonNullable<CadContext['fileManagerRef']>;
+
 /** The panes and requests a lane holds a table or an answer for. */
 const heldTables = ({ shown, answers }: ParameterLane): string[] => [...Object.keys(shown), ...Object.keys(answers)];
 
@@ -632,9 +636,7 @@ describe('the program lane of a table view', () => {
       rereadOutcome: vi.fn(async () => ({ kind: 'text', content: source.bytes })),
     };
     const unit = await tableUnit({
-      fileManagerRef: { getSnapshot: () => ({ context: { contentService } }) } as unknown as NonNullable<
-        CadContext['fileManagerRef']
-      >,
+      fileManagerRef: fileManagerOf(contentService),
     });
     unit.evaluate('base');
     unit.show('base', { table: tracedArtifact().table, record: base, sources: { 'main.ts': digest } });
@@ -660,6 +662,126 @@ describe('the program lane of a table view', () => {
     await vi.waitFor(() => {
       expect(unit.asked).toHaveLength(2);
     });
+    unit.actor.stop();
+  });
+
+  it('should keep the request over a watch that lost its place while every file is as the build found it', async () => {
+    const text = new TextEncoder().encode('built');
+    const outcomes: Record<string, unknown> = {
+      'main.ts': { kind: 'text', content: text },
+      'optional.ts': { kind: 'orphaned' },
+      'part.step': { kind: 'too-large', size: 9, limit: 1 },
+    };
+    const handlers: Array<(event: WatchEvent) => Promise<void>> = [];
+    const unit = await tableUnit({
+      fileManagerRef: fileManagerOf({
+        watchReady: (_: unknown, handler: (event: WatchEvent) => Promise<void>) => {
+          handlers.push(handler);
+          return { ready: Promise.resolve(), closed: Promise.withResolvers<unknown>().promise, dispose: vi.fn() };
+        },
+        rereadOutcome: async (path: string) => outcomes[path],
+      }),
+    });
+    unit.evaluate('base');
+    unit.show('base', {
+      table: tracedArtifact().table,
+      record: base,
+      sources: { 'main.ts': digestOf(text), 'optional.ts': 'missing', 'part.step': digestOf(text) },
+    });
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(1);
+    });
+    await handlers[0]!({ type: 'reset' });
+    await handlers[0]!({ type: 'rename', oldPath: 'notes.md', newPath: 'read-me.md' });
+    expect(unit.asked[0]!.close).not.toHaveBeenCalled();
+
+    outcomes['optional.ts'] = { kind: 'text', content: text };
+    await handlers[0]!({ type: 'reset' });
+    await vi.waitFor(() => {
+      expect(unit.asked[0]!.close).toHaveBeenCalledOnce();
+    });
+    unit.actor.stop();
+  });
+
+  it('should close the request when its watch cannot be started at all', async () => {
+    const unit = await tableUnit({
+      fileManagerRef: fileManagerOf({
+        watchReady() {
+          throw new Error('No watch.');
+        },
+      }),
+    });
+    unit.evaluate('base');
+    unit.show('base', { table: tracedArtifact().table, record: base });
+    await vi.waitFor(() => {
+      expect(unit.asked[0]?.close).toHaveBeenCalledOnce();
+    });
+    unit.actor.stop();
+  });
+
+  it('should draw a drag from the program a table came with, and ask for no other', async () => {
+    const unit = await tableUnit();
+    const artifact = tracedArtifact();
+    unit.evaluate('base');
+    unit.show('base', { table: artifact.table, artifact, record: base });
+    await vi.waitFor(() => {
+      expect(selectCadHasKernelFreeLane(unit.actor.getSnapshot())).toBe(true);
+    });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toEqual({ level: 'exact', reason: 'lifted' });
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 }, record: base });
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    expect(unit.asked).toHaveLength(0);
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
+  it('should render nothing when a drag ends of which the kernel had no part', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    // An earlier commit, whose build is on screen.
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('again');
+    const artifact = tracedArtifact();
+    unit.show('again', { table: artifact.table, artifact, record: base });
+    unit.update.mockClear();
+
+    unit.view.show.mockReturnValue('refused');
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 }, record: base, isKernelFree: true });
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(unit.actor.getSnapshot().value).toBe('idle');
+    expect(unit.update).not.toHaveBeenCalled();
+
+    // The kernel took this one, so its last render has to go.
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 45 }, record: base });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.actor.send({ type: 'restoreParameters' });
+    await vi.waitFor(() => {
+      expect(unit.update.mock.calls).toEqual([[{ parameters: { t: 45 }, transient: true }], [{}]]);
+    });
+    unit.actor.stop();
+  });
+
+  it('should say that no drag is followed after a failed build, until one succeeds', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    const level = () => selectCadParameterLevels(unit.actor.getSnapshot())['/h'];
+    unit.actor.send({ type: 'commitParameters', stage });
+    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    unit.runtime.emitDocumentStatus('error');
+    expect(unit.actor.getSnapshot().value).toBe('error');
+    expect(level()).toEqual({ level: 'exact', reason: 'lifted', blocked: 'failed-build' });
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 31 }, record: base });
+    expect(unit.view.show).not.toHaveBeenCalled();
+
+    unit.evaluate('mended');
+    unit.runtime.emitDocumentStatus('ready');
+    unit.runtime.emitViewStatus('ready');
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.show('mended', { table: artifact.table, artifact, record: base });
+    expect(level()).toEqual({ level: 'exact', reason: 'lifted' });
     unit.actor.stop();
   });
 

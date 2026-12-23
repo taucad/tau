@@ -1221,6 +1221,42 @@ describe('ChatParameters', () => {
     }
   });
 
+  it('should draw a value held since before the first program once that program comes, and end it with the drag', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef();
+      act(() => {
+        unit.showTable({ hasProgram: false });
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const showProgram = (hasProgram: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram });
+        });
+        runFrame();
+      };
+      // A drag that ended before the program came leaves nothing to draw.
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      showProgram(true);
+      showProgram(false);
+      expect(unit.ref.send).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      expect(unit.scrubs()).toEqual([]);
+      showProgram(true);
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: true };
+      expect(unit.scrubs()).toEqual([[sample]]);
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      expect(unit.ref.send).toHaveBeenLastCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
   it('should end the preview of a final that had nothing to write', async () => {
     const { requestFrame, runFrame } = holdFrames();
     try {

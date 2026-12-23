@@ -1,6 +1,7 @@
 import type { ScalarGuard, ScalarReason } from '#contract.js';
 import { createScalarProgramBuilder } from '#program.js';
 import type { ScalarProgram, ScalarProgramBuilder } from '#program.js';
+import { isObject, isOpaque, leak } from '#tracer/boundary.js';
 import { lastScalarSite } from '#tracer/runtime.js';
 import { Scalar, emptySet, node, nodeOf, unionOf } from '#tracer/scalar.js';
 import type { GuardEvent, ScalarEscapeCategory, ScalarNode, ScalarOwner } from '#tracer/scalar.js';
@@ -122,8 +123,8 @@ export type ScalarTracer = {
    */
   read(value: unknown, label: string): unknown;
   /**
-   * Note that the run holds code the trace cannot follow (a rewrite gap that `leaks`): no parameter that is used can then
-   * be better than structural.
+   * Note that the run holds code the trace cannot follow (a rewrite gap that `leaks`, or what `observeScalarLeaks` tells):
+   * no parameter can then be better than structural.
    */
   leak(detail: string): void;
   /** What the trace found so far. */
@@ -345,7 +346,9 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       }
       return wrapped;
     }
-    if (depth > 6) {
+    if (depth > 6 || isOpaque(value)) {
+      // The kernel would read what it holds with no seam between.
+      leak('the kernel library is given an object of a class of the script, or a deeper one than it is read to');
       return value;
     }
     if (Array.isArray(value)) {
@@ -386,7 +389,11 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         label,
       });
     }
-    if (depth > 3 || value === null || typeof value !== 'object') {
+    if (!isObject(value) || typeof value === 'function') {
+      return value;
+    }
+    if (depth > 3 || isOpaque(value) || ArrayBuffer.isView(value)) {
+      leak(`${label} holds numbers read from evaluated geometry out of sight`);
       return value;
     }
     if (Array.isArray(value)) {
@@ -422,7 +429,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     },
     report() {
       if (leaks.size > 0) {
-        reason(reached, 'escape');
+        reason(parameters.keys(), 'escape');
       }
       return {
         parameters: parameters.map((parameter, index) => {
@@ -449,7 +456,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
               detail,
               site: -1,
               count: 1,
-              parameters: reached,
+              parameters: new Set(parameters.keys()),
             }),
           ),
         ].map(({ parameters: indices, ...entry }) => ({

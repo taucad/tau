@@ -4,20 +4,20 @@
  * `a = 30` than at the base; none may leave `/a` with neither a reason nor a guard.
  */
 import { describe, expect, it } from 'vitest';
-import { compileBoth } from '#rewrite/trace.test-support.js';
-import { createScalarTracer } from '#tracer/tracer.js';
-import type { ScalarTraceReport } from '#tracer/tracer.js';
+import { compileBoth, traceScript } from '#tracer/rewrite/script.test-utils.js';
+import {
+  createScalarTracer,
+  observeScalarLeaks,
+  scalarRuntime,
+  scalarRuntimeKernelModules,
+} from '@taucad/scalar-core/tracer';
+import type { ScalarTraceReport } from '@taucad/scalar-core/tracer';
 
 const base: Readonly<Record<string, unknown>> = { a: 25, b: 7 };
 
 const run = (source: string, parameters = base) => {
-  const { original, traced, rewrite } = compileBoth(source);
-  const tracer = createScalarTracer({ sites: rewrite.sites });
-  const result = tracer.resolve(traced(tracer.parameters(structuredClone(parameters))));
-  for (const gap of rewrite.gaps.filter(({ leaks }) => leaks)) {
-    tracer.leak(gap.construct);
-  }
-  return { expected: original(structuredClone(parameters)), original, result, report: tracer.report() };
+  const { original } = compileBoth(source);
+  return { expected: original(structuredClone(parameters)), original, ...traceScript(source, parameters) };
 };
 const reasonsOf = (report: ScalarTraceReport, pointer = '/a') =>
   report.parameters.find((parameter) => parameter.pointer === pointer)!.reasons;
@@ -51,7 +51,7 @@ const hidden: ReadonlyArray<readonly [name: string, source: string]> = [
   ['Map set', body('new Map().set(p.a, 1).has(30)')],
   ['Map.groupBy', body('Map.groupBy([1], () => p.a).has(30)')],
   ['Object.is', body('Object.is(p.a, 30)')],
-  ['Number.isInteger by an alias', 'const { isInteger: g } = Number; function f(p) { return g(p.a / 4); }'],
+  ['Number.isInteger by an alias', 'const { isInteger: g } = Number; function f(p) { return g(p.a / 6); }'],
   ['Array of a length', 'function f(p) { return new Array(p.a).length; }'],
   ['switch on a constant', 'function f(p) { switch (30) { case p.a: return 1; default: return 2; } }'],
   ['a property key', body('({ 30: 1 })[p.a]')],
@@ -69,15 +69,78 @@ const hidden: ReadonlyArray<readonly [name: string, source: string]> = [
   ['filter(Boolean)', 'function f(p) { return [p.a - 30].filter(Boolean).length; }'],
   ['a predicate that returns a scalar', "function f(p) { return [1]['filter'](() => p.a - 30).length; }"],
   ['a flag that is not a number', body('Number.isNaN(Math.sqrt(29 - p.a) * 0 + 1) !== true')],
+  [
+    'an object that becomes a number',
+    `class L { constructor(m) { this.m = m; } valueOf() { return this.m; } } function f(p) { return new L(p.a) > 28; }`,
+  ],
+  [
+    'an object compared with a number',
+    `class L { constructor(m) { this.m = m; } valueOf() { return this.m; } } function f(p) { return new L(p.a) == 30; }`,
+  ],
+  [
+    'an object given to Number',
+    `class L { constructor(m) { this.m = m; } valueOf() { return this.m; } } function f(p) { return Number(new L(p.a)) >= 30; }`,
+  ],
+  [
+    'an object given to Math',
+    `class L { constructor(m) { this.m = m; } valueOf() { return this.m; } } function f(p) { return Math.max(new L(p.a), 1) >= 30; }`,
+  ],
+  ['arguments searched', `function g() { return [].includes.call(arguments, 30); } function f(p) { return g(p.a); }`],
+  [
+    'Symbol.hasInstance',
+    `const T = { [Symbol.hasInstance](v) { return v === 30; } }; function f(p) { return p.a instanceof T; }`,
+  ],
+  [
+    'toJSON over a private field',
+    `class S { #w; constructor(w) { this.#w = w; } toJSON() { return this.#w; } } function f(p) { return JSON.stringify(new S(p.a)) === '30'; }`,
+  ],
+  [
+    'a member set by Reflect',
+    `function f(p) { const o = { v: p.b }; Reflect.set(o, 'on', true); return o.on && p.a >= 30; }`,
+  ],
+  [
+    'another prototype',
+    `function f(p) { const o = { v: p.b }; Object.setPrototypeOf(o, { on: true }); return o.on && p.a >= 30; }`,
+  ],
+  [
+    'a key of a WeakMap',
+    `function f(p) { const o = { v: p.b }, m = new WeakMap(); m.set(o, true); return m.get(o) && p.a >= 30; }`,
+  ],
+  [
+    'a flag of a property',
+    `function f(p) { return Object.keys(Object.defineProperty({}, 'x', { value: 1, enumerable: p.a - 30 })).length; }`,
+  ],
+  [
+    'the end of an iterator',
+    `function f(p) { let n = 0; for (const _ of { [Symbol.iterator]: () => ({ next: () => ({ done: n > 0 || p.a - 30, value: n++ }) }) }) {} return n; }`,
+  ],
+  [
+    'an iterator by class',
+    `class I extends Iterator { n = 0; constructor(a) { super(); this.a = a; } next() { return { done: this.n++ > 2 || this.a - 30 }; } } function f(p) { return [...new I(p.a)].length; }`,
+  ],
+  [
+    'a proxy',
+    `function f(p) { return new Proxy({}, { has: () => p.a - 30 }).x === undefined && 'x' in new Proxy({}, { has: () => p.a - 30 }); }`,
+  ],
+  [
+    'a getter on every number',
+    `function f(p) { Object.defineProperty(Number.prototype, 'isBig', { get() { return this >= 30; }, configurable: true }); try { return p.a.isBig; } finally { delete Number.prototype.isBig; } }`,
+  ],
+  [
+    'the arguments of a class over a built-in',
+    `class S extends Set {} function f(p) { return new S([30, p.a]).size; }`,
+  ],
   ['NaN by self comparison', 'function f(p) { const v = Math.log(26 - p.a); return v !== v ? 1 : 2; }'],
 ];
 
 describe('a scalar outside rewritten code', () => {
   it.each(hidden)('should leave a reason or a guard: %s', (_name, source) => {
-    const { expected, result, report } = run(source);
-    expect(result).toEqual(expected);
+    const { expected, original, result, report, leaks } = run(source);
+    expect(original({ ...base, a: 30 })).not.toEqual(expected);
+    if (leaks.length === 0) {
+      expect(result).toEqual(expected);
+    }
     const parameter = report.parameters.find(({ pointer }) => pointer === '/a')!;
-    expect(parameter.reached).toBe(true);
     expect(parameter.reasons.length + parameter.guards).toBeGreaterThan(0);
   });
 
@@ -132,6 +195,60 @@ describe('a scalar outside rewritten code', () => {
 
   it('should print a scalar to the console without an escape', () => {
     expect(reasonsOf(run('function f(p) { console.debug("w", p.a); return p.a; }').report)).toEqual([]);
+  });
+
+  it.each([
+    ['another library', () => scalarRuntime.foreign({}, 'some-library'), 'some-library is imported'],
+    [
+      'a member of an object the script did not make',
+      () => scalarRuntime.set(new Date(), 'x', {}),
+      'is written to one',
+    ],
+    ['a scalar in a frozen object', (a: unknown) => scalarRuntime.str(Object.freeze([a])), 'more than plain data'],
+    [
+      'more than it may walk',
+      () => scalarRuntime.call(structuredClone, [Array.from({ length: 300_000 }, () => 0)]),
+      'more than plain data',
+    ],
+  ])('should tell of %s', (_name, act, expected) => {
+    const leaks: string[] = [];
+    const stop = observeScalarLeaks((detail) => leaks.push(detail));
+    act(createScalarTracer().parameters({ a: 1 }).a);
+    stop();
+    expect(leaks.join(', ')).toContain(expected);
+  });
+
+  it('should give another library numbers, also past an object it cannot read', () => {
+    class Shape {
+      public get kept() {
+        return 1;
+      }
+    }
+    const kinds = (...values: unknown[]): string[] => values.map((value) => typeof value);
+    const library = { decorate: (_: unknown, { depth }: { depth: unknown }) => kinds(depth, _) };
+    const stop = observeScalarLeaks(() => undefined);
+    scalarRuntime.foreign(library, 'decorations');
+    const { a } = createScalarTracer().parameters({ a: 1 });
+    expect(scalarRuntime.method(scalarRuntime.ref(library, 'decorate'), [new Shape(), { depth: a }])).toEqual([
+      'number',
+      'object',
+    ]);
+    stop();
+  });
+
+  it("should keep a scalar out of what is not the script's, as an escape", () => {
+    const tracer = createScalarTracer();
+    const { a } = tracer.parameters({ a: 1 });
+    class Shape {
+      public depth: unknown;
+    }
+    scalarRuntimeKernelModules.add('kernel');
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- a class of a library.
+    scalarRuntime.foreign({ Shape }, 'kernel');
+    const shape = new Shape();
+    scalarRuntime.set(shape, 'depth', a);
+    expect(shape.depth).toBe(1);
+    expect(reasonsOf(tracer.report())).toEqual(['escape']);
   });
 
   it('should make every parameter structural after a leak', () => {

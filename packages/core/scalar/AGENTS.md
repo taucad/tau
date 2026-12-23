@@ -15,7 +15,6 @@ Traced scalars, the word-program instruction set, the 64-bit evaluator, guards, 
 
 - `src/index.ts` (`.`: instruction set, program builder and optimizer, evaluator, guards, slots, `planPreview`)
 - `src/tracer/index.ts` (`./tracer`: scalar runtime and tracer)
-- `src/rewrite/index.ts` (`./rewrite`: source rewrite over an ESTree program)
 - `package.json`
 - `project.json`
 
@@ -56,8 +55,9 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - `ScalarProgram`'s `ops`/`args`/`constants` are the container's `programOps`/`programArgs`/`programConstants` sections. Do not add a binary format here (G2 ruling 6 removed `TSP0`); the container belongs to `@taucad/brep-table-core`.
 - Slots carry no `component` or `domain` (G2 ruling 8). Guard sources are `script`, `rule`, `topology`, `solve`; evaluation never tests a guard below its source's margin.
 - The evaluator must equal JavaScript's own operators bit for bit; `evaluate.test.ts` and `tracer/tracer.test.ts` hold that with property tests.
-- `./rewrite` takes the bundler's parser output and adds no parser dependency; tests parse with `rolldown/parseAst` (dev dependency).
-- `src/tracer/runtime.ts` is the boundary between traced code and everything else. A built-in is opaque (plain values in, an escape recorded) unless it is in `carriers`, which holds only functions that move values without comparing or coercing them. Add a case to `tracer/boundary.test.ts` with every entry.
+- `src/tracer/boundary.ts` and `runtime.ts` are the boundary between traced code and everything else, and their default is a leak (every parameter structural). README, "What the tracer observes", states the subset; change both together. Never copy or wrap a script's object to look inside it.
+- A built-in keeps a scalar traced only through `carriers`, one entry read in the specification at a time. No regular expression in either file: it would change `RegExp.$1`.
+- The rewrite that calls the runtime is in `@taucad/replicad` (`packages/plugins/replicad/src/tracer/rewrite/`), with the tests that hold the two together: `boundary.test.ts`, `differential.test.ts`, `soundness.test.ts` and `examples.test.ts`. Run them after any change here; `SCALAR_SOUNDNESS=1` tries every combination.
 - `plan.test.ts` holds `planFieldPreview` (dev dependency `@taucad/field-core`) equal to an adapter over `planPreview`; field-core itself is not changed from here.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

@@ -5,7 +5,6 @@ import { evaluateDirectly, interestingDouble } from '#expression.test-support.js
 import type { Expression } from '#expression.test-support.js';
 import { scalarOpArity } from '#instruction.js';
 import type { ScalarRegisterOp } from '#instruction.js';
-import { compileBoth } from '#rewrite/trace.test-support.js';
 import { scalarRuntime } from '#tracer/runtime.js';
 import { Scalar, isScalar, nodeOf } from '#tracer/scalar.js';
 import { createScalarTracer } from '#tracer/tracer.js';
@@ -113,152 +112,18 @@ describe('createScalarTracer', () => {
   });
 });
 
-describe('traced runs of rewritten source', () => {
-  const run = (source: string, parameters: Record<string, unknown>) => {
-    const { original, traced, rewrite } = compileBoth(source);
-    const tracer = createScalarTracer({ sites: rewrite.sites });
-    const expected = original(structuredClone(parameters));
-    const result = tracer.resolve(traced(tracer.parameters(structuredClone(parameters))));
-    return { expected, result, report: tracer.report(), tracer, rewrite };
-  };
-
-  it.each([
-    [
-      'arithmetic and Math',
-      'function f(p) { return [p.a * 2 + p.b / 3 - p.a % 4, p.a ** 2, Math.sqrt(p.b), Math.atan2(-p.a, p.b), Math.max(p.a, p.b, 1)]; }',
-    ],
-    [
-      'compound assignment and increments',
-      'function f(p) { let s = p.a; s += p.b; s *= 2; s -= 1; s /= 3; let i = p.a; i++; ++i; const j = i--; return [s, i, j]; }',
-    ],
-    [
-      'branches, ternaries and logical operands',
-      'function f(p) { let r = 0; if (p.a > 2) r += p.a; else r -= p.b; const q = p.b ? p.a : 0; return [r, q, p.c || p.a, p.a && p.b, !p.c]; }',
-    ],
-    [
-      'loops over a count',
-      'function f(p) { const out = []; for (let i = 0; i < p.n; i++) out.push(i * p.a); let k = 0; while (k < p.n) k++; return [out, k]; }',
-    ],
-    [
-      'arrays, closures and predicates',
-      'function f(p) { const xs = [p.a, p.b, 7]; return [xs.map((x) => x * 2), xs.filter((x) => x > 2), xs.some((x) => x === p.b), xs.reduce((s, x) => s + x, 0)]; }',
-    ],
-    [
-      'switch, typeof, equality and rounding',
-      'function f(p) { let m; switch (p.n) { case 3: m = "three"; break; default: m = "other"; } return [m, typeof p.a, p.a === 3, Math.floor(p.b), Number.isInteger(p.n), Math.sign(p.a)]; }',
-    ],
-    [
-      'strings and coercion',
-      `function f(p) { return [\`w=\${p.a}\`, "x" + p.b, String(p.a), p.a.toFixed(2), JSON.stringify({ a: p.a }), Number(p.b)]; }`,
-    ],
-    [
-      'destructuring, defaults, classes and computed keys',
-      'function f(p) { const { a, b = 1 } = p; class K { constructor(x) { this.x = x * 2; } get y() { return this.x + 1; } } const o = [10, 20, 30]; return [new K(a).y, b, o[p.n - 2], { [p.n]: 1 }]; }',
-    ],
-    ['bitwise operators', 'function f(p) { return [p.n | 0, p.n << 1, ~p.n, p.n ^ 1]; }'],
-  ])('should reproduce the untraced result: %s', (_name, source) => {
-    const { expected, result } = run(source, { a: 3, b: 2.5, c: 0, n: 3 });
-    expect(result).toEqual(expected);
-  });
-
-  it('should give each parameter the reasons X1 reported', () => {
-    const { report } = run(
-      `function f(p) {
-         let total = 0;
-         for (let i = 0; i < p.count; i++) total += p.width;
-         if (p.height > 10) total += p.height;
-         const label = "n=" + p.name;
-         const mode = p.mode === 2 ? 1 : 0;
-         const teeth = Math.round(p.teeth);
-         return [total, label, mode, teeth, p.depth.toFixed(1), p.flag];
-       }`,
-      {
-        count: 3,
-        width: 4,
-        height: 12,
-        name: 'a',
-        mode: 2,
-        teeth: 7.4,
-        depth: 1,
-        flag: true,
-        spare: 9,
-      },
-    );
-    expect(reasonsOf(report.parameters)).toEqual({
-      '/count': ['count'],
-      '/width': [],
-      '/height': [],
-      '/name': ['text'],
-      '/mode': ['equality'],
-      '/teeth': ['rounding'],
-      '/depth': ['escape'],
-      '/flag': ['toggle'],
-      '/spare': ['unused-at-base'],
-    });
-    expect(report.parameters.find((parameter) => parameter.pointer === '/height')?.guards).toBe(1);
-    expect(report.escapes).toMatchObject([{ category: 'string', detail: 'toFixed', count: 1, pointers: ['/depth'] }]);
-  });
-
-  it('should keep a falsy truthiness test structural and a truthy one live', () => {
-    const { report } = run('function f(p) { return [p.a ? 1 : 2, p.b ? 1 : 2, p.a + p.b]; }', { a: 0, b: 2 });
-    expect(reasonsOf(report.parameters)).toEqual({
-      '/a': ['equality'],
-      '/b': [],
-    });
-  });
-
-  it('should mark scalars passed to another library as escapes', () => {
-    const library = scalarRuntime.foreign(
-      { scale: (value: number) => value * 2, make: () => ({ same: (value: unknown) => value === 3 }) },
-      'some-library',
-    );
-    const tracer = createScalarTracer();
-    const { a } = tracer.parameters({ a: 3 });
-    expect(scalarRuntime.method(library, 'scale', [a])).toBe(6);
-    expect(scalarRuntime.method(scalarRuntime.method(library, 'make', []), 'same', [a])).toBe(true);
-    expect(tracer.report().escapes).toMatchObject([
-      {
-        category: 'library',
-        detail: 'some-library.scale',
-        count: 1,
-        pointers: ['/a'],
-      },
-      { category: 'library', detail: 'some-library.make.same' },
-    ]);
-  });
-});
-
-/** JavaScript source of an expression over `p.s0 … p.sN`, without `sel` and `floor` (they are tests, not values). */
-const sourceOf = (expression: Expression): string => {
-  const literal = (value: number): string => {
-    if (Object.is(value, -0)) {
-      return '(-0)';
-    }
-    return Number.isNaN(value) ? 'NaN' : `(${String(value)})`;
-  };
+/** An expression as rewritten source evaluates it: an operator or a `Math` function is a call of the runtime. */
+const evaluateTraced = (expression: Expression, parameters: Readonly<Record<string, unknown>>): unknown => {
   if (expression.kind === 'slot') {
-    return `p.s${String(expression.index)}`;
+    return parameters[`s${String(expression.index)}`];
   }
   if (expression.kind === 'constant') {
-    return literal(expression.value);
+    return expression.value;
   }
-  const [a = '', b = ''] = expression.operands.map((operand) => sourceOf(operand));
-  const infix: Partial<Record<ScalarRegisterOp, string>> = {
-    add: '+',
-    sub: '-',
-    mul: '*',
-    div: '/',
-    mod: '%',
-    pow: '**',
-  };
-  const operator = infix[expression.op];
-  if (operator) {
-    return `((${a}) ${operator} (${b}))`;
-  }
-  if (expression.op === 'neg') {
-    return `(-(${a}))`;
-  }
-  return `Math.${expression.op}(${scalarOpArity[expression.op] === 2 ? `${a}, ${b}` : a})`;
+  const operands = expression.operands.map((operand) => evaluateTraced(operand, parameters));
+  const operators = scalarRuntime as unknown as Record<string, (...values: unknown[]) => unknown>;
+  const functions = scalarRuntime.math as Record<string, (...values: unknown[]) => unknown>;
+  return (operators[expression.op] ?? functions[expression.op]!)(...operands);
 };
 
 const valueOps: ScalarRegisterOp[] = [
@@ -308,18 +173,17 @@ const finiteSlots = fc.array(fc.double({ min: -100, max: 100, noNaN: true }), {
   maxLength: 3,
 });
 
-describe('rewrite, trace and compile end to end', () => {
+describe('trace and compile end to end', () => {
   it('should evaluate a traced program equal to direct JavaScript at the base and at a moved point', () => {
     fc.assert(
       fc.property(valueExpression, finiteSlots, finiteSlots, (expression, base, moved) => {
-        const { traced } = compileBoth(`function f(p) { return ${sourceOf(expression)}; }`);
         const tracer = createScalarTracer();
         const parameters = tracer.parameters({
           s0: base[0],
           s1: base[1],
           s2: base[2],
         });
-        const value = traced(parameters) as Scalar | number;
+        const value = evaluateTraced(expression, parameters) as Scalar | number;
         expect(nodeOf(value)?.value ?? value).toBe(evaluateDirectly(expression, base));
         const { program, registers, slots } = tracer.compile({
           roots: [value],

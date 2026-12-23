@@ -1,8 +1,9 @@
+/* oxlint-disable eslint/no-template-curly-in-string -- the strings are scripts. */
 import { parseAst } from 'rolldown/parseAst';
 import { describe, expect, it } from 'vitest';
-import { rewriteScalarSource } from '#rewrite/rewrite.js';
-import type { ScalarRewriteInput } from '#rewrite/rewrite.js';
-import { compileBoth } from '#rewrite/trace.test-support.js';
+import { rewriteScalarSource } from '#tracer/rewrite/scalar-rewrite.js';
+import type { ScalarRewriteInput } from '#tracer/rewrite/scalar-rewrite.js';
+import { compileBoth } from '#tracer/rewrite/script.test-utils.js';
 
 const rewrite = (code: string, options: Partial<ScalarRewriteInput> = {}) =>
   rewriteScalarSource({
@@ -74,38 +75,55 @@ describe('rewriteScalarSource', () => {
     expect(rewrite("import { a } from 'lib';", { imports: false }).code).toBe("import { a } from 'lib';");
   });
 
-  it('should report what it leaves alone', () => {
-    const { gaps } = rewrite(
-      `o.list[f()] += 1;\no.list[f()] ||= p.a;\ntag\`\${p.a}\`;\nf().tag\`\${p.a}\`;\nimport(name);`,
-    );
-    expect(gaps.map(({ construct, leaks }) => [construct, leaks])).toEqual([
-      ['compound assignment on a target with side effects (left as is)', false],
-      ['logical assignment on a target with side effects (left as is)', true],
-      ['tagged template (holes are the arguments of its tag)', false],
-      ['tagged template (holes are the arguments of its tag)', true],
-      ['import of a computed module', true],
-    ]);
+  it.each([
+    [
+      'for (const f = async () => { o.k ||= await a; }; ;);',
+      'logical assignment to a private member, or of an awaited value',
+    ],
+    ['f().tag`${p.a}`;', 'tag of a template that is not a name'],
+    ['import(name);', 'import of a computed module'],
+    ["eval('a');", 'eval'],
+    ['require(name);', 'require'],
+    ['const o = { __proto__: a };', '__proto__'],
+    ['class A { @d m() {} }', 'MethodDefinition'],
+    ['class A { accessor x = 1; }', 'AccessorProperty'],
+    ['enum E { A = f() }', 'TSEnumDeclaration'],
+    ['namespace N { f(); }', 'TSModuleDeclaration'],
+    ['const f = async () => o?.m(await a);', 'optional call that awaits or is deleted'],
+  ])('should report %s as a leak', (code, construct) => {
+    expect(rewrite(code).gaps).toMatchObject([{ construct, leaks: true }]);
   });
 
-  it('should give tagged template holes to the tag as arguments', () => {
-    expect(rewrite(`tag\`\${p.a + 1}\`;`).code).toBe(`tag\`\${__tauScalar.hole(tag, __tauScalar.add(p.a , 1, 0))}\`;`);
+  it('should give a tag its holes as arguments', () => {
+    expect(rewrite('tag`${p.a + 1}`;', { runtime: 'R' }).code).toBe('R.tag(tag)`${R.add(p.a , 1, 0)}`;');
   });
 
   it.each([
-    ['f(a, ...b)', 'R.call(f, undefined, [a, ...b], 0)'],
-    ['(0, f)(a)', 'R.call((0, f), undefined, [a], 0)'],
-    ['o.m<T>(/* first ( */ a, )', 'R.method(o, "m", [/* first ( */ a, ], 0)'],
-    ['(o.m)(a)', 'R.method(o, "m", [a], 0)'],
-    ["o['m'](a)", "R.method(o, 'm', [a], 0)"],
-    ['o[k](a)', 'R.method(o, R.key(k, 1), [a], 0)'],
+    ['f(a, ...b)', 'R.call(f, [a, ...b], 0)'],
+    ['(0, f)(a)', 'R.call(((0, f)), [a], 0)'],
+    ['o.m<T>(/* first ( */ a, )', 'R.method(R.ref(o, "m"), [/* first ( */ a, ], 0)'],
+    ['(o.m)(a)', 'R.method(R.ref(o, "m"), [a], 0)'],
+    ["o['m'](a)", "R.method(R.ref(o, 'm'), [a], 0)"],
+    ['o[k](a)', 'R.method(R.ref(o, R.key(k, 1)), [a], 0)'],
     ['new a.B(c)', 'R.make(a.B, [c], 0)'],
     ['new B', 'R.make(B, [], 0)'],
-    ['o?.m(a).n', '((RChain0) => RChain0 == null ? undefined : R.method(RChain0, "m", [a], 0).n)(o)'],
-    ['o.m?.(a)', '((RChain0) => RChain0 == null ? undefined : R.call(RChain0, o, [a], 0))(o.m)'],
-    ['Math.sin(a)', 'R.method(Math, "sin", [a], 0)'],
+    ['o?.m(a).n', 'R.chain(o, (RValue0) => R.method(R.ref(RValue0, "m"), [a], 0).n)'],
+    ['o.m?.(a)', 'R.opt(R.ref(o, "m"), (RValue0) => R.method(RValue0, [a], 0))'],
+    ['Math.sin(a)', 'R.method(R.ref(Math, "sin"), [a], 0)'],
     ['a instanceof B', 'R.inst(a , B)'],
     ["import('lib')", 'import(\'lib\').then((module) => R.foreign(module, "lib"))'],
     ["import('./local')", "import('./local')"],
+    ["require('./local').m(a)", 'R.method(R.ref(require(\'./local\'), "m"), [a], 0)'],
+    ["require('lib')", 'R.foreign(require(\'lib\'), "lib")'],
+    ['(a || b).c.m()', 'R.method(R.ref((R.tv(a, 1) || b).c, "m"), [], 0)'],
+    ['o.k = a', 'R.set(o, "k", a)'],
+    ['o.k += a', 'R.put(R.ref(o, "k"), R.add, a, 0)'],
+    ['o[k()]++', 'R.put(R.ref(o, R.key(R.call(k, [], 1), 2)), R.inc, 1, 0)'],
+    ['v ||= a', 'R.tv(v, 0) || (v = a)'],
+    ['[o.k] = [a]', '[R.at(o, "k").v] = [a]'],
+    ['v = { [k]: a }', 'v = { [R.key(k, 0)]: a }'],
+    ['k in a', 'R.key(k, 0) in a'],
+    ['typeof a', 'R.typeOf(typeof a === "undefined" ? undefined : a)'],
   ])('should route %s', (code, expected) => {
     expect(rewrite(`${code};`, { runtime: 'R' }).code).toBe(`${expected};`);
   });
@@ -115,15 +133,8 @@ describe('rewriteScalarSource', () => {
       rewrite('class A extends B { constructor(a) { super(a); super.m(a); this.#p(a); } #p(a) {} }', { runtime: 'R' })
         .code,
     ).toBe(
-      'class A extends B { constructor(a) { super(...R.parent(new.target, [a], 0)); R.call(super.m, this, [a], 1); R.call(this.#p, this, [a], 2); } #p(a) {} }',
+      'class A extends B { static { R.own(this); } constructor(a) { super(...R.parent(new.target, [a], 0)); R.method([this, 0, super.m], [a], 1); R.method(R.pass(this, (RValue0) => [RValue0, 0, RValue0.#p]), [a], 2); } #p(a) {} }',
     );
-  });
-
-  it('should leave an optional call that awaits as it is, as a leak', () => {
-    const code = 'const f = async () => o?.m(await a);';
-    const result = rewrite(code);
-    expect(result.code).toBe(code);
-    expect(result.gaps).toMatchObject([{ leaks: true }]);
   });
 
   it('should keep a guard for typeof on a name that may be undeclared', () => {

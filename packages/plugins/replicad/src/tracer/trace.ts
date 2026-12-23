@@ -27,7 +27,14 @@ import type {
   ScalarSlot,
   ScalarStructural,
 } from '@taucad/scalar-core';
-import { Scalar, createScalarTracer, nodeOf, scalarRuntime, scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
+import {
+  Scalar,
+  createScalarTracer,
+  nodeOf,
+  observeScalarLeaks,
+  scalarRuntime,
+  scalarRuntimeGlobal,
+} from '@taucad/scalar-core/tracer';
 import type { ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
@@ -135,6 +142,8 @@ export type ReplicadTraceInput = {
   readonly sites: readonly ScalarSite[];
   /** What the rewrite left as it was; a gap that leaks leaves no parameter better than structural. */
   readonly gaps?: readonly TraceRewriteGap[];
+  /** What `executeTracedModule` says the module scope did out of the trace's sight. */
+  readonly leaks: readonly string[];
   /** `main`'s first argument when it takes two (the registered `replicad` module). */
   readonly firstArg?: unknown;
 };
@@ -242,13 +251,13 @@ const withRuntime = async <T>(runtime: typeof scalarRuntime, run: () => Promise<
  * answer it, and the trace may not run a cacheable operation.
  * @param library - The Replicad library.
  * @param execute - Executes the rewritten bundle.
- * @returns What `execute` returned, or the refusal its module scope met.
+ * @returns What `execute` returned and what the trace could not follow in it, or the refusal its module scope met.
  * @internal
  */
 export const executeTracedModule = async <T>(
   library: ReplicadLibrary,
   execute: () => Promise<T>,
-): Promise<{ readonly value: T } | { readonly refusal: ReplayRefusal }> => {
+): Promise<{ readonly value: T; readonly leaks: readonly string[] } | { readonly refusal: ReplayRefusal }> => {
   let refusal: ReplayRefusal | undefined;
   const moduleScope: OperationCache = {
     operation<R>(request: OperationRequest<R>): R {
@@ -263,16 +272,19 @@ export const executeTracedModule = async <T>(
       // Nothing is keyed at module scope.
     },
   };
+  const leaks = new Set<string>();
+  const stop = observeScalarLeaks((detail) => leaks.add(detail));
   const previous = library.setOperationCache(moduleScope);
   try {
     const value = await withRuntime(scalarRuntime, execute);
-    return refusal === undefined ? { value } : { refusal };
+    return refusal === undefined ? { value, leaks: [...leaks] } : { refusal };
   } catch (error) {
     if (refusal !== undefined || error instanceof ReplayRefusal) {
       return { refusal: refusal ?? (error as ReplayRefusal) };
     }
     throw error;
   } finally {
+    stop();
     library.setOperationCache(previous);
   }
 };
@@ -865,6 +877,12 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
       ? ((module as Record<string, unknown>)['default'] ?? (module as Record<string, unknown>)['main'])
       : undefined;
 
+  for (const detail of input.leaks) {
+    tracer.leak(detail);
+  }
+  const stop = observeScalarLeaks((detail) => {
+    tracer.leak(detail);
+  });
   tier.beginReplay();
   const previous = library.setOperationCache(cache);
   let value: unknown;
@@ -880,6 +898,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   } catch (error) {
     thrown = error;
   } finally {
+    stop();
     library.setOperationCache(previous);
   }
   const replay = tier.endReplay();

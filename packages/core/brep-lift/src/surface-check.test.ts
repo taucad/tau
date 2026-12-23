@@ -27,7 +27,15 @@ const tableOfFaces = (list: readonly Face[], transform: Transform = identityTran
   let record = 0;
   const faces = list.flatMap(({ kind, surface, box, curves: own }, face) => {
     const loops = own.length > 0 ? 1 : 0;
-    const head = [kind, record, 0, loops, loops > 0 ? 0 : faceFlag.untrimmed, face, 0];
+    const head = [
+      kind,
+      record,
+      face > 0 && curves.length > 0 ? 1 : 0,
+      loops,
+      loops > 0 ? 0 : faceFlag.untrimmed,
+      face,
+      0,
+    ];
     record += surface.length;
     return [...words([...head, ...box, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5])];
   });
@@ -440,5 +448,67 @@ describe('a program that writes only some words', () => {
     // The kernel turned the part, which this program does not promise.
     const turned: Transform = [0, 1, 0, -1, 0, 0, 0, 0, 1, 4, 0, 0];
     expect(checkArrivedTable(artifact, changed, tableWith(tube(1), turned)).outcome).toBe('agrees');
+  });
+});
+
+describe('a change of two parameters, one already demoted', () => {
+  const frame = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  /** A half disc in its plane and a sphere of this radius. */
+  const scene = (radius: number, disc = halfDisc({ origin: [0, 0], turn: 0 })): FaceTable =>
+    tableOfFaces([
+      disc,
+      {
+        kind: faceKind.sphere,
+        surface: words([...frame, radius]),
+        box: [0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2],
+        curves: [],
+      },
+    ]);
+  /** The word after the plane's frame and the sphere's. */
+  const sphereRadius = 24;
+  type Written = Readonly<{ section: 'faces' | 'surfaces' | 'curves'; word: number; value: number }>;
+
+  /** `/x`, demoted by an earlier check, and `/r` write these values where the drag ends, `s = r = 1`. */
+  const program = (table: FaceTable, x: readonly Written[], r: readonly Written[]): TracedArtifact => {
+    const builder = createScalarProgramBuilder();
+    const outputs = [x, r].flatMap((list, slot) =>
+      list.map(({ value, ...at }) => ({
+        reg: builder.emit('mul', [builder.slot(slot), builder.constant(value)]),
+        part: 0,
+        ...at,
+      })),
+    );
+    const artifact = programOn(table, outputs);
+    const [slot] = artifact.slots as [TracedArtifact['slots'][number]];
+    return {
+      ...artifact,
+      slots: [
+        { ...slot, name: 'x', pointer: '/x', level: 'first-order', reason: 'check-failed' },
+        { ...slot, name: 'r', pointer: '/r' },
+      ],
+      program: builder.build(),
+    };
+  };
+  const both = { '/x': 1, '/r': 1 };
+  // `/x` slides the plane's frame by 3 and leaves the trims, which the kernel did not.
+  const slides: Written = { section: 'surfaces', word: 0, value: 3 };
+
+  it('blames the other for a radius of another face', () => {
+    const artifact = program(scene(1), [slides], [{ section: 'surfaces', word: sphereRadius, value: 2 }]);
+    expect(checkArrivedTable(artifact, both, scene(2.5))).toMatchObject({ outcome: 'differs', demoted: ['/r'] });
+    expect(checkArrivedTable(artifact, both, scene(2))).toMatchObject({ outcome: 'no-claim', demoted: [] });
+  });
+
+  it('does not blame the other for trims that differ with the frame they are in', () => {
+    // The box's right side, as the kernel has it.
+    const side = program(scene(1), [slides], [{ section: 'faces', word: 8, value: 12 }]);
+    expect(checkArrivedTable(side, both, scene(1))).toMatchObject({ outcome: 'no-claim', demoted: [] });
+    // `/x` turns the frame, and `/r` writes the arc's start as the kernel has it.
+    const [c, s] = [Math.cos(0.7), Math.sin(0.7)];
+    const turns = [c, s, 0, -s, c].map((value, at): Written => ({ section: 'surfaces', word: 3 + at, value }));
+    const start = 0.4;
+    const disc = halfDisc({ origin: [0, 0], turn: -start });
+    const arc = program(scene(1, disc), turns, [{ section: 'curves', word: 4, value: start }]);
+    expect(checkArrivedTable(arc, both, scene(1, disc))).toMatchObject({ outcome: 'no-claim', demoted: [] });
   });
 });

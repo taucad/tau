@@ -181,10 +181,12 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
       artifact,
       record,
       viewer = 'pane',
+      preview = view,
       content = table.bytes,
       transient,
     }: Readonly<
       Pick<ShownTable, 'table' | 'artifact'> & {
+        preview?: ShownTable['preview'];
         record: Record<string, unknown>;
         viewer?: string;
         content?: Uint8Array<ArrayBuffer>;
@@ -201,7 +203,7 @@ async function tableUnit({ viewers = ['pane'] }: Readonly<{ viewers?: readonly s
         content,
         table,
         record,
-        preview: view,
+        preview,
         ...(artifact === undefined ? {} : { artifact }),
       },
     });
@@ -394,6 +396,8 @@ describe('the program lane of a table view', () => {
       unit.view.show.mockReturnValue(outcome);
       unit.actor.send({ type: 'scrubParameters', parameters: { w: 47 }, isKernelFree: true });
       expect(unit.actor.getSnapshot().value).toBe('idle');
+      expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+      expect(unit.view.clear).toHaveBeenCalledOnce();
       unit.actor.send({ type: 'scrubParameters', parameters: { w: 48 } });
       expect(unit.actor.getSnapshot().value).toEqual({ rendering: 'submitting' });
       expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toEqual({
@@ -407,6 +411,19 @@ describe('the program lane of a table view', () => {
       unit.actor.stop();
     },
   );
+
+  it('should draw the step in hand in a pane that comes to show the table during the drag', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+    const second = { show: vi.fn((): BrepTablePreviewOutcome => 'drawn'), clear: vi.fn<() => void>() };
+    unit.show('base', { table: artifact.table, artifact, record: base, viewer: 'second', preview: second });
+    expect(second.show).toHaveBeenCalledExactlyOnceWith(selectCadTablePreview(unit.actor.getSnapshot()));
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(second.clear).toHaveBeenCalledOnce();
+    unit.actor.stop();
+  });
 
   it('should end the preview and forget the table when its pane shows another view', async () => {
     const unit = await tableUnit();

@@ -1029,6 +1029,50 @@ describe('ChatParameters', () => {
     }
   });
 
+  it('should restore a refused final although a later gesture had every sample dropped', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const runFrame = (): void => {
+      act(() => {
+        for (const callback of frames.splice(0)) {
+          callback(0);
+        }
+      });
+    };
+    try {
+      const final = Promise.withResolvers<boolean>();
+      mockScrubFinal = final.promise;
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: widthField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('release-scrub'));
+      // Unit text has no uniform slot, so this gesture reaches the unit with nothing.
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      expect(unit.ref.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+
+      await act(async () => {
+        final.resolve(false);
+        await final.promise;
+      });
+      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
   it('explains an empty pane and what to ask for when no geometry units (PN-PAR-4)', async () => {
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 

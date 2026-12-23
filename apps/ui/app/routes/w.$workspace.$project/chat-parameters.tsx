@@ -190,6 +190,8 @@ function useScrubDispatch(
   >(undefined);
   const frame = useRef<number | undefined>(undefined);
   const latestGeneration = useRef(0);
+  /** The newest gesture that reached the unit; one whose samples were all dropped has nothing to restore. */
+  const latestSentGeneration = useRef(0);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
 
   const lane = useMemo(() => {
@@ -221,6 +223,7 @@ function useScrubDispatch(
         return;
       }
       unit.send({ type: 'scrubParameters', ...sample });
+      latestSentGeneration.current = next.generation;
       if (activeGeneration.current?.generation === next.generation) {
         activeGeneration.current = { ...activeGeneration.current, sent: true };
       }
@@ -250,7 +253,7 @@ function useScrubDispatch(
           return;
         }
         const committed = await final;
-        if (!committed && latestGeneration.current === completed.generation) {
+        if (!committed && latestSentGeneration.current === completed.generation) {
           unit?.send({ type: 'restoreParameters' });
         }
       },

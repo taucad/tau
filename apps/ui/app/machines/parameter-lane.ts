@@ -7,14 +7,13 @@
  * table that arrives is compared with the program before it, and a parameter whose words differ is demoted for the
  * life of its source and structure. Demotions are session knowledge and never enter an artifact's bytes.
  */
-import { addDemotions, applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import type { DemotionMask, TableCheck } from '@taucad/brep-lift-core/check';
 import type { FaceTable, ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
-import { planPreview, scalarSlotValue } from '@taucad/scalar-core';
 import type { ScalarKernelCause, ScalarLevel, ScalarPreviewPlan, ScalarReason } from '@taucad/scalar-core';
 import type { Evaluation, Rendering } from '@taucad/runtime';
 import type { BrepTablePreviewSource } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { parameterEntryPath } from '@taucad/types';
+import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
 import { canonicalJson } from '@taucad/utils/hash';
 
 type Values = Readonly<Record<string, unknown>>;
@@ -86,6 +85,8 @@ export type TablePreview = Readonly<{
 export type ParameterLane = Readonly<{
   /** The table each pane has on screen, by viewer id. */
   shown: Readonly<Record<string, ShownTable>>;
+  /** The lane's arithmetic, once a program has been asked for; without it no table has a program to plan with. */
+  engine: ParameterLaneEngine | undefined;
   /** The newest program. It stays after its table is replaced, to check the tables that follow. */
   program: TableProgram | undefined;
   /** What the second request answered, by table request: `rendering` is absent when it gave nothing to show. */
@@ -103,6 +104,7 @@ export type ParameterLane = Readonly<{
 /** A unit with no table view. */
 export const emptyParameterLane: ParameterLane = {
   shown: {},
+  engine: undefined,
   program: undefined,
   answers: {},
   demotions: {},
@@ -159,7 +161,7 @@ const changedValues = (before: Values, after: Values): Record<string, unknown> =
 };
 
 /** Whether the program was traced at these values. A record edited while its table was on its way is not its table's. */
-const isBuiltAt = ({ slots }: TracedArtifact, values: Values): boolean => {
+const isBuiltAt = ({ scalarSlotValue }: ParameterLaneEngine, { slots }: TracedArtifact, values: Values): boolean => {
   const byPointer = new Map(scalarPointers(values));
   return slots.every((slot) => {
     const value = scalarSlotValue(slot, byPointer.get(slot.pointer));
@@ -187,14 +189,14 @@ const levelsOf = ({ slots, structural }: Pick<ParametricArtifact, 'slots' | 'str
 
 /** The levels of the program in hand, or of an answer with none, which says why every parameter is the kernel's. */
 const levelsFor = (
+  { engine, program }: ParameterLane,
   { artifact }: ShownTable,
-  program: TableProgram | undefined,
   mask: DemotionMask,
 ): ParameterLevels => {
   if (artifact !== undefined && artifact.capability !== 'traced') {
     return levelsOf(artifact);
   }
-  return program === undefined ? {} : levelsOf(applyDemotions(program.artifact, mask));
+  return engine === undefined || program === undefined ? {} : levelsOf(engine.applyDemotions(program.artifact, mask));
 };
 
 /**
@@ -221,6 +223,17 @@ type BuildFacts = Readonly<{
   defaults: Values;
   evaluateOptions: Values;
 }>;
+
+/**
+ * The lane of another entry: its tables have nothing to do with this one's, and what this session learnt of its sources
+ * stays.
+ *
+ * @param lane - The unit's lane.
+ * @returns The next lane.
+ */
+export function withoutTables({ engine, demotions }: ParameterLane): ParameterLane {
+  return { ...emptyParameterLane, engine, demotions };
+}
 
 /**
  * A pane no longer shows a table. The program stays, to check the tables that follow in other panes.
@@ -258,19 +271,20 @@ export function showTable(
   let program = lane.program?.source === source ? lane.program : undefined;
   let mask = lane.demotions[source] ?? {};
   let { check, mismatches } = lane;
-  if (program !== undefined) {
-    check = checkArrivedTable(
-      applyDemotions(program.artifact, mask),
+  const { engine } = lane;
+  if (engine !== undefined && program !== undefined) {
+    check = engine.checkArrivedTable(
+      engine.applyDemotions(program.artifact, mask),
       changedValues(program.values, values),
       shown.table,
     );
-    mask = addDemotions(mask, check);
+    mask = engine.addDemotions(mask, check);
     mismatches += check.outcome === 'differs' ? 1 : 0;
   }
-  if (shown.artifact?.capability === 'traced' && isBuiltAt(shown.artifact, values)) {
+  if (engine !== undefined && shown.artifact?.capability === 'traced' && isBuiltAt(engine, shown.artifact, values)) {
     program = { content: shown.content, artifact: shown.artifact, values, source };
     // Planning nothing prepares the program's evaluator, so the first drag sample does not wait for it.
-    planPreview(applyDemotions(shown.artifact, mask), {});
+    engine.planPreview(engine.applyDemotions(shown.artifact, mask), {});
   }
   return {
     ...next,
@@ -278,7 +292,7 @@ export function showTable(
     check,
     mismatches,
     demotions: mask === lane.demotions[source] ? lane.demotions : { ...lane.demotions, [source]: mask },
-    levels: levelsFor(shown, program, mask),
+    levels: levelsFor({ ...lane, program }, shown, mask),
   };
 }
 
@@ -304,20 +318,28 @@ export function tableWithoutProgram(
   );
 }
 
+/** What the second request answered for a table. */
+export type TableAnswer = Readonly<{
+  asked: ShownTable;
+  rendering: SuccessfulRendering | undefined;
+  engine?: ParameterLaneEngine;
+}>;
+
 /**
  * Keep what the second request answered; the pane shows it in place of the plain table.
  *
  * @param lane - The unit's lane.
- * @param answer - The table asked for, and its rendering with a program when there is one.
+ * @param answer - The table asked for, its rendering with a program when there is one, and the arithmetic to use it.
  * @returns The next lane.
  */
 export function answerTable(
   lane: ParameterLane,
-  { asked, rendering }: Readonly<{ asked: ShownTable; rendering: SuccessfulRendering | undefined }>,
+  { asked, rendering, engine = lane.engine }: TableAnswer,
 ): ParameterLane {
   const { evaluationId } = asked.rendering;
   return {
     ...lane,
+    engine,
     answers: {
       ...lane.answers,
       [tableRequestKey(asked.request)]: { evaluationId, ...(rendering === undefined ? {} : { rendering }) },
@@ -347,9 +369,10 @@ export function planTableStep(
   { parameters, record, isKernelFree = false }: TableSample,
   { viewers, defaults }: Readonly<{ viewers: readonly string[]; defaults: Values }>,
 ): Readonly<{ preview: TablePreview }> | Readonly<{ step: ParameterLaneStep }> | undefined {
-  const { program } = lane;
+  const { engine, program } = lane;
   const shown = Object.values(lane.shown).find(({ content }) => content === program?.content);
   if (
+    engine === undefined ||
     program === undefined ||
     shown === undefined ||
     !viewers.every((viewer) => lane.shown[viewer]?.content === program.content)
@@ -357,8 +380,8 @@ export function planTableStep(
     return undefined;
   }
   const committed = record === undefined ? program.values : (merged(defaults, record) as Values);
-  const plan = planPreview(
-    applyDemotions(program.artifact, lane.demotions[program.source] ?? {}),
+  const plan = engine.planPreview(
+    engine.applyDemotions(program.artifact, lane.demotions[program.source] ?? {}),
     changedValues(program.values, merged(committed, parameters) as Values),
   );
   if (plan.lane === 'program') {

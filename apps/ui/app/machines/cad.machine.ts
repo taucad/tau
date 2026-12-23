@@ -45,12 +45,14 @@ import {
   showTable,
   tableRequestKey,
   tableWithoutProgram,
+  withoutTables,
 } from '#machines/parameter-lane.js';
 import type {
   ParameterLane,
   ParameterLaneStep,
   ParameterLevels,
   ShownTable,
+  TableAnswer,
   TablePreview,
   TableRequest,
   TableSample,
@@ -158,7 +160,7 @@ type CadEvent =
   /** A BRep table came on screen in a pane. It leaves when `setViewerEdges` reports the pane without one. */
   | { type: 'tableShown'; viewer: string; shown: ShownTable }
   /** The program asked for beside a table on screen, or that there is none. */
-  | { type: 'tableProgramAnswered'; asked: ShownTable; rendering: Extract<Rendering, { success: true }> | undefined }
+  | ({ type: 'tableProgramAnswered' } & TableAnswer)
   | { type: 'restoreParameters' }
   | { type: 'gpuIssuesReported'; issues: readonly KernelIssue[] }
   | { type: 'setCodeIssues'; errors: CadContext['codeIssues'] }
@@ -789,7 +791,7 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
       : tableWithoutProgram(context.parameterLane, currentEvaluationId(context));
   for (;;) {
     let asked: ShownTable | undefined;
-    let rendering: Extract<Rendering, { success: true }> | undefined;
+    let answer: Omit<TableAnswer, 'asked'> = { rendering: undefined };
     try {
       // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
       const snapshot = (await waitFor(
@@ -799,14 +801,19 @@ const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input:
       )) as Readonly<{ context: CadContext }>;
       asked = nextTable(snapshot);
       // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
-      rendering = asked && (await requestTableProgram(snapshot.context, asked, signal));
+      const rendering = asked && (await requestTableProgram(snapshot.context, asked, signal));
+      if (rendering !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- the first program brings the arithmetic that uses it.
+        const module = await loadCode(async () => import('#machines/parameter-lane-engine.js'));
+        answer = { rendering, engine: module.parameterLaneEngine };
+      }
     } catch {
       // A failed request leaves the table with no program: the kernel lane answers its drags.
     }
     if (signal.aborted || asked === undefined) {
       return;
     }
-    machineRef.send({ type: 'tableProgramAnswered', asked, rendering });
+    machineRef.send({ type: 'tableProgramAnswered', asked, ...answer });
   }
 });
 
@@ -826,17 +833,17 @@ const drawTablePreviewActor = createCallbackLogic<EventObject, TableProgramInput
   };
   const subscription = machineRef.subscribe(({ context }: Readonly<{ context: CadContext }>) => {
     const next = isTablePreview(context.preview) ? context.preview : undefined;
-    // A release keeps the plan on screen, so there is nothing to draw.
-    if (next?.plan === drawn?.plan) {
-      return;
-    }
+    const isDrawn = next?.plan === drawn?.plan;
     drawn = next;
     if (next === undefined) {
       clear();
       return;
     }
-    panes = Object.values(context.parameterLane.shown).map(({ preview }) => preview);
-    const outcomes = panes.map((pane) => pane.show(next));
+    const current = Object.values(context.parameterLane.shown).map(({ preview }) => preview);
+    // A release keeps the plan on screen: only a pane that has come to show the table since still needs it.
+    const waiting = isDrawn ? current.filter((pane) => !panes.includes(pane)) : current;
+    panes = current;
+    const outcomes = waiting.map((pane) => pane.show(next));
     if (outcomes.some((outcome) => outcome !== 'drawn')) {
       machineRef.send({ type: 'previewRefused', preview: next });
     }
@@ -1112,7 +1119,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
   /* Another entry's tables have nothing to do with this one's; what this session learnt of its sources stays. */
   const entryChange =
     (event.type === 'initializeModel' || event.type === 'setEntryPath') && event.entryPath !== context.entryPath
-      ? { preview: undefined, parameterLane: { ...emptyParameterLane, demotions: context.parameterLane.demotions } }
+      ? { preview: undefined, parameterLane: withoutTables(context.parameterLane) }
       : {};
   switch (event.type) {
     case 'initializeModel': {
@@ -1248,7 +1255,7 @@ const refusedPreview =
     }
     const step = withLaneStep(context, { lane: 'kernel', causes: [], refused: true });
     if (event.preview.isKernelFree) {
-      return { context: step };
+      return { context: { ...step, preview: undefined } };
     }
     const requested = renderRequest(target, options)(
       { context, event: { type: 'scrubParameters', parameters: event.preview.parameters } },

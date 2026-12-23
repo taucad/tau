@@ -83,8 +83,97 @@ for (const { value } of Object.values(Object.getOwnPropertyDescriptors(globalThi
   }
 }
 
-/** Functions of the kernel library, which resolves scalars at its own seam. */
-export const kernelFunctions = new WeakSet();
+/** Functions of the kernel library, which resolves scalars at its own seam, and their names. */
+export const kernelFunctions = new WeakMap<object, string>();
+/** Prototypes of the kernel library's classes. */
+const kernelPrototypes = new WeakSet();
+/** Tell the boundary what the kernel library exports. */
+export const trustKernel = (namespace: object): void => {
+  for (const [name, value] of Object.entries(namespace as Record<string, unknown>)) {
+    if (typeof value === 'function') {
+      kernelFunctions.set(asScript(value), name);
+      const { prototype } = value as { prototype?: unknown };
+      if (isObject(prototype)) {
+        kernelPrototypes.add(prototype);
+      }
+    }
+  }
+};
+/**
+ * Whether a value is an object of a class of the kernel library.
+ * @param value - Any value.
+ * @returns `true` for one, also behind the proxy `ScalarTracer.read` gives.
+ * @public
+ */
+export const isKernelObject = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  let holder = prototypeOf(value);
+  while (holder && !kernelPrototypes.has(holder)) {
+    holder = prototypeOf(holder);
+  }
+  return holder !== null;
+};
+
+/**
+ * One answer of the kernel library to a script: what a function or a method gave or threw, or what a member holds.
+ * @public
+ */
+export type KernelAnswer = Readonly<{
+  /** The exported function, class or member. */
+  member: PropertyKey;
+  /** The library object asked, if any. */
+  receiver: unknown;
+  /** What the script gave, or compares the object with. */
+  values: readonly unknown[];
+  /** `read`: a member that is not called. `call`: a function, a method or a constructor. `test`: what the object is. */
+  kind: 'read' | 'call' | 'test';
+  answer?: unknown;
+  hasThrown?: boolean;
+}>;
+let kernelObserver: ((answer: KernelAnswer) => void) | undefined;
+
+/**
+ * Be told of every answer the kernel library gives rewritten code. The library's own seam reports the numbers; whether
+ * any other answer may change with a parameter is the observer's to say.
+ * @param library - The library's exports.
+ * @param observer - Called with each answer, before the script has it.
+ * @returns A function that stops observing.
+ * @public
+ */
+export function observeKernelAnswers(library: object, observer: (answer: KernelAnswer) => void): () => void {
+  trustKernel(library);
+  const previous = kernelObserver;
+  kernelObserver = observer;
+  return () => {
+    kernelObserver = previous;
+  };
+}
+
+/** Report an answer and give it. */
+export const answered = <T>(event: Omit<KernelAnswer, 'answer'>, answer: T): T => {
+  kernelObserver?.({ ...event, answer });
+  return answer;
+};
+/** Call the kernel library and report what it answers. */
+export const askKernel = (event: Omit<KernelAnswer, 'answer' | 'kind'>, ask: () => unknown): unknown => {
+  let answer: unknown;
+  try {
+    answer = ask();
+  } catch (error) {
+    kernelObserver?.({ ...event, kind: 'call', hasThrown: true });
+    throw error;
+  }
+  return answered({ ...event, kind: 'call' }, answer);
+};
+/** A value whose members are about to be taken unseen (a spread, a pattern, `in`): not one of the library's objects. */
+export const open = <T>(value: T): T => {
+  if (isKernelObject(value)) {
+    leak('an object of the kernel library is taken apart');
+  }
+  return value;
+};
 /** Classes of the script, and their prototypes. */
 const scriptClasses = new WeakSet();
 /** Built-ins a script's class may extend: what they do with an instance reads nothing a script put in it. */

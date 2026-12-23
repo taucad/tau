@@ -5,19 +5,24 @@
  */
 /* oxlint-disable typescript/no-restricted-types -- what a script can hold: any object. */
 import {
+  answered,
   asClass,
   asOutside,
   asScript,
+  askKernel,
   cross,
   crossKey,
   crossReceiver,
   extendsBuiltIn,
   isBuiltIn,
+  isKernelObject,
   isObject,
   isOrdinary,
   kernelFunctions,
   leak,
+  open,
   own,
+  trustKernel,
   write,
 } from '#tracer/boundary.js';
 import type { AnyFunction } from '#tracer/boundary.js';
@@ -122,6 +127,9 @@ const equality =
 
 // oxlint-disable-next-line max-params -- two operands, the operator and its site.
 const same = (a: unknown, b: unknown, strict: boolean, site: number): boolean => {
+  if (isKernelObject(a) && isKernelObject(b)) {
+    return answered({ member: 'identity', receiver: a, values: [b], kind: 'test' }, a === b);
+  }
   const left = plain(a);
   const right = plain(b);
   const isTraced = a instanceof Scalar || b instanceof Scalar;
@@ -251,8 +259,13 @@ const finiteTest =
   };
 
 /** The number of a scalar whose identity a built-in compares; anything else as it is. */
-const asNumber = (value: unknown, name: string): unknown =>
-  value instanceof Scalar ? cross(value, 'built-in', name) : value;
+const asNumber = (value: unknown, name: string): unknown => {
+  if (isKernelObject(value)) {
+    // Whether the library gives the same object again.
+    answered({ member: name, receiver: value, values: [], kind: 'test' }, true);
+  }
+  return value instanceof Scalar ? cross(value, 'built-in', name) : value;
+};
 
 /** Built-ins with a traced counterpart. */
 const counterparts = new Map<unknown, AnyFunction>([
@@ -368,7 +381,7 @@ carriers.delete(undefined);
 
 /** A callback of a carrier, with what the carrier does with its answer. */
 const callback = (value: AnyFunction, { judges }: Carrier): AnyFunction =>
-  judges !== undefined || isBuiltIn(value)
+  judges !== undefined || isBuiltIn(value) || kernelFunctions.has(value)
     ? function (this: unknown, ...items) {
         const answer = invoke(value, this, items);
         return judges ? judges(answer) : answer;
@@ -399,7 +412,14 @@ const isUnseen = (target: AnyFunction): boolean =>
   isOneOf(target, [globalThis.eval, Function, Proxy, Proxy.revocable]) || Object.getPrototypeOf(target) === Function;
 
 /** Call `target` as the script would, across the boundary when it is a built-in. */
-function invoke(target: AnyFunction, self: unknown, values: unknown[]): unknown {
+// oxlint-disable-next-line max-params, complexity -- a call, the name it was read by, and one case per kind of target.
+function invoke(target: AnyFunction, self: unknown, values: unknown[], key?: PropertyKey): unknown {
+  const member = isObject(target) ? kernelFunctions.get(target) : undefined;
+  if (member !== undefined || isKernelObject(self)) {
+    return askKernel({ member: member ?? key ?? '', receiver: self, values }, () =>
+      Reflect.apply(target, self, values),
+    );
+  }
   if (typeof target !== 'function' || !isBuiltIn(target)) {
     return Reflect.apply(target, self, values);
   }
@@ -421,7 +441,7 @@ function invoke(target: AnyFunction, self: unknown, values: unknown[]): unknown 
       return invoke(self as AnyFunction, first, listFrom(second ?? []));
     }
     case Function.prototype.bind: {
-      return isBuiltIn(self as object)
+      return isBuiltIn(self as object) || kernelFunctions.has(self as object)
         ? function (...rest: unknown[]): unknown {
             const all = [...values.slice(1), ...rest];
             // oxlint-disable-next-line typescript/no-unnecessary-condition -- undefined in a plain call.
@@ -450,6 +470,11 @@ function invoke(target: AnyFunction, self: unknown, values: unknown[]): unknown 
   }
   const carrier = carriers.get(target);
   if (carrier?.accepts(self, first)) {
+    if (self === Object) {
+      for (const value of values) {
+        open(value);
+      }
+    }
     return Reflect.apply(
       target,
       self,
@@ -476,6 +501,12 @@ function construct(target: AnyFunction, values: unknown[], newTarget: AnyFunctio
   let given = values;
   const { name } = target;
   const [first, ...rest] = values;
+  const kernelClass = isObject(target) ? kernelFunctions.get(target) : undefined;
+  if (kernelClass !== undefined) {
+    return askKernel({ member: `new ${kernelClass}`, receiver: undefined, values }, () =>
+      Reflect.construct(target, values, newTarget),
+    );
+  }
   if (typeof target !== 'function' || !isBuiltIn(target)) {
     asClass(target);
     given = parent(target, values);
@@ -500,6 +531,14 @@ function construct(target: AnyFunction, values: unknown[], newTarget: AnyFunctio
 /** The arguments of `super(...values)`: a class over a built-in may hand them on to it. */
 const parent = (target: object, values: unknown[]): unknown[] =>
   extendsBuiltIn(target) ? values.map((value) => cross(value, 'built-in', 'super')) : values;
+
+/** `object[key]`; what an object of the kernel library holds is its answer, unless it is about to be called. */
+const read = (object: unknown, key: PropertyKey, isCalled: boolean): unknown => {
+  const held = (object as Record<PropertyKey, unknown>)[key];
+  return isKernelObject(object) && !(isCalled && typeof held === 'function')
+    ? answered({ member: key, receiver: object, values: [], kind: 'read' }, held)
+    : held;
+};
 
 /** A member as a call or an assignment needs it: its object, its key and what it holds. */
 type Reference = readonly [object: unknown, key: PropertyKey, held: unknown];
@@ -570,22 +609,24 @@ export const scalarRuntime = {
   ref: (object: unknown, key: PropertyKey): Reference => [
     object,
     key,
-    object instanceof Scalar
-      ? Reflect.get(Number.prototype, key, object)
-      : (object as Record<PropertyKey, unknown>)[key],
+    object instanceof Scalar ? Reflect.get(Number.prototype, key, object) : read(object, key, true),
   ],
+  /** `object[key]` as a value. */
+  get: (object: unknown, key: PropertyKey): unknown => read(object, key, false),
+  /** A value a pattern, a spread, `in` or `for (… in …)` takes apart. */
+  open,
   /** `target(...values)`. */
   call(target: unknown, values: unknown[], site = -1): unknown {
     lastSite = site;
     // The script's own functions first, in one frame: they are most calls, and may recurse.
-    return typeof target === 'function' && !isBuiltIn(target)
+    return typeof target === 'function' && !isBuiltIn(target) && !kernelFunctions.has(target)
       ? (target as AnyFunction)(...values)
       : invoke(target as AnyFunction, undefined, values);
   },
   /** `object[key](...values)`; an optional chain that ended early leaves no reference, and nothing to call. */
   method(reference: Reference | undefined, values: unknown[], site = -1): unknown {
     lastSite = site;
-    return invoke(reference?.[2] as AnyFunction, reference?.[0], values);
+    return invoke(reference?.[2] as AnyFunction, reference?.[0], values, reference?.[1]);
   },
   /** `new target(...values)`. */
   make(target: unknown, values: unknown[], site = -1): unknown {
@@ -646,29 +687,29 @@ export const scalarRuntime = {
     if ((target as AnyFunction | undefined)?.[Symbol.hasInstance] !== Function.prototype[Symbol.hasInstance]) {
       leak('Symbol.hasInstance');
     }
-    return plain(value) instanceof (target as AnyFunction);
+    const is = plain(value) instanceof (target as AnyFunction);
+    return isKernelObject(value)
+      ? answered({ member: 'instanceof', receiver: value, values: [], kind: 'test' }, is)
+      : is;
   },
   typeOf: (value: unknown): string => (value instanceof Scalar ? 'number' : typeof value),
   /** The number a postfix increment starts from, and gives. */
   first: numeric,
   /**
-   * A bare-specifier import. The kernel library resolves scalars at its own seam; what any other does with a value it is
-   * given, or later finds in an object it made or kept, is unseen.
+   * A bare-specifier import. The kernel library resolves scalars at its own seam and its answers are observed; what any
+   * other does with a value it is given, or later finds in an object it made or kept, is unseen.
    */
   foreign<T>(namespace: T, specifier: string): T {
-    const isKernel = scalarRuntimeKernelModules.has(specifier);
+    if (scalarRuntimeKernelModules.has(specifier)) {
+      trustKernel(namespace as object);
+      return namespace;
+    }
     for (const value of Object.values(namespace as Record<string, unknown>)) {
       if (typeof value === 'function') {
-        if (isKernel) {
-          kernelFunctions.add(asScript(value));
-        } else {
-          asOutside(value);
-        }
+        asOutside(value);
       }
     }
-    if (!isKernel) {
-      leak(`${specifier} is imported`);
-    }
+    leak(`${specifier} is imported`);
     return namespace;
   },
   math: tracedMath,

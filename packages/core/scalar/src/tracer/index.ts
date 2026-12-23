@@ -9,7 +9,8 @@ export {
   scalarRuntimeGlobal,
   scalarRuntimeKernelModules,
 } from '#tracer/runtime.js';
-export { observeScalarLeaks } from '#tracer/boundary.js';
+export { isKernelObject, observeKernelAnswers, observeScalarLeaks } from '#tracer/boundary.js';
+export type { KernelAnswer } from '#tracer/boundary.js';
 export type { ScalarNode } from '#tracer/scalar.js';
 export type { ScalarRuntime } from '#tracer/runtime.js';
 export { createScalarTracer } from '#tracer/tracer.js';

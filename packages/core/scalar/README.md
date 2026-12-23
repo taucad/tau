@@ -103,29 +103,37 @@ A traced number stays traced through:
 - **Built-ins that only move values**: the array methods that copy, reorder, visit or select by a callback, `Array.from`,
   `Object.entries`, `Object.assign` and their like, `Map`, `Set`, iterators and promises. `carriers` in
   `src/tracer/runtime.ts` is the list, with the arguments each one reads.
-- **The kernel library**, which resolves scalars at its own seam. It must not hand a script a plain object that it reads
-  again later.
+- **The kernel library**, which resolves scalars at its own seam and gives the numbers it reads from geometry back as
+  scalars. It must not hand a script a plain object that it reads again later.
 
 A parameter alone becomes `structural` (it records an escape) where a value leaves in the open: into any other built-in,
 a template literal, a bitwise operator or a computed key. Such code may have primitives and plain data (objects, arrays,
 dates, regular expressions, buffers, with data properties only). The number takes the scalar's place in the script's own
 object; nothing is copied or wrapped, and a script cannot tell the two apart.
 
+What the kernel library answers other than a number is an answer too: a boolean, text, `null` or `undefined`, a thrown
+error, a list, which class an object has, whether two objects are the same. `observeKernelAnswers` reports each one that a
+script gets from a function, a constructor, a method or a member, and the plugin that knows the library decides what may
+change with a parameter and calls `tracer.leak(detail, indices)` with the parameters behind it. Without an observer these
+answers are not seen, so a plugin that claims `exact` or `pose` must install one. `@taucad/replicad` lets every answer
+escape that is not listed as the same for all parameters: an object of the library where a member always gives one, or a
+fixed set of reported numbers.
+
 Every parameter becomes `structural` (a leak) when the trace cannot say what was read: another built-in is given a function,
 a class instance, an accessor, a frozen object that holds a scalar, or more than 262,144 objects and properties in one
 run; a well-known symbol (`Symbol.toPrimitive`, `Symbol.hasInstance`) or `__proto__` is used; an object is written to one
-the script did not make; a class extends another built-in; `Proxy`, `eval` or `Function` is used; or a library other than
-the kernel's is imported.
+the script did not make; a class extends another built-in; `Proxy`, `eval` or `Function` is used; an object of the
+kernel library is taken apart by a pattern, a spread, `in`, `for … in` or `Object.keys` and its like; or a library other than the kernel's is imported.
 
 Two assumptions remain. A platform function written in JavaScript is known only if it is a global, or a member of one,
 when the package loads. And a kernel library that breaks the rule above is not caught here.
 
 ## API
 
-| Entry                        | Purpose                                                                                                                                                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`  |
-| `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `leak`, `report`, `compile`), `observeScalarLeaks`, `nodeOf` |
+| Entry                        | Purpose                                                                                                                                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`                                                      |
+| `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf` |
 
 ### Instruction set, version 0
 

@@ -14,6 +14,7 @@ import type { AppCapabilitiesManifest } from '#types/runtime-client.alias.js';
 import { useSelector } from '@xstate/react';
 import type { SnapshotFrom } from 'xstate';
 import { memo, useEffect, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { parameterRecordInputValues } from '@taucad/parameters';
 import type { FileEntry } from '@taucad/types';
 import { asKnownArtifact } from '@taucad/runtime';
 import type { Evaluation, KernelIssue, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
@@ -48,6 +49,7 @@ import type { ViewCameraSeed } from '@taucad/viewer/graphics/graphics-camera';
 import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js';
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
+import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
 import {
@@ -66,12 +68,15 @@ import {
   selectCadActiveKernelId,
   selectCadRendering,
   selectCadFieldPreview,
+  isUncommittedPreview,
+  selectCadPanePreview,
   selectCadDocument,
   selectCadBuildStep,
   selectCadFailureIssues,
   selectCadGpuIssues,
   selectIsCadLoading,
 } from '#machines/cad.machine.js';
+import type { cadMachine } from '#machines/cad.machine.js';
 import { useViewerPartMenu } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
 import type { ViewerPartMenuDecorator } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
 import { ViewerCommentHeads, ViewerComments } from '#components/comments/viewer-comments.js';
@@ -80,6 +85,8 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import type { TableRequest } from '#machines/parameter-lane.js';
+import { useFeature } from '#flags/use-feature.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
 
@@ -958,7 +965,7 @@ const ViewerContent = memo(function ({
   readonly profile: 'editor' | 'shared';
   readonly wait: ViewerWait | undefined;
 }): React.JSX.Element {
-  const { projectRef, entriesRecord, viewRecords, viewGraphics } = useProject();
+  const { projectRef, entriesRecord, viewRecords, viewGraphics, parameterService } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   /* The view's graphics, `undefined` while its project is still loading here: the stage is laid out with the wait's
      status and failure, and draws no canvas and no controls until they arrive (cloud open loading states, option C). */
@@ -981,16 +988,8 @@ const ViewerContent = memo(function ({
     },
     [cadRef],
   );
-  // Lines this pane shows; the unit's default view computes edges only while some pane shows them. A pane without its
-  // graphics yet shows none (`undefined`).
+  // Lines this pane shows. A pane without its graphics yet shows none (`undefined`).
   const enableLines = useOptionalGraphicsSelector((state) => state.context.enableLines, undefined);
-  useEffect(() => {
-    cadRef?.send({
-      type: 'setViewerEdges',
-      viewerId: viewId,
-      shown: enableLines,
-    });
-  }, [cadRef, viewId, enableLines]);
   useEffect(
     () => () => {
       cadRef?.send({
@@ -1052,10 +1051,62 @@ const ViewerContent = memo(function ({
     blocked: localExpired,
     edgesShown: enableLines === true,
   });
-  const rendering =
+  const viewRendering =
     evaluation?.success && evaluation.views.length === 0
       ? undefined
       : (paneRendering ?? (selectedKernelView ? undefined : defaultRendering));
+  const requestKey = canonicalJson({
+    view: offeredViewId ?? '',
+    options: viewOptions,
+    instance: localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance,
+  });
+  const {
+    rendering,
+    isTable,
+    preview: tablePreview,
+    onPresented: onTablePresented,
+    onRefused: onTableRefused,
+  } = useTableLane({
+    isEnabled: useFeature('parameterLane'),
+    viewer: viewId,
+    cadRef,
+    // A closed document's picture stays on screen until its successor's; it is no table of this one.
+    documentId: paneRendering === undefined ? undefined : runtimeDocument?.id,
+    rendering: viewRendering,
+    isFailed: unavailable !== undefined,
+    request: useMemo(() => JSON.parse(requestKey) as TableRequest, [requestKey]),
+    readRecord: useCallback(() => {
+      const current = parameterService.snapshot(entryPath);
+      return {
+        record: current === undefined ? {} : parameterRecordInputValues(current.entry),
+        recordBytes: current?.bytes,
+      };
+    }, [entryPath, parameterService]),
+  });
+  // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
+  // part in the unit's program lane.
+  useEffect(() => {
+    cadRef?.send({
+      type: 'setViewerEdges',
+      viewerId: viewId,
+      shown: enableLines,
+      ...(isTable ? { isTable } : {}),
+    });
+  }, [cadRef, viewId, enableLines, isTable]);
+  // A capture shows the committed build, so one asked for in the middle of a drag would not be what is on screen.
+  const isDragged = useCadSelector(
+    useCallback(
+      (snapshot: SnapshotFrom<typeof cadMachine>) => isUncommittedPreview(selectCadPanePreview(snapshot, viewId)),
+      [viewId],
+    ),
+    false,
+  );
+  const captureCommitted = useCallback(async (): Promise<Rendering> => {
+    if (isDragged) {
+      throw new Error('This view shows a parameter preview. Release the parameter, then capture.');
+    }
+    return captureRendering();
+  }, [captureRendering, isDragged]);
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
   /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
    * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */
@@ -1362,7 +1413,7 @@ const ViewerContent = memo(function ({
       entryPath={entryPath}
       kernelView={offeredViewId}
       instance={localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance}
-      captureRendering={captureRendering}
+      captureRendering={captureCommitted}
     >
       <ViewerStage
         graphicsRef={graphicsActor}
@@ -1462,6 +1513,9 @@ const ViewerContent = memo(function ({
               onFieldGpuIssues={reportFieldGpuIssues}
               cameraInput={cameraInput}
               gizmoStyle={gizmoStyle}
+              brepTablePreview={tablePreview}
+              onBrepTablePresented={onTablePresented}
+              onBrepTableRefused={onTableRefused}
             />
           )
         }
@@ -1485,7 +1539,7 @@ const ViewerContent = memo(function ({
               {({ segment, list }) => (
                 <ChatViewerControls
                   mobileAction={<ArButton artifact={artifact} />}
-                  captureRendering={captureRendering}
+                  captureRendering={captureCommitted}
                   kernelSettings={
                     cadRef ? (
                       <ViewerKernelSettings viewId={viewId} entryPath={entryPath} cadActor={cadRef} />
@@ -1509,7 +1563,7 @@ const ViewerContent = memo(function ({
             <ChatViewerControls
               mobileAction={<ArButton artifact={artifact} />}
               shouldEnableCapture={false}
-              captureRendering={captureRendering}
+              captureRendering={captureCommitted}
             />
           )
         }

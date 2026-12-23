@@ -5336,6 +5336,12 @@ importers:
       '@taucad/brep':
         specifier: workspace:*
         version: link:../../packages/plugins/brep
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-lift
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-table
       '@taucad/build123d':
         specifier: workspace:*
         version: link:../../packages/plugins/build123d
@@ -5477,6 +5483,9 @@ importers:
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../packages/core/scalar
       '@taucad/settings-ui':
         specifier: workspace:*
         version: link:../libs/settings-ui

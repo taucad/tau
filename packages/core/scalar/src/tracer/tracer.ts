@@ -243,6 +243,12 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         reason(indices, 'count');
         return;
       }
+      if (!involved.every(({ exact }) => exact)) {
+        // `Math.hypot` and its like have no instruction, and what `compile` writes for them rounds otherwise: near
+        // equality the guard could pass where the script takes the other branch.
+        reason(indices, 'rounding');
+        return;
+      }
       const value = guardValue(event);
       if (value === undefined) {
         // A falsy truthiness test or a zero sign holds only at equality.
@@ -286,6 +292,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         operands: [],
         parameters: new Set([index]),
         reads: emptySet,
+        exact: true,
         label: index,
       });
     }
@@ -407,6 +414,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         operands: [],
         parameters: emptySet,
         reads: new Set(reached),
+        exact: true,
         label,
       });
     }

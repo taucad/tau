@@ -173,6 +173,120 @@ const finiteSlots = fc.array(fc.double({ min: -100, max: 100, noNaN: true }), {
   maxLength: 3,
 });
 
+/** Functions of `Math` a program has no instruction for: `compile` writes them with others, which round otherwise. */
+const rewrittenFunctions: ReadonlyArray<readonly [string, number]> = [
+  ['hypot', 1],
+  ['hypot', 2],
+  ['hypot', 3],
+  ['cbrt', 1],
+  ['log2', 1],
+  ['log10', 1],
+  ['log1p', 1],
+  ['expm1', 1],
+  ['sinh', 1],
+  ['cosh', 1],
+  ['tanh', 1],
+  ['asinh', 1],
+  ['acosh', 1],
+  ['atanh', 1],
+];
+type ScriptValue = Readonly<{ value: unknown; label: string }>;
+/** A script value over a parameter: a constant expression of it, or a function of one, or of two of them. */
+const scriptExpression = fc
+  .tuple(
+    valueExpression,
+    valueExpression,
+    valueExpression,
+    fc.option(fc.constantFrom(...rewrittenFunctions), { freq: 2, nil: undefined }),
+  )
+  .map(([a, b, c, rewritten]) => (parameters: Readonly<Record<string, unknown>>): ScriptValue => {
+    const operands = [a, b, c].map((expression) => evaluateTraced(expression, parameters));
+    if (rewritten === undefined) {
+      return { value: operands[0], label: 'instructions' };
+    }
+    const [name, count] = rewritten;
+    const apply = scalarRuntime.math[name] as (...values: unknown[]) => unknown;
+    return { value: scalarRuntime.add(apply(...operands.slice(0, count)), operands[2]), label: name };
+  });
+/** A number some units in the last place away. */
+const nudged = (value: number, steps: number): number => {
+  if (!Number.isFinite(value) || value === 0) {
+    return value + steps * Number.MIN_VALUE;
+  }
+  return value + steps * 2 ** (Math.floor(Math.log2(Math.abs(value))) - 52);
+};
+const comparisons = {
+  lt: (a: number, b: number): boolean => a < b,
+  le: (a: number, b: number): boolean => a <= b,
+  gt: (a: number, b: number): boolean => a > b,
+  ge: (a: number, b: number): boolean => a >= b,
+} as const;
+
+describe('a script guard near equality', () => {
+  it('never holds where the script takes the other branch', () => {
+    let held = 0;
+    fc.assert(
+      fc.property(
+        scriptExpression,
+        fc.constantFrom('lt', 'le', 'gt', 'ge'),
+        finiteSlots,
+        fc.integer({ min: -3, max: 3 }),
+        fc.array(fc.tuple(fc.integer({ min: 0, max: 2 }), fc.integer({ min: -4, max: 4 })), { maxLength: 6 }),
+        // oxlint-disable-next-line max-params -- the test, the point, the limit beside it and the points around it.
+        (script, name, base, steps, moves) => {
+          const at = (slots: readonly number[]): Record<string, number> => ({
+            s0: slots[0]!,
+            s1: slots[1]!,
+            s2: slots[2]!,
+          });
+          const plainValue = (slots: readonly number[]): number => script(at(slots)).value as number;
+          // A limit within a few units in the last place of the value at the base.
+          const limit = nudged(plainValue(base), steps);
+          const tracer = createScalarTracer();
+          const { value } = script(tracer.parameters(at(base)));
+          if (!isScalar(value)) {
+            return;
+          }
+          const outcome = scalarRuntime[name](value, limit);
+          expect(outcome).toBe(comparisons[name](plainValue(base), limit));
+          const { program, slots, guards } = tracer.compile({ roots: [], guards: true });
+          const structural = tracer.report().parameters.some(({ reasons }) => reasons.includes('rounding'));
+          expect(guards.length === 1 || structural).toBe(true);
+          for (const [slot, by] of [[0, 0] as const, ...moves]) {
+            const moved = base.map((item, index) => (index === slot ? nudged(item, by) : item));
+            const registers = evaluateScalarProgram(
+              program,
+              slots.map((pointer) => moved[Number(pointer.slice(2))]!),
+            );
+            // A value the parameters do not all reach is compared where only its own moved.
+            const reached = base.map((item, index) => (slots.includes(`/s${String(index)}`) ? moved[index]! : item));
+            for (const { reg } of guards) {
+              if (registers[reg]! > 0) {
+                held += 1;
+                expect(comparisons[name](plainValue(reached), limit)).toBe(outcome);
+              }
+            }
+          }
+        },
+      ),
+      { numRuns: 3000 },
+    );
+    expect(held).toBeGreaterThan(500);
+  });
+
+  it('makes the parameters of a rewritten function structural, and only in a test', () => {
+    const tracer = createScalarTracer();
+    const { a, b, c } = tracer.parameters({ a: 35, b: 120, c: 3 });
+    const hypot = scalarRuntime.math['hypot'] as (...values: unknown[]) => unknown;
+    const length = hypot(a, b);
+    // JavaScript gives 125 and a last bit here, and `sqrt(35² + 120²)` 125.
+    expect(scalarRuntime.gt(length, 125)).toBe(true);
+    expect(scalarRuntime.gt(c, 1)).toBe(true);
+    tracer.resolve(hypot(c, 4));
+    expect(reasonsOf(tracer.report().parameters)).toEqual({ '/a': ['rounding'], '/b': ['rounding'], '/c': [] });
+  });
+});
+
 describe('trace and compile end to end', () => {
   it('should evaluate a traced program equal to direct JavaScript at the base and at a moved point', () => {
     fc.assert(

@@ -183,7 +183,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       slotIndex.set(slot.pointer, index);
     }
   }
-  const resolve: SlotResolver = (node) => {
+  const resolve: SlotResolver = (node, exact) => {
     const pointer = typeof node.label === 'number' ? input.parameters?.[node.label] : node.label;
     const index = pointer === undefined ? undefined : slotIndex.get(pointer);
     if (index === undefined) {
@@ -191,7 +191,13 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     }
     const slot = input.slots[index]!;
     const register = tape.slot(index, slot.base);
-    return slot.scale === 1 ? register : div(register, slot.scale);
+    if (slot.scale === 1) {
+      return register;
+    }
+    if (exact) {
+      throw new Unliftable('no-rule', 'A scaled parameter is rounded.');
+    }
+    return div(register, slot.scale);
   };
 
   const guards: PendingGuard[] = [];
@@ -639,15 +645,16 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   yield;
 
   // ---- script guards
-  const lower = createLowering(math, resolve);
+  const lower = createLowering(math, resolve, true);
   for (const [index, item] of (input.guards ?? []).entries()) {
     yield;
     const name = item.detail ?? `script guard ${String(index)}`;
     try {
       const held = lower(item.value);
-      // A guard fails at zero (its margin is 0, D30), and a build cannot fail its own tests: a value of zero at the
-      // base is a test that equality keeps (`height > 0`, false at 0). With the least double added it is above zero
-      // exactly where it was zero or more.
+      // The program computes the value bit for bit as the script did, or `lower` refuses it. A guard fails at zero (its
+      // margin is 0, D30), and a build cannot fail its own tests: a value of zero at the base is a test that equality
+      // keeps (`height > 0`, false at 0). With the least double added it is above zero exactly where it was zero or
+      // more.
       guard(name, held.v === 0 ? add(held, Number.MIN_VALUE) : held, 'script');
     } catch (error) {
       if (!(error instanceof Unliftable)) {
@@ -660,7 +667,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       marks.push({
         values: [],
         pointers: [...pointers],
-        reason: error.reason === 'geometry-read' ? 'geometry-read' : error.rounding ? 'rounding' : 'no-rule',
+        reason: error.reason === 'geometry-read' ? 'geometry-read' : 'rounding',
         detail: `${name}: ${error.message}`,
         level: 'structural',
       });

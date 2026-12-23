@@ -5,6 +5,7 @@
  */
 import { evaluateScalarProgram, failedScalarGuards } from '@taucad/scalar-core';
 import type { ScalarSlot } from '@taucad/scalar-core';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
@@ -194,6 +195,118 @@ describe('a script test the base holds at equality', () => {
     const value = { value: 10, op: 'sub', operands: [width, 90] };
     expect(passes(value, 100)).toBe(true);
     expect(passes(value, 90)).toBe(false);
+  });
+});
+
+/** The operations the lift lowers, as JavaScript computes them, with how many operands each takes here. */
+const functions: Readonly<Record<string, readonly [number, (...values: number[]) => number]>> = {
+  add: [2, (a, b) => a + b],
+  sub: [2, (a, b) => a - b],
+  mul: [2, (a, b) => a * b],
+  div: [2, (a, b) => a / b],
+  mod: [2, (a, b) => a % b],
+  pow: [2, (a, b) => a ** b],
+  atan2: [2, Math.atan2],
+  neg: [1, (a) => -a],
+  sqrt: [1, Math.sqrt],
+  sin: [1, Math.sin],
+  cos: [1, Math.cos],
+  tan: [1, Math.tan],
+  asin: [1, Math.asin],
+  acos: [1, Math.acos],
+  atan: [1, Math.atan],
+  abs: [1, Math.abs],
+  exp: [1, Math.exp],
+  log: [1, Math.log],
+  min: [3, Math.min],
+  max: [3, Math.max],
+  hypot: [2, Math.hypot],
+};
+
+describe('a script guard near equality', () => {
+  type Recipe = Readonly<{ op: string; operands: readonly Recipe[] }> | number | 'width';
+  const recipes = fc.letrec<{ recipe: Recipe }>((tie) => ({
+    recipe: fc.oneof(
+      { depthSize: 'small' },
+      fc.constant('width'),
+      fc.double({ min: -200, max: 200, noNaN: true }),
+      fc
+        .constantFrom(...Object.keys(functions))
+        .chain((op) =>
+          fc
+            .array(tie('recipe'), { minLength: functions[op]![0], maxLength: functions[op]![0] })
+            .map((operands): Recipe => ({ op, operands })),
+        ),
+    ),
+  })).recipe;
+  /** What a script compares: any expression, and often a length, which the lift rounds otherwise. */
+  const tests = fc.oneof(
+    recipes,
+    fc.tuple(recipes, recipes).map((operands): Recipe => ({ op: 'hypot', operands })),
+  );
+  const plainOf = (recipe: Recipe, width: number): number =>
+    typeof recipe === 'number'
+      ? recipe
+      : recipe === 'width'
+        ? width
+        : functions[recipe.op]![1](...recipe.operands.map((item) => plainOf(item, width)));
+  const nodeOf = (recipe: Recipe): LiftExpression =>
+    typeof recipe === 'number'
+      ? recipe
+      : recipe === 'width'
+        ? { value: 100, op: 'parameter', operands: [], label: '/width' }
+        : { value: plainOf(recipe, 100), op: recipe.op, operands: recipe.operands.map((item) => nodeOf(item)) };
+  /** The widths some units in the last place around the base. */
+  const widths = [-3, -2, -1, 0, 1, 2, 3].map((step) => 100 + step * 2 ** -46);
+
+  it.each([1, 254])('never holds where the script takes the other branch, at slot scale %d', (scale) => {
+    let held = 0;
+    const slots = boxTrace.slots.map((slot) =>
+      slot.name === 'width' ? { ...slot, scale, base: slot.base * scale } : slot,
+    );
+    fc.assert(
+      fc.property(tests, fc.integer({ min: -2, max: 2 }), fc.boolean(), (recipe, steps, swap) => {
+        const value = plainOf(recipe, 100);
+        fc.pre(Number.isFinite(value));
+        const limit = value + steps * (Math.abs(value) * 2 ** -52 || Number.MIN_VALUE);
+        const node = nodeOf(recipe);
+        const [left, right] = swap ? [limit, node] : [node, limit];
+        const compare = (width: number): boolean => {
+          const moved = plainOf(recipe, width);
+          return swap ? limit < moved : moved < limit;
+        };
+        // `left < right`: what keeps it is `right - left` when it held at the base, and `left - right` when not.
+        const outcome = compare(100);
+        const [a, b] = outcome ? [right, left] : [left, right];
+        const difference = (swap === outcome ? 1 : -1) * (value - limit);
+        const guard = { value: { value: difference, op: 'sub', operands: [a, b] }, detail: 'less' };
+        const { artifact } = lift(liftInputOf(box, { ...boxTrace, slots, operations: [], guards: [guard] }));
+        const script = artifact.guards.filter((item) => item.source === 'script');
+        for (const width of widths) {
+          const registers = evaluateScalarProgram(artifact.program, slotValuesOf(artifact.slots, { width }));
+          if (script.length > 0 && failedScalarGuards(script, registers).length === 0) {
+            held += 1;
+            expect(compare(width)).toBe(outcome);
+          }
+        }
+      }),
+      { numRuns: 400 },
+    );
+    // A scaled parameter is rounded on its way back, so no test on it is a guard.
+    expect(held > 0).toBe(scale === 1);
+  });
+
+  it('refuses `Math.hypot`, which `sqrt` of the squares can miss by a bit', () => {
+    // At 35 and 120 JavaScript gives 125 and a last bit; at 44 and 117 both give 125.
+    const height = { value: 120, op: 'parameter', operands: [], label: '/height' };
+    const width = { value: 35, op: 'parameter', operands: [], label: '/width' };
+    const length = { value: Math.hypot(35, 120), op: 'hypot', operands: [width, height] };
+    const guard = { value: { value: length.value - 125, op: 'sub', operands: [length, 125] }, detail: 'hypot > 125' };
+    const result = lift(liftInputOf(box, { ...boxTrace, guards: [guard] }));
+    expect(result.artifact.guards.filter((item) => item.source === 'script')).toEqual([]);
+    for (const name of ['width', 'height']) {
+      expect(levelOf(result, name)).toMatchObject({ level: 'structural', reason: 'rounding' });
+    }
   });
 });
 

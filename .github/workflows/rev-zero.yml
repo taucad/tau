@@ -89,7 +89,7 @@ jobs:
           set -o pipefail
           xcodebuild build -project RevZero.xcodeproj -scheme RevZero -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
             || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
       - name: Photograph every screen
         run: scripts/screens.sh build/Build/Products/Debug-iphonesimulator/RevZero.app screens

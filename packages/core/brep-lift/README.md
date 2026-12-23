@@ -31,6 +31,7 @@ numbers; it never predicts topology.
   other operand, where nothing shows it. Any other pair (a cylinder through a wall, a side that turns, a solid of
   revolution, a shell) makes every parameter of both operands `no-guard`. The guards are conservative: they may send a
   drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
+  A separation that other guards imply has none of its own: a row of holes is kept apart by neighbours.
 - **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
   guarded too, for it may hold on one piece only.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary

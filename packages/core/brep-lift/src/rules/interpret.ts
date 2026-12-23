@@ -133,8 +133,18 @@ export type RuleSolid = Readonly<{
  * @param region - The region.
  * @returns The leaves, first to last.
  */
-export const leavesOf = (region: Region): Leaf[] =>
-  'parts' in region ? region.parts.flatMap((part) => leavesOf(part)) : [region];
+export const leavesOf = (region: Region): Leaf[] => {
+  const leaves: Leaf[] = [];
+  const open: Region[] = [region];
+  for (let next = open.pop(); next; next = open.pop()) {
+    if ('parts' in next) {
+      open.push(next.parts[1], next.parts[0]);
+    } else {
+      leaves.push(next);
+    }
+  }
+  return leaves;
+};
 
 /** A fuse or cut, and the solids on each side of it. */
 export type BooleanUse = Readonly<{ operation: string; cut: boolean; operands: readonly [RuleSolid, RuleSolid] }>;

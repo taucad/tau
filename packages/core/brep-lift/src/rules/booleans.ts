@@ -27,11 +27,17 @@
  * (what a cut removes from), the result is the same set of points at every distance, and at none: the end
  * is never a face of it, and the face there is the other operand's. That operand is the same all over the footprint
  * when none of its walls meets it, and up to the end when its other ends keep their order.
+ *
+ * Why most separations need no guard of their own. Two things are apart while one ends before the other starts along
+ * one axis. Holes in a row, each before the next, are all apart by the guards of neighbours: `a < b` and `b < c` keep
+ * `a < c`. A separation that the guards kept so far imply is left out (`order.ts`); it would refuse nothing they
+ * admit, so the argument above still has every pair apart. The guards then grow with the faces and not their pairs.
  */
 import { add3, arithmetic, cross3, dot3, length3, scale3, sub3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
 import type { BooleanUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
+import { createOrder } from '#rules/order.js';
 import type { RuleSurface } from '#surfaces.js';
 
 /** What a face is the hull of, at most: points, and circles about a constant axis. */
@@ -96,6 +102,20 @@ const contact = 1e-7;
 /** Raised for a leaf or a pair no guard describes. */
 class Uncertified extends Error {}
 
+/** Two numbers of the program that keep two things apart while the first is under the second. */
+type Way = Readonly<Record<'low' | 'high', () => Term>>;
+
+/** What must stay apart. */
+type Separation = Readonly<{
+  name: string;
+  /** The distance at the base of the guard that keeps it best. */
+  gap: number;
+  /** That guard: two numbers in order, or one that stays positive. */
+  best: Way | (() => Term);
+  /** Every way that holds at the base; any one of them is enough. */
+  ways: readonly Way[];
+}>;
+
 const sameDirection = (a: Vec3, b: Vec3): boolean => Math.abs(Math.abs(dot3(a, b)) - 1) < 1e-12;
 const perpendicular = (a: Vec3, b: Vec3): boolean => Math.abs(dot3(a, b)) < 1e-12;
 
@@ -150,6 +170,9 @@ export function* guardBooleans({
   const math = arithmetic(tape);
   const { add, sub, mul, min, max, hypot, vadd, vsub, vmul, vdot, kv } = math;
   const guards = new Map<number, Finding>();
+  /** The separations to keep, and the guards of other kinds between them, in the order they are met. */
+  const separations: Separation[] = [];
+  const order = createOrder();
   const identities = new Map<number, Finding>();
   const coincidences = new Map<number, Finding>();
   const marks: LiftMark[] = [];
@@ -157,6 +180,15 @@ export function* guardBooleans({
   const bodies = new Map<Leaf, Body>();
 
   const along = (p: Vec, n: Vec3): Term => vdot(p, kv(n));
+  const axes = new Map<string, Vec3>();
+  /** One object for each axis of an extrusion, along which the bounds of all are put in order. */
+  const axis = (a: Vec3): Vec3 => {
+    const n = oriented(a);
+    const key = n.join(' ');
+    const known = axes.get(key) ?? n;
+    axes.set(key, known);
+    return known;
+  };
   /** Whether a value is zero for every slot value; what is zero at the base alone is not. */
   const vanishes = (value: Term, detail: string): boolean => {
     if (!(Math.abs(value.v) < contact)) {
@@ -279,7 +311,7 @@ export function* guardBooleans({
         neighbours: new Set(walls),
       }),
     );
-    const directions = [oriented(n), oriented(x), oriented(y), ...walls.flatMap((wall) => wall.directions)];
+    const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
     return { leaf, faces: [...walls, ...caps], walls: walls.length, hull, directions };
   };
 
@@ -308,32 +340,67 @@ export function* guardBooleans({
       }),
       side === 1 ? max : min,
     );
+  type Extent = Readonly<{ low: number; high: number; first: () => Term; last: () => Term }>;
+  const extents = new Map<readonly Bound[], Map<Vec3, Extent>>();
+  /** Where some bounds start and end along an axis: at the base, and as numbers of the program when asked. */
+  const extentAlong = (hull: readonly Bound[], n: Vec3): Extent => {
+    const own = extents.get(hull) ?? new Map<Vec3, Extent>();
+    let extent = own.get(n);
+    if (!extent) {
+      const [low, high] = extentOf(hull, n);
+      let ends: readonly [Term, Term] | undefined;
+      const endsOf = (): readonly [Term, Term] => {
+        if (!ends) {
+          ends = [support(hull, n, -1), support(hull, n, 1)];
+          // The least and the most of the same points, and of circles whose radius the profile's own guard keeps positive.
+          order.note(...ends, false);
+        }
+        return ends;
+      };
+      extent = { low, high, first: () => endsOf()[0], last: () => endsOf()[1] };
+      extents.set(hull, own.set(n, extent));
+    }
+    return extent;
+  };
   type Sides = Pick<Face, 'hull' | 'directions' | 'across' | 'r'> & { p?: Vec };
-  /** Keep two sets of bounds apart by the direction, or the cylinder around one, that does it best at the base. */
-  // oxlint-disable-next-line max-params -- two sides, a name and the axis a direction must be across.
-  const apart = (f: Sides, g: Sides, name: string, axis?: Vec3): boolean => {
-    let best = leastGap;
-    let write: (() => Term) | undefined;
-    const middle = (hull: readonly Bound[]): Vec3 => {
+  const middles = new Map<readonly Bound[], Vec3>();
+  const middleOf = (hull: readonly Bound[]): Vec3 => {
+    let middle = middles.get(hull);
+    if (!middle) {
       let sum: Vec3 = [0, 0, 0];
       for (const bound of hull) {
         sum = add3(sum, valuesOf(bound.p));
       }
-      return scale3(sum, 1 / hull.length);
-    };
-    const between = sub3(middle(g.hull), middle(f.hull));
-    for (const n of [...f.directions, ...g.directions, ...(length3(between) > contact ? [oriented(between)] : [])]) {
-      if (axis && !perpendicular(n, axis)) {
+      middle = scale3(sum, 1 / hull.length);
+      middles.set(hull, middle);
+    }
+    return middle;
+  };
+  /** Keep two numbers of the program in their order at the base. */
+  const keepOrder = (name: string, a: Term, b: Term): void => {
+    const [low, high] = a.v < b.v ? [a, b] : [b, a];
+    const best: Way = { low: () => low, high: () => high };
+    separations.push({ name, gap: high.v - low.v, best, ways: [best] });
+  };
+  /** Keep two sets of bounds apart by the direction, or the cylinder around one, that does it best at the base. */
+  // oxlint-disable-next-line max-params -- two sides, a name and the axis a direction must be across.
+  const apart = (f: Sides, g: Sides, name: string, across?: Vec3): boolean => {
+    let gap = leastGap;
+    let best: Separation['best'] | undefined;
+    const between = sub3(middleOf(g.hull), middleOf(f.hull));
+    const straight = length3(between) > contact ? [oriented(between)] : [];
+    for (const n of [...f.directions, ...g.directions, ...straight]) {
+      if (across && !perpendicular(n, across)) {
         continue;
       }
       const [a, b] = [extentOf(f.hull, n), extentOf(g.hull, n)];
-      for (const [gap, low, high] of [
+      for (const [by, under, over] of [
         [b[0] - a[1], f.hull, g.hull],
         [a[0] - b[1], g.hull, f.hull],
       ] as const) {
-        if (gap > best) {
-          best = gap;
-          write = () => sub(support(high, n, -1), support(low, n, 1));
+        if (by > gap) {
+          gap = by;
+          best = () => sub(support(over, n, -1), support(under, n, 1));
         }
       }
     }
@@ -341,24 +408,24 @@ export function* guardBooleans({
       [f, g],
       [g, f],
     ] as const) {
-      const { across, p, r } = outer;
-      if (!across || !p || !r) {
+      const { across: units, p, r } = outer;
+      if (!units || !p || !r) {
         continue;
       }
       // How far a point reaches into the arc's sector is a convex function of the point, and the radius on the arc.
       const room = inner.hull.map((bound) => {
         const d = sub3(valuesOf(bound.p), valuesOf(p));
-        const into = across.map(({ unit, oneSided }) => (oneSided ? Math.max(0, dot3(d, unit)) : dot3(d, unit)));
+        const into = units.map(({ unit, oneSided }) => (oneSided ? Math.max(0, dot3(d, unit)) : dot3(d, unit)));
         return r.v - Math.hypot(...into) - (bound.circle?.r.v ?? 0);
       });
-      const gap = Math.min(...room);
-      if (gap > best) {
-        best = gap;
-        write = () =>
+      const least = Math.min(...room);
+      if (least > gap) {
+        gap = least;
+        best = () =>
           extreme(
             inner.hull.map((bound) => {
               const d = vsub(bound.p, p);
-              const [u, v] = across.map(({ unit, oneSided }) =>
+              const [u, v] = units.map(({ unit, oneSided }) =>
                 oneSided ? max(along(d, unit), math.term(0)) : along(d, unit),
               );
               const into = hypot(u!, v!);
@@ -368,10 +435,38 @@ export function* guardBooleans({
           );
       }
     }
-    if (write) {
-      push(name, write());
+    if (!best) {
+      return false;
     }
-    return write !== undefined;
+    const spans = [...axes.values()].map((n) => [extentAlong(f.hull, n), extentAlong(g.hull, n)] as const);
+    const ways: Way[] = [];
+    let widest = 0;
+    let common: Way | undefined;
+    for (const [a, b] of spans) {
+      for (const [under, over] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        const by = over.low - under.high;
+        if (by > leastGap) {
+          const way = { low: under.last, high: over.first };
+          ways.push(way);
+          if (by > widest) {
+            [widest, common] = [by, way];
+          }
+        }
+      }
+    }
+    // Things farther apart than they are wide have others between them, and an order along an axis is one that those
+    // share. The few that are nearer keep the guard that does it best.
+    const width = (side: 0 | 1): number =>
+      spans.map((pair) => pair[side].high - pair[side].low).toSorted((a, b) => a - b)[1] ?? 0;
+    const isFar = widest > gap / 3 && gap > Math.min(width(0), width(1));
+    if (common && (isFar || widest > gap - contact)) {
+      best = common;
+    }
+    separations.push({ name, gap, best, ways });
+    return true;
   };
   /** The values that are zero while two faces lie on one surface; undefined for faces that cannot. */
   const surfaceDifferences = (f: Face, g: Face): Term[] | undefined => {
@@ -454,7 +549,7 @@ export function* guardBooleans({
       for (const end of ends) {
         const gap = sub(along(end.p, n), along(f.p, n));
         if (Math.abs(gap.v) > leastGap) {
-          push(`${name}: parallel faces keep their order`, gap.v > 0 ? gap : sub(along(f.p, n), along(end.p, n)));
+          keepOrder(`${name}: parallel faces keep their order`, along(end.p, n), along(f.p, n));
         } else if (!share(end, f)) {
           return false;
         }
@@ -462,7 +557,8 @@ export function* guardBooleans({
     }
     // On the plane or past it, to the kernel's contact distance.
     const past = side === 1 ? sub(along(g.p, n), along(f.p, n)) : sub(along(f.p, n), along(g.p, n));
-    push(`${name}: an end stays buried`, add(mul(past, 1000), leastGap));
+    const kept = add(mul(past, 1000), leastGap);
+    separations.push({ name: `${name}: an end stays buried`, gap: 0, best: () => kept, ways: [] });
     buried.add(cap);
     return true;
   };
@@ -484,7 +580,7 @@ export function* guardBooleans({
     if (differences && f.r === undefined) {
       const [d] = differences as [Term];
       demand(Math.abs(d.v) > leastGap, 'two parallel faces that nearly touch');
-      push(`${name}: parallel faces keep their order`, d.v > 0 ? d : sub(along(f.p, f.n), along(g.p, f.n)));
+      keepOrder(`${name}: parallel faces keep their order`, along(f.p, f.n), along(g.p, f.n));
       return undefined;
     }
     const isAcross = f.r === undefined && g.r === undefined ? perpendicular(f.n, g.n) : sameDirection(f.n, g.n);
@@ -579,6 +675,28 @@ export function* guardBooleans({
         reason: 'no-guard',
         detail: `boolean:${operation}: ${error.message}`,
       });
+    }
+  }
+  // ---- the guards: none for a separation that others keep
+  // Nearest first, for what is far apart has others between it. Any way that holds will do, so no guard is lost that
+  // refuses something: what stays keeps `low` under `high` of a way of each separation that has no guard.
+  const kept = new Set<Separation>();
+  for (const separation of separations.toSorted((a, b) => a.gap - b.gap)) {
+    yield;
+    const { best, ways } = separation;
+    if (ways.some(({ low, high }) => order.isUnder(low(), high()))) {
+      continue;
+    }
+    kept.add(separation);
+    if (typeof best !== 'function') {
+      order.note(best.low(), best.high(), true);
+    }
+  }
+  for (const separation of separations) {
+    yield;
+    if (kept.has(separation)) {
+      const { name, best } = separation;
+      push(name, typeof best === 'function' ? best() : sub(best.high(), best.low()));
     }
   }
   return {

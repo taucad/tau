@@ -148,6 +148,42 @@ describe('guardBooleans', () => {
     expect(model.failed({ x: 8.9 })).toHaveLength(1);
   });
 
+  /** A plate with a row of blind holes, `pitch` apart. */
+  const row = (count: number): Guarded =>
+    guard({ pitch: 10, r: 2, first: 10, depth: 5 }, (p) => [
+      ...solid(op('drawing.rectangle', 8000, 40), 12),
+      ...Array.from({ length: count }, (_, index) => [
+        ...solid(op('drawing.circle', p['r']), 20, [add(p['first']!, mul(index, p['pitch']!)), 0, p['depth']!]),
+        cut,
+      ]).flat(),
+    ]);
+
+  it('should keep a row of holes apart by neighbours, with guards that grow with the holes', () => {
+    const [few, many] = [row(10), row(40)];
+    expect(many.marks).toEqual([]);
+    expect(many.guards.length).toBeLessThan(4.5 * few.guards.length);
+    // Every hole meets every other at once, and each pair of them is refused by what its neighbours keep.
+    expect(many.failed()).toEqual([]);
+    expect(many.failed({ pitch: 4.001 })).toEqual([]);
+    expect(many.failed({ pitch: 3.999 })).toContainEqual(expect.stringContaining('solids stay apart'));
+    expect(many.failed({ pitch: 9, r: 4.501 })).toContainEqual(expect.stringContaining('solids stay apart'));
+  });
+
+  it('should refuse a solid that jumps over its neighbour to one it has no guard with', () => {
+    const model = guard({ a: 0, b: 20, c: 40 }, (p) =>
+      ['a', 'b', 'c'].flatMap((name, index) => [
+        ...solid(op('drawing.rectangle', 10, 10), 10, [p[name]!, 0, 0]),
+        ...(index > 0 ? [fuse] : []),
+      ]),
+    );
+    expect(model.guards.filter(({ detail }) => detail.includes('solids stay apart'))).toHaveLength(2);
+    expect(model.failed({ a: 9.9, b: 20, c: 30.1 })).toEqual([]);
+    const jumps: readonly Values[] = [{ a: 35 }, { a: 40 }, { a: 60 }, { c: 5 }, { a: 25, b: 5 }];
+    for (const changed of jumps) {
+      expect(model.failed(changed)).not.toEqual([]);
+    }
+  });
+
   it('takes a contact that is an identity, and none that holds at the base alone', () => {
     const stacked = (top: (p: Scalars) => LiftExpression) =>
       guard({ h: 10, z: 10, w: 8 }, (p) => [

@@ -1,14 +1,15 @@
 /**
  * The kernel-requested source transform of a traced build (charter W31, "Traced scalars and the Replicad seam"):
- * every project module of the bundle is rewritten by `@taucad/scalar-core/rewrite`, so arithmetic, tests and `Math`
+ * every project module of the bundle is rewritten by `rewriteScalarSource`, so arithmetic, tests and `Math`
  * call the scalar runtime. Sites are numbered across the bundle's modules and mapped back to the project's own text
  * when the bundler changed it first (esbuild removes TypeScript before the transform), so an escape or a guard names
  * the line an author wrote.
  *
  * @internal
  */
-import { rewriteScalarSource } from '@taucad/scalar-core/rewrite';
-import type { EstreeNode, ScalarRewriteGap } from '@taucad/scalar-core/rewrite';
+import { hiddenMembers } from '#tracer/library-answers.js';
+import { rewriteScalarSource } from '#tracer/rewrite/scalar-rewrite.js';
+import type { EstreeNode, ScalarRewriteGap } from '#tracer/rewrite/scalar-rewrite.js';
 import type { ScalarSite } from '@taucad/scalar-core/tracer';
 import type { KernelSourceModule, KernelSourceTransform } from '@taucad/runtime/types';
 import { SourceMapConsumer } from 'source-map-js';
@@ -72,6 +73,7 @@ export const createTraceSourceTransform = (): TraceSourceTransform => {
         path: module.path,
         program,
         firstSite: sites.length,
+        hiddenMembers,
       });
       const consumer =
         module.sourceMap === undefined

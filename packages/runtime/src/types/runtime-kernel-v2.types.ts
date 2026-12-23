@@ -111,6 +111,8 @@ export type Artifact = Readonly<{
   tessellation?: TessellationReport;
   /** The kernel's name for `content` (see {@link RenderOutput}); absent when the kernel gave none. */
   digest?: string;
+  /** `false` when the bytes depend on more than the request, so no cache may store them. */
+  reusable?: false;
 }>;
 /** A named export file with an open media type. @public */
 export type ExportFile = Omit<ExistingExportFile, 'mimeType'> & { readonly mimeType: MediaType };
@@ -221,6 +223,11 @@ export type RenderOutput = Readonly<{
    * artifact. The runtime never looks an artifact up by this name and stores no artifact under it.
    */
   digest?: string;
+  /**
+   * `false` when the content depends on more than the source, parameters and options: a fallback after a failure, or
+   * knowledge of the session. The answer is delivered and no cache stores it.
+   */
+  reusable?: false;
   issues?: readonly KernelIssue[];
   mimeType?: never;
 }>;

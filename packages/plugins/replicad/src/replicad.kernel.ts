@@ -46,7 +46,12 @@ import type {
   RealmHold,
 } from '@taucad/runtime/kernel';
 
-import { replicadOptionsSchema, replicadRenderSchema, replicadExportSchemas } from '#replicad.schemas.js';
+import {
+  replicadBrepRenderSchema,
+  replicadOptionsSchema,
+  replicadRenderSchema,
+  replicadExportSchemas,
+} from '#replicad.schemas.js';
 
 import {
   detectMultiThreadSupport,
@@ -82,7 +87,7 @@ import { createLiveTier, installOperationTier } from '#live-tier/live-tier.js';
 import { createReplicadMeshMemo } from '#utils/mesh-memo.js';
 import { meterOperations, tierBuildReport } from '#utils/operation-cost.js';
 import { recordBuildTrace } from '#tracer/kernel-trace.js';
-import type { BuildTrace } from '#tracer/kernel-trace.js';
+import type { RecordedBuild } from '#parametric/parametric-view.js';
 import { scalarRuntimeKernelModules } from '@taucad/scalar-core/tracer';
 import type { OperationMeter } from '#utils/operation-cost.js';
 import type { ReplicadMeshMemo } from '#utils/mesh-memo.js';
@@ -274,6 +279,9 @@ async function resolveWasm(wasm: WasmOption, logger: RuntimeLogger, tracer?: Run
 // Types
 // =============================================================================
 
+/** Entries whose last program source is kept. */
+const programLimit = 16;
+
 type ReplicadContext = {
   openCascade: OpenCascadeInstance;
   /** This kernel's share of the realm's one OpenCASCADE instance. */
@@ -308,9 +316,11 @@ type ReplicadContext = {
   /** Whether the project traces parameters (`parameterTracing`, Q10). */
   parameterTracing: boolean;
   /** Each delivered handle's trace, run on the first request of the parametric view (W31). */
-  traces: WeakMap<NativeHandle, BuildTrace>;
+  builds: WeakMap<NativeHandle, RecordedBuild>;
   /** Per entry, the token of the build whose stream its tier holds. */
   traceTokens: Map<string, symbol>;
+  /** The source each entry last ran, for the last few entries: comparisons at commit hold for one source (W33). */
+  programs: Map<string, Readonly<{ code: string }>>;
 };
 
 /** What one build delivers: the native handle and the offers derived from it. */
@@ -330,7 +340,7 @@ type ReplicadLibrary = typeof ReplicadModule;
 const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.3' } as const;
 
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
-const replicadKernelVersion = '1.8.0';
+const replicadKernelVersion = '1.9.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -526,7 +536,7 @@ export const replicadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: {
     replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.5' },
+    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.6' },
   },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
@@ -535,6 +545,7 @@ export const replicadKernel = defineKernel({
   // old `medium` default stop matching and age out.
   // 1.8.0: the `brep` view (the face table, kind `brep-table`) is offered after `model`; offers are part of every cached
   // evaluation, so entries without it stop matching and age out.
+  // 1.9.0: the `brep` view takes `parametric`.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {
@@ -545,8 +556,8 @@ export const replicadKernel = defineKernel({
       content: ['includeEdges', 'includeTopology'],
     },
     drawing: { title: 'Drawing', mimeType: 'image/svg+xml', instances: true },
-    // The face table at capability `table` (W30). Its options pick the edge polylines' deflection, as the model's do.
-    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadRenderSchema },
+    // The face table (W30), or with `parametric` the artifact that holds it (W33).
+    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadBrepRenderSchema },
   },
   // D2: in-worker OpenCascade yields cooperatively, so a superseded drag render is abandoned, not killed.
   cancellation: 'cooperative',
@@ -741,7 +752,8 @@ export const replicadKernel = defineKernel({
         collectorModules: new Map(),
         collectorWorker: false,
         parameterTracing,
-        traces: new WeakMap(),
+        builds: new WeakMap(),
+        programs: new Map(),
         traceTokens: new Map(),
       };
     } catch (error) {
@@ -812,6 +824,11 @@ export const replicadKernel = defineKernel({
         return tracedStep(tracer, 'replicad.scene-table-hit', () => {
           const delivered = aliasBuiltModel(revisited);
           tierBuiltHandles.add(delivered.handle);
+          // The scene's own trace, when a view asked for it while its operation stream was there.
+          const recorded = context.builds.get(revisited.handle);
+          if (recorded) {
+            context.builds.set(delivered.handle, recorded);
+          }
           context.epochs.adopt(delivered.handle);
           return { ...delivered, build: { reused: true } };
         });
@@ -1031,9 +1048,21 @@ export const replicadKernel = defineKernel({
       // W31: the trace of this build runs when the parametric view asks for it, against this build's tier stream.
       const traceToken = Symbol('trace');
       context.traceTokens.set(entryPath, traceToken);
-      context.traces.set(
-        built.handle,
-        recordBuildTrace({
+      let program = context.programs.get(entryPath);
+      if (program?.code !== bundleResult.code) {
+        program = { code: bundleResult.code };
+      }
+      // Most recent last: a document dropped here starts a new comparison memo when it builds again.
+      context.programs.delete(entryPath);
+      context.programs.set(entryPath, program);
+      const [oldest] = context.programs.keys();
+      if (context.programs.size > programLimit && oldest !== undefined) {
+        context.programs.delete(oldest);
+      }
+      const recorded: RecordedBuild = {
+        parameters,
+        program,
+        trace: recordBuildTrace({
           library: context.replicadLibrary,
           firstArg: context.libraryTrace.tracedLibrary,
           entryPath,
@@ -1042,13 +1071,18 @@ export const replicadKernel = defineKernel({
           enabled: context.parameterTracing,
           current: () => context.traceTokens.get(entryPath) === traceToken,
         }),
-      );
+      };
+      context.builds.set(built.handle, recorded);
       if (documentTier) {
         // Fail closed (catalogue N7): any build delivered with a tier installed shares native shapes with tier
         // entries that a later build's destructive boolean may change in place, so it has no exact snapshot.
         tierBuiltHandles.add(built.handle);
       }
-      documentTier?.scenes.admit(bundleResult.code, parameters, aliasBuiltModel(built));
+      if (documentTier) {
+        const scene = aliasBuiltModel(built);
+        context.builds.set(scene.handle, recorded);
+        documentTier.scenes.admit(bundleResult.code, parameters, scene);
+      }
       // After the worker switch, state may live outside the bundle: no group is retired, the collector frees it all.
       context.epochs.adopt(built.handle, {
         collector: context.collectorWorker || (collector.group ?? false),
@@ -1574,10 +1608,11 @@ type Aliasable = {
  * extraction module is loaded on the first request, so a session that never asks for the view never loads it (I8).
  * @param input - The render input.
  * @param input.handle - The build's native handle.
- * @param input.options - The view's options: the tessellation preset or tolerances that set the edge polylines.
+ * @param input.options - The view's options: the tessellation preset or tolerances that set the edge polylines, and
+ *   whether to answer with the parametric artifact.
  * @param runtime - Kernel services.
  * @param context - The kernel context.
- * @returns The table bytes.
+ * @returns The table bytes, or the artifact's.
  * @throws ReplicadBuildError With `BREP_FACE_UNSUPPORTED` or `BREP_TABLE_INVALID` when the view is refused.
  */
 const renderBrepView = async (
@@ -1586,11 +1621,14 @@ const renderBrepView = async (
     options,
   }: Readonly<{
     handle: NativeHandle;
-    options: { tessellation: Parameters<typeof resolveReplicadTessellation>[1]['tessellation'] };
+    options: {
+      tessellation: Parameters<typeof resolveReplicadTessellation>[1]['tessellation'];
+      parametric: boolean;
+    };
   }>,
   runtime: KernelServices,
   context: ReplicadContext,
-): Promise<{ content: Uint8Array<ArrayBuffer> }> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; reusable?: false }> => {
   const modelShapes = handle.shapes.filter(({ shape }) => !isDrawingShape(shape));
   if (modelShapes.length === 0) {
     throw new ReplicadBuildError([
@@ -1640,7 +1678,20 @@ const renderBrepView = async (
   if (!view.ok) {
     throw new ReplicadBuildError([view.issue]);
   }
-  return { content: view.content };
+  if (!options.parametric) {
+    return { content: view.content };
+  }
+  const { renderParametricArtifact } = await import('#parametric/parametric-view.js');
+  let part = 0;
+  return renderParametricArtifact(
+    {
+      table: view,
+      build: context.builds.get(handle),
+      instances: handle.shapes.map(({ shape }) => (isDrawingShape(shape) ? -1 : part++)),
+      kernelVersion: replicadKernelVersion,
+    },
+    runtime,
+  );
 };
 
 /**

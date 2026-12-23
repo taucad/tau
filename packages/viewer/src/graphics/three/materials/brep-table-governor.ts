@@ -2,9 +2,8 @@
  * The BRep table presenter's frame governor (BRep WGSL blueprint, "Beside the field presenter", Guards row): the field
  * presenter's governor state machine (`governFieldFrame`, reused as the blueprint's shared-asset table asks), with rungs
  * of its own. A table runs no project code, so there is no consent gate and no quarantine by content: a rung lowers the
- * presenter's render resolution and, from the second rung, draws freeform faces as evaluated grids instead of Newton
- * (W41; this program set draws analytic faces only, so the freeform lever has no faces to switch yet). The host applies
- * a rung's scale to the scene pass; no rung changes a shader, a pipeline or what an analytic face's root is.
+ * presenter's render resolution. The host applies a rung's scale to the scene pass; no rung changes a shader, a
+ * pipeline, what an analytic face's root is, or the evaluated grids freeform (kind 7) faces are drawn with.
  */
 
 import { governFieldFrame, initialFieldGovernor } from '#graphics/three/materials/field-guards.js';
@@ -18,8 +17,6 @@ import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 export type BrepTableRung = Readonly<{
   /** The render resolution per side, as a share of the canvas's. */
   resolutionScale: number;
-  /** How freeform faces are drawn: Newton at rest, evaluated grids while frames are over budget (W41). */
-  freeform: 'newton' | 'grid';
 }>;
 
 /**
@@ -28,9 +25,9 @@ export type BrepTableRung = Readonly<{
  * @public
  */
 export const brepTableRungs: readonly BrepTableRung[] = [
-  { resolutionScale: 1, freeform: 'newton' },
-  { resolutionScale: 0.75, freeform: 'grid' },
-  { resolutionScale: 0.5, freeform: 'grid' },
+  { resolutionScale: 1 },
+  { resolutionScale: 0.75 },
+  { resolutionScale: 0.5 },
 ];
 
 /**

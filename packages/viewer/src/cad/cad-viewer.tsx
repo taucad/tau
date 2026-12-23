@@ -263,12 +263,12 @@ export const CadViewer = memo(
             </ViewerStatus>
           );
         }
-        const { content } = known;
         scene = (
           <BrepTableMesh
             artifact={known}
+            artifactKey={artifactHash}
             onBackendUnsupported={refuseFieldBackend}
-            onRefusal={(refusal) => {
+            onRefusal={(refusal, content) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });
             }}
           />

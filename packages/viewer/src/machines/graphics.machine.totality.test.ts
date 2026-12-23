@@ -270,6 +270,7 @@ const samples: Samples = {
   gltfPresentationMeasured: [{ type: 'gltfPresentationMeasured', telemetry }],
   gltfFirstFrame: [{ type: 'gltfFirstFrame', at: 1200 }],
   fieldPresented: [{ type: 'fieldPresented', key: 'k' }],
+  brepTablePresented: [{ type: 'brepTablePresented', key: 'k' }],
   fieldPreviewSampled: [{ type: 'fieldPreviewSampled', preview: undefined }],
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],

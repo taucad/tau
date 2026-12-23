@@ -20,6 +20,8 @@ import {
 } from 'node:fs';
 import { freemem, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
+// oxlint-disable-next-line eslint/no-restricted-imports -- Loaded by the config, before aliases.
+import { stoppedByHand } from './brep-gh-stop.js';
 
 /** What the preflight reads. A value the system does not give is undefined, and is warned about. */
 export type MachineReading = Readonly<{
@@ -248,6 +250,8 @@ export type BenchFiles = Readonly<{
   load: (name: string) => string | undefined;
   /** Saves a results file; the answer names what now asks the run to stop (a disk or memory line, a killed command). */
   save: (name: string, text: string) => string[];
+  /** The operator stops the run (a signal): the last save's open row is not one that ended the run without a word. */
+  stop: () => void;
   close: () => void;
 }>;
 
@@ -281,6 +285,8 @@ export const benchFiles = (
       ? { refusals: [], warnings: [...verdict.warnings, ...verdict.refusals.map((line) => `${line} (forced)`)] }
       : verdict;
   };
+  let last: { name: string; text: string } | undefined;
+  let isStopped = false;
   return {
     open: () => {
       mkdirSync(directory, { recursive: true });
@@ -295,10 +301,22 @@ export const benchFiles = (
       return verdict;
     },
     load: (name) => (existsSync(pathOf(name)) ? readFileSync(pathOf(name), 'utf8') : undefined),
-    save: (name, text) => {
+    save: (name, given) => {
+      const text = isStopped ? stoppedByHand(given) : given;
       writeAtomically(pathOf(name), text);
+      last = { name, text };
       const isLeftBehind = options.command?.some((pid) => !isAlive(pid)) ?? false;
-      return [...judge().refusals, ...(isLeftBehind ? ['the command that started the run was killed'] : [])];
+      return [
+        ...judge().refusals,
+        ...(isLeftBehind ? ['the command that started the run was killed'] : []),
+        ...(isStopped ? ['stopped by hand'] : []),
+      ];
+    },
+    stop: () => {
+      isStopped = true;
+      if (last) {
+        writeAtomically(pathOf(last.name), stoppedByHand(last.text));
+      }
     },
     close: () => {
       if (attempt(() => Number(readFileSync(lock, 'utf8'))) === process.pid) {

@@ -4,6 +4,7 @@
  * browser's storage after every row, so a reload goes on from there, and downloads the file at the end.
  */
 import {
+  errorLines,
   gateLines,
   h7Notes,
   h7Problems,
@@ -13,6 +14,7 @@ import {
   runProblems,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchProfileName, BenchStore } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import { stoppedByHand } from '#bench/brep-gh/brep-gh-stop.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
 const form = document.querySelector<HTMLFormElement>('#bench-form');
@@ -35,10 +37,21 @@ const listParameter = (name: string): string[] | undefined => {
 // The page's server puts the commit in its environment (`bench:brep-gh:page`).
 const commit = (import.meta.env['VITE_BREP_GH_COMMIT'] as string | undefined) ?? 'unknown';
 
+/** The file as last saved, for a page that is left in the middle of a row. */
+let last: { name: string; text: string } | undefined;
+
+// A reload or a closed tab is the operator's, not a crash: a page that crashed fires nothing.
+globalThis.addEventListener('pagehide', () => {
+  if (last) {
+    localStorage.setItem(last.name, stoppedByHand(last.text));
+  }
+});
+
 const store: BenchStore = {
   load: async (name) => localStorage.getItem(name) ?? undefined,
   save: async (name, text) => {
     localStorage.setItem(name, text);
+    last = { name, text };
     return [];
   },
 };
@@ -76,6 +89,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       fixtures: listParameter('fixtures'),
       newton: new URLSearchParams(globalThis.location.search).get('newton') === '1',
       hierarchy: new URLSearchParams(globalThis.location.search).get('hierarchy') === '1',
+      retry: new URLSearchParams(globalThis.location.search).get('retry') === '1',
       budgetMinutes: Number(new URLSearchParams(globalThis.location.search).get('budget') ?? 20),
       commit,
       store,
@@ -97,10 +111,14 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       download.click();
     }
     if (log) {
-      log.textContent += `${gateLines(results).join('\n')}\n`;
+      log.textContent += `${[...gateLines(results), ...results.restEffect].join('\n')}\n`;
     }
     // The page has no Vitest around it: it shows the checks the command asserts.
-    const problems = [...runProblems(results), ...(results.h7.rows.length > 0 ? h7Problems(results) : [])];
+    const problems = [
+      ...runProblems(results),
+      ...errorLines(results),
+      ...(results.h7.rows.length > 0 ? h7Problems(results) : []),
+    ];
     if (log && problems.length > 0) {
       log.textContent += `Checks that do not pass:\n${problems.join('\n')}\n`;
     }

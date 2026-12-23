@@ -120,6 +120,20 @@ describe('Bench results folder', () => {
     expect(files.load('a.json')).toBe('{}');
   });
 
+  it('should keep a row the operator stopped apart from one a crash ended', () => {
+    const files = benchFiles(directory, { read: () => healthy });
+    const read = (): unknown => JSON.parse(files.load('a.json')!);
+    files.stop();
+    expect(files.save('a.json', '{"starts":{},"stops":{}}')).toEqual(['stopped by hand']);
+
+    const next = benchFiles(directory, { read: () => healthy });
+    next.save('a.json', '{"starts":{"row":1},"stops":{"row":1}}');
+    // A crash leaves the file as it is; a signal comes here first.
+    expect(read()).toEqual({ starts: { row: 1 }, stops: { row: 1 } });
+    next.stop();
+    expect(read()).toEqual({ starts: {}, stops: { row: 2 } });
+  });
+
   it('should find the processes of its command, and not a shell or script that names it', () => {
     const processes = new Map([
       [40, ' 30 /bin/sh -c vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts\n'],

@@ -36,6 +36,8 @@ export type WorkBounds = Readonly<{
   bands: number;
   /** A submission that has not answered after this long is hung: the device is given up as lost. */
   hungMilliseconds: number;
+  /** No row of any stage starts another frame after this long: what it measured is left out, and the run goes on. */
+  rowLimitMilliseconds: number;
 }>;
 
 /** The bounds of a hardware session. */
@@ -53,6 +55,8 @@ export const hardwareBounds: WorkBounds = {
   bands: 64,
   // Ten times the longest submission allowed.
   hungMilliseconds: 10_000,
+  // Over the longest row there can be: three timed frames of a cut (H4), each its climb, warm-up and 30 s.
+  rowLimitMilliseconds: 180_000,
 };
 
 /** The dry run's: every row is drawn whatever a software adapter takes for it. */
@@ -63,7 +67,16 @@ export const dryBounds: WorkBounds = {
   unsplitMilliseconds: Infinity,
   rowMilliseconds: Infinity,
   hungMilliseconds: 300_000,
+  rowLimitMilliseconds: 900_000,
 };
+
+/** A row that would hold the GPU past its bounds: it ends with nothing recorded but the reason. */
+export class RowLimitError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = 'RowLimitError';
+  }
+}
 
 /** Waits, letting the browser and the rest of the machine use the GPU. */
 export const pause = async (milliseconds: number): Promise<void> =>
@@ -209,9 +222,84 @@ export type StopReason = 'past-line' | 'row-time';
 /** A row's samples. */
 export type RowSamples = Readonly<{
   samples: FrameTiming[];
+  /** The untimed frame drawn after each rest, and the index of the sample taken next. Not in any statistic. */
+  untimed: ReadonlyArray<Readonly<{ before: number; timing: FrameTiming }>>;
   warmupFrames: number;
   stopped: StopReason | undefined;
 }>;
+
+/** A frame's milliseconds by a row's clock. */
+const clocked = (timing: FrameTiming, clock: 'timestamp-query' | 'submitted-work-done'): number =>
+  clock === 'timestamp-query' ? (timing.gpuMilliseconds ?? timing.submittedMilliseconds) : timing.submittedMilliseconds;
+
+/** The nearest-rank percentile of some numbers, or undefined of none. */
+const percentileOf = (values: readonly number[], share: number): number | undefined =>
+  values.toSorted((a, b) => a - b)[Math.max(0, Math.ceil(share * values.length) - 1)];
+
+/** What the rests of a row did to its frames: the untimed frames beside the timed ones. */
+export type RestEffect = Readonly<{
+  count: number;
+  /** Median of the untimed frames, each the first after a rest. */
+  untimedMedian: number;
+  /** Median of the first timed frame after each rest: near the row's own median where one untimed frame is enough. */
+  nextMedian: number;
+  /** The 95th percentile the row would have with the untimed frames counted. */
+  p95Counted: number;
+}>;
+
+/**
+ * Reads a row's rests.
+ *
+ * @param row - The row's samples.
+ * @returns The effect, or undefined for a row with no rest among its measured frames.
+ */
+export const restEffectOf = ({ samples, untimed }: Pick<RowSamples, 'samples' | 'untimed'>): RestEffect | undefined => {
+  if (untimed.length === 0) {
+    return undefined;
+  }
+  const { timing, milliseconds } = rowMilliseconds(samples);
+  const after = untimed.map((frame) => clocked(frame.timing, timing));
+  return {
+    count: untimed.length,
+    untimedMedian: percentileOf(after, 0.5)!,
+    nextMedian: percentileOf(
+      untimed.map(({ before }) => milliseconds[before]!),
+      0.5,
+    )!,
+    p95Counted: percentileOf([...milliseconds, ...after], 0.95)!,
+  };
+};
+
+/**
+ * A row's frames as one line of text: hundredths of a millisecond in the order drawn, an untimed frame after a rest
+ * marked `r`. A results file is rewritten after every row, and one number a line would make most of it.
+ *
+ * @param row - The row's samples.
+ * @returns The text.
+ */
+export const packSamples = ({ samples, untimed }: Pick<RowSamples, 'samples' | 'untimed'>): string => {
+  const { timing, milliseconds } = rowMilliseconds(samples);
+  const rested = new Map(untimed.map((frame) => [frame.before, clocked(frame.timing, timing)]));
+  const inHundredths = (value: number): string => String(Math.round(value * 100));
+  return milliseconds
+    .flatMap((value, index) => {
+      const after = rested.get(index);
+      return after === undefined ? [inHundredths(value)] : [`r${inHundredths(after)}`, inHundredths(value)];
+    })
+    .join(' ');
+};
+
+/**
+ * Reads {@link packSamples}' text back.
+ *
+ * @param text - The text.
+ * @returns Every frame drawn, in milliseconds, and whether it is one of the row's samples.
+ */
+export const unpackSamples = (text: string): Array<{ milliseconds: number; isTimed: boolean }> =>
+  text
+    .split(' ')
+    .filter(Boolean)
+    .map((frame) => ({ milliseconds: Number(frame.replace('r', '')) / 100, isTimed: !frame.startsWith('r') }));
 
 /** Milliseconds of a row by its clock: GPU timestamps when every frame has one, submit-to-done otherwise. */
 export const rowMilliseconds = (
@@ -224,7 +312,9 @@ export const rowMilliseconds = (
 };
 
 /**
- * Takes a row: warm-up frames, then up to `frames` measured ones.
+ * Takes a row: warm-up frames, then up to `frames` measured ones. A GPU that rested may draw its next frame slower
+ * (lower clocks, cold caches), and from about 13 ms a frame more than one frame in 20 follows a rest: the 95th
+ * percentile would then be the rest's, not the program's. So the first frame after each rest is drawn and not timed.
  *
  * @param draw - Draws one frame; told whether it is a warm-up frame.
  * @param options - Frame counts, the largest line the row is read against, the bounds, and a test's clock.
@@ -246,12 +336,13 @@ export const sampleRow = async (
   const { bounds, frames, line } = options;
   const now = options.now ?? ((): number => performance.now());
   const rest = options.rest ?? pause;
-  let burst = 0;
+  const gpu = { burst: 0, isRested: false };
   const one = async (warming: boolean): Promise<FrameTiming> => {
     const timing = await draw(warming);
-    burst += timing.submittedMilliseconds;
-    if (burst >= bounds.burstMilliseconds) {
-      burst = 0;
+    gpu.burst += timing.submittedMilliseconds;
+    gpu.isRested = gpu.burst >= bounds.burstMilliseconds;
+    if (gpu.isRested) {
+      gpu.burst = 0;
       await rest(bounds.restMilliseconds);
     }
     return timing;
@@ -266,8 +357,15 @@ export const sampleRow = async (
     warmupFrames += 1;
   }
   const samples: FrameTiming[] = [];
+  const untimed: Array<{ before: number; timing: FrameTiming }> = [];
   const measuring = now();
   while (samples.length < frames) {
+    if (gpu.isRested) {
+      // Its work counts towards the next rest, which never comes before the timed frame.
+      const timing = await draw(false);
+      gpu.burst += timing.submittedMilliseconds;
+      untimed.push({ before: samples.length, timing });
+    }
     samples.push(await one(false));
     if (samples.length < bounds.minimumFrames || samples.length === frames) {
       continue;
@@ -275,11 +373,11 @@ export const sampleRow = async (
     const bound = p95LowerBound(rowMilliseconds(samples).milliseconds, frames);
     const repeated = options.repeatedMilliseconds?.() ?? 0;
     if (line !== undefined && bound !== undefined && bound - repeated > line * bounds.clearlyPast) {
-      return { samples, warmupFrames, stopped: 'past-line' };
+      return { samples, untimed, warmupFrames, stopped: 'past-line' };
     }
     if (now() - measuring > bounds.rowMilliseconds) {
-      return { samples, warmupFrames, stopped: 'row-time' };
+      return { samples, untimed, warmupFrames, stopped: 'row-time' };
     }
   }
-  return { samples, warmupFrames, stopped: undefined };
+  return { samples, untimed, warmupFrames, stopped: undefined };
 };

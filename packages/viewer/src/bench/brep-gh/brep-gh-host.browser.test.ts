@@ -217,6 +217,8 @@ export type BenchHost = {
   readonly loseDevice: () => void;
   /** Never answer the next wait for the GPU, as a hung submission does (the kit's own recovery check). */
   readonly hang: () => void;
+  /** Make the device report an error nothing catches (the kit's own recovery check). */
+  readonly raiseError: () => void;
 };
 
 const nextPowerOfTwo = (value: number): number => 2 ** Math.ceil(Math.log2(Math.max(value, 1)));
@@ -1620,6 +1622,10 @@ export const createBenchHost = async (
     },
     hang() {
       isHanging = true;
+    },
+    raiseError() {
+      // A buffer with no usage: a validation error, and no other effect.
+      device.createBuffer({ size: 4, usage: 0 });
     },
   };
   return {

@@ -11,15 +11,18 @@ import { describe, expect, it } from 'vitest';
 import {
   benchFixtures,
   benchResultsSchema,
+  errorLines,
   pixelAgreement,
   resultsFileName,
   runBrepGhBench,
+  runProblems,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchOptions, BenchResults, BenchStore, FrameRow } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import { dryBounds, hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
+import { stoppedByHand } from '#bench/brep-gh/brep-gh-stop.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import { committedFixtures } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
@@ -82,7 +85,7 @@ describe('Bench recovery', () => {
       expect(results.h3.filter((row) => row.technique === 'proxy+grid32' && row.outcome === 'measured')).toHaveLength(
         1,
       );
-      expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] });
+      expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0 });
       expect(savedIn(store)).toEqual(results);
 
       const before = rowIds(results);
@@ -117,7 +120,7 @@ describe('Bench recovery', () => {
       ['proxy+grid16', 'measured'],
       ['proxy+grid32', 'measured'],
     ]);
-    expect(results.a3.uncapturedErrors).toEqual([]);
+    expect(results.errors).toEqual([]);
     expect(savedIn(store)).toEqual(results);
   });
 
@@ -145,7 +148,7 @@ describe('Bench recovery', () => {
       );
       expect(shipped('hollow-box').every((row) => (row.staticCost?.faces ?? 0) > 0)).toBe(true);
       expect(results.tables.find((table) => table.fixture === 'ibeam')?.standing).toBe('open');
-      expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0, uncapturedErrors: [] });
+      expect(results.a3).toEqual({ modulesAfterWarmup: 0, pipelinesAfterWarmup: 0 });
     },
   );
 
@@ -169,42 +172,228 @@ describe('Bench recovery', () => {
     expect(savedIn(store)).toEqual(results);
   });
 
-  it('should resume a run cut off in a row, and leave out a row that never ends', { timeout: 240_000 }, async () => {
+  it(
+    'should leave out the row a run ended in, in every stage, and draw it last when asked',
+    { timeout: 240_000 },
+    async () => {
+      const store = memoryStore();
+      const cut = 'GH2 run 1 ibeam shipped+grids x1';
+      const started: string[] = [];
+      const run = async (isCut: boolean, overrides: Partial<BenchOptions> = {}): Promise<BenchResults> => {
+        started.length = 0;
+        return runBrepGhBench(
+          optionsOf(store, {
+            only: ['GH2', 'H7'],
+            fixtures: ['ibeam', 'hollow-box'],
+            onRow: (row) => {
+              started.push(row);
+              if (isCut && row === cut) {
+                throw new Error('killed');
+              }
+            },
+            ...overrides,
+          }),
+        );
+      };
+
+      await expect(run(true)).rejects.toThrow('killed');
+      const afterCut = savedIn(store);
+      expect(afterCut.starts).toEqual({ [cut]: 1 });
+      expect(rowIds(afterCut).filter((id) => id.startsWith('ibeam'))).toEqual([]);
+
+      // The run would throw again if it drew the row, first or at all.
+      const results = await run(true);
+      expect(started.some((row) => row.includes('ibeam') && !/curve tests|mesh/u.test(row))).toBe(false);
+      expect(started).toContain('H7 hollow-box v2');
+      expect(results.gate.filter((row) => row.outcome === 'cut-off')).toMatchObject([
+        { fixture: 'ibeam', technique: 'shipped+grids', scale: 1, run: 1 },
+      ]);
+      expect(results.retired).toEqual([{ fixture: 'ibeam', technique: 'shipped+grids', row: cut, outcome: 'cut-off' }]);
+      expect(results.skipped.filter((entry) => entry.after?.row === cut).map((entry) => entry.measurement)).toEqual([
+        cut,
+        'GH2 run 1 ibeam half shipped+grids x1',
+        'H7 ibeam v1',
+        'H7 ibeam v2',
+        'GH2 run 2 ibeam shipped+grids x1',
+        'GH2 run 2 ibeam half shipped+grids x1',
+      ]);
+      expect(results.starts).toEqual({});
+      expect(results.lines.declaredAt).toBe(afterCut.lines.declaredAt);
+
+      await run(false);
+      expect(started).toEqual([]);
+      // Asked for, with a stage not run yet: that stage first. The row takes the run down again.
+      await expect(run(true, { only: ['GH2', 'H7', 'H6'], fixtures: ['ibeam'], retry: true })).rejects.toThrow(
+        'killed',
+      );
+      expect(started).toEqual(['H6 ibeam drags', cut]);
+      await run(true, { fixtures: ['ibeam'] });
+      expect(started).toEqual([]);
+
+      const again = await run(false, { retry: true });
+      expect(started[0]).toBe(cut);
+      expect(again.retired).toEqual([]);
+      expect(again.skipped.filter((entry) => entry.after !== undefined)).toEqual([]);
+      const shipped = again.gate.filter((row) => row.fixture === 'ibeam' && row.technique === 'shipped+grids');
+      expect(shipped).toHaveLength(8);
+      expect(shipped.every((row) => row.outcome === 'measured')).toBe(true);
+      expect(again.h7.rows.filter((row) => row.fixture === 'ibeam')).toHaveLength(2);
+      expect(savedIn(store)).toEqual(again);
+    },
+  );
+
+  it(
+    'should draw a row the operator stopped once more, and leave it out after the second',
+    { timeout: 240_000 },
+    async () => {
+      const store = memoryStore();
+      const cut = 'GH2 run 1 ibeam shipped+grids x1';
+      const started: string[] = [];
+      const run = async (isStopped: boolean): Promise<BenchResults> => {
+        started.length = 0;
+        return runBrepGhBench(
+          optionsOf(store, {
+            only: ['GH2'],
+            fixtures: ['ibeam'],
+            onRow: (row) => {
+              started.push(row);
+              if (isStopped && row === cut) {
+                for (const [name, text] of store.files) {
+                  store.files.set(name, stoppedByHand(text));
+                }
+                throw new Error('stopped');
+              }
+            },
+          }),
+        );
+      };
+
+      await expect(run(true)).rejects.toThrow('stopped');
+      await expect(run(true)).rejects.toThrow('stopped');
+      expect(started).toEqual([cut]);
+      expect(savedIn(store)).toMatchObject({ starts: {}, stops: { [cut]: 2 } });
+      const results = await run(false);
+      expect(started).not.toContain(cut);
+      expect(results.skipped.map((entry) => entry.reason)).toContain('stopped by hand 2 times in this row');
+    },
+  );
+
+  it('should draw a technique that lost the device on a fixture in no stage again', { timeout: 240_000 }, async () => {
+    const drawn: string[] = [];
+    let isLost = false;
+    const results = await runBrepGhBench(
+      optionsOf(memoryStore(), {
+        only: ['GH2', 'H7', 'H4', 'H3'],
+        fixtures: ['helical-gear', 'ibeam'],
+        onRow: (row, host) => {
+          if (row === 'GH2 run 1 helical-gear shipped+grids x1') {
+            host.loseDevice();
+            isLost = true;
+          }
+          drawn.push(`# ${row}`);
+        },
+        onDraw: (technique) => {
+          if (isLost && drawn.findLast((entry) => entry.startsWith('#'))!.includes('helical-gear')) {
+            drawn.push(technique);
+          }
+        },
+      }),
+    );
+
+    expect(results.losses).toHaveLength(1);
+    expect(drawn.filter((entry) => entry === 'shipped+grids')).toEqual([]);
+    // What did not lose it is still drawn there.
+    expect(drawn).toContain('mesh');
+    expect(drawn).toContain('proxy+grid8');
+    expect(results.skipped.filter((entry) => entry.after !== undefined).map((entry) => entry.measurement)).toEqual([
+      'GH2 run 1 helical-gear shipped+grids x1',
+      'GH2 run 1 helical-gear half shipped+grids x1',
+      'H7 helical-gear v1',
+      'H7 helical-gear v2',
+      'GH2 run 2 helical-gear shipped+grids x1',
+      'GH2 run 2 helical-gear half shipped+grids x1',
+      'H4 helical-gear (z = centre) cut',
+      'H3 helical-gear workload',
+    ]);
+    expect(results.h7.rows.map((row) => row.fixture)).toEqual(['ibeam', 'ibeam']);
+  });
+
+  it('should hold an uncaptured error against its row, and go on and resume', { timeout: 240_000 }, async () => {
     const store = memoryStore();
-    const cut = 'GH2 run 1 ibeam shipped+grids x1';
-    const started: string[] = [];
-    const run = async (isCut: boolean): Promise<BenchResults> =>
+    const run = async (overrides: Partial<BenchOptions> = {}): Promise<BenchResults> =>
+      runBrepGhBench(optionsOf(store, { only: ['GH2', 'H7'], fixtures: ['ibeam'], ...overrides }));
+    const failing = ['GH2 run 1 ibeam shipped+grids x1', 'H7 ibeam v1'];
+
+    const results = await run({
+      onRow: (row, host) => {
+        if (failing.includes(row)) {
+          host.raiseError();
+        }
+      },
+    });
+    expect(results.errors.map(({ row }) => row)).toEqual(failing);
+    expect(results.gate.filter((row) => row.outcome !== 'measured')).toMatchObject([
+      { run: 1, view: 'framed', scale: 1, technique: 'shipped+grids', outcome: 'gpu-error' },
+    ]);
+    expect(results.h7.rows.map((row) => row.view)).toEqual(['v2']);
+    expect(runProblems(results)).toEqual([]);
+
+    const resumed = await run();
+    expect(resumed.sessions[1]!.rows).toBe(0);
+    expect(errorLines(resumed, resumed.sessions[1]!.startedAt)).toEqual([]);
+    const again = await run({ retry: true });
+    expect(again.gate.every((row) => row.outcome === 'measured')).toBe(true);
+    expect(again.h7.rows).toHaveLength(2);
+    expect(again.gate).toHaveLength(results.gate.length);
+  });
+
+  it('should bound the time of every row, of the correctness frames too', { timeout: 240_000 }, async () => {
+    const run = async (bounds: Partial<WorkBounds>): Promise<BenchResults> =>
       runBrepGhBench(
-        optionsOf(store, {
-          only: ['GH2'],
-          fixtures: ['ibeam'],
-          onRow: (row) => {
-            started.push(row);
-            if (isCut && row === cut) {
-              throw new Error('killed');
-            }
-          },
+        optionsOf(memoryStore(), {
+          only: ['GH2', 'H7', 'H4', 'H6', 'H2'],
+          fixtures: ['drinking-glass'],
+          bounds: { ...dryBounds, ...bounds },
         }),
       );
 
-    await expect(run(true)).rejects.toThrow('killed');
-    const afterCut = savedIn(store);
-    expect(afterCut.starts).toEqual({ [cut]: 1 });
-    expect(rowIds(afterCut)).toEqual([]);
+    // No frame may be expected to take a hundredth of a millisecond: nothing is drawn at its full size.
+    const predicted = await run({ frameMilliseconds: 0.01, unsplitMilliseconds: 0.01 });
+    expect([predicted.h7.rows, predicted.h6, predicted.h4, predicted.workload, predicted.tiles]).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+    expect(predicted.skipped.find((entry) => entry.measurement === 'H7 drinking-glass v1')?.reason).toMatch(
+      /^a frame of about \d+ ms is expected/u,
+    );
+    // A row already over its time starts no further frame, and the run goes on to its end.
+    const late = await run({ rowLimitMilliseconds: 0 });
+    expect(late.h7.rows).toEqual([]);
+    expect(late.gate.every((row) => row.outcome === 'stopped-row-time' && row.frames === 0)).toBe(true);
+    expect(late.sessions[0]!.stopped).toBeUndefined();
+  });
 
-    started.length = 0;
-    await expect(run(true)).rejects.toThrow('killed');
-    // Only the row that was cut off: the finished ones are not measured again.
-    expect(started).toEqual([cut]);
+  it('should draw the hierarchy trace only when asked', { timeout: 240_000 }, async () => {
+    const drawnBy = async (hierarchy: boolean): Promise<Set<string>> => {
+      const drawn = new Set<string>();
+      const results = await runBrepGhBench(
+        optionsOf(memoryStore(), {
+          fixtures: ['hollow-box'],
+          hierarchy,
+          onDraw: (technique) => {
+            drawn.add(technique);
+          },
+        }),
+      );
+      expect(results.tiles).toMatchObject([{ fixture: 'hollow-box', idPixelsDiffer: 0 }]);
+      return drawn;
+    };
 
-    const results = await run(false);
-    expect(results.skipped.map((entry) => entry.measurement)).toContain(cut);
-    // A table that may take the machine down is not drawn again in either run.
-    expect(rowIds(results)).toEqual(['ibeam 1 framed shipped+grids x1']);
-    expect(results.gate[0]!.outcome).toBe('cut-off');
-    expect(results.starts).toEqual({});
-    expect(results.lines.declaredAt).toBe(afterCut.lines.declaredAt);
-    expect(results.sessions).toHaveLength(3);
+    expect([...(await drawnBy(false))].toSorted()).toEqual(['mesh', 'proxy+grid16', 'shipped+grids', 'tiles+grid16']);
+    expect(await drawnBy(true)).toContain('hierarchy+grid16');
   });
 
   it('should read stages run apart as one run', { timeout: 240_000 }, async () => {

@@ -16,6 +16,7 @@ import type {} from '#bench/brep-gh/brep-gh.vitest.browser.config.js';
 import type { BenchOpening } from '#bench/brep-gh/brep-gh-machine.js';
 import {
   benchResultsSchema,
+  errorLines,
   gateLines,
   h7Notes,
   h7Problems,
@@ -64,6 +65,7 @@ describe('BRep hardware bench (Gate GH)', () => {
       fixtures: fixtures ? fixtures.split(',') : undefined,
       newton: inject('brepGhNewton'),
       hierarchy: inject('brepGhHierarchy'),
+      retry: inject('brepGhRetry'),
       budgetMinutes: inject('brepGhBudgetMinutes'),
       commit: inject('brepGhCommit'),
       warnings: opening.warnings,
@@ -78,7 +80,7 @@ describe('BRep hardware bench (Gate GH)', () => {
       await commands.brepGhClose();
     });
     const { pending, verdict } = results;
-    for (const line of gateLines(results)) {
+    for (const line of [...gateLines(results), ...results.restEffect]) {
       await commands.brepGhProgress(line);
     }
     await commands.brepGhProgress(
@@ -90,8 +92,10 @@ describe('BRep hardware bench (Gate GH)', () => {
     // The lines are declared before the first measurement (H5's pipeline creation), and the run ends after it.
     expect(Date.parse(results.lines.declaredAt)).toBeLessThanOrEqual(Date.parse(results.measuredFrom));
     expect(Date.parse(results.measuredFrom)).toBeLessThanOrEqual(Date.parse(results.sessions.at(-1)?.finishedAt ?? ''));
-    // A3: no shader module or pipeline after start-up, across every row, table swap and cut; no WebGPU errors.
+    // A3: no shader module or pipeline after start-up, across every row, table swap and cut.
     expect(runProblems(results)).toEqual([]);
+    // No WebGPU error in this run. An earlier run's is against its row and leaves this one alone.
+    expect(errorLines(results, results.sessions.at(-1)?.startedAt)).toEqual([]);
     // H7 (A1, A2, A4 and the shaders' own atan2): S6's and S7's counts, unchanged. An empty H7, an empty atan2 probe,
     // a blank frame or a view with no A2 sample fails here instead of passing vacuously.
     // A run that stopped before H7's end leaves that to the run that ends it.

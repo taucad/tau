@@ -25,8 +25,8 @@ same machines, so that both programs' files describe the same drivers.
   peaks at 1.5 GB of memory and writes under 10 MB. A discrete GPU's or a driver's own memory is not in that figure.
   The disk line keeps a machine whose swap grows by all of the bench's memory above the 6 GB at which one went down.
 - To stop a run, press Ctrl-C in its terminal, or close the terminal: `pnpm`, Vitest and Chromium all end within
-  seconds and the same command goes on later. Should `pnpm` or `nx` be killed outright instead, the run ends by itself
-  at its next save. A row stopped by hand twice counts as cut off twice (below) and is left out.
+  seconds and the same command goes on later, from the row it was stopped in. A row stopped by hand twice is left out.
+  Should `pnpm` or `nx` be killed outright instead, the run ends by itself at its next save.
 
 | Class | Device                                                     | Frame line                             |
 | ----- | ---------------------------------------------------------- | -------------------------------------- |
@@ -45,7 +45,8 @@ All commands run from the Tau root.
 | What                                         | Command                                                                                    |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | The session on a Chromium machine (HC1-HC3)  | `BREP_GH_CLASS=HC1 pnpm nx run viewer:bench:brep-gh --output-style=stream` (set the class) |
-| Go on after a stop, a crash or a budget      | the same command again                                                                     |
+| Go on after a stop, a crash or a budget      | the same command again: a row a crash ended is left out, not drawn first                   |
+| Draw what a crash or an error left out       | add `BREP_GH_RETRY=1` (or `?retry=1`): off unless asked, and it goes last                  |
 | Newton on H3's fixtures too (rejected)       | add `BREP_GH_NEWTON=1` (or `?newton=1`): off unless asked, and it goes last                |
 | The hierarchy trace too (rejected)           | add `BREP_GH_HIERARCHY=1` (or `?hierarchy=1`): off unless asked, and it goes last          |
 | Another time budget                          | add `BREP_GH_BUDGET_MINUTES=10` (or `?budget=10` on the page); 20 by default               |
@@ -74,11 +75,18 @@ All commands run from the Tau root.
 - **One file, any number of runs.** Rows are saved whole after each one (temporary file, `fsync`, rename). A run of the
   same commit, adapter, browser and protocol goes on in the same file and skips what is finished, so stages run apart
   (`BREP_GH_ONLY=H3`, then the rest) end in one verdict. To measure again from nothing, move the file away. A changed
-  working tree gets a file of its own. A row that two runs in turn ended in without a word (a crash, a power cut) is
-  left out as `cut-off`.
+  working tree gets a file of its own.
+- **After a crash.** The row a run ended in without a word (a crash, a power cut, a kill) may be what took the machine
+  down. The next run does not draw it: it leaves the row out as `cut-off`, with everything else that draws its technique
+  on its fixture (`retired`, `skipped`), and goes on. That table then reads as open, and the verdict as incomplete. To
+  settle it, run once more with `BREP_GH_RETRY=1` when all else is saved: those rows are drawn last.
+- **A WebGPU error** that nothing catches is written against the row it came in (`errors`). That row settles nothing
+  (`gpu-error`, or no entry at all for H4, H6 and H7), the other rows stand, and the command fails once, in the run
+  where it happened. `BREP_GH_RETRY=1` measures
+  the row again.
 - **Both runs in one command.** GH-2 asks for two runs that both pass. The command does both, the second on a fresh
   device after H7, and the results file keeps them apart (`gate[].run`).
-- **Run time.** Expect about 12 minutes on an M2 Pro (an estimate from the frame times of 2026-12-22, not a measured
+- **Run time.** Expect about 13 minutes on an M2 Pro (an estimate from the frame times of 2026-12-22, not a measured
   run) and longer on HC3 and HC4. The run stops at its budget, 20 minutes unless set, before the next row. The order is
   GH-2 run 1, H7, GH-2 run 2, H4, H6, H3, H2: what decides first. Inside GH-2, `wavy-vase` goes first, then the two
   tables that missed on 2026-12-22 (`step-planetary-gearbox`, `v8-engine`). The dry run takes longer than its budget on
@@ -103,11 +111,21 @@ and a submission that holds it too long loses the device, so:
   above 75 ms (1.5 times the governor line, the largest line) whatever the other frames take: the 11th largest time so
   far is that bound (`p95LowerBound`). `milliseconds` then covers the measured frames only (`frames` of
   `plannedFrames`). A row also stops after 30 s (`stopped-row-time`).
-- **Rest.** The GPU rests 50 ms after each 250 ms of work and between rows.
+- **Rest.** The GPU rests 50 ms after each 250 ms of work and between rows. A GPU that rested may draw its next frame
+  slower (lower clocks, cold caches). Above 12.5 ms a frame, more than one frame in 20 follows a rest, so p95 would be
+  the rest's: at 16 ms and 10% slower after a rest it would read 17.6 ms, a false miss of the 16.7 ms line. So one frame
+  is drawn untimed after each rest, and is in no statistic. `restEffect` (printed at the end too) says how much slower
+  those frames were, whether the timed frame after them was back to the row's pace, and which rows would have missed
+  their line with them counted; `rests` gives the same a row.
+- **Every frame is kept.** `samples` holds a row's frames in the order drawn, in hundredths of a millisecond on one
+  line; `r` marks an untimed one.
+- **Time limit.** Every frame of every stage, H7's and the workload's too, is predicted by the climb and left out over
+  the bounds above, and no row starts another frame after 180 s. `skipped` names such a row and why.
 - **Hung submission.** A submission the GPU does not answer in 10 s is a lost device: the bench destroys the device and
   goes on as below. The dry run waits 5 minutes, since a software adapter is slow and not hung.
 - **Device loss.** The row says `device-lost`, `losses` names it, and the run goes on with a fresh device after 15 s.
-  The technique is not tried again on that fixture. After three losses the run stops; the same command goes on.
+  The technique is not drawn again on that fixture in any stage or later run (`retired`; caps count as the same
+  technique), whatever `BREP_GH_RETRY` says. After three losses the run stops; the same command goes on.
 
 ## Measurements
 
@@ -122,11 +140,11 @@ ruling 19 or PA-4. To run one alone, add `BREP_GH_ONLY=<id>` to the session's co
 | H3  | Fixed grids (8, 16 and 32 cells a side) on freeform faces, framed at full size; the shipped grids' reading comes from GH2                                                    | L7-L9 (bottle, wavy-vase, helical-gear)                          | On every fixture, some grid within the class line                                                                                     | Whether FB is viable; the interacting plan                                          |
 | H4  | The shipped programs with the crossing count and the cap resolve, grids included, against the same frame without caps and the mesh frame with caps; cap pixels at 1024 x 768 | S7's six cuts                                                    | A table each: the frame with caps within the class line on every cut                                                                  | Caps every frame, or only at rest, for that table (W42)                             |
 | H5  | Creation time of the modules and pipelines, cold and cached; the adapter's limits                                                                                            | None                                                             | Cold creation at most 250 ms; storage buffers bind in the fragment stage                                                              | Whether warm-up may precede the first frame; storage buffers or data textures (W40) |
-| H6  | A program-lane drag: X4's word program evaluated in 64-bit on the CPU, the changed words uploaded, one table frame                                                           | X4's three models (hollow-box, ibeam, drinking-glass)            | p95 of evaluation + upload + frame at most one display interval; step p95 against the mesh path                                       | One sample a display frame during a drag, or throttled (W43); the default and FA    |
+| H6  | A program-lane drag: X4's word program evaluated in 64-bit on the CPU, the changed words uploaded, one frame of the bench's proxies (not the shipped programs)               | X4's three models (hollow-box, ibeam, drinking-glass)            | p95 of evaluation + upload + frame at most one display interval; step p95 against the mesh path                                       | One sample a display frame during a drag, or throttled (W43); the default and FA    |
 | H7  | The shipped programs' pixels: A1 interior id mismatches, A2 depth against a 64-bit CPU intersection, A4 pick; the `atan2` probe                                              | The ladder, two views each, at 1024 x 768 (L10 is not committed) | A1 = 0; A2 at most 0.05 mm, checked and never missed on every view; A4 = 0; `atan2` within 1e-6                                       | Blocks the class on a correctness failure, whatever the speed                       |
 
-A3 (no shader module or pipeline created after start-up, no uncaptured WebGPU error) is counted across the whole run
-and written as `a3`. The Vitest command fails if A1, A2, A3, A4 or the `atan2` check fails, if H7 was selected and has
+A3 (no shader module or pipeline created after start-up) is counted across the whole run
+and written as `a3`. The Vitest command fails if A1, A2, A3, A4 or the `atan2` check fails, on a WebGPU error in this run, if H7 was selected and has
 no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 sample.
 
 - **A1 and A4** count a pixel as interior when no face id changes within one pixel of it in the kernel's mesh frame, so
@@ -153,6 +171,12 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
 - **The shipped programs** are the shader text, blocks, trim index and grid geometry of
   `src/graphics/three/materials/brep-table-*`, imported, in the bench's own G-buffer and shading passes. Three's
   lighting is not in the time. Rows are named `shipped+grids`.
+- **H6 does not time the shipped programs.** Its artifacts write the bench's own word block, so the frame of a step is
+  that of the bench's proxies, without a trim index (`technique` on each row). The shipped programs' frame is in the GH2
+  rows; their rebuild of the trim index after an edit is timed nowhere here. H6 bounds neither.
+- **H2's tile lists** are checked against the proxies' frame, pixel by pixel. The hierarchy trace is a technique of its
+  own and is drawn only with `BREP_GH_HIERARCHY=1`; a tile whose list overflows still walks the hierarchy inside the
+  tile program, as D37 has it.
 - **`staticCost`** stands beside every gate row: curves in the fullest band of the trim index, faces, drawn faces and
   grid triangles. `tables` gathers each table's cost, times and standing: D39's budget is fitted from it.
 - **`curveTests`** gives, a table each, the trim curves the shipped programs test a screen pixel in the framed view and
@@ -165,8 +189,7 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
 
 ## Reading the results
 
-- `verdict.outcome` reads the shipped programs' rows alone. An uncaptured WebGPU error or an A3 count gives
-  `invalid run`. H7 failing on what it measured gives FC whatever the speed; the reasons then still list every table's
+- `verdict.outcome` reads the shipped programs' rows alone. An A3 count gives `invalid run`. H7 failing on what it measured gives FC whatever the speed; the reasons then still list every table's
   times. A table holds GH-2 when both views hold their line in both runs, and `tables` says how each stands.
   - Every table holds: the table view is the default for every measured table.
   - Some hold: the table view is the default for each table within a budget, which must admit none that misses (D39).

@@ -9,7 +9,15 @@ import { useFrame } from '@react-three/fiber';
 import type { RootState } from '@react-three/fiber';
 import type { ComponentProps, ReactNode } from 'react';
 import { DoubleSide, Raycaster, Vector2, Vector3 } from 'three';
-import type { BufferGeometry, InterleavedBufferAttribute, Intersection, Matrix4, Mesh, Object3D } from 'three';
+import type {
+  BufferGeometry,
+  InterleavedBufferAttribute,
+  Intersection,
+  Matrix4,
+  Mesh,
+  Object3D,
+  OrthographicCamera,
+} from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { createActor, createAsyncLogic } from 'xstate';
 import { afterAll, afterEach, describe, expect, inject, it, vi } from 'vitest';
@@ -198,8 +206,22 @@ const drawFrame = async (): Promise<void> => {
   );
   await deviceOf().queue.onSubmittedWorkDone();
 };
-const drawFrames = async (count: number): Promise<void> => {
-  for (let index = 0; index < count; index++) {
+/**
+ * Draws until a change is on screen: a frame, and for another model as many more as its warm-up and framing move the
+ * camera. A frame takes a software adapter over a second, so none is drawn to be safe.
+ */
+const settle = async (isNewModel: boolean): Promise<void> => {
+  const poseOf = (): string => {
+    const { camera } = requireState();
+    return [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].join(',');
+  };
+  if (!isNewModel) {
+    await drawFrame();
+    return;
+  }
+  let pose: string | undefined;
+  while (pose !== poseOf()) {
+    pose = poseOf();
     // oxlint-disable-next-line no-await-in-loop -- One frame after another.
     await drawFrame();
   }
@@ -273,7 +295,8 @@ const mountViewer = async (
     unit: () =>
       getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId),
     async show(next: Shown): Promise<void> {
-      if (kind !== next.kind) {
+      const isNewKind = kind !== next.kind;
+      if (isNewKind) {
         kind = next.kind;
         actor.send({ type: 'updateArtifact', artifact: artifacts[kind], hash: kind, sourceFile });
       }
@@ -293,8 +316,7 @@ const mountViewer = async (
         { timeout: 60_000, interval: 250 },
       );
       await deviceOf().queue.onSubmittedWorkDone();
-      // The warm-up and the framing.
-      await drawFrames(5);
+      await settle(isNewKind);
     },
     stop(): void {
       actor.stop();
@@ -504,7 +526,7 @@ const point = (
   canvas.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init));
 };
 
-const frameSamples = isEvidenceKept ? 15 : 1;
+const frameSamples = 15;
 
 /** The middle time of a few frames, until their work is done. Only its ratio to another of the same run means anything. */
 const frameTime = async (): Promise<number> => {
@@ -576,13 +598,24 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
   for (let edge = 0; edge < records.length / 4; edge++) {
     firsts.push(firsts[edge]! + records[edge * 4 + 3]! - 1);
   }
-  const distanceTo = (edge: number, pixel: Vector2): number => {
-    let nearest = Infinity;
+  const eyeDepth = (at: number): number =>
+    -new Vector3()
+      .fromArray(positions, at)
+      .applyMatrix4(lines.matrixWorld)
+      .applyMatrix4(requireState().camera.matrixWorldInverse).z;
+  /** How far an edge passes from a pixel, and how far from the eye it is there. */
+  const passing = (edge: number, pixel: Vector2): Readonly<{ distance: number; depth: number }> => {
+    let nearest = { distance: Infinity, depth: Infinity };
     for (let segment = firsts[edge]!; segment < firsts[edge + 1]!; segment++) {
       const [from, to] = [onScreen(segment * 6), onScreen(segment * 6 + 3)];
       const along = to.clone().sub(from);
       const t = along.lengthSq() === 0 ? 0 : pixel.clone().sub(from).dot(along) / along.lengthSq();
-      nearest = Math.min(nearest, from.addScaledVector(along, Math.min(Math.max(t, 0), 1)).distanceTo(pixel));
+      const share = Math.min(Math.max(t, 0), 1);
+      const distance = from.addScaledVector(along, share).distanceTo(pixel);
+      if (distance < nearest.distance) {
+        const depth = eyeDepth(segment * 6) * (1 - share) + eyeDepth(segment * 6 + 3) * share;
+        nearest = { distance, depth };
+      }
     }
     return nearest;
   };
@@ -604,9 +637,16 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
         edges += 1;
         const answered = pick.edge()?.edgeId;
 
-        // Two edges of a thin wall are a pixel apart: the answer can be the nearer one.
+        // Two edges of a thin wall are a pixel apart: the answer can be the one nearer the pointer, or, of two that lie
+        // within half a pixel of each other there, the one nearer the eye.
         const pixel = new Vector2(x + dx, y + dy);
-        if (answered === undefined || !(distanceTo(answered, pixel) <= distanceTo(edge, pixel) + 0.01)) {
+        const asked = passing(edge, pixel);
+        const found = answered === undefined ? undefined : passing(answered, pixel);
+        const isRight =
+          found !== undefined &&
+          (found.distance <= asked.distance + 0.01 ||
+            (found.distance <= asked.distance + 0.5 && found.depth < asked.depth));
+        if (!isRight) {
           wrong.push(`edge:${edge} beside face:${pick.faceId}: ${answered}`);
         }
         break;
@@ -719,7 +759,12 @@ describe('the table view beside the mesh view', () => {
         const compiled = countDevice();
         const milliseconds: Record<string, number> = {};
         const keep = async (name: string): Promise<void> => {
-          milliseconds[name] = await frameTime();
+          // The merge check needs the change on screen, not its cost.
+          if (isEvidenceKept) {
+            milliseconds[name] = await frameTime();
+          } else {
+            await drawFrame();
+          }
           const picture = await capture();
           pictures[`${name}-${kind}`] = picture;
           if (isEvidenceKept) {
@@ -797,20 +842,20 @@ describe('the table view beside the mesh view', () => {
 
   it('should name the instance under the pointer when two draw one part, in both cameras', async () => {
     const table = await readFixture(`${coreFixtures}corpus/positive/posed-instance.tft1.gz`);
+    const viewer = await mountViewer({ table }, { fov: cameras[0].fov });
+    await viewer.show({ kind: 'table' });
     for (const { fov } of cameras) {
-      // oxlint-disable no-await-in-loop -- One viewer after the other.
-      const viewer = await mountViewer({ table }, { fov });
-      await viewer.show({ kind: 'table' });
+      // oxlint-disable no-await-in-loop -- One camera after the other.
+      const { cameraRef } = viewer.actor.getSnapshot().context;
+      cameraRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: fov });
+      await settle(true);
+      expect((requireState().camera as Partial<OrthographicCamera>).isOrthographicCamera === true).toBe(fov === 0);
       const { components, wrong } = await comparePicks(tableOf(table));
       expect(wrong).toEqual([]);
       expect(components.size).toBe(2);
-      viewer.stop();
-      await disposeRendererOutput(requireState().gl);
-      cleanup();
-      state = undefined;
-      frames = 0;
       // oxlint-enable no-await-in-loop
     }
+    viewer.stop();
   }, 300_000);
 
   it('should keep the ids and move the edges with the trims during a parameter preview', async () => {

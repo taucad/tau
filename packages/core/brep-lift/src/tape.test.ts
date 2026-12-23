@@ -6,25 +6,8 @@ import { evaluateScalarProgram } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
-import { lift } from '#lift.js';
-import { finish } from '#steps.js';
+import { finish, lift } from '#lift.js';
 import { arithmetic, createTape, hiddenOf, isNear } from '#tape.js';
-
-describe('the tape at other slot values', () => {
-  it('follows the tape as the program evaluates, however often it is asked', () => {
-    const tape = createTape();
-    const { mul, add, div, sqrt, atan2 } = arithmetic(tape);
-    const slots = [3.7, -0.25];
-    const registers = tape.at(slots);
-    const x = tape.slot(0, 4);
-    const y = tape.slot(1, 2);
-    const sum = add(mul(x, y), 0.5);
-    expect(registers()[sum.r]).toBe(3.7 * -0.25 + 0.5);
-    const last = atan2(sqrt(x), div(sum, y));
-    expect(registers()[last.r]).toBe(evaluateScalarProgram(tape.builder.build(), slots)[last.r]);
-    expect([...registers()]).toEqual([...evaluateScalarProgram(tape.builder.build(), slots)]);
-  });
-});
 
 describe('nearness', () => {
   it('is a distance, not a box', () => {

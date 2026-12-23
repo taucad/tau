@@ -245,55 +245,31 @@ export function recordWords(r: ScalarRecord): Term[] {
 // oxlint-disable-next-line max-params -- the arithmetic, the surface, the distance and the new label.
 export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, label: string): RuleSurface {
   const { vunit, vadd, vmul, add, div, mul, sqrt, neg } = math;
-  const { shape } = surface;
-  const base: Pick<RuleSurface, 'family' | 'label' | 'definite' | 'xdirs'> = {
+  const { shape, xdirs, anchors } = surface;
+  const offset = (moved: RuleShape, step?: Vec): RuleSurface => ({
     family: 'shell',
     label,
     definite: false,
-    xdirs: surface.xdirs,
-  };
+    xdirs,
+    shape: moved,
+    anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
+  });
   switch (shape.kind) {
     case 'plane': {
       const step = vmul(vunit(shape.n), d);
-      return {
-        ...base,
-        shape: { kind: 'plane', p: vadd(shape.p, step), n: shape.n },
-        anchors: surface.anchors.map((point) => vadd(point, step)),
-      };
+      return offset({ ...shape, p: vadd(shape.p, step) }, step);
     }
-    case 'cylinder': {
-      return {
-        ...base,
-        shape: { ...shape, r: add(shape.r, d) },
-        anchors: surface.anchors,
-      };
+    case 'cylinder':
+    case 'sphere': {
+      return offset({ ...shape, r: add(shape.r, d) });
     }
     case 'cone': {
       const norm = sqrt(add(1, mul(shape.slope, shape.slope)));
-      const shift = vmul(vunit(shape.a), neg(div(mul(d, shape.slope), norm)));
-      return {
-        ...base,
-        shape: {
-          ...shape,
-          p: vadd(shape.p, shift),
-          r: add(shape.r, div(d, norm)),
-        },
-        anchors: surface.anchors.map((point) => vadd(point, shift)),
-      };
-    }
-    case 'sphere': {
-      return {
-        ...base,
-        shape: { ...shape, r: add(shape.r, d) },
-        anchors: surface.anchors,
-      };
+      const step = vmul(vunit(shape.a), neg(div(mul(d, shape.slope), norm)));
+      return offset({ ...shape, p: vadd(shape.p, step), r: add(shape.r, div(d, norm)) }, step);
     }
     case 'torus': {
-      return {
-        ...base,
-        shape: { ...shape, minor: add(shape.minor, d) },
-        anchors: surface.anchors,
-      };
+      return offset({ ...shape, minor: add(shape.minor, d) });
     }
   }
 }

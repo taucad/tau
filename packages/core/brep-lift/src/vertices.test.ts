@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest';
 
 import { evaluateRecord, readBase } from '#base.js';
 import type { BasePart } from '#base.js';
+import { finish } from '#lift.js';
 import { loadModel } from '#fixtures.test-support.js';
-import { finish } from '#steps.js';
 import { arithmetic, createTape } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { equations } from '#solve.js';

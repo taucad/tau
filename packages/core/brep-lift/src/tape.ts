@@ -61,11 +61,6 @@ export type Tape = Readonly<{
   op(op: ScalarRegisterOp, a: Term, b?: Term): Term;
   /** Whether a number depends on a slot. */
   live(value: Term): boolean;
-  /**
-   * The program at other slot values, as a register file that follows the tape: each call computes only the
-   * instructions added since the last one, so asking often costs no more than asking once at the end.
-   */
-  at(slots: readonly number[]): () => readonly number[];
 }>;
 
 /**
@@ -74,59 +69,27 @@ export type Tape = Readonly<{
  */
 export function createTape(): Tape {
   const builder = createScalarProgramBuilder();
-  /** What computes each register: a slot's index, or an operation over registers. Constants have none. */
-  const steps: Array<number | Readonly<{ op: ScalarRegisterOp; a: number; b: number }>> = [];
-  const apply = (op: ScalarRegisterOp, a: number, b: number | undefined): number =>
-    applyScalarOp(op, b === undefined ? [a] : [a, b]);
-  /** The number each operation gave, by its operands: asking again costs one look and emits nothing. */
-  const terms = new Map<ScalarRegisterOp, Map<number, Term>>();
+  /** The number each register holds at the base. */
+  const terms: Term[] = [];
   return {
     builder,
     k: (value) => ({ v: value, r: builder.constant(value) }),
     slot(index, value) {
       const r = builder.slot(index);
-      steps[r] = index;
-      return { v: value, r };
+      terms[r] = { v: value, r };
+      return terms[r];
     },
     op(op, a, b) {
-      let known = terms.get(op);
-      if (!known) {
-        known = new Map();
-        terms.set(op, known);
-      }
-      // Two registers in one exact double: both stay far below 2^26 (`scalarProgramLimits`).
-      const key = a.r * 2 ** 26 + (b ? b.r + 1 : 0);
-      let kept = known.get(key);
+      // Asking again gives the register the builder already has, and its number.
+      const r = builder.emit(op, b ? [a.r, b.r] : [a.r]);
+      let kept = terms[r];
       if (!kept) {
-        const before = builder.length;
-        const r = builder.emit(op, b ? [a.r, b.r] : [a.r]);
-        if (r === before && builder.constantOf(r) === undefined) {
-          steps[r] = { op, a: a.r, b: b ? b.r : -1 };
-        }
-        kept = { v: apply(op, a.v, b?.v), r };
-        known.set(key, kept);
+        kept = { v: applyScalarOp(op, b ? [a.v, b.v] : [a.v]), r };
+        terms[r] = kept;
       }
       return withHidden(kept, union(a.h, b?.h));
     },
     live: (value) => builder.constantOf(value.r) === undefined,
-    at(slots) {
-      const registers: number[] = [];
-      return () => {
-        while (registers.length < builder.length) {
-          const r = registers.length;
-          const constant = builder.constantOf(r);
-          if (constant === undefined) {
-            const step = steps[r]!;
-            registers.push(
-              typeof step === 'number' ? slots[step]! : apply(step.op, registers[step.a]!, registers[step.b]),
-            );
-          } else {
-            registers.push(constant);
-          }
-        }
-        return registers;
-      };
-    },
   };
 }
 

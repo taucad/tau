@@ -5,7 +5,12 @@
  * numbers. Every output is checked against the kernel's word at the base (`checked.base`).
  */
 /* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
-import { pruneScalarProgramSteps, scalarGuardMargins, scalarProgramLimits } from '@taucad/scalar-core';
+import {
+  pruneScalarProgramSteps,
+  scalarGuardMargins,
+  scalarProgramLimits,
+  scalarSlotMaskSteps,
+} from '@taucad/scalar-core';
 import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
@@ -13,10 +18,8 @@ import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { guardFinders } from '#finder.js';
-import { finish } from '#steps.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { dependencies } from '#dependencies.js';
 import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftControls, LiftMark } from '#rules.js';
@@ -58,20 +61,37 @@ const angleDifference = (a: number, b: number): number => {
   return Math.min(d, tau - d);
 };
 
-function samplePoints(face: BaseFace): Vec3[] {
-  const r = face.record!;
-  const [u0, u1, v0, v1] = face.box;
+/**
+ * Do work that yields between small pieces in one go.
+ * @param steps - The work.
+ * @returns What it returns.
+ */
+export function finish<Result>(steps: Generator<undefined, Result>): Result {
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  return step.value;
+}
+
+/** Sixteen points of a record over a parameter box. */
+function gridPoints(r: BaseRecord, [u0, u1, v0, v1]: BaseFace['box']): Vec3[] {
   const out: Vec3[] = [];
-  const evaluate = (u: number, v: number): Vec3 => evaluateRecordPoint(r, u, v);
   for (let i = 0; i <= 3; i += 1) {
     for (let j = 0; j <= 3; j += 1) {
-      out.push(evaluate(u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
+      out.push(evaluateRecordPoint(r, u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
     }
   }
+  return out;
+}
+
+function samplePoints(face: BaseFace): Vec3[] {
+  const r = face.record!;
+  const out = gridPoints(r, face.box);
   for (const loop of face.loops) {
     for (const curve of loop) {
       for (const uv of [curve.start, curve.mid, curve.end]) {
-        out.push(evaluate(uv[0], uv[1]));
+        out.push(evaluateRecordPoint(r, uv[0], uv[1]));
       }
     }
   }
@@ -207,7 +227,9 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const genericSlots = input.slots.map((slot, index) =>
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
-  const generic = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)].map((slots) => tape.at(slots));
+  const generic = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)].map((slots) =>
+    tape.builder.follow(slots),
+  );
   /** Bring the generic points up to the tape, a little at a time. */
   const follow = (): void => {
     for (const registers of generic) {
@@ -290,13 +312,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         };
         // The same surface at the generic point: the best candidate's points there lie on every other candidate.
         const reference = at(best.record);
-        const [u0, u1, v0, v1] = face.box;
-        const probes: Vec3[] = [];
-        for (let i = 0; i <= 3; i += 1) {
-          for (let j = 0; j <= 3; j += 1) {
-            probes.push(evaluateRecordPoint(reference, u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
-          }
-        }
+        const probes = gridPoints(reference, face.box);
         const scale = 1 + Math.max(...probes.map((q) => Math.hypot(q[0], q[1], q[2])));
         const differ = hits.some((hit) => {
           const other = at(hit.record);
@@ -684,7 +700,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const built = tape.builder.build();
   yield;
   statistics.instructionsBuilt = built.ops.length;
-  const deps = yield* dependencies(built);
+  const deps = yield* scalarSlotMaskSteps(built);
   const slotsOf = (values: readonly Term[]): Set<number> => {
     let mask = 0n;
     for (const value of values) {

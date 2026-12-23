@@ -5,11 +5,11 @@
  * unrolled from the base vertex, with a residual guard.
  */
 import type { BaseRecord } from '#base.js';
-import { distance3, dot3, length3, scale3, sub3 } from '#tape.js';
+import { dot3, length3, scale3, sub3 } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
-import { bestLinearTriple, lineQuadricOf, plainEquations } from '#topology.js';
+import { bestLinearTriple, distinctFaces, lineQuadricOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
 
 /** What `solveVertices` reads. */
@@ -60,23 +60,7 @@ export function* solveVertices(
   const solved: Array<Vec | undefined> = topology.vertices.map(() => undefined);
   const scalarEquations = (vertex: Vertex): Equation[] => {
     const out: Equation[] = [];
-    const seen: BaseRecord[] = [];
-    for (const face of vertex.faces) {
-      const r = plain[face]!;
-      if (
-        seen.some(
-          (other) =>
-            other.kind === r.kind &&
-            distance3(other.origin, r.origin) < 1e-9 &&
-            distance3(other.z, r.z) < 1e-12 &&
-            Math.abs(other.radius - r.radius) < 1e-12 &&
-            Math.abs(other.major - r.major) < 1e-12 &&
-            Math.abs(other.minor - r.minor) < 1e-12,
-        )
-      ) {
-        continue;
-      }
-      seen.push(r);
+    for (const face of distinctFaces(vertex, plain)) {
       out.push(eq.surface(records[face]!));
     }
     for (const [a, b] of vertex.tangentPairs) {

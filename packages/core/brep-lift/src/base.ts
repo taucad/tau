@@ -97,45 +97,27 @@ function readCurve(words: Uint32Array, shadow: Float64Array, poles: Float64Array
   const type = header & 0xff;
   const value = (word: number): number => shadow[index * 8 + word]!;
   const values = [1, 2, 3, 4, 5].map((word) => value(word));
+  const curve = (name: BaseCurve['type'], at: (t: number) => [number, number]): BaseCurve => ({
+    index,
+    type: name,
+    words: values,
+    start: at(0),
+    end: at(1),
+    mid: at(0.5),
+  });
   if (type === curveType.line) {
-    const start: [number, number] = [value(1), value(2)];
-    const end: [number, number] = [value(3), value(4)];
-    return {
-      index,
-      type: 'line',
-      words: values,
-      start,
-      end,
-      mid: [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2],
-    };
+    const [u0, v0, u1, v1] = values as [number, number, number, number, number];
+    return curve('line', (t) => (t === 0 ? [u0, v0] : t === 1 ? [u1, v1] : [(u0 + u1) / 2, (v0 + v1) / 2]));
   }
   if (type === curveType.arc) {
     const [cu, cv, r, a0, sweep] = values as [number, number, number, number, number];
-    const at = (t: number): [number, number] => [cu + r * Math.cos(a0 + t * sweep), cv + r * Math.sin(a0 + t * sweep)];
-    return {
-      index,
-      type: 'arc',
-      words: values,
-      start: at(0),
-      end: at(1),
-      mid: at(0.5),
-    };
+    return curve('arc', (t) => [cu + r * Math.cos(a0 + t * sweep), cv + r * Math.sin(a0 + t * sweep)]);
   }
   if (type === curveType.bezier) {
-    const degree = (header >> 8) & 0xf;
-    const first = words[index * 8 + 1]!;
-    return {
-      index,
-      type: 'bezier',
-      words: values,
-      start: bezierPoint(poles, first, degree, 0),
-      end: bezierPoint(poles, first, degree, 1),
-      mid: bezierPoint(poles, first, degree, 0.5),
-    };
+    return curve('bezier', (t) => bezierPoint(poles, words[index * 8 + 1]!, (header >> 8) & 0xf, t));
   }
-  const start: [number, number] = [value(2), value(3)];
-  const end: [number, number] = [value(4), value(5)];
-  return { index, type: 'intersection', words: values, start, end, mid: start };
+  // An intersection has no midpoint: its start stands for it.
+  return curve('intersection', (t) => (t === 1 ? [value(4), value(5)] : [value(2), value(3)]));
 }
 
 /**
@@ -153,9 +135,7 @@ export function* readBase(table: FaceTable, shadows: readonly PartShadows[]): Ge
     const curves = table.words(part, 'curves');
     const shadow = shadows[part];
     if (!shadow) {
-      throw new TypeError(
-        `Part ${String(part)} has no shadows; a traced producer requires them (face-table-v1.md § 12).`,
-      );
+      throw new TypeError(`Part ${String(part)} has no shadows; a traced producer writes them.`);
     }
     const poles = Float64Array.from(table.floats(part, 'trimPoles'));
     for (let index = 0; index < poles.length; index += 1) {
@@ -290,25 +270,22 @@ export function implicitOf(r: BaseRecord, p: Vec3): number {
 }
 
 /**
- * The gradient of a record's implicit function, by central differences.
- * @param r - The record.
+ * The gradient of a function of space, by central differences.
+ * @param f - The function.
  * @param p - The point.
  * @returns The gradient.
  */
-export function gradientOf(r: BaseRecord, p: Vec3): Vec3 {
+export function gradientOf(f: (p: Vec3) => number, p: Vec3): Vec3 {
   const h = 1e-6 * (1 + length3(p));
-  const out: number[] = [];
-  for (let axis = 0; axis < 3; axis += 1) {
+  const along = (axis: number): number => {
     const step = (sign: number): Vec3 => [
       p[0] + (axis === 0 ? sign * h : 0),
       p[1] + (axis === 1 ? sign * h : 0),
       p[2] + (axis === 2 ? sign * h : 0),
     ];
-    const a = step(1);
-    const b = step(-1);
-    out.push((implicitOf(r, a) - implicitOf(r, b)) / (2 * h));
-  }
-  return out as unknown as Vec3;
+    return (f(step(1)) - f(step(-1))) / (2 * h);
+  };
+  return [along(0), along(1), along(2)];
 }
 
 /**

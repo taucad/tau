@@ -1,15 +1,11 @@
-/* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 /**
  * What makes the lift fast and interruptible changes none of its answers: the join grid is the linear scan, and a
  * lift put down after every piece is the lift done in one go.
  */
-import { createScalarProgramBuilder } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
 import { lift, liftSteps } from '#lift.js';
-import { dependencies } from '#dependencies.js';
-import { finish } from '#steps.js';
 import { distance3 } from '#tape.js';
 import type { Vec3 } from '#tape.js';
 import { createJoin } from '#topology.js';
@@ -36,7 +32,7 @@ describe('the join grid', () => {
   it.each([0, 1, -250, 1e6])('joins what a scan of every point joins, around %d mm', (centre) => {
     const random = createRandom(17);
     const near = (value: number): number => value + (random() - 0.5) * 4e-5;
-    // Clusters about cell corners (the cell is 8e-5 mm), where a neighbour lies in any of eight cells.
+    // Clusters a few cells apart (a cell is 8e-5 mm), so many straddle the edge of one.
     const corner = (): number => centre + Math.floor(random() * 4) * 8e-5;
     const points = Array.from({ length: 3000 }, (): Vec3 => [near(corner()), near(corner()), near(corner())]);
     const expected = joinByScan(points);
@@ -60,23 +56,6 @@ describe('the join grid', () => {
     const join = createJoin([]);
     expect(points.map((point) => join(point))).toEqual(joinByScan(points));
     expect(joinByScan(points)).toEqual([0, 0, 0, 1, 0, 2, 3, 4, 5]);
-  });
-});
-
-describe('slot dependence', () => {
-  it('gives the slots each register reads', () => {
-    const builder = createScalarProgramBuilder();
-    const [a, b, k] = [builder.slot(0), builder.slot(40), builder.constant(3)];
-    const product = builder.emit('mul', [a, k]);
-    const both = builder.emit('add', [product, b]);
-    const masks = finish(dependencies(builder.build()));
-    expect([a, b, k, product, both].map((register) => masks[register])).toEqual([
-      1n,
-      1n << 40n,
-      0n,
-      1n,
-      1n | (1n << 40n),
-    ]);
   });
 });
 

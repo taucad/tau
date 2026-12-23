@@ -6,17 +6,17 @@ const defaultBrepFormats = ['step', 'stp', 'brep', 'dxf'];
 /**
  * A component id no earlier component of the manifest has: a repeated one gets its occurrence as a suffix.
  *
- * @param baseId - The id the model names.
+ * @param componentId - The id the model names.
  * @param usedIds - How often each id was seen; this call counts.
  * @returns The id.
  */
-export function dedupeComponentId(baseId: string, usedIds: Map<string, number>): string {
-  const occurrence = usedIds.get(baseId) ?? 0;
-  usedIds.set(baseId, occurrence + 1);
+export function dedupeComponentId(componentId: string, usedIds: Map<string, number>): string {
+  const occurrence = usedIds.get(componentId) ?? 0;
+  usedIds.set(componentId, occurrence + 1);
   if (occurrence === 0) {
-    return baseId;
+    return componentId;
   }
-  return `${baseId}#${occurrence + 1}`;
+  return `${componentId}#${occurrence + 1}`;
 }
 
 /**

@@ -61,9 +61,9 @@ export type ShownBrepTable = Readonly<{
  */
 export type BrepTablePick = Readonly<{
   componentId: string;
-  faceId: string;
+  faceId: `face:${number}`;
   /** The edge within 3 pixels of the pointer, and its component: looked for when asked. */
-  edge: () => Readonly<{ componentId: string; edgeId: string }> | undefined;
+  edge: () => Readonly<{ componentId: string; edgeId: `edge:${number}` }> | undefined;
 }>;
 
 type BrepTableIntersection = Intersection & Readonly<{ brepTable: BrepTablePick }>;
@@ -79,11 +79,11 @@ export const getBrepTablePick = (intersection: Intersection): BrepTablePick | un
   (intersection as Partial<BrepTableIntersection>).brepTable;
 
 /** A face's or an edge's id: its index, or the one the table carries for a build whose ids are not their indices. */
-const topologyId = (
+const topologyId = <Kind extends 'face' | 'edge'>(
   { table }: BrepTablePack,
   { part, index }: Readonly<{ part: number; index: number }>,
-  kind: 'face' | 'edge',
-): string => `${kind}:${table.header.ids.complete ? index : table.words(part, `${kind}Ids`)[index]!}`;
+  kind: Kind,
+): `${Kind}:${number}` => `${kind}:${table.header.ids.complete ? index : table.words(part, `${kind}Ids`)[index]!}`;
 
 /** Where the pointer is, for the edge pick. */
 type EdgePickView = Readonly<{ camera: Camera; pointer: Vector2; width: number; height: number }>;

@@ -21,6 +21,7 @@ import {
   h7Failures,
   h7Notes,
   h7Problems,
+  leftOutLines,
   parseDeviceClass,
   resultsFileName,
   runBrepGhBench,
@@ -81,7 +82,7 @@ describe('BRep hardware bench (Gate GH)', () => {
       await commands.brepGhClose();
     });
     const { pending, verdict } = results;
-    for (const line of [...gateLines(results), ...results.restEffect]) {
+    for (const line of [...gateLines(results), ...results.restEffect, ...leftOutLines(results)]) {
       await commands.brepGhProgress(line);
     }
     await commands.brepGhProgress(

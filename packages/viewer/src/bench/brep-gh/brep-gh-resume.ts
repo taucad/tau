@@ -67,6 +67,8 @@ export type RowRecord = {
   reason?: string | undefined;
   /** For a `blocked` row: the row whose end keeps it from being drawn. */
   by?: string | undefined;
+  /** In the adapter's memory, and in rows taken from there: the commit and browser it ended in. */
+  run?: string | undefined;
 };
 
 /** The rows of a results file, by name. One not in it is `new`. */
@@ -161,9 +163,115 @@ export const endDrawing = (rows: RowRecords, how: 'stop' | 'crash' | 'undo'): st
 };
 
 /**
- * A results file as Ctrl-C leaves it.
+ * What the bench remembers of one adapter whatever the commit or browser: the rows that ended in a crash or a lost
+ * device, and the one being drawn. {@link blockerOf} finds them by fixture and technique.
+ */
+export type BenchMemory = {
+  schema: typeof memorySchema;
+  version: typeof memoryVersion;
+  /** The adapter, as the browser describes it. */
+  adapter: string;
+  rows: RowRecords;
+};
+
+const isRemembered = ({ state }: RowRecord): boolean => state === 'crashed' || state === 'device-lost';
+
+/**
+ * The adapter's memory as a new run finds it: what an earlier run was drawing has crashed, and only what still keeps
+ * something from being drawn stays.
  *
- * @param text - The file as last saved.
+ * @param memory - The rows as saved.
+ * @returns The rows to go on with.
+ */
+export const settleMemory = (memory: RowRecords): RowRecords => {
+  const rows = structuredClone(memory);
+  endDrawing(rows, 'crash');
+  return Object.fromEntries(Object.entries(rows).filter(([, row]) => isRemembered(row)));
+};
+
+/**
+ * Takes a row's new state into the adapter's memory: a row being drawn, crashed or lost stays; any other end clears it.
+ *
+ * @param memory - The adapter's rows.
+ * @param id - The row.
+ * @param row - Its record in the results file.
+ * @param run - The commit and browser of this run.
+ * @returns The adapter's rows with it.
+ */
+// oxlint-disable-next-line max-params -- The memory, and the row by name, record and run.
+export const remember = (memory: RowRecords, id: string, row: RowRecord, run: string): RowRecords => {
+  const { [id]: held, ...others } = memory;
+  if (row.state === 'drawing') {
+    const { state, fixture, step, techniques } = row;
+    return { ...others, [id]: { fixture, step, techniques, run, ...held, state, from: stateOf(memory, id) } };
+  }
+  return isRemembered(row) ? { ...others, [id]: { ...row, run } } : others;
+};
+
+/**
+ * A results file's rows with what the memory holds of other runs beside them, so that those block, are listed and are
+ * asked for again as the file's own do. Those taken earlier are replaced.
+ *
+ * @param rows - The file's rows.
+ * @param memory - The adapter's rows.
+ * @returns The file's own rows, then the others, each named with its run and marked by `run`.
+ */
+export const withMemory = (rows: RowRecords, memory: RowRecords): RowRecords => {
+  const own = Object.fromEntries(Object.entries(rows).filter(([, { run }]) => run === undefined));
+  const others = Object.entries(memory)
+    .filter(([id, row]) => isRemembered(row) && stateOf(own, id) !== row.state)
+    .map(([id, row]) => [`${id} (${row.run})`, structuredClone(row)] as const);
+  return { ...own, ...Object.fromEntries(others) };
+};
+
+/** The results file's `schema` and the version this bench writes; an older file is never gone on in. */
+export const resultsSchema = 'tau.brep-gh-bench';
+export const resultsVersion = 9;
+export const memorySchema = 'tau.brep-gh-memory';
+export const memoryVersion = 1;
+
+/**
+ * Whether a saved file is one this bench cannot go on in, in words.
+ *
+ * @param text - As it was saved, whatever wrote it.
+ * @returns What it is, or undefined for a file of this version.
+ */
+export const foreignFile = (text: string): string | undefined => {
+  let file: { schema?: unknown; version?: unknown } | undefined;
+  try {
+    file = JSON.parse(text) as typeof file;
+  } catch {
+    return 'not readable as JSON';
+  }
+  const versions: Record<string, number> = { [resultsSchema]: resultsVersion, [memorySchema]: memoryVersion };
+  const expected = versions[String(file?.schema)];
+  if (expected === undefined) {
+    return "not one of the bench's";
+  }
+  return file?.version === expected
+    ? undefined
+    : `from another version of the bench (file version ${String(file?.version)}; this one writes ${expected})`;
+};
+
+/**
+ * The warning for results files of an older bench beside this run's: their rows are not read.
+ *
+ * @param files - Every saved file, by name.
+ * @returns One line, or nothing.
+ */
+export const olderFilesWarning = (files: ReadonlyArray<readonly [name: string, text: string]>): string[] => {
+  const older = files.filter(([, text]) => foreignFile(text)?.startsWith('from another version')).map(([name]) => name);
+  return older.length === 0
+    ? []
+    : [
+        `${older.length} saved file(s) are from another version of the bench and are not read: a row that crashed or lost the device in one is drawn again. They are left as they are; move them away to end this warning (${older.join(', ')})`,
+      ];
+};
+
+/**
+ * A results file, or the adapter's memory, as Ctrl-C leaves it.
+ *
+ * @param text - What this run saved last.
  * @returns Its text with the row under way stopped by hand.
  */
 export const stoppedByHand = (text: string): string => {

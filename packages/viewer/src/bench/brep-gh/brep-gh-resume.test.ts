@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   blockerOf,
   endDrawing,
+  foreignFile,
   isDrawnIn,
   leftOutRows,
+  olderFilesWarning,
+  remember,
   rowStates,
+  settleMemory,
   stateOf,
   stoppedByHand,
+  withMemory,
 } from '#bench/brep-gh/brep-gh-resume.js';
 import type { Pass, RowRecord, RowRecords, RowState } from '#bench/brep-gh/brep-gh-resume.js';
 
@@ -110,5 +115,58 @@ describe('Row states', () => {
       ['lost', false],
       ['behind', false],
     ]);
+  });
+});
+
+describe("An adapter's memory", () => {
+  const states = table.map(({ state }) => state).filter((state) => state !== 'new' && state !== 'blocked');
+
+  it.each(states)('should keep a row that ended as %s only for a crash or a lost device', (state) => {
+    const before: RowRecords = { row: { ...record('crashed'), run: 'before' } };
+    const drawing = remember(before, 'row', record('drawing', 'blocked'), 'now');
+    expect(drawing['row']).toMatchObject({ state: 'drawing', from: 'crashed', run: 'before' });
+
+    const isKept = state === 'crashed' || state === 'device-lost';
+    expect(remember(drawing, 'row', record(state), 'now')).toEqual(
+      isKept ? { row: { ...record(state), run: 'now' } } : {},
+    );
+  });
+
+  it('should count a row left drawing as crashed, and one stopped by hand as what it was before', () => {
+    const before: RowRecords = { old: { ...record('crashed'), run: 'before' } };
+    const first = remember(before, 'first', record('drawing', 'new'), 'now');
+    const memory = remember(first, 'old', record('drawing', 'blocked'), 'now');
+    const { rows } = JSON.parse(stoppedByHand(JSON.stringify({ rows: memory }))) as { rows: RowRecords };
+
+    expect(Object.keys(settleMemory(rows))).toEqual(['old']);
+    expect(settleMemory(memory)).toMatchObject({
+      old: { state: 'crashed' },
+      first: { state: 'crashed', run: 'now' },
+    });
+  });
+
+  it("should stand beside a file's own rows, which it never changes", () => {
+    const { other, ...memory }: RowRecords = {
+      same: { ...record('crashed'), run: 'a' },
+      finished: { ...record('crashed'), run: 'a' },
+      other: { ...record('device-lost'), fixture: 'lego', run: 'b' },
+    };
+    const own: RowRecords = { same: record('crashed'), finished: record('done') };
+    const rows = withMemory(own, { ...memory, other });
+    expect(rows).toMatchObject(own);
+    expect(Object.keys(rows)).toEqual(['same', 'finished', 'finished (a)', 'other (b)']);
+    expect(blockerOf(rows, { fixture: 'lego', techniques: ['shipped+grids'] }, 'retry')?.by).toBe('other (b)');
+    expect(Object.keys(withMemory(rows, memory))).toEqual(['same', 'finished', 'finished (a)']);
+  });
+
+  it('should tell a file of another version in words', () => {
+    const old = '{"schema":"tau.brep-gh-bench","version":7}';
+
+    expect(foreignFile(old)).toContain('from another version of the bench (file version 7; this one writes 9)');
+    expect(foreignFile('{"schema":"tau.brep-gh-bench","version":9}')).toBeUndefined();
+    expect(foreignFile('{}')).toBe("not one of the bench's");
+    expect(foreignFile('{')).toBe('not readable as JSON');
+    expect(olderFilesWarning([['a.json', old]])).toEqual([expect.stringContaining('(a.json)')]);
+    expect(olderFilesWarning([['b.json', '{}']])).toEqual([]);
   });
 });

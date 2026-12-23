@@ -182,6 +182,8 @@ export type BenchHost = {
   readonly startup: HostStartup;
   readonly counts: () => Record<string, number>;
   readonly errors: () => string[];
+  /** The device's loss, once it is known. */
+  readonly loss: () => DeviceLostError | undefined;
   readonly loadTable: (bytes: Uint8Array<ArrayBuffer>) => Promise<{ packed: PackedTable; uploadMilliseconds: number }>;
   /** Pack and upload a table for the `shipped` technique, by the presenter's loader. The shaded view also needs {@link BenchHost.loadTable}. */
   readonly loadShipped: (bytes: Uint8Array<ArrayBuffer>) => Promise<BrepTablePackCounts>;
@@ -1395,6 +1397,7 @@ export const createBenchHost = async (
     startup,
     counts: () => ({ ...counts }),
     errors: () => [...errors],
+    loss: () => lost,
     async loadTable(bytes) {
       const packed = packTable(bytes);
       const started = performance.now();

@@ -136,6 +136,21 @@ describe('Bench results folder', () => {
     expect(read()).toEqual({ rows: { row: { state: 'stopped' } } });
   });
 
+  it('should stop every file it saved by hand, and warn of those of an older bench', () => {
+    const drawing = '{"rows":{"row":{"state":"drawing","from":"new"}}}';
+    const files = benchFiles(directory, { read: () => healthy });
+    files.save('memory.json', drawing);
+    files.save('results.json', drawing);
+    files.stop();
+    for (const name of ['memory.json', 'results.json']) {
+      expect(JSON.parse(files.load(name)!)).toEqual({ rows: { row: { state: 'stopped' } } });
+    }
+
+    expect(files.open().warnings).toEqual([]);
+    writeFileSync(join(directory, 'brep-gh-old.json'), '{"schema":"tau.brep-gh-bench","version":7}');
+    expect(files.open().warnings).toEqual([expect.stringContaining('(brep-gh-old.json)')]);
+  });
+
   it('should find the processes of its command, and not a shell or script that names it', () => {
     const processes = new Map([
       [40, ' 30 /bin/sh -c vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts\n'],

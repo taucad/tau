@@ -22,7 +22,8 @@ import { dryBounds, hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.t
 import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { BenchHost, TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
-import { leftOutRows, stoppedByHand } from '#bench/brep-gh/brep-gh-resume.js';
+import { leftOutRows, resultsVersion, stoppedByHand } from '#bench/brep-gh/brep-gh-resume.js';
+import type { BenchMemory, RowState } from '#bench/brep-gh/brep-gh-resume.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import { committedFixtures } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
@@ -54,9 +55,25 @@ const optionsOf = (store: BenchStore, overrides: Partial<BenchOptions>): BenchOp
   ...overrides,
 });
 
+/** The results files of a store, without the adapter's memory. */
+const resultsIn = (store: { files: Map<string, string> }): string[] =>
+  [...store.files.keys()].filter((name) => !name.startsWith('brep-gh-memory-'));
+
+const memoryIn = (store: { files: Map<string, string> }): BenchMemory => {
+  const name = [...store.files.keys()].find((file) => file.startsWith('brep-gh-memory-'));
+  return JSON.parse(store.files.get(name!)!) as BenchMemory;
+};
+
+/** Leaves a store as Ctrl-C does. */
+const stopByHand = (store: { files: Map<string, string> }): void => {
+  for (const [name, text] of store.files) {
+    store.files.set(name, stoppedByHand(text));
+  }
+};
+
 const savedIn = (store: { files: Map<string, string> }): BenchResults => {
-  expect(store.files.size).toBe(1);
-  return benchResultsSchema.parse(JSON.parse([...store.files.values()][0]!));
+  expect(resultsIn(store)).toHaveLength(1);
+  return benchResultsSchema.parse(JSON.parse(store.files.get(resultsIn(store)[0]!)!));
 };
 
 const rowIds = (results: BenchResults): string[] =>
@@ -91,7 +108,7 @@ describe('Bench recovery', () => {
       const before = rowIds(results);
       const again = await run();
       // It is reported under the name of the file it went on in.
-      expect(resultsFileName(again)).toBe([...store.files.keys()][0]);
+      expect(resultsFileName(again)).toBe(resultsIn(store)[0]);
       expect(rowIds(again)).toEqual(before);
       expect(again.sessions[1]!.rows).toBe(0);
     },
@@ -349,9 +366,7 @@ describe('Bench recovery', () => {
             onRow: (row) => {
               started.push(row);
               if (isStopped && row === cut) {
-                for (const [name, text] of store.files) {
-                  store.files.set(name, stoppedByHand(text));
-                }
+                stopByHand(store);
                 throw new Error('stopped');
               }
             },
@@ -369,6 +384,139 @@ describe('Bench recovery', () => {
       expect(results.gate.find((row) => row.technique === 'shipped+grids')?.outcome).toBe('cut-off');
     },
   );
+
+  type Cut = {
+    /** What happens to the row. */
+    end: 'nothing' | 'loss' | 'error' | 'limit';
+    /** The wait the run ends in, and how. */
+    wait: 'work' | 'loss' | 'opening';
+    how: 'Ctrl-C' | 'a crash';
+    state: RowState;
+  };
+  const cuts = (['Ctrl-C', 'a crash'] as const).flatMap((how): Cut[] => [
+    { end: 'loss', wait: 'loss', how, state: 'device-lost' },
+    { end: 'loss', wait: 'opening', how, state: 'device-lost' },
+    { end: 'error', wait: 'work', how, state: 'gpu-error' },
+    { end: 'limit', wait: 'work', how, state: 'over-time' },
+    // Only the rest after its work says that a row is done.
+    { end: 'nothing', wait: 'work', how, state: how === 'Ctrl-C' ? 'stopped' : 'crashed' },
+  ]);
+  it.each(cuts)(
+    'should know how a row ended ($end) when $how ends the run in the wait after it ($wait)',
+    { timeout: 240_000 },
+    async ({ end, wait, how, state }) => {
+      const store = memoryStore();
+      const cut = 'H3 bottle proxy+grid8 x1';
+      let current = '';
+      const base: Partial<BenchOptions> = {
+        only: ['H3'],
+        fixtures: ['bottle'],
+        ...(end === 'limit' ? { bounds: { ...dryBounds, rowLimitMilliseconds: 0 } } : {}),
+      };
+      const run = runBrepGhBench(
+        optionsOf(store, {
+          ...base,
+          onRow: (row, host) => {
+            current = row;
+            if (row === cut && end === 'loss') {
+              host.loseDevice();
+            } else if (row === cut && end === 'error') {
+              host.raiseError();
+            }
+          },
+          onWait: (after) => {
+            if (current === cut && after === wait) {
+              throw new Error('killed');
+            }
+          },
+        }),
+      );
+      await expect(run).rejects.toThrow('killed');
+      if (how === 'Ctrl-C') {
+        stopByHand(store);
+      }
+
+      const started: string[] = [];
+      const next = await runBrepGhBench(optionsOf(store, { ...base, onRow: (row) => started.push(row) }));
+      const isDrawnAgain = state === 'stopped';
+      expect(started.includes(cut)).toBe(isDrawnAgain);
+      expect(next.rows[cut]?.state).toBe(isDrawnAgain ? 'done' : state);
+      expect(next.losses).toHaveLength(end === 'loss' ? 1 : 0);
+      expect(next.errors).toHaveLength(end === 'error' ? 1 : 0);
+      const isKept = state === 'device-lost' || state === 'crashed';
+      expect(Object.values(memoryIn(store).rows).map((row) => row.state)).toEqual(isKept ? [state] : []);
+    },
+  );
+
+  it(
+    'should leave out under another commit and browser what crashed or lost the device on this adapter',
+    { timeout: 240_000 },
+    async () => {
+      const store = memoryStore();
+      const [crashing, losing] = ['H3 bottle proxy+grid8 x1', 'H3 bottle proxy+grid16 x1'];
+      const started: string[] = [];
+      const run = async (overrides: Partial<BenchOptions> = {}): Promise<BenchResults> => {
+        started.length = 0;
+        return runBrepGhBench(
+          optionsOf(store, { only: ['H3'], fixtures: ['bottle'], onRow: (row) => started.push(row), ...overrides }),
+        );
+      };
+      const crash = run({
+        onRow: (row) => {
+          if (row === crashing) {
+            throw new Error('killed');
+          }
+        },
+      });
+      await expect(crash).rejects.toThrow('killed');
+
+      // The next run is another commit's: the file that says `drawing` is never opened again.
+      const pulled = { commit: 'pulled', userAgent: 'Mozilla/5.0 Chrome/999.0.0.0' };
+      const second = await run({
+        ...pulled,
+        onRow: (row, host) => {
+          started.push(row);
+          if (row === losing) {
+            host.loseDevice();
+          }
+        },
+      });
+      expect(resultsIn(store)).toHaveLength(2);
+      expect(started).toEqual(['H3 bottle workload', losing, 'H3 bottle proxy+grid32 x1']);
+      expect(second.rows[crashing]).toMatchObject({ state: 'blocked', by: `${crashing} (commit test, recovery)` });
+      expect(second.verdict.reasons.join('\n')).toContain(`${crashing} (commit test, recovery): left out: a run ended`);
+
+      const third = await run({ commit: 'third', retry: true });
+      expect(started).toEqual(['H3 bottle workload', 'H3 bottle proxy+grid32 x1', crashing]);
+      expect(leftOutRows(third.rows).map(({ id, state, isRetried }) => [id, state, isRetried])).toEqual([
+        [losing, 'blocked', false],
+        [`${losing} (commit pulled, Chrome/999.0.0.0)`, 'device-lost', false],
+      ]);
+      // Drawn to its end, the crashed row is no longer kept back; the lost one is.
+      expect(Object.values(memoryIn(store).rows)).toMatchObject([
+        { fixture: 'bottle', techniques: ['proxy+grid16'], state: 'device-lost' },
+      ]);
+      await run({ commit: 'fourth' });
+      expect(started).toEqual(['H3 bottle workload', crashing, 'H3 bottle proxy+grid32 x1']);
+    },
+  );
+
+  it("should say plainly that a file is another version's, and leave it alone", { timeout: 240_000 }, async () => {
+    const store = memoryStore();
+    const run = async (): Promise<BenchResults> =>
+      runBrepGhBench(optionsOf(store, { only: ['H7'], fixtures: ['hollow-box'], budgetMinutes: 1e-9 }));
+    await run();
+    for (const [name, text] of new Map(store.files)) {
+      const version = resultsVersion - 1;
+      const old = JSON.stringify({ ...(JSON.parse(text) as Record<string, unknown>), version });
+      store.files.set(name, old);
+      await expect(run()).rejects.toThrow(
+        `The bench does not start: ${name} is from another version of the bench (file version ${version}`,
+      );
+      expect(store.files.get(name)).toBe(old);
+      store.files.set(name, text);
+    }
+  });
 
   it('should draw a technique that lost the device on a fixture in no stage again', { timeout: 240_000 }, async () => {
     const drawn: string[] = [];
@@ -522,7 +670,7 @@ describe('Bench recovery', () => {
     await runBrepGhBench(optionsOf(together, { only: ['GH2', 'H6', 'H7'], fixtures: ['hollow-box'] }));
 
     const [pieces, whole] = [savedIn(apart), savedIn(together)];
-    expect([...apart.files.keys()]).toEqual([...together.files.keys()]);
+    expect(resultsIn(apart)).toEqual(resultsIn(together));
     expect(pieces.finished.toSorted()).toEqual(whole.finished.toSorted());
     expect(pieces.pending).toEqual(whole.pending);
     expect(pieces.pending).not.toContain('H7 hollow-box');

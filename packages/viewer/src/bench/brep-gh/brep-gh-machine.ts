@@ -12,6 +12,7 @@ import {
   fsyncSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -21,7 +22,7 @@ import {
 import { freemem, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Loaded by the config, before aliases.
-import { stoppedByHand } from './brep-gh-resume.js';
+import { olderFilesWarning, stoppedByHand } from './brep-gh-resume.js';
 
 /** What the preflight reads. A value the system does not give is undefined, and is warned about. */
 export type MachineReading = Readonly<{
@@ -248,7 +249,7 @@ export type BenchOpening = Readonly<{ refusals: string[]; warnings: string[] }>;
 export type BenchFiles = Readonly<{
   open: () => BenchOpening;
   load: (name: string) => string | undefined;
-  /** Saves a results file; the answer names what now asks the run to stop (a disk or memory line, a killed command). */
+  /** Saves a file; the answer names what now asks the run to stop (a disk or memory line, a killed command). */
   save: (name: string, text: string) => string[];
   /** The operator stops the run (Ctrl-C): the last save's open row is not one that ended the run without a word. */
   stop: () => void;
@@ -285,7 +286,8 @@ export const benchFiles = (
       ? { refusals: [], warnings: [...verdict.warnings, ...verdict.refusals.map((line) => `${line} (forced)`)] }
       : verdict;
   };
-  let last: { name: string; text: string } | undefined;
+  /** Each file as this run last saved it: the results, and the adapter's memory. */
+  const last = new Map<string, string>();
   let isStopped = false;
   return {
     open: () => {
@@ -298,13 +300,15 @@ export const benchFiles = (
       if (verdict.refusals.length === 0) {
         writeFileSync(lock, String(process.pid));
       }
-      return verdict;
+      const names = readdirSync(directory).filter((name) => name.startsWith('brep-gh-') && name.endsWith('.json'));
+      const older = olderFilesWarning(names.map((name) => [name, readFileSync(join(directory, name), 'utf8')]));
+      return { ...verdict, warnings: [...verdict.warnings, ...older] };
     },
     load: (name) => (existsSync(pathOf(name)) ? readFileSync(pathOf(name), 'utf8') : undefined),
     save: (name, given) => {
       const text = isStopped ? stoppedByHand(given) : given;
       writeAtomically(pathOf(name), text);
-      last = { name, text };
+      last.set(name, text);
       const isLeftBehind = options.command?.some((pid) => !isAlive(pid)) ?? false;
       return [
         ...judge().refusals,
@@ -314,8 +318,8 @@ export const benchFiles = (
     },
     stop: () => {
       isStopped = true;
-      if (last) {
-        writeAtomically(pathOf(last.name), stoppedByHand(last.text));
+      for (const [name, text] of last) {
+        writeAtomically(pathOf(name), stoppedByHand(text));
       }
     },
     close: () => {

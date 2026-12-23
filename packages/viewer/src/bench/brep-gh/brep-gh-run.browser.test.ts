@@ -43,8 +43,23 @@ import {
   sampleRow,
 } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { FramePlan, WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
-import { blockerOf, endDrawing, isDrawnIn, leftOutRows, rowStates, stateOf } from '#bench/brep-gh/brep-gh-resume.js';
-import type { Pass, RowRecord, RowState, RowUse } from '#bench/brep-gh/brep-gh-resume.js';
+import {
+  blockerOf,
+  endDrawing,
+  foreignFile,
+  isDrawnIn,
+  leftOutRows,
+  memorySchema,
+  memoryVersion,
+  remember,
+  resultsSchema,
+  resultsVersion,
+  rowStates,
+  settleMemory,
+  stateOf,
+  withMemory,
+} from '#bench/brep-gh/brep-gh-resume.js';
+import type { BenchMemory, Pass, RowRecord, RowState, RowUse } from '#bench/brep-gh/brep-gh-resume.js';
 import { curveTestsOf, workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
@@ -188,7 +203,7 @@ export type FixtureSource = {
   artifact: (id: string) => Promise<ParametricArtifact>;
 };
 
-/** Where a run keeps its results file: the machine's disk (the command) or the browser's storage (the page). */
+/** Where a run keeps its results file and the adapter's memory: the machine's disk (the command) or the browser's storage (the page). */
 export type BenchStore = {
   load: (name: string) => Promise<string | undefined>;
   /** Replaces the file whole; answers why the run should stop now, or nothing. */
@@ -226,6 +241,8 @@ export type BenchOptions = {
   bounds?: WorkBounds;
   recoveryMilliseconds?: number;
   onRow?: (row: string, host: BenchHost) => void;
+  /** Told before every wait that follows a row's work: how the row ended is saved by then. */
+  onWait?: (after: 'work' | 'loss' | 'opening') => void;
   /** Told each technique before it is drawn. */
   onDraw?: (technique: string) => void;
   onProgress?: (line: string) => void;
@@ -434,12 +451,21 @@ const rowRecordSchema = z.object({
   techniques: z.array(z.string()),
   reason: z.string().optional(),
   by: z.string().optional(),
+  run: z.string().optional(),
 });
 
-/** The results file's schema, version 8: one file for every run of one commit, adapter, browser and protocol. */
+/** The adapter's memory (`BenchMemory` of brep-gh-resume.ts), one small file for every commit and browser. */
+const benchMemorySchema = z.object({
+  schema: z.literal(memorySchema),
+  version: z.literal(memoryVersion),
+  adapter: z.string(),
+  rows: z.record(z.string(), rowRecordSchema),
+});
+
+/** The results file's schema: one file for every run of one commit, adapter, browser and protocol. */
 export const benchResultsSchema = z.object({
-  schema: z.literal('tau.brep-gh-bench'),
-  version: z.literal(8),
+  schema: z.literal(resultsSchema),
+  version: z.literal(resultsVersion),
   createdAt: z.string(),
   /** Taken after the lines are declared and immediately before the first measurement (H5's pipeline creation). */
   measuredFrom: z.string(),
@@ -1174,6 +1200,36 @@ export const resultsFileName = (
   return `brep-gh-${results.profile}-${results.deviceClass}-${commit}-p${results.protocol.version}-${same}.json`;
 };
 
+/** The name of the adapter's memory: its rows are kept back whatever the commit, the browser or the class. */
+export const memoryFileName = (adapter: BenchResults['adapter']): string =>
+  `brep-gh-memory-${digestOf(adapterKey(adapter))}.json`;
+
+/** The commit and browser of a run, for a row remembered from it. */
+const runOf = ({ source, userAgent }: Pick<BenchResults, 'source' | 'userAgent'>): string => {
+  const [browser = userAgent] = /(?:Edg|Firefox|(?:Headless)?Chrome|Version)\/[\d.]+/u.exec(userAgent) ?? [];
+  return `commit ${source.commit.replace(/^([\da-f]{12})[\da-f]*/u, '$1')}, ${browser}`;
+};
+
+/** A saved file, or a plain error where this bench cannot go on in it. The file is never changed then. */
+const loadSaved = async <T>(
+  store: BenchStore | undefined,
+  name: string,
+  schema: z.ZodType<T>,
+): Promise<T | undefined> => {
+  const text = await store?.load(name);
+  if (text === undefined) {
+    return undefined;
+  }
+  const foreign = foreignFile(text);
+  const parsed = foreign === undefined ? schema.safeParse(JSON.parse(text)) : undefined;
+  if (!parsed?.success) {
+    throw new Error(
+      `The bench does not start: ${name} is ${foreign ?? 'damaged: it does not hold what the bench writes'}. It is left as it is. Move it away and run the same command again; rows that crashed in it are then not known`,
+    );
+  }
+  return parsed.data;
+};
+
 /** A stage of the bench on one fixture (or on the adapter alone): the unit of the progress line. */
 type Step = { id: string; run: () => Promise<void> };
 
@@ -1239,8 +1295,8 @@ const startResults = (
 ): BenchResults => {
   const dry = options.profile === 'dry-run';
   return {
-    schema: 'tau.brep-gh-bench',
-    version: 8,
+    schema: resultsSchema,
+    version: resultsVersion,
     ...started,
     source: { commit: options.commit },
     profile: options.profile,
@@ -1361,9 +1417,15 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
   try {
     const fresh = startResults(options, run.host.startup, { createdAt, lines, measuredFrom });
     const name = resultsFileName(fresh);
-    const saved = await options.store?.load(name);
-    const results = saved === undefined ? fresh : benchResultsSchema.parse(JSON.parse(saved));
-    await measureWith(run, options, { results, name });
+    const results = (await loadSaved(options.store, name, benchResultsSchema)) ?? fresh;
+    const { adapter } = fresh;
+    const memory: BenchMemory = (await loadSaved(options.store, memoryFileName(adapter), benchMemorySchema)) ?? {
+      schema: memorySchema,
+      version: memoryVersion,
+      adapter: adapterKey(adapter),
+      rows: {},
+    };
+    await measureWith(run, options, { results, name, memory });
     return results;
   } finally {
     run.host.destroy();
@@ -1376,13 +1438,13 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
  *
  * @param run - The run's host, replaced after a device loss.
  * @param options - Profile, class, fixtures, store and progress.
- * @param file - The results to add to, and their file's name.
+ * @param file - The results to add to, their file's name, and the adapter's memory.
  */
 // oxlint-disable-next-line max-lines-per-function, max-statements -- GH-2 and H2 to H7, in order, over one host and one file.
 const measureWith = async (
   run: { host: BenchHost },
   options: BenchOptions,
-  { results, name }: { results: BenchResults; name: string },
+  { results, name, memory }: { results: BenchResults; name: string; memory: BenchMemory },
 ): Promise<void> => {
   const started = performance.now();
   const dry = options.profile === 'dry-run';
@@ -1394,6 +1456,7 @@ const measureWith = async (
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   };
   const budget = (options.budgetMinutes ?? Infinity) * 60_000;
+  const thisRun = runOf({ source: { commit: options.commit }, userAgent: options.userAgent });
   let stepLabel = 'start';
   const say = (line: string): void => {
     const of = Number.isFinite(budget) ? ` of at most ${minutes(budget)}` : '';
@@ -1438,9 +1501,20 @@ const measureWith = async (
     if (results.pending.length === 0) {
       results.finishedAt = session.finishedAt;
     }
-    const stop = await options.store?.save(name, `${JSON.stringify(results, undefined, 2)}\n`);
-    if (stop !== undefined && stop.length > 0) {
-      throw new StopRunError(stop.join('; '));
+    // The memory first: whatever ends the run between the two, no row is safer in it than in the results.
+    const files = [
+      [memoryFileName(results.adapter), memory],
+      [name, results],
+    ] as const;
+    const stops = new Set<string>();
+    for (const [file, content] of files) {
+      const answer = await options.store?.save(file, `${JSON.stringify(content, undefined, 2)}\n`);
+      for (const stop of answer ?? []) {
+        stops.add(stop);
+      }
+    }
+    if (stops.size > 0) {
+      throw new StopRunError([...stops].join('; '));
     }
   };
 
@@ -1499,13 +1573,16 @@ const measureWith = async (
   /** Goes on with a fresh device: nothing of the old host is used again. */
   const renewHost = async (): Promise<void> => {
     recordErrors(noRow);
+    // Opening a device may take minutes: nothing found so far waits for it.
+    await save();
     seenErrors = 0;
-    countCreations();
     Object.assign(countedBefore, structuredClone(results.a3));
+    afterWarmup = creationCount();
     run.host.destroy();
     loadedTable = undefined;
     loadedShipped = undefined;
     loadedMesh = undefined;
+    options.onWait?.('opening');
     let host: BenchHost;
     try {
       host = await openHost(options, false);
@@ -1519,25 +1596,23 @@ const measureWith = async (
     run.host = host;
     afterWarmup = creationCount();
   };
-  const recover = async (row: string, error: DeviceLostError): Promise<void> => {
-    results.losses.push({
-      row,
-      at: new Date().toISOString(),
-      reason: error.reason,
-      message: error.message,
-    });
-    lossesNow += 1;
-    say(`${row}: the GPU device was lost (${error.message}); recorded`);
+  /** Goes on after a loss that is already saved. */
+  const recover = async (): Promise<void> => {
     if (lossesNow >= lossesPerRun) {
       throw new StopRunError(`${lossesNow} device losses in one run`);
     }
     // Browsers refuse WebGPU, or fall back to software, after several GPU resets in a short time.
+    options.onWait?.('loss');
     await pause(options.recoveryMilliseconds ?? (dry ? 100 : 15_000));
     await renewHost();
   };
 
-  /** Every frame of every stage passes here: it says what is drawn, and ends a row past its time. */
+  /** Every frame of every stage passes here: it says what is drawn, and ends a row past its time or under an error. */
   const watched = (technique: string): void => {
+    if (run.host.errors().length > seenErrors) {
+      // The row settles nothing any more, and its end is saved now, not after the frames it has left.
+      throw new RowLimitError('stopped after a WebGPU error');
+    }
     const milliseconds = performance.now() - watch.rowStarted;
     if (milliseconds > bounds.rowLimitMilliseconds) {
       throw new RowLimitError(`stopped after ${Math.round(milliseconds / 1000)} s, the longest a row may take`);
@@ -1563,36 +1638,32 @@ const measureWith = async (
     results.h7.atan2,
   ];
 
-  /** Draws a row under the watch and says how it ended. */
-  const attempt = async (
-    id: string,
-    work: () => Promise<void>,
-  ): Promise<{ state: RowState; reason?: string; lost?: DeviceLostError }> => {
+  type Ending = { state: RowState; reason?: string; lost?: DeviceLostError };
+  /** What the device has said against a row by now. */
+  const deviceEnding = (id: string): Ending | undefined => {
+    const lost = run.host.loss();
+    const hasErrors = recordErrors(id);
+    if (lost) {
+      return { state: 'device-lost', reason: 'the GPU device was lost in this row', lost };
+    }
+    return hasErrors ? { state: 'gpu-error', reason: 'the device reported a WebGPU error in this row' } : undefined;
+  };
+
+  /** Draws a row under the watch and says how it ended: `done` where nothing speaks against it yet. */
+  const attempt = async (id: string, work: () => Promise<void>): Promise<Ending> => {
     watch.technique = undefined;
     watch.rowStarted = performance.now();
-    const before = listsOf().map((list) => list.length);
-    let late: string | undefined;
+    let ending: Ending = { state: 'done' };
     try {
       await work();
     } catch (error) {
-      if (error instanceof DeviceLostError) {
-        return { state: 'device-lost', reason: 'the GPU device was lost in this row', lost: error };
-      }
-      if (!(error instanceof RowLimitError)) {
+      if (error instanceof RowLimitError) {
+        ending = { state: 'over-time', reason: error.message };
+      } else if (!(error instanceof DeviceLostError)) {
         throw error;
       }
-      late = error.message;
     }
-    // An error is reported a moment after the work it belongs to, at the latest once the GPU rested.
-    await pause(bounds.restMilliseconds);
-    if (recordErrors(id)) {
-      // What was found under an uncaptured error settles nothing.
-      for (const [index, list] of listsOf().entries()) {
-        list.splice(before[index]!);
-      }
-      return { state: 'gpu-error', reason: 'the device reported a WebGPU error in this row' };
-    }
-    return late === undefined ? { state: 'done' } : { state: 'over-time', reason: late };
+    return deviceEnding(id) ?? ending;
   };
 
   /** What a frame row says of an end; nothing for a row that is done, or that did not start. */
@@ -1602,6 +1673,70 @@ const measureWith = async (
     'over-time': 'stopped-row-time',
     crashed: 'cut-off',
     'stopped-twice': 'cut-off',
+  };
+
+  /**
+   * Draws a row the file holds as `drawing`, and saves how it ended before any wait that follows: a stop or a crash in
+   * the rest, the pause after a loss or the opening of a device finds the end in the file, not a row still drawing.
+   */
+  // oxlint-disable-next-line max-params -- As `row`, with the record it starts from.
+  const drawRow = async (
+    id: string,
+    record: RowRecord,
+    work: () => Promise<void>,
+    onEnd: RowEnd | undefined,
+  ): Promise<void> => {
+    const before = listsOf().map((list) => list.length);
+    const end = async ({ state, reason, lost }: Ending): Promise<void> => {
+      if (lost !== undefined || state === 'gpu-error') {
+        // What was found under a loss or an uncaptured error settles nothing.
+        for (const [index, list] of listsOf().entries()) {
+          list.splice(before[index]!);
+        }
+      }
+      const outcome = outcomes[state];
+      if (outcome) {
+        onEnd?.(outcome);
+      }
+      // Read through a copy: `watched` sets it while the work runs.
+      const { technique } = { ...watch };
+      const techniques = lost && technique !== undefined ? [technique] : record.techniques;
+      results.rows[id] = { ...record, state, reason, techniques };
+      memory.rows = remember(memory.rows, id, results.rows[id], thisRun);
+      // It ended here now, whatever another run's end of it was.
+      results.rows = withMemory(results.rows, memory.rows);
+      if (lost) {
+        lossesNow += 1;
+        results.losses.push({ row: id, at: new Date().toISOString(), reason: lost.reason, message: lost.message });
+      }
+      await save();
+      if (lost) {
+        say(`${id}: the GPU device was lost (${lost.message}); recorded`);
+      }
+      if (reason !== undefined) {
+        say(`${id}: left out: ${reason}`);
+      }
+    };
+
+    let ending = await attempt(id, work);
+    session.rows += 1;
+    if (ending.state !== 'done') {
+      await end(ending);
+    }
+    if (!ending.lost) {
+      // An error or a loss is reported a moment after the work it belongs to, at the latest once the GPU rested. Only
+      // then is a row done: one the run ends in before that is drawn again after Ctrl-C and left out after a crash.
+      options.onWait?.('work');
+      await pause(bounds.restMilliseconds);
+      const late = deviceEnding(id);
+      if (late !== undefined || ending.state === 'done') {
+        ending = late ?? ending;
+        await end(ending);
+      }
+    }
+    if (ending.lost) {
+      await recover();
+    }
   };
 
   /**
@@ -1627,32 +1762,18 @@ const measureWith = async (
     if (blocker) {
       const reason = `${blocker.technique} is not drawn on ${uses.fixture} again after ${blocker.by} (${blocker.state})`;
       results.rows[id] = { ...record, state: 'blocked', reason, by: blocker.by };
-    } else {
-      // An error between two rows is the one before's or the browser's own, never the next one's.
-      recordErrors(noRow);
-      results.rows[id] = { ...results.rows[id], ...record, from };
+      session.rows += 1;
       await save();
-      options.onRow?.(id, run.host);
-      const { state, reason, lost } = await attempt(id, work);
-      const outcome = outcomes[state];
-      if (outcome) {
-        onEnd?.(outcome);
-      }
-      results.rows[id] = { ...record, state, reason };
-      if (lost) {
-        // Read through a copy: `watched` sets it while the work runs.
-        const { technique } = { ...watch };
-        results.rows[id].techniques = technique === undefined ? record.techniques : [technique];
-        recordErrors(id);
-        await recover(id, lost);
-      }
-    }
-    const { reason } = results.rows[id];
-    if (reason !== undefined) {
       say(`${id}: left out: ${reason}`);
+      return;
     }
-    session.rows += 1;
+    // An error between two rows is the one before's or the browser's own, never the next one's.
+    recordErrors(noRow);
+    results.rows[id] = { ...results.rows[id], ...record, from };
+    memory.rows = remember(memory.rows, id, results.rows[id], thisRun);
     await save();
+    options.onRow?.(id, run.host);
+    await drawRow(id, record, work, onEnd);
   };
 
   const viewOf = (loadedBounds: number[], scale = 1, base: { width: number; height: number } = size): BenchView => ({
@@ -2325,9 +2446,13 @@ const measureWith = async (
   const already = steps.filter((step) => results.finished.includes(step.id)).length;
   // A row an earlier run left `drawing` is what that run ended in, whichever pass drew it.
   const crashed = endDrawing(results.rows, 'crash');
+  // What crashed or lost the device on this adapter under another commit or browser is left out here too.
+  memory.rows = settleMemory(memory.rows);
+  results.rows = withMemory(results.rows, memory.rows);
+  const elsewhere = Object.keys(results.rows).filter((id) => results.rows[id]!.run !== undefined);
   try {
     await save();
-    for (const id of crashed) {
+    for (const id of [...crashed, ...elsewhere]) {
       say(`${id}: left out: ${results.rows[id]!.reason}`);
     }
     say(`${steps.length} steps, ${already} already finished in ${name}`);
@@ -2358,6 +2483,7 @@ const measureWith = async (
     }
     session.stopped = error.message;
     endDrawing(results.rows, 'undo');
+    endDrawing(memory.rows, 'undo');
     try {
       await save();
     } catch (saveError) {
@@ -2816,6 +2942,15 @@ const editComparison = (results: BenchResults): 'holds' | 'unresolved' | 'incomp
   return holds ? 'holds' : 'unresolved';
 };
 
+/**
+ * The rows no ordinary run draws again though they are not done, each with its reason.
+ *
+ * @param results - The measured results.
+ * @returns One line a row.
+ */
+export const leftOutLines = ({ rows }: Pick<BenchResults, 'rows'>): string[] =>
+  leftOutRows(rows).map(({ id, reason }) => `${id}: left out: ${reason}`);
+
 /** What the gate reads beside its tables, a line each. */
 const reasonsOf = (results: BenchResults): string[] => {
   const line = classFrameLine(results.deviceClass as DeviceClass);
@@ -2835,25 +2970,14 @@ const reasonsOf = (results: BenchResults): string[] => {
     "H6 draws the bench's own proxies without a trim index: it says nothing of the shipped programs in a drag",
     ...results.losses.map((loss) => `The GPU device was lost on ${loss.row}`),
     ...errorLines(results),
-    ...leftOutRows(results.rows).map(({ id, reason }) => `${id}: ${reason}`),
     ...restLines(results),
     ...h7Notes(results),
   ];
 };
 
-/**
- * The outcome for the class. H7 blocks it on a measured failure. Then GH-2 decides, from the shipped programs' rows
- * alone, a table each (PA-4 § 1.4, D39): the table view may be the default of the tables that hold both lines in both
- * runs. Where no table holds, Gate GH's criteria table goes on in its order: FA when some governor rung holds 50 ms on
- * every analytic rung, FB when an evaluated grid holds the class line on every freeform fixture, FC otherwise. A
- * criterion that nothing measured settles gives `incomplete`, never a miss, so FC is never read from a missing row. The
- * principal architect decides; this is the reading the results support.
- *
- * @param results - The measured results.
- * @returns Outcome and reasons.
- */
+/** {@link verdictOf} without the rows left out. */
 // oxlint-disable-next-line complexity -- The criteria, one after another.
-export const verdictOf = (results: BenchResults): BenchResults['verdict'] => {
+const readVerdict = (results: BenchResults): BenchResults['verdict'] => {
   const deviceClass = results.deviceClass as DeviceClass;
   if (results.softwareAdapter) {
     return {
@@ -2921,4 +3045,21 @@ export const verdictOf = (results: BenchResults): BenchResults['verdict'] => {
     return read('incomplete: no table holds GH-2 or the governor line, and H3 is not settled (FB or FC)');
   }
   return read(some === 'holds' ? 'FB: table-driven patches' : 'FC: mesh only');
+};
+
+/**
+ * The outcome for the class. H7 blocks it on a measured failure. Then GH-2 decides, from the shipped programs' rows
+ * alone, a table each (PA-4 § 1.4, D39): the table view may be the default of the tables that hold both lines in both
+ * runs. Where no table holds, Gate GH's criteria table goes on in its order: FA when some governor rung holds 50 ms on
+ * every analytic rung, FB when an evaluated grid holds the class line on every freeform fixture, FC otherwise. A
+ * criterion that nothing measured settles gives `incomplete`, never a miss, so FC is never read from a missing row. The
+ * principal architect decides; this is the reading the results support. Whatever the outcome, its reasons name every row
+ * left out.
+ *
+ * @param results - The measured results.
+ * @returns Outcome and reasons.
+ */
+export const verdictOf = (results: BenchResults): BenchResults['verdict'] => {
+  const verdict = readVerdict(results);
+  return { ...verdict, reasons: [...verdict.reasons, ...leftOutLines(results)] };
 };

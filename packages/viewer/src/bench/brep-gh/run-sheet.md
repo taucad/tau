@@ -9,6 +9,18 @@ bytes, paths or account data.
 Run it in the same session as the field program's hardware runs (its `/__debug/field-bench` page, S-05 and S-11), on the
 same machines, so that both programs' files describe the same drivers.
 
+## Three rules for the operator
+
+1. **Keep over 8 GB of disk free**, during the run too: below that the command does not start, and a run stops with
+   everything saved.
+2. **After a freeze, close the terminal; do not press Ctrl-C.** Ctrl-C says that the row under way was harmless, and the
+   next run draws it again. Once the log says `the GPU device was lost (...); recorded`, the loss is saved and Ctrl-C is
+   safe, also in the 15 s pause after it.
+3. **Use `BREP_GH_RETRY=1` only last**, when all else is saved: it draws again the rows that crashed.
+
+You may pull a new commit or update the browser between runs: what crashed or lost the device stays left out. Rows
+measured before are in the old commit's file, though, so one verdict needs one commit and one browser.
+
 ## Before the session
 
 - Check out the branch that carries this folder and run `pnpm install --frozen-lockfile` from the Tau root.
@@ -25,7 +37,8 @@ same machines, so that both programs' files describe the same drivers.
   peaks at 1.5 GB of memory and writes under 10 MB. A discrete GPU's or a driver's own memory is not in that figure.
   The disk line keeps a machine whose swap grows by all of the bench's memory above the 6 GB at which one went down.
 - To stop a run, press Ctrl-C in its terminal: `pnpm`, Vitest and Chromium all end within seconds and the same command
-  goes on later, from the row it was stopped in. A row stopped by hand twice is left out. Only Ctrl-C counts as a stop
+  goes on later, from the row it was stopped in. How a row ended is saved before the bench waits for anything else, so a
+  stop in the pause after a device loss, an error or the time limit does not have that row drawn again. A row stopped by hand twice is left out. Only Ctrl-C counts as a stop
   by hand. A closed terminal, a logout or a `kill` ends the run too, but a hung GPU can end a login session the same way,
   so the row under way then counts as one a crash ended (see "After a crash"). So does a reload of the page.
   Should `pnpm` or `nx` be killed outright instead, the run ends by itself at its next save.
@@ -76,18 +89,26 @@ All commands run from the Tau root.
   around it: it lists the checks that do not pass (A1 to A4, `atan2`, A3) under the log; read them in the file too.
 - **One file, any number of runs.** Rows are saved whole after each one (temporary file, `fsync`, rename). A run of the
   same commit, adapter, browser and protocol goes on in the same file and skips what is finished, so stages run apart
-  (`BREP_GH_ONLY=H3`, then the rest) end in one verdict. To measure again from nothing, move the file away. A changed
-  working tree gets a file of its own.
+  (`BREP_GH_ONLY=H3`, then the rest) end in one verdict. To measure again from nothing, move the file away, and the adapter's
+  memory (below) with it. A changed working tree gets a file of its own.
 - **After a crash.** The row a run ended in without a word (a crash, a power cut, a kill, a closed terminal) may be what
   took the machine down, in the retry pass too. The next run does not draw it: it leaves the row out (`crashed`), with
   everything else that draws its technique on its fixture (`blocked`), and goes on. That table then reads as open, and
   the verdict as incomplete. To settle it, run once more with `BREP_GH_RETRY=1` when all else is saved: those rows are
   drawn last.
-- **A WebGPU error** that nothing catches is written against the row it came in (`errors`). That row settles nothing
+- **The adapter's memory.** `brep-gh-memory-<digest>.json`, beside the results files (on the page, in the browser's
+  storage), holds the rows that crashed or lost the device on this adapter, by fixture and technique. Every commit,
+  browser version and class on that adapter reads it: the results file lists such a row with the commit and browser it
+  ended in, and leaves out what draws its technique on its fixture. A crashed row drawn to its end with
+  `BREP_GH_RETRY=1` leaves the memory. One that lost the device stays; to measure it again after a fix, on a new commit,
+  move the memory file away. A stop by hand, an error or the time limit is not remembered beyond its results file.
+- **A file of another bench version** is never read or changed. The command warns of each in the folder, since what
+  crashed in it is not known to this run, and refuses to start where the file has this run's own name: move it away.
+- **A WebGPU error** that nothing catches ends its row before the next frame and is written against the row it came in (`errors`). That row settles nothing
   (`gpu-error`, or no entry at all for H4, H6 and H7), the other rows stand, and the command fails once, in the run
   where it happened.
 - **Where each row stands** is in the results file's `rows`, with the reason for one left out; the verdict's reasons list
-  those too. `BREP_GH_RETRY=1` draws again every row in the middle group.
+  those too, whatever its outcome, and the command prints them at its end. `BREP_GH_RETRY=1` draws again every row in the middle group.
 
   | `rows[].state`                                                  | Drawn by the next run       |
   | --------------------------------------------------------------- | --------------------------- |
@@ -136,8 +157,8 @@ and a submission that holds it too long loses the device, so:
   retry on the same machine will most likely end the same way.
 - **Hung submission.** A submission the GPU does not answer in 10 s is a lost device: the bench destroys the device and
   goes on as below. The dry run waits 5 minutes, since a software adapter is slow and not hung.
-- **Device loss.** The row says `device-lost`, `losses` names it, and the run goes on with a fresh device after 15 s.
-  The technique is not drawn again on that fixture in any stage or later run (`blocked`; caps count as the same
+- **Device loss.** The row says `device-lost`, `losses` names it, and the run goes on with a fresh device after 15 s, the loss saved first.
+  The technique is not drawn again on that fixture in any stage or later run, on any commit (`blocked`; caps count as the same
   technique), whatever `BREP_GH_RETRY` says. After three losses the run stops; the same command goes on.
 
 ## Measurements

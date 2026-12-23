@@ -472,7 +472,7 @@ const slowGate = (framed: Record<number, number>): FrameRow[] =>
 /** A passing HC2 run: H7 clean on every view, GH-2 at 10 ms on every table, nothing else measured. */
 const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   schema: 'tau.brep-gh-bench',
-  version: 8,
+  version: 9,
   createdAt: '2026-12-17T00:00:00.000Z',
   measuredFrom: '2026-12-17T00:00:00.001Z',
   source: { commit: '0123456789abcdef0123456789abcdef01234567' },
@@ -802,7 +802,33 @@ describe('Verdict (Gate GH, GH-2)', () => {
     const { reasons } = verdictOf(results({ rows }));
 
     expect(reasons).toContain(`H4 ${fixture}: not settled (left out: ${id})`);
-    expect(reasons).toContain(`${id}: ${reason}`);
+    expect(reasons).toContain(`${id}: left out: ${reason}`);
+  });
+
+  it('should name the rows left out whatever the outcome', () => {
+    const rows: BenchResults['rows'] = {
+      'H7 lego v1': {
+        state: 'crashed',
+        step: 'H7 lego',
+        fixture: 'lego',
+        techniques: ['shipped+grids'],
+        reason: 'a crash',
+      },
+    };
+    const outcomes: Array<Partial<BenchResults>> = [
+      {},
+      { h7: { rows: [], atan2: [] } },
+      { h7: { rows: [goodRow('lego')], atan2: atan2Probes.map((probe) => ({ ...probe, own: 9 })) } },
+      { a3: { modulesAfterWarmup: 1, pipelinesAfterWarmup: 0 } },
+      { softwareAdapter: true },
+      { profile: 'dry-run' },
+    ];
+    const verdicts = outcomes.map((overrides) => verdictOf(results({ ...overrides, rows })));
+
+    expect(new Set(verdicts.map(({ outcome }) => outcome)).size).toBe(outcomes.length);
+    for (const { reasons } of verdicts) {
+      expect(reasons.filter((reason) => reason === 'H7 lego v1: left out: a crash')).toHaveLength(1);
+    }
   });
 
   it('should say that H6 does not time the shipped programs', () => {

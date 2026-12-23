@@ -8,12 +8,14 @@ import {
   gateLines,
   h7Notes,
   h7Problems,
+  leftOutLines,
   parseDeviceClass,
   resultsFileName,
   runBrepGhBench,
   runProblems,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchProfileName, BenchStore } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import { olderFilesWarning } from '#bench/brep-gh/brep-gh-resume.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
 const form = document.querySelector<HTMLFormElement>('#bench-form');
@@ -67,6 +69,10 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
   try {
     // Refuses to start without a known class, before any GPU work.
     const deviceClass = parseDeviceClass(typeof chosen === 'string' ? chosen : undefined, profile);
+    const warnings = olderFilesWarning(Object.entries(localStorage).filter(([name]) => name.startsWith('brep-gh-')));
+    if (log && warnings.length > 0) {
+      log.textContent += `warning: ${warnings.join('; ')}\n`;
+    }
     const results = await runBrepGhBench({
       profile,
       deviceClass,
@@ -80,6 +86,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       retry: new URLSearchParams(globalThis.location.search).get('retry') === '1',
       budgetMinutes: Number(new URLSearchParams(globalThis.location.search).get('budget') ?? 20),
       commit,
+      warnings,
       store,
       source: committedFixtures,
       userAgent: navigator.userAgent,
@@ -99,7 +106,7 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       download.click();
     }
     if (log) {
-      log.textContent += `${[...gateLines(results), ...results.restEffect].join('\n')}\n`;
+      log.textContent += `${[...gateLines(results), ...results.restEffect, ...leftOutLines(results)].join('\n')}\n`;
     }
     // The page has no Vitest around it: it shows the checks the command asserts.
     const problems = [

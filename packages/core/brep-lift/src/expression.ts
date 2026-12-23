@@ -126,9 +126,20 @@ export function createLowering(
  * @param value - The expression.
  * @param input - The lift input (for parameter indices).
  * @param out - Where to add them.
+ * @param seen - The nodes visited: expressions share them, and a walk that forgets takes exponential time.
  */
-export function pointersOf(value: unknown, input: Pick<LiftInput, 'parameters'>, out: Set<string>): void {
+// oxlint-disable-next-line max-params -- the recursion's own state.
+export function pointersOf(
+  value: unknown,
+  input: Pick<LiftInput, 'parameters'>,
+  out: Set<string>,
+  seen = new Set<unknown>(),
+): void {
   if (isLiftNode(value)) {
+    if (seen.has(value)) {
+      return;
+    }
+    seen.add(value);
     if (value.op === 'parameter') {
       const { label } = value;
       const pointer = typeof label === 'number' ? input.parameters?.[label] : label;
@@ -137,15 +148,15 @@ export function pointersOf(value: unknown, input: Pick<LiftInput, 'parameters'>,
       }
     }
     for (const operand of value.operands) {
-      pointersOf(operand, input, out);
+      pointersOf(operand, input, out, seen);
     }
   } else if (Array.isArray(value)) {
     for (const item of value) {
-      pointersOf(item, input, out);
+      pointersOf(item, input, out, seen);
     }
   } else if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
     for (const item of Object.values(value)) {
-      pointersOf(item, input, out);
+      pointersOf(item, input, out, seen);
     }
   }
 }

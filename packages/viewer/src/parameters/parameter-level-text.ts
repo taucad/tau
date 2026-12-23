@@ -25,21 +25,37 @@ const reasonText: Readonly<Record<string, string>> = {
 };
 
 /**
- * A parameter's level in words.
+ * A parameter's level in words, true of a drag that starts now.
  *
- * @param level - The level and its reason code.
- * @returns Whether the view follows a drag at once, that as a title, and why; never the code.
+ * @param level - The level and its reason code, and what stands in its way for now.
+ * @returns A title for what a drag does, and why; never the code. `isPreviewable` tells which glyph stands for it: a
+ *   preview that is only on its way keeps its own, so a glyph does not change with each build.
  */
 export const describeParameterLevel = ({
   level,
   reason,
-}: ParameterLevel): Readonly<{ isInstant: boolean; title: string; why: string }> => {
-  const isInstant = level === 'pose' || level === 'exact';
+  blocked,
+}: ParameterLevel): Readonly<{ isPreviewable: boolean; title: string; why: string }> => {
+  const isPreviewable = level === 'pose' || level === 'exact';
+  if (isPreviewable && blocked === 'no-program') {
+    return {
+      isPreviewable,
+      title: 'No quick preview right now',
+      why: 'A drag rebuilds the model until there is one for this build.',
+    };
+  }
+  if (isPreviewable && blocked === 'other-view') {
+    return {
+      isPreviewable: false,
+      title: 'Rebuilds the model',
+      why: 'Another open view of this model cannot follow a drag without a rebuild.',
+    };
+  }
   return {
-    isInstant,
-    title: isInstant ? 'Updates instantly while dragging' : 'Rebuilds the model',
+    isPreviewable,
+    title: isPreviewable ? 'Updates instantly while dragging' : 'Rebuilds the model',
     why:
       reasonText[reason] ??
-      (isInstant ? 'The model is rebuilt when you let go.' : 'Tau cannot preview it without a rebuild.'),
+      (isPreviewable ? 'The model is rebuilt when you let go.' : 'Tau cannot preview it without a rebuild.'),
   };
 };

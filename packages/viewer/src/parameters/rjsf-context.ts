@@ -35,6 +35,11 @@ export type ParameterLevel = Readonly<{
   level: 'pose' | 'exact' | 'first-order' | 'structural';
   /** A reason code of `@taucad/scalar-core`. A row shows it in words; one it does not know gets a general sentence. */
   reason: string;
+  /**
+   * Why a drag rebuilds the model for now although the level says the view can follow it. `no-program`: the build on
+   * screen has no quick preview yet. `other-view`: another view of the model cannot follow a drag. Absent when it can.
+   */
+  blocked?: 'no-program' | 'other-view';
 }>;
 
 /**

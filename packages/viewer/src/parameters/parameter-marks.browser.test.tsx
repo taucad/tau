@@ -25,6 +25,8 @@ const manifest = { bindings: {}, bindingDeclarations: {}, provenance: {} } as un
 /** A unit whose levels arrive after its rows, as the program's do. */
 const levelledCommit = () => {
   let isKnown = false;
+  let blocked: ParameterLevel['blocked'];
+  let current = levels;
   const listeners = new Set<() => void>();
   const commit: ParameterCommit = {
     target: { authority: 'test', root: '', entry: 'main.ts' },
@@ -35,7 +37,7 @@ const levelledCommit = () => {
     commit: async () => undefined,
     setValue: async () => undefined,
     levels: {
-      level: (pointer) => (isKnown ? levels[pointer] : undefined),
+      level: (pointer) => (isKnown ? current[pointer] : undefined),
       subscribe(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -44,9 +46,17 @@ const levelledCommit = () => {
   };
   return {
     commit,
-    arrive() {
+    /** The levels as they stand once a program arrives, or while something keeps it from being used. */
+    arrive(reason?: ParameterLevel['blocked']) {
       act(() => {
         isKnown = true;
+        blocked = reason;
+        current = Object.fromEntries(
+          Object.entries(levels).map(([pointer, level]) => [
+            pointer,
+            level.level === 'exact' && blocked !== undefined ? { ...level, blocked } : level,
+          ]),
+        );
         for (const listener of listeners) {
           listener();
         }
@@ -164,6 +174,15 @@ describe('parameter marks', () => {
     expect(before).toHaveLength(8);
     arrive();
     expect(places()).toEqual(before);
+    // A source edit or a commit: the program goes and comes back, and no box moves, the value fields' included.
+    const settled = boxes();
+    arrive('no-program');
+    expect(screen.getByRole('button', { name: 'Width: no quick preview right now' })).toBeInTheDocument();
+    expect(boxes()).toEqual(settled);
+    arrive('other-view');
+    expect(boxes()).toEqual(settled);
+    arrive();
+    expect(boxes()).toEqual(settled);
     const panel = screen.getByTestId('panel').getBoundingClientRect();
     for (const input of screen.getAllByLabelText(/^Input for/)) {
       expect(input.getBoundingClientRect().width).toBeGreaterThan(32);

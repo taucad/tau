@@ -70,6 +70,26 @@ describe('ParameterLevelInfo', () => {
     expect(store.listeners.size).toBe(0);
   });
 
+  it('should keep its glyph and change its words alone while a new build has no preview yet', () => {
+    const level = { level: 'exact', reason: 'lifted' } as const;
+    const store = levelStore(level);
+    renderInfo(store.source);
+    const button = screen.getByRole('button');
+    const glyph = button.innerHTML;
+    act(() => {
+      store.set({ ...level, blocked: 'no-program' });
+    });
+    // The same element, so an open tooltip stays open.
+    expect(screen.getByRole('button')).toBe(button);
+    expect(button).toHaveAccessibleName('Width: no quick preview right now');
+    expect(button.innerHTML).toBe(glyph);
+    act(() => {
+      store.set({ ...level, blocked: 'other-view' });
+    });
+    expect(button).toHaveAccessibleName('Width: rebuilds the model');
+    expect(button.innerHTML).not.toBe(glyph);
+  });
+
   it('should say why on keyboard focus, and close on Escape', async () => {
     renderInfo(levelStore({ level: 'structural', reason: 'count' }).source);
     await userEvent.tab();
@@ -89,6 +109,14 @@ describe('describeParameterLevel', () => {
     expect(why).not.toBe(general);
     expect(why).toMatch(/^[A-Z].*\.$/u);
     expect(why).not.toMatch(/\w-\w/u);
+  });
+
+  it('should say why a parameter the view could follow is rebuilt for now, and nothing new of one it cannot', () => {
+    const words = (level: ParameterLevel['level'], blocked: ParameterLevel['blocked']) =>
+      describeParameterLevel({ level, reason: 'lifted', ...(blocked === undefined ? {} : { blocked }) }).why;
+    const why = [words('exact', undefined), words('exact', 'no-program'), words('exact', 'other-view')];
+    expect(new Set(why).size).toBe(3);
+    expect(words('structural', 'other-view')).toBe(words('structural', undefined));
   });
 
   it('should say something true of a code it does not know', () => {

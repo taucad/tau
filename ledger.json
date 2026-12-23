@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-23T03:22:02.215Z",
+  "updatedAt": "2026-12-23T03:28:20.945Z",
   "ingested": [
     {
       "run": 48212900090,
@@ -76,31 +76,6 @@
       "conclusion": "failure",
       "artifacts": 4,
       "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48219533990,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "b402b9eb0612c1a80d43777f230d82663a209c96",
-      "at": "2026-12-09T03:26:24Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48220132618,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "e8beba91e05fec1b5186ad6c4302f75141cdefe1",
-      "at": "2026-12-09T03:26:18Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -20999,6 +20974,18 @@
       "rejected": 0
     },
     {
+      "run": 51235363495,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "8c7e7e0d74f8c1626d565c6fada733a8e917a395",
+      "at": "2026-12-23T03:28:05Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 51236166162,
       "attempt": 1,
       "event": "merge_group",
@@ -21008,6 +20995,19 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51236949175,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "361452f436d8d739623961ecf610f9fd4e7b2d70",
+      "at": "2026-12-23T03:28:01Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -21356,14 +21356,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 820,
-      "tests": 820,
+      "executions": 821,
+      "tests": 821,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-23T03:12:18Z",
+      "lastSeen": "2026-12-23T03:28:01Z",
       "targets": {
-        "vitest linux-x64 project=suites": 787
+        "vitest linux-x64 project=suites": 788
       }
     },
     "archive-core:test": {
@@ -165484,6 +165484,15 @@
         "attempt": 1,
         "at": "2026-12-23T02:48:32Z"
       }
+    },
+    "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #359 2026-12-23": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts",
+      "since": "2026-12-23T03:28:20.945Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-16": {
       "path": "packages/host/quarantine.json",

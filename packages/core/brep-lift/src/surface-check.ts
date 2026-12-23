@@ -27,9 +27,14 @@ export type TableCheck = Readonly<{
    *   structure changed with a `first-order` parameter, or a parameter already demoted by a failed check may explain
    *   every difference.
    * - `agrees`: every value compared is within tolerance.
-   * - `differs`: some value is not, or the structure changed under a program that promised it.
+   * - `differs`: some value is not, or the new table has other faces than a program promised.
    */
   outcome: 'no-claim' | 'agrees' | 'differs';
+  /**
+   * Whether tables that agree list their faces, loops or corners differently, their structures too perhaps: the program
+   * was right, and its outputs still address the previous table alone.
+   */
+  relisted: boolean;
   /** The previous artifact's structure: the demotions hold for its life. */
   structure: string;
   /** Pointers to demote to `first-order` with `check-failed`; empty unless the outcome is `differs`. */
@@ -73,7 +78,8 @@ const causesOf = (
  * {@link liftWordTolerance} or two `f32` steps of the value, whichever is larger, and angles within
  * {@link liftAngleTolerance}. A plane is compared without regard to where its frame sits inside it, and a cylinder to
  * where its origin sits on its axis (their trims are compared where they fall), and a posed part by where its transform
- * puts it, radii included.
+ * puts it, radii included. The faces of a part are compared as a set, so a kernel that lists the same faces in another
+ * order, with loops that start elsewhere or corners on a straight edge, agrees (`relisted`).
  *
  * The program is trusted only inside its guards, so outside them the answer is `no-claim`. The words a drag wrote into
  * the previous table do not change the answer.
@@ -106,7 +112,7 @@ export function checkArrivedTable(
   table: FaceTable,
 ): TableCheck {
   const { structure } = artifact.table.header;
-  const nothing = { structure, demoted: [], maxError: 0 } as const;
+  const nothing = { structure, relisted: false, demoted: [], maxError: 0 } as const;
   const plan = planPreview(artifact, changed);
   if (plan.lane === 'kernel') {
     return { outcome: 'no-claim', ...nothing };
@@ -121,24 +127,22 @@ export function checkArrivedTable(
   // A first-order parameter promises the words it writes, and never the structure or the others. One given at its base
   // plans `anchors` too, but takes no promise back.
   const partial = moved.some((slot) => artifact.slots[slot]!.level === 'first-order');
-  if (table.header.structure !== structure) {
-    return partial
-      ? { outcome: 'no-claim', ...nothing }
-      : { outcome: 'differs', ...nothing, demoted: pointersOf(moved) };
+  if (partial && table.header.structure !== structure) {
+    return { outcome: 'no-claim', ...nothing };
   }
   const findings = compareOutputs({ ...artifact, values: plan.outputs }, table, {
     length: liftWordTolerance,
     angle: liftAngleTolerance,
     everyWord: !partial,
   });
-  const { maxError } = findings;
+  const { maxError, relisted } = findings;
   if (findings.differing.length === 0 && !findings.unattributed) {
-    return { outcome: 'agrees', structure, demoted: [], maxError };
+    return { outcome: 'agrees', structure, relisted, demoted: [], maxError };
   }
   const demoted = pointersOf(causesOf(artifact, moved, findings));
   return demoted.length === 0
     ? { outcome: 'no-claim', ...nothing }
-    : { outcome: 'differs', structure, demoted, maxError };
+    : { outcome: 'differs', structure, relisted: false, demoted, maxError };
 }
 
 /**

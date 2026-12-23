@@ -86,7 +86,7 @@ const plan = planPreview(applyDemotions(arrived, mask), { '/width': 46 });
 | `/rules`: `liftRuleNames`, `liftRuleFamilies`            | The rule vocabulary and the guard set each family declares                            |
 | `/check`: `compareLiftedWords(artifact, slots, shadows)` | Every output against kernel words, with the guards that fail there                    |
 | `/check`: `checkAllParametersMoved(...)`                 | The all-parameters-moved check; returns the pointers to demote (`check-failed`)       |
-| `/check`: `checkArrivedTable(artifact, changed, table)`  | The surfaces a program predicted against those of a new table; the pointers to demote |
+| `/check`: `checkArrivedTable(artifact, changed, table)`  | The faces a program predicted against a new table's, as a set; the pointers to demote |
 | `/check`: `addDemotions`, `applyDemotions`               | A host's demotion mask: add a check's result, apply it before `planPreview`           |
 | `/check`: `demoteSlots(slots, pointers, reason?)`        | Slots demoted to `first-order` for the life of a structure                            |
 | `/check`: `liftWordTolerance`, `liftAngleTolerance`      | The comparison's pass lines: 1e-4 mm for lengths, 1e-6 rad for angle outputs          |

@@ -512,3 +512,73 @@ describe('a change of two parameters, one already demoted', () => {
     expect(checkArrivedTable(arc, both, scene(1, disc))).toMatchObject({ outcome: 'no-claim', demoted: [] });
   });
 });
+
+describe('faces listed another way', () => {
+  const sheet = (height: number): Face => ({
+    kind: faceKind.plane,
+    surface: words([0, 0, height, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+    box: [0, 4, 0, 3],
+    curves: [],
+  });
+  const tube = (radius: number): Face => ({
+    kind: faceKind.cylinder,
+    surface: words([9, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, radius]),
+    box: [-Math.PI, Math.PI, 0, 5],
+    curves: [],
+  });
+  const base = programOn(tableOfFaces([sheet(0), sheet(5), tube(2)]));
+
+  it.each([
+    ['of one structure', [sheet(5), sheet(0), tube(2)]],
+    ['of another structure', [tube(2), sheet(0), sheet(5)]],
+  ] as const)('should agree in tables %s', (_, faces) => {
+    expect(checkArrivedTable(base, changed, tableOfFaces(faces))).toMatchObject({
+      outcome: 'agrees',
+      relisted: true,
+      demoted: [],
+    });
+  });
+
+  it.each([
+    ['a radius is another', [tube(2.001), sheet(0), sheet(5)]],
+    ['a plane is elsewhere', [sheet(5.001), sheet(0), tube(2)]],
+    ['a face is missing', [tube(2), sheet(0)]],
+    ['a face is there twice', [tube(2), sheet(0), sheet(0)]],
+  ] as const)('should differ, never make no claim, where %s', (_, faces) => {
+    expect(checkArrivedTable(base, changed, tableOfFaces(faces))).toMatchObject({
+      outcome: 'differs',
+      relisted: false,
+      demoted: ['/s'],
+    });
+  });
+
+  /** Part of a tube, from angle `from` to `to` about its axis, in a frame turned by `turn`. */
+  const turnedTube = (turn: number, from = -Math.PI, to = Math.PI): Face => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    return {
+      ...tube(2),
+      surface: words([9, 0, 0, c, s, 0, -s, c, 0, 0, 0, 1, 2]),
+      box: [from - turn, to - turn, 0, 5],
+    };
+  };
+
+  it('should agree where another structure cuts a tube open at another angle, and not where it is another part of it', () => {
+    const cut = { ...turnedTube(2.5), box: tube(2).box };
+    expect(checkArrivedTable(base, changed, tableOfFaces([cut, sheet(0), sheet(5)])).outcome).toBe('agrees');
+    const half = programOn(tableOfFaces([sheet(0), sheet(5), turnedTube(0, 0, 3)]));
+    const compareWith = (face: Face) => checkArrivedTable(half, changed, tableOfFaces([face, sheet(0), sheet(5)]));
+    expect(compareWith(turnedTube(2.5, 0, 3)).outcome).toBe('agrees');
+    expect(compareWith(turnedTube(2.5, 0.01, 3.01)).outcome).toBe('differs');
+    expect(compareWith(turnedTube(0, 0.01, 3.01)).outcome).toBe('differs');
+    // An axis that leaves the plane across the tube is no turn.
+    const table = tableOfFaces([sheet(0), sheet(5), tube(2)]);
+    const askew = drawing(table, { surfaces: { 29: 1e-3 } });
+    expect(checkArrivedTable(askew, changed, tableOfFaces([cut, sheet(0), sheet(5)])).outcome).toBe('differs');
+  });
+
+  it('should make no claim about the faces of a first-order parameter', () => {
+    const [slot] = base.slots;
+    const partial: TracedArtifact = { ...base, slots: [{ ...slot!, level: 'first-order' }] };
+    expect(checkArrivedTable(partial, changed, tableOfFaces([tube(2), sheet(0), sheet(5)])).outcome).toBe('no-claim');
+  });
+});

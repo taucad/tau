@@ -352,7 +352,10 @@ function buildMeasurementFeatures(
       const edgeLimit = json.accessors?.[primitive.attributes?.['POSITION'] ?? -1]?.count;
       const faceUnit = primitive.extras?.['tauFaceGroupUnit'] ?? source.sourceRefs?.['faceGroupUnit'];
       const edgeSpanWidth =
-        source.sourceRefs?.['kernelId'] === 'replicad' && edgeGroups && countsLineVertices(edgeGroups, edgeLimit)
+        primitive.mode === 1 &&
+        source.sourceRefs?.['kernelId'] === 'replicad' &&
+        edgeGroups &&
+        countsLineVertices(edgeGroups, edgeLimit)
           ? 1
           : 3;
       const edgeUnit = primitive.extras?.['tauEdgeGroupUnit'] ?? source.sourceRefs?.['edgeGroupUnit'];

@@ -148,8 +148,11 @@ describe('displayed Replicad edges', () => {
           continue;
         }
         const { meshIndex, primitiveIndex } = feature.primitive;
-        const accessor =
-          json.accessors![json.meshes![meshIndex]!.primitives![primitiveIndex]!.attributes!['POSITION']!]!;
+        const primitive = json.meshes![meshIndex]!.primitives![primitiveIndex]!;
+        const accessor = json.accessors![primitive.attributes!['POSITION']!]!;
+        // The viewer also reads the vertex counts of older files, so check what this kernel wrote.
+        const last = (primitive.extras!['edgeGroups'] as Array<{ start: number; count: number }>).at(-1)!;
+        expect(last.start + last.count).toBe(accessor.count * 3);
         const offset = (json.bufferViews![accessor.bufferView!]!.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
         const positions = new Float32Array(bin.slice(offset, offset + accessor.count * 12).buffer);
         const point = (vertex: number) => positions.subarray(vertex * 3, vertex * 3 + 3);

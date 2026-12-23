@@ -51,6 +51,8 @@ export type ShownBrepTable = Readonly<{
   presenter: BrepTablePresenter;
   pack: BrepTablePack;
   components: BrepTableComponents;
+  /** Whether the artifact has a program, whose steps the edge lines will follow. */
+  hasProgram: boolean;
 }>;
 
 /**
@@ -175,6 +177,7 @@ export function useBrepTableInteraction({
   const presenter = shown?.presenter;
   const pack = shown?.pack;
   const components = shown?.components;
+  const hasProgram = shown?.hasProgram === true;
   const edgeColor = colorScheme === 'dark' ? gltfEdgeColorDarkMode : gltfEdgeColorLightMode;
   const edgeColorRef = useRef(edgeColor);
   edgeColorRef.current = edgeColor;
@@ -208,10 +211,16 @@ export function useBrepTableInteraction({
       edgesRef.current.show(pack);
       return;
     }
-    edgesRef.current = createBrepTableEdges(pack, edgeColorRef.current);
+    edgesRef.current = createBrepTableEdges(pack, edgeColorRef.current, { onChange: invalidate });
     groupRef.current?.add(edgesRef.current.group);
     warmUpRef.current = { sets: warmUpSets(componentMeshesRef.current.empty), step: -1 };
-  }, [groupRef, pack, presenter]);
+  }, [groupRef, invalidate, pack, presenter]);
+  // Ahead of the first step: the program can come after its table, with the same pack.
+  useLayoutEffect(() => {
+    if (hasProgram) {
+      edgesRef.current?.prepare();
+    }
+  }, [hasProgram, pack, presenter]);
 
   useLayoutEffect(() => {
     edgesRef.current?.setColor(edgeColor);

@@ -344,8 +344,6 @@ type ApplyFatLineSegmentsOptions = Readonly<{
   edgeColor?: number;
   /** Keep a live pose target as the parent when edges are expanded after presentation. */
   preserveSourceNodes?: boolean;
-  /** The shared material of an earlier call, for a scene whose lines change while its pipelines stay. */
-  material?: GltfFatLineMaterial;
 }>;
 
 /**
@@ -431,6 +429,25 @@ export function setGltfFatLineEmphasis(object: Object3D, emphasis: ModelComponen
   line.renderOrder = viewportRenderTiers.modelEmphasisEdge;
 }
 
+/**
+ * One more fat line over a line geometry, for a caller that owns the geometry and the material: it is drawn, tinted and
+ * emphasised as the lines of a glTF scene are ({@link setGltfFatLineEmphasis}, {@link updateGltfEdgeColor}).
+ *
+ * @param geometry - The segments, which other lines may share.
+ * @param material - The shared material.
+ * @returns The line, for the WebGPU backend.
+ */
+export function createWebGpuGltfFatLine(
+  geometry: LineSegmentsGeometry,
+  material: Line2NodeMaterial,
+): WebGpuFatLineSegments2 {
+  const line = new WebGpuFatLineSegments2(geometry, material);
+  line.raycast = disableRaycast;
+  line.renderOrder = nodeEdgeRenderOrder;
+  fatLineBaseMaterials.set(line, material);
+  return line;
+}
+
 /** Every material `object` can wear (base + any built emphasis variants), for disposal. */
 export function collectGltfFatLineMaterials(object: Object3D): GltfFatLineMaterial[] {
   const base = fatLineBaseMaterials.get(object);
@@ -470,7 +487,7 @@ export function applyFatLineSegments(
   }
 
   // Single material instance shared across every wrapped fat line — the R1 perf win.
-  const sharedMaterial = options.material ?? createGltfFatLineMaterial({ backend, resolution, edgeColor });
+  const sharedMaterial = createGltfFatLineMaterial({ backend, resolution, edgeColor });
 
   const prototypes = new Map<LineSegments['geometry'], LineSegmentsGeometry>();
   for (const { parent, lineSegments } of sources) {

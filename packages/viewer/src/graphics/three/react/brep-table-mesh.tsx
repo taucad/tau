@@ -305,6 +305,7 @@ export function BrepTableMesh({
             presenter,
             pack: settled.load.pack,
             components: createBrepTableComponents(settled.load.table, { sourceFile, geometryHash: settled.key }),
+            hasProgram: settled.load.artifact?.capability === 'traced',
           }
         : undefined,
     [isWebGpu, presenter, settled, sourceFile],

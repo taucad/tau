@@ -1,4 +1,5 @@
 import { checkBrepTableBytes } from '#graphics/three/materials/brep-table-check-bytes.js';
+import { brepTableEdgeAnchorSteps } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import { isLikeTable, packBrepTableSteps, readBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableRead } from '#graphics/three/materials/brep-table-pack.js';
 import type {
@@ -11,16 +12,17 @@ type BrepTableWorkerGlobal = Readonly<{
   addEventListener(type: 'message', listener: (event: MessageEvent<BrepTableWorkerRequest>) => void): void;
   postMessage(message: BrepTableWorkerMessage, transfer?: Transferable[]): void;
 }>;
-type Job = Extract<BrepTableWorkerRequest, Readonly<{ type: 'load' | 'check' }>>;
+type Job = Extract<BrepTableWorkerRequest, Readonly<{ type: 'load' | 'check' | 'edges' }>>;
 type LoadJob = Extract<Job, Readonly<{ type: 'load' }>>;
+type EdgesJob = Extract<Job, Readonly<{ type: 'edges' }>>;
 
 const context = globalThis as unknown as BrepTableWorkerGlobal;
 
-/** How long a load packs before the worker reads its messages, where a cancel may wait, in milliseconds. */
+/** How long a job works before the worker reads its messages, where a cancel may wait, in milliseconds. */
 const sliceMilliseconds = 32;
 
 const queue: Job[] = [];
-/** The loads the page still wants. */
+/** The jobs the page still wants. */
 const wanted = new Set<number>();
 /** The load that waits for the page to compare its table with the one on screen. */
 let asking: Readonly<{ id: number; resume: () => void }> | undefined;
@@ -39,6 +41,35 @@ const messageOf = ({ table, artifact }: BrepTableRead): BrepTableReadMessage => 
   }
   const { table: _, ...rest } = artifact;
   return { header, bodyOffset, artifact: rest };
+};
+
+/** Runs steps in slices, and answers `undefined` for a job that was cancelled between two. */
+const inSlices = async <Result>(id: number, steps: Generator<void, Result, void>): Promise<Result | undefined> => {
+  while (wanted.has(id)) {
+    const end = performance.now() + sliceMilliseconds;
+    let step = steps.next();
+    while (step.done !== true && performance.now() < end) {
+      step = steps.next();
+    }
+    if (step.done === true) {
+      return step.value;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- One slice after another.
+    await turn();
+  }
+  return undefined;
+};
+
+const findEdges = async ({ id, bytes }: EdgesJob): Promise<void> => {
+  const read = readBrepTable(bytes);
+  if ('refusal' in read) {
+    throw new TypeError(`the content is no table: ${read.refusal.detail}`);
+  }
+  const anchors = await inSlices(id, brepTableEdgeAnchorSteps(read.table));
+  if (anchors !== undefined) {
+    const transfer = anchors.flatMap((part) => Object.values(part).map(({ buffer }) => buffer));
+    context.postMessage({ type: 'edges', id, anchors }, transfer);
+  }
 };
 
 const load = async ({ id, bytes, budgetBytes, limits, shown }: LoadJob): Promise<void> => {
@@ -60,31 +91,21 @@ const load = async ({ id, bytes, budgetBytes, limits, shown }: LoadJob): Promise
   } else {
     await turn();
   }
-  const steps = packBrepTableSteps(read.table, { budgetBytes, limits });
-  while (wanted.has(id)) {
-    const end = performance.now() + sliceMilliseconds;
-    let step = steps.next();
-    while (step.done !== true && performance.now() < end) {
-      step = steps.next();
-    }
-    if (step.done === true) {
-      const packed = step.value;
-      if ('refusal' in packed) {
-        context.postMessage({ type: 'refused', id, refusal: packed.refusal });
-        return;
-      }
-      const { table: _, ...pack } = packed.pack;
-      const transfer: Transferable[] = [pack.words.buffer, pack.host.buffer];
-      if (read.artifact?.capability === 'traced') {
-        const { ops, args, constants } = read.artifact.program;
-        transfer.push(ops.buffer, args.buffer, constants.buffer);
-      }
-      context.postMessage({ type: 'loaded', id, read: message, pack }, transfer);
-      return;
-    }
-    // oxlint-disable-next-line no-await-in-loop -- One slice after another.
-    await turn();
+  const packed = await inSlices(id, packBrepTableSteps(read.table, { budgetBytes, limits }));
+  if (packed === undefined) {
+    return;
   }
+  if ('refusal' in packed) {
+    context.postMessage({ type: 'refused', id, refusal: packed.refusal });
+    return;
+  }
+  const { table: _, ...pack } = packed.pack;
+  const transfer: Transferable[] = [pack.words.buffer, pack.host.buffer];
+  if (read.artifact?.capability === 'traced') {
+    const { ops, args, constants } = read.artifact.program;
+    transfer.push(ops.buffer, args.buffer, constants.buffer);
+  }
+  context.postMessage({ type: 'loaded', id, read: message, pack }, transfer);
 };
 
 /** Runs the jobs one at a time: two tables of 40 MB at once would double the memory, and gain nothing. */
@@ -99,6 +120,9 @@ const run = async (): Promise<void> => {
       if (job.type === 'load') {
         // oxlint-disable-next-line no-await-in-loop -- One job after another.
         await load(job);
+      } else if (job.type === 'edges') {
+        // oxlint-disable-next-line no-await-in-loop -- As above.
+        await findEdges(job);
       } else {
         context.postMessage({ type: 'checked', id, check: checkBrepTableBytes(job) });
       }
@@ -119,12 +143,13 @@ const run = async (): Promise<void> => {
 
 /*
  * Validates, plans and packs a table from the copy of its bytes it was sent and transfers the blocks back; checks a
- * program against an arrived table. Nothing outlives a job.
+ * program against an arrived table; finds where a table's edges run. Nothing outlives a job.
  */
 context.addEventListener('message', (event) => {
   const request = event.data;
   switch (request.type) {
     case 'load':
+    case 'edges':
     case 'check': {
       wanted.add(request.id);
       queue.push(request);

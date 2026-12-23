@@ -1,16 +1,19 @@
-import { BufferAttribute, BufferGeometry, Group, LineSegments, Matrix4, Vector2, Vector3 } from 'three';
-import type { Camera, InstancedInterleavedBuffer, InterleavedBufferAttribute, PerspectiveCamera } from 'three';
-import type { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
-import { createBrepTableEdgeFollower } from '#graphics/three/materials/brep-table-edge-anchors.js';
-import type { BrepTableEdgeFollower } from '#graphics/three/materials/brep-table-edge-anchors.js';
-import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
-import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
+import { Group, Matrix4, Vector3 } from 'three';
+import type { Camera, InstancedInterleavedBuffer, InterleavedBufferAttribute, PerspectiveCamera, Vector2 } from 'three';
+import type { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { brepTableEdgePlacer } from '#graphics/three/materials/brep-table-edge-anchors.js';
+import type { BrepTableEdgeAnchors } from '#graphics/three/materials/brep-table-edge-anchors.js';
+import { startBrepTableEdgeAnchors } from '#graphics/three/materials/brep-table-loader.js';
+import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
+import { drawnInstancesOf, runInSlices } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTablePack, BrepTableSliceClock } from '#graphics/three/materials/brep-table-pack.js';
 import { drawnBrepTable } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
 import { brepHostTransformWords } from '#graphics/three/materials/brep-table-wgsl.js';
 import {
-  applyFatLineSegments,
   collectGltfFatLineMaterials,
+  createWebGpuGltfFatLine,
   createWebGpuGltfFatLineMaterial,
   setGltfFatLineEmphasis,
   updateGltfEdgeColor,
@@ -32,13 +35,34 @@ const pickRadius = 3;
  */
 const pickSlope = 8;
 
+/**
+ * Two edges whose distances from the pointer differ by less than this, in CSS pixels, lie over each other on screen: the
+ * one nearer to the eye is meant, by more than a pixel of depth.
+ */
+const overlapDistance = 0.5;
+
+/**
+ * The most segments a step moves in the step itself, in a few milliseconds. The lines of a larger one are hidden, and come
+ * back when the drag rests: placing them takes longer than a frame has.
+ */
+const stepSegments = 4096;
+
+/** How long after the last step a drag rests, in milliseconds: lines that came and went between two steps would flicker. */
+const restMilliseconds = 100;
+
 /** The lines of one part: one buffer, drawn by each of its instances. */
 type PartLines = Readonly<{
-  geometry: LineSegments2['geometry'];
+  geometry: LineSegmentsGeometry;
   /** The segments on screen, in the edges' order. */
   positions: Float32Array;
   /** The first segment of each edge, and the count of them all. */
   segments: Uint32Array;
+  /** 1 for an edge a preview has taken off the screen: it is neither drawn nor picked. */
+  hidden: Uint8Array<ArrayBuffer>;
+  /** 1 for an edge a preview moved, for its end to put back. */
+  moved: Uint8Array<ArrayBuffer>;
+  /** 1 for an edge that is not where the words on screen put it yet. */
+  waiting: Uint8Array<ArrayBuffer>;
 }>;
 
 /** An edge under the pointer. */
@@ -52,16 +76,29 @@ export type BrepTableEdgeHit = Readonly<{ instance: number; part: number; edge: 
 export type BrepTableEdges = Readonly<{
   /** The lines, in table millimetres: a sibling of the presenter's mesh. */
   group: Group;
-  /** Show the edges of another pack, unemphasised, with the same materials. */
+  /**
+   * Show the edges of another pack, unemphasised, with the same materials: at once, or for a large table after some slices
+   * with none on screen.
+   */
   show: (pack: BrepTablePack) => void;
-  /** Follow a parameter step, or the end of a preview. */
+  /**
+   * Find where the edges run on their faces, off the main thread or in slices: call it when a program is attached, so
+   * the first step of a preview need not wait for it.
+   */
+  prepare: () => void;
+  /**
+   * Follow a parameter step, or the end of a preview. An edge that moved is hidden until it is where the step put it:
+   * while `prepare` runs, until the drag rests for a step that moves many, and as long as the preview lasts when no trim
+   * of a face beside it was found to follow.
+   */
   follow: (moved: BrepTableMoved) => void;
   /** Show or hide each instance's lines, and give them their component's emphasis. */
   present: (stateOf: (instance: number) => Readonly<{ visible: boolean; emphasis: ModelComponentEmphasis }>) => void;
   /** Tint the lines that are not emphasised. */
   setColor: (color: number) => void;
   /**
-   * The edge nearest the pointer on screen, by the distance to its segments.
+   * The edge nearest the pointer on screen, by the distance to its segments. Of edges that lie over each other there, the
+   * one nearest the eye.
    *
    * @param at - The camera, the pointer in normalized device coordinates, the canvas size in CSS pixels, and the surface
    * under the pointer: an edge behind it is hidden.
@@ -76,18 +113,67 @@ export type BrepTableEdges = Readonly<{
       surface: Readonly<{ point: Vector3; instance: number; face: number }>;
     }>,
   ) => BrepTableEdgeHit | undefined;
-  /** The edges a preview has taken off the screen, because no trim of a face beside them was found to follow. */
-  lostEdges: () => number;
+  /** How many edges a preview has taken off the screen. */
+  hiddenEdges: () => number;
   dispose: () => void;
 }>;
 
-/** Writes one edge's points as segments: a polyline of `n` points is `n - 1` of them. */
-const writeSegments = (positions: Float32Array, firstSegment: number, points: Float32Array): void => {
-  let at = firstSegment * segmentFloats;
-  for (let point = 0; point + 3 < points.length; point += 3) {
-    positions.set(points.subarray(point, point + segmentFloats), at);
-    at += segmentFloats;
+type StateOf = Parameters<BrepTableEdges['present']>[0];
+
+/** What {@link createBrepTableEdges} needs beside the pack and the colour. */
+export type BrepTableEdgesOptions = Readonly<{
+  /** Called when lines change on screen after the call that asked for it returned. */
+  onChange?: () => void;
+  /** Finds where the edges run, as `startBrepTableEdgeAnchors` does. */
+  startAnchors?: typeof startBrepTableEdgeAnchors;
+  /** What the slices tell the time by. */
+  clock?: BrepTableSliceClock;
+}>;
+
+/** Writes the committed points of an edge as segments: a polyline of `n` points is `n - 1` of them. */
+const writeCommitted = (
+  { positions, segments }: Pick<PartLines, 'positions' | 'segments'>,
+  { edges, points }: Readonly<{ edges: Uint32Array; points: Float32Array }>,
+  edge: number,
+): void => {
+  let from = edges[edge * edgeRecordWords + 2]! * 3;
+  const end = segments[edge + 1]! * segmentFloats;
+  for (let to = segments[edge]! * segmentFloats; to < end; to += segmentFloats) {
+    for (let float = 0; float < segmentFloats; float++) {
+      positions[to + float] = points[from + float]!;
+    }
+    from += 3;
   }
+};
+
+const committedOf = (pack: BrepTablePack, part: number): Readonly<{ edges: Uint32Array; points: Float32Array }> => ({
+  edges: pack.table.words(part, 'edges'),
+  points: pack.table.floats(part, 'edgePoints'),
+});
+
+/** Puts a part's bounds around the edges it shows. */
+const measure = ({ geometry, positions, segments, hidden }: PartLines): void => {
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const [edge, isHidden] of hidden.entries()) {
+    if (isHidden === 1) {
+      continue;
+    }
+    const end = segments[edge + 1]! * segmentFloats;
+    for (let at = segments[edge]! * segmentFloats; at < end; at += 3) {
+      const x = positions[at]!;
+      const y = positions[at + 1]!;
+      const z = positions[at + 2]!;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+      z1 = Math.max(z1, z);
+    }
+  }
+  geometry.boundingBox!.min.set(x0, y0, z0);
+  geometry.boundingBox!.max.set(x1, y1, z1);
+  geometry.boundingBox!.getBoundingSphere(geometry.boundingSphere!);
 };
 
 /**
@@ -99,52 +185,47 @@ const writeSegments = (positions: Float32Array, firstSegment: number, points: Fl
  *
  * @param initial - The first pack.
  * @param color - The theme's edge colour, as an sRGB hex.
+ * @param options - The host's callback, and a test's search and clock.
  * @returns The edges.
  * @public
  */
-export const createBrepTableEdges = (initial: BrepTablePack, color: number): BrepTableEdges => {
+// oxlint-disable-next-line max-lines-per-function -- One set of lines: what it shows, how it follows a step, and its pick.
+export const createBrepTableEdges = (
+  initial: BrepTablePack,
+  color: number,
+  { onChange, startAnchors = startBrepTableEdgeAnchors, clock }: BrepTableEdgesOptions = {},
+): BrepTableEdges => {
   const material = createWebGpuGltfFatLineMaterial(color);
   const group = new Group();
   group.name = 'TauBrepTableEdges';
   let pack = initial;
   let parts = new Map<number, PartLines>();
   let lines = new Map<number, LineSegments2>();
-  const followers = new Map<number, BrepTableEdgeFollower>();
-  /** Edges a preview moved, by part, for its end to put back. */
-  const moved = new Map<number, Set<number>>();
-  const lost = new Map<number, Set<number>>();
+  let anchors: readonly BrepTableEdgeAnchors[] | undefined;
+  /** Cancels the search for the anchors; `undefined` before it is started. */
+  let stopAnchors: (() => void) | undefined;
+  /** Cancels what is left of a step. */
+  let stopPlacing = (): void => undefined;
+  /** Cancels what is left of {@link BrepTableEdges.show}. */
+  let stopShowing = (): void => undefined;
+  /** The faces that moved while the lines were still being made; `undefined` once they are on screen. */
+  let movedBefore: Array<BrepTableMoved['faces']> | undefined;
+  let stateOf: StateOf | undefined;
 
-  /** Fat lines of segment buffers, which the mesh view's own path builds and registers for emphasis. */
-  const fatLinesOf = (sources: readonly BufferGeometry[]): readonly LineSegments2[] => {
-    const scene = new Group();
-    for (const source of sources) {
-      scene.add(new LineSegments(source));
-    }
-    applyFatLineSegments({ scene }, { backend: 'webgpu', resolution: new Vector2(), material });
-    return [...scene.children] as LineSegments2[];
-  };
-
-  const holders = fatLinesOf(
-    Array.from({ length: 3 }, () =>
-      new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(segmentFloats), 3)),
-    ),
-  );
-  for (const [index, holder] of holders.entries()) {
+  const holders = (['none', 'hover', 'selected'] as const).map((emphasis) => {
+    const holder = createWebGpuGltfFatLine(
+      new LineSegmentsGeometry().setPositions(new Float32Array(segmentFloats)),
+      material,
+    );
     holder.name = 'TauBrepTableEdgeMaterials';
     holder.geometry.instanceCount = 0;
     // Its box must not reach the stage's bounds; nothing of it is drawn.
     holder.frustumCulled = false;
     holder.geometry.boundingBox?.makeEmpty();
-    setGltfFatLineEmphasis(holder, (['none', 'hover', 'selected'] as const)[index]!);
+    setGltfFatLineEmphasis(holder, emphasis);
     group.add(holder);
-  }
-
-  const committedPoints = (part: number, edge: number): Float32Array => {
-    const at = edge * edgeRecordWords;
-    const edges = pack.table.words(part, 'edges');
-    const first = edges[at + 2]! * 3;
-    return pack.table.floats(part, 'edgePoints').subarray(first, first + edges[at + 3]! * 3);
-  };
+    return holder;
+  });
 
   const place = (instance: number): void => {
     const line = lines.get(instance);
@@ -158,7 +239,21 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
     line.matrixWorldNeedsUpdate = true;
   };
 
+  const presentLine = (instance: number, line: LineSegments2): void => {
+    if (stateOf !== undefined) {
+      const { visible, emphasis } = stateOf(instance);
+      line.visible = visible;
+      setGltfFatLineEmphasis(line, emphasis);
+    }
+  };
+
   const clear = (): void => {
+    stopShowing();
+    stopPlacing();
+    stateOf = undefined;
+    stopAnchors?.();
+    stopAnchors = undefined;
+    anchors = undefined;
     for (const line of lines.values()) {
       group.remove(line);
     }
@@ -167,117 +262,262 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
     }
     parts = new Map();
     lines = new Map();
-    followers.clear();
-    moved.clear();
-    lost.clear();
   };
 
-  const show = (next: BrepTablePack): void => {
-    clear();
-    pack = next;
-    const { table } = next;
-    const sources = new Map<number, Readonly<{ geometry: BufferGeometry; segments: Uint32Array }>>();
-    const drawn: number[] = [];
-    const geometries: BufferGeometry[] = [];
-    for (const { instance, part } of drawnInstancesOf(table)) {
-      if (!sources.has(part)) {
-        const edges = table.words(part, 'edges');
-        const segments = new Uint32Array(edges.length / edgeRecordWords + 1);
-        for (let edge = 0; edge + 1 < segments.length; edge++) {
-          segments[edge + 1] = segments[edge]! + Math.max(edges[edge * edgeRecordWords + 3]! - 1, 0);
-        }
-        const positions = new Float32Array(segments.at(-1)! * segmentFloats);
-        for (let edge = 0; edge + 1 < segments.length; edge++) {
-          writeSegments(positions, segments[edge]!, committedPoints(part, edge));
-        }
-        sources.set(part, {
-          geometry: new BufferGeometry().setAttribute('position', new BufferAttribute(positions, 3)),
-          segments,
-        });
-      }
-      const { geometry, segments } = sources.get(part)!;
-      if (segments.at(-1)! > 0) {
-        drawn.push(instance);
-        geometries.push(geometry);
-      }
+  const linesOfPart = (part: number): PartLines => {
+    const committed = committedOf(pack, part);
+    const count = committed.edges.length / edgeRecordWords;
+    const segments = new Uint32Array(count + 1);
+    for (let edge = 0; edge < count; edge++) {
+      segments[edge + 1] = segments[edge]! + Math.max(committed.edges[edge * edgeRecordWords + 3]! - 1, 0);
     }
-    for (const [index, line] of fatLinesOf(geometries).entries()) {
-      const instance = drawn[index]!;
-      const { part } = table.header.instances[instance]!;
-      line.name = 'TauBrepTableEdge';
-      line.matrixAutoUpdate = false;
-      lines.set(instance, line);
-      const attribute = line.geometry.getAttribute('instanceStart') as InterleavedBufferAttribute;
-      parts.set(part, {
-        geometry: line.geometry,
-        positions: attribute.data.array as Float32Array,
-        segments: sources.get(part)!.segments,
-      });
-      place(instance);
-      group.add(line);
+    const positions = new Float32Array(segments[count]! * segmentFloats);
+    for (let edge = 0; edge < count; edge++) {
+      writeCommitted({ positions, segments }, committed, edge);
     }
+    return {
+      geometry: new LineSegmentsGeometry().setPositions(positions),
+      positions,
+      segments,
+      hidden: new Uint8Array(count),
+      moved: new Uint8Array(count),
+      waiting: new Uint8Array(count),
+    };
   };
-  show(initial);
 
-  /** Uploads the segments of some edges of a part, and moves the bounds the lines are culled by. */
-  const upload = ({ geometry, segments }: PartLines, edges: Iterable<number>): void => {
-    const { data } = geometry.getAttribute('instanceStart') as InterleavedBufferAttribute;
-    const buffer = data as InstancedInterleavedBuffer;
-    let [first, last] = [Infinity, 0];
-    for (const edge of edges) {
-      first = Math.min(first, segments[edge]!);
-      last = Math.max(last, segments[edge + 1]!);
+  /** Uploads the edges of a part that `isChanged` marks. */
+  const upload = (partLines: PartLines, isChanged: Uint8Array<ArrayBuffer>): void => {
+    const first = isChanged.indexOf(1);
+    if (first === -1) {
+      return;
     }
-    if (last > first) {
-      buffer.addUpdateRange(first * segmentFloats, (last - first) * segmentFloats);
+    const { geometry, segments } = partLines;
+    const start = segments[first]! * segmentFloats;
+    const end = segments[isChanged.lastIndexOf(1) + 1]! * segmentFloats;
+    if (end > start) {
+      const { data } = geometry.getAttribute('instanceStart') as InterleavedBufferAttribute;
+      const buffer = data as InstancedInterleavedBuffer;
+      buffer.addUpdateRange(start, end - start);
       buffer.needsUpdate = true;
-      geometry.computeBoundingBox();
-      geometry.computeBoundingSphere();
     }
+    measure(partLines);
+  };
+
+  /** Takes an edge off the screen: segments of no length draw nothing, and `hidden` keeps them from the pick and the bounds. */
+  const hide = ({ positions, segments, hidden }: PartLines, edge: number): void => {
+    hidden[edge] = 1;
+    const end = segments[edge + 1]! * segmentFloats;
+    for (let at = segments[edge]! * segmentFloats; at < end; at++) {
+      positions[at] = 0;
+    }
+  };
+
+  const hideWaiting = (): void => {
+    for (const partLines of parts.values()) {
+      const { hidden, waiting } = partLines;
+      for (let edge = waiting.indexOf(1); edge !== -1; edge = waiting.indexOf(1, edge + 1)) {
+        if (hidden[edge] === 0) {
+          hide(partLines, edge);
+        }
+      }
+    }
+  };
+
+  /** Puts the waiting edges where the words on screen have them: a step an edge. */
+  function* placeSteps(): Generator<void, void, void> {
+    const drawn = drawnBrepTable(pack);
+    for (const [part, partLines] of parts) {
+      const { positions, segments, hidden, waiting } = partLines;
+      let edge = waiting.indexOf(1);
+      if (edge === -1) {
+        continue;
+      }
+      const placeEdge = brepTableEdgePlacer(drawn, part, anchors![part]!);
+      for (; edge !== -1; edge = waiting.indexOf(1, edge + 1)) {
+        if (placeEdge(edge, positions, segments[edge]! * segmentFloats)) {
+          hidden[edge] = 0;
+        } else {
+          hide(partLines, edge);
+        }
+        waiting[edge] = 0;
+        yield;
+      }
+    }
+    for (const partLines of parts.values()) {
+      upload(partLines, partLines.moved);
+      yield;
+    }
+  }
+
+  /** Whether few enough edges wait to place them now. */
+  const isSmallStep = (): boolean => {
+    let count = 0;
+    for (const { segments, waiting } of parts.values()) {
+      for (let edge = waiting.indexOf(1); edge !== -1; edge = waiting.indexOf(1, edge + 1)) {
+        count += segments[edge + 1]! - segments[edge]!;
+      }
+    }
+    return count <= stepSegments;
+  };
+
+  /** Places them in slices once the drag rests. */
+  const placeAtRest = (): void => {
+    const timer = setTimeout(() => {
+      stopPlacing = runInSlices(
+        placeSteps(),
+        {
+          done() {
+            onChange?.();
+          },
+          failed(error) {
+            console.error('The edge lines could not follow the preview', error);
+          },
+        },
+        clock,
+      );
+    }, restMilliseconds);
+    stopPlacing = () => {
+      clearTimeout(timer);
+    };
+  };
+
+  const placeWaiting = (): void => {
+    stopPlacing();
+    if (anchors !== undefined && isSmallStep()) {
+      finishSteps(placeSteps());
+    } else {
+      hideWaiting();
+      for (const partLines of parts.values()) {
+        upload(partLines, partLines.moved);
+      }
+      if (anchors !== undefined) {
+        placeAtRest();
+      }
+    }
+  };
+
+  const prepare = (): void => {
+    if (stopAnchors !== undefined || pack.table.linesBlock === undefined) {
+      return;
+    }
+    // Before the call: a small table's are found in it.
+    stopAnchors = () => undefined;
+    let [isStale, isLate] = [false, false];
+    const stop = startAnchors(pack.table, (found) => {
+      if (isStale) {
+        return;
+      }
+      anchors = found;
+      if (isLate) {
+        placeWaiting();
+        onChange?.();
+      }
+    });
+    isLate = true;
+    stopAnchors = () => {
+      isStale = true;
+      stop();
+    };
   };
 
   const followFaces = (faces: BrepTableMoved['faces']): void => {
-    const byPart = new Map<number, number[]>();
-    for (const [part, face] of faces) {
-      byPart.set(part, [...(byPart.get(part) ?? []), face]);
+    prepare();
+    if (movedBefore !== undefined) {
+      movedBefore.push(faces);
+      return;
     }
-    const drawn = drawnBrepTable(pack);
-    for (const [part, changed] of byPart) {
+    const changed = new Map<number, Uint8Array<ArrayBuffer>>();
+    for (const [part, face] of faces) {
+      let marks = changed.get(part);
+      if (marks === undefined) {
+        marks = new Uint8Array(pack.table.header.parts[part]!.counts.faces);
+        changed.set(part, marks);
+      }
+      marks[face] = 1;
+    }
+    for (const [part, marks] of changed) {
       const partLines = parts.get(part);
       if (partLines === undefined) {
         continue;
       }
-      const follower = followers.get(part) ?? createBrepTableEdgeFollower(pack.table, part);
-      followers.set(part, follower);
-      const edges = follower.edgesOf(changed);
-      const lostHere = lost.get(part) ?? new Set();
-      lost.set(part, lostHere);
-      for (const [edge, points] of follower.pointsOf(drawn, edges)) {
-        const [first, end] = [partLines.segments[edge]!, partLines.segments[edge + 1]!];
-        if (points === undefined) {
-          // An edge left where it was would be a line off the model.
-          partLines.positions.fill(0, first * segmentFloats, end * segmentFloats);
-          lostHere.add(edge);
-        } else {
-          writeSegments(partLines.positions, first, points);
+      const { moved, waiting } = partLines;
+      const edges = pack.table.words(part, 'edges');
+      for (let edge = 0; edge < moved.length; edge++) {
+        // An edge of one face has `none` for the other, which is past the marks.
+        if (marks[edges[edge * edgeRecordWords]!] === 1 || marks[edges[edge * edgeRecordWords + 1]!] === 1) {
+          moved[edge] = 1;
+          waiting[edge] = 1;
         }
       }
-      upload(partLines, edges);
-      moved.set(part, new Set([...(moved.get(part) ?? []), ...edges]));
     }
+    placeWaiting();
   };
 
   const restore = (): void => {
-    for (const [part, edges] of moved) {
-      const partLines = parts.get(part)!;
-      for (const edge of edges) {
-        writeSegments(partLines.positions, partLines.segments[edge]!, committedPoints(part, edge));
+    stopPlacing();
+    movedBefore &&= [];
+    for (const [part, partLines] of parts) {
+      const { hidden, moved, waiting } = partLines;
+      const committed = committedOf(pack, part);
+      for (let edge = moved.indexOf(1); edge !== -1; edge = moved.indexOf(1, edge + 1)) {
+        writeCommitted(partLines, committed, edge);
       }
-      upload(partLines, edges);
+      hidden.fill(0);
+      upload(partLines, moved);
+      moved.fill(0);
+      waiting.fill(0);
     }
-    moved.clear();
-    lost.clear();
   };
+
+  /** Makes the lines of the pack: a step a line. They all come on screen with the last. */
+  function* showSteps(): Generator<void, void, void> {
+    const made = new Map<number, LineSegments2>();
+    for (const { instance, part } of drawnInstancesOf(pack.table)) {
+      const partLines = parts.get(part) ?? linesOfPart(part);
+      parts.set(part, partLines);
+      if (partLines.positions.length > 0) {
+        const line = createWebGpuGltfFatLine(partLines.geometry, material);
+        line.name = 'TauBrepTableEdge';
+        line.matrixAutoUpdate = false;
+        made.set(instance, line);
+      }
+      yield;
+    }
+    lines = made;
+    for (const [instance, line] of lines) {
+      place(instance);
+      presentLine(instance, line);
+      group.add(line);
+    }
+  }
+
+  const show = (next: BrepTablePack): void => {
+    clear();
+    pack = next;
+    movedBefore = [];
+    let isLate = false;
+    stopShowing = runInSlices(
+      showSteps(),
+      {
+        done() {
+          const missed = movedBefore!;
+          movedBefore = undefined;
+          if (missed.length > 0) {
+            followFaces(missed.flat());
+          }
+          if (isLate) {
+            onChange?.();
+          }
+        },
+        failed(error) {
+          console.error('The edge lines of the table could not be made', error);
+        },
+      },
+      clock,
+    );
+    isLate = true;
+  };
+  show(initial);
 
   const toClip = new Matrix4();
   const toView = new Matrix4();
@@ -286,6 +526,7 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
   return {
     group,
     show,
+    prepare,
     follow: ({ faces, instances, isCommitted }) => {
       if (isCommitted) {
         restore();
@@ -296,11 +537,10 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
         place(instance);
       }
     },
-    present: (stateOf) => {
+    present: (next) => {
+      stateOf = next;
       for (const [instance, line] of lines) {
-        const { visible, emphasis } = stateOf(instance);
-        line.visible = visible;
-        setGltfFatLineEmphasis(line, emphasis);
+        presentLine(instance, line);
       }
     },
     setColor: (next) => {
@@ -317,20 +557,24 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
       const { near = 0 } = camera as Partial<Pick<PerspectiveCamera, 'near'>>;
       // A CSS pixel at the surface's distance.
       const pixel = (isPerspective ? depth : 1) / (camera.projectionMatrix.elements[5] * yScale);
-      let nearest: BrepTableEdgeHit | undefined;
+      const passing: Array<BrepTableEdgeHit & Readonly<{ depth: number }>> = [];
+      let least = pickRadius;
       for (const [instance, line] of lines) {
         if (!line.visible) {
           continue;
         }
         const { part } = pack.table.header.instances[instance]!;
-        const { positions, segments } = parts.get(part)!;
+        const { positions, segments, hidden } = parts.get(part)!;
         const records = pack.table.words(part, 'edges');
         toView.multiplyMatrices(camera.matrixWorldInverse, line.matrixWorld);
         toClip.multiplyMatrices(camera.projectionMatrix, toView);
         const c = toClip.elements;
         const v = toView.elements;
         const sag = (pack.table.header.tolerance.edge?.linear ?? 0) * toView.getMaxScaleOnAxis();
-        for (let edge = 0; edge + 1 < segments.length; edge++) {
+        for (const [edge, isHidden] of hidden.entries()) {
+          if (isHidden === 1) {
+            continue;
+          }
           const isOnFace =
             instance === surface.instance &&
             (records[edge * edgeRecordWords] === surface.face || records[edge * edgeRecordWords + 1] === surface.face);
@@ -364,20 +608,32 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
             const squared = dx * dx + dy * dy;
             const t = squared === 0 ? 0 : Math.min(Math.max(-(x0 * dx + y0 * dy) / squared, 0), 1);
             const distance = Math.hypot(x0 + dx * t, y0 + dy * t);
-            if (distance > pickRadius || distance >= (nearest?.distance ?? Infinity)) {
+            if (distance > Math.min(least + overlapDistance, pickRadius)) {
               continue;
             }
             // Depth is linear in 1/w along the screen.
             const edgeDepth = isPerspective ? 1 / ((1 - t) / aDepth + t / bDepth) : aDepth * (1 - t) + bDepth * t;
             if (edgeDepth <= farthest) {
-              nearest = { instance, part, edge, distance };
+              passing.push({ instance, part, edge, distance, depth: edgeDepth });
+              least = Math.min(least, distance);
             }
           }
         }
       }
-      return nearest;
+      let picked = passing.find(({ distance }) => distance === least);
+      for (const hit of passing) {
+        if (hit.distance <= least + overlapDistance && picked !== undefined && hit.depth < picked.depth - pixel) {
+          picked = hit;
+        }
+      }
+      if (picked === undefined) {
+        return undefined;
+      }
+      const { instance, part, edge, distance } = picked;
+      return { instance, part, edge, distance };
     },
-    lostEdges: () => [...lost.values()].reduce((sum, edges) => sum + edges.size, 0),
+    hiddenEdges: () =>
+      [...parts.values()].reduce((sum, { hidden }) => sum + hidden.reduce((count, flag) => count + flag, 0), 0),
     dispose: () => {
       clear();
       for (const each of new Set(holders.flatMap((holder) => collectGltfFatLineMaterials(holder)))) {

@@ -1062,7 +1062,7 @@ overrides:
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
   replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1086,6 +1086,7 @@ patchedDependencies:
   react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
   three@0.184.0: af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358
+  uint8array-extras@1.6.0: 5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445
   vaul@1.1.2: c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd
   vite-plugin-mkcert@2.0.0: 03b480d5b58a772a5b8d09aa61601839139c389c323e1d4fe6e70d399a4a2128
   zod@4.4.3: d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315
@@ -1461,8 +1462,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -1492,7 +1493,7 @@ importers:
         version: 8.71.2(eslint@9.32.0(jiti@2.7.0)(supports-color@11.0.0))(typescript@5.9.3)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -2247,7 +2248,7 @@ importers:
         version: 13.2.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -3772,7 +3773,7 @@ importers:
         version: 11.0.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4164,7 +4165,7 @@ importers:
         version: 2.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -4405,7 +4406,7 @@ importers:
         version: 1.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vscode-languageserver-protocol:
         specifier: ^3.18.0
         version: 3.18.4
@@ -4519,7 +4520,7 @@ importers:
         version: 4.41.0
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4638,7 +4639,7 @@ importers:
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4682,6 +4683,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
@@ -5332,6 +5336,12 @@ importers:
       '@taucad/brep':
         specifier: workspace:*
         version: link:../../packages/plugins/brep
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-lift
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-table
       '@taucad/build123d':
         specifier: workspace:*
         version: link:../../packages/plugins/build123d
@@ -5473,6 +5483,9 @@ importers:
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../packages/core/scalar
       '@taucad/settings-ui':
         specifier: workspace:*
         version: link:../libs/settings-ui
@@ -5619,7 +5632,7 @@ importers:
         version: 2.8.1
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -6170,7 +6183,7 @@ importers:
     dependencies:
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   libs/fs-bridge:
     dependencies:
@@ -6403,8 +6416,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -6511,7 +6524,7 @@ importers:
         version: 5.1.16
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -6614,7 +6627,7 @@ importers:
         version: 0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358)
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -7019,9 +7032,6 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.10.2
-      rolldown:
-        specifier: 'catalog:'
-        version: 1.2.3
 
   packages/electrical:
     devDependencies:
@@ -7851,7 +7861,7 @@ importers:
         version: 3.10.2
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -7881,7 +7891,7 @@ importers:
         version: link:../../parameters
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/assimp':
         specifier: workspace:*
@@ -7938,6 +7948,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../../core/brep-table
@@ -7966,8 +7979,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -7990,9 +8003,15 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       geist:
         specifier: 'catalog:'
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.2.3
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0
@@ -8010,7 +8029,7 @@ importers:
         version: link:../../core/bundler
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*
@@ -8457,7 +8476,7 @@ importers:
         version: 5.1.16
       uint8array-extras:
         specifier: 'catalog:'
-        version: 1.6.0
+        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -8832,6 +8851,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../core/brep-table
@@ -8923,6 +8945,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../runtime-testing
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../core/scalar
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types
@@ -9215,6 +9240,9 @@ importers:
       '@taucad/nx':
         specifier: workspace:*
         version: link:../tools/nx
+      '@taucad/oxlint':
+        specifier: workspace:*
+        version: link:../libs/oxlint
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../libs/telemetry
@@ -16742,8 +16770,8 @@ packages:
     resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4':
-    resolution: {integrity: sha512-+g+EbW6p/4p3Q7yWBKvq9DR3rM/iIJ3pW5lfG99SSZAYsykNuYDY6EmudzSy/kyTIF8hfuC+Dk/fBg2CgirNkQ==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6':
+    resolution: {integrity: sha512-ZqHElOa0NXmbX0RgysBWT1afFoh6anj5tbh9ylZlff99jTy5hs8T+HOBRmxLHS8wWngSIfGLqdNf75o5xTIHaQ==}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
@@ -37393,7 +37421,7 @@ snapshots:
       '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
       '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6': {}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     dependencies:
@@ -40479,7 +40507,7 @@ snapshots:
       env-paths: 3.0.0
       json-schema-typed: 8.0.2
       semver: 7.8.5
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
 
   confbox@0.3.1: {}
 
@@ -42464,7 +42492,7 @@ snapshots:
       '@tokenizer/inflate': 0.4.1(supports-color@11.0.0)
       strtok3: 10.4.1
       token-types: 6.1.2
-      uint8array-extras: 1.6.0
+      uint8array-extras: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     transitivePeerDependencies:
       - supports-color
 
@@ -50682,7 +50710,7 @@ snapshots:
     dependencies:
       '@lukeed/csprng': 1.1.0
 
-  uint8array-extras@1.6.0: {}
+  uint8array-extras@1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445): {}
 
   ulid@3.0.2: {}
 

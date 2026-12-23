@@ -39,6 +39,8 @@ import type { SectionEntry } from '#header.js';
 import { toRead } from '#issues.js';
 import type { ContractIssue, Read } from '#issues.js';
 import { curveHeader, surfaceRecordLength, surfaceU32Words } from '#records.js';
+import { finish } from '#steps.js';
+import type { Steps } from '#steps.js';
 import type { FaceTable } from '#table.js';
 import { readTableBody } from '#validate.js';
 import type { ValidateOptions } from '#validate.js';
@@ -104,6 +106,20 @@ export function readParametricArtifact(
   bytes: Uint8Array<ArrayBuffer>,
   options: ValidateOptions = {},
 ): Read<ParametricArtifact, ParametricIssueCode> {
+  return finish(readArtifactSteps(bytes, options));
+}
+
+/**
+ * {@link readParametricArtifact} in steps.
+ *
+ * @param bytes - The container bytes.
+ * @param options - Validation options.
+ * @returns The steps, which return the artifact or its issues.
+ */
+export function* readArtifactSteps(
+  bytes: Uint8Array<ArrayBuffer>,
+  options: ValidateOptions,
+): Steps<Read<ParametricArtifact, ParametricIssueCode>> {
   const failed = (issues: readonly Issue[]): Read<ParametricArtifact, ParametricIssueCode> =>
     toRead(undefined as unknown as ParametricArtifact, issues);
   const { container, issues: containerIssues } = readContainer(bytes);
@@ -132,7 +148,8 @@ export function readParametricArtifact(
     return failed([...containerIssues, ...tableRead.issues]);
   }
   const table = tableRead.value;
-  const decoded = decodeArtifact(header, table);
+  yield;
+  const decoded = yield* decodeArtifact(header, table);
   const issues = [...containerIssues, ...decoded.issues];
   return issues.length > 0 ? failed(issues) : toRead(decoded.value, []);
 }
@@ -235,7 +252,7 @@ type Decoded = { value: ParametricArtifact; issues: Issue[] };
 
 /** The artifact rules on a header whose shape passed and a table that validated. */
 // oxlint-disable-next-line max-lines-per-function -- Capability, slots, then the program sections in § order.
-const decodeArtifact = (header: Record<string, unknown>, table: FaceTable): Decoded => {
+function* decodeArtifact(header: Record<string, unknown>, table: FaceTable): Steps<Decoded> {
   const issues: Issue[] = [];
   const capability = header['capability'] as ParametricArtifact['capability'];
   const capabilityIssue = (message: string): void => {
@@ -292,7 +309,9 @@ const decodeArtifact = (header: Record<string, unknown>, table: FaceTable): Deco
   const sections = programSectionBytes(table, entries);
   const program = programOf(sections);
   checkProgram(header['program'] as Record<string, number>, program, slots.length, issues);
-  const outputs = checkOutputs(sections.outputs, program.ops.length, table, issues);
+  yield;
+  const outputs = yield* checkOutputs(sections.outputs, program.ops.length, table, issues);
+  yield;
   const guards = checkGuards(sections, header['guardNames'] as string[] | undefined, program, slots.length, issues);
   return {
     value: {
@@ -307,7 +326,7 @@ const decodeArtifact = (header: Record<string, unknown>, table: FaceTable): Deco
     },
     issues,
   };
-};
+}
 
 /** Slots and structural entries (parametric-v0.md § 3), and slot levels against the capability (§ 1). */
 // oxlint-disable-next-line max-lines-per-function, complexity -- One check a slot field.
@@ -530,15 +549,18 @@ const writable = (
   }
 };
 
+/** Outputs checked between yields. */
+const outputChunk = 1024;
+
 /** Outputs (parametric-v0.md § 5): registers, targets, writable words, at most one output a target, the cap. */
 // oxlint-disable-next-line max-lines-per-function, complexity -- One check a field of the 4-word record.
 // oxlint-disable-next-line max-params -- The section, the register count, the table and the sink.
-const checkOutputs = (
+function* checkOutputs(
   bytes: Uint8Array<ArrayBuffer>,
   registers: number,
   table: FaceTable,
   issues: Issue[],
-): ArtifactOutput[] => {
+): Steps<ArtifactOutput[]> {
   const words = new Uint32Array(bytes.buffer);
   const count = words.length / 4;
   if (count > parametricLimits.outputs) {
@@ -559,6 +581,9 @@ const checkOutputs = (
     return found;
   };
   for (let output = 0; output < count; output++) {
+    if (output % outputChunk === outputChunk - 1) {
+      yield;
+    }
     const [reg, bits, index, word] = words.subarray(output * 4, output * 4 + 4) as unknown as [
       number,
       number,
@@ -622,7 +647,7 @@ const checkOutputs = (
     outputs.push({ reg, part: index, section, word, ...(angle ? { angle: true } : {}) });
   }
   return outputs;
-};
+}
 
 /** Guards (parametric-v0.md § 6): the binary records and their slot lists, then `validateScalarGuards`. */
 // oxlint-disable-next-line max-params -- The sections, the names, the program, the slot count and the sink.

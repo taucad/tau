@@ -3,7 +3,7 @@ title: 'TypeScript Policy'
 description: 'Type assertion rules, mock typing patterns, generic inference, and common gotchas for safe TypeScript usage across the Tau monorepo.'
 status: active
 created: '2026-03-09'
-updated: '2026-12-10'
+updated: '2026-12-22'
 related:
   - docs/policy/testing-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -364,22 +364,71 @@ When removing temporary investigation logs, retain structured error reporting at
 
 ### 14. Branded Ids
 
-Every id that one authority mints to name one entity and that crosses a boundary (wire, storage, URL, cloud, agent tool or a published signature) has a branded kind, declared once in the module that owns it with `@taucad/ids`:
+An id names one entity and is minted by one authority. Give it a branded kind where its declaration is a field of a Zod schema, a message that crosses a realm (HTTP, a socket, a worker, a frame, a process, an agent tool), a stored row, an exported signature of a published package, or any signature that names an existing kind. A name typed `string` is right only for text:
+
+| Class                 | What it is                                                                    | How to write it                                                    |
+| --------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `module-local`        | A token its minter alone interprets, inside one realm: a machine's request id | `string`, listed by path in `branded-id-exemptions.js`             |
+| `opaque-handle`       | A handle into a kernel, engine or process, valid while that lives             | `string`, listed by path                                           |
+| `author-chosen`       | A name a person or a catalog chooses as content                               | `string`, listed; in `NOT_IDS` when the name means that everywhere |
+| `third-party-payload` | A field of a type that mirrors another system's shape                         | `string`, listed by path                                           |
+| Closed set            | One of the values Tau lists                                                   | `z.enum(values)`; narrow with `isOneOf` (`@taucad/utils/one-of`)   |
+
+Three tests settle the hard cases:
+
+- **Token or id?** If any party but the minter stores it, keys on it or addresses something by it, it is an id. A token that crosses a realm is on a wire and gets a kind too, even when it is only echoed.
+- **Author-chosen or client-chosen?** A name that is content inside a record is text. A name a client chooses for one stored entity, with a format to keep, is an id, as `ChatId` is.
+- **Foreign id or payload field?** Inside a type that mirrors the other system's payload it is a field. Once Tau stores it or passes it across its own boundary, it is an id with an opaque kind.
+
+Declare a kind once, in a kind module of its owner (`ids.ts`, `<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints. Its schema is `<kind>Schema`, its one mint `generate<Kind>`; it has no guard.
 
 ```typescript
 export type ProjectId = Id<'ProjectId'>;
 export const projectIdSchema: IdSchema<ProjectId> = idSchema(
   prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
 );
+export const generateProjectId = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));
+
+// A run an earlier build named: a kind of its own, read beside the current one, never a wider format.
+export type LegacyRunId = Id<'LegacyRunId'>;
+export const legacyRunIdSchema: IdSchema<LegacyRunId> = idSchema(opaqueIdFormat({ noun: 'run name', maxLength: 94 }));
+export type StoredRunId = RunId | LegacyRunId;
+export const storedRunIdSchema: z.ZodType<StoredRunId, string> = z.union([runIdSchema, legacyRunIdSchema]);
 ```
 
-A value gets a kind only by parsing with its schema, or by an owner's mint, which parses. Never cast to an id kind (`as ProjectId`, `as ProjectId[]`), never erase a type on the way to one (`as never`, `as any`), never narrow to one with a type guard (`x is ProjectId`, unless the target is a closed set declared in the same module), never give one as a type argument (`cast<ProjectId>(x)`, `useState<ProjectId>()`, `z.custom<ProjectId>`), never type a Zod schema to produce one (`z.ZodType<ProjectId>`), never declare an overload that returns one when its implementation does not, never `declare` a value or function typed with one, and never call `.brand()` outside `@taucad/ids`. Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed and from no other module; never re-export them, and only call `idSchema`, over a format call (optionally narrowed by `.regex()` or `.refine()`, which only add checks) or a same-file const of one. Never declare the same brand name twice. A kind exports its schema as `<kind>Schema: IdSchema<Kind>` and its mint as `generate<Kind>()`, and no guard (`isProjectId`): a caller uses `schema.safeParse`. The branded-id rules see syntax, not types: a value typed `any` (`JSON.parse`, an untyped dependency) assigns to a kind without any of the forms above. The type-aware `typescript/no-unsafe-assignment` and `typescript/no-unsafe-return` catch most such assignments where they run; parse every such value at the boundary where it arrives either way.
+A family of kinds shares one format `const`. A kind that adds a pattern of its own to `opaqueIdFormat` sets `alphabet: 'any'`, so a tool's JSON Schema holds one `pattern` and no `allOf`.
+
+A value gets a kind only by parsing:
+
+| Where                         | Use                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| A wire, a tool input          | The kind's schema in the boundary's schema; a bad id is the caller's error                        |
+| One stored value              | `readStored(schema, value)`: the kind or `undefined`                                              |
+| Stored rows                   | `readStoredRows(rowSchema, rows)`: an older row is set aside alone, never a failed listing        |
+| A field a stored row can lack | `absentIfRefused(schema, onSetAside)`, in a **view** only; `warnSetAsideOnce(message)` reports it |
+| Older work that must finish   | A legacy kind in a union, as above                                                                |
+| A test                        | `exampleId(schema, 'a')` (`@taucad/ids/testing`)                                                  |
+
+What an earlier build stored is never refused whole, hidden, lost or rewritten. `absentIfRefused` drops the refused value, so never use it in a schema whose output is written back, hashed or compared: use a legacy kind there, or keep the stored record beside the parsed one. Parse, save and parse again must keep the older value.
+
+INCORRECT:
+
+```typescript
+export const a = raw as ProjectId; // a cast, to a kind or an array of one; `as never` and `as any` on the way to one
+export const isRunId = (value: string): value is RunId => true; // a type guard
+export const c = cast<ProjectId>(raw); // a type argument, `z.custom<ProjectId>()` included
+export const projectSchema: z.ZodType<ProjectId> = z.custom(); // a Zod type that produces one
+export type Row = { readonly projectId: string }; // a kind's name typed `string`
+export const rowSchema = z.object({ projectId: z.string() }); // a kind's name with a check of its own
+```
+
+React state may hold a kind (`useState<ChatId>()`, `useRef`, `createContext`). Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed; never re-export them, and never call `.brand()` elsewhere. The branded-id rules see syntax, not types: a value typed `any` (`JSON.parse`, an untyped dependency) assigns to a kind without any of the forms above, so parse it at the boundary where it arrives. `typescript/no-unsafe-assignment` and `typescript/no-unsafe-return` catch most of those.
 
 A Tau Cloud project is addressed only through `@taucad/project-core/cloud-path` with a `ProjectId`, and a working copy's route key reaches one only through `cloudProjectOf`: never hand-build a `/v1/projects/` or `/v1/git/` URL, and never parse a route key with `projectIdSchema`.
 
 **Why**: Ids are otherwise strings whose checks drift; a brand turns two kinds meeting into a compile error and leaves one check per kind.
 
-**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds`; for the cloud address, `tau-lint/cloud-url-via-builder`, `tau-lint/project-id-signature` (held at `error` in the cloud-client modules) and `tau-lint/project-id-parse-owner`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
+**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds` (one declaration, one prefix and one mint per kind, in a kind module); for the cloud address, `tau-lint/cloud-url-via-builder`, `tau-lint/project-id-signature` (held at `error` in the cloud-client modules) and `tau-lint/project-id-parse-owner`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
 
 ## Anti-Patterns
 

@@ -1,3 +1,4 @@
+/* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 import { applyCode, arityByCode, commutativeCodes, scalarOpCode, scalarOps } from '#instruction.js';
 import type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
 import type { ScalarIssue } from '#contract.js';
@@ -31,6 +32,11 @@ export type ScalarProgramBuilder = {
   emit(op: ScalarRegisterOp, registers: readonly number[]): number;
   /** The constant a register holds, or `undefined` when it is not a constant. */
   constantOf(register: number): number | undefined;
+  /**
+   * The registers at some slot values, following the program as it grows: each call computes only the instructions
+   * added since the last one, so asking often costs no more than asking once at the end. Read, do not write.
+   */
+  follow(slots: ArrayLike<number>): () => readonly number[];
   /** The program built so far. The builder can keep going. */
   build(): ScalarProgram;
 };
@@ -44,26 +50,35 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
   const ops: number[] = [];
   const args: number[] = [];
   const constants: number[] = [];
-  const constantOfRegister = new Map<number, number>();
-  const keys = new Map<string, number>();
+  /** The constant of each register; undefined for one that is computed. */
+  const constantOfRegister: Array<number | undefined> = [];
+  // The registers of each opcode by its operands. Two registers pack into one exact double while both are below 2^26,
+  // far past `scalarProgramLimits`; three keep a text key.
+  const keys = scalarOps.map(() => new Map<number | string, number>());
+  const constantKeys = new Map<number, number>();
+  let negativeZero: number | undefined;
 
   const push = (code: number, operands: readonly number[]): number => {
-    const key = `${String(code)}:${operands.join(',')}`;
-    const existing = keys.get(key);
+    const known = keys[code]!;
+    const key = operands.length > 2 ? operands.join(',') : operands[0]! * 2 ** 26 + (operands[1] ?? 0);
+    const existing = known.get(key);
     if (existing !== undefined) {
       return existing;
     }
     const register = ops.length;
     ops.push(code);
-    args.push(...operands);
-    keys.set(key, register);
+    constantOfRegister.push(undefined);
+    for (const operand of operands) {
+      args.push(operand);
+    }
+    known.set(key, register);
     return register;
   };
 
   const constant = (value: number): number => {
-    // Object.is keys keep -0 apart from 0 and give NaN one entry.
-    const key = `c:${Object.is(value, -0) ? '-0' : String(value)}`;
-    const existing = keys.get(key);
+    // A map gives NaN one entry and takes -0 for 0, so -0 is kept apart.
+    const isNegativeZero = Object.is(value, -0);
+    const existing = isNegativeZero ? negativeZero : constantKeys.get(value);
     if (existing !== undefined) {
       return existing;
     }
@@ -71,18 +86,22 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
     ops.push(scalarOpCode.const);
     args.push(constants.length);
     constants.push(value);
-    keys.set(key, register);
-    constantOfRegister.set(register, value);
+    if (isNegativeZero) {
+      negativeZero = register;
+    } else {
+      constantKeys.set(value, register);
+    }
+    constantOfRegister[register] = value;
     return register;
   };
 
   const identity = (code: number, operands: readonly number[]): number | undefined => {
     const [a = -1, b = -1] = operands;
-    const right = constantOfRegister.get(b);
+    const right = constantOfRegister[b];
     if ((code === scalarOpCode.mul || code === scalarOpCode.div) && right === 1) {
       return a;
     }
-    if (code === scalarOpCode.mul && constantOfRegister.get(a) === 1) {
+    if (code === scalarOpCode.mul && constantOfRegister[a] === 1) {
       return b;
     }
     if (code === scalarOpCode.sub && Object.is(right, 0)) {
@@ -91,10 +110,10 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
     if (code === scalarOpCode.add && Object.is(right, -0)) {
       return a;
     }
-    if (code === scalarOpCode.add && Object.is(constantOfRegister.get(a), -0)) {
+    if (code === scalarOpCode.add && Object.is(constantOfRegister[a], -0)) {
       return b;
     }
-    const condition = constantOfRegister.get(a);
+    const condition = constantOfRegister[a];
     if (code === scalarOpCode.sel && condition !== undefined) {
       return condition > 0 ? b : operands[2];
     }
@@ -119,9 +138,11 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
         throw new RangeError(`Register ${String(register)} is not written before instruction ${String(ops.length)}.`);
       }
     }
-    const values = registers.map((register) => constantOfRegister.get(register));
-    if (values.every((value) => value !== undefined)) {
-      return constant(applyCode(code, values[0]!, values[1] ?? Number.NaN, values[2] ?? Number.NaN));
+    if (registers.every((register) => constantOfRegister[register] !== undefined)) {
+      const [a = Number.NaN, b = Number.NaN, c = Number.NaN] = registers.map(
+        (register) => constantOfRegister[register],
+      );
+      return constant(applyCode(code, a, b, c));
     }
     const same = identity(code, registers);
     if (same !== undefined) {
@@ -151,14 +172,33 @@ export function createScalarProgramBuilder(): ScalarProgramBuilder {
       return register;
     },
     emit,
-    constantOf: (register) => constantOfRegister.get(register),
+    constantOf: (register) => constantOfRegister[register],
     get length() {
       return ops.length;
     },
+    follow(slots) {
+      const registers: number[] = [];
+      let offset = 0;
+      return () => {
+        while (registers.length < ops.length) {
+          const code = ops[registers.length]!;
+          const [a = Number.NaN, b = Number.NaN, c = Number.NaN] = [args[offset], args[offset + 1], args[offset + 2]];
+          offset += arityByCode[code]!;
+          registers.push(
+            code === scalarOpCode.const
+              ? constants[a]!
+              : code === scalarOpCode.slot
+                ? slots[a]!
+                : applyCode(code, registers[a]!, registers[b]!, registers[c]!),
+          );
+        }
+        return registers;
+      };
+    },
     build: () => ({
-      ops: Uint8Array.from(ops),
-      args: Uint32Array.from(args),
-      constants: Float64Array.from(constants),
+      ops: new Uint8Array(ops),
+      args: new Uint32Array(args),
+      constants: new Float64Array(constants),
     }),
   };
 }
@@ -331,27 +371,50 @@ export function optimizeScalarProgram(input: ScalarProgramOptimizeInput): Scalar
   // Folding can leave instructions that only fed a folded one: a second sweep removes them.
   const intermediate = builder.build();
   const rootsAfter = roots.map((root) => rebuilt[root]!);
-  const swept = sweep(intermediate, rootsAfter);
+  const steps = pruneScalarProgramSteps({ program: intermediate, roots: rootsAfter });
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  const swept = step.value;
   return {
     program: swept.program,
     registers: Int32Array.from(rebuilt, (register) => (register < 0 ? -1 : swept.registers[register]!)),
   };
 }
 
-/** Remove instructions that feed no root, keeping order. */
-function sweep(program: ScalarProgram, roots: readonly number[]): ScalarProgramOptimization {
-  const offsets = argumentOffsets(program);
+/** Instructions between yields. */
+const stepChunk = 4096;
+
+/**
+ * Remove the instructions that feed no root and keep the rest in order, in steps: it yields every few thousand
+ * instructions and the last `next()` returns the result. A program as the builder built it has nothing else to
+ * optimize, so for one this is `optimizeScalarProgram` without its rebuild.
+ * @param input - The program and its roots.
+ * @returns The steps; the last one gives the smaller program and the register map.
+ * @public
+ */
+export function* pruneScalarProgramSteps({
+  program,
+  roots,
+}: ScalarProgramOptimizeInput): Generator<undefined, ScalarProgramOptimization> {
   const count = program.ops.length;
   const live = new Uint8Array(count);
   for (const root of roots) {
     live[root] = 1;
   }
+  let offset = program.args.length;
   for (let index = count - 1; index >= 0; index -= 1) {
     const code = program.ops[index]!;
+    const arity = arityByCode[code]!;
+    offset -= arity;
     if (live[index] === 1 && code !== scalarOpCode.const && code !== scalarOpCode.slot) {
-      for (let k = 0; k < arityByCode[code]!; k += 1) {
-        live[program.args[offsets[index]! + k]!] = 1;
+      for (let k = 0; k < arity; k += 1) {
+        live[program.args[offset + k]!] = 1;
       }
+    }
+    if (index % stepChunk === 0) {
+      yield;
     }
   }
   const registers = new Int32Array(count).fill(-1);
@@ -359,32 +422,65 @@ function sweep(program: ScalarProgram, roots: readonly number[]): ScalarProgramO
   const args: number[] = [];
   const constants: number[] = [];
   for (let index = 0; index < count; index += 1) {
-    if (live[index] === 0) {
-      continue;
-    }
     const code = program.ops[index]!;
-    const offset = offsets[index]!;
-    registers[index] = ops.length;
-    ops.push(code);
-    if (code === scalarOpCode.const) {
-      args.push(constants.length);
-      constants.push(program.constants[program.args[offset]!]!);
-    } else if (code === scalarOpCode.slot) {
-      args.push(program.args[offset]!);
-    } else {
-      for (let k = 0; k < arityByCode[code]!; k += 1) {
-        args.push(registers[program.args[offset + k]!]!);
+    const arity = arityByCode[code]!;
+    if (live[index] === 1) {
+      registers[index] = ops.length;
+      ops.push(code);
+      if (code === scalarOpCode.const) {
+        args.push(constants.length);
+        constants.push(program.constants[program.args[offset]!]!);
+      } else if (code === scalarOpCode.slot) {
+        args.push(program.args[offset]!);
+      } else {
+        for (let k = 0; k < arity; k += 1) {
+          args.push(registers[program.args[offset + k]!]!);
+        }
       }
+    }
+    offset += arity;
+    if (index % stepChunk === 0) {
+      yield;
     }
   }
   return {
     program: {
-      ops: Uint8Array.from(ops),
-      args: Uint32Array.from(args),
-      constants: Float64Array.from(constants),
+      ops: new Uint8Array(ops),
+      args: new Uint32Array(args),
+      constants: new Float64Array(constants),
     },
     registers,
   };
+}
+
+/**
+ * The slots each register reads, as a bit mask over slot indices, in steps: it yields every few thousand instructions.
+ * @param program - The program.
+ * @returns The steps; the last one gives one mask for each register.
+ * @public
+ */
+export function* scalarSlotMaskSteps(program: ScalarProgram): Generator<undefined, bigint[]> {
+  const masks: bigint[] = [];
+  let offset = 0;
+  for (const code of program.ops) {
+    const arity = arityByCode[code]!;
+    let mask = 0n;
+    if (code === scalarOpCode.slot) {
+      mask = 1n << BigInt(program.args[offset]!);
+    } else if (code !== scalarOpCode.const) {
+      for (let k = 0; k < arity; k += 1) {
+        const from = masks[program.args[offset + k]!]!;
+        // Most operands add nothing: no new number is made for them.
+        mask = mask === from ? mask : mask | from;
+      }
+    }
+    masks.push(mask);
+    offset += arity;
+    if (masks.length % stepChunk === 0) {
+      yield;
+    }
+  }
+  return masks;
 }
 
 /**

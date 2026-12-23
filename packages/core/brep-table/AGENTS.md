@@ -14,6 +14,7 @@ Kernel-neutral BRep face table: reader, writer, validator, structure signature a
 ## Entrypoints
 
 - `src/index.ts`
+- `src/validated/index.ts` (`./validated`: opens a table without validating it; the viewer's BRep table loader only)
 - `package.json`
 - `project.json`
 
@@ -54,4 +55,4 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - `src/fixtures/artifact` holds the `TPA0` artifact corpus: one negative for each code the artifact validator adds (`src/artifact.test.ts` fails when one has none); regenerate it with the same `WRITE_FIXTURES=1` run.
 - `src/fixtures/signature` holds the structure-signature test vectors (preimage and digest). A change to either is a format change, not a test update.
 - `src/fixtures/tables` and `src/fixtures/rays` hold two re-encoded bench tables and 64 stored OpenCascade section-query hits each; the intersector must agree within 0.01 mm. The full fixture set is outside this repository: `BREP_TABLE_FIXTURES=<dir> pnpm nx test brep-table-core --watch=false` runs `src/brain-fixtures.test.ts` over every `<id>.tft1.gz` there (and `rays/<id>.rays.json` when present).
-- Derived boxes are never inputs: the writer computes them, and a host calls `recomputeDerived` after writing a face's words.
+- Derived boxes are never inputs: the writer computes them, and a host calls `recomputeDerived` after writing a face's words. `applyOutputs` does both for a drag step; `header.bounds` keeps the base's bounds.

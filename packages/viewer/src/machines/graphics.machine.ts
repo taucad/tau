@@ -670,6 +670,12 @@ export interface GraphicsContext {
    */
   fieldPresentedKey?: string;
   /**
+   * The artifact key of the BRep table whose load last settled: the table on screen, or the one refused, which draws
+   * nothing. A table that loads over several frames stays behind the previous one, so while the view shows a table this
+   * key is the presented geometry, not `artifactKey`.
+   */
+  brepTablePresentedKey?: string;
+  /**
    * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
    * kernel run, never persisted, ended by the next artifact or by the host.
    */
@@ -971,6 +977,8 @@ export type GraphicsEvent =
       unitId?: string;
       manifest?: GeometryComponentManifest;
     }
+  /** The table mesh drew the table of the artifact with this key, or refused it and draws nothing. */
+  | { type: 'brepTablePresented'; key: string }
   /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
   | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
@@ -1199,6 +1207,7 @@ export const graphicsEventTypes = [
   'gltfPresentationMeasured',
   'gltfFirstFrame',
   'fieldPresented',
+  'brepTablePresented',
   'fieldPreviewSampled',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
@@ -1722,6 +1731,13 @@ const forwardToModelInteraction = (
 ): void => {
   enq.sendTo(context.modelInteractionRef, message);
 };
+
+/** The key of the geometry on screen: what the presenter of the artifact's kind reported, or the artifact's own. */
+const presentedGeometryKeyOf = (context: GraphicsContext): string =>
+  context.gltfPresentation.presentedKey ??
+  context.fieldPresentedKey ??
+  (context.artifact?.mimeType === 'model/vnd.tau.brep-table' ? context.brepTablePresentedKey : undefined) ??
+  context.artifactKey;
 
 /**
  * The interaction unit a non-glTF artifact presents. A file's artifacts share its source-scoped unit. A drawing with no
@@ -2412,8 +2428,7 @@ const graphicsMachineDefinition = setup({
             return {
               context: {
                 fitBoundsRequests: context.fitBoundsRequests + 1,
-                fitAwaitingKey:
-                  context.gltfPresentation.presentedKey ?? context.fieldPresentedKey ?? context.artifactKey,
+                fitAwaitingKey: presentedGeometryKeyOf(context),
               },
             };
           }
@@ -2870,6 +2885,7 @@ const graphicsMachineDefinition = setup({
               artifactKey: '',
               artifactSourceFile: undefined,
               fieldPresentedKey: undefined,
+              brepTablePresentedKey: undefined,
               fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
@@ -2882,6 +2898,10 @@ const graphicsMachineDefinition = setup({
         },
         updateArtifact: ({ context, event }, enq) => {
           const isField = event.artifact.mimeType === 'model/vnd.tau.field+json';
+          const isTable = event.artifact.mimeType === 'model/vnd.tau.brep-table';
+          // The table on screen stays presented until the table mesh reports this one.
+          const isTablePending =
+            isTable && context.brepTablePresentedKey !== undefined && context.brepTablePresentedKey !== event.hash;
           // A new rendering of the field on screen (a parameter commit, an edit) keeps its part's selection and focus,
           // as a glTF part does; its `fieldPresented` reloads the one-part manifest.
           // Two artifacts with no source file are not known to be one model.
@@ -2959,6 +2979,7 @@ const graphicsMachineDefinition = setup({
               artifactSourceFile: event.sourceFile,
               fieldPresentedKey:
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
+              brepTablePresentedKey: isTable ? context.brepTablePresentedKey : undefined,
               // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
               fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
@@ -2972,7 +2993,9 @@ const graphicsMachineDefinition = setup({
                         ...context.gltfPresentation,
                         requestedRevision,
                         requestedKey: undefined,
-                        presentedRevision: requestedRevision,
+                        presentedRevision: isTablePending
+                          ? context.gltfPresentation.presentedRevision
+                          : requestedRevision,
                         presentedKey: undefined,
                       },
                       'idle',
@@ -3011,6 +3034,22 @@ const graphicsMachineDefinition = setup({
               ...presentedKey,
               modelInteractionUnitId: event.unitId,
               presentedManifest: event.manifest,
+            },
+          };
+        },
+        brepTablePresented: ({ context, event }) => {
+          if (context.brepTablePresentedKey === event.key) {
+            return {};
+          }
+          // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
+          // the presentation is this artifact's only when the keys agree.
+          const { requestedRevision } = context.gltfPresentation;
+          return {
+            context: {
+              brepTablePresentedKey: event.key,
+              ...(context.artifact?.mimeType === 'model/vnd.tau.brep-table' && context.artifactKey === event.key
+                ? { gltfPresentation: { ...context.gltfPresentation, presentedRevision: requestedRevision } }
+                : {}),
             },
           };
         },
@@ -3979,7 +4018,7 @@ export const selectFieldPreview = (snapshot: GraphicsSnapshot): FieldPreview | u
  * @public
  */
 export const selectPresentedGeometryKey = (snapshot: GraphicsSnapshot): string =>
-  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.fieldPresentedKey ?? snapshot.context.artifactKey;
+  presentedGeometryKeyOf(snapshot.context);
 
 /**
  * Whether the person is dragging the view's camera: a pose their held gesture made, read at the moment it is needed.

@@ -52,6 +52,19 @@
       "created": "2026-12-17",
       "expires": "2026-12-31",
       "evidence": "3 flake events (retry 3) in its last 88 executions; runs 49389039521, 49716345610, 49964579857"
+    },
+    {
+      "test": "src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is unknown (the account preference is loading), and send once it is granted",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 393,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "2 flake events (retry 2) in its last 230 executions; runs 50402363016, 51181282385"
     }
   ]
 }

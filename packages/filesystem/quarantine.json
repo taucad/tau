@@ -1,4 +1,18 @@
 {
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 355,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "4 flake events (retry 4) in its last 230 executions; runs 49175555018, 49446538153, 50348374203, 50402363016"
+    }
+  ]
 }

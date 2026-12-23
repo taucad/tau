@@ -13,14 +13,6 @@ description = "Rev Zero's CAD core: OpenRSCAD compiled natively, with per-part i
 crate-type = ["lib", "staticlib"]
 name = "rev_zero_core"
 
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bin/uniffi-bindgen.rs"
-required-features = ["bindgen"]
-
-[features]
-bindgen = ["uniffi/cli"]
-
 [dependencies]
 # One revision for all four crates. Bump it here and nowhere else.
 openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }

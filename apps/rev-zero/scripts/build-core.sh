@@ -24,7 +24,7 @@ for target in "${targets[@]}"; do
 done
 
 first="core/target/${targets[0]}/release/librev_zero_core.a"
-cargo run --locked --quiet --manifest-path core/Cargo.toml --features bindgen --bin uniffi-bindgen -- \
+cargo run --locked --quiet --manifest-path core/bindgen/Cargo.toml -- \
   generate --language swift --no-format --out-dir "$generated" "$first"
 
 mkdir -p "$generated/headers"

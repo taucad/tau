@@ -1,7 +1,7 @@
 import { MemoryRouter } from 'react-router';
 import type { MockInstance } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Profiler, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
@@ -25,7 +25,9 @@ import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.consta
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import type { GraphicsViewSettings, PinnedMeasurement } from '@taucad/viewer/graphics/graphics-settings';
 import type { cadMachine, FieldPreview } from '#machines/cad.machine.js';
+import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type { TablePreview } from '#machines/parameter-lane.js';
+import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
@@ -288,6 +290,7 @@ function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typ
         activeKernelId: undefined,
         capabilities: undefined,
         preview: options.preview,
+        parameterLane: emptyParameterLane,
         gpuIssues: [],
       },
       matches: (state: string) => state === 'rendering' && tags.has('cad-loading'),
@@ -841,6 +844,56 @@ describe('ChatViewer reopen-renderer overlay', () => {
       setLiveViewOptions('view-1', undefined);
     });
     viewer.unmount();
+  });
+
+  it('should mark a table that shows a parameter preview until the built model is on screen, with the lane on', () => {
+    const table: Rendering = {
+      ...mockRendering,
+      success: true,
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([...new TextEncoder().encode('TFT1'), 1, ...Array.from({ length: 11 }, () => 0)]),
+      },
+      hash: 'table',
+    };
+    const preview: TablePreview = {
+      hash: 'table',
+      content: new Uint8Array(),
+      plan: { lane: 'program', slots: new Float64Array(), outputs: new Float64Array(), moved: [] },
+      parameters: { width: 45 },
+      isKernelFree: false,
+      isReleased: true,
+    };
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    const renderPane = (options: MockCadActorOptions): (() => void) => {
+      mockGeometryUnits.set(helperEntryPath, createMockCadActor(options));
+      return renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />).unmount;
+    };
+    const mark = (): HTMLElement | null => screen.queryByText('Unconfirmed preview');
+    let unmount = renderPane({ rendering: table, preview });
+    expect(mark()).not.toBeInTheDocument();
+    unmount();
+
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      // Released, and still a preview: the kernel's table is not on screen yet.
+      unmount = renderPane({ rendering: table, preview });
+      expect(mark()).toBeInTheDocument();
+      unmount();
+      unmount = renderPane({ rendering: table });
+      expect(mark()).not.toBeInTheDocument();
+      unmount();
+      // The mesh view beside it shows the last build.
+      unmount = renderPane({ preview });
+      expect(mark()).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+    }
   });
 
   it('should open the pane view once, under the offered view, when the first evaluation lands', () => {

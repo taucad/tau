@@ -22,7 +22,7 @@ import type {
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { isKernelFreeSample, selectCadHasKernelFreeLane } from '#machines/cad.machine.js';
+import { isKernelFreeSample, selectCadHasKernelFreeLane, selectCadParameterLevels } from '#machines/cad.machine.js';
 import { parameterRecordInputValues } from '@taucad/parameters';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
@@ -316,14 +316,36 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
   return useMemo(() => ({ manifest, entry, failure }), [entry, failure, manifest]);
 }
 
-function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
+/** The unit's levels, which it has only while the program lane is on and a pane shows its table. */
+function useParameterLevels(cadRef: ActorRefFrom<typeof cadMachine> | undefined): ParameterCommit['levels'] {
+  return useMemo(
+    () =>
+      cadRef === undefined
+        ? undefined
+        : {
+            level: (pointer) => selectCadParameterLevels(cadRef.getSnapshot())[pointer],
+            subscribe(listener) {
+              const subscription = cadRef.subscribe(listener);
+              return () => {
+                subscription.unsubscribe();
+              };
+            },
+          },
+    [cadRef],
+  );
+}
+
+function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'levels'> {
   const { geometryUnits, parameterService } = useProject();
   // The whole record: a commit whose table is not on screen yet has already changed it.
   const readRecord = useCallback(() => {
     const current = parameterService.snapshot(entryPath);
     return current === undefined ? undefined : parameterRecordInputValues(current.entry);
   }, [entryPath, parameterService]);
-  return useScrubDispatch(geometryUnits.get(entryPath), readRecord);
+  const cadRef = geometryUnits.get(entryPath);
+  const scrub = useScrubDispatch(cadRef, readRecord);
+  const levels = useParameterLevels(cadRef);
+  return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 
 function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {

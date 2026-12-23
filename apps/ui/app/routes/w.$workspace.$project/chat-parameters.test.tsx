@@ -359,6 +359,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
+        levels?: { level: (pointer: string) => { level: string } | undefined };
       };
     };
   }) => (
@@ -369,6 +370,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       data-enable-search={String(enableSearch)}
       data-filter-term={filterTerm}
       data-display-symbol={units.length.displaySymbol}
+      data-width-level={parameterEdit?.commit.levels?.level('/width')?.level}
     >
       <button
         type='button'
@@ -1071,6 +1073,25 @@ describe('ChatParameters', () => {
     } finally {
       requestFrame.mockRestore();
     }
+  });
+
+  it('should give the rows their levels while a pane shows a table, and none without one', () => {
+    const lane = { ...emptyParameterLane, levels: { '/width': { level: 'exact', reason: 'lifted' } } };
+    const unitWith = (parameterLane: unknown) => {
+      const snapshot = mockCadRef.getSnapshot();
+      return {
+        ...mockCadRef,
+        getSnapshot: () => ({ ...snapshot, context: { ...snapshot.context, parameterLane } }),
+      } as unknown as typeof mockCadRef;
+    };
+    mockGeometryUnits.set('main.ts', unitWith({ ...lane, shown: { 'view-1': {} } }));
+    const { unmount } = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-width-level', 'exact');
+    unmount();
+
+    mockGeometryUnits.set('main.ts', unitWith(lane));
+    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+    expect(screen.getByTestId('parameters-component')).not.toHaveAttribute('data-width-level');
   });
 
   it('explains an empty pane and what to ask for when no geometry units (PN-PAR-4)', async () => {

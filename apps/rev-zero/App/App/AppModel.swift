@@ -141,7 +141,8 @@ final class AppModel {
     var screenDescription: String {
         var lines: [String] = []
         if let document {
-            let view = isInRoom ? "the model standing in their room, through the camera" : switch panel {
+            let view = switch panel {
+            case _ where isInRoom: "the model standing in their room, through the camera"
             case .sliders: "the model and its sliders"
             case .parts: "the model and the tree of its parts"
             case .conversation: "the model and this conversation"

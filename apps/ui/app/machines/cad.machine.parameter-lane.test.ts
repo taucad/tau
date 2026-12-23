@@ -534,7 +534,7 @@ describe('the program lane of a table view', () => {
     expect(says({ h: 33 }, wide)).toEqual([{ ...instant, blocked: 'no-program' }, false]);
 
     // Another source, first with no table that can be drawn, then without its program, then with it.
-    const sources = { 'main.ts': 'sha256:edited' };
+    const sources = { 'main.ts': digestOf(new TextEncoder().encode('edited')) };
     unit.evaluate('edited');
     unit.actor.send({ type: 'tableUnavailable', viewer: 'pane' });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);

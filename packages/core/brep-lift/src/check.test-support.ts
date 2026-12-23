@@ -95,7 +95,8 @@ export function loadLifted(model: string): CheckedModel {
       for (const section of ['faces', 'surfaces', 'curves', 'trimPoles'] as const) {
         const words = table.floats(part, section);
         for (const [word, value] of shadows[section].entries()) {
-          if (value !== fixture.shadows[part]![section][word]) {
+          // `u32` words are `NaN` in both shadows: they are the base's.
+          if (!Object.is(value, fixture.shadows[part]![section][word])) {
             words[word] = value;
           }
         }

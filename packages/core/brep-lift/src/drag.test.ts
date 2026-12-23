@@ -72,6 +72,21 @@ const dragThrough = ({ artifact: shared, builds }: CheckedModel): { points: numb
 };
 
 describe('a drag on the program lane', () => {
+  const hasNaN = (table: FaceTable): boolean => table.floats(0, 'faces').some((value) => Number.isNaN(value));
+
+  it('starts from sample tables that hold every count and index of the base', () => {
+    const { artifact, builds } = lifted.get('hollow-box')!;
+    for (const { table } of builds) {
+      // Header words: kind, record, first loop, loop count, flags.
+      for (const [word, value] of artifact.table.words(0, 'faces').entries()) {
+        if (word % 16 < 5) {
+          expect(table.words(0, 'faces')[word]).toBe(value);
+        }
+      }
+      expect(hasNaN(table)).toBe(hasNaN(artifact.table));
+    }
+  });
+
   it.each(examples)("%s: equals the kernel's fresh table within 1e-4 mm, with boxes that contain (V8)", (model) => {
     const { points, worst } = dragThrough(lifted.get(model)!);
     expect(points).toBeGreaterThanOrEqual(60);
@@ -87,6 +102,7 @@ describe('a drag on the program lane', () => {
       const result = dragThrough(readBuilds(pathToFileURL(`${directory!}/`), model, builds));
       // oxlint-disable-next-line no-console -- the lane's evidence.
       console.log(model, result);
+      expect(result.points, model).toBeGreaterThan(0);
       expect(result.worst).toBeLessThan(liftWordTolerance);
     }
   });
@@ -142,6 +158,36 @@ describe('the check of an arriving table', () => {
     expect(check.structure).toBe(artifact.structure);
   });
 
+  it('blames no other parameter for what a masked one may explain', () => {
+    const { artifact, builds } = lifted.get('hollow-box')!;
+    const both = builds.find(({ values }) => 'width' in values && 'height' in values)!;
+    const [width, height] = ['width', 'height'].map((name) => artifact.slots.findIndex((slot) => slot.name === name));
+    const { dependsOn } = createScalarEvaluator({
+      program: artifact.program,
+      slots: artifact.slots.map(({ base }) => base),
+    });
+    const mask: DemotionMask = { [artifact.structure]: ['/height'] };
+    const checked = (wrong: TracedArtifact) =>
+      checkArrivedTable(applyDemotions(wrong, mask), changedBy(both.values), both.table);
+    // Every trim the height reaches is wrong, those the width reaches too among them.
+    const tall = corrupted(artifact, ({ reg, section }) => section === 'curves' && dependsOn(reg, height!), {
+      slot: height!,
+      error: 1e-2,
+    });
+    expect(checkArrivedTable(tall, changedBy(both.values), both.table).demoted).toContain('/width');
+    expect(checked(tall)).toMatchObject({ outcome: 'no-claim', demoted: [] });
+    // A word only the width reaches is the width's.
+    const wide = corrupted(
+      artifact,
+      ({ reg, section }) => section === 'curves' && dependsOn(reg, width!) && !dependsOn(reg, height!),
+      { slot: width!, error: 1e-2 },
+    );
+    const { outcome, demoted } = checked(wide);
+    expect(outcome).toBe('differs');
+    expect(demoted).toContain('/width');
+    expect(demoted).not.toContain('/height');
+  });
+
   it('catches a wrong trim on a plane whose frame moved', () => {
     const { artifact, builds } = loadChecked('l-bracket');
     const { values, table } = builds[0]!;
@@ -194,7 +240,7 @@ describe('the check of an arriving table', () => {
     const own = withOwnTable(artifact);
     const before = checkArrivedTable(own, changedBy(last.values), last.table);
     const plan = planPreview(own, changedBy(first.values));
-    if (plan.lane === 'kernel') {
+    if (plan.lane !== 'program') {
       throw new Error('inside its guards');
     }
     applyOutputs(own.table, own.outputs, plan);
@@ -219,7 +265,10 @@ describe('the check of an arriving table', () => {
     expect(checkArrivedTable(artifact, { ...changed, '/height': 50 }, other).demoted).toEqual(['/width']);
     expect(checkArrivedTable(artifact, changed, other)).toMatchObject({ outcome: 'differs', demoted: ['/width'] });
     const mask = addDemotions({}, { structure: artifact.structure, demoted: ['/width'] });
-    expect(checkArrivedTable(applyDemotions(artifact, mask), changed, other).outcome).toBe('no-claim');
+    const masked = applyDemotions(artifact, mask);
+    expect(checkArrivedTable(masked, changed, other).outcome).toBe('no-claim');
+    // A masked parameter given at its base takes no promise back.
+    expect(checkArrivedTable(masked, { '/width': base, '/height': 51 }, other).demoted).toEqual(['/height']);
   });
 });
 

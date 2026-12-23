@@ -10,6 +10,7 @@ import { readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTable, FaceTablePartInput, PartShadows } from '@taucad/brep-table-core';
 import type { ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
 
+import { liftInterpreter } from '#rules/index.js';
 import type { LiftExpression, LiftInput, LiftNode, LiftRuleName, LiftScriptGuard, TracedOperation } from '#types.js';
 
 const fixtureDirectory = new URL('fixtures/', import.meta.url);
@@ -366,6 +367,7 @@ export function liftInputOf(fixture: ModelFixture, trace: TraceInput): LiftInput
     table: fixture.table,
     shadows: fixture.shadows,
     parameterMaps: fixture.parameterMaps,
+    interpreter: liftInterpreter,
     ...trace,
   };
 }

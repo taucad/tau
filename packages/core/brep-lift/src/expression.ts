@@ -3,7 +3,7 @@
  * every other node the instruction or instructions that compute it in 64-bit floats exactly as JavaScript does.
  */
 import type { Arithmetic, Term } from '#tape.js';
-import type { LiftExpression, LiftNode } from '#types.js';
+import type { LiftExpression, LiftInput, LiftNode } from '#types.js';
 
 /** Thrown for an expression the lift cannot carry: a geometry read or an operation outside the instruction set. */
 export class Unliftable extends Error {
@@ -119,4 +119,33 @@ export function createLowering(
     return out;
   };
   return lower;
+}
+
+/**
+ * Collect the parameter pointers an expression depends on.
+ * @param value - The expression.
+ * @param input - The lift input (for parameter indices).
+ * @param out - Where to add them.
+ */
+export function pointersOf(value: unknown, input: Pick<LiftInput, 'parameters'>, out: Set<string>): void {
+  if (isLiftNode(value)) {
+    if (value.op === 'parameter') {
+      const { label } = value;
+      const pointer = typeof label === 'number' ? input.parameters?.[label] : label;
+      if (pointer !== undefined) {
+        out.add(pointer);
+      }
+    }
+    for (const operand of value.operands) {
+      pointersOf(operand, input, out);
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      pointersOf(item, input, out);
+    }
+  } else if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
+    for (const item of Object.values(value)) {
+      pointersOf(item, input, out);
+    }
+  }
 }

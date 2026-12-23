@@ -6,7 +6,7 @@
 import { evaluateScalarProgram, failedScalarGuards } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
-import { finderClauseTolerance } from '#finder.js';
+import { finderClauseTolerance } from '#rules/finder.js';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { TraceInput } from '#fixtures.test-support.js';
 import { lift } from '#lift.js';

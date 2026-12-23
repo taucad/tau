@@ -4,7 +4,7 @@
  * pass-through. Each operation family proposes surfaces as expressions over the slots, from the operation's recorded
  * arguments. Topology is never predicted: the kernel's table at the base says which surfaces exist.
  */
-import { createLowering, isLiftExpression, isLiftNode, Unliftable } from '#expression.js';
+import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3, Tape } from '#tape.js';
@@ -85,19 +85,44 @@ export const liftRuleFamilies: Readonly<
 export const liftRuleNames: readonly LiftRuleName[] = Object.values(liftRuleFamilies).flatMap((family) => family.rules);
 
 type P2 = readonly [Term, Term];
-type Segment = Readonly<{ kind: 'line'; a: P2; b: P2 }> | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2 }>;
+/** `turn` is the way an arc runs from `a` to `b`: 1 anticlockwise, −1 clockwise. A whole circle ends where it starts. */
+export type Segment =
+  | Readonly<{ kind: 'line'; a: P2; b: P2 }>
+  | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
+/** One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle). */
+export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean }>;
 type Drawing = Readonly<{
   segments: readonly Segment[];
   construction: ReadonlyArray<readonly [P2, P2]>;
+  /** The outlines a 2D fuse joined; one for a drawing as the pen left it. */
+  outlines: readonly Outline[];
 }>;
 type SketchPlane = Readonly<{ origin: Vec; x: Vec; y: Vec; n: Vec }>;
 type Sketch = Readonly<{ drawing: Drawing; plane: SketchPlane }>;
+
+/** One extrusion: a solid with no boolean in it. */
+export type Leaf = Readonly<{
+  outline: Outline;
+  plane: SketchPlane;
+  depth: Term;
+  /** The translations after the extrusion, first to last. */
+  moves: readonly Vec[];
+  /** The leaf before any translation. */
+  source?: Leaf;
+}>;
 
 /** A solid as the rules know it: the surfaces its faces can lie on. */
 export type RuleSolid = Readonly<{
   surfaces: readonly RuleSurface[];
   aux: readonly RuleSurface[];
+  /** The extrusions it is a boolean of; undefined when a rule made it that the separation guards do not describe. */
+  leaves?: readonly Leaf[] | undefined;
+  /** The boolean it comes from, when it is no leaf. */
+  joined?: string | undefined;
 }>;
+
+/** A fuse or cut, and the solids on each side of it. */
+export type BooleanUse = Readonly<{ operation: string; operands: readonly [RuleSolid, RuleSolid] }>;
 
 /** One clause of a finder. */
 export type FinderClause = Readonly<{
@@ -131,6 +156,9 @@ export type LiftMark = Readonly<{
 export type Interpretation = Readonly<{
   solids: readonly RuleSolid[];
   finders: readonly FinderUse[];
+  booleans: readonly BooleanUse[];
+  /** Whether an operation had no rule: no slot that reaches the build is `exact` then. */
+  opaque: boolean;
   guards: ReadonlyArray<Readonly<{ name: string; value: Term; source: 'rule' | 'topology' }>>;
   marks: readonly LiftMark[];
   /** Numeric arguments of every operation with a rule, for `unused-at-base`. */
@@ -193,35 +221,6 @@ export function planeNormal(name: unknown): Vec3 | undefined {
 }
 
 /**
- * Collect the parameter pointers an expression depends on.
- * @param value - The expression.
- * @param input - The lift input (for parameter indices).
- * @param out - Where to add them.
- */
-export function pointersOf(value: unknown, input: Pick<LiftInput, 'parameters'>, out: Set<string>): void {
-  if (isLiftNode(value)) {
-    if (value.op === 'parameter') {
-      const { label } = value;
-      const pointer = typeof label === 'number' ? input.parameters?.[label] : label;
-      if (pointer !== undefined) {
-        out.add(pointer);
-      }
-    }
-    for (const operand of value.operands) {
-      pointersOf(operand, input, out);
-    }
-  } else if (Array.isArray(value)) {
-    for (const item of value) {
-      pointersOf(item, input, out);
-    }
-  } else if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
-    for (const item of Object.values(value)) {
-      pointersOf(item, input, out);
-    }
-  }
-}
-
-/**
  * Every number a solid's candidate surfaces are written with: the values that move its faces.
  * @param solid - The solid.
  * @returns The numbers (constants included).
@@ -235,12 +234,12 @@ export function numbersOf(solid: RuleSolid): Term[] {
 }
 
 const pointNumbers = (q: P2): Term[] => [q[0], q[1]];
+const segmentNumbers = (segment: Segment): Term[] =>
+  segment.kind === 'line'
+    ? [...pointNumbers(segment.a), ...pointNumbers(segment.b)]
+    : [...pointNumbers(segment.c), segment.r, ...pointNumbers(segment.a), ...pointNumbers(segment.b)];
 const drawingNumbers = (drawing: Drawing): Term[] => [
-  ...drawing.segments.flatMap((segment) =>
-    segment.kind === 'line'
-      ? [...pointNumbers(segment.a), ...pointNumbers(segment.b)]
-      : [...pointNumbers(segment.c), segment.r, ...pointNumbers(segment.a), ...pointNumbers(segment.b)],
-  ),
+  ...drawing.segments.flatMap((segment) => segmentNumbers(segment)),
   ...drawing.construction.flatMap(([a, b]) => [...pointNumbers(a), ...pointNumbers(b)]),
 ];
 
@@ -274,6 +273,7 @@ export function* interpret(
   const marks: LiftMark[] = [];
   const reached: Term[] = [];
   const finders: FinderUse[] = [];
+  const booleans: BooleanUse[] = [];
   const drawings: Drawing[] = [];
   const sketches: Sketch[] = [];
   const solids: RuleSolid[] = [];
@@ -350,7 +350,8 @@ export function* interpret(
     const foot: P2 = [add(a[0], mul(d[0], s)), add(a[1], mul(d[1], s))];
     return [sub(mul(foot[0], 2), q[0]), sub(mul(foot[1], 2), q[1])];
   };
-  const mapSegment = (segment: Segment, f: (q: P2) => P2): Segment =>
+  /** `sense` is −1 for a map that mirrors. */
+  const mapSegment = (segment: Segment, f: (q: P2) => P2, sense = 1): Segment =>
     segment.kind === 'line'
       ? { kind: 'line', a: f(segment.a), b: f(segment.b) }
       : {
@@ -359,10 +360,12 @@ export function* interpret(
           r: segment.r,
           a: f(segment.a),
           b: f(segment.b),
+          turn: segment.turn * sense,
         };
-  const finish = (drawing: Drawing): void => {
-    segmentGuards(drawing.segments, 'profile');
-    drawings.push(drawing);
+  // oxlint-disable-next-line max-params -- the segments, whether the outline is simple and its construction line.
+  const finish = (segments: readonly Segment[], simple: boolean, construction: Drawing['construction'] = []): void => {
+    segmentGuards(segments, 'profile');
+    drawings.push({ segments, construction, outlines: [{ segments, simple }] });
     pen = undefined;
   };
 
@@ -416,7 +419,14 @@ export function* interpret(
     const aux = sketch.drawing.construction.map(([a, b], index) =>
       side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
     );
-    return { surfaces, aux };
+    const leaves = sketch.drawing.outlines.map((outline): Leaf => ({ outline, plane, depth, moves: [] }));
+    for (const [index, leaf] of leaves.entries()) {
+      if (index > 0) {
+        const part = (own: readonly Leaf[]): RuleSolid => ({ surfaces, aux, leaves: own });
+        booleans.push({ operation: 'drawing.fuse', operands: [part(leaves.slice(0, index)), part([leaf])] });
+      }
+    }
+    return { surfaces, aux, leaves, joined: leaves.length > 1 ? 'drawing.fuse' : undefined };
   };
 
   const revolve = (sketch: Sketch): RuleSolid => {
@@ -534,6 +544,11 @@ export function* interpret(
         });
       }
     }
+    if (sketch.drawing.outlines.length > 1) {
+      // No separation guard is written for outlines about an axis.
+      const whole = { surfaces, aux: [] };
+      booleans.push({ operation: 'drawing.fuse', operands: [whole, whole] });
+    }
     return { surfaces, aux: [] };
   };
 
@@ -628,7 +643,12 @@ export function* interpret(
         anchors: surface.anchors.map((q) => vadd(q, d)),
       };
     };
-    return { surfaces: operand.surfaces.map(move), aux: operand.aux.map(move) };
+    return {
+      ...operand,
+      surfaces: operand.surfaces.map(move),
+      aux: operand.aux.map(move),
+      leaves: operand.leaves?.map((leaf) => ({ ...leaf, moves: [...leaf.moves, d], source: leaf.source ?? leaf })),
+    };
   };
 
   // Every number on the interpreter's stacks: what an operation with no rule may act on.
@@ -649,12 +669,7 @@ export function* interpret(
       ...sketch.plane.n,
     ]),
     ...(pen
-      ? [
-          ...pen.segments.flatMap((segment) => drawingNumbers({ segments: [segment], construction: [] })),
-          ...pen.current,
-          ...pen.start,
-          ...pen.direction,
-        ]
+      ? [...pen.segments.flatMap((segment) => segmentNumbers(segment)), ...pen.current, ...pen.start, ...pen.direction]
       : []),
   ];
 
@@ -742,6 +757,7 @@ export function* interpret(
             r: abs(s),
             a: p.current,
             b: end,
+            turn: Math.sign(s.v) || 1,
           });
           const radiusVector = sub2(end, centre);
           p.direction = s.v > 0 ? [neg(radiusVector[1]), radiusVector[0]] : [radiusVector[1], neg(radiusVector[0])];
@@ -750,17 +766,14 @@ export function* interpret(
         }
         case 'pen.close': {
           lineTo(needPen().start);
-          finish({ segments: needPen().segments, construction: [] });
+          finish(needPen().segments, false);
           break;
         }
         case 'pen.closeWithMirror': {
           const p = needPen();
           const [a, b] = [p.start, p.current];
-          const mirrored = p.segments.map((segment) => mapSegment(segment, (q) => mirrorAcross(q, a, b)));
-          finish({
-            segments: [...p.segments, ...mirrored],
-            construction: [[a, b]],
-          });
+          const mirrored = p.segments.map((segment) => mapSegment(segment, (q) => mirrorAcross(q, a, b), -1));
+          finish([...p.segments, ...mirrored], false, [[a, b]]);
           break;
         }
         case 'drawing.mirror': {
@@ -773,6 +786,10 @@ export function* interpret(
           drawings.push({
             segments: top.segments.map((segment) => mapSegment(segment, f)),
             construction: top.construction.map(([a, b]) => [f(a), f(b)] as const),
+            outlines: top.outlines.map(({ segments, simple }) => ({
+              segments: segments.map((segment) => mapSegment(segment, f)),
+              simple,
+            })),
           });
           break;
         }
@@ -785,6 +802,7 @@ export function* interpret(
           drawings.push({
             segments: [...a.segments, ...b.segments],
             construction: [...a.construction, ...b.construction],
+            outlines: [...a.outlines, ...b.outlines],
           });
           break;
         }
@@ -798,13 +816,13 @@ export function* interpret(
           }
           const cx = sub(hw, r);
           const cy = sub(hh, r);
-          const corner = (sx: number, sy: number): Segment => ({
-            kind: 'arc',
-            c: [mul(cx, sx), mul(cy, sy)],
-            r,
-            a: [mul(cx, sx), mul(cy, sy)],
-            b: [mul(cx, sx), mul(cy, sy)],
-          });
+          const corner = (sx: number, sy: number): Segment => {
+            const c: P2 = [mul(cx, sx), mul(cy, sy)];
+            const across: P2 = [mul(hw, sx), c[1]];
+            const along: P2 = [c[0], mul(hh, sy)];
+            const [a, b] = sx === sy ? [across, along] : [along, across];
+            return { kind: 'arc', c, r, a, b, turn: 1 };
+          };
           const segments: Segment[] = [
             { kind: 'line', a: [neg(cx), neg(hh)], b: [cx, neg(hh)] },
             corner(1, -1),
@@ -820,16 +838,14 @@ export function* interpret(
             guard('rounded rectangle: straight width > 0', cx);
             guard('rounded rectangle: straight length > 0', cy);
           }
-          finish({ segments: kept, construction: [] });
+          finish(kept, true);
           break;
         }
         case 'drawing.circle': {
           const r = scalar(args[0]);
           const centre: P2 = [term(0), term(0)];
-          finish({
-            segments: [{ kind: 'arc', c: centre, r, a: [r, term(0)], b: [r, term(0)] }],
-            construction: [],
-          });
+          const start: P2 = [r, term(0)];
+          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true);
           break;
         }
         case 'sketch.onPlane': {
@@ -902,6 +918,15 @@ export function* interpret(
               consumes: [amount],
             });
           }
+          if (operand.joined !== undefined) {
+            // The rules offset and blend what one feature made; over a boolean their guards are not complete.
+            marks.push({
+              values: [amount, ...numbersOf(operand)],
+              pointers: [],
+              reason: 'no-guard',
+              detail: `boolean:${operand.joined}`,
+            });
+          }
           solids.push(rule === 'solid.shell' ? shell(operand, amount) : yield* fillet(operand, amount));
           break;
         }
@@ -920,15 +945,12 @@ export function* interpret(
           if (!operand || !receiver) {
             throw new NoRule(`${rule} needs two solids`);
           }
-          marks.push({
-            values: [...numbersOf(operand), ...numbersOf(receiver)],
-            pointers: [],
-            reason: 'no-guard',
-            detail: `boolean:${operation.op}`,
-          });
+          booleans.push({ operation: operation.op, operands: [receiver, operand] });
           solids.push({
             surfaces: [...receiver.surfaces, ...operand.surfaces],
             aux: [...receiver.aux, ...operand.aux],
+            leaves: receiver.leaves && operand.leaves && [...receiver.leaves, ...operand.leaves],
+            joined: operation.op,
           });
           break;
         }
@@ -960,5 +982,5 @@ export function* interpret(
       });
     }
   }
-  return { solids, finders, guards, marks, reached };
+  return { solids, finders, booleans, opaque: opaque !== undefined, guards, marks, reached };
 }

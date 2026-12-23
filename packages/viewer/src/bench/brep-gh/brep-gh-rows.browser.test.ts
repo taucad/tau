@@ -55,7 +55,8 @@ export const hardwareBounds: WorkBounds = {
   bands: 64,
   // Ten times the longest submission allowed.
   hungMilliseconds: 10_000,
-  // Over the longest row there can be: three timed frames of a cut (H4), each its climb, warm-up and 30 s.
+  // Three timed frames of a cut (H4), each its climb, warm-up and 30 s, fit up to about 3 s a frame. A slower cut is
+  // left out (`over-time`), and the verdict names it.
   rowLimitMilliseconds: 180_000,
 };
 

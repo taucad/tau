@@ -472,7 +472,7 @@ const slowGate = (framed: Record<number, number>): FrameRow[] =>
 /** A passing HC2 run: H7 clean on every view, GH-2 at 10 ms on every table, nothing else measured. */
 const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   schema: 'tau.brep-gh-bench',
-  version: 7,
+  version: 8,
   createdAt: '2026-12-17T00:00:00.000Z',
   measuredFrom: '2026-12-17T00:00:00.001Z',
   source: { commit: '0123456789abcdef0123456789abcdef01234567' },
@@ -503,10 +503,8 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   sessions: [],
   finished: [],
   pending: [],
-  starts: {},
-  stops: {},
+  rows: {},
   losses: [],
-  retired: [],
   errors: [],
   restEffect: [],
   workload: [],
@@ -535,8 +533,8 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   ...overrides,
 });
 
-const h6Row = (step: number, mesh: number): BenchResults['h6'][number] => ({
-  fixture: 'hollow-box',
+const h6Row = (step: number, mesh: number, fixture = 'hollow-box'): BenchResults['h6'][number] => ({
+  fixture,
   slot: 'width',
   technique: 'proxy+grid16',
   stepSamples: '',
@@ -552,6 +550,10 @@ const h6Row = (step: number, mesh: number): BenchResults['h6'][number] => ({
   stepMilliseconds: stats(step),
   meshUploadAndFrameMilliseconds: stats(mesh),
 });
+
+/** H6 on every fixture. */
+const h6Rows = (step: number, mesh: number): BenchResults['h6'] =>
+  benchFixtures.h6.map((fixture) => h6Row(step, mesh, fixture));
 
 const grids = (fixture: string, p95: number): FrameRow[] =>
   [8, 16, 32].map((cells) => frameRow(fixture, [`proxy+grid${cells}`, 1], p95));
@@ -657,10 +659,10 @@ describe('Verdict (Gate GH, GH-2)', () => {
     const slow = slowGate({ 1: 90, 0.71: 80, 0.5: 70, 0.35: 60 });
     const coarse = benchFixtures.h3.flatMap((fixture) => grids(fixture, 12));
 
-    expect(outcomeOf({ gate: slowGate({ 1: 90, 0.71: 40 }), h6: [h6Row(2, 3)] })).toBe(
+    expect(outcomeOf({ gate: slowGate({ 1: 90, 0.71: 40 }), h6: h6Rows(2, 3) })).toBe(
       'FA: mesh at rest, table for edits',
     );
-    expect(outcomeOf({ gate: slowGate({ 1: 40 }), h6: [h6Row(3, 3)] })).toBe(
+    expect(outcomeOf({ gate: slowGate({ 1: 40 }), h6: h6Rows(3, 3) })).toBe(
       'FA: mesh at rest, table for edits, subject to the H6 edit comparison (unresolved by the kit)',
     );
     expect(outcomeOf({ gate: slowGate({ 1: 90 }) })).toBe(
@@ -771,6 +773,36 @@ describe('Verdict (Gate GH, GH-2)', () => {
     // A later run's own check does not count it.
     expect(errorLines(run, '2026-12-23T00:00:01.000Z')).toEqual([]);
     expect(againstLine({ ...frameRow('lego', ['shipped+grids', 1], 90), outcome: 'gpu-error' }, 50)).toBe('open');
+  });
+
+  it('should call H6 incomplete where a fixture is missing, never a pass', () => {
+    const h6 = h6Rows(2, 3).slice(0, 1);
+    const reasonsOf = (rows: BenchResults['h6']): string => verdictOf(results({ h6: rows })).reasons.join('\n');
+
+    for (const rows of [[], h6]) {
+      expect(outcomeOf({ gate: slowGate({ 1: 40 }), h6: rows })).toBe(
+        'FA: mesh at rest, table for edits, subject to the H6 edit comparison (incomplete by the kit)',
+      );
+    }
+    expect(reasonsOf(h6)).toContain(
+      'H6 incomplete against one display interval (16.7 ms) (W43) (not measured: ibeam, drinking-glass)',
+    );
+    // One drag over the interval settles that line, whatever is missing.
+    expect(reasonsOf([h6Row(20, 30)])).toContain('H6 does not fit one display interval');
+    expect(reasonsOf(h6Rows(2, 3))).toContain('H6 fits one display interval (16.7 ms) (W43)\n');
+  });
+
+  it('should name an H4 cut left out over the time limit', () => {
+    const { fixture, label } = benchFixtures.h4[0];
+    const id = `H4 ${fixture} (${label}) cut`;
+    const reason = 'stopped after 181 s, the longest a row may take';
+    const rows: BenchResults['rows'] = {
+      [id]: { state: 'over-time', step: `H4 ${fixture} (${label})`, fixture, techniques: ['shipped+grids'], reason },
+    };
+    const { reasons } = verdictOf(results({ rows }));
+
+    expect(reasons).toContain(`H4 ${fixture}: not settled (left out: ${id})`);
+    expect(reasons).toContain(`${id}: ${reason}`);
   });
 
   it('should say that H6 does not time the shipped programs', () => {
@@ -905,9 +937,30 @@ describe('Rows', () => {
       "the untimed frame took 1.10 times (at most 1.10) its row's median and the timed frame after it 1.00 times",
     );
     expect(lines[2]).toBe(
-      'With the untimed frames counted, these gate rows would miss 16.7 ms and hold it without: wavy-vase framed x1 run 1 (p95 16.0, counted 17.6 ms)',
+      'With the untimed frames counted, these rows would miss 16.7 ms and hold it without: wavy-vase framed x1 run 1 (p95 16.0, counted 17.6 ms)',
     );
     expect(restLines(results())).toEqual([]);
+
+    // H3's and H4's rows are read against the same line.
+    const others = restLines(
+      results({
+        gate: [],
+        h3: [{ ...rested, technique: 'proxy+grid16' }],
+        h4: [
+          {
+            fixture: 'lego',
+            cut: 'z',
+            plain: rested,
+            withCaps: { ...rested, technique: 'shipped+grids+caps' },
+            meshWithCaps: rested,
+            capPixels: { table: 1, mesh: 1, differ: 0 },
+          },
+        ],
+      }),
+    );
+    expect(others[1]).toContain('On the 2 rows of GH-2, H3 and H4 that rested');
+    expect(others[2]).toContain('H3 wavy-vase proxy+grid16 x1 (p95 16.0, counted 17.6 ms)');
+    expect(others[2]).toContain('H4 lego (z) with caps (p95 16.0, counted 17.6 ms)');
   });
 
   it("should leave out an untimed frame the row's clock has no time for", () => {

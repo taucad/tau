@@ -1,7 +1,7 @@
 /**
  * Hardware bench kit (W20), the static page: the same run as the vitest entry, in any WebGPU browser (Safari, Firefox,
  * a phone), served by `pnpm nx run viewer:bench:brep-gh:page`. It keeps the results in this
- * browser's storage after every row, so a reload goes on from there, and downloads the file at the end.
+ * browser's storage after every row, so a reload goes on from there (a row it cut off is left out, as after a crash), and downloads the file at the end.
  */
 import {
   errorLines,
@@ -14,7 +14,6 @@ import {
   runProblems,
 } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchProfileName, BenchStore } from '#bench/brep-gh/brep-gh-run.browser.test.js';
-import { stoppedByHand } from '#bench/brep-gh/brep-gh-stop.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
 const form = document.querySelector<HTMLFormElement>('#bench-form');
@@ -37,21 +36,10 @@ const listParameter = (name: string): string[] | undefined => {
 // The page's server puts the commit in its environment (`bench:brep-gh:page`).
 const commit = (import.meta.env['VITE_BREP_GH_COMMIT'] as string | undefined) ?? 'unknown';
 
-/** The file as last saved, for a page that is left in the middle of a row. */
-let last: { name: string; text: string } | undefined;
-
-// A reload or a closed tab is the operator's, not a crash: a page that crashed fires nothing.
-globalThis.addEventListener('pagehide', () => {
-  if (last) {
-    localStorage.setItem(last.name, stoppedByHand(last.text));
-  }
-});
-
 const store: BenchStore = {
   load: async (name) => localStorage.getItem(name) ?? undefined,
   save: async (name, text) => {
     localStorage.setItem(name, text);
-    last = { name, text };
     return [];
   },
 };

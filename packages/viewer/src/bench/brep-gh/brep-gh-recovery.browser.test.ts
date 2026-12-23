@@ -22,7 +22,7 @@ import { dryBounds, hardwareBounds } from '#bench/brep-gh/brep-gh-rows.browser.t
 import type { WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import { createBenchHost } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import type { BenchHost, TableTechnique } from '#bench/brep-gh/brep-gh-host.browser.test.js';
-import { stoppedByHand } from '#bench/brep-gh/brep-gh-stop.js';
+import { leftOutRows, stoppedByHand } from '#bench/brep-gh/brep-gh-resume.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import { committedFixtures } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
@@ -198,7 +198,7 @@ describe('Bench recovery', () => {
 
       await expect(run(true)).rejects.toThrow('killed');
       const afterCut = savedIn(store);
-      expect(afterCut.starts).toEqual({ [cut]: 1 });
+      expect(afterCut.rows[cut]).toMatchObject({ state: 'drawing', from: 'new' });
       expect(rowIds(afterCut).filter((id) => id.startsWith('ibeam'))).toEqual([]);
 
       // The run would throw again if it drew the row, first or at all.
@@ -208,16 +208,16 @@ describe('Bench recovery', () => {
       expect(results.gate.filter((row) => row.outcome === 'cut-off')).toMatchObject([
         { fixture: 'ibeam', technique: 'shipped+grids', scale: 1, run: 1 },
       ]);
-      expect(results.retired).toEqual([{ fixture: 'ibeam', technique: 'shipped+grids', row: cut, outcome: 'cut-off' }]);
-      expect(results.skipped.filter((entry) => entry.after?.row === cut).map((entry) => entry.measurement)).toEqual([
-        cut,
+      expect(results.rows[cut]?.state).toBe('crashed');
+      const behind = leftOutRows(results.rows).filter((row) => row.by === cut);
+      expect(behind.every((row) => row.state === 'blocked')).toBe(true);
+      expect(behind.map((row) => row.id)).toEqual([
         'GH2 run 1 ibeam half shipped+grids x1',
         'H7 ibeam v1',
         'H7 ibeam v2',
         'GH2 run 2 ibeam shipped+grids x1',
         'GH2 run 2 ibeam half shipped+grids x1',
       ]);
-      expect(results.starts).toEqual({});
       expect(results.lines.declaredAt).toBe(afterCut.lines.declaredAt);
 
       await run(false);
@@ -232,8 +232,7 @@ describe('Bench recovery', () => {
 
       const again = await run(false, { retry: true });
       expect(started[0]).toBe(cut);
-      expect(again.retired).toEqual([]);
-      expect(again.skipped.filter((entry) => entry.after !== undefined)).toEqual([]);
+      expect(leftOutRows(again.rows)).toEqual([]);
       const shipped = again.gate.filter((row) => row.fixture === 'ibeam' && row.technique === 'shipped+grids');
       expect(shipped).toHaveLength(8);
       expect(shipped.every((row) => row.outcome === 'measured')).toBe(true);
@@ -278,13 +277,61 @@ describe('Bench recovery', () => {
       'device-lost',
     ]);
     expect(again.h7.rows).toEqual([]);
-    expect(again.retired).toMatchObject([{ row: cut, outcome: 'device-lost' }]);
-    const leftOut = again.skipped.filter((entry) => entry.after !== undefined);
+    const leftOut = leftOutRows(again.rows);
     expect(leftOut).toHaveLength(6);
-    expect(leftOut.every((entry) => entry.after?.outcome === 'device-lost')).toBe(true);
+    expect(leftOut.map((row) => row.state).toSorted()).toEqual([
+      ...Array.from({ length: 5 }, () => 'blocked'),
+      'device-lost',
+    ]);
+    expect(leftOut.some((row) => row.isRetried)).toBe(false);
     await run(crash, true);
     expect(started).toEqual([]);
   });
+
+  it(
+    'should leave out a row that crashes in the retry pass after another one passed',
+    { timeout: 240_000 },
+    async () => {
+      const store = memoryStore();
+      const [first, second] = ['GH2 run 1 ibeam shipped+grids x1', 'GH2 run 1 ibeam half shipped+grids x1'];
+      const started: string[] = [];
+      const run = async (crashing: string | undefined, retry = false): Promise<BenchResults> => {
+        started.length = 0;
+        return runBrepGhBench(
+          optionsOf(store, {
+            only: ['GH2', 'H7', 'H2'],
+            fixtures: ['ibeam'],
+            retry,
+            onRow: (row) => {
+              started.push(row);
+              if (row === crashing) {
+                throw new Error('killed');
+              }
+            },
+          }),
+        );
+      };
+
+      await expect(run(first)).rejects.toThrow('killed');
+      await run(undefined);
+      await expect(run(second, true)).rejects.toThrow('killed');
+      expect(started.at(-1)).toBe(second);
+      expect(savedIn(store).rows[second]).toMatchObject({ state: 'drawing', from: 'blocked' });
+
+      // The ordinary run draws nothing of that technique: not the row, not what the first crash left out.
+      const plain = await run(undefined);
+      expect(started).toEqual([]);
+      expect(plain.rows[first]?.state).toBe('done');
+      expect(plain.rows[second]?.state).toBe('crashed');
+      expect(plain.gate.filter((row) => row.outcome !== 'measured')).toMatchObject([
+        { technique: 'shipped+grids', view: 'half', run: 1, scale: 1, outcome: 'cut-off' },
+      ]);
+      const settled = await run(undefined, true);
+      expect(started[0]).toBe(second);
+      expect(leftOutRows(settled.rows)).toEqual([]);
+      expect(settled.gate.every((row) => row.outcome === 'measured')).toBe(true);
+    },
+  );
 
   it(
     'should draw a row the operator stopped once more, and leave it out after the second',
@@ -315,10 +362,11 @@ describe('Bench recovery', () => {
       await expect(run(true)).rejects.toThrow('stopped');
       await expect(run(true)).rejects.toThrow('stopped');
       expect(started).toEqual([cut]);
-      expect(savedIn(store)).toMatchObject({ starts: {}, stops: { [cut]: 2 } });
+      expect(savedIn(store).rows[cut]?.state).toBe('stopped-twice');
       const results = await run(false);
       expect(started).not.toContain(cut);
-      expect(results.skipped.map((entry) => entry.reason)).toContain('stopped by hand 2 times in this row');
+      expect(results.rows[cut]?.reason).toBe('stopped by hand twice in this row');
+      expect(results.gate.find((row) => row.technique === 'shipped+grids')?.outcome).toBe('cut-off');
     },
   );
 
@@ -349,7 +397,7 @@ describe('Bench recovery', () => {
     // What did not lose it is still drawn there.
     expect(drawn).toContain('mesh');
     expect(drawn).toContain('proxy+grid8');
-    expect(results.skipped.filter((entry) => entry.after !== undefined).map((entry) => entry.measurement)).toEqual([
+    expect(leftOutRows(results.rows).map((row) => row.id)).toEqual([
       'GH2 run 1 helical-gear shipped+grids x1',
       'GH2 run 1 helical-gear half shipped+grids x1',
       'H7 helical-gear v1',
@@ -385,6 +433,17 @@ describe('Bench recovery', () => {
     const resumed = await run();
     expect(resumed.sessions[1]!.rows).toBe(0);
     expect(errorLines(resumed, resumed.sessions[1]!.startedAt)).toEqual([]);
+    // An error in the retry pass leaves its row out again, and the rows before it stand.
+    const still = await run({
+      retry: true,
+      onRow: (row, host) => {
+        if (row === failing[1]) {
+          host.raiseError();
+        }
+      },
+    });
+    expect(leftOutRows(still.rows)).toMatchObject([{ id: failing[1], state: 'gpu-error', isRetried: true }]);
+    expect(still.h7.rows.map((row) => row.view)).toEqual(['v2']);
     const again = await run({ retry: true });
     expect(again.gate.every((row) => row.outcome === 'measured')).toBe(true);
     expect(again.h7.rows).toHaveLength(2);
@@ -392,12 +451,17 @@ describe('Bench recovery', () => {
   });
 
   it('should bound the time of every row, of the correctness frames too', { timeout: 240_000 }, async () => {
-    const run = async (bounds: Partial<WorkBounds>): Promise<BenchResults> =>
+    const run = async (
+      bounds: Partial<WorkBounds>,
+      store = memoryStore(),
+      overrides: Partial<BenchOptions> = {},
+    ): Promise<BenchResults> =>
       runBrepGhBench(
-        optionsOf(memoryStore(), {
+        optionsOf(store, {
           only: ['GH2', 'H7', 'H4', 'H6', 'H2'],
           fixtures: ['drinking-glass'],
           bounds: { ...dryBounds, ...bounds },
+          ...overrides,
         }),
       );
 
@@ -410,14 +474,23 @@ describe('Bench recovery', () => {
       [],
       [],
     ]);
-    expect(predicted.skipped.find((entry) => entry.measurement === 'H7 drinking-glass v1')?.reason).toMatch(
-      /^a frame of about \d+ ms is expected/u,
-    );
+    expect(predicted.rows['H7 drinking-glass v1']?.reason).toMatch(/^a frame of about \d+ ms is expected/u);
     // A row already over its time starts no further frame, and the run goes on to its end.
-    const late = await run({ rowLimitMilliseconds: 0 });
+    const store = memoryStore();
+    const late = await run({ rowLimitMilliseconds: 0 }, store);
     expect(late.h7.rows).toEqual([]);
     expect(late.gate.every((row) => row.outcome === 'stopped-row-time' && row.frames === 0)).toBe(true);
     expect(late.sessions[0]!.stopped).toBeUndefined();
+    // Every row over its time is drawn again when asked, and only then.
+    const started: string[] = [];
+    const onRow = (row: string): void => {
+      started.push(row);
+    };
+    await run({ rowLimitMilliseconds: 0 }, store, { onRow });
+    expect(started).toEqual([]);
+    await run({ rowLimitMilliseconds: 0 }, store, { onRow, retry: true });
+    expect(started).toContain('H7 drinking-glass v1');
+    expect(leftOutRows(late.rows).filter(({ isRetried }) => !isRetried)).toEqual([]);
   });
 
   it('should draw the hierarchy trace only when asked', { timeout: 240_000 }, async () => {
@@ -468,7 +541,7 @@ describe('Bench recovery', () => {
     const spent = await run(1e-9);
     expect(spent.sessions[0]!.stopped).toContain('time budget');
     expect(spent.gate).toEqual([]);
-    expect(spent.starts).toEqual({});
+    expect(spent.rows).toEqual({});
     const resumed = await run(10);
     expect(resumed.pending).not.toContain('GH2 run 1 ibeam');
   });

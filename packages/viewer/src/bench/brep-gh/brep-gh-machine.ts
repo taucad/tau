@@ -21,7 +21,7 @@ import {
 import { freemem, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Loaded by the config, before aliases.
-import { stoppedByHand } from './brep-gh-stop.js';
+import { stoppedByHand } from './brep-gh-resume.js';
 
 /** What the preflight reads. A value the system does not give is undefined, and is warned about. */
 export type MachineReading = Readonly<{
@@ -250,7 +250,7 @@ export type BenchFiles = Readonly<{
   load: (name: string) => string | undefined;
   /** Saves a results file; the answer names what now asks the run to stop (a disk or memory line, a killed command). */
   save: (name: string, text: string) => string[];
-  /** The operator stops the run (a signal): the last save's open row is not one that ended the run without a word. */
+  /** The operator stops the run (Ctrl-C): the last save's open row is not one that ended the run without a word. */
   stop: () => void;
   close: () => void;
 }>;

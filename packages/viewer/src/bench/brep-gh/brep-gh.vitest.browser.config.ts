@@ -29,7 +29,7 @@ declare module 'vitest' {
  * SwiftShader). BREP_GH_CLASS names the device class (HC1 to HC4 on hardware, HC5 for the dry run; the bench refuses
  * to start without one); BREP_GH_ONLY and BREP_GH_FIXTURES narrow a run, BREP_GH_BUDGET_MINUTES bounds it and
  * BREP_GH_NEWTON=1 and BREP_GH_HIERARCHY=1 add the two techniques PA-4 rejects, and BREP_GH_RETRY=1 draws, last, the
- * rows an earlier run ended in. The `bench:brep-gh` targets run it; no CI
+ * rows left out (brep-gh-resume.ts). The `bench:brep-gh` targets run it; no CI
  * lane does.
  */
 const software = process.env['TAU_E2E_WEBGPU_PROFILE'] === 'software';
@@ -44,15 +44,15 @@ const files = benchFiles(join(repositoryRoot, 'out/reports/benchmarks/brep-gh'),
   force: process.env['BREP_GH_FORCE'] === '1',
   command: commandProcesses(),
 });
-for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM'] as const) {
-  process.prependOnceListener(signal, () => {
-    files.stop();
-    // This listener replaced the signal's own effect: give it back where nobody else handles the signal.
-    if (process.listenerCount(signal) === 0) {
-      process.kill(process.pid, signal);
-    }
-  });
-}
+// Only Ctrl-C is the operator's stop. SIGHUP and SIGTERM also come when a login session or the machine goes down, which a
+// hung GPU can cause: a row they end counts as one a crash ended.
+process.prependOnceListener('SIGINT', () => {
+  files.stop();
+  // This listener replaced the signal's own effect: give it back where nobody else handles the signal.
+  if (process.listenerCount('SIGINT') === 0) {
+    process.kill(process.pid, 'SIGINT');
+  }
+});
 /** The time a session may take before it stops with its results saved; the same command then goes on. */
 const defaultBudgetMinutes = 20;
 const budgetMinutes = Number(process.env['BREP_GH_BUDGET_MINUTES'] ?? defaultBudgetMinutes);

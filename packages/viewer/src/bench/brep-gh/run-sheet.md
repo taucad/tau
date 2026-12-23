@@ -24,8 +24,10 @@ same machines, so that both programs' files describe the same drivers.
 - Where the lines come from: measured on SwiftShader (2026-12-22, all processes, GPU memory included), the whole command
   peaks at 1.5 GB of memory and writes under 10 MB. A discrete GPU's or a driver's own memory is not in that figure.
   The disk line keeps a machine whose swap grows by all of the bench's memory above the 6 GB at which one went down.
-- To stop a run, press Ctrl-C in its terminal, or close the terminal: `pnpm`, Vitest and Chromium all end within
-  seconds and the same command goes on later, from the row it was stopped in. A row stopped by hand twice is left out.
+- To stop a run, press Ctrl-C in its terminal: `pnpm`, Vitest and Chromium all end within seconds and the same command
+  goes on later, from the row it was stopped in. A row stopped by hand twice is left out. Only Ctrl-C counts as a stop
+  by hand. A closed terminal, a logout or a `kill` ends the run too, but a hung GPU can end a login session the same way,
+  so the row under way then counts as one a crash ended (see "After a crash"). So does a reload of the page.
   Should `pnpm` or `nx` be killed outright instead, the run ends by itself at its next save.
 
 | Class | Device                                                     | Frame line                             |
@@ -46,7 +48,7 @@ All commands run from the Tau root.
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | The session on a Chromium machine (HC1-HC3)  | `BREP_GH_CLASS=HC1 pnpm nx run viewer:bench:brep-gh --output-style=stream` (set the class) |
 | Go on after a stop, a crash or a budget      | the same command again: a row a crash ended is left out, not drawn first                   |
-| Draw what a crash or an error left out       | add `BREP_GH_RETRY=1` (or `?retry=1`): off unless asked, and it goes last                  |
+| Draw again what was left out                 | add `BREP_GH_RETRY=1` (or `?retry=1`): off unless asked, and it goes last                  |
 | Newton on H3's fixtures too (rejected)       | add `BREP_GH_NEWTON=1` (or `?newton=1`): off unless asked, and it goes last                |
 | The hierarchy trace too (rejected)           | add `BREP_GH_HIERARCHY=1` (or `?hierarchy=1`): off unless asked, and it goes last          |
 | Another time budget                          | add `BREP_GH_BUDGET_MINUTES=10` (or `?budget=10` on the page); 20 by default               |
@@ -76,14 +78,23 @@ All commands run from the Tau root.
   same commit, adapter, browser and protocol goes on in the same file and skips what is finished, so stages run apart
   (`BREP_GH_ONLY=H3`, then the rest) end in one verdict. To measure again from nothing, move the file away. A changed
   working tree gets a file of its own.
-- **After a crash.** The row a run ended in without a word (a crash, a power cut, a kill) may be what took the machine
-  down. The next run does not draw it: it leaves the row out as `cut-off`, with everything else that draws its technique
-  on its fixture (`retired`, `skipped`), and goes on. That table then reads as open, and the verdict as incomplete. To
-  settle it, run once more with `BREP_GH_RETRY=1` when all else is saved: those rows are drawn last.
+- **After a crash.** The row a run ended in without a word (a crash, a power cut, a kill, a closed terminal) may be what
+  took the machine down, in the retry pass too. The next run does not draw it: it leaves the row out (`crashed`), with
+  everything else that draws its technique on its fixture (`blocked`), and goes on. That table then reads as open, and
+  the verdict as incomplete. To settle it, run once more with `BREP_GH_RETRY=1` when all else is saved: those rows are
+  drawn last.
 - **A WebGPU error** that nothing catches is written against the row it came in (`errors`). That row settles nothing
   (`gpu-error`, or no entry at all for H4, H6 and H7), the other rows stand, and the command fails once, in the run
-  where it happened. `BREP_GH_RETRY=1` measures
-  the row again.
+  where it happened.
+- **Where each row stands** is in the results file's `rows`, with the reason for one left out; the verdict's reasons list
+  those too. `BREP_GH_RETRY=1` draws again every row in the middle group.
+
+  | `rows[].state`                                                  | Drawn by the next run       |
+  | --------------------------------------------------------------- | --------------------------- |
+  | `new`, `stopped` (once)                                         | yes                         |
+  | `stopped-twice`, `crashed`, `gpu-error`, `over-time`, `blocked` | only with `BREP_GH_RETRY=1` |
+  | `done`, `device-lost`, and `blocked` behind a lost device       | never                       |
+
 - **Both runs in one command.** GH-2 asks for two runs that both pass. The command does both, the second on a fresh
   device after H7, and the results file keeps them apart (`gate[].run`).
 - **Run time.** Expect about 13 minutes on an M2 Pro (an estimate from the frame times of 2026-12-22, not a measured
@@ -116,15 +127,17 @@ and a submission that holds it too long loses the device, so:
   the rest's: at 16 ms and 10% slower after a rest it would read 17.6 ms, a false miss of the 16.7 ms line. So one frame
   is drawn untimed after each rest, and is in no statistic. `restEffect` (printed at the end too) says how much slower
   those frames were, whether the timed frame after them was back to the row's pace, and which rows would have missed
-  their line with them counted; `rests` gives the same a row.
+  their line with them counted, among GH-2's, H3's and H4's; `rests` gives the same a row.
 - **Every frame is kept.** `samples` holds a row's frames in the order drawn, in hundredths of a millisecond on one
   line; `r` marks an untimed one.
 - **Time limit.** Every frame of every stage, H7's and the workload's too, is predicted by the climb and left out over
-  the bounds above, and no row starts another frame after 180 s. `skipped` names such a row and why.
+  the bounds above, and no row starts another frame after 180 s. Such a row is `over-time`. An H4 cut, three timed frames
+  in one row, reaches the limit from about 3.3 s a frame: its table then reads `not settled`, with the cut named, and a
+  retry on the same machine will most likely end the same way.
 - **Hung submission.** A submission the GPU does not answer in 10 s is a lost device: the bench destroys the device and
   goes on as below. The dry run waits 5 minutes, since a software adapter is slow and not hung.
 - **Device loss.** The row says `device-lost`, `losses` names it, and the run goes on with a fresh device after 15 s.
-  The technique is not drawn again on that fixture in any stage or later run (`retired`; caps count as the same
+  The technique is not drawn again on that fixture in any stage or later run (`blocked`; caps count as the same
   technique), whatever `BREP_GH_RETRY` says. After three losses the run stops; the same command goes on.
 
 ## Measurements
@@ -196,7 +209,8 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
   - None holds: FA (mesh at rest, table for edits) when some governor rung keeps the framed view within 50 ms on every
     H1 fixture; else FB (table-driven patches) when some grid holds the class line on every H3 fixture; else FC (mesh
     only). FA carries the H6 edit comparison, which the kit settles only in its sufficient form (the step's p95 below
-    the mesh path's upload-and-frame p95, since the kernel's time is at least 0).
+    the mesh path's upload-and-frame p95 on every H6 fixture, since the kernel's time is at least 0); a missing fixture
+    makes it `incomplete`.
   - Something that decides was not measured (a stage not run, a lost device): `incomplete`, with what is open. FC is
     never read from a missing row.
 
@@ -208,7 +222,7 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
   from different machines are compared only class by class.
 - `timing` is `timestamp-query` where the adapter offers GPU timestamps (beginning of the G-buffer pass to the end of
   the last pass) and `submitted-work-done` elsewhere (submit to `onSubmittedWorkDone`, which includes the queue).
-- `skipped` lists what the bench leaves out and why; `sessions` lists the runs that filled the file.
+- `skipped` lists what the kit does not measure and why, `rows` where each row stands; `sessions` lists the runs that filled the file.
 - The mesh path's whole edit includes a kernel run, which the bench does not run: H6 compares only its GPU part
   (upload and frame), which is enough when the step is cheaper than that part.
 

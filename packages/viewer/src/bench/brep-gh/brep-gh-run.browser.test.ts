@@ -43,6 +43,8 @@ import {
   sampleRow,
 } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
 import type { FramePlan, WorkBounds } from '#bench/brep-gh/brep-gh-rows.browser.test.js';
+import { blockerOf, endDrawing, isDrawnIn, leftOutRows, rowStates, stateOf } from '#bench/brep-gh/brep-gh-resume.js';
+import type { Pass, RowRecord, RowState, RowUse } from '#bench/brep-gh/brep-gh-resume.js';
 import { curveTestsOf, workloadOf } from '#bench/brep-gh/brep-gh-workload.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
@@ -279,7 +281,7 @@ const frameRowSchema = z.object({
    * `measured`: every planned frame. `stopped-past-line`: no further frame could bring p95 under 1.5 times the
    * governor line. `stopped-row-time`: the row's time bound. `predicted-too-long`: smaller frames put a full one over
    * the frame bound. `device-lost`: the GPU device was lost in this row.
-   * `cut-off`: a run ended in this row without a word (a crash, a power cut, a kill), so it is left out.
+   * `cut-off`: a run ended in this row without a word (a crash, a power cut, a kill), or by hand twice: it is left out.
    * `gpu-error`: the device reported an uncaptured error in this row (`errors`), so its times settle nothing.
    */
   outcome: z.enum([
@@ -422,10 +424,22 @@ const gateTableSchema = z.object({
 /** GH-2's reading of one table. */
 export type GateTable = z.infer<typeof gateTableSchema>;
 
-/** The results file's schema, version 7: one file for every run of one commit, adapter, browser and protocol. */
+const rowStateSchema = z.enum(Object.keys(rowStates) as [RowState, ...RowState[]]);
+
+const rowRecordSchema = z.object({
+  state: z.union([rowStateSchema, z.literal('drawing')]),
+  from: rowStateSchema.optional(),
+  step: z.string(),
+  fixture: z.string(),
+  techniques: z.array(z.string()),
+  reason: z.string().optional(),
+  by: z.string().optional(),
+});
+
+/** The results file's schema, version 8: one file for every run of one commit, adapter, browser and protocol. */
 export const benchResultsSchema = z.object({
   schema: z.literal('tau.brep-gh-bench'),
-  version: z.literal(7),
+  version: z.literal(8),
   createdAt: z.string(),
   /** Taken after the lines are declared and immediately before the first measurement (H5's pipeline creation). */
   measuredFrom: z.string(),
@@ -473,25 +487,14 @@ export const benchResultsSchema = z.object({
       warnings: z.array(z.string()),
     }),
   ),
-  /** Rows and steps no later run takes again. */
+  /** Steps no later run takes again. */
   finished: z.array(z.string()),
   /** Steps of a whole session not measured yet. */
   pending: z.array(z.string()),
-  /** The row started and not ended. One left here by an earlier run is what that run ended in: it is left out. */
-  starts: z.record(z.string(), z.number().int()),
-  /** Rows the operator stopped a run in, with how often: taken once more, and left out after the second time. */
-  stops: z.record(z.string(), z.number().int()),
+  /** Where each row stands (brep-gh-resume.ts): what a later run draws, leaves out, and why. */
+  rows: z.record(z.string(), rowRecordSchema),
   /** Rows the GPU device was lost in; each run went on with a fresh device. */
   losses: z.array(z.object({ row: z.string(), at: z.string(), reason: z.string(), message: z.string() })),
-  /** Techniques no stage draws again on a fixture: one lost the device there, or a run ended while it was drawn. */
-  retired: z.array(
-    z.object({
-      fixture: z.string(),
-      technique: z.string(),
-      row: z.string(),
-      outcome: z.enum(['device-lost', 'cut-off']),
-    }),
-  ),
   /** Uncaptured WebGPU errors, each against the row it came in: that row settles nothing, and the others stand. */
   errors: z.array(z.object({ row: z.string(), at: z.string(), message: z.string() })),
   /** What the GPU's rests did to the 95th percentiles, in words. */
@@ -630,9 +633,6 @@ export const benchResultsSchema = z.object({
       measurement: z.string(),
       fixture: z.string().optional(),
       reason: z.string(),
-      /** On a row that was to be drawn: its step, and the row whose end left it out. */
-      step: z.string().optional(),
-      after: z.object({ row: z.string(), outcome: z.enum(['device-lost', 'cut-off', 'gpu-error']) }).optional(),
     }),
   ),
 });
@@ -1135,9 +1135,6 @@ class StopRunError extends Error {
 /** The most device losses a run goes on after. */
 const lossesPerRun = 3;
 
-/** The most times the operator stops a run in one row before a resumed run leaves it out. */
-const stopsPerRow = 2;
-
 const softwareAdapterPattern = /swiftshader|lavapipe|llvmpipe|warp|software/iu;
 
 const adapterKey = ({ vendor, architecture, device, description }: BenchResults['adapter']): string =>
@@ -1225,17 +1222,11 @@ const techniqueName = (which: 'table' | 'mesh', technique: TableTechnique | unde
   return `${technique?.analytic ?? 'proxy'}+${freeform}${suffix}`;
 };
 
-/** Told how a row ended that has nothing measured. */
-type RowEnd = (outcome: 'device-lost' | 'cut-off' | 'stopped-row-time') => void;
+/** Told how a row ended that left nothing measured, or what settles nothing. */
+type RowEnd = (outcome: 'device-lost' | 'cut-off' | 'stopped-row-time' | 'gpu-error') => void;
 
 /** What an error between two rows, or at start-up, is recorded against. */
 const noRow = 'no row';
-
-/** What a row draws: every technique, by its name without caps, on one fixture. */
-type RowUse = Readonly<{ fixture: string; techniques: readonly string[] }>;
-
-/** Why a row is left out, and the row whose end decided it. */
-type LeftOut = NonNullable<BenchResults['skipped'][number]['after']>;
 
 const boundsOf = (options: BenchOptions): WorkBounds =>
   options.bounds ?? (options.profile === 'dry-run' ? dryBounds : hardwareBounds);
@@ -1249,7 +1240,7 @@ const startResults = (
   const dry = options.profile === 'dry-run';
   return {
     schema: 'tau.brep-gh-bench',
-    version: 7,
+    version: 8,
     ...started,
     source: { commit: options.commit },
     profile: options.profile,
@@ -1277,10 +1268,8 @@ const startResults = (
     sessions: [],
     finished: [],
     pending: sessionSteps(),
-    starts: {},
-    stops: {},
+    rows: {},
     losses: [],
-    retired: [],
     errors: [],
     restEffect: [],
     workload: [],
@@ -1493,14 +1482,7 @@ const measureWith = async (
     loadedMesh = id;
   };
 
-  /** Forgets a row's start: it ended, or was not what ended the run. */
-  const ended = (id: string): void => {
-    results.starts = Object.fromEntries(Object.entries(results.starts).filter(([started]) => started !== id));
-    results.stops = Object.fromEntries(Object.entries(results.stops).filter(([stopped]) => stopped !== id));
-  };
   let lossesNow = 0;
-  /** The row whose GPU work may be under way. */
-  let current: string | undefined;
   /** Errors of the run's host already recorded. */
   let seenErrors = 0;
   /** Records the uncaptured errors since the last call against a row, and says whether there were any. */
@@ -1568,173 +1550,106 @@ const measureWith = async (
     return run.host.frame(which, view, frameOptions);
   };
 
-  /** Set for the last pass, which the operator asks for: rows left out after a crash or an error are drawn again. */
-  let isRetrying = false;
-  const mayRetry = (after: LeftOut | undefined): boolean => after !== undefined && after.outcome !== 'device-lost';
-  const leftOutOf = (id: string): BenchResults['skipped'][number] | undefined =>
-    results.skipped.find((entry) => entry.measurement === id && entry.step !== undefined);
+  let pass: Pass = 'ordinary';
   let currentStep = '';
-  const leaveOut = (id: string, reason: string, after?: LeftOut): void => {
-    results.skipped = results.skipped.filter((entry) => entry !== leftOutOf(id));
-    results.skipped.push({ measurement: id, reason, step: currentStep, ...(after ? { after } : {}) });
-    say(`${id}: left out: ${reason}`);
-  };
-  const retire = (row: string, outcome: 'device-lost' | 'cut-off', { fixture, techniques }: RowUse): void => {
-    results.retired.push(...techniques.map((technique) => ({ fixture, technique, row, outcome })));
-  };
-  /** Why a row's techniques are not drawn on its fixture any more. */
-  const retirementOf = ({ fixture, techniques }: RowUse): BenchResults['retired'][number] | undefined =>
-    results.retired.find(
-      (entry) =>
-        entry.fixture === fixture &&
-        techniques.includes(entry.technique) &&
-        !(isRetrying && entry.outcome === 'cut-off'),
-    );
-  /** The lists a row's work adds to; `frames` are those of frame rows. */
-  const listsOf = (): { frames: FrameRow[][]; others: unknown[][] } => ({
-    frames: [results.gate, results.h2, results.h3],
-    others: [
-      results.curveTests,
-      results.workload,
-      results.tiles,
-      results.h4,
-      results.h6,
-      results.h7.rows,
-      results.h7.atan2,
-    ],
-  });
-  /** What a row found under an uncaptured error settles nothing: a frame row says so, anything else is taken back. */
-  const distrust = (before: { frames: number[]; others: number[] }): void => {
-    const { frames: frameLists, others } = listsOf();
-    for (const [index, list] of frameLists.entries()) {
-      for (const entry of list.slice(before.frames[index])) {
-        entry.outcome = 'gpu-error';
-        delete entry.p95LowerBound;
-      }
-    }
-    for (const [index, list] of others.entries()) {
-      list.splice(before.others[index]!);
-    }
-  };
+  /** The lists a row's work adds to, but for frame rows: those record their own end. */
+  const listsOf = (): unknown[][] => [
+    results.curveTests,
+    results.workload,
+    results.tiles,
+    results.h4,
+    results.h6,
+    results.h7.rows,
+    results.h7.atan2,
+  ];
 
-  /** Why a row about to be drawn is left out instead, if it is; what it draws is then retired on its fixture. */
-  const refusalOf = (id: string, uses: RowUse, isAgain: boolean): { reason: string; after: LeftOut } | undefined => {
-    const stops = results.stops[id] ?? 0;
-    if (!isAgain && (Object.hasOwn(results.starts, id) || stops >= stopsPerRow)) {
-      retire(id, 'cut-off', uses);
-      return {
-        reason:
-          stops >= stopsPerRow
-            ? `stopped by hand ${stops} times in this row`
-            : 'a run ended in this row without a word (a crash, a power cut or a kill)',
-        after: { row: id, outcome: 'cut-off' },
-      };
-    }
-    const retired = retirementOf(uses);
-    return retired
-      ? {
-          reason: `${retired.technique} is not drawn on ${retired.fixture} again after ${retired.row} (${retired.outcome})`,
-          after: { row: retired.row, outcome: retired.outcome },
-        }
-      : undefined;
-  };
-
-  /** Draws a row under the watch and records how it ended; answers why it is left out, where it is. */
+  /** Draws a row under the watch and says how it ended. */
   const attempt = async (
     id: string,
-    { work, onEnd, uses }: { work: () => Promise<void>; onEnd?: RowEnd; uses: RowUse },
-  ): Promise<{ reason: string; after?: LeftOut } | undefined> => {
+    work: () => Promise<void>,
+  ): Promise<{ state: RowState; reason?: string; lost?: DeviceLostError }> => {
     watch.technique = undefined;
     watch.rowStarted = performance.now();
+    const before = listsOf().map((list) => list.length);
+    let late: string | undefined;
     try {
       await work();
-      return undefined;
     } catch (error) {
-      if (error instanceof RowLimitError) {
-        onEnd?.('stopped-row-time');
-        return { reason: error.message };
+      if (error instanceof DeviceLostError) {
+        return { state: 'device-lost', reason: 'the GPU device was lost in this row', lost: error };
       }
-      if (!(error instanceof DeviceLostError)) {
+      if (!(error instanceof RowLimitError)) {
         throw error;
       }
-      const after = { row: id, outcome: 'device-lost' } as const;
-      const reason = 'the GPU device was lost in this row';
-      recordErrors(id);
-      onEnd?.('device-lost');
-      leaveOut(id, reason, after);
-      // Read through a copy: `watched` sets it while the work runs.
-      const { technique } = { ...watch };
-      const techniques = technique === undefined ? uses.techniques : [technique];
-      retire(id, 'device-lost', { ...uses, techniques });
-      results.finished.push(id);
-      await recover(id, error);
-      return { reason, after };
+      late = error.message;
     }
+    // An error is reported a moment after the work it belongs to, at the latest once the GPU rested.
+    await pause(bounds.restMilliseconds);
+    if (recordErrors(id)) {
+      // What was found under an uncaptured error settles nothing.
+      for (const [index, list] of listsOf().entries()) {
+        list.splice(before[index]!);
+      }
+      return { state: 'gpu-error', reason: 'the device reported a WebGPU error in this row' };
+    }
+    return late === undefined ? { state: 'done' } : { state: 'over-time', reason: late };
+  };
+
+  /** What a frame row says of an end; nothing for a row that is done, or that did not start. */
+  const outcomes: Partial<Record<RowState, Parameters<RowEnd>[0]>> = {
+    'device-lost': 'device-lost',
+    'gpu-error': 'gpu-error',
+    'over-time': 'stopped-row-time',
+    crashed: 'cut-off',
+    'stopped-twice': 'cut-off',
   };
 
   /**
-   * One row of the file: skipped when an earlier run finished it or its technique is retired on its fixture, saved as
-   * started before any GPU work and as finished after it. A lost device, a WebGPU error or the time limit ends the row
-   * (`onEnd` may record it) and not the run.
+   * One row of the file, drawn where its state and the others' let this pass (`rowStates` of brep-gh-resume.ts): saved
+   * as `drawing` before any GPU work and with its end after it. A lost device, a WebGPU error or the time limit ends the
+   * row (`onEnd` may record it) and not the run.
    */
   // oxlint-disable-next-line max-params -- The row's name, what it draws, its work, and what to do at its end.
-  const row = async (
-    id: string,
-    uses: RowUse,
-    work: () => Promise<void>,
-    { onEnd, onRetry }: { onEnd?: RowEnd; onRetry?: () => void } = {},
-  ): Promise<void> => {
-    const isAgain = isRetrying && mayRetry(leftOutOf(id)?.after);
-    if (results.finished.includes(id) && !isAgain) {
+  const row = async (id: string, uses: RowUse, work: () => Promise<void>, onEnd?: RowEnd): Promise<void> => {
+    const from = stateOf(results.rows, id);
+    if (!isDrawnIn(results.rows, id, pass)) {
+      // Its end came from outside its run: nothing has recorded it yet.
+      if (from === 'crashed' || from === 'stopped-twice') {
+        onEnd?.('cut-off');
+      }
       return;
     }
     if (performance.now() - started > budget) {
       throw new StopRunError(`the time budget of ${options.budgetMinutes} minutes is spent`);
     }
-    // Drawn again only when asked, whatever an earlier run ended in; but never after a lost device, in this pass too.
-    const refusal = refusalOf(id, uses, isAgain);
-    if (refusal) {
-      if (refusal.after.row === id) {
-        onEnd?.('cut-off');
-      }
-      leaveOut(id, refusal.reason, refusal.after);
+    const record: RowRecord = { state: 'drawing', step: currentStep, ...uses, techniques: [...uses.techniques] };
+    const blocker = blockerOf(results.rows, uses, pass);
+    if (blocker) {
+      const reason = `${blocker.technique} is not drawn on ${uses.fixture} again after ${blocker.by} (${blocker.state})`;
+      results.rows[id] = { ...record, state: 'blocked', reason, by: blocker.by };
     } else {
-      if (isAgain) {
-        onRetry?.();
-      }
       // An error between two rows is the one before's or the browser's own, never the next one's.
       recordErrors(noRow);
-      results.starts[id] = 1;
-      current = id;
+      results.rows[id] = { ...results.rows[id], ...record, from };
       await save();
-      const { frames: frameLists, others } = listsOf();
-      const before = {
-        frames: frameLists.map((list) => list.length),
-        others: others.map((list) => list.length),
-      };
       options.onRow?.(id, run.host);
-      let leftOut = await attempt(id, { work, onEnd, uses });
-      // An error is reported a moment after the work it belongs to, at the latest once the GPU rested.
-      await pause(bounds.restMilliseconds);
-      if (recordErrors(id)) {
-        distrust(before);
-        leftOut ??= {
-          reason: 'the device reported a WebGPU error in this row',
-          after: { row: id, outcome: 'gpu-error' },
-        };
+      const { state, reason, lost } = await attempt(id, work);
+      const outcome = outcomes[state];
+      if (outcome) {
+        onEnd?.(outcome);
       }
-      if (isAgain) {
-        results.skipped = results.skipped.filter((entry) => entry !== leftOutOf(id));
-        results.retired = results.retired.filter((entry) => entry.row !== id || entry.outcome === 'device-lost');
-      }
-      if (leftOut) {
-        leaveOut(id, leftOut.reason, leftOut.after);
+      results.rows[id] = { ...record, state, reason };
+      if (lost) {
+        // Read through a copy: `watched` sets it while the work runs.
+        const { technique } = { ...watch };
+        results.rows[id].techniques = technique === undefined ? record.techniques : [technique];
+        recordErrors(id);
+        await recover(id, lost);
       }
     }
-    ended(id);
-    current = undefined;
-    if (!results.finished.includes(id)) {
-      results.finished.push(id);
+    const { reason } = results.rows[id];
+    if (reason !== undefined) {
+      say(`${id}: left out: ${reason}`);
     }
     session.rows += 1;
     await save();
@@ -1892,6 +1807,14 @@ const measureWith = async (
       entry.scale === rowOptions.scale &&
       entry.view === view &&
       entry.run === gateRun;
+    const put = (entry: FrameRow): void => {
+      const index = into.findIndex((other) => isThis(other));
+      if (index !== -1) {
+        into.splice(index, 1);
+      }
+      into.push(entry);
+    };
+    let measured: FrameRow | undefined;
     await row(
       `${stage} ${fixture} ${view === 'half' ? 'half ' : ''}${technique} x${rowOptions.scale}`,
       { fixture, techniques: [technique] },
@@ -1901,16 +1824,14 @@ const measureWith = async (
         } else if (rowOptions.technique?.analytic === 'shipped') {
           await loadShipped(fixture);
         }
-        into.push(await frameRow(fixture, rowOptions));
+        measured = await frameRow(fixture, rowOptions);
+        put(measured);
       },
-      {
-        onEnd: (outcome) => into.push(emptyRow(fixture, rowOptions, { outcome })),
-        onRetry: () => {
-          const index = into.findIndex((entry) => isThis(entry));
-          if (index !== -1) {
-            into.splice(index, 1);
-          }
-        },
+      (outcome) => {
+        // Times taken under a WebGPU error stay to be read, and settle nothing.
+        const entry = { ...(measured ?? emptyRow(fixture, rowOptions, { outcome })), outcome };
+        delete entry.p95LowerBound;
+        put(entry);
       },
     );
     return into.find((entry) => isThis(entry));
@@ -1927,7 +1848,7 @@ const measureWith = async (
   ): Promise<void> => {
     for (const scale of rungs) {
       const measured = await timedRow(stage, into, [fixture, { technique, scale }]);
-      if (retirementOf({ fixture, techniques: [techniqueName('table', technique, false)] })) {
+      if (blockerOf(results.rows, { fixture, techniques: [techniqueName('table', technique, false)] }, pass)) {
         break;
       }
       if (!dry && measured && againstLine(measured, governorLine) === 'holds') {
@@ -1968,9 +1889,9 @@ const measureWith = async (
           { technique: shipped, scale, view, run: gateRun },
         ]);
         const line = view === 'half' ? frameLine : governorLine;
-        // A technique retired here says so once a view; its lower rungs are not listed one by one.
-        const isRetired = retirementOf({ fixture, techniques: [shippedTechnique] }) !== undefined;
-        if (isRetired || (!dry && measured && standingAt(measured, line) === 'holds')) {
+        // A technique not drawn here any more says so once a view; its lower rungs are not listed one by one.
+        const isBlocked = blockerOf(results.rows, { fixture, techniques: [shippedTechnique] }, pass) !== undefined;
+        if (isBlocked || (!dry && measured && standingAt(measured, line) === 'holds')) {
           break;
         }
       }
@@ -2402,8 +2323,13 @@ const measureWith = async (
   }
   const steps = stageOrder.filter((stage) => wants(stage)).flatMap((stage) => stages.get(stage)!());
   const already = steps.filter((step) => results.finished.includes(step.id)).length;
+  // A row an earlier run left `drawing` is what that run ended in, whichever pass drew it.
+  const crashed = endDrawing(results.rows, 'crash');
   try {
     await save();
+    for (const id of crashed) {
+      say(`${id}: left out: ${results.rows[id]!.reason}`);
+    }
     say(`${steps.length} steps, ${already} already finished in ${name}`);
     for (const [index, step] of steps.entries()) {
       stepLabel = `${index + 1}/${steps.length} ${step.id}`;
@@ -2414,14 +2340,13 @@ const measureWith = async (
         await save();
       }
     }
-    // Last, and only when asked: the rows an earlier run ended in, or that raised an error.
-    isRetrying = options.retry ?? false;
-    const isLeftOut = (id: string): boolean =>
-      results.skipped.some((entry) => entry.step === id && mayRetry(entry.after));
-    for (const step of isRetrying ? steps.filter(({ id }) => isLeftOut(id)) : []) {
+    // Last, and only when asked: the rows left out.
+    pass = 'retry';
+    const again = new Set(leftOutRows(results.rows).flatMap(({ step, isRetried }) => (isRetried ? [step] : [])));
+    for (const step of options.retry ? steps.filter(({ id }) => again.has(id)) : []) {
       stepLabel = `again ${step.id}`;
       currentStep = step.id;
-      // Open until its end: should the run stop here again, the next one records what it stopped in.
+      // Open until its end: should the run stop here, the next one records what it stopped in.
       results.finished = results.finished.filter((id) => id !== step.id);
       await step.run();
       results.finished.push(step.id);
@@ -2432,10 +2357,7 @@ const measureWith = async (
       throw error;
     }
     session.stopped = error.message;
-    // Stopped on purpose, not cut off: the row is not one that may have taken the machine down.
-    if (current !== undefined) {
-      ended(current);
-    }
+    endDrawing(results.rows, 'undo');
     try {
       await save();
     } catch (saveError) {
@@ -2577,19 +2499,26 @@ export const errorLines = (results: Pick<BenchResults, 'errors'>, since = ''): s
   results.errors.filter(({ at }) => at >= since).map(({ row, message }) => `WebGPU error in ${row}: ${message}`);
 
 /**
- * What the GPU's rests do to the 95th percentiles, from the shipped programs' gate rows: how much slower the first frame
- * after a rest is, whether the one after it is back to the row's pace, and which rows would miss their line if the
- * untimed frames counted.
+ * What the GPU's rests do to the 95th percentiles, from every row read against the class line (the shipped programs' of
+ * GH-2, H3's grids and H4's frames with caps): how much slower the first frame after a rest is, whether the one after it
+ * is back to the row's pace, and which rows would miss their line if the untimed frames counted.
  *
  * @param results - The measured results.
  * @returns The explanation, or nothing where no such row rested.
  */
-export const restLines = (results: Pick<BenchResults, 'gate' | 'deviceClass' | 'protocol'>): string[] => {
-  const rested = results.gate.flatMap((row) => {
+export const restLines = (results: Pick<BenchResults, 'gate' | 'h3' | 'h4' | 'deviceClass' | 'protocol'>): string[] => {
+  const read = [
+    ...results.gate
+      .filter((row) => isShipped(row))
+      .map((row) => ({ row, name: `${row.fixture} ${row.view} x${row.scale} run ${row.run}` })),
+    ...results.h3
+      .filter((row) => row.technique.startsWith('proxy+grid'))
+      .map((row) => ({ row, name: `H3 ${row.fixture} ${row.technique} x${row.scale}` })),
+    ...results.h4.map(({ fixture, cut, withCaps }) => ({ row: withCaps, name: `H4 ${cutId(fixture, cut)} with caps` })),
+  ];
+  const rested = read.flatMap(({ row, name }) => {
     const { median } = row.milliseconds;
-    return isShipped(row) && row.outcome !== 'gpu-error' && row.rests && median
-      ? [{ row, rests: row.rests, median }]
-      : [];
+    return row.outcome !== 'gpu-error' && row.rests && median ? [{ row, name, rests: row.rests, median }] : [];
   });
   if (rested.length === 0) {
     return [];
@@ -2605,16 +2534,16 @@ export const restLines = (results: Pick<BenchResults, 'gate' | 'deviceClass' | '
     `${statsOf(values).median!.toFixed(2)} times (at most ${statsOf(values).max!.toFixed(2)})`;
   return [
     `Rests: the GPU rests ${restMilliseconds} ms after each ${burstMilliseconds} ms of work, and the first frame after a rest is drawn but not timed, so no p95 here includes it. Above about ${(burstMilliseconds / 20).toFixed(1)} ms a frame more than one frame in 20 follows a rest, so with those frames counted p95 would be theirs wherever they are slower`,
-    `On the ${rested.length} gate rows that rested, the untimed frame took ${inTimes(ratios)} its row's median and the timed frame after it ${inTimes(next)}: near 1 for the second means one untimed frame is enough`,
+    `On the ${rested.length} rows of GH-2, H3 and H4 that rested, the untimed frame took ${inTimes(ratios)} its row's median and the timed frame after it ${inTimes(next)}: near 1 for the second means one untimed frame is enough`,
     ...(line === undefined
       ? []
       : [
           turned.length === 0
-            ? `With the untimed frames counted, no gate row would go from holding ${line} ms to missing it`
-            : `With the untimed frames counted, these gate rows would miss ${line} ms and hold it without: ${turned
+            ? `With the untimed frames counted, no row of GH-2, H3 or H4 would go from holding ${line} ms to missing it`
+            : `With the untimed frames counted, these rows would miss ${line} ms and hold it without: ${turned
                 .map(
-                  ({ row, rests }) =>
-                    `${row.fixture} ${row.view} x${row.scale} run ${row.run} (p95 ${row.milliseconds.p95!.toFixed(1)}, counted ${rests.p95Counted.toFixed(1)} ms)`,
+                  ({ row, name, rests }) =>
+                    `${name} (p95 ${row.milliseconds.p95!.toFixed(1)}, counted ${rests.p95Counted.toFixed(1)} ms)`,
                 )
                 .join(', ')}`,
         ]),
@@ -2838,7 +2767,11 @@ const h4Reasons = (results: BenchResults, line: number | undefined): string[] =>
     const caps = { holds: 'caps every frame', misses: 'caps at rest only', open: 'not settled' }[everyOf(standings)];
     const times = rows.map(({ withCaps }) => withCaps.milliseconds.p95?.toFixed(1) ?? 'none').join(', ');
     const differ = rows.map(({ capPixels }) => `${capPixels.differ} of ${capPixels.mesh}`).join(', ');
-    return `H4 ${fixture}: ${caps}${rows.length > 0 ? ` (p95 ${times} ms; cap pixels unlike the mesh's: ${differ})` : ''}`;
+    const left = leftOutRows(results.rows).filter((row) => row.id.startsWith('H4 ') && row.fixture === fixture);
+    return `H4 ${fixture}: ${caps}${listed(
+      'left out',
+      left.map(({ id }) => id),
+    )}${rows.length > 0 ? ` (p95 ${times} ms; cap pixels unlike the mesh's: ${differ})` : ''}`;
   });
 
 const h7Missing = (results: BenchResults): string[] =>
@@ -2855,13 +2788,26 @@ const listed = (what: string, names: readonly string[]): string =>
 
 const verbs: Record<Standing, string> = { holds: 'holds', misses: 'misses', open: 'does not settle' };
 
+const h6Missing = (results: BenchResults): string[] =>
+  benchFixtures.h6.filter((fixture) => !results.h6.some((row) => row.fixture === fixture));
+
+/** H6 against one display interval: one drag over it settles it, and it fits only where every fixture is measured. */
+const h6Fit = (results: BenchResults): string => {
+  const displayInterval = results.display.intervalMilliseconds ?? 16.7;
+  const missing = h6Missing(results);
+  const isOver = results.h6.some((row) => (row.stepMilliseconds.p95 ?? Infinity) > displayInterval);
+  const unlessOver = missing.length > 0 ? 'incomplete against' : 'fits';
+  const reading = isOver ? 'does not fit' : unlessOver;
+  return `H6 ${reading} one display interval (${displayInterval.toFixed(1)} ms) (W43)${listed('not measured', missing)}`;
+};
+
 /**
  * The H6 edit comparison the kit can settle: a step whose p95 is below the mesh path's upload-and-frame p95 beats the
  * mesh path's whole edit, because the kernel's time is at least 0.
  */
-const editComparison = (results: BenchResults): 'holds' | 'unresolved' | 'not measured' => {
-  if (results.h6.length === 0) {
-    return 'not measured';
+const editComparison = (results: BenchResults): 'holds' | 'unresolved' | 'incomplete' => {
+  if (h6Missing(results).length > 0) {
+    return 'incomplete';
   }
   const holds = results.h6.every(
     (row) =>
@@ -2875,7 +2821,6 @@ const reasonsOf = (results: BenchResults): string[] => {
   const line = classFrameLine(results.deviceClass as DeviceClass);
   const missing = h7Missing(results);
   const h3 = readH3(results, line);
-  const displayInterval = results.display.intervalMilliseconds ?? 16.7;
   const { h5 } = results;
   const isWarm = h5.coldMilliseconds <= 250 && h5.storageBuffersInFragment;
   return [
@@ -2885,16 +2830,12 @@ const reasonsOf = (results: BenchResults): string[] => {
     ...h2Reasons(results),
     ...h4Reasons(results, line),
     `H5 ${isWarm ? 'holds' : 'misses'}: ${h5.coldMilliseconds.toFixed(0)} ms cold; storage buffers ${h5.storageBuffersInFragment ? 'bind' : 'do not bind'} in the fragment stage`,
-    `H6: the edit comparison is ${editComparison(results)} by the kit (sufficient form, kernel time at least 0)`,
-    results.h6.length === 0
-      ? 'H6 against one display interval: not measured (W43)'
-      : `H6 ${results.h6.every((row) => (row.stepMilliseconds.p95 ?? Infinity) <= displayInterval) ? 'fits' : 'does not fit'} one display interval (${displayInterval.toFixed(1)} ms) (W43)`,
+    `H6: the edit comparison is ${editComparison(results)} by the kit (sufficient form, kernel time at least 0)${listed('not measured', h6Missing(results))}`,
+    h6Fit(results),
     "H6 draws the bench's own proxies without a trim index: it says nothing of the shipped programs in a drag",
     ...results.losses.map((loss) => `The GPU device was lost on ${loss.row}`),
     ...errorLines(results),
-    ...results.skipped
-      .filter((entry) => entry.step !== undefined)
-      .map((entry) => `${entry.measurement}: ${entry.reason}`),
+    ...leftOutRows(results.rows).map(({ id, reason }) => `${id}: ${reason}`),
     ...restLines(results),
     ...h7Notes(results),
   ];

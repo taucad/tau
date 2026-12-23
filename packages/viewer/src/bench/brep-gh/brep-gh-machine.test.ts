@@ -126,14 +126,14 @@ describe('Bench results folder', () => {
     const files = benchFiles(directory, { read: () => healthy });
     const read = (): unknown => JSON.parse(files.load('a.json')!);
     files.stop();
-    expect(files.save('a.json', '{"starts":{},"stops":{}}')).toEqual(['stopped by hand']);
+    expect(files.save('a.json', '{"rows":{}}')).toEqual(['stopped by hand']);
 
     const next = benchFiles(directory, { read: () => healthy });
-    next.save('a.json', '{"starts":{"row":1},"stops":{"row":1}}');
+    next.save('a.json', '{"rows":{"row":{"state":"drawing","from":"new"}}}');
     // A crash leaves the file as it is; a signal comes here first.
-    expect(read()).toEqual({ starts: { row: 1 }, stops: { row: 1 } });
+    expect(read()).toEqual({ rows: { row: { state: 'drawing', from: 'new' } } });
     next.stop();
-    expect(read()).toEqual({ starts: {}, stops: { row: 2 } });
+    expect(read()).toEqual({ rows: { row: { state: 'stopped' } } });
   });
 
   it('should find the processes of its command, and not a shell or script that names it', () => {

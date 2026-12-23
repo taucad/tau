@@ -8,6 +8,7 @@ import { createTestRuntimeClient } from '@taucad/runtime-testing';
 import {
   buildGltfComponentManifest,
   buildGltfMeasurementFeatures,
+  parseGltfBytes,
 } from '@taucad/viewer/graphics/metadata/gltf-component-manifest';
 import { evaluateExactOccurrenceDistance } from './measurement-exact.worker.js';
 import type { ExactRequest } from './measurement-exact.worker.js';
@@ -102,6 +103,72 @@ describe('displayed Replicad to retained AP242 correspondence', () => {
       if (mixedUnits.status === 'unavailable') {
         expect(mixedUnits.reason).toContain('units or frame');
       }
+    } finally {
+      view.close();
+      document.close();
+      await client.shutdown();
+    }
+  });
+});
+
+describe('displayed Replicad edges', () => {
+  it('gives every B-rep edge of the rendered GLB its own line span', async () => {
+    const runtime = defineRuntime({ kernels: [replicadKernel()], bundlers: [esbuildBundler()] });
+    const client = createTestRuntimeClient({
+      runtime,
+      files: {
+        'main.ts': `
+          import { makeBox, makeCylinder } from 'replicad';
+          export default function main() {
+            return [
+              { name: 'box', shape: makeBox([0, 0, 0], [10, 20, 30]) },
+              { name: 'rod', shape: makeCylinder(5, 20).translate([40, 0, 0]) },
+            ];
+          }
+        `,
+      },
+    });
+    await client.connect();
+    const document = client.open({ source: { path: 'main.ts' }, watch: false });
+    const view = document.view('model', { content: { includeEdges: true } });
+    try {
+      const rendered = await view.rendering();
+      if (rendered.superseded || !rendered.rendering.success) {
+        throw new Error('The fixture did not render.');
+      }
+      const artifact = asKnownArtifact(rendered.rendering.artifact);
+      if (artifact?.mimeType !== 'model/gltf-binary') {
+        throw new Error('The fixture rendered no GLB.');
+      }
+      const manifest = buildGltfComponentManifest(artifact.content);
+      const { json, bin } = parseGltfBytes(artifact.content);
+      const lengths = new Map<string, number[]>();
+      for (const feature of buildGltfMeasurementFeatures(artifact.content, manifest).values()) {
+        if (feature.kind !== 'line') {
+          continue;
+        }
+        const { meshIndex, primitiveIndex } = feature.primitive;
+        const accessor =
+          json.accessors![json.meshes![meshIndex]!.primitives![primitiveIndex]!.attributes!['POSITION']!]!;
+        const offset = (json.bufferViews![accessor.bufferView!]!.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+        const positions = new Float32Array(bin.slice(offset, offset + accessor.count * 12).buffer);
+        const point = (vertex: number) => positions.subarray(vertex * 3, vertex * 3 + 3);
+        lengths.set(
+          manifest.nodesById[feature.componentId]!.name,
+          feature.edges!.map(({ start, count }) => {
+            let length = 0;
+            for (let vertex = start; vertex < start + count; vertex += 2) {
+              const [from, to] = [point(vertex), point(vertex + 1)];
+              length += Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
+            }
+            return Math.round(length * 1000);
+          }),
+        );
+      }
+      const sorted = (name: string) => lengths.get(name)?.toSorted((a, b) => a - b);
+      expect(sorted('box')).toEqual([10, 10, 10, 10, 20, 20, 20, 20, 30, 30, 30, 30]);
+      // The seam, then the two rims.
+      expect(sorted('rod')).toEqual([20, 31, 31]);
     } finally {
       view.close();
       document.close();

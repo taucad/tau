@@ -121,6 +121,129 @@ describe('a plane', () => {
   });
 });
 
+/** A program that draws these values at these words of the table's only part, whatever `/s` is. */
+const drawing = (
+  table: FaceTable,
+  values: Readonly<Partial<Record<'surfaces' | 'curves', Readonly<Record<number, number>>>>>,
+): TracedArtifact => {
+  const builder = createScalarProgramBuilder();
+  builder.slot(0);
+  const outputs = (['surfaces', 'curves'] as const).flatMap((section) =>
+    Object.entries(values[section] ?? {}).map(
+      ([word, value]) => ({ reg: builder.constant(value), part: 0, section, word: Number(word) }) as const,
+    ),
+  );
+  return { ...programOn(table, outputs), program: builder.build() };
+};
+
+describe("a plane's in-plane axes", () => {
+  /** An untrimmed rectangle in a frame turned by `turn`. */
+  const sheet = (turn: number, box: readonly number[]): FaceTable => {
+    const [c, s] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+    return tableWith({ kind: faceKind.plane, surface: words([0, 0, 0, c, s, 0, -s, c, 0, 0, 0, 1]), box, curves: [] });
+  };
+
+  it.each([
+    ['y turned round', 6, [0, -1, 0]],
+    ['y of half its length', 6, [0, 0.5, 0]],
+    ['y out of the plane', 6, [0, 1, 1e-3]],
+    ['x out of the plane', 3, [1, 0, 1e-3]],
+    ['x and y askew', 6, [1e-3, 1, 0]],
+  ] as const)('differ with %s', (_, first, axis) => {
+    for (const table of [tableWith(halfDisc({ origin: [0, 0], turn: 0 })), sheet(0, [0, 4, 0, 3])]) {
+      const wrong = drawing(table, {
+        surfaces: { [first]: axis[0], [first + 1]: axis[1], [first + 2]: axis[2] },
+      });
+      expect(checkArrivedTable(wrong, changed, table)).toMatchObject({ outcome: 'differs', demoted: ['/s'] });
+    }
+  });
+
+  it('are the same turned round where the trims turned round with them', () => {
+    const table = tableWith(halfDisc({ origin: [0, 0], turn: 0 }));
+    const curves = { 2: -4, 5: -Math.PI, 10: -4, 12: -4 };
+    const mirrored = drawing(table, { surfaces: { 7: -1 }, curves });
+    expect(checkArrivedTable(mirrored, changed, table).outcome).toBe('agrees');
+    const other = drawing(table, { surfaces: { 7: -1 }, curves: { ...curves, 5: Math.PI } });
+    expect(checkArrivedTable(other, changed, table).outcome).toBe('differs');
+  });
+
+  it('are compared by the region of a face with no trims', () => {
+    const base = programOn(sheet(0, [0, 4, 0, 3]));
+    expect(checkArrivedTable(base, changed, sheet(Math.PI / 2, [0, 4, 0, 3])).outcome).toBe('differs');
+    expect(checkArrivedTable(base, changed, sheet(Math.PI / 2, [0, 3, -4, 0])).outcome).toBe('agrees');
+    expect(checkArrivedTable(base, changed, sheet(Math.PI, [-4, 0, -3, 0])).outcome).toBe('agrees');
+  });
+
+  it('allow the rounding of two f32 frames of one plane at 5 m', () => {
+    let seed = 7;
+    const random = (): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed / 2 ** 31 - 0.5;
+    };
+    const unit = (v: readonly number[]): number[] => v.map((x) => x / Math.hypot(...v));
+    const cross = (p: readonly number[], q: readonly number[]): number[] =>
+      [0, 1, 2].map((i) => p[(i + 1) % 3]! * q[(i + 2) % 3]! - p[(i + 2) % 3]! * q[(i + 1) % 3]!);
+    const sized = (surface: readonly number[], box: readonly number[]): FaceTable =>
+      tableWith({ kind: faceKind.plane, surface: words(surface), box, curves: [] });
+    for (let round = 0; round < 200; round++) {
+      const z = unit([random(), random(), random()]);
+      const x = unit(cross(z, [random(), random(), random()]));
+      const y = cross(z, x);
+      const [du, dv] = [5000 * random(), 5000 * random()];
+      const origin = [5000 * random(), 5000 * random(), 5000 * random()];
+      const moved = origin.map((value, i) => value + du * x[i]! + dv * y[i]!);
+      const here = sized([...origin, ...x, ...y, ...z], [0, 2500, 0, 2500]);
+      const there = sized([...moved, ...x, ...y, ...z], [-du, 2500 - du, -dv, 2500 - dv]);
+      expect(checkArrivedTable(programOn(here), changed, there).outcome).toBe('agrees');
+      // A quarter turn inside the plane.
+      const turned = sized([...moved, ...y, ...x.map((value) => -value), ...z], [-dv, 2500 - dv, du - 2500, du]);
+      expect(checkArrivedTable(programOn(here), changed, turned).outcome).toBe('agrees');
+    }
+  });
+});
+
+describe('a cylinder', () => {
+  /** A quarter of a cylinder of radius 3 from `low` to `low + 5` along its axis, trimmed by four lines. */
+  const quarter = (origin: number, low: number, side = 0): FaceTable => {
+    const [u, high] = [Math.PI / 2, low + 5];
+    const line = (...ends: readonly number[]): Uint32Array => words([0, ...ends, 0, 0, 0], [0]);
+    return tableWith({
+      kind: faceKind.cylinder,
+      surface: words([side, 0, origin, 1, 0, 0, 0, 1, 0, 0, 0, 1, 3]),
+      box: [0, u, low, high],
+      curves: [line(0, low, u, low), line(u, low, u, high), line(u, high, 0, high), line(0, high, 0, low)],
+    });
+  };
+  const base = programOn(quarter(0, 0));
+
+  it('is the same with its origin slid along its axis and its trims slid back', () => {
+    expect(checkArrivedTable(base, changed, quarter(2, -2))).toMatchObject({ outcome: 'agrees', demoted: [] });
+    expect(checkArrivedTable(base, changed, quarter(-7, 7))).toMatchObject({ outcome: 'agrees', demoted: [] });
+  });
+
+  it('differs slid without its trims, by another length, or off its axis', () => {
+    for (const other of [quarter(2, 0), quarter(2, -2.001), quarter(0, 0, 0.001), quarter(2, -2, 0.001)]) {
+      expect(checkArrivedTable(base, changed, other)).toMatchObject({ outcome: 'differs', demoted: ['/s'] });
+    }
+  });
+
+  const turn = (low: number, high: number): FaceTable =>
+    tableWith({
+      kind: faceKind.cylinder,
+      surface: words([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 3]),
+      box: [low, high, 0, 5],
+      curves: [],
+    });
+
+  it('keeps how far it goes round, and may start a whole turn away', () => {
+    const half = Math.PI;
+    expect(checkArrivedTable(programOn(turn(0, 2 * half)), changed, turn(0, 1e-7)).outcome).toBe('differs');
+    expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(0, 3 * half)).outcome).toBe('differs');
+    expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(2 * half, 3 * half)).outcome).toBe('agrees');
+    expect(checkArrivedTable(programOn(turn(0, half)), changed, turn(-2 * half, -half)).outcome).toBe('agrees');
+  });
+});
+
 describe('a posed Bézier set', () => {
   /** One bilinear patch, `x` from `at` to `at + width`. */
   const patch = (at: number, width = 4): Face => ({
@@ -204,6 +327,13 @@ describe('a scaled instance', () => {
     }
   });
 
+  it('is compared at the size it is drawn, the same scale on both sides', () => {
+    const artifact = programOn(tableWith(sphere(1), scaled(1000)));
+    expect(checkArrivedTable(artifact, changed, tableWith(sphere(1), scaled(1000))).outcome).toBe('agrees');
+    // 0.05 mm of a sphere of 1 m.
+    expect(checkArrivedTable(artifact, changed, tableWith(sphere(1.00005), scaled(1000))).outcome).toBe('differs');
+  });
+
   it('blames the scale with the radius when either may be wrong', () => {
     const base = programOn(tableWith(sphere(1)), growing);
     const builder = createScalarProgramBuilder();
@@ -244,6 +374,13 @@ describe('a program that writes only some words', () => {
         demoted: ['/s'],
       });
     }
+  });
+
+  it('answers for a side of its box whose other side the kernel moved', () => {
+    const artifact = firstOrder(tableWith(tube(1)), [{ reg: 2, part: 0, section: 'faces', word: 10 }]);
+    const upTo = (u: number, v: number): FaceTable => tableWith({ ...tube(1), box: [0, u, 0, v] });
+    expect(checkArrivedTable(artifact, changed, upTo(3, 6)).outcome).toBe('agrees');
+    expect(checkArrivedTable(artifact, changed, upTo(3, 7))).toMatchObject({ outcome: 'differs', demoted: ['/s'] });
   });
 
   it('answers for a translation whose rotation it did not write', () => {

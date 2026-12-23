@@ -23,8 +23,9 @@ export type CheckedArtifact = Pick<TracedArtifact, 'table' | 'slots' | 'structur
  */
 export type TableCheck = Readonly<{
   /**
-   * - `no-claim`: the program promised nothing at these values: its plan is the kernel lane, nothing changed, or the
-   *   structure changed with a `first-order` parameter.
+   * - `no-claim`: the program promised nothing at these values: its plan is the kernel lane, nothing changed, the
+   *   structure changed with a `first-order` parameter, or a parameter already demoted by a failed check may explain
+   *   every difference.
    * - `agrees`: every value compared is within tolerance.
    * - `differs`: some value is not, or the structure changed under a program that promised it.
    */
@@ -37,24 +38,29 @@ export type TableCheck = Readonly<{
   maxError: number;
 }>;
 
-/** The moved parameters behind the differences: those in the cones of the differing words. */
+/**
+ * The moved parameters behind the differences: those in the cones of the differing words. A difference that a parameter
+ * demoted by an earlier check may explain is no evidence against another.
+ */
 const causesOf = (
   { program, slots, outputs }: CheckedArtifact,
   moved: readonly number[],
   { differing, unattributed }: OutputComparison,
 ): readonly number[] => {
+  const failed = moved.filter((slot) => slots[slot]!.reason === 'check-failed');
   if (unattributed || moved.length === 1) {
-    return moved;
+    return failed.length > 0 ? [] : moved;
   }
   const evaluator = createScalarEvaluator({ program, slots: slots.map((slot) => slot.base) });
   const causes = new Set<number>();
   for (const output of differing) {
     const reaching = moved.filter((slot) => evaluator.dependsOn(outputs[output]!.reg, slot));
-    if (reaching.length === 0) {
-      return moved;
-    }
-    for (const slot of reaching) {
-      causes.add(slot);
+    // A word no moved parameter reaches is one the program should have moved: any of them may be why.
+    const suspects = reaching.length === 0 ? moved : reaching;
+    if (!suspects.some((slot) => failed.includes(slot))) {
+      for (const slot of suspects) {
+        causes.add(slot);
+      }
     }
   }
   return moved.filter((slot) => causes.has(slot));
@@ -64,8 +70,9 @@ const causesOf = (
  * Check the previous artifact's program against the table that just arrived, fresh or from a cache: evaluate it at the
  * new values and compare what it would have drawn with what the kernel drew. Lengths agree within
  * {@link liftWordTolerance} or two `f32` steps of the value, whichever is larger, and angles within
- * {@link liftAngleTolerance}. A plane is compared without regard to where its frame sits inside it (its trims are
- * compared where they fall), and a posed part by where its transform puts it, radii included.
+ * {@link liftAngleTolerance}. A plane is compared without regard to where its frame sits inside it, and a cylinder to
+ * where its origin sits on its axis (their trims are compared where they fall), and a posed part by where its transform
+ * puts it, radii included.
  *
  * The program is trusted only inside its guards, so outside them the answer is `no-claim`. The words a drag wrote into
  * the previous table do not change the answer.
@@ -122,9 +129,13 @@ export function checkArrivedTable(
     everyWord: plan.lane === 'program',
   });
   const { maxError } = findings;
-  return findings.differing.length === 0 && !findings.unattributed
-    ? { outcome: 'agrees', structure, demoted: [], maxError }
-    : { outcome: 'differs', structure, demoted: pointersOf(causesOf(artifact, moved, findings)), maxError };
+  if (findings.differing.length === 0 && !findings.unattributed) {
+    return { outcome: 'agrees', structure, demoted: [], maxError };
+  }
+  const demoted = pointersOf(causesOf(artifact, moved, findings));
+  return demoted.length === 0
+    ? { outcome: 'no-claim', ...nothing }
+    : { outcome: 'differs', structure, demoted, maxError };
 }
 
 /**

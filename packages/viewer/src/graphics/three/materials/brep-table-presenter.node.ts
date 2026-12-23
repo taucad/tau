@@ -74,6 +74,7 @@ import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js
 import { brepPixelRay, brepRenderViewport } from '#graphics/three/materials/brep-table-ray.js';
 import { brepTrimSlotFinder, rebuildBrepTrimIndex } from '#graphics/three/materials/brep-table-trims.js';
 import type { BrepTrimSlot } from '#graphics/three/materials/brep-table-trims.js';
+import type { BrepTableUpload } from '#graphics/three/materials/brep-table-upload.js';
 import {
   brepGridLevels,
   brepTableColorEntry,
@@ -202,8 +203,10 @@ export type BrepTablePresenter = Readonly<{
    * Creates no shader module or pipeline.
    *
    * @param next - The pack.
+   * @param upload - Its blocks, when they are on the device already: they take the place of the buffers. The presenter
+   *   owns them from then on.
    */
-  replace: (next: BrepTablePack) => void;
+  replace: (next: BrepTablePack, upload?: BrepTableUpload) => void;
   dispose: () => void;
 }>;
 
@@ -270,14 +273,18 @@ type AttributeStore = Readonly<{
  * Creates the presenter of a packed table.
  *
  * @param initial - The table, packed by `loadBrepTable`.
+ * @param upload - Its blocks, when they are on the device already; the presenter owns them from then on.
  * @returns The presenter: its proxies, materials, hit nodes and writes.
  * @public
  */
 // oxlint-disable-next-line max-lines-per-function -- One node graph: blocks, proxies, hit, materials and writes.
-export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePresenter {
+export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTableUpload): BrepTablePresenter {
   let current = initial;
-  let wordsAttribute = new StorageBufferAttribute(owned(current.words, current.words.length), 1);
-  let hostAttribute = new StorageBufferAttribute(owned(current.host, brepHostCapacity(current.host.length)), 1);
+  let wordsAttribute = upload?.words ?? new StorageBufferAttribute(owned(current.words, current.words.length), 1);
+  let hostAttribute =
+    upload?.host ?? new StorageBufferAttribute(owned(current.host, brepHostCapacity(current.host.length)), 1);
+  // Buffers made before the draw: Three frees the ones it has drawn, and this the ones it never did.
+  let uploaded = upload;
   // Renderers that drew the presenter: a dropped buffer is freed on each (Three frees storage attributes bound through
   // `storage()` nodes only when the renderer is disposed).
   const renderers = new Set<Renderer>();
@@ -634,8 +641,10 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
 
   const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
     (attribute.array as Uint32Array).set(values, start);
-    attribute.addUpdateRange(start, values.length);
-    attribute.needsUpdate = true;
+    if (uploaded?.write(attribute, start, values) !== true) {
+      attribute.addUpdateRange(start, values.length);
+      attribute.needsUpdate = true;
+    }
     revision += 1;
   };
 
@@ -700,24 +709,29 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     },
     writeHost,
     setBounds,
-    replace: (next) => {
+    replace: (next, nextUpload) => {
       current = next;
       slotsOver = brepTrimSlotFinder(next.trims);
-      if (next.wordCount <= wordsAttribute.count) {
+      if (nextUpload === undefined && next.wordCount <= wordsAttribute.count) {
         writeRange(wordsAttribute, 0, next.words.subarray(0, next.wordCount));
       } else {
         const dropped = wordsAttribute;
-        wordsAttribute = new StorageBufferAttribute(owned(next.words, next.words.length), 1);
+        wordsAttribute = nextUpload?.words ?? new StorageBufferAttribute(owned(next.words, next.words.length), 1);
         wordsNode.value = wordsAttribute;
         release(dropped);
       }
-      if (next.host.length <= hostAttribute.count) {
+      if (nextUpload === undefined && next.host.length <= hostAttribute.count) {
         writeRange(hostAttribute, 0, next.host);
       } else {
         const dropped = hostAttribute;
-        hostAttribute = new StorageBufferAttribute(owned(next.host, brepHostCapacity(next.host.length)), 1);
+        hostAttribute =
+          nextUpload?.host ?? new StorageBufferAttribute(owned(next.host, brepHostCapacity(next.host.length)), 1);
         hostNode.value = hostAttribute;
         release(dropped);
+      }
+      if (nextUpload !== undefined) {
+        uploaded?.dispose();
+        uploaded = nextUpload;
       }
       geometry.instanceCount = next.counts.analyticDraws;
       setGridRanges(next.counts.gridLevels);
@@ -727,6 +741,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     dispose: () => {
       release(wordsAttribute);
       release(hostAttribute);
+      uploaded?.dispose();
       renderers.clear();
       setModelOwnMaterials(mesh, undefined);
       for (const levelMesh of freeformMeshes) {

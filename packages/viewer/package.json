@@ -78,6 +78,7 @@
     "./graphics/world-conventions": "./src/graphics/world-conventions.ts",
     "./graphics/three/materials/infinite-grid-material": "./src/graphics/three/materials/infinite-grid-material.ts",
     "./graphics/three/materials/infinite-grid-material.node": "./src/graphics/three/materials/infinite-grid-material.node.ts",
+    "./graphics/three/materials/brep-table-check": "./src/graphics/three/materials/brep-table-check.ts",
     "./graphics/three/materials/brep-table-preview-source": "./src/graphics/three/materials/brep-table-preview-source.ts",
     "./graphics/three/post-processing-settings": "./src/graphics/three/post-processing-settings.ts",
     "./graphics/three/react/calibration-room-environment": "./src/graphics/three/react/calibration-room-environment.tsx",
@@ -357,6 +358,11 @@
         "types": "./dist/graphics/three/materials/infinite-grid-material.node.d.mts",
         "import": "./dist/graphics/three/materials/infinite-grid-material.node.mjs",
         "default": "./dist/graphics/three/materials/infinite-grid-material.node.mjs"
+      },
+      "./graphics/three/materials/brep-table-check": {
+        "types": "./dist/graphics/three/materials/brep-table-check.d.mts",
+        "import": "./dist/graphics/three/materials/brep-table-check.mjs",
+        "default": "./dist/graphics/three/materials/brep-table-check.mjs"
       },
       "./graphics/three/materials/brep-table-preview-source": {
         "types": "./dist/graphics/three/materials/brep-table-preview-source.d.mts",
@@ -675,6 +681,7 @@
     "@rjsf/core": "6.11.0",
     "@rjsf/utils": "6.11.0",
     "@rjsf/validator-ajv8": "6.11.0",
+    "@taucad/brep-lift-core": "workspace:*",
     "@taucad/brep-table-core": "workspace:*",
     "@taucad/camera": "workspace:*",
     "@taucad/electrical": "workspace:*",

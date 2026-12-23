@@ -103,6 +103,7 @@ vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
 });
 
 const brepTableMesh = vi.hoisted(() => ({
+  warm: vi.fn<() => void>(),
   /** Whether the host carries the table presenter (`false` in a mesh-only build such as the agent plugin's page). */
   hasPresenter: true,
   backendUnsupported: false,
@@ -116,6 +117,7 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
     get hasBrepTablePresenter() {
       return brepTableMesh.hasPresenter;
     },
+    warmBrepTables: brepTableMesh.warm,
     BrepTableMesh: ({
       artifact,
       onBackendUnsupported,
@@ -181,6 +183,7 @@ describe('CadViewer capability wait', () => {
     fieldMesh.backendUnsupported = false;
     fieldMesh.issues = undefined;
     fieldMesh.reportGpuIssues = undefined;
+    brepTableMesh.warm.mockClear();
     brepTableMesh.hasPresenter = true;
     brepTableMesh.backendUnsupported = false;
     brepTableMesh.refusal = undefined;
@@ -345,6 +348,19 @@ describe('CadViewer capability wait', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('should start the table worker with the first BRep table, while the canvas still waits for the probe', () => {
+    const view = render(<CadViewer artifact={fieldArtifact} />);
+    expect(brepTableMesh.warm).not.toHaveBeenCalled();
+    view.rerender(<CadViewer artifact={createTableArtifact()} />);
+    expect(brepTableMesh.warm).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('img')).toBeNull();
+
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    view.rerender(<CadViewer artifact={createTableArtifact()} />);
+    expect(brepTableMesh.warm).toHaveBeenCalledOnce();
+  });
+
   it('should send a WebGL session to the Model view for a BRep table', () => {
     graphics.probing = false;
     render(<CadViewer artifact={createTableArtifact()} />);
@@ -354,6 +370,7 @@ describe('CadViewer capability wait', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent('choose the Model view');
     expect(screen.queryByRole('img')).toBeNull();
+    expect(brepTableMesh.warm).not.toHaveBeenCalled();
   });
 
   it('should send a canvas that started on WebGL to the Model view for a BRep table', () => {
@@ -432,6 +449,7 @@ describe('CadViewer capability wait', () => {
     expect(screen.getByRole('status')).toHaveTextContent('This viewer draws builds as meshes only');
     expect(screen.getByRole('status')).toHaveTextContent('Choose the Model view');
     expect(screen.queryByRole('img')).toBeNull();
+    expect(brepTableMesh.warm).not.toHaveBeenCalled();
   });
 
   it('should name a media type it cannot draw', () => {

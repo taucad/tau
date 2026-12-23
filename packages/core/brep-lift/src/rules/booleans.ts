@@ -161,6 +161,7 @@ const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] =>
  * count, never a clock: the bytes of an artifact depend on the build alone.
  */
 const pairLimit = 24_576;
+const tooManyPairs = `over ${String(pairLimit)} pairs of faces`;
 
 /** An arc over this angle, in radians, is bounded by its whole circle: its end tangents meet too far away. */
 const longArc = 2.8;
@@ -609,7 +610,7 @@ export function* guardBooleans({
   const count = (): void => {
     pairs += 1;
     if (pairs > pairLimit) {
-      throw new TooManyPairs(`over ${String(pairLimit)} pairs of faces`);
+      throw new TooManyPairs(tooManyPairs);
     }
   };
 
@@ -625,6 +626,11 @@ export function* guardBooleans({
     const known = bodies.get(leaf);
     if (known) {
       return known;
+    }
+    // The walls of a profile are paired by their corners before the profile is compared with itself.
+    const walls = leaf.outline.segments.length;
+    if ((walls * (walls - 1)) / 2 > pairLimit) {
+      throw new TooManyPairs(tooManyPairs);
     }
     const body = bodyOf(leaf);
     bodies.set(leaf, body);

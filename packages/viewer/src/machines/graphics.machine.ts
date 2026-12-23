@@ -622,7 +622,7 @@ export interface GraphicsContext {
   /** Each model unit's focused component, folded from the model interaction (see the context notes). */
   componentFocus: ComponentFocus;
   /**
-   * The manifest of the presented GLB, kept from its commit: a focus frames this view on this view's own geometry,
+   * The manifest of the presented GLB, field or table, kept from its commit: a focus frames this view on this view's own geometry,
    * whichever view loaded the unit's manifest into a shared model interaction last.
    */
   presentedManifest: GeometryComponentManifest | undefined;
@@ -1997,17 +1997,32 @@ export const sameComponentFocus = (previous: ComponentFocus, next: ComponentFocu
   return units.length === Object.keys(previous).length && units.every((unitId) => previous[unitId] === next[unitId]);
 };
 
-/** Whether the view shows a model with components: its GLB, or its table, is on screen. */
+/** Whether the view shows a model with components: its GLB, or its table, is on screen. A refused table shows none. */
 const isModelPresented = ({
   artifact,
   artifactKey,
   gltfPresentation,
   brepTablePresentedKey,
+  brepTablePresentedModel,
 }: GraphicsContext): boolean =>
   (artifact?.mimeType === 'model/gltf-binary' && gltfPresentation.presentedKey !== undefined) ||
   (artifact?.mimeType === 'model/vnd.tau.brep-table' &&
-    brepTablePresentedKey !== undefined &&
+    brepTablePresentedModel !== undefined &&
     brepTablePresentedKey === artifactKey);
+
+/**
+ * Lets go of the components of the table on screen: the one after it was refused, so nothing is. A shared model
+ * interaction is its host's, which hears that this view shows no model.
+ */
+const withdrawRefusedTable = (context: GraphicsContext, enq: GraphicsEnqueue, unitId: string | undefined): void => {
+  if (unitId === undefined) {
+    return;
+  }
+  if (context.ownsModelInteractionRef) {
+    forwardToModelInteraction(context, enq, { type: 'clearManifest', unitId, source: 'viewer' });
+  }
+  enq.emit({ type: 'presentedUnitChanged', unitId, mediaType: undefined });
+};
 
 /**
  * Frames the camera on the presented unit's focused component, once per focus: one change, with the source `focus`,
@@ -2966,6 +2981,8 @@ const graphicsMachineDefinition = setup({
           if (drawnModel !== undefined) {
             forwardToModelInteraction(context, enq, { type: 'loadManifest', ...drawnModel, source: 'viewer' });
           }
+          // The mesh already refused this one: there is nothing to show.
+          const isRefused = isTable && context.brepTablePresentedKey === event.hash && drawnModel === undefined;
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
             event.artifact.mimeType === 'model/gltf-binary'
@@ -2975,6 +2992,9 @@ const graphicsMachineDefinition = setup({
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,
           });
+          if (isRefused) {
+            withdrawRefusedTable(context, enq, modelInteractionUnitId);
+          }
           enq.sendTo(
             context.presentationRef,
             event.artifact.mimeType === 'model/gltf-binary'
@@ -3060,7 +3080,7 @@ const graphicsMachineDefinition = setup({
               modelInteractionUnitId,
               presentedManifest:
                 drawnModel?.manifest ??
-                (event.artifact.mimeType === 'model/gltf-binary' || isSameField || isSameModel
+                (event.artifact.mimeType === 'model/gltf-binary' || isSameField || (isSameModel && !isRefused)
                   ? context.presentedManifest
                   : undefined),
               pickableMeshesVersion:
@@ -3098,11 +3118,9 @@ const graphicsMachineDefinition = setup({
           };
         },
         brepTablePresented: ({ context, event }, enq) => {
-          // A report again says nothing, unless a table refused before was drawn after all (another device).
-          if (
-            context.brepTablePresentedKey === event.key &&
-            (context.brepTablePresentedModel !== undefined || event.manifest === undefined)
-          ) {
+          // A report again says nothing, unless another device drew what this one refused, or refused what it drew.
+          const isAgain = context.brepTablePresentedKey === event.key;
+          if (isAgain && (context.brepTablePresentedModel === undefined) === (event.manifest === undefined)) {
             return {};
           }
           const isCurrent =
@@ -3111,7 +3129,16 @@ const graphicsMachineDefinition = setup({
           const model = unitId === undefined || manifest === undefined ? undefined : { unitId, manifest };
           if (isCurrent && model !== undefined) {
             forwardToModelInteraction(context, enq, { type: 'loadManifest', ...model, source: 'viewer' });
-            emitPresentedUnitChange(context, enq, { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' });
+            const isAfterRefusal =
+              context.brepTablePresentedKey !== undefined && context.brepTablePresentedModel === undefined;
+            const shown = { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' };
+            if (isAfterRefusal) {
+              enq.emit({ type: 'presentedUnitChanged', ...shown });
+            } else {
+              emitPresentedUnitChange(context, enq, shown);
+            }
+          } else if (isCurrent) {
+            withdrawRefusedTable(context, enq, context.modelInteractionUnitId);
           }
           // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
           // the presentation is this artifact's only when the keys agree.
@@ -3119,8 +3146,11 @@ const graphicsMachineDefinition = setup({
           const presented = {
             brepTablePresentedKey: event.key,
             brepTablePresentedModel: model,
-            ...(isCurrent && model !== undefined
-              ? { modelInteractionUnitId: model.unitId, presentedManifest: model.manifest }
+            ...(isCurrent
+              ? {
+                  modelInteractionUnitId: model?.unitId ?? context.modelInteractionUnitId,
+                  presentedManifest: model?.manifest,
+                }
               : {}),
           };
           return {

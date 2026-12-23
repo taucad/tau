@@ -234,6 +234,39 @@ describe('project view manifest reconciliation (G11b)', () => {
       project.stop();
     }
   });
+  it('should release the unit of a view whose table was refused, and count the view again once it draws one', () => {
+    const project = createProjectActor().start();
+    try {
+      const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
+      presentInView(project, 'v1', unitId);
+      const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
+      const showTable = (hash: string) => {
+        v1.send({
+          type: 'updateArtifact',
+          artifact: { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array() },
+          hash,
+          sourceFile: 'main.ts',
+        });
+      };
+      showTable('drawn');
+      v1.send({ type: 'brepTablePresented', key: 'drawn', unitId, manifest });
+      expect(heldFor(project, unitId)).toEqual(kept);
+
+      showTable('refused');
+      v1.send({ type: 'brepTablePresented', key: 'refused' });
+      expect(heldFor(project, unitId)).toEqual(released);
+
+      showTable('next');
+      v1.send({ type: 'brepTablePresented', key: 'next', unitId, manifest });
+      expect(heldFor(project, unitId).manifest).toBe(manifest);
+      // Another view of the file closes: this one still presents it.
+      presentInView(project, 'v2', unitId);
+      project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+      expect(heldFor(project, unitId)).toEqual(kept);
+    } finally {
+      project.stop();
+    }
+  });
   it('should not let a view showing a non-GLB artifact of the same file keep the manifest', () => {
     const project = createProjectActor().start();
     try {

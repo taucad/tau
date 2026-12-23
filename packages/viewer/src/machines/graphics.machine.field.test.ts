@@ -5,7 +5,11 @@ import type { Actor, InputFrom } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
-import { getModelInteractionUnitState, modelInteractionMachine } from '#machines/model-interaction.machine.js';
+import {
+  deriveModelInteractionUnitId,
+  getModelInteractionUnitState,
+  modelInteractionMachine,
+} from '#machines/model-interaction.machine.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
@@ -151,7 +155,7 @@ describe('graphics field unit', () => {
 });
 
 describe('graphics table unit', () => {
-  const unitId = 'source:model.ts';
+  const unitId = deriveModelInteractionUnitId({ sourceFile: 'model.ts' });
   // One part of the table and of the same build's glTF: they carry one id.
   const manifestOf = (geometryHash: string) =>
     createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.ts', geometryHash });
@@ -205,6 +209,45 @@ describe('graphics table unit', () => {
     expect(unitIn(actor).manifest).toBeUndefined();
     actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
     expect(unitIn(actor).manifest?.geometryHash).toBe('table');
+  });
+
+  it.each(['before', 'after'] as const)(
+    'should let go of the table on screen when the next one is refused, reported %s its update',
+    (order) => {
+      const actor = start();
+      const presented: unknown[] = [];
+      actor.on('presentedUnitChanged', ({ mediaType }) => presented.push(mediaType));
+      actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+      actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+
+      const refusal = { type: 'brepTablePresented', key: 'next' } as const;
+      const update = { type: 'updateArtifact', artifact: table, hash: 'next', sourceFile: 'model.ts' } as const;
+      for (const event of order === 'before' ? [refusal, update] : [update, refusal]) {
+        actor.send(event);
+      }
+      expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+      expect(unitIn(actor).manifest).toBeUndefined();
+      expect(presented.at(-1)).toBeUndefined();
+      expect(presented.length).toBeGreaterThan(1);
+      // Nothing is on screen for a focus to frame.
+      actor.send({ type: 'componentFocusObserved', focus: { [unitId]: 'plate' } });
+      expect(actor.getSnapshot().context.framedFocusComponentId).toBeUndefined();
+
+      actor.send({ type: 'updateArtifact', artifact: table, hash: 'last', sourceFile: 'model.ts' });
+      actor.send({ type: 'brepTablePresented', key: 'last', unitId, manifest: manifestOf('last') });
+      expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('last');
+      expect(unitIn(actor).manifest?.geometryHash).toBe('last');
+      expect(presented.at(-1)).toBe('model/vnd.tau.brep-table');
+    },
+  );
+
+  it('should let go of a table that another device refuses after it was drawn', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+    actor.send({ type: 'brepTablePresented', key: 'table' });
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+    expect(unitIn(actor).manifest).toBeUndefined();
   });
 
   it.each(['before', 'after'] as const)(

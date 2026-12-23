@@ -96,7 +96,7 @@ const frozenWidth = (): TracedArtifact => {
 const comparison = vi.hoisted(() => ({
   before: vi.fn(async (): Promise<void> => undefined),
   /** The artifacts made here, by the content they are shown with. */
-  made: new WeakMap<Uint8Array, unknown>(),
+  made: new WeakMap<Uint8Array<ArrayBuffer>, unknown>(),
 }));
 vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), async (importOriginal) => {
   const { checkArrivedBrepTable } = await importOriginal();
@@ -910,7 +910,7 @@ describe('the program lane of a table view', () => {
     expect(plans({ h: 33 })).toBe(false);
     expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toMatchObject({ blocked: 'no-program' });
     held.resolve();
-    expect((await unit.compared()).check).toMatchObject({ outcome: 'differs', demoted: ['/w'] });
+    expect(await unit.compared()).toMatchObject({ check: { outcome: 'differs', demoted: ['/w'] } });
     expect(plans({ h: 33 })).toBe(true);
     expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({ reason: 'check-failed' });
     // The mask is the source's and the structure's, so it applies to the program that has just arrived too.
@@ -946,7 +946,7 @@ describe('the program lane of a table view', () => {
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
     unit.show('wide', { table: wideTable(), record: wide });
-    expect((await unit.compared()).check?.outcome).toBe('agrees');
+    expect(await unit.compared()).toMatchObject({ check: { outcome: 'agrees' } });
     unit.actor.stop();
   });
 
@@ -1034,7 +1034,8 @@ describe('the program lane of a table view', () => {
     unit.actor.send({ type: 'parkRuntime' });
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'parked');
     held.resolve();
-    expect(Object.values((await unit.compared()).demotions)).toEqual([{ [tracedArtifact().structure]: ['/w'] }]);
+    const { demotions } = await unit.compared();
+    expect(Object.values(demotions)).toEqual([{ [tracedArtifact().structure]: ['/w'] }]);
     unit.actor.stop();
   });
 

@@ -3,13 +3,14 @@ import { flushSync, useFrame, useThree } from '@react-three/fiber';
 import type { Group } from 'three';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
-import { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
+import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.js';
 import type {
   BrepTableDeviceLimits,
   BrepTableLoad,
   BrepTablePack,
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
+import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTableMoved, BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type {
@@ -20,6 +21,7 @@ import type {
 } from '#graphics/three/materials/brep-table-preview-source.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { useBrepTableInteraction } from '#graphics/three/react/use-brep-table-interaction.js';
+import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
 import { useGraphics } from '#hooks/use-graphics.jsx';
 import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
@@ -35,6 +37,15 @@ import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-pr
 // oxlint-disable-next-line typescript/no-inferrable-types -- widened: the mesh-only module's value is the other one.
 export const hasBrepTablePresenter: boolean = true;
 
+/**
+ * Starts the worker that loads large tables, while the canvas that will draw one is still being made.
+ *
+ * @public
+ */
+export const warmBrepTables = (): void => {
+  brepTableWorkerClient.warm();
+};
+
 /** Table millimetres to Tau's world metres; the stage's render frame sits above this group (as for a field). */
 const millimetresToMetres = 0.001;
 
@@ -47,7 +58,8 @@ type WebGpuRendererLike = Readonly<{
   backend?: Readonly<{
     isWebGPUBackend?: boolean;
     device?: WebGpuDeviceLike;
-  }>;
+  }> &
+    Partial<Pick<BrepTableUploadBackend, 'get'>>;
 }>;
 
 /** A load that settled, with what it was started from: the props can already hold the next artifact. */
@@ -57,6 +69,8 @@ type SettledLoad = Readonly<{
   /** The key the artifact had when the load started. */
   key: string | undefined;
   device: WebGpuDeviceLike;
+  /** The buffers of a large pack, for the presenter to take over once. */
+  upload: BrepTableUpload | undefined;
 }>;
 
 /**
@@ -99,8 +113,8 @@ export type BrepTableMeshProperties = Readonly<{
 
 /**
  * Presents a `brep-table` artifact in the scene with the table presenter (BRep WGSL blueprint, W40): each artifact's
- * bytes are validated once on load (`loadBrepTableInSlices`, with the device's limits; the table before it stays drawn
- * for the frames a table of many thousand patches takes), and one presenter is kept for the mount: a later artifact is
+ * bytes are validated once on load (`startBrepTableLoad`, with the device's limits: a large table in a worker, and the
+ * table before it stays drawn for the frames that takes), and one presenter is kept for the mount: a later artifact is
  * a `replace()` of its buffers, never a new shader or pipeline (I2). A table the host does not present is reported
  * through `onRefusal` and nothing is drawn; the mesh view of the same build is unaffected.
  *
@@ -166,6 +180,8 @@ export function BrepTableMesh({
   const [settled, setSettled] = useState<SettledLoad | undefined>(undefined);
   /** The last load that settled. It can be ahead of the one rendered, so it only answers whether to load again. */
   const lastRef = useRef<SettledLoad | undefined>(undefined);
+  /** The loads that settled and were not presented yet, whose uploads no presenter owns. */
+  const unshownRef = useRef<readonly SettledLoad[]>([]);
   /** The load whose pack is on the presenter. */
   const shownRef = useRef<Readonly<{ pack: BrepTablePack; device: WebGpuDeviceLike }> | undefined>(undefined);
   // Before the presenter's effect, so a table that fits one slice is on the presenter in the commit that brought it.
@@ -176,12 +192,18 @@ export function BrepTableMesh({
     const key = keyRef.current;
     // Another device can have lower limits than the one the pack on screen was admitted for.
     const shown = shownRef.current?.device === device ? shownRef.current.pack : undefined;
-    return loadBrepTableInSlices(content, { limits: device.limits ?? {}, shown }, (load) => {
-      const next = { load, content, key, device };
+    const input = {
+      content,
+      options: { limits: device.limits ?? {}, shown },
+      backend: gl.backend as Partial<BrepTableUploadBackend>,
+    };
+    return startBrepTableLoad(input, (load, upload) => {
+      const next = { load, content, key, device, upload };
+      unshownRef.current = [...unshownRef.current, next];
       lastRef.current = next;
       setSettled(next);
     });
-  }, [content, device]);
+  }, [content, device, gl]);
 
   useEffect(() => {
     if (settled === undefined) {
@@ -228,6 +250,10 @@ export function BrepTableMesh({
       presenterRef.current?.dispose();
       presenterRef.current = undefined;
       shownRef.current = undefined;
+      for (const { upload } of unshownRef.current) {
+        upload?.dispose();
+      }
+      unshownRef.current = [];
     },
     [],
   );
@@ -242,10 +268,18 @@ export function BrepTableMesh({
       endPreview();
     }
     programRef.current = undefined;
+    // A load that settled in the same batch as a later one is never shown.
+    const place = unshownRef.current.indexOf(settled);
+    for (const { upload: unshown } of unshownRef.current.slice(0, Math.max(0, place))) {
+      unshown?.dispose();
+    }
+    unshownRef.current = unshownRef.current.slice(place + 1);
+    // A remount presents a load again, whose upload the presenter before it freed.
+    const upload = place === -1 ? undefined : settled.upload;
     if (load.ok) {
-      const current = kept ?? createBrepTablePresenter(load.pack);
+      const current = kept ?? createBrepTablePresenter(load.pack, upload);
       if (kept !== undefined && kept.pack() !== load.pack) {
-        kept.replace(load.pack);
+        kept.replace(load.pack, upload);
       }
       presenterRef.current = current;
       shownRef.current = { pack: load.pack, device: loadedFor };

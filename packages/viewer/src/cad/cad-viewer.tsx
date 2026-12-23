@@ -1,12 +1,12 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
 import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
-import { BrepTableMesh, hasBrepTablePresenter } from '#graphics/three/react/brep-table-mesh.jsx';
+import { BrepTableMesh, hasBrepTablePresenter, warmBrepTables } from '#graphics/three/react/brep-table-mesh.jsx';
 import type { BrepTableRefusal } from '#graphics/three/materials/brep-table-pack.js';
 import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
 import {
@@ -190,6 +190,16 @@ export const CadViewer = memo(
       },
       [onFieldGpuIssues],
     );
+    // The canvas and its renderer take longer to start than the worker: a large table then finds it running.
+    const willDrawTable =
+      hasBrepTablePresenter &&
+      known?.mimeType === 'model/vnd.tau.brep-table' &&
+      (isGpuProbeSettled ? graphicsBackendEffective : graphicsBackend) === 'webgpu';
+    useLayoutEffect(() => {
+      if (willDrawTable) {
+        warmBrepTables();
+      }
+    }, [willDrawTable]);
     if (known?.mimeType === 'image/svg+xml') {
       return (
         <SvgViewer

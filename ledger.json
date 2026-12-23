@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-23T02:48:46.573Z",
+  "updatedAt": "2026-12-23T02:54:56.707Z",
   "ingested": [
-    {
-      "run": 48207564737,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3474",
-      "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-      "at": "2026-12-09T02:50:36Z",
-      "conclusion": "success",
-      "artifacts": 59,
-      "counted": 5571,
-      "replayed": 17889,
-      "rejected": 0
-    },
     {
       "run": 48212900090,
       "attempt": 1,
@@ -89,19 +76,6 @@
       "conclusion": "success",
       "artifacts": 43,
       "counted": 17488,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48216105078,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "23d1d29e0ac6e90d9e0c6ef1b691bed39cabedb8",
-      "at": "2026-12-09T02:54:43Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -21023,6 +20997,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51231590328,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "0905d71187b3c0c62487b0d021c12d3fdfc07810",
+      "at": "2026-12-23T02:54:37Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21369,14 +21356,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 818,
-      "tests": 818,
+      "executions": 819,
+      "tests": 819,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-22T22:09:07Z",
+      "lastSeen": "2026-12-23T02:54:37Z",
       "targets": {
-        "vitest linux-x64 project=suites": 785
+        "vitest linux-x64 project=suites": 786
       }
     },
     "archive-core:test": {
@@ -26439,20 +26426,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12892929897435609111",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 137,
-          "variantExecution": 137,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -26785,20 +26758,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 130,
-          "variantExecution": 130,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -27006,20 +26965,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 260,
-          "variantExecution": 260,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -27183,20 +27128,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 130,
-          "variantExecution": 130,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -27362,20 +27293,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 130,
-          "variantExecution": 130,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -27539,20 +27456,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18211992476270477112",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 119,
-          "variantExecution": 119,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -28103,20 +28006,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18211992476270477112",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 119,
-          "variantExecution": 119,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -28683,20 +28572,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 326,
-          "variantExecution": 326,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -28860,20 +28735,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 130,
-          "variantExecution": 130,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -29068,20 +28929,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 263,
-          "variantExecution": 263,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -29245,20 +29092,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 130,
-          "variantExecution": 130,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -29424,20 +29257,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12892929897435609111",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 137,
-          "variantExecution": 137,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -29601,20 +29420,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "9106067276651262630",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 332,
-          "variantExecution": 332,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -30153,20 +29958,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "3510213828966485804",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 147,
-          "variantExecution": 147,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -30330,20 +30121,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "3510213828966485804",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 147,
-          "variantExecution": 147,
-          "error": "TimeoutError: locator.waitFor: Timeout 30000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -30582,20 +30359,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "14795744665940719523",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 131,
-          "variantExecution": 131,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -30760,20 +30523,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "14795744665940719523",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 131,
-          "variantExecution": 131,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -30937,20 +30686,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "14795744665940719523",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 131,
-          "variantExecution": 131,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -31296,20 +31031,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "14795744665940719523",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 131,
-          "variantExecution": 131,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -31473,20 +31194,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "14795744665940719523",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 131,
-          "variantExecution": 131,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -32042,20 +31749,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12892929897435609111",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 13,
-          "variantExecution": 13,
-          "error": "TimeoutError: locator.waitFor: Timeout 180000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -40748,20 +40441,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected null not to be null",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -41290,20 +40969,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: W11a/W11b (DEF-8): a never-published project must enter a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -41551,20 +41216,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -41829,20 +41480,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 146,
-          "variantExecution": 146,
-          "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -42091,20 +41728,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -42352,20 +41975,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 11,
-          "variantExecution": 11,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -42883,20 +42492,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: W11b/W13 (DEF-8): the connected-session scheduler must expose a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -43144,20 +42739,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -43407,20 +42988,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -43668,20 +43235,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -43931,20 +43484,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "12841212847325051765",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: W11b (DEF-8): the connected Tau Cloud remote must reach the Sync region: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -44193,20 +43732,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -44454,20 +43979,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: [revisions] checkouts could not be listed for their large objects RevisionPortError: Tau cannot record revisions in this repository: .claude/skills is a link or a nested repository, which a revision cannot hold.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -44887,20 +44398,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected null not to be null",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -45430,20 +44927,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: expected undefined to be '43d498f6a8376cc50f8568feb0c7b7ee1434d…' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -45692,20 +45175,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -45953,20 +45422,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 76,
-          "variantExecution": 76,
-          "error": "TypeError: W13/V18 · S48(15) desktop→browser: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -46495,20 +45950,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 76,
-          "variantExecution": 76,
-          "error": "TypeError: W13/V18 · S48(15) browser→desktop: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -47251,20 +46692,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "18061276397337423368",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "AssertionError: W13/V18 · S48(15) offline: source remote must be connected before the outage: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -47512,20 +46939,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "Error: Rule 9: the desktop minted nothing.",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -47775,20 +47188,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -48036,20 +47435,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: W5b different files: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -48299,20 +47684,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: D12: the base record must reach the browser live: expected undefined to be '{\\n  \"activeGroup\": \"default\",\\n  \"gr…' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -48560,20 +47931,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: W5b undo past a decision: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -48823,20 +48180,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: B6: the desktop must settle on the browser’s head within 5 s of the push: expected undefined to be '6e201148ce867689f783d86cef9bde54f267d…' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -49085,20 +48428,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: expected undefined to be 'cube(0); // base\\n' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48214408644,
           "attempt": 1,
           "at": "2026-12-09T03:43:07Z",
@@ -49346,20 +48675,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17383594699735524147",
-          "variant": "linux-x64",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 178,
-          "variantExecution": 178,
-          "error": "AssertionError: expected undefined to be 'cube(5); // desktop, to undo\\n' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48214408644,
           "attempt": 1,
@@ -63255,20 +62570,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "11840626284555867643",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 35,
-          "variantExecution": 35,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -68046,20 +67347,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "3930136250745470094",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 169,
-          "variantExecution": 169,
-          "error": "Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Send', exact: true }) resolved to 2 elements:",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -70631,20 +69918,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "11840626284555867643",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 125,
-          "variantExecution": 125,
-          "error": "AssertionError: expected 'none' to contain 'linear-gradient(to right'",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -78584,20 +77857,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "1727599419532152658",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 65,
-          "variantExecution": 65,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -79711,20 +78970,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "11966110396477858632",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 239,
-          "variantExecution": 239,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -80588,20 +79833,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "11966110396477858632",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 187,
-          "variantExecution": 187,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -82552,20 +81783,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 307,
-          "variantExecution": 307,
-          "error": "AssertionError: expected { 'Parameters pane': { …(2) }, …(1) } to deeply equal {}",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -83298,20 +82515,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 307,
-          "variantExecution": 307,
-          "error": "AssertionError: expected { 'Parameters pane': { …(2) }, …(1) } to deeply equal {}",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -84159,20 +83362,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 306,
-          "variantExecution": 306,
-          "error": "AssertionError: Files in All: focus is not covered: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -84948,20 +84137,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 307,
-          "variantExecution": 307,
-          "error": "AssertionError: Drawer height: focus is not covered: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -85651,20 +84826,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 67,
-          "variantExecution": 67,
-          "error": "AssertionError: expected [ …(2) ] to deeply equal []",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -86434,20 +85595,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 304,
-          "variantExecution": 304,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -87294,20 +86441,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 88,
-          "variantExecution": 88,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -87893,20 +87026,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 278,
-          "variantExecution": 278,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -88463,20 +87582,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 88,
-          "variantExecution": 88,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -89032,20 +88137,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 88,
-          "variantExecution": 88,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -90088,20 +89179,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 86,
-          "variantExecution": 86,
-          "error": "AssertionError: Parameters's header strip: expected { covered: [ '' ], …(1) } to deeply equal { covered: [], blankIsGrabber: true }",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -90671,20 +89748,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "13530106000721865657",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 93,
-          "variantExecution": 93,
-          "error": "AssertionError: expected { parameterFields: 1, …(4) } to match object { undersized: [], shortFields: [] }",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -91304,20 +90367,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 123,
-          "variantExecution": 123,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -91873,20 +90922,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 123,
-          "variantExecution": 123,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -92795,20 +91830,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 305,
-          "variantExecution": 305,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -93393,20 +92414,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 305,
-          "variantExecution": 305,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -94035,20 +93042,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 305,
-          "variantExecution": 305,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -94661,20 +93654,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "16355593605485205740",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 304,
-          "variantExecution": 304,
-          "error": "AssertionError: expected null to be 'page' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -106562,20 +105541,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "4740362877904370976",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 124,
-          "variantExecution": 124,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -107622,20 +106587,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "4740362877904370976",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 124,
-          "variantExecution": 124,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -111324,20 +110275,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "1342846769553470320",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 318,
-          "variantExecution": 318,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -113829,20 +112766,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "1727599419532152658",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 47,
-          "variantExecution": 47,
-          "error": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -120006,20 +118929,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17010647599619719785",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 450,
-          "variantExecution": 450,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -121005,20 +119914,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17010647599619719785",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 454,
-          "variantExecution": 454,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -122244,20 +121139,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17010647599619719785",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 266,
-          "variantExecution": 266,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -123397,20 +122278,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "17010647599619719785",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 282,
-          "variantExecution": 282,
-          "error": "Error: page.evaluate: SyntaxError: Failed to execute 'querySelector' on 'Document': '#' is not a valid selector.",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -129167,20 +128034,6 @@
       ],
       "openFailures": [
         {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "1727599419532152658",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 211,
-          "variantExecution": 211,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 48212900090,
           "attempt": 1,
           "at": "2026-12-09T03:32:30Z",
@@ -133318,20 +132171,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48207564737,
-          "attempt": 1,
-          "at": "2026-12-09T02:50:36Z",
-          "hash": "1727599419532152658",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
-          "lineage": "pr-3474",
-          "base": "e3472d3d27ac292c48dd47ea1c28212423613712",
-          "execution": 537,
-          "variantExecution": 537,
-          "error": "AssertionError: expected 'sgenoud/models file-tree e2e' to contain '1 issue'",
-          "shadow": true
-        },
         {
           "run": 48212900090,
           "attempt": 1,
@@ -165778,300 +164617,6 @@
     51231061734
   ],
   "quarantineTracks": {
-    "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept",
-      "since": "2026-12-09T05:41:06.892Z",
-      "executions": 398,
-      "failures": 45,
-      "streak": 41,
-      "streakRuns": [
-        {
-          "run": 50610253448,
-          "attempt": 1,
-          "at": "2026-12-20T09:55:53Z",
-          "passes": 1
-        },
-        {
-          "run": 50688280504,
-          "attempt": 1,
-          "at": "2026-12-20T22:25:00Z",
-          "passes": 1
-        },
-        {
-          "run": 50723445057,
-          "attempt": 1,
-          "at": "2026-12-21T03:46:18Z",
-          "passes": 1
-        },
-        {
-          "run": 50726842925,
-          "attempt": 1,
-          "at": "2026-12-21T04:16:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50728227015,
-          "attempt": 1,
-          "at": "2026-12-21T04:27:43Z",
-          "passes": 1
-        },
-        {
-          "run": 50733420134,
-          "attempt": 1,
-          "at": "2026-12-21T05:12:22Z",
-          "passes": 1
-        },
-        {
-          "run": 50735977100,
-          "attempt": 1,
-          "at": "2026-12-21T05:32:15Z",
-          "passes": 1
-        },
-        {
-          "run": 50774874954,
-          "attempt": 1,
-          "at": "2026-12-21T09:55:51Z",
-          "passes": 1
-        },
-        {
-          "run": 50775990383,
-          "attempt": 1,
-          "at": "2026-12-21T10:02:26Z",
-          "passes": 1
-        },
-        {
-          "run": 50868580015,
-          "attempt": 1,
-          "at": "2026-12-21T18:23:34Z",
-          "passes": 1
-        },
-        {
-          "run": 50890086849,
-          "attempt": 1,
-          "at": "2026-12-21T20:18:45Z",
-          "passes": 1
-        },
-        {
-          "run": 50890090663,
-          "attempt": 1,
-          "at": "2026-12-21T20:18:47Z",
-          "passes": 1
-        },
-        {
-          "run": 50897615858,
-          "attempt": 1,
-          "at": "2026-12-21T20:58:43Z",
-          "passes": 1
-        },
-        {
-          "run": 50901788426,
-          "attempt": 1,
-          "at": "2026-12-21T21:20:18Z",
-          "passes": 1
-        },
-        {
-          "run": 50908436806,
-          "attempt": 1,
-          "at": "2026-12-21T21:55:20Z",
-          "passes": 1
-        },
-        {
-          "run": 50908899099,
-          "attempt": 1,
-          "at": "2026-12-21T21:57:51Z",
-          "passes": 1
-        },
-        {
-          "run": 50909127086,
-          "attempt": 1,
-          "at": "2026-12-21T21:59:07Z",
-          "passes": 1
-        },
-        {
-          "run": 50911803254,
-          "attempt": 1,
-          "at": "2026-12-21T22:13:21Z",
-          "passes": 1
-        },
-        {
-          "run": 50913371776,
-          "attempt": 1,
-          "at": "2026-12-21T22:21:44Z",
-          "passes": 1
-        },
-        {
-          "run": 50915909974,
-          "attempt": 1,
-          "at": "2026-12-21T22:35:23Z",
-          "passes": 1
-        },
-        {
-          "run": 50917331994,
-          "attempt": 1,
-          "at": "2026-12-21T22:43:20Z",
-          "passes": 1
-        },
-        {
-          "run": 50921536745,
-          "attempt": 1,
-          "at": "2026-12-21T23:07:03Z",
-          "passes": 1
-        },
-        {
-          "run": 50926602943,
-          "attempt": 1,
-          "at": "2026-12-21T23:35:37Z",
-          "passes": 1
-        },
-        {
-          "run": 50932252562,
-          "attempt": 1,
-          "at": "2026-12-22T00:09:52Z",
-          "passes": 1
-        },
-        {
-          "run": 50932740480,
-          "attempt": 1,
-          "at": "2026-12-22T00:12:48Z",
-          "passes": 1
-        },
-        {
-          "run": 50936915531,
-          "attempt": 1,
-          "at": "2026-12-22T00:38:06Z",
-          "passes": 1
-        },
-        {
-          "run": 50939173819,
-          "attempt": 1,
-          "at": "2026-12-22T00:52:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50953844251,
-          "attempt": 1,
-          "at": "2026-12-22T02:25:46Z",
-          "passes": 1
-        },
-        {
-          "run": 50953984299,
-          "attempt": 1,
-          "at": "2026-12-22T02:26:42Z",
-          "passes": 1
-        },
-        {
-          "run": 50954072784,
-          "attempt": 1,
-          "at": "2026-12-22T02:27:17Z",
-          "passes": 1
-        },
-        {
-          "run": 50957927079,
-          "attempt": 1,
-          "at": "2026-12-22T02:52:25Z",
-          "passes": 1
-        },
-        {
-          "run": 50961942823,
-          "attempt": 1,
-          "at": "2026-12-22T03:18:54Z",
-          "passes": 1
-        },
-        {
-          "run": 50973699953,
-          "attempt": 1,
-          "at": "2026-12-22T04:37:57Z",
-          "passes": 1
-        },
-        {
-          "run": 50976164713,
-          "attempt": 1,
-          "at": "2026-12-22T04:54:45Z",
-          "passes": 1
-        },
-        {
-          "run": 50988059718,
-          "attempt": 1,
-          "at": "2026-12-22T06:12:48Z",
-          "passes": 1
-        },
-        {
-          "run": 51050348478,
-          "attempt": 1,
-          "at": "2026-12-22T11:51:43Z",
-          "passes": 1
-        },
-        {
-          "run": 51054326745,
-          "attempt": 1,
-          "at": "2026-12-22T12:12:23Z",
-          "passes": 1
-        },
-        {
-          "run": 51054756594,
-          "attempt": 1,
-          "at": "2026-12-22T12:14:37Z",
-          "passes": 1
-        },
-        {
-          "run": 51108578107,
-          "attempt": 1,
-          "at": "2026-12-22T16:23:18Z",
-          "passes": 1
-        },
-        {
-          "run": 51136403096,
-          "attempt": 1,
-          "at": "2026-12-22T18:28:57Z",
-          "passes": 1
-        },
-        {
-          "run": 51177249307,
-          "attempt": 1,
-          "at": "2026-12-22T21:42:03Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50467993134,
-        "attempt": 1,
-        "at": "2026-12-19T08:57:54Z"
-      }
-    },
-    "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #350 2026-12-09": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB",
-      "since": "2026-12-09T01:01:48.686Z",
-      "executions": 119,
-      "failures": 8,
-      "streak": 6,
-      "streakRuns": [
-        {
-          "run": 48266799233,
-          "attempt": 1,
-          "at": "2026-12-09T09:03:19Z",
-          "passes": 2
-        },
-        {
-          "run": 48269590813,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:44Z",
-          "passes": 2
-        },
-        {
-          "run": 48269595087,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:46Z",
-          "passes": 2
-        }
-      ],
-      "lastFailure": {
-        "run": 48265670641,
-        "attempt": 1,
-        "at": "2026-12-09T08:56:23Z"
-      }
-    },
     "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #349 2026-12-22": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
@@ -166092,178 +164637,6 @@
         "attempt": 1,
         "at": "2026-12-22T20:56:42Z"
       }
-    },
-    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch\",null,null,null] #352 2026-12-09": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch",
-      "since": "2026-12-09T05:41:06.892Z",
-      "executions": 27,
-      "failures": 0,
-      "streak": 27,
-      "streakRuns": [
-        {
-          "run": 48239901018,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:03Z",
-          "passes": 1
-        },
-        {
-          "run": 48239903525,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:04Z",
-          "passes": 1
-        },
-        {
-          "run": 48239908812,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48241436288,
-          "attempt": 1,
-          "at": "2026-12-09T06:08:57Z",
-          "passes": 1
-        },
-        {
-          "run": 48241444551,
-          "attempt": 1,
-          "at": "2026-12-09T06:09:00Z",
-          "passes": 1
-        },
-        {
-          "run": 48244600790,
-          "attempt": 1,
-          "at": "2026-12-09T06:32:53Z",
-          "passes": 1
-        },
-        {
-          "run": 48247187560,
-          "attempt": 1,
-          "at": "2026-12-09T06:52:16Z",
-          "passes": 1
-        },
-        {
-          "run": 48247196189,
-          "attempt": 1,
-          "at": "2026-12-09T06:52:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48247876326,
-          "attempt": 1,
-          "at": "2026-12-09T06:57:17Z",
-          "passes": 1
-        },
-        {
-          "run": 48247925814,
-          "attempt": 1,
-          "at": "2026-12-09T06:57:40Z",
-          "passes": 1
-        },
-        {
-          "run": 48253059870,
-          "attempt": 1,
-          "at": "2026-12-09T07:33:53Z",
-          "passes": 1
-        },
-        {
-          "run": 48253583784,
-          "attempt": 1,
-          "at": "2026-12-09T07:37:36Z",
-          "passes": 1
-        },
-        {
-          "run": 48255772480,
-          "attempt": 1,
-          "at": "2026-12-09T07:52:51Z",
-          "passes": 1
-        },
-        {
-          "run": 48259024494,
-          "attempt": 1,
-          "at": "2026-12-09T08:14:39Z",
-          "passes": 1
-        },
-        {
-          "run": 48259025937,
-          "attempt": 1,
-          "at": "2026-12-09T08:14:39Z",
-          "passes": 1
-        },
-        {
-          "run": 48259095312,
-          "attempt": 1,
-          "at": "2026-12-09T08:15:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48259671593,
-          "attempt": 1,
-          "at": "2026-12-09T08:18:48Z",
-          "passes": 1
-        },
-        {
-          "run": 48260321323,
-          "attempt": 1,
-          "at": "2026-12-09T08:23:02Z",
-          "passes": 1
-        },
-        {
-          "run": 48261104074,
-          "attempt": 1,
-          "at": "2026-12-09T08:28:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48261599012,
-          "attempt": 1,
-          "at": "2026-12-09T08:31:09Z",
-          "passes": 1
-        },
-        {
-          "run": 48262542471,
-          "attempt": 1,
-          "at": "2026-12-09T08:37:05Z",
-          "passes": 1
-        },
-        {
-          "run": 48262720708,
-          "attempt": 1,
-          "at": "2026-12-09T08:38:12Z",
-          "passes": 1
-        },
-        {
-          "run": 48265141481,
-          "attempt": 1,
-          "at": "2026-12-09T08:53:07Z",
-          "passes": 1
-        },
-        {
-          "run": 48265670641,
-          "attempt": 1,
-          "at": "2026-12-09T08:56:23Z",
-          "passes": 1
-        },
-        {
-          "run": 48266799233,
-          "attempt": 1,
-          "at": "2026-12-09T09:03:19Z",
-          "passes": 1
-        },
-        {
-          "run": 48269590813,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:44Z",
-          "passes": 1
-        },
-        {
-          "run": 48269595087,
-          "attempt": 1,
-          "at": "2026-12-09T09:19:46Z",
-          "passes": 1
-        }
-      ]
     },
     "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #353 2026-12-11": {
       "path": "apps/ui/quarantine.json",
@@ -166700,1365 +165073,6 @@
         "at": "2026-12-18T22:03:07Z"
       }
     },
-    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it\",null,null,null] #354 2026-12-09": {
-      "path": "packages/agent-plugin/quarantine.json",
-      "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it",
-      "since": "2026-12-09T10:39:56.848Z",
-      "executions": 235,
-      "failures": 1,
-      "streak": 224,
-      "streakRuns": [
-        {
-          "run": 48477084486,
-          "attempt": 1,
-          "at": "2026-12-10T05:07:18Z",
-          "passes": 1
-        },
-        {
-          "run": 48477156914,
-          "attempt": 1,
-          "at": "2026-12-10T05:07:54Z",
-          "passes": 1
-        },
-        {
-          "run": 48477271528,
-          "attempt": 1,
-          "at": "2026-12-10T05:08:48Z",
-          "passes": 1
-        },
-        {
-          "run": 48478538383,
-          "attempt": 1,
-          "at": "2026-12-10T05:18:30Z",
-          "passes": 1
-        },
-        {
-          "run": 48485250133,
-          "attempt": 1,
-          "at": "2026-12-10T06:10:43Z",
-          "passes": 1
-        },
-        {
-          "run": 48502025512,
-          "attempt": 1,
-          "at": "2026-12-10T08:09:51Z",
-          "passes": 1
-        },
-        {
-          "run": 48502156139,
-          "attempt": 1,
-          "at": "2026-12-10T08:10:40Z",
-          "passes": 1
-        },
-        {
-          "run": 48505793057,
-          "attempt": 1,
-          "at": "2026-12-10T08:33:53Z",
-          "passes": 1
-        },
-        {
-          "run": 48512845374,
-          "attempt": 1,
-          "at": "2026-12-10T09:16:30Z",
-          "passes": 1
-        },
-        {
-          "run": 48514947176,
-          "attempt": 1,
-          "at": "2026-12-10T09:28:52Z",
-          "passes": 1
-        },
-        {
-          "run": 48517271659,
-          "attempt": 1,
-          "at": "2026-12-10T09:42:13Z",
-          "passes": 1
-        },
-        {
-          "run": 48519730686,
-          "attempt": 1,
-          "at": "2026-12-10T09:56:18Z",
-          "passes": 1
-        },
-        {
-          "run": 48520468178,
-          "attempt": 1,
-          "at": "2026-12-10T10:00:35Z",
-          "passes": 1
-        },
-        {
-          "run": 48526816147,
-          "attempt": 1,
-          "at": "2026-12-10T10:36:50Z",
-          "passes": 1
-        },
-        {
-          "run": 48529557588,
-          "attempt": 1,
-          "at": "2026-12-10T10:52:34Z",
-          "passes": 1
-        },
-        {
-          "run": 48533631248,
-          "attempt": 1,
-          "at": "2026-12-10T11:15:58Z",
-          "passes": 1
-        },
-        {
-          "run": 48540678842,
-          "attempt": 1,
-          "at": "2026-12-10T11:57:55Z",
-          "passes": 1
-        },
-        {
-          "run": 48546471223,
-          "attempt": 1,
-          "at": "2026-12-10T12:31:30Z",
-          "passes": 1
-        },
-        {
-          "run": 48549417222,
-          "attempt": 1,
-          "at": "2026-12-10T12:48:23Z",
-          "passes": 1
-        },
-        {
-          "run": 48557937291,
-          "attempt": 1,
-          "at": "2026-12-10T13:35:16Z",
-          "passes": 1
-        },
-        {
-          "run": 48645938194,
-          "attempt": 1,
-          "at": "2026-12-10T20:58:00Z",
-          "passes": 1
-        },
-        {
-          "run": 48652842451,
-          "attempt": 1,
-          "at": "2026-12-10T21:34:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48661781342,
-          "attempt": 1,
-          "at": "2026-12-10T22:23:08Z",
-          "passes": 1
-        },
-        {
-          "run": 48668296285,
-          "attempt": 1,
-          "at": "2026-12-10T23:01:32Z",
-          "passes": 1
-        },
-        {
-          "run": 48691627781,
-          "attempt": 1,
-          "at": "2026-12-11T01:37:17Z",
-          "passes": 1
-        },
-        {
-          "run": 48692496143,
-          "attempt": 1,
-          "at": "2026-12-11T01:43:45Z",
-          "passes": 1
-        },
-        {
-          "run": 48696522735,
-          "attempt": 1,
-          "at": "2026-12-11T02:14:11Z",
-          "passes": 1
-        },
-        {
-          "run": 48699321438,
-          "attempt": 1,
-          "at": "2026-12-11T02:35:28Z",
-          "passes": 1
-        },
-        {
-          "run": 48702064766,
-          "attempt": 1,
-          "at": "2026-12-11T02:56:46Z",
-          "passes": 1
-        },
-        {
-          "run": 48703472119,
-          "attempt": 1,
-          "at": "2026-12-11T03:07:49Z",
-          "passes": 1
-        },
-        {
-          "run": 48706787409,
-          "attempt": 1,
-          "at": "2026-12-11T03:34:21Z",
-          "passes": 1
-        },
-        {
-          "run": 48711814341,
-          "attempt": 1,
-          "at": "2026-12-11T04:15:09Z",
-          "passes": 1
-        },
-        {
-          "run": 48712215474,
-          "attempt": 1,
-          "at": "2026-12-11T04:18:19Z",
-          "passes": 1
-        },
-        {
-          "run": 48715985693,
-          "attempt": 1,
-          "at": "2026-12-11T04:48:33Z",
-          "passes": 1
-        },
-        {
-          "run": 48718503907,
-          "attempt": 1,
-          "at": "2026-12-11T05:09:14Z",
-          "passes": 1
-        },
-        {
-          "run": 48721952317,
-          "attempt": 1,
-          "at": "2026-12-11T05:36:36Z",
-          "passes": 1
-        },
-        {
-          "run": 48725846294,
-          "attempt": 1,
-          "at": "2026-12-11T06:07:37Z",
-          "passes": 1
-        },
-        {
-          "run": 48726966022,
-          "attempt": 1,
-          "at": "2026-12-11T06:16:06Z",
-          "passes": 1
-        },
-        {
-          "run": 48729098784,
-          "attempt": 1,
-          "at": "2026-12-11T06:32:22Z",
-          "passes": 1
-        },
-        {
-          "run": 48734254584,
-          "attempt": 1,
-          "at": "2026-12-11T07:11:13Z",
-          "passes": 1
-        },
-        {
-          "run": 48747420639,
-          "attempt": 1,
-          "at": "2026-12-11T08:43:33Z",
-          "passes": 1
-        },
-        {
-          "run": 48761438609,
-          "attempt": 1,
-          "at": "2026-12-11T10:12:34Z",
-          "passes": 1
-        },
-        {
-          "run": 48801580745,
-          "attempt": 1,
-          "at": "2026-12-11T14:22:08Z",
-          "passes": 1
-        },
-        {
-          "run": 48817192287,
-          "attempt": 1,
-          "at": "2026-12-11T15:45:34Z",
-          "passes": 1
-        },
-        {
-          "run": 48912157869,
-          "attempt": 1,
-          "at": "2026-12-12T01:20:38Z",
-          "passes": 1
-        },
-        {
-          "run": 48914522163,
-          "attempt": 1,
-          "at": "2026-12-12T01:42:08Z",
-          "passes": 1
-        },
-        {
-          "run": 48939403947,
-          "attempt": 1,
-          "at": "2026-12-12T06:02:21Z",
-          "passes": 1
-        },
-        {
-          "run": 48943894974,
-          "attempt": 1,
-          "at": "2026-12-12T06:52:30Z",
-          "passes": 1
-        },
-        {
-          "run": 48947711532,
-          "attempt": 1,
-          "at": "2026-12-12T07:35:07Z",
-          "passes": 1
-        },
-        {
-          "run": 49070110686,
-          "attempt": 1,
-          "at": "2026-12-13T05:08:27Z",
-          "passes": 1
-        },
-        {
-          "run": 49076711633,
-          "attempt": 1,
-          "at": "2026-12-13T06:27:17Z",
-          "passes": 1
-        },
-        {
-          "run": 49121870974,
-          "attempt": 1,
-          "at": "2026-12-13T14:30:48Z",
-          "passes": 1
-        },
-        {
-          "run": 49131730709,
-          "attempt": 1,
-          "at": "2026-12-13T16:04:53Z",
-          "passes": 1
-        },
-        {
-          "run": 49177264536,
-          "attempt": 1,
-          "at": "2026-12-13T23:12:33Z",
-          "passes": 1
-        },
-        {
-          "run": 49177919922,
-          "attempt": 1,
-          "at": "2026-12-13T23:18:46Z",
-          "passes": 1
-        },
-        {
-          "run": 49180963052,
-          "attempt": 1,
-          "at": "2026-12-13T23:48:34Z",
-          "passes": 1
-        },
-        {
-          "run": 49182333486,
-          "attempt": 1,
-          "at": "2026-12-14T00:02:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49182568095,
-          "attempt": 1,
-          "at": "2026-12-14T00:04:29Z",
-          "passes": 1
-        },
-        {
-          "run": 49184834279,
-          "attempt": 1,
-          "at": "2026-12-14T00:24:50Z",
-          "passes": 1
-        },
-        {
-          "run": 49195695694,
-          "attempt": 1,
-          "at": "2026-12-14T02:02:33Z",
-          "passes": 1
-        },
-        {
-          "run": 49200043272,
-          "attempt": 1,
-          "at": "2026-12-14T02:40:39Z",
-          "passes": 1
-        },
-        {
-          "run": 49201220302,
-          "attempt": 1,
-          "at": "2026-12-14T02:51:04Z",
-          "passes": 1
-        },
-        {
-          "run": 49207781999,
-          "attempt": 1,
-          "at": "2026-12-14T03:47:43Z",
-          "passes": 1
-        },
-        {
-          "run": 49208950409,
-          "attempt": 1,
-          "at": "2026-12-14T03:58:04Z",
-          "passes": 1
-        },
-        {
-          "run": 49215891745,
-          "attempt": 1,
-          "at": "2026-12-14T04:57:32Z",
-          "passes": 1
-        },
-        {
-          "run": 49216137523,
-          "attempt": 1,
-          "at": "2026-12-14T04:59:48Z",
-          "passes": 1
-        },
-        {
-          "run": 49220942544,
-          "attempt": 1,
-          "at": "2026-12-14T05:38:33Z",
-          "passes": 1
-        },
-        {
-          "run": 49229497678,
-          "attempt": 1,
-          "at": "2026-12-14T06:45:02Z",
-          "passes": 1
-        },
-        {
-          "run": 49230187872,
-          "attempt": 1,
-          "at": "2026-12-14T06:50:06Z",
-          "passes": 1
-        },
-        {
-          "run": 49231761794,
-          "attempt": 1,
-          "at": "2026-12-14T07:01:38Z",
-          "passes": 1
-        },
-        {
-          "run": 49235650300,
-          "attempt": 1,
-          "at": "2026-12-14T07:29:34Z",
-          "passes": 1
-        },
-        {
-          "run": 49257093073,
-          "attempt": 1,
-          "at": "2026-12-14T09:42:48Z",
-          "passes": 1
-        },
-        {
-          "run": 49291823599,
-          "attempt": 1,
-          "at": "2026-12-14T12:59:28Z",
-          "passes": 1
-        },
-        {
-          "run": 49293082329,
-          "attempt": 1,
-          "at": "2026-12-14T13:06:10Z",
-          "passes": 1
-        },
-        {
-          "run": 49317011272,
-          "attempt": 1,
-          "at": "2026-12-14T15:05:13Z",
-          "passes": 1
-        },
-        {
-          "run": 49347308108,
-          "attempt": 1,
-          "at": "2026-12-14T17:24:42Z",
-          "passes": 1
-        },
-        {
-          "run": 49385226007,
-          "attempt": 1,
-          "at": "2026-12-14T20:28:39Z",
-          "passes": 1
-        },
-        {
-          "run": 49391538890,
-          "attempt": 1,
-          "at": "2026-12-14T21:00:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49424663593,
-          "attempt": 1,
-          "at": "2026-12-14T23:58:52Z",
-          "passes": 1
-        },
-        {
-          "run": 49431245211,
-          "attempt": 1,
-          "at": "2026-12-15T00:40:34Z",
-          "passes": 1
-        },
-        {
-          "run": 49434810593,
-          "attempt": 1,
-          "at": "2026-12-15T01:03:35Z",
-          "passes": 1
-        },
-        {
-          "run": 49447611182,
-          "attempt": 1,
-          "at": "2026-12-15T02:32:37Z",
-          "passes": 1
-        },
-        {
-          "run": 49447814579,
-          "attempt": 1,
-          "at": "2026-12-15T02:34:03Z",
-          "passes": 1
-        },
-        {
-          "run": 49450473237,
-          "attempt": 1,
-          "at": "2026-12-15T02:53:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49458501747,
-          "attempt": 1,
-          "at": "2026-12-15T03:52:39Z",
-          "passes": 1
-        },
-        {
-          "run": 49460056759,
-          "attempt": 1,
-          "at": "2026-12-15T04:04:17Z",
-          "passes": 1
-        },
-        {
-          "run": 49470344376,
-          "attempt": 1,
-          "at": "2026-12-15T05:21:32Z",
-          "passes": 1
-        },
-        {
-          "run": 49475793003,
-          "attempt": 1,
-          "at": "2026-12-15T06:01:49Z",
-          "passes": 1
-        },
-        {
-          "run": 49479523812,
-          "attempt": 1,
-          "at": "2026-12-15T06:28:23Z",
-          "passes": 1
-        },
-        {
-          "run": 49504209640,
-          "attempt": 1,
-          "at": "2026-12-15T09:06:58Z",
-          "passes": 1
-        },
-        {
-          "run": 49506673079,
-          "attempt": 1,
-          "at": "2026-12-15T09:20:53Z",
-          "passes": 1
-        },
-        {
-          "run": 49513211807,
-          "attempt": 1,
-          "at": "2026-12-15T09:57:20Z",
-          "passes": 1
-        },
-        {
-          "run": 49516994266,
-          "attempt": 1,
-          "at": "2026-12-15T10:18:04Z",
-          "passes": 1
-        },
-        {
-          "run": 49521556943,
-          "attempt": 1,
-          "at": "2026-12-15T10:43:19Z",
-          "passes": 1
-        },
-        {
-          "run": 49532658666,
-          "attempt": 1,
-          "at": "2026-12-15T11:46:33Z",
-          "passes": 1
-        },
-        {
-          "run": 49538195086,
-          "attempt": 1,
-          "at": "2026-12-15T12:18:18Z",
-          "passes": 1
-        },
-        {
-          "run": 49549439774,
-          "attempt": 1,
-          "at": "2026-12-15T13:19:25Z",
-          "passes": 1
-        },
-        {
-          "run": 49550661764,
-          "attempt": 1,
-          "at": "2026-12-15T13:25:46Z",
-          "passes": 1
-        },
-        {
-          "run": 49568107916,
-          "attempt": 1,
-          "at": "2026-12-15T14:51:14Z",
-          "passes": 1
-        },
-        {
-          "run": 49583000016,
-          "attempt": 1,
-          "at": "2026-12-15T15:58:36Z",
-          "passes": 1
-        },
-        {
-          "run": 49588693086,
-          "attempt": 1,
-          "at": "2026-12-15T16:24:02Z",
-          "passes": 1
-        },
-        {
-          "run": 49593551996,
-          "attempt": 1,
-          "at": "2026-12-15T16:46:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49606570504,
-          "attempt": 1,
-          "at": "2026-12-15T17:46:28Z",
-          "passes": 1
-        },
-        {
-          "run": 49622197108,
-          "attempt": 1,
-          "at": "2026-12-15T19:02:09Z",
-          "passes": 1
-        },
-        {
-          "run": 49649055663,
-          "attempt": 1,
-          "at": "2026-12-15T21:14:39Z",
-          "passes": 1
-        },
-        {
-          "run": 49669726650,
-          "attempt": 1,
-          "at": "2026-12-15T23:03:20Z",
-          "passes": 1
-        },
-        {
-          "run": 49676393418,
-          "attempt": 1,
-          "at": "2026-12-15T23:42:32Z",
-          "passes": 1
-        },
-        {
-          "run": 49678346235,
-          "attempt": 1,
-          "at": "2026-12-15T23:54:40Z",
-          "passes": 1
-        },
-        {
-          "run": 49688914502,
-          "attempt": 1,
-          "at": "2026-12-16T01:01:34Z",
-          "passes": 1
-        },
-        {
-          "run": 49689524227,
-          "attempt": 1,
-          "at": "2026-12-16T01:05:26Z",
-          "passes": 1
-        },
-        {
-          "run": 49695117825,
-          "attempt": 1,
-          "at": "2026-12-16T01:42:35Z",
-          "passes": 1
-        },
-        {
-          "run": 49697722735,
-          "attempt": 1,
-          "at": "2026-12-16T02:00:51Z",
-          "passes": 1
-        },
-        {
-          "run": 49698782023,
-          "attempt": 1,
-          "at": "2026-12-16T02:07:59Z",
-          "passes": 1
-        },
-        {
-          "run": 49700358469,
-          "attempt": 1,
-          "at": "2026-12-16T02:18:37Z",
-          "passes": 1
-        },
-        {
-          "run": 49701254233,
-          "attempt": 1,
-          "at": "2026-12-16T02:24:35Z",
-          "passes": 1
-        },
-        {
-          "run": 49703056803,
-          "attempt": 1,
-          "at": "2026-12-16T02:36:53Z",
-          "passes": 1
-        },
-        {
-          "run": 49703059262,
-          "attempt": 1,
-          "at": "2026-12-16T02:36:54Z",
-          "passes": 1
-        },
-        {
-          "run": 49707525044,
-          "attempt": 1,
-          "at": "2026-12-16T03:08:59Z",
-          "passes": 1
-        },
-        {
-          "run": 49716600109,
-          "attempt": 1,
-          "at": "2026-12-16T04:14:26Z",
-          "passes": 1
-        },
-        {
-          "run": 49717619891,
-          "attempt": 1,
-          "at": "2026-12-16T04:21:51Z",
-          "passes": 1
-        },
-        {
-          "run": 49737741727,
-          "attempt": 1,
-          "at": "2026-12-16T06:46:09Z",
-          "passes": 1
-        },
-        {
-          "run": 49745697458,
-          "attempt": 1,
-          "at": "2026-12-16T07:39:14Z",
-          "passes": 1
-        },
-        {
-          "run": 49755811223,
-          "attempt": 1,
-          "at": "2026-12-16T08:41:26Z",
-          "passes": 1
-        },
-        {
-          "run": 49764455820,
-          "attempt": 1,
-          "at": "2026-12-16T09:29:56Z",
-          "passes": 1
-        },
-        {
-          "run": 49782150555,
-          "attempt": 1,
-          "at": "2026-12-16T11:06:58Z",
-          "passes": 1
-        },
-        {
-          "run": 49889759639,
-          "attempt": 1,
-          "at": "2026-12-16T19:52:22Z",
-          "passes": 1
-        },
-        {
-          "run": 49903661788,
-          "attempt": 1,
-          "at": "2026-12-16T21:00:31Z",
-          "passes": 1
-        },
-        {
-          "run": 49907553724,
-          "attempt": 1,
-          "at": "2026-12-16T21:19:42Z",
-          "passes": 1
-        },
-        {
-          "run": 49915972088,
-          "attempt": 1,
-          "at": "2026-12-16T22:02:32Z",
-          "passes": 1
-        },
-        {
-          "run": 49925457817,
-          "attempt": 1,
-          "at": "2026-12-16T22:52:31Z",
-          "passes": 1
-        },
-        {
-          "run": 49928667402,
-          "attempt": 1,
-          "at": "2026-12-16T23:10:20Z",
-          "passes": 1
-        },
-        {
-          "run": 49944564913,
-          "attempt": 1,
-          "at": "2026-12-17T00:47:00Z",
-          "passes": 1
-        },
-        {
-          "run": 49946461916,
-          "attempt": 1,
-          "at": "2026-12-17T00:59:18Z",
-          "passes": 1
-        },
-        {
-          "run": 49951003820,
-          "attempt": 1,
-          "at": "2026-12-17T01:29:16Z",
-          "passes": 1
-        },
-        {
-          "run": 49953996947,
-          "attempt": 1,
-          "at": "2026-12-17T01:49:36Z",
-          "passes": 1
-        },
-        {
-          "run": 49955025493,
-          "attempt": 1,
-          "at": "2026-12-17T01:56:48Z",
-          "passes": 1
-        },
-        {
-          "run": 49965211143,
-          "attempt": 1,
-          "at": "2026-12-17T03:09:19Z",
-          "passes": 1
-        },
-        {
-          "run": 49976472468,
-          "attempt": 1,
-          "at": "2026-12-17T04:32:26Z",
-          "passes": 1
-        },
-        {
-          "run": 49977745144,
-          "attempt": 1,
-          "at": "2026-12-17T04:42:05Z",
-          "passes": 1
-        },
-        {
-          "run": 49977856322,
-          "attempt": 1,
-          "at": "2026-12-17T04:42:55Z",
-          "passes": 1
-        },
-        {
-          "run": 49978356023,
-          "attempt": 1,
-          "at": "2026-12-17T04:46:43Z",
-          "passes": 1
-        },
-        {
-          "run": 49987906748,
-          "attempt": 1,
-          "at": "2026-12-17T05:57:56Z",
-          "passes": 1
-        },
-        {
-          "run": 49990349341,
-          "attempt": 1,
-          "at": "2026-12-17T06:15:07Z",
-          "passes": 1
-        },
-        {
-          "run": 49992612053,
-          "attempt": 1,
-          "at": "2026-12-17T06:30:53Z",
-          "passes": 1
-        },
-        {
-          "run": 49992849071,
-          "attempt": 1,
-          "at": "2026-12-17T06:32:31Z",
-          "passes": 1
-        },
-        {
-          "run": 49998829627,
-          "attempt": 1,
-          "at": "2026-12-17T07:13:55Z",
-          "passes": 1
-        },
-        {
-          "run": 50006058156,
-          "attempt": 1,
-          "at": "2026-12-17T08:02:00Z",
-          "passes": 1
-        },
-        {
-          "run": 50045125027,
-          "attempt": 1,
-          "at": "2026-12-17T11:44:47Z",
-          "passes": 1
-        },
-        {
-          "run": 50113802998,
-          "attempt": 1,
-          "at": "2026-12-17T17:26:52Z",
-          "passes": 1
-        },
-        {
-          "run": 50117367819,
-          "attempt": 1,
-          "at": "2026-12-17T17:44:15Z",
-          "passes": 1
-        },
-        {
-          "run": 50147788739,
-          "attempt": 1,
-          "at": "2026-12-17T20:15:25Z",
-          "passes": 1
-        },
-        {
-          "run": 50152542132,
-          "attempt": 1,
-          "at": "2026-12-17T20:39:51Z",
-          "passes": 1
-        },
-        {
-          "run": 50166971217,
-          "attempt": 1,
-          "at": "2026-12-17T21:55:17Z",
-          "passes": 1
-        },
-        {
-          "run": 50214600680,
-          "attempt": 1,
-          "at": "2026-12-18T03:06:41Z",
-          "passes": 1
-        },
-        {
-          "run": 50220284323,
-          "attempt": 1,
-          "at": "2026-12-18T03:51:27Z",
-          "passes": 1
-        },
-        {
-          "run": 50220898279,
-          "attempt": 1,
-          "at": "2026-12-18T03:56:28Z",
-          "passes": 1
-        },
-        {
-          "run": 50222586339,
-          "attempt": 1,
-          "at": "2026-12-18T04:09:58Z",
-          "passes": 1
-        },
-        {
-          "run": 50222667926,
-          "attempt": 1,
-          "at": "2026-12-18T04:10:33Z",
-          "passes": 1
-        },
-        {
-          "run": 50227652227,
-          "attempt": 1,
-          "at": "2026-12-18T04:50:27Z",
-          "passes": 1
-        },
-        {
-          "run": 50229057299,
-          "attempt": 1,
-          "at": "2026-12-18T05:01:56Z",
-          "passes": 1
-        },
-        {
-          "run": 50232302064,
-          "attempt": 1,
-          "at": "2026-12-18T05:26:54Z",
-          "passes": 1
-        },
-        {
-          "run": 50240828868,
-          "attempt": 1,
-          "at": "2026-12-18T06:32:40Z",
-          "passes": 1
-        },
-        {
-          "run": 50243617004,
-          "attempt": 1,
-          "at": "2026-12-18T06:53:30Z",
-          "passes": 1
-        },
-        {
-          "run": 50243913947,
-          "attempt": 1,
-          "at": "2026-12-18T06:55:46Z",
-          "passes": 1
-        },
-        {
-          "run": 50244185490,
-          "attempt": 1,
-          "at": "2026-12-18T06:57:55Z",
-          "passes": 1
-        },
-        {
-          "run": 50246509505,
-          "attempt": 1,
-          "at": "2026-12-18T07:14:47Z",
-          "passes": 1
-        },
-        {
-          "run": 50248347733,
-          "attempt": 1,
-          "at": "2026-12-18T07:28:15Z",
-          "passes": 1
-        },
-        {
-          "run": 50249818806,
-          "attempt": 1,
-          "at": "2026-12-18T07:38:46Z",
-          "passes": 1
-        },
-        {
-          "run": 50254342776,
-          "attempt": 1,
-          "at": "2026-12-18T08:10:27Z",
-          "passes": 1
-        },
-        {
-          "run": 50254700324,
-          "attempt": 1,
-          "at": "2026-12-18T08:12:51Z",
-          "passes": 1
-        },
-        {
-          "run": 50260595919,
-          "attempt": 1,
-          "at": "2026-12-18T08:51:32Z",
-          "passes": 1
-        },
-        {
-          "run": 50286681966,
-          "attempt": 1,
-          "at": "2026-12-18T11:33:36Z",
-          "passes": 1
-        },
-        {
-          "run": 50296739615,
-          "attempt": 1,
-          "at": "2026-12-18T12:37:14Z",
-          "passes": 1
-        },
-        {
-          "run": 50301142348,
-          "attempt": 1,
-          "at": "2026-12-18T13:04:37Z",
-          "passes": 1
-        },
-        {
-          "run": 50304888292,
-          "attempt": 1,
-          "at": "2026-12-18T13:27:06Z",
-          "passes": 1
-        },
-        {
-          "run": 50308158684,
-          "attempt": 1,
-          "at": "2026-12-18T13:46:30Z",
-          "passes": 1
-        },
-        {
-          "run": 50311376584,
-          "attempt": 1,
-          "at": "2026-12-18T14:05:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50313936449,
-          "attempt": 1,
-          "at": "2026-12-18T14:19:19Z",
-          "passes": 1
-        },
-        {
-          "run": 50344963516,
-          "attempt": 1,
-          "at": "2026-12-18T17:03:27Z",
-          "passes": 1
-        },
-        {
-          "run": 50350421504,
-          "attempt": 1,
-          "at": "2026-12-18T17:32:14Z",
-          "passes": 1
-        },
-        {
-          "run": 50350426910,
-          "attempt": 1,
-          "at": "2026-12-18T17:32:16Z",
-          "passes": 1
-        },
-        {
-          "run": 50353254797,
-          "attempt": 1,
-          "at": "2026-12-18T17:47:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50356437321,
-          "attempt": 1,
-          "at": "2026-12-18T18:04:56Z",
-          "passes": 1
-        },
-        {
-          "run": 50384027815,
-          "attempt": 1,
-          "at": "2026-12-18T20:40:38Z",
-          "passes": 1
-        },
-        {
-          "run": 50393565760,
-          "attempt": 1,
-          "at": "2026-12-18T21:37:28Z",
-          "passes": 1
-        },
-        {
-          "run": 50396795148,
-          "attempt": 1,
-          "at": "2026-12-18T21:57:26Z",
-          "passes": 1
-        },
-        {
-          "run": 50399169650,
-          "attempt": 1,
-          "at": "2026-12-18T22:11:44Z",
-          "passes": 1
-        },
-        {
-          "run": 50403161978,
-          "attempt": 1,
-          "at": "2026-12-18T22:37:33Z",
-          "passes": 1
-        },
-        {
-          "run": 50408122157,
-          "attempt": 1,
-          "at": "2026-12-18T23:11:20Z",
-          "passes": 1
-        },
-        {
-          "run": 50411291391,
-          "attempt": 1,
-          "at": "2026-12-18T23:34:11Z",
-          "passes": 1
-        },
-        {
-          "run": 50423136526,
-          "attempt": 1,
-          "at": "2026-12-19T01:08:25Z",
-          "passes": 1
-        },
-        {
-          "run": 50431927490,
-          "attempt": 1,
-          "at": "2026-12-19T02:29:44Z",
-          "passes": 1
-        },
-        {
-          "run": 50437840162,
-          "attempt": 1,
-          "at": "2026-12-19T03:29:07Z",
-          "passes": 1
-        },
-        {
-          "run": 50439325129,
-          "attempt": 1,
-          "at": "2026-12-19T03:44:44Z",
-          "passes": 1
-        },
-        {
-          "run": 50447079889,
-          "attempt": 1,
-          "at": "2026-12-19T05:07:42Z",
-          "passes": 1
-        },
-        {
-          "run": 50453205424,
-          "attempt": 1,
-          "at": "2026-12-19T06:14:52Z",
-          "passes": 1
-        },
-        {
-          "run": 50453457036,
-          "attempt": 1,
-          "at": "2026-12-19T06:17:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50458181588,
-          "attempt": 1,
-          "at": "2026-12-19T07:09:10Z",
-          "passes": 1
-        },
-        {
-          "run": 50460406202,
-          "attempt": 1,
-          "at": "2026-12-19T07:33:34Z",
-          "passes": 1
-        },
-        {
-          "run": 50467993134,
-          "attempt": 1,
-          "at": "2026-12-19T08:57:54Z",
-          "passes": 1
-        },
-        {
-          "run": 50610253448,
-          "attempt": 1,
-          "at": "2026-12-20T09:55:53Z",
-          "passes": 1
-        },
-        {
-          "run": 50688280504,
-          "attempt": 1,
-          "at": "2026-12-20T22:25:00Z",
-          "passes": 1
-        },
-        {
-          "run": 50728227015,
-          "attempt": 1,
-          "at": "2026-12-21T04:27:43Z",
-          "passes": 1
-        },
-        {
-          "run": 50733420134,
-          "attempt": 1,
-          "at": "2026-12-21T05:12:22Z",
-          "passes": 1
-        },
-        {
-          "run": 50772065426,
-          "attempt": 1,
-          "at": "2026-12-21T09:39:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50774874954,
-          "attempt": 1,
-          "at": "2026-12-21T09:55:51Z",
-          "passes": 1
-        },
-        {
-          "run": 50890090663,
-          "attempt": 1,
-          "at": "2026-12-21T20:18:47Z",
-          "passes": 1
-        },
-        {
-          "run": 50908436806,
-          "attempt": 1,
-          "at": "2026-12-21T21:55:20Z",
-          "passes": 1
-        },
-        {
-          "run": 50913371776,
-          "attempt": 1,
-          "at": "2026-12-21T22:21:44Z",
-          "passes": 1
-        },
-        {
-          "run": 50915909974,
-          "attempt": 1,
-          "at": "2026-12-21T22:35:23Z",
-          "passes": 1
-        },
-        {
-          "run": 50921536745,
-          "attempt": 1,
-          "at": "2026-12-21T23:07:03Z",
-          "passes": 1
-        },
-        {
-          "run": 50932740480,
-          "attempt": 1,
-          "at": "2026-12-22T00:12:48Z",
-          "passes": 1
-        },
-        {
-          "run": 50939173819,
-          "attempt": 1,
-          "at": "2026-12-22T00:52:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50953984299,
-          "attempt": 1,
-          "at": "2026-12-22T02:26:42Z",
-          "passes": 1
-        },
-        {
-          "run": 50954072784,
-          "attempt": 1,
-          "at": "2026-12-22T02:27:17Z",
-          "passes": 1
-        },
-        {
-          "run": 50957927079,
-          "attempt": 1,
-          "at": "2026-12-22T02:52:25Z",
-          "passes": 1
-        },
-        {
-          "run": 50961942823,
-          "attempt": 1,
-          "at": "2026-12-22T03:18:54Z",
-          "passes": 1
-        },
-        {
-          "run": 50973699953,
-          "attempt": 1,
-          "at": "2026-12-22T04:37:57Z",
-          "passes": 1
-        },
-        {
-          "run": 50976164713,
-          "attempt": 1,
-          "at": "2026-12-22T04:54:45Z",
-          "passes": 1
-        },
-        {
-          "run": 51050348478,
-          "attempt": 1,
-          "at": "2026-12-22T11:51:43Z",
-          "passes": 1
-        },
-        {
-          "run": 51054756594,
-          "attempt": 1,
-          "at": "2026-12-22T12:14:37Z",
-          "passes": 1
-        },
-        {
-          "run": 51108578107,
-          "attempt": 1,
-          "at": "2026-12-22T16:23:18Z",
-          "passes": 1
-        },
-        {
-          "run": 51136403096,
-          "attempt": 1,
-          "at": "2026-12-22T18:28:57Z",
-          "passes": 1
-        },
-        {
-          "run": 51177249307,
-          "attempt": 1,
-          "at": "2026-12-22T21:42:03Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 48476822869,
-        "attempt": 1,
-        "at": "2026-12-10T05:05:15Z"
-      }
-    },
     "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar\",null,null,null] #371 2026-12-14": {
       "path": "packages/agent-plugin/quarantine.json",
       "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar",
@@ -168338,111 +165352,6 @@
         "at": "2026-12-18T17:32:14Z"
       }
     },
-    "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #355 2026-12-09": {
-      "path": "packages/filesystem/quarantine.json",
-      "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
-      "since": "2026-12-09T07:06:31.829Z",
-      "executions": 168,
-      "failures": 4,
-      "streak": 15,
-      "streakRuns": [
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T22:37:32Z",
-          "passes": 1
-        },
-        {
-          "run": 50455107853,
-          "attempt": 1,
-          "at": "2026-12-19T06:35:02Z",
-          "passes": 1
-        },
-        {
-          "run": 50778242654,
-          "attempt": 1,
-          "at": "2026-12-21T10:15:17Z",
-          "passes": 1
-        },
-        {
-          "run": 50942476513,
-          "attempt": 1,
-          "at": "2026-12-22T01:13:02Z",
-          "passes": 1
-        },
-        {
-          "run": 50956595699,
-          "attempt": 1,
-          "at": "2026-12-22T02:43:40Z",
-          "passes": 1
-        },
-        {
-          "run": 50960892254,
-          "attempt": 1,
-          "at": "2026-12-22T03:12:05Z",
-          "passes": 1
-        },
-        {
-          "run": 50964360091,
-          "attempt": 1,
-          "at": "2026-12-22T03:35:01Z",
-          "passes": 1
-        },
-        {
-          "run": 50976418982,
-          "attempt": 1,
-          "at": "2026-12-22T04:56:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50979202178,
-          "attempt": 1,
-          "at": "2026-12-22T05:15:03Z",
-          "passes": 1
-        },
-        {
-          "run": 50990667255,
-          "attempt": 1,
-          "at": "2026-12-22T06:29:08Z",
-          "passes": 1
-        },
-        {
-          "run": 51058050492,
-          "attempt": 1,
-          "at": "2026-12-22T12:31:16Z",
-          "passes": 1
-        },
-        {
-          "run": 51058464266,
-          "attempt": 1,
-          "at": "2026-12-22T12:33:22Z",
-          "passes": 1
-        },
-        {
-          "run": 51113182726,
-          "attempt": 1,
-          "at": "2026-12-22T16:43:37Z",
-          "passes": 1
-        },
-        {
-          "run": 51140645496,
-          "attempt": 1,
-          "at": "2026-12-22T18:48:46Z",
-          "passes": 1
-        },
-        {
-          "run": 51181282385,
-          "attempt": 1,
-          "at": "2026-12-22T22:02:10Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50402363016,
-        "attempt": 1,
-        "at": "2026-12-18T22:32:18Z"
-      }
-    },
     "packages/host/quarantine.json [\"src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up\",null,\"win32\",null] #374 2026-12-14": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up",
@@ -168498,20 +165407,6 @@
         "run": 50976418982,
         "attempt": 1,
         "at": "2026-12-22T04:56:29Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #359 2026-12-09": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts",
-      "since": "2026-12-09T08:18:03.389Z",
-      "executions": 187,
-      "failures": 9,
-      "streak": 0,
-      "streakRuns": [],
-      "lastFailure": {
-        "run": 51181282385,
-        "attempt": 1,
-        "at": "2026-12-22T22:02:10Z"
       }
     },
     "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-16": {
@@ -169241,300 +166136,6 @@
         "run": 51058464266,
         "attempt": 1,
         "at": "2026-12-22T12:33:22Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store\",null,\"win32\",null] #358 2026-12-09": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store",
-      "since": "2026-12-09T02:10:08.364Z",
-      "executions": 202,
-      "failures": 2,
-      "streak": 38,
-      "streakRuns": [
-        {
-          "run": 50253283863,
-          "attempt": 1,
-          "at": "2026-12-18T08:03:32Z",
-          "passes": 1
-        },
-        {
-          "run": 50257442790,
-          "attempt": 1,
-          "at": "2026-12-18T08:30:41Z",
-          "passes": 1
-        },
-        {
-          "run": 50257580473,
-          "attempt": 1,
-          "at": "2026-12-18T08:31:33Z",
-          "passes": 1
-        },
-        {
-          "run": 50263902580,
-          "attempt": 1,
-          "at": "2026-12-18T09:12:27Z",
-          "passes": 1
-        },
-        {
-          "run": 50288850815,
-          "attempt": 1,
-          "at": "2026-12-18T11:47:30Z",
-          "passes": 1
-        },
-        {
-          "run": 50290678128,
-          "attempt": 1,
-          "at": "2026-12-18T11:59:31Z",
-          "passes": 1
-        },
-        {
-          "run": 50299473001,
-          "attempt": 1,
-          "at": "2026-12-18T12:54:22Z",
-          "passes": 1
-        },
-        {
-          "run": 50307555346,
-          "attempt": 1,
-          "at": "2026-12-18T13:42:57Z",
-          "passes": 1
-        },
-        {
-          "run": 50308240243,
-          "attempt": 1,
-          "at": "2026-12-18T13:46:59Z",
-          "passes": 1
-        },
-        {
-          "run": 50311972056,
-          "attempt": 1,
-          "at": "2026-12-18T14:08:26Z",
-          "passes": 1
-        },
-        {
-          "run": 50317344072,
-          "attempt": 1,
-          "at": "2026-12-18T14:37:47Z",
-          "passes": 1
-        },
-        {
-          "run": 50348374203,
-          "attempt": 1,
-          "at": "2026-12-18T17:21:21Z",
-          "passes": 1
-        },
-        {
-          "run": 50353983252,
-          "attempt": 1,
-          "at": "2026-12-18T17:51:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50368054450,
-          "attempt": 1,
-          "at": "2026-12-18T19:08:30Z",
-          "passes": 1
-        },
-        {
-          "run": 50387007236,
-          "attempt": 1,
-          "at": "2026-12-18T20:58:21Z",
-          "passes": 1
-        },
-        {
-          "run": 50396882538,
-          "attempt": 1,
-          "at": "2026-12-18T21:58:00Z",
-          "passes": 1
-        },
-        {
-          "run": 50402363016,
-          "attempt": 1,
-          "at": "2026-12-18T22:32:18Z",
-          "passes": 1
-        },
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T22:37:32Z",
-          "passes": 1
-        },
-        {
-          "run": 50413744500,
-          "attempt": 1,
-          "at": "2026-12-18T23:52:48Z",
-          "passes": 1
-        },
-        {
-          "run": 50441075224,
-          "attempt": 1,
-          "at": "2026-12-19T04:03:39Z",
-          "passes": 1
-        },
-        {
-          "run": 50455107853,
-          "attempt": 1,
-          "at": "2026-12-19T06:35:02Z",
-          "passes": 1
-        },
-        {
-          "run": 50469714450,
-          "attempt": 1,
-          "at": "2026-12-19T09:16:13Z",
-          "passes": 1
-        },
-        {
-          "run": 50778242654,
-          "attempt": 1,
-          "at": "2026-12-21T10:15:17Z",
-          "passes": 1
-        },
-        {
-          "run": 50929544065,
-          "attempt": 1,
-          "at": "2026-12-21T23:53:16Z",
-          "passes": 1
-        },
-        {
-          "run": 50935093976,
-          "attempt": 1,
-          "at": "2026-12-22T00:27:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50935663415,
-          "attempt": 1,
-          "at": "2026-12-22T00:30:35Z",
-          "passes": 1
-        },
-        {
-          "run": 50942476513,
-          "attempt": 1,
-          "at": "2026-12-22T01:13:02Z",
-          "passes": 1
-        },
-        {
-          "run": 50956595699,
-          "attempt": 1,
-          "at": "2026-12-22T02:43:40Z",
-          "passes": 1
-        },
-        {
-          "run": 50960892254,
-          "attempt": 1,
-          "at": "2026-12-22T03:12:05Z",
-          "passes": 1
-        },
-        {
-          "run": 50964360091,
-          "attempt": 1,
-          "at": "2026-12-22T03:35:01Z",
-          "passes": 1
-        },
-        {
-          "run": 50976418982,
-          "attempt": 1,
-          "at": "2026-12-22T04:56:29Z",
-          "passes": 1
-        },
-        {
-          "run": 50979202178,
-          "attempt": 1,
-          "at": "2026-12-22T05:15:03Z",
-          "passes": 1
-        },
-        {
-          "run": 50990667255,
-          "attempt": 1,
-          "at": "2026-12-22T06:29:08Z",
-          "passes": 1
-        },
-        {
-          "run": 51058050492,
-          "attempt": 1,
-          "at": "2026-12-22T12:31:16Z",
-          "passes": 1
-        },
-        {
-          "run": 51058464266,
-          "attempt": 1,
-          "at": "2026-12-22T12:33:22Z",
-          "passes": 1
-        },
-        {
-          "run": 51113182726,
-          "attempt": 1,
-          "at": "2026-12-22T16:43:37Z",
-          "passes": 1
-        },
-        {
-          "run": 51140645496,
-          "attempt": 1,
-          "at": "2026-12-22T18:48:46Z",
-          "passes": 1
-        },
-        {
-          "run": 51181282385,
-          "attempt": 1,
-          "at": "2026-12-22T22:02:10Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50249187213,
-        "attempt": 1,
-        "at": "2026-12-18T07:34:09Z"
-      }
-    },
-    "packages/plugins/middleware/quarantine.json [\"src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys\",null,null,null] #360 2026-12-09": {
-      "path": "packages/plugins/middleware/quarantine.json",
-      "id": "middleware › src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
-      "since": "2026-12-09T07:06:31.829Z",
-      "executions": 98,
-      "failures": 5,
-      "streak": 6,
-      "streakRuns": [
-        {
-          "run": 50939173819,
-          "attempt": 1,
-          "at": "2026-12-22T00:52:09Z",
-          "passes": 1
-        },
-        {
-          "run": 50957927079,
-          "attempt": 1,
-          "at": "2026-12-22T02:52:25Z",
-          "passes": 1
-        },
-        {
-          "run": 50976164713,
-          "attempt": 1,
-          "at": "2026-12-22T04:54:45Z",
-          "passes": 1
-        },
-        {
-          "run": 51050348478,
-          "attempt": 1,
-          "at": "2026-12-22T11:51:43Z",
-          "passes": 1
-        },
-        {
-          "run": 51054756594,
-          "attempt": 1,
-          "at": "2026-12-22T12:14:37Z",
-          "passes": 1
-        },
-        {
-          "run": 51128758469,
-          "attempt": 1,
-          "at": "2026-12-22T17:53:47Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50915909974,
-        "attempt": 1,
-        "at": "2026-12-21T22:35:23Z"
       }
     },
     "packages/revisions/quarantine.json [\"src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref\",null,\"win32\",null] #363 2026-12-10": {

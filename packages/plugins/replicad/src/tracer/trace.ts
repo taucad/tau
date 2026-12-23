@@ -42,8 +42,10 @@ import type { KernelAnswer, ScalarSite, ScalarTraceReport, ScalarTracer } from '
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
 import { liftStream, reachOf } from '#parametric/lift-operations.js';
-import type { Origins, ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
+import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
 import { judgeAnswer } from '#tracer/library-answers.js';
+import { createOriginLedger, libraryObjectsIn, partsOf } from '#tracer/object-origins.js';
+import type { OriginLedger, Origins } from '#tracer/object-origins.js';
 import type { TraceRewriteGap } from '#tracer/source-transform.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
@@ -186,6 +188,19 @@ const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number>
   return into;
 };
 
+/** A value as it is now: a script may change an array or a plain object after it gave it to an operation. */
+const snapshotOf = (value: unknown, depth = 0): unknown => {
+  if (typeof value !== 'object' || value === null || isScalar(value) || depth > 6) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => snapshotOf(item, depth + 1));
+  }
+  return isPlainObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshotOf(item, depth + 1)]))
+    : value;
+};
+
 /**
  * The scalar runtime with its tests observed, so a structural reason can name the site that caused it. Every helper
  * behaves exactly as the runtime's.
@@ -280,7 +295,7 @@ export const executeTracedModule = async <T>(
   const stop = observeScalarLeaks((detail) => leaks.add(detail));
   // No parameter exists yet, so only what gives access to raw objects matters.
   const stopAnswers = observeKernelAnswers(library, (event) => {
-    if (judgeAnswer(event, () => true) === 'leaks') {
+    if (judgeAnswer(event, () => false) === 'leaks') {
       leaks.add(`${String(event.member)} gives the script an object the trace cannot follow`);
     }
   });
@@ -304,14 +319,15 @@ export const executeTracedModule = async <T>(
 const createTracerCache = (
   tier: OperationTier,
   tracer: ScalarTracer,
+  { recordOrigin }: OriginLedger,
 ): {
   readonly cache: OperationCache;
   /** The operations that run now, outermost first. */
   readonly running: readonly TracedOperation[];
   /** Whether a value is an element, or a list of them, the library reported reading. */
   readonly isListed: (value: WeakKey) => boolean;
-  /** Whether an operation gave a value. */
-  readonly isMade: (value: unknown) => boolean;
+  /** Whether an operation on `receiver` recorded this answer. Each answers for one: the next is another call's. */
+  readonly takeRecorded: (answer: unknown, receiver: unknown) => boolean;
   readonly operations: TracedOperation[];
   readonly uses: SeamUse[];
   /** Finder clauses resolved outside an operation. */
@@ -324,7 +340,7 @@ const createTracerCache = (
   const looseClauses: TracedClause[] = [];
   const elementOwners = new Set<unknown>();
   const lists = new WeakSet();
-  const made = new Set<unknown>();
+  const recorded = new Map<unknown, TracedOperation>();
   const running: TracedOperation[] = [];
   /** The same callback, counting the filters of the finder it returns: a lift certifies only clauses it saw. */
   const counted =
@@ -343,9 +359,10 @@ const createTracerCache = (
       const record: TracedOperation = {
         op: request.op,
         receiver: request.receiver,
-        args: request.args,
+        args: request.args.map((argument) => snapshotOf(argument)),
         clauses: [],
         returned: new Set(),
+        handed: [],
       };
       operations.push(record);
       // The library and the tier share this array, so the counting callback replaces the argument in place.
@@ -364,7 +381,13 @@ const createTracerCache = (
       try {
         const result = tier.cache.operation(resolved);
         record.result = result;
-        made.add(result);
+        recorded.set(result, record);
+        const isInPlace = result === record.receiver || record.op.startsWith('set:');
+        if (isInPlace && isKernelObject(record.receiver)) {
+          recordOrigin(record.receiver, 'used', record.args);
+        } else if (isKernelObject(result)) {
+          recordOrigin(result, 'given', [record.receiver, record.args]);
+        }
         return result;
       } finally {
         running.pop();
@@ -385,9 +408,9 @@ const createTracerCache = (
       if (site.op.startsWith('Finder.')) {
         const clauses = running.at(-1)?.clauses ?? looseClauses;
         if (site.index === 0) {
-          clauses.push({ op: site.op, args: [value] });
+          clauses.push({ op: site.op, args: [snapshotOf(value)] });
         } else {
-          clauses.at(-1)?.args.push(value);
+          clauses.at(-1)?.args.push(snapshotOf(value));
         }
       }
       const parameters = parametersIn(value, new Set());
@@ -406,7 +429,9 @@ const createTracerCache = (
     elementOwners,
     running,
     isListed: (value) => lists.has(value),
-    isMade: (value) => made.has(value),
+    takeRecorded: (answer, receiver) =>
+      tracer.unwrap(recorded.get(answer)?.receiver) === (isKernelObject(receiver) ? receiver : undefined) &&
+      recorded.delete(answer),
   };
 };
 
@@ -420,35 +445,33 @@ type AnswerRecord = {
   readonly asked: readonly unknown[];
 };
 
+/** Whether a value is an object the library did not make. */
+const isScriptObject = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !isScalar(value) && !isKernelObject(value);
+
 /** Members that never fail, whatever they are asked of. */
 const total = new Set(['clone', 'delete']);
 
-const recordAnswers = (
+/**
+ * Judge and record every answer of the library.
+ * @param tracer - The trace's tracer.
+ * @param ledger - Where origins are written.
+ * @param cache - What the tracer cache recorded so far.
+ * @returns The observer for `observeKernelAnswers`, and what it found.
+ * @internal
+ */
+export const recordAnswers = (
   tracer: ScalarTracer,
-  { running, isListed, isMade }: Pick<ReturnType<typeof createTracerCache>, 'running' | 'isListed' | 'isMade'>,
+  { origins, recordOrigin }: OriginLedger,
+  {
+    operations,
+    running,
+    isListed,
+    takeRecorded,
+  }: Pick<ReturnType<typeof createTracerCache>, 'operations' | 'running' | 'isListed' | 'takeRecorded'>,
 ): AnswerRecord => {
-  const origins = new Map<unknown, Set<unknown>>();
   const escapes: Array<{ member: string; roots: readonly unknown[] }> = [];
   const asked: unknown[] = [];
-  const shape = (object: unknown, given: readonly unknown[]): void => {
-    const known = origins.get(object) ?? new Set();
-    origins.set(object, known);
-    for (const value of given) {
-      if (value !== object) {
-        known.add(value);
-      }
-    }
-  };
-  /** Library objects in an answer: where they came from is what was asked. */
-  const place = (answer: unknown, given: readonly unknown[], depth = 0): void => {
-    if (isKernelObject(answer)) {
-      shape(answer, given);
-    } else if (typeof answer === 'object' && answer !== null && !isScalar(answer) && depth < 4) {
-      for (const item of Object.values(answer)) {
-        place(item, given, depth + 1);
-      }
-    }
-  };
   return {
     origins,
     escapes,
@@ -457,7 +480,12 @@ const recordAnswers = (
       const { kind, answer } = event;
       const member = String(event.member);
       // An object `read` wrapped stands for the library's own.
-      const roots = tracer.unwrap([event.receiver, ...event.values]) as unknown[];
+      const [receiver, ...values] = tracer.unwrap([event.receiver, ...event.values]) as unknown[];
+      // A script may change a list after it gave it: its parts are read now.
+      const roots = partsOf([receiver, values]);
+      for (const object of libraryObjectsIn(roots)) {
+        recordOrigin(object, 'used', []);
+      }
       const verdict = judgeAnswer(event, isListed);
       if (verdict === 'leaks') {
         tracer.leak(`${member} gives the script an object the trace cannot follow`);
@@ -469,17 +497,29 @@ const recordAnswers = (
         } else {
           // What a callback decides stays in the operation that called it, or in the values of its script: no better
           // than what the operation, which has no rule for it, leaves its parameters.
-          asked.push(...roots, ...running.flatMap(({ receiver, args }) => [receiver, args]));
+          asked.push(...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args])));
         }
       }
+      const isSetter = ({ op, receiver: target }: TracedOperation): boolean =>
+        target === receiver && op.startsWith('set:') && op.endsWith(`.${member}`);
+      if (
+        kind === 'write' &&
+        values.some((value) => isScriptObject(value)) &&
+        !operations.some((operation) => isSetter(operation))
+      ) {
+        tracer.leak(`${member} of an object of the library holds one of the script`);
+      }
       const given = tracer.unwrap(answer);
-      if (kind === 'test' || (isKernelObject(given) && isMade(given))) {
+      if (kind === 'test' || (isKernelObject(given) && takeRecorded(given, receiver))) {
         return;
       }
-      place(given, roots);
-      if (kind === 'call' && isKernelObject(roots[0])) {
-        // It may have changed the object it was called on.
-        shape(roots[0], roots.slice(1));
+      const objects = libraryObjectsIn(given);
+      for (const object of objects) {
+        recordOrigin(object, 'given', roots);
+      }
+      if (isKernelObject(receiver)) {
+        // A call or a write may have changed it, and what it gave may be a part of it that the script changes later.
+        recordOrigin(receiver, 'used', [kind === 'read' ? [] : roots, objects]);
       }
       const isHeld = kind === 'read' && isKernelObject(event.receiver) && Object.hasOwn(event.receiver, event.member);
       if (running.length === 0 && !isHeld && !total.has(member)) {
@@ -980,7 +1020,17 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   }
   const tracer = createScalarTracer({
     sites,
-    onReturn: (returned) => {
+    onCall: (values) => {
+      const operation = running.at(-1);
+      if (operation !== undefined) {
+        // The operation made them, or took them from what it was given.
+        for (const object of libraryObjectsIn(values)) {
+          ledger.recordOrigin(object, 'given', [operation.receiver, operation.args]);
+        }
+      }
+    },
+    onReturn: (returned, value) => {
+      running.at(-1)?.handed?.push(...libraryObjectsIn(tracer.unwrap(value)));
       uses.push({ site: { op: 'callback', index: -1 }, parameters: returned });
       for (const index of returned) {
         running.at(-1)?.returned?.add(index);
@@ -988,11 +1038,13 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     },
   });
   const traced = tracer.parameters({ ...parameters });
-  const { cache, operations, uses, looseClauses, elementOwners, running, isListed, isMade } = createTracerCache(
+  const ledger = createOriginLedger();
+  const { cache, operations, uses, looseClauses, elementOwners, running, isListed, takeRecorded } = createTracerCache(
     tier,
     tracer,
+    ledger,
   );
-  const answers = recordAnswers(tracer, { running, isListed, isMade });
+  const answers = recordAnswers(tracer, ledger, { operations, running, isListed, takeRecorded });
   const tests: TestUse[] = [];
   const main =
     module !== null && typeof module === 'object'

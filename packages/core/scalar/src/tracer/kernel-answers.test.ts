@@ -69,6 +69,26 @@ describe('observeKernelAnswers', () => {
     expect(answers).toMatchObject([{ member: 'fail', kind: 'call', hasThrown: true }]);
   });
 
+  it('should report a member a script assigns, however it does, and an assignment that throws', () => {
+    const solid = new Solid();
+    const locked = Object.freeze(new Solid());
+    const { answers, leaks } = observe((runtime) => {
+      runtime.set(solid, 'holes', 1);
+      runtime.put(runtime.ref(solid, 'holes'), runtime.add, 2);
+      runtime.at(solid, 'holes').v = 5;
+      runtime.set({ holes: 0 }, 'holes', 1);
+      expect(() => runtime.set(locked, 'holes', 1)).toThrow(TypeError);
+    });
+    expect(solid.holes).toBe(5);
+    expect(answers.filter(({ kind }) => kind === 'write')).toEqual([
+      { member: 'holes', receiver: solid, values: [1], kind: 'write', answer: undefined },
+      { member: 'holes', receiver: solid, values: [3], kind: 'write', answer: undefined },
+      { member: 'holes', receiver: solid, values: [5], kind: 'write', answer: undefined },
+      { member: 'holes', receiver: locked, values: [1], kind: 'write', hasThrown: true },
+    ]);
+    expect(leaks).toEqual([]);
+  });
+
   it('should report what a script learns from the identity or the class of an object', () => {
     const solid = new Solid();
     const { answers } = observe((runtime) => {
@@ -122,9 +142,14 @@ describe('createScalarTracer and the kernel library', () => {
 
   it('should say which parameters a callback returned to the library, also when it calls another', () => {
     const returned: number[][] = [];
+    const seen: unknown[] = [];
     const tracer = createScalarTracer({
-      onReturn: (parameters) => {
+      onCall: (values) => {
+        seen.push(['given', ...values]);
+      },
+      onReturn: (parameters, value) => {
         returned.push([...parameters]);
+        seen.push(['gave', value]);
       },
     });
     const { a, b } = tracer.parameters({ a: 1, b: 2 });
@@ -132,6 +157,13 @@ describe('createScalarTracer and the kernel library', () => {
     const outer = tracer.resolve(() => [b, inner()]) as () => number[];
     expect(outer()).toEqual([2, 1]);
     expect(returned).toEqual([[0], [1]]);
+    const solid = new Solid();
+    seen.length = 0;
+    (tracer.resolve((given: unknown) => [given]) as (value: unknown) => unknown)(solid);
+    expect(seen).toEqual([
+      ['given', solid],
+      ['gave', [solid]],
+    ]);
   });
 
   it('should give the objects behind what `read` wrapped', () => {

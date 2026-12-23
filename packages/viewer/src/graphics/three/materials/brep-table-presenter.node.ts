@@ -225,10 +225,13 @@ const owned = (block: Uint32Array, capacity: number): Uint32Array<ArrayBuffer> =
  * The grid one evaluated-grid instance draws: `(u + 1)(v + 1)` vertices at the fractions `(i / u, j / v)` in
  * `position.xy` (exact in `f32`: `u` and `v` are powers of two) and `2uv` triangles.
  *
+ * Exported for the hardware bench (`src/bench/brep-gh`), which draws the same grids.
+ *
+ * @internal
  * @param cells - Cells along `u` and `v`.
  * @returns The geometry's position and index attributes.
  */
-const gridAttributes = ([u, v]: readonly [number, number]): {
+export const gridAttributes = ([u, v]: readonly [number, number]): {
   position: BufferAttribute;
   index: BufferAttribute;
 } => {

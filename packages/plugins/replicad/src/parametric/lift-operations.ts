@@ -12,6 +12,7 @@ import type { LiftRuleName, LiftScriptGuard, TracedOperation as LiftOperation } 
 import type { ScalarReason } from '@taucad/scalar-core';
 import { Scalar, nodeOf } from '@taucad/scalar-core/tracer';
 import type { ScalarNode } from '@taucad/scalar-core/tracer';
+import type { Origins } from '#tracer/object-origins.js';
 
 /** One finder clause the replay resolved: its name and its arguments as user code passed them. @internal */
 export type TracedClause = { readonly op: string; readonly args: unknown[] };
@@ -26,6 +27,8 @@ export type TracedOperation = {
   readonly clauses: TracedClause[];
   /** Parameters of what its callbacks returned. */
   readonly returned?: Set<number>;
+  /** Library objects its callbacks returned. */
+  readonly handed?: unknown[];
   /** Filters its finder held once the callback returned; undefined when the callback did not return that finder. */
   filters?: number;
 };
@@ -340,13 +343,6 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
   }
 };
 
-/**
- * What a library object was asked and given outside the recorded operations, by object: the values that may have shaped
- * it. An object an operation made has that operation as well.
- * @internal
- */
-export type Origins = ReadonlyMap<unknown, ReadonlySet<unknown>>;
-
 /** The records a value's parameters are found from. @internal */
 export type ReachInput = {
   readonly operations: readonly TracedOperation[];
@@ -380,9 +376,9 @@ export const reachOf = ({ operations, origins, count }: ReachInput): Reach => {
   const changes = new Map<unknown, TracedOperation[]>();
   for (const operation of operations) {
     const { op, receiver, result } = operation;
-    if ((op.startsWith('Pen.') && result === receiver) || op.startsWith('set:')) {
+    if ((isObject(receiver) && result === receiver) || op.startsWith('set:')) {
       changes.set(receiver, [...(changes.get(receiver) ?? []), operation]);
-    } else if (isObject(result) && result !== receiver && !producer.has(result)) {
+    } else if (isObject(result) && origins.get(result) !== 'unknown' && !producer.has(result)) {
       producer.set(result, operation);
     }
   }
@@ -402,7 +398,7 @@ export const reachOf = ({ operations, origins, count }: ReachInput): Reach => {
       }
       seen.add(operation);
       through?.add(operation);
-      take([operation.receiver, operation.args, operation.clauses.map(({ args }) => args)]);
+      take([operation.receiver, operation.args, operation.handed, operation.clauses.map(({ args }) => args)]);
       for (const index of operation.returned ?? []) {
         parameters.add(index);
       }
@@ -421,11 +417,12 @@ export const reachOf = ({ operations, origins, count }: ReachInput): Reach => {
       if (maker !== undefined) {
         visit(maker);
       }
-      for (const given of shaped ?? []) {
-        take(given);
-      }
-      if (maker === undefined && shaped === undefined) {
-        // Nothing recorded made it: anything the build read may have.
+      if (shaped !== undefined && shaped !== 'unknown') {
+        for (const given of shaped) {
+          take(given);
+        }
+      } else if (maker === undefined) {
+        // Nothing recorded says where it came from: anything the build read may have shaped it.
         for (let index = 0; index < count; index++) {
           parameters.add(index);
         }

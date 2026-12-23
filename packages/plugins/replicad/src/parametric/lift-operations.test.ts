@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { createScalarTracer, nodeOf } from '@taucad/scalar-core/tracer';
 import type { Scalar } from '@taucad/scalar-core/tracer';
 import { liftStream, reachOf, replicadLiftRules } from '#parametric/lift-operations.js';
-import type { LiftStreamInput, Origins, TracedOperation } from '#parametric/lift-operations.js';
+import type { LiftStreamInput, TracedOperation } from '#parametric/lift-operations.js';
+import type { Origins } from '#tracer/object-origins.js';
 
 /** A shape, sketch or pen, by identity. */
 class Item {
@@ -102,6 +103,10 @@ describe('liftStream', () => {
     expect([...reaching([plane])]).toEqual([0]);
     expect([...reaching([[other.solid], { at: plane }])].toSorted((x, y) => x - y)).toEqual([0, 1]);
     expect([...reaching([unknown])]).toEqual([0, 1]);
+    // An object seen before an operation gave it: the operation did not make it.
+    const origins: Origins = new Map<unknown, 'unknown'>([[body.solid, 'unknown']]);
+    expect([...reachOf({ operations, origins, count: 2 }).reaching([body.solid])]).toEqual([0, 1]);
+    expect(labelsOf(streamOf(operations, [body.solid], { origins }).operations.at(-1)!.args)).toEqual([0, 1]);
   });
 
   it('carries what a callback of an operation returned', () => {
@@ -109,6 +114,15 @@ describe('liftStream', () => {
     const result = item('result');
     const fillet = record('Shape.fillet', { receiver: solid, args: [() => b], returned: new Set([1]), result });
     expect(labelsOf(streamOf([...records, fillet], [result]).operations.at(-1)!.args)).toEqual([1]);
+    const [drawing, swept] = [item('drawing'), item('swept')];
+    const inner = record('drawCircle', { args: [a], result: drawing });
+    const sweep = record('Sketch.sweepSketch', {
+      receiver: solid,
+      args: [() => drawing],
+      handed: [drawing],
+      result: swept,
+    });
+    expect(labelsOf(streamOf([...records, inner, sweep], [swept]).operations.at(-1)!.args)).toEqual([0]);
   });
 
   it('writes a pen in one run, and as one unknown operation when a step has no rule', () => {

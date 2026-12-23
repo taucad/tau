@@ -389,6 +389,25 @@ describe('CadViewer capability wait', () => {
     expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBe(canvas);
   });
 
+  it('should tell the host of each table it does not draw, by its bytes', () => {
+    const artifact = createTableArtifact();
+    const onBrepTableRefused = vi.fn();
+    graphics.probing = false;
+    // No WebGPU: the table's mesh is never mounted.
+    render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />).unmount();
+    expect(onBrepTableRefused.mock.calls).toEqual([[artifact.content]]);
+
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    onBrepTableRefused.mockClear();
+    const { unmount } = render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />);
+    expect(onBrepTableRefused).not.toHaveBeenCalled();
+    unmount();
+
+    brepTableMesh.refusal = { code: 'BREP_TABLE_INVALID', detail: '', message: '', issues: [] };
+    render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />);
+    expect(onBrepTableRefused.mock.calls).toEqual([[artifact.content]]);
+  });
+
   it('should name the first validator code of an invalid table', () => {
     graphics.context = { ...graphics.context, webGpuAvailable: true };
     graphics.probing = false;

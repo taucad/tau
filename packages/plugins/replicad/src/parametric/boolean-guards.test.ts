@@ -1,0 +1,128 @@
+// @vitest-environment node
+/**
+ * Boolean separation guards against the real kernel (charter W34a). A parameter the lift calls `exact` across a fuse or
+ * a cut must draw what a fresh build draws wherever its guards pass, and the collisions of the example models, where
+ * two faces that were apart meet, must never reach the program lane.
+ */
+import { checkArrivedTable } from '@taucad/brep-lift-core/check';
+import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import type { ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
+import { esbuildBundler } from '@taucad/esbuild';
+import { createRuntimeClient } from '@taucad/runtime/client';
+import { fromMemoryFs } from '@taucad/runtime/filesystem';
+import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { defineRuntime } from '@taucad/runtime/worker';
+import { planPreview } from '@taucad/scalar-core';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+import { replicadKernel } from '#replicad.kernel.js';
+import { exampleFiles } from '#tracer/trace.test-utils.js';
+
+vi.setConfig({ testTimeout: 600_000 });
+
+const examples = ['table', 'lego', 'simple-tray', 'ibeam'] as const;
+type Example = (typeof examples)[number];
+const sources: Record<string, string> = {
+  ...Object.fromEntries(examples.map((name) => [`${name}.ts`, exampleFiles(name)['project/main.ts'] as string])),
+  // The post stands on the plate while `w` is above 1.
+  'pieces.ts': `
+    import { drawRectangle } from 'replicad';
+    export const defaultParams = { w: 8 };
+    export default (p: typeof defaultParams) =>
+      drawRectangle(20, 20).sketchOnPlane().extrude(Math.max(p.w, 1))
+        .fuse(drawRectangle(8, 8).sketchOnPlane().extrude(5).translate([0, 0, p.w]));
+  `,
+};
+
+const client = createRuntimeClient({
+  transport: inProcessTransport({
+    runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
+    fileSystem: fromMemoryFs(sources),
+    compute: { mode: 'memory' },
+  }),
+});
+afterAll(async () => client.shutdown());
+
+const contentOf = async (
+  path: string,
+  parameters: Record<string, number>,
+  parametric: boolean,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const document = client.open({ source: { path }, watch: false, parameters });
+  try {
+    const outcome = await document.view('brep', { options: { parametric } }).rendering();
+    if (outcome.superseded || !outcome.rendering.success) {
+      throw new Error(`Expected a table: ${JSON.stringify(outcome)}`);
+    }
+    return outcome.rendering.artifact.content as Uint8Array<ArrayBuffer>;
+  } finally {
+    document.close();
+  }
+};
+
+const artifacts = new Map<string, Promise<ParametricArtifact>>();
+const artifactOf = async (path: string): Promise<ParametricArtifact> => {
+  const known =
+    artifacts.get(path) ??
+    (async () => {
+      const read = readParametricArtifact(await contentOf(path, {}, true), { strict: true });
+      if (!read.ok) {
+        throw new Error(read.issues[0].message);
+      }
+      return read.value;
+    })();
+  artifacts.set(path, known);
+  return known;
+};
+
+const changedOf = (parameters: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(parameters).map(([name, value]) => [`/${name}`, value]));
+
+describe('boolean guards', () => {
+  it.each([
+    ['table', 9],
+    ['lego', 9],
+  ] as const)('%s is exact in every continuous parameter it reads', async (name, count) => {
+    const { slots } = await artifactOf(`${name}.ts`);
+    expect(slots.filter(({ level }) => level === 'exact')).toHaveLength(count);
+    // What is left is no continuous parameter of this build: a count, or a shelf that is off.
+    expect(
+      slots.filter(({ level, reason }) => level !== 'exact' && reason !== 'count' && reason !== 'unused-at-base'),
+    ).toEqual([]);
+  });
+
+  it.each<[Example, Record<string, number>]>([
+    ['table', { cornerRadius: 85.5 }],
+    ['table', { cornerRadius: 115 }],
+    ['table', { legInset: 14.5 }],
+    ['table', { legInset: -7.6 }],
+    ['lego', { wallThickness: -0.45 }],
+    ['lego', { tubeHeight: 6.7 }],
+    ['simple-tray', { baseThickness: -0.45 }],
+    ['ibeam', { webThickness: -14.8 }],
+  ])('%s never draws %o from its program: faces meet or part there', async (name, parameters) => {
+    expect(planPreview(await artifactOf(`${name}.ts`), changedOf(parameters)).lane).not.toBe('program');
+  });
+
+  it.each<[Example, Record<string, number>]>([
+    ['table', { cornerRadius: 85 }],
+    ['table', { legInset: 15, width: 700, apronThickness: 25 }],
+    ['lego', { wallThickness: 0.2, studDiameter: 5.2 }],
+    ['lego', { tubeHeight: 7.4, tubeOuterDiameter: 6 }],
+    ['lego', { height: 0.9, unit: 7.9 }],
+    ['ibeam', { webThickness: 0.5, flangeThickness: 14 }],
+  ])('%s draws %o as a fresh build does', async (name, parameters) => {
+    const artifact = (await artifactOf(`${name}.ts`)) as TracedArtifact;
+    const changed = changedOf(parameters);
+    expect(planPreview(artifact, changed).lane).toBe('program');
+    const fresh = readFaceTable(await contentOf(`${name}.ts`, parameters, false));
+    expect(fresh.ok && checkArrivedTable(artifact, changed, fresh.value)).toMatchObject({ outcome: 'agrees' });
+  });
+
+  it('refuses a contact that holds on one piece of `Math.max` only', async () => {
+    const artifact = await artifactOf('pieces.ts');
+    expect(artifact.slots).toMatchObject([{ name: 'w', level: 'exact' }]);
+    expect(planPreview(artifact, { '/w': 1.5 }).lane).toBe('program');
+    expect(planPreview(artifact, { '/w': 0.5 }).lane).toBe('kernel');
+  });
+});

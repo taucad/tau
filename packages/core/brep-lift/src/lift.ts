@@ -102,6 +102,9 @@ type Hit = Readonly<{ surface: RuleSurface; record: ScalarRecord; error: number;
 /** Candidate surfaces compared with a face between yields. */
 const matchChunk = 32;
 
+/** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
+const identityScale = scalarGuardMargins.topology / 1e-7;
+
 /**
  * Compare a candidate's record with the kernel's: the cheap tests first, for most candidates fail them and the points
  * are many.
@@ -317,7 +320,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       follow();
       const recordOf = recorder(kernel);
       const hits: Hit[] = [];
-      const all = candidates.get(kernel.kind) ?? [];
+      const all = (candidates.get(kernel.kind) ?? []).filter((surface) => !separation.buried.has(surface));
       for (let first = 0; first < all.length; first += matchChunk) {
         yield;
         for (const surface of all.slice(first, first + matchChunk)) {
@@ -651,10 +654,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   }
 
   // ---- coincidences at the base: identities for every slot value, or `equality`
+  const identities = new Map<number, { value: Term; detail: string }>();
   for (const { value, detail } of coincidences) {
     if (tape.live(value) && !identical(value)) {
       marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+    } else if (tape.live(value) && tape.pieced(value)) {
+      identities.set(value.r, { value, detail });
     }
+  }
+  for (const { value, detail } of identities.values()) {
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
   }
   yield;
 

@@ -58,7 +58,9 @@ export const liftRuleFamilies: Readonly<
   shell: { guards: 'complete', rules: ['solid.shell'] },
   'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
   translate: { guards: 'complete', rules: ['solid.translate'] },
-  boolean: { guards: 'none', rules: ['solid.fuse', 'solid.cut'] },
+  // Every pair of extrusions across a fuse or a cut is guarded; for a pair no guard describes (a cylinder through a
+  // wall, a turning side, a solid of revolution) every number of both operands is `no-guard`.
+  boolean: { guards: 'complete', rules: ['solid.fuse', 'solid.cut'] },
   // Guarded on faces, and on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate
   // axis); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
   finder: {
@@ -107,22 +109,35 @@ export type Leaf = Readonly<{
   depth: Term;
   /** The translations after the extrusion, first to last. */
   moves: readonly Vec[];
+  /** The surfaces of its two ends, at the plane and at the depth. */
+  caps: readonly [RuleSurface, RuleSurface];
   /** The leaf before any translation. */
   source?: Leaf;
 }>;
+
+/** The set of points of a solid: an extrusion, or two sets fused or cut. */
+export type Region = Leaf | Readonly<{ cut: boolean; parts: readonly [Region, Region] }>;
 
 /** A solid as the rules know it: the surfaces its faces can lie on. */
 export type RuleSolid = Readonly<{
   surfaces: readonly RuleSurface[];
   aux: readonly RuleSurface[];
-  /** The extrusions it is a boolean of; undefined when a rule made it that the separation guards do not describe. */
-  leaves?: readonly Leaf[] | undefined;
+  /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
+  region?: Region | undefined;
   /** The boolean it comes from, when it is no leaf. */
   joined?: string | undefined;
 }>;
 
+/**
+ * The extrusions of a region.
+ * @param region - The region.
+ * @returns The leaves, first to last.
+ */
+export const leavesOf = (region: Region): Leaf[] =>
+  'parts' in region ? region.parts.flatMap((part) => leavesOf(part)) : [region];
+
 /** A fuse or cut, and the solids on each side of it. */
-export type BooleanUse = Readonly<{ operation: string; operands: readonly [RuleSolid, RuleSolid] }>;
+export type BooleanUse = Readonly<{ operation: string; cut: boolean; operands: readonly [RuleSolid, RuleSolid] }>;
 
 /** One clause of a finder. */
 export type FinderClause = Readonly<{
@@ -419,14 +434,23 @@ export function* interpret(
     const aux = sketch.drawing.construction.map(([a, b], index) =>
       side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
     );
-    const leaves = sketch.drawing.outlines.map((outline): Leaf => ({ outline, plane, depth, moves: [] }));
-    for (const [index, leaf] of leaves.entries()) {
-      if (index > 0) {
-        const part = (own: readonly Leaf[]): RuleSolid => ({ surfaces, aux, leaves: own });
-        booleans.push({ operation: 'drawing.fuse', operands: [part(leaves.slice(0, index)), part([leaf])] });
+    const caps: Leaf['caps'] = [surfaces.at(-2)!, surfaces.at(-1)!];
+    let region: Region | undefined;
+    for (const outline of sketch.drawing.outlines) {
+      const leaf: Leaf = { outline, plane, depth, moves: [], caps };
+      if (region) {
+        booleans.push({
+          operation: 'drawing.fuse',
+          cut: false,
+          operands: [
+            { surfaces, aux, region },
+            { surfaces, aux, region: leaf },
+          ],
+        });
       }
+      region = region ? { cut: false, parts: [region, leaf] } : leaf;
     }
-    return { surfaces, aux, leaves, joined: leaves.length > 1 ? 'drawing.fuse' : undefined };
+    return { surfaces, aux, region, joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined };
   };
 
   const revolve = (sketch: Sketch): RuleSolid => {
@@ -547,7 +571,7 @@ export function* interpret(
     if (sketch.drawing.outlines.length > 1) {
       // No separation guard is written for outlines about an axis.
       const whole = { surfaces, aux: [] };
-      booleans.push({ operation: 'drawing.fuse', operands: [whole, whole] });
+      booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
     }
     return { surfaces, aux: [] };
   };
@@ -643,11 +667,21 @@ export function* interpret(
         anchors: surface.anchors.map((q) => vadd(q, d)),
       };
     };
+    const surfaces = new Map(operand.surfaces.map((surface) => [surface, move(surface)]));
+    const moved = (region: Region): Region =>
+      'parts' in region
+        ? { ...region, parts: [moved(region.parts[0]), moved(region.parts[1])] }
+        : {
+            ...region,
+            moves: [...region.moves, d],
+            caps: [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
+            source: region.source ?? region,
+          };
     return {
       ...operand,
-      surfaces: operand.surfaces.map(move),
+      surfaces: [...surfaces.values()],
       aux: operand.aux.map(move),
-      leaves: operand.leaves?.map((leaf) => ({ ...leaf, moves: [...leaf.moves, d], source: leaf.source ?? leaf })),
+      region: operand.region && moved(operand.region),
     };
   };
 
@@ -945,11 +979,14 @@ export function* interpret(
           if (!operand || !receiver) {
             throw new NoRule(`${rule} needs two solids`);
           }
-          booleans.push({ operation: operation.op, operands: [receiver, operand] });
+          booleans.push({ operation: operation.op, cut: rule === 'solid.cut', operands: [receiver, operand] });
           solids.push({
             surfaces: [...receiver.surfaces, ...operand.surfaces],
             aux: [...receiver.aux, ...operand.aux],
-            leaves: receiver.leaves && operand.leaves && [...receiver.leaves, ...operand.leaves],
+            region:
+              receiver.region && operand.region
+                ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }
+                : undefined,
             joined: operation.op,
           });
           break;

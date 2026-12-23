@@ -88,6 +88,11 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
+The table may also be given as `readFaceTable` returned it, so a producer reads it once. For bytes `writeFaceTable`
+just returned in the same process, `readFaceTable(bytes, { trusted: true })` reads the header and the section directory
+without checking every record again; never use it for bytes from a store or a wire. `writeParametricArtifactSteps` is
+the same writer as a generator, for a thread that must stay responsive.
+
 After a host writes new surface words into a face, it recomputes that face's derived boxes:
 
 ```typescript
@@ -107,6 +112,7 @@ recomputeDerived(table, [[part, face]]);
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
+| `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

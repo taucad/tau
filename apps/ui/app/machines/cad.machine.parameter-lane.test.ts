@@ -625,7 +625,9 @@ describe('the program lane of a table view', () => {
           },
           dispose,
         });
-        return { ready: Promise.resolve(), closed: Promise.withResolvers<unknown>().promise, dispose };
+        // The second watch cannot be registered; its request goes on without it.
+        const ready = watches.length === 1 ? Promise.resolve() : Promise.reject(new Error('No watch.'));
+        return { ready, closed: Promise.withResolvers<unknown>().promise, dispose };
       }),
       rereadOutcome: vi.fn(async () => ({ kind: 'text', content: source.bytes })),
     };

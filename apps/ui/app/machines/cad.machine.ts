@@ -791,6 +791,8 @@ const watchBuiltFiles = (
       onEdited();
     }
   });
+  // With no watch the request still ends with an edit, only later: when the worker evaluates it.
+  void Promise.allSettled([watch.ready]);
   return () => {
     watch.dispose();
   };

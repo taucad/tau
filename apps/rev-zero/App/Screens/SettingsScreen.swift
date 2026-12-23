@@ -30,6 +30,8 @@ struct SettingsScreen: View {
                     Text("Projects stay on this device. The assistant updates by itself; new versions arrive through TestFlight.")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

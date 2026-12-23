@@ -24,17 +24,24 @@ shoot() {
   local view="$1" look="$2" log="$out/$1-$2.log"
   xcrun simctl ui "$device" appearance "$look"
   xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null
-  sleep 5
+  # The app says when the view is ready; the wait after it is for the transition.
+  for _ in $(seq 60); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  sleep 2
   xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null
-  # A crash leaves the home screen in the picture; say so instead of passing.
-  xcrun simctl spawn "$device" launchctl list | grep -q "$bundle" || { echo "$view ($look) crashed"; cat "$log"; return 1; }
+  grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
+  # Read whole before searching: a search that stops early would look like a failure.
+  local running
+  running="$(xcrun simctl spawn "$device" launchctl list)"
+  [[ "$running" == *"$bundle"* ]] || { echo "$view ($look) is no longer running"; return 1; }
 }
 
 failed=0
-for view in welcome projects model selection sliders parts conversation settings room; do
+for view in welcome projects model selection sliders parts conversation settings; do
   shoot "$view" light || failed=1
 done
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
+# Last, because its camera question stays on top of whatever comes next.
+shoot room light || failed=1
 cat "$out"/*.log | grep -E "^demo" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"

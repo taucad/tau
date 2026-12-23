@@ -10,7 +10,9 @@ enum Demo {
         guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return }
         let view = arguments[flag + 1]
         for project in app.projects where project.name == name { await app.delete(project) }
-        if view == "welcome" { return }
+        // Written straight away, so CI sees it even if the app then stops.
+        setvbuf(stdout, nil, _IONBF, 0)
+        if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
             try await app.create(named: name)
             app.document?.write(source)

@@ -36,6 +36,17 @@ export default defineConfig({
           }
           await session.send('Emulation.setTouchEmulationEnabled', { enabled: coarse, maxTouchPoints: 1 });
         },
+        /** A finger's tap on a button, by its accessible name, once `emulateCoarsePointer` is on. */
+        async tapButton({ page, iframe }, name: string) {
+          const box = await iframe.getByRole('button', { name }).boundingBox();
+          const session = emulationSessions.get(page);
+          if (box === null || session === undefined) {
+            throw new Error(`No button to tap: ${name}`);
+          }
+          const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        },
       },
       instances: [{ browser: 'chromium' }],
     },

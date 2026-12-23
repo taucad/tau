@@ -211,6 +211,24 @@ describe('parameter marks', () => {
     expect(reason.textContent).toContain('Tau knows how the faces follow this value');
   });
 
+  it('should open a marker’s reason on a tablet’s tap, and close it on the next', async () => {
+    await commands.emulateCoarsePointer(true);
+    try {
+      await page.viewport(1024, 768);
+      const { commit, arrive } = levelledCommit();
+      render(<Workspace commit={commit} isPreviewed={false} />);
+      arrive();
+      const name = 'Holes: rebuilds the model';
+      await commands.tapButton(name);
+      const reason = await screen.findByRole('tooltip');
+      expect(reason.textContent).toContain('It sets how many of something there are');
+      await commands.tapButton(name);
+      await expect.poll(() => screen.queryByRole('tooltip')).toBeNull();
+    } finally {
+      await commands.emulateCoarsePointer(false);
+    }
+  });
+
   it('should show touch every marker, with a target clear of the reset button and the value field', async () => {
     await commands.emulateCoarsePointer(true);
     try {

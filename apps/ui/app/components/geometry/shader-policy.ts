@@ -221,6 +221,8 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
       // How finely each Bézier set is evaluated, chosen on the host from its control net.
       'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
+      // Which trim curves a point is tested against, built on the host from the written words (W45a).
+      'packages/viewer/src/graphics/three/materials/brep-table-trims.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],
@@ -300,6 +302,10 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
       "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
+      // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
+      // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',
+      'packages/viewer/src/graphics/three/materials/brep-table-trims.test.ts::should answer as the full walk on random adversarial loops, arithmetic %s',
       // A normal at an edge collapsed to a point is the surface's beside it, not f32 rounding noise.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should shade an edge collapsed to a point by the surface beside it, not by rounding noise',
       // The pick pass draws through proxies that share only the geometry.
@@ -335,6 +341,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile every pass on a first table of only %s, and nothing for the tables after it',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
+      // A trim edit rebuilds its face's index from the written words: no module, pipeline, buffer or bind group.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should follow a drag of a trim with its index rebuilt, and compile, allocate and bind nothing (A3, W45a)',
       // The grids' host build stays under 16 ms a structure, warm and, in slices, from cold (W41); a table over the
       // triangle budget is refused before its grids are stored.
       'packages/viewer/src/graphics/three/materials/brep-table-load-slices.test.ts::should hold the thread for less than 16 ms a slice on a first table of 84,000 patches',

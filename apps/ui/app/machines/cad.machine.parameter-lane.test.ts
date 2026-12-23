@@ -89,6 +89,11 @@ const recordBytesOf = (record: Record<string, unknown>): Uint8Array<ArrayBuffer>
   record === base ? null : new TextEncoder().encode(JSON.stringify(record));
 
 type Successful = Extract<Rendering, { success: true }>;
+/** What a build says of the files it read. */
+type SourceFiles = NonNullable<Successful['sourceRevision']>['files'];
+const digestOf = (bytes: Uint8Array<ArrayBuffer>): SourceFiles[string] =>
+  // The runtime mints these digests; the app only compares them.
+  `sha256:${sha256BytesSync(bytes)}` as SourceFiles[string];
 
 /** A unit with one pane on the BRep view. `update` calls are the kernel runs; `asked` are the second requests. */
 async function tableUnit({
@@ -180,7 +185,7 @@ async function tableUnit({
     }: Readonly<{
       transient?: boolean;
       built?: Record<string, unknown>;
-      sources?: Readonly<Record<string, string>>;
+      sources?: SourceFiles;
     }> = {},
   ): Successful => ({
     success: true,
@@ -200,9 +205,9 @@ async function tableUnit({
       },
     },
   });
-  function recordRevision(built: Record<string, unknown>): Record<string, `sha256:${string}`> {
+  function recordRevision(built: Record<string, unknown>): SourceFiles {
     const bytes = recordBytesOf(built);
-    return bytes === null ? {} : { '.tau/parameters/main.ts.json': `sha256:${sha256BytesSync(bytes)}` };
+    return bytes === null ? {} : { '.tau/parameters/main.ts.json': digestOf(bytes) };
   }
   /** What the pane's view makes of a step. */
   const view = {
@@ -233,7 +238,7 @@ async function tableUnit({
         content?: Uint8Array<ArrayBuffer>;
         transient?: boolean;
         /** The other files the build read. */
-        sources?: Readonly<Record<string, string>>;
+        sources?: SourceFiles;
       }
     >,
   ): void => {
@@ -557,7 +562,7 @@ describe('the program lane of a table view', () => {
 
   it('should close the request when a file of the build is edited, and not for an echo of the bytes it read', async () => {
     const source = { bytes: new TextEncoder().encode('built') };
-    const digest = `sha256:${sha256BytesSync(source.bytes)}` as const;
+    const digest = digestOf(source.bytes);
     const watches: Array<{ paths: readonly string[]; tell: () => Promise<void>; dispose: ReturnType<typeof vi.fn> }> =
       [];
     const contentService = {

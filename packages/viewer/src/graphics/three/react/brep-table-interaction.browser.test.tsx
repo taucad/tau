@@ -106,7 +106,12 @@ const sourceFile = 'main.ts';
 const unitId = deriveModelInteractionUnitId({ sourceFile });
 const isEvidenceKept = inject('brepPresenterEvidence') === true;
 
+const actors: Array<Readonly<{ stop: () => unknown }>> = [];
+
 afterEach(async () => {
+  for (const actor of actors.splice(0)) {
+    actor.stop();
+  }
   if (state) {
     await disposeRendererOutput(state.gl);
   }
@@ -233,6 +238,7 @@ const mountViewer = async (
       },
     },
   ).start();
+  actors.push(actor);
   await vi.waitFor(() => {
     expect(actor.getSnapshot().context.webGpuAvailable).toBe(true);
   });
@@ -679,6 +685,8 @@ describe('the table view beside the mesh view', () => {
       expect(wrong).toEqual([]);
       expect(results.mesh.pixels).toBeGreaterThan(500);
       expect(results.mesh.share).toBeGreaterThanOrEqual(0.99);
+      // The other way is looser: the mesh view loses parts of the lines at the glass's thin rim.
+      expect(results.table.share).toBeGreaterThanOrEqual(0.94);
     },
     300_000,
   );
@@ -781,6 +789,8 @@ describe('the table view beside the mesh view', () => {
       expect(emphasis['hovered']!.mesh.pixels).toBeGreaterThan(500);
       expect(emphasis['hovered']!.mesh.share).toBeGreaterThanOrEqual(0.97);
       expect(emphasis['selected']!.mesh.share).toBeGreaterThanOrEqual(0.97);
+      expect(emphasis['hovered']!.table.share).toBeGreaterThanOrEqual(0.99);
+      expect(emphasis['selected']!.table.share).toBeGreaterThanOrEqual(0.99);
     },
     300_000,
   );

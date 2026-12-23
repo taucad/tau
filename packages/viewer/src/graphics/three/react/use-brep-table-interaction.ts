@@ -375,6 +375,10 @@ export function useBrepTableInteraction({
   ]);
 
   const lastHovered = useRef<string | undefined>(undefined);
+  // The state can drop the hover by itself (another build, another view): the next move over the part sends it again.
+  useEffect(() => {
+    lastHovered.current = hoveredComponentId;
+  }, [hoveredComponentId]);
   const sendHover = useCallback(
     (componentId: string | undefined) => {
       const update = resolveViewerHoverUpdate({

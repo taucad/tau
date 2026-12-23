@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, LineSegments, Matrix4, Vector2, Vector3 } from 'three';
-import type { Camera, InstancedInterleavedBuffer, InterleavedBufferAttribute } from 'three';
+import type { Camera, InstancedInterleavedBuffer, InterleavedBufferAttribute, PerspectiveCamera } from 'three';
 import type { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { createBrepTableEdgeFollower } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import type { BrepTableEdgeFollower } from '#graphics/three/materials/brep-table-edge-anchors.js';
@@ -314,6 +314,7 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
       const depth = -surfaceView.copy(surface.point).applyMatrix4(camera.matrixWorldInverse).z;
       const [xScale, yScale] = [width / 2, height / 2];
       const isPerspective = camera.projectionMatrix.elements[11] !== 0;
+      const { near = 0 } = camera as Partial<Pick<PerspectiveCamera, 'near'>>;
       // A CSS pixel at the surface's distance.
       const pixel = (isPerspective ? depth : 1) / (camera.projectionMatrix.elements[5] * yScale);
       let nearest: BrepTableEdgeHit | undefined;
@@ -336,14 +337,25 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
           const farthest = depth + sag + pixel * pickRadius * (isOnFace ? pickSlope : 1);
           for (let segment = segments[edge]!; segment < segments[edge + 1]!; segment++) {
             const p = segment * segmentFloats;
-            const [ax, ay, az] = [positions[p]!, positions[p + 1]!, positions[p + 2]!];
-            const [bx, by, bz] = [positions[p + 3]!, positions[p + 4]!, positions[p + 5]!];
-            const aw = c[3] * ax + c[7] * ay + c[11] * az + c[15];
-            const bw = c[3] * bx + c[7] * by + c[11] * bz + c[15];
-            // A segment through the eye's plane has no distance on screen; its neighbours do.
-            if (aw <= 0 || bw <= 0) {
+            let [ax, ay, az] = [positions[p]!, positions[p + 1]!, positions[p + 2]!];
+            let [bx, by, bz] = [positions[p + 3]!, positions[p + 4]!, positions[p + 5]!];
+            let aDepth = -(v[2] * ax + v[6] * ay + v[10] * az + v[14]);
+            let bDepth = -(v[2] * bx + v[6] * by + v[10] * bz + v[14]);
+            if (aDepth <= near && bDepth <= near) {
               continue;
             }
+            // The near plane cuts a line as it is drawn.
+            if (aDepth < near || bDepth < near) {
+              const cut = (near - aDepth) / (bDepth - aDepth);
+              const [x, y, z] = [ax + (bx - ax) * cut, ay + (by - ay) * cut, az + (bz - az) * cut];
+              if (aDepth < near) {
+                [ax, ay, az, aDepth] = [x, y, z, near];
+              } else {
+                [bx, by, bz, bDepth] = [x, y, z, near];
+              }
+            }
+            const aw = c[3] * ax + c[7] * ay + c[11] * az + c[15];
+            const bw = c[3] * bx + c[7] * by + c[11] * bz + c[15];
             const x0 = ((c[0] * ax + c[4] * ay + c[8] * az + c[12]) / aw) * xScale - at[0];
             const y0 = ((c[1] * ax + c[5] * ay + c[9] * az + c[13]) / aw) * yScale - at[1];
             const x1 = ((c[0] * bx + c[4] * by + c[8] * bz + c[12]) / bw) * xScale - at[0];
@@ -355,8 +367,6 @@ export const createBrepTableEdges = (initial: BrepTablePack, color: number): Bre
             if (distance > pickRadius || distance >= (nearest?.distance ?? Infinity)) {
               continue;
             }
-            const aDepth = -(v[2] * ax + v[6] * ay + v[10] * az + v[14]);
-            const bDepth = -(v[2] * bx + v[6] * by + v[10] * bz + v[14]);
             // Depth is linear in 1/w along the screen.
             const edgeDepth = isPerspective ? 1 / ((1 - t) / aDepth + t / bDepth) : aDepth * (1 - t) + bDepth * t;
             if (edgeDepth <= farthest) {

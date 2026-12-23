@@ -11,12 +11,18 @@ const defaultBrepFormats = ['step', 'stp', 'brep', 'dxf'];
  * @returns The id.
  */
 export function dedupeComponentId(componentId: string, usedIds: Map<string, number>): string {
-  const occurrence = usedIds.get(componentId) ?? 0;
-  usedIds.set(componentId, occurrence + 1);
-  if (occurrence === 0) {
-    return componentId;
+  let occurrence = (usedIds.get(componentId) ?? 0) + 1;
+  let unique = occurrence === 1 ? componentId : `${componentId}#${occurrence}`;
+  // The model can name a component `plate#2` itself.
+  while (occurrence > 1 && usedIds.has(unique)) {
+    occurrence += 1;
+    unique = `${componentId}#${occurrence}`;
   }
-  return `${componentId}#${occurrence + 1}`;
+  usedIds.set(componentId, occurrence);
+  if (unique !== componentId) {
+    usedIds.set(unique, 1);
+  }
+  return unique;
 }
 
 /**

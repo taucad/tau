@@ -213,6 +213,27 @@ describe('project view manifest reconciliation (G11b)', () => {
       project.stop();
     }
   });
+  it('should keep the selection while a view shows the unit as a BRep table, and release it with that view', () => {
+    const project = createProjectActor().start();
+    try {
+      const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
+      presentInView(project, 'v1', unitId);
+      const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
+      v1.send({
+        type: 'updateArtifact',
+        artifact: { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array() },
+        hash: 'table',
+        sourceFile: 'main.ts',
+      });
+      v1.send({ type: 'brepTablePresented', key: 'table', unitId, manifest });
+      expect(heldFor(project, unitId)).toEqual(kept);
+
+      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      expect(heldFor(project, unitId)).toEqual(released);
+    } finally {
+      project.stop();
+    }
+  });
   it('should not let a view showing a non-GLB artifact of the same file keep the manifest', () => {
     const project = createProjectActor().start();
     try {

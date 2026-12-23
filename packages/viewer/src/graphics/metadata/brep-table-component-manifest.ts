@@ -1,5 +1,5 @@
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
-import { transformBox } from '@taucad/brep-table-core';
+import { instanceTransform, transformBox } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 import { createCapabilities, dedupeComponentId } from '#graphics/metadata/component-manifest.utils.js';
 import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
@@ -8,9 +8,6 @@ const rootId = 'root';
 
 /** The view draws authored colours only, so a component's opacity has nothing to act on yet. */
 const capabilities = { ...createCapabilities(true), canAdjustOpacity: false };
-
-/** Words of an instance record before its transform (face-table-v1.md § 7.1), and in the whole of it. */
-const instanceRecord = { transform: 4, words: 16 } as const;
 
 /**
  * The components of a face table: its manifest, and the component each drawn instance is.
@@ -25,12 +22,7 @@ export type BrepTableComponents = Readonly<{
 
 /** An instance's box in glTF space, metres and +y up: table millimetres `(x, y, z)` are `(x, z, -y) / 1000` there. */
 const gltfBoundsOf = (table: FaceTable, instance: number, part: number): GeometryComponentNode['bounds'] => {
-  const first = instance * instanceRecord.words + instanceRecord.transform;
-  const transform = [...table.floats(-1, 'instances').subarray(first, first + 12)];
-  const [x0, y0, z0, x1, y1, z1] = transformBox(
-    table.header.parts[part]!.bounds,
-    transform as unknown as Parameters<typeof transformBox>[1],
-  );
+  const [x0, y0, z0, x1, y1, z1] = transformBox(table.header.parts[part]!.bounds, instanceTransform(table, instance));
   const min: [number, number, number] = [x0 / 1000, z0 / 1000, -y1 / 1000];
   const max: [number, number, number] = [x1 / 1000, z1 / 1000, -y0 / 1000];
   return {

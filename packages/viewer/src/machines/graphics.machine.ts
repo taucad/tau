@@ -1997,6 +1997,18 @@ export const sameComponentFocus = (previous: ComponentFocus, next: ComponentFocu
   return units.length === Object.keys(previous).length && units.every((unitId) => previous[unitId] === next[unitId]);
 };
 
+/** Whether the view shows a model with components: its GLB, or its table, is on screen. */
+const isModelPresented = ({
+  artifact,
+  artifactKey,
+  gltfPresentation,
+  brepTablePresentedKey,
+}: GraphicsContext): boolean =>
+  (artifact?.mimeType === 'model/gltf-binary' && gltfPresentation.presentedKey !== undefined) ||
+  (artifact?.mimeType === 'model/vnd.tau.brep-table' &&
+    brepTablePresentedKey !== undefined &&
+    brepTablePresentedKey === artifactKey);
+
 /**
  * Frames the camera on the presented unit's focused component, once per focus: one change, with the source `focus`,
  * that keeps the scene bounds (D20). A cleared focus leaves the camera where it is.
@@ -2012,11 +2024,9 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
   if (!componentId) {
     return undefined;
   }
-  const isPresented =
-    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
   // This view's own geometry: the presented manifest, not the one a shared model interaction holds for the unit.
   const bounds = context.presentedManifest?.nodesById[componentId]?.bounds;
-  if (componentId === context.framedFocusComponentId || !bounds || !isPresented) {
+  if (componentId === context.framedFocusComponentId || !bounds || !isModelPresented(context)) {
     return context.framedFocusComponentId;
   }
   enq.sendTo(context.cameraRef, {
@@ -2029,7 +2039,7 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
 };
 
 /**
- * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB, the
+ * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB or a table, the
  * box around the selected parts (a selected pad's part when only a pad is); in a board drawing, the board box around
  * the selected parts and feature. With nothing it can frame it fits the view.
  *
@@ -2055,9 +2065,7 @@ const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): 
       : featureComponent === undefined
         ? []
         : [featureComponent];
-  const isGltfPresented =
-    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
-  if (isGltfPresented) {
+  if (isModelPresented(context)) {
     const boxes = componentIds.flatMap((id) => {
       const bounds = context.presentedManifest?.nodesById[id]?.bounds;
       return bounds === undefined ? [] : [bounds];
@@ -2094,6 +2102,12 @@ const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): 
   }
   return {};
 };
+
+/** Frames what a model that just came on screen was asked to show: a focus set before it, and a pending selection. */
+const frameModel = (context: GraphicsContext, enq: GraphicsEnqueue): Partial<GraphicsContext> => ({
+  framedFocusComponentId: frameComponentFocus(context, enq),
+  ...framePendingSelection(context, enq),
+});
 
 /** The centre of measured bounds, in metres. */
 const boundsCenter = ({ min, max }: CameraBounds): [number, number, number] => [
@@ -2954,7 +2968,9 @@ const graphicsMachineDefinition = setup({
           }
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
-            event.artifact.mimeType === 'model/gltf-binary' ? context.modelInteractionUnitId : presentedUnitIdOf(event);
+            event.artifact.mimeType === 'model/gltf-binary'
+              ? context.modelInteractionUnitId
+              : (drawnModel?.unitId ?? presentedUnitIdOf(event));
           emitPresentedUnitChange(context, enq, {
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,
@@ -2987,13 +3003,30 @@ const graphicsMachineDefinition = setup({
           if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
+          // The artifact a switched view waited for has come: its presentation frames the selection.
+          const pendingPatch =
+            context.pendingSelectionFrame?.afterArtifact === true
+              ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
+              : {};
+          const drawnPatch =
+            drawnModel === undefined
+              ? {}
+              : frameModel(
+                  {
+                    ...context,
+                    ...pendingPatch,
+                    artifact: event.artifact,
+                    artifactKey: event.hash,
+                    modelInteractionUnitId: drawnModel.unitId,
+                    presentedManifest: drawnModel.manifest,
+                  },
+                  enq,
+                );
           return {
             context: {
               ...drawingPatch,
-              // The artifact a switched view waited for has come: its presentation frames the selection.
-              ...(context.pendingSelectionFrame?.afterArtifact === true
-                ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
-                : {}),
+              ...pendingPatch,
+              ...drawnPatch,
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               // A board measurement is in board units: a redraw of the same file keeps it, another file's drops it.
               svgMeasurement: isSameDrawing ? context.svgMeasurement : undefined,
@@ -3065,7 +3098,11 @@ const graphicsMachineDefinition = setup({
           };
         },
         brepTablePresented: ({ context, event }, enq) => {
-          if (context.brepTablePresentedKey === event.key) {
+          // A report again says nothing, unless a table refused before was drawn after all (another device).
+          if (
+            context.brepTablePresentedKey === event.key &&
+            (context.brepTablePresentedModel !== undefined || event.manifest === undefined)
+          ) {
             return {};
           }
           const isCurrent =
@@ -3079,13 +3116,17 @@ const graphicsMachineDefinition = setup({
           // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
           // the presentation is this artifact's only when the keys agree.
           const { requestedRevision } = context.gltfPresentation;
+          const presented = {
+            brepTablePresentedKey: event.key,
+            brepTablePresentedModel: model,
+            ...(isCurrent && model !== undefined
+              ? { modelInteractionUnitId: model.unitId, presentedManifest: model.manifest }
+              : {}),
+          };
           return {
             context: {
-              brepTablePresentedKey: event.key,
-              brepTablePresentedModel: model,
-              ...(isCurrent && model !== undefined
-                ? { modelInteractionUnitId: model.unitId, presentedManifest: model.manifest }
-                : {}),
+              ...presented,
+              ...(isCurrent && model !== undefined ? frameModel({ ...context, ...presented }, enq) : {}),
               ...(isCurrent
                 ? { gltfPresentation: { ...context.gltfPresentation, presentedRevision: requestedRevision } }
                 : {}),
@@ -3193,9 +3234,8 @@ const graphicsMachineDefinition = setup({
             modelInteractionUnitId: event.unitId,
             presentedManifest: event.manifest,
           };
-          const framedFocusComponentId = frameComponentFocus(committed, enq);
           // A "Show in ‹view›" that switched this view to the unit frames its selection once the GLB is presented.
-          const selectionFrame = framePendingSelection(committed, enq);
+          const framed = frameModel(committed, enq);
           return {
             context: {
               kinematicsUnitId,
@@ -3203,9 +3243,8 @@ const graphicsMachineDefinition = setup({
               modelInteractionUnitId: event.unitId,
               pickableMeshesVersion: context.pickableMeshesVersion + 1,
               presentedManifest: event.manifest,
-              framedFocusComponentId,
               hasLightSources: event.hasLightSources ?? false,
-              ...selectionFrame,
+              ...framed,
             },
           };
         },

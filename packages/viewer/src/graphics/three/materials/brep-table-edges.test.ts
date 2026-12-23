@@ -294,6 +294,16 @@ describe('createBrepTableEdges', () => {
           expect(askAt(through)).toBeUndefined();
         }
 
+        // The near plane cuts the top face's edges away as it cuts their picture.
+        const besideEdge = new Vector3(x1 - perPixel * 2, centre.y + size / 5, z1);
+        const cameraWithPlanes = camera as PerspectiveCamera | OrthographicCamera;
+        cameraWithPlanes.near = size * 4.5;
+        cameraWithPlanes.updateProjectionMatrix();
+        expect(askAt(besideEdge)?.edge).not.toBe(hit!.edge);
+        cameraWithPlanes.near = size / 10;
+        cameraWithPlanes.updateProjectionMatrix();
+        expect(askAt(besideEdge)?.edge).toBe(hit!.edge);
+
         edges.present(() => ({ visible: false, emphasis: 'none' }));
         expect(askAt(new Vector3(x1 - perPixel * 2, centre.y, z1))).toBeUndefined();
         edges.dispose();

@@ -284,8 +284,13 @@ const leastFacing = 0.02;
 const depthRounding = 2e-6;
 
 /** How far inside a curved face its edge polylines can run, in table millimetres: their deflection, at the largest instance's scale. */
-const edgeSagOf = (table: FaceTable): number =>
-  (table.header.tolerance.edge?.linear ?? 0) * Math.max(1, ...drawnInstancesOf(table).map(({ scale }) => scale));
+const edgeSagOf = (table: FaceTable): number => {
+  let largest = 1;
+  for (const { scale } of drawnInstancesOf(table)) {
+    largest = Math.max(largest, scale);
+  }
+  return (table.header.tolerance.edge?.linear ?? 0) * largest;
+};
 
 /** What the presenter reaches of a renderer to free a storage buffer: its attribute store (Three r184). */
 type AttributeStore = Readonly<{
@@ -655,7 +660,7 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   const forwardInTable = modelWorldMatrixInverse.mul(vec4(forward, 0)).xyz.normalize();
   const gridRay = select(isOrthographic, forwardInTable, gridPosition.sub(eyeInTable).normalize());
   const gridFacing = gridRay
-    .dot(gridEvaluation.element(int(1)) as unknown as Node<'vec3'>)
+    .dot((gridEvaluation.element(int(1)) as unknown as Node<'vec3'>).normalize())
     .abs()
     .clamp(leastFacing, 1);
   freeformMaterial.positionNode = gridPosition.add(gridRay.mul(sag.div(gridFacing)));

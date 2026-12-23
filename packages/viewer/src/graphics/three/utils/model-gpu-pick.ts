@@ -103,7 +103,13 @@ type ReadablePickRenderer = Readonly<{
 };
 
 /** A run of pick IDs: one mesh, or everything one surface shows (`ModelOwnMaterials.pickRange`). */
-type PickRun = Readonly<{ first: number; mesh: THREE.Mesh; isRange: boolean }>;
+type PickRun = Readonly<{
+  first: number;
+  mesh: THREE.Mesh;
+  isRange: boolean;
+  /** What the mesh's own surface was at the pass (`ModelOwnMaterials.revision`). */
+  ownRevision: number | undefined;
+}>;
 
 /** One pass read back: its records and what they were drawn from. */
 type PickCopy = Readonly<{
@@ -391,7 +397,12 @@ export const createModelGpuPicker = ({
       if (id === undefined) {
         id = nextId;
         nextId += range?.count ?? 1;
-        runs.push({ first: id, mesh: range?.owner ?? mesh, isRange: range !== undefined });
+        runs.push({
+          first: id,
+          mesh: range?.owner ?? mesh,
+          isRange: range !== undefined,
+          ownRevision: own?.revision(),
+        });
         if (range !== undefined) {
           ranges.set(range.owner, id);
         }
@@ -692,8 +703,8 @@ export const createModelGpuPicker = ({
         return { status: 'miss' };
       }
       const run = copy.runs.findLast(({ first }) => first <= Math.round(id));
-      if (!run || !isWorldVisible(run.mesh)) {
-        // Hidden since the pass, before a frame noticed: what lies behind it is not in the copy.
+      if (!run || !isWorldVisible(run.mesh) || getModelOwnMaterials(run.mesh)?.revision() !== run.ownRevision) {
+        // Hidden or redrawn since the pass, before a frame noticed: what is there now is not in the copy.
         revision += 1;
         return pending();
       }

@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { readFaceTable } from '@taucad/brep-table-core';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
+import { dedupeComponentId } from '#graphics/metadata/component-manifest.utils.js';
 import { buildGltfComponentManifest } from '#graphics/metadata/gltf-component-manifest.js';
 
 const fixtureOf = (file: string): Uint8Array<ArrayBuffer> =>
@@ -13,6 +14,16 @@ const fixtureOf = (file: string): Uint8Array<ArrayBuffer> =>
   );
 
 const options = { sourceFile: 'main.ts', geometryHash: 'build' };
+
+describe('dedupeComponentId', () => {
+  it('should number a repeated id, and pass over a number the model uses itself', () => {
+    const used = new Map<string, number>();
+    const ids = ['plate', 'plate', 'plate#2', 'bolt#2', 'bolt', 'bolt', 'plate'].map((id) =>
+      dedupeComponentId(id, used),
+    );
+    expect(ids).toEqual(['plate', 'plate#2', 'plate#2#2', 'bolt#2', 'bolt', 'bolt#3', 'plate#3']);
+  });
+});
 
 describe('createBrepTableComponents', () => {
   it.each(['gridfinity-box', 'drinking-glass', 'helical-gear', 'six-axis-arm', 'spur-gearbox'])(

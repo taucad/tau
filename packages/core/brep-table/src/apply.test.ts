@@ -113,6 +113,25 @@ describe('applyOutputs', () => {
     expect(table.bytes).toEqual(before);
   });
 
+  it('reads each value once, so what it checked is what it writes', () => {
+    const { table, outputs, program } = tracedCube();
+    const { registers } = createScalarEvaluator({ program, slots: [12] });
+    const reads = new Map<number, number>();
+    const once = new Proxy([...registers], {
+      get(target, key) {
+        const index = Number(String(key));
+        if (Number.isInteger(index)) {
+          reads.set(index, (reads.get(index) ?? 0) + 1);
+        }
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    applyOutputs(table, outputs, once);
+    for (const [register, count] of reads) {
+      expect(count).toBe(outputs.filter(({ reg }) => reg === register).length);
+    }
+  });
+
   it('refuses values and outputs that belong to another artifact', () => {
     const { table, outputs, program } = tracedCube();
     const { registers } = createScalarEvaluator({ program, slots: [10] });

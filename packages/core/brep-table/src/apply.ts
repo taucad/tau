@@ -77,6 +77,8 @@ type Layout = Readonly<{
   owners: Int32Array;
   /** By position in `order`: the least value the word may hold is above 0 (1), is 0 (2), or has no such limit (0). */
   limits: Uint8Array<ArrayBuffer>;
+  /** By position in `order`: this step's values, each read once. */
+  values: Float32Array<ArrayBuffer>;
   targets: readonly Target[];
   block: Uint32Array<ArrayBuffer>;
   floats: Float32Array<ArrayBuffer>;
@@ -255,6 +257,7 @@ const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout 
     words: Uint32Array.from(written, ({ word }) => word),
     owners: Int32Array.from(written, ({ owner }) => owner),
     limits: Uint8Array.from(written, ({ limit }) => limit),
+    values: new Float32Array(written.length),
     targets,
     block,
     floats: new Float32Array(block.buffer, block.byteOffset, block.length),
@@ -343,19 +346,19 @@ export function applyOutputs(
     byOutputs.set(outputs, layout);
   }
   const valueOf = readerOf(outputs, registers, layout);
-  const { order, words, owners, limits, targets, block, floats, targetSteps, instanceSteps, count } = layout;
+  const { order, words, owners, limits, values, targets, block, floats, targetSteps, instanceSteps, count } = layout;
   for (const [position, output] of order.entries()) {
-    const value = Math.fround(valueOf(output));
+    const exact = valueOf(output);
+    const value = Math.fround(exact);
     if (!Number.isFinite(value)) {
-      throw new RangeError(
-        `Output ${output} is ${valueOf(output)}, not a finite f32: the step needs the kernel (I10).`,
-      );
+      throw new RangeError(`Output ${output} is ${exact}, not a finite f32: the step needs the kernel (I10).`);
     }
     if (limits[position]! > 0 && !(value > 0 || (value === 0 && limits[position] === 2))) {
       throw new RangeError(
-        `Output ${output} is ${valueOf(output)}, a radius or weight that is not positive: the step needs the kernel.`,
+        `Output ${output} is ${exact}, a radius or weight that is not positive: the step needs the kernel.`,
       );
     }
+    values[position] = value;
   }
 
   count.steps += 1;
@@ -371,9 +374,8 @@ export function applyOutputs(
       touched.push(targets[index]!);
     }
   };
-  for (const [position, output] of order.entries()) {
-    const word = words[position]!;
-    const value = Math.fround(valueOf(output));
+  for (const [position, word] of words.entries()) {
+    const value = values[position]!;
     if (floats[word] === value) {
       continue;
     }

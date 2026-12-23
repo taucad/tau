@@ -107,7 +107,8 @@ type PartPair = Readonly<{
   options: CompareOptions;
 }>;
 
-const identity: readonly number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+const sizedBy = (scale: number): readonly number[] => [scale, 0, 0, 0, scale, 0, 0, 0, scale, 0, 0, 0];
+const identity = sizedBy(1);
 
 /** The run of one part: its faces in turn, with the present face's frames in `a` (predicted) and `b` (new). */
 const comparePart = ({ words, predicted, actual, poses, writers, options }: PartPair, findings: Findings): void => {
@@ -364,14 +365,21 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     if (!corners.flat().every((word) => claims('faces', word))) {
       return;
     }
-    for (const [u, v] of corners) {
+    const from = corners.map(([u, v]) => {
       const [x, y] = [predicted.faces[u]! * scaleA, predicted.faces[v]! * scaleA];
-      const [atU, atV] = [xu * x + yu * y + shiftU, xv * x + yv * y + shiftV];
-      const away = corners.map(([toU, toV]) =>
-        Math.max(Math.abs(atU - actual.faces[toU]! * scaleB), Math.abs(atV - actual.faces[toV]! * scaleB)),
-      );
-      if (!near(Math.min(...away), options.length, reach + Math.abs(atU) + Math.abs(atV))) {
-        findings.unattributed = true;
+      return [xu * x + yu * y + shiftU, xv * x + yv * y + shiftV] as const;
+    });
+    const to = corners.map(([u, v]) => [actual.faces[u]! * scaleB, actual.faces[v]! * scaleB] as const);
+    // Both ways: two corners of a thin box may fall on one of the other's.
+    for (const [some, others] of [
+      [from, to],
+      [to, from],
+    ] as const) {
+      for (const [u, v] of some) {
+        const away = others.map(([toU, toV]) => Math.max(Math.abs(u - toU), Math.abs(v - toV)));
+        if (!near(Math.min(...away), options.length, reach + Math.abs(u) + Math.abs(v))) {
+          findings.unattributed = true;
+        }
       }
     }
   };
@@ -389,7 +397,13 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     }
     if (type === curveType.arc) {
       comparePoint(kind, 'curves', word + 1, word + 2);
-      compare('curves', word + 3, kind === faceKind.plane ? scaledLength : plainLength);
+      // On a cylinder or cone the arc's radius is an angle one way and a length, which scales, the other.
+      if (lengthV.has(kind)) {
+        compare('curves', word + 3, scaledLength);
+      }
+      if (kind !== faceKind.plane) {
+        compare('curves', word + 3, plainLength);
+      }
       const starts = (x: number): number =>
         turned ? Math.atan2(xv * Math.cos(x) + yv * Math.sin(x), xu * Math.cos(x) + yu * Math.sin(x)) : x;
       compare('curves', word + 4, (x, y) => sameAngle(starts(x), y));
@@ -406,26 +420,35 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
 
   const compareFace = (face: number, end: number): void => {
     const at = face * 16;
-    const kind = words.faces[at]!;
     const record = words.faces[at + 1]!;
+    const own = words.faces[at]!;
+    // An `offsetOf` face is drawn, and its trims are read, in the frame of its base (face-table-v1.md § 6).
+    const base = own === faceKind.offsetOf ? words.surfaces[record + frameWords]! * 16 : at;
+    const kind = words.faces[base]!;
+    const frame = words.faces[base + 1]!;
     settle(false, false);
     // A Bézier set's frame is the identity: its poles are in part space (face-table-v1.md § 6).
     if (kind !== faceKind.bezierSet) {
-      for (let word = record; word < record + frameWords; word++) {
+      for (let word = frame; word < frame + frameWords; word++) {
         if (!claims('surfaces', word)) {
           // Trims are read in the face's frame: where the program does not promise the frame, they place nothing. Radii
           // hold in any frame; a cone's is the radius at its frame's origin, so only its angle does.
-          if (kind === faceKind.cylinder || kind === faceKind.sphere || kind === faceKind.torus) {
-            compareScalars(record, end, kind);
+          if (
+            own === faceKind.offsetOf ||
+            kind === faceKind.cylinder ||
+            kind === faceKind.sphere ||
+            kind === faceKind.torus
+          ) {
+            compareScalars(record, end, own);
           } else if (kind === faceKind.cone) {
             compare('surfaces', record + frameWords + 1, sameAngle);
           }
           return;
         }
       }
-      compareFrame(record, kind);
+      compareFrame(frame, kind);
     }
-    compareScalars(record, end, kind);
+    compareScalars(record, end, own);
     if (trimsHeld && !slid) {
       return;
     }
@@ -515,8 +538,9 @@ export function compareOutputs(
     const at = instance * instanceWords + instanceHead;
     const pair = [poses.subarray(at, at + 12), newPoses.subarray(at, at + 12)] as const;
     const moved = pair[0].some((value, component) => Math.fround(value) !== pair[1][component]);
-    // Tolerances are of what is drawn, so a scale that did not change counts too.
-    const scaled = !moved && Math.abs(Math.sqrt(dot(pair[1], 0, pair[1], 0)) - 1) > options.angle;
+    // Tolerances are of what is drawn, so a scale that did not change counts too: the largest of its three.
+    const scale = moved ? 1 : Math.sqrt(Math.max(...[0, 3, 6].map((axis) => dot(pair[1], axis, pair[1], axis))));
+    const scaled = Math.abs(scale - 1) > options.angle;
     const posed =
       moved &&
       (options.everyWord ||
@@ -536,7 +560,7 @@ export function compareOutputs(
         words: partWordsOf(previous, part),
         predicted: bySection((section) => drawn.get(key(part, section)) ?? previous.floats(part, section)),
         actual: bySection((section) => arrived.floats(part, section)),
-        poses: posed ? pair : scaled ? [pair[1], pair[1]] : undefined,
+        poses: posed ? pair : scaled ? [sizedBy(scale), sizedBy(scale)] : undefined,
         writers: bySection((section) => writers.get(key(part, section))) as PartPair['writers'],
         options,
       },

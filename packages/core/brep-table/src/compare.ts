@@ -1,8 +1,8 @@
 /* oxlint-disable no-bitwise -- A curve header packs its type and degree. */
 /**
- * Comparing what a word program draws with a table a kernel built: the surfaces and trims,
- * not the raw words. A kernel may move a plane's origin inside the plane with the outline, and may bake a pose into a
- * part's records that the program holds in an instance transform; neither is a difference.
+ * Comparing what a word program draws with a table a kernel built: the surfaces and trims, not the raw words. A kernel
+ * may move a plane's origin inside the plane with the outline, or a cylinder's along its axis, and may bake a pose into
+ * a part's records that the program holds in an instance transform; none of these is a difference.
  */
 import type { TracedArtifact, WritableSection } from '#artifact.js';
 import { curveType, faceKind } from '#constants.js';
@@ -100,7 +100,7 @@ type PartPair = Readonly<{
   words: PartWords;
   predicted: Values;
   actual: Values;
-  /** Undefined for a part whose instance did not move: both are then compared in the part's own frame. */
+  /** Undefined for a part whose instance neither moved nor scales it: both are then compared in the part's own frame. */
   poses: readonly [predicted: Numbers, actual: Numbers] | undefined;
   /** By section, one more than the index of the output that writes each word; 0, or no array, for none. */
   writers: Partial<Record<WritableSection, Int32Array>>;
@@ -115,8 +115,9 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
   const [scaleA, scaleB] = [poseA, poseB].map((pose) => Math.sqrt(dot(pose, 0, pose, 0))) as [number, number];
   const a = new Float64Array(frameWords);
   const b = new Float64Array(frameWords);
-  // Where a predicted (u, v) of the present plane falls in the new frame.
-  let [reach, cosine, sine, shiftU, shiftV] = [0, 1, 0, 0, 0];
+  // Where a predicted (u, v) of the present face falls in the new frame: a plane's `x` is `(xu, xv)` there and its `y`
+  // `(yu, yv)`. A cylinder only shifts, along its axis.
+  let [reach, xu, xv, yu, yv, shiftU, shiftV] = [0, 1, 0, 0, 1, 0, 0];
   let [turned, slid] = [false, false];
   const settle = (turns: boolean, slides: boolean): void => {
     [turned, slid] = [turns, turns || slides];
@@ -148,7 +149,9 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
   };
   const plainLength = (x: number, y: number): boolean => sameLength(x, y);
   const scaledLength =
-    scaleA === scaleB ? plainLength : (x: number, y: number): boolean => sameLength(x * scaleA, y * scaleB);
+    scaleA === scaleB && Math.abs(scaleA - 1) <= options.angle
+      ? plainLength
+      : (x: number, y: number): boolean => sameLength(x * scaleA, y * scaleB);
   /** Compare one word where the program promises it. */
   // oxlint-disable-next-line max-params -- a word's address, and how two values of it compare.
   const compare = (section: WritableSection, word: number, same: (x: number, y: number) => boolean): void => {
@@ -159,7 +162,21 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     }
   };
 
-  const compareFrame = (record: number, plane: boolean): void => {
+  /** Whether a plane's `x` and `y` are two perpendicular unit vectors of the new plane; blames the axis that is not. */
+  const compareAxes = (failed: (word: number) => void): void => {
+    for (const axis of [3, 6]) {
+      const skew = axis === 6 ? dot(a, 3, a, 6) : 0;
+      const errors = [dot(a, axis, b, 9), dot(a, axis, a, axis) - 1, skew];
+      if (!errors.every((error) => near(Math.abs(error), options.angle, 1))) {
+        for (let word = axis; word < axis + 3; word++) {
+          failed(word);
+        }
+      }
+    }
+  };
+
+  const compareFrame = (record: number, kind: number): void => {
+    const plane = kind === faceKind.plane;
     for (let word = 0; word < frameWords; word++) {
       const row = word % 3;
       const vector = word - row;
@@ -181,15 +198,20 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
         failed(word);
       }
     }
+    const between = (axis: number, frame: Numbers): number => dot(a, 0, frame, axis) - dot(b, 0, frame, axis);
     if (!plane) {
+      // A cylinder is its axis and its radius: how far along the axis its origin sits is the kernel's choice.
+      const along = kind === faceKind.cylinder ? between(9, b) : 0;
+      const slides = Math.abs(along) > Math.max(options.length, twoSteps(reach));
+      shiftV = slides ? along : 0;
+      settle(false, slides);
       for (let word = 0; word < 3; word++) {
-        if (!sameLength(a[word]!, b[word]!, reach)) {
+        if (!sameLength(a[word]! - shiftV * b[9 + word]!, b[word]!, reach)) {
           failed(word);
         }
       }
       return;
     }
-    const between = (axis: number, frame: Numbers): number => dot(a, 0, frame, axis) - dot(b, 0, frame, axis);
     if (!near(Math.abs(between(9, a)), options.length, reach)) {
       for (let word = 0; word < 3; word++) {
         if (Math.abs(a[9 + word]!) > options.angle) {
@@ -197,11 +219,14 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
         }
       }
     }
-    cosine = dot(a, 3, b, 3);
-    sine = dot(a, 3, b, 6);
+    compareAxes(failed);
+    [xu, xv, yu, yv] = [dot(a, 3, b, 3), dot(a, 3, b, 6), dot(a, 6, b, 3), dot(a, 6, b, 6)];
     shiftU = between(3, b);
     shiftV = between(6, b);
-    settle(Math.abs(sine) > options.angle || cosine < 0, Math.max(Math.abs(shiftU), Math.abs(shiftV)) > options.length);
+    settle(
+      Math.max(Math.abs(xv), Math.abs(yu)) > options.angle || xu < 0 || yv < 0,
+      Math.max(Math.abs(shiftU), Math.abs(shiftV)) > options.length,
+    );
   };
 
   /**
@@ -280,13 +305,15 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
   /** Compare the point a face's words `u` and `v` hold; `weight` is the word of a homogeneous pole's weight. */
   // oxlint-disable-next-line max-params -- a face's kind, a section and the words of a point in it.
   const comparePoint = (kind: number, section: WritableSection, u: number, v: number, weight?: number): void => {
-    if (!claims(section, u) || !claims(section, v)) {
+    const [claimsU, claimsV] = [claims(section, u), claims(section, v)];
+    // In a turned plane each coordinate needs both; elsewhere each is promised by itself.
+    if (turned ? !(claimsU && claimsV) : !(claimsU || claimsV)) {
       return;
     }
     const from = predicted[section];
     const to = actual[section];
-    const w = weight === undefined ? 1 : from[weight]!;
     const z = weight === undefined ? 1 : to[weight]!;
+    const w = weight === undefined || !claims(section, weight) ? z : from[weight]!;
     let x0 = from[u]! / w;
     let y0 = from[v]! / w;
     let x1 = to[u]! / z;
@@ -295,24 +322,57 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       y0 *= scaleA;
       y1 *= scaleB;
     }
-    let goodU: boolean;
-    let goodV: boolean;
+    let goodU = true;
+    let goodV = true;
     if (kind === faceKind.plane) {
       x0 *= scaleA;
       x1 *= scaleB;
       const size = reach + Math.abs(x1) + Math.abs(y1);
-      goodU = sameLength(cosine * x0 - sine * y0 + shiftU, x1, size);
-      goodV = sameLength(sine * x0 + cosine * y0 + shiftV, y1, size);
-      findings.unattributed ||= slid && !(goodU && goodV);
+      const [u0, v0] = [claimsU ? x0 : x1 - shiftU, claimsV ? y0 : y1 - shiftV];
+      goodU = !claimsU || sameLength(xu * u0 + yu * v0 + shiftU, x1, size);
+      goodV = !claimsV || sameLength(xv * u0 + yv * v0 + shiftV, y1, size);
     } else {
-      goodU = angularU.has(kind) ? sameAngle(x0, x1) : sameLength(x0, x1);
-      goodV = angularV.has(kind) ? sameAngle(y0, y1) : sameLength(y0, y1);
+      goodU = !claimsU || (angularU.has(kind) ? sameAngle(x0, x1) : sameLength(x0, x1));
+      const sameV = (): boolean =>
+        slid
+          ? sameLength(y0 + shiftV, y1, reach + Math.abs(y1))
+          : (angularV.has(kind) ? sameAngle : sameLength)(y0, y1);
+      goodV = !claimsV || sameV();
     }
+    findings.unattributed ||= slid && !(goodU && goodV);
     if (!goodU) {
       differs(section, u);
     }
     if (!goodV) {
       differs(section, v);
+    }
+  };
+
+  /** Catch a box that goes round one turn more or less: its two ends, compared as angles, agree. */
+  const compareSpan = (low: number, high: number): void => {
+    const span = ({ faces }: Values): number => faces[high]! - faces[low]!;
+    if (claims('faces', low) && claims('faces', high) && Math.abs(span(predicted) - span(actual)) > Math.PI) {
+      near(Math.abs(span(predicted) - span(actual)), options.angle, 1);
+      differs('faces', low);
+      differs('faces', high);
+    }
+  };
+
+  /** Compare a turned plane's box where its corners fall: the face is the box when it has no trims. */
+  const compareCorners = (box: number): void => {
+    const corners = [0, 1].flatMap((u) => [2, 3].map((v) => [box + u, box + v] as const));
+    if (!corners.flat().every((word) => claims('faces', word))) {
+      return;
+    }
+    for (const [u, v] of corners) {
+      const [x, y] = [predicted.faces[u]! * scaleA, predicted.faces[v]! * scaleA];
+      const [atU, atV] = [xu * x + yu * y + shiftU, xv * x + yv * y + shiftV];
+      const away = corners.map(([toU, toV]) =>
+        Math.max(Math.abs(atU - actual.faces[toU]! * scaleB), Math.abs(atV - actual.faces[toV]! * scaleB)),
+      );
+      if (!near(Math.min(...away), options.length, reach + Math.abs(atU) + Math.abs(atV))) {
+        findings.unattributed = true;
+      }
     }
   };
 
@@ -330,9 +390,12 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
     if (type === curveType.arc) {
       comparePoint(kind, 'curves', word + 1, word + 2);
       compare('curves', word + 3, kind === faceKind.plane ? scaledLength : plainLength);
-      compare('curves', word + 4, (x, y) => sameAngle(turned ? x + Math.atan2(sine, cosine) : x, y));
-      // A sweep is no angle modulo a turn: a full circle is not an empty arc.
-      compare('curves', word + 5, (x, y) => near(Math.abs(x - y), options.angle, x));
+      const starts = (x: number): number =>
+        turned ? Math.atan2(xv * Math.cos(x) + yv * Math.sin(x), xu * Math.cos(x) + yu * Math.sin(x)) : x;
+      compare('curves', word + 4, (x, y) => sameAngle(starts(x), y));
+      // A sweep is no angle modulo a turn: a full circle is not an empty arc. A plane turned round reverses it.
+      const sense = turned && xu * yv < xv * yu ? -1 : 1;
+      compare('curves', word + 5, (x, y) => near(Math.abs(sense * x - y), options.angle, x));
       return;
     }
     // A line's two ends, or the two stored ends of an intersection curve.
@@ -360,7 +423,7 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
           return;
         }
       }
-      compareFrame(record, kind === faceKind.plane);
+      compareFrame(record, kind);
     }
     compareScalars(record, end, kind);
     if (trimsHeld && !slid) {
@@ -370,6 +433,14 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
       // `u0, u1, v0, v1`, as two corners. A turned plane's box bounds the same trims in other directions.
       comparePoint(kind, 'faces', at + 7, at + 9);
       comparePoint(kind, 'faces', at + 8, at + 10);
+      if (angularU.has(kind)) {
+        compareSpan(at + 7, at + 8);
+      }
+      if (angularV.has(kind)) {
+        compareSpan(at + 9, at + 10);
+      }
+    } else if (words.faces[at + 3] === 0) {
+      compareCorners(at + 7);
     }
     const firstLoop = words.faces[at + 2]!;
     for (let loop = firstLoop; loop < firstLoop + words.faces[at + 3]!; loop++) {
@@ -395,8 +466,9 @@ const comparePart = ({ words, predicted, actual, poses, writers, options }: Part
 
 /**
  * Compare what an artifact's program would draw with a table of the same structure: every part, once for each way an
- * instance places it. A plane is compared without regard to where its frame sits inside it (its trims are compared
- * where they fall), and a part whose instance moved by where its transform puts it, radii included.
+ * instance places it. A plane is compared without regard to where its frame sits inside it, and a cylinder to where its
+ * origin sits on its axis (their trims are compared where they fall), and a part whose instance moved by where its
+ * transform puts it, radii included.
  *
  * The words {@link applyOutputs} wrote into the artifact's table do not change the answer: every output is replaced.
  * @param drawn - The artifact's table and outputs, with the outputs' values.
@@ -442,16 +514,19 @@ export function compareOutputs(
   for (const [instance, { part }] of previous.header.instances.entries()) {
     const at = instance * instanceWords + instanceHead;
     const pair = [poses.subarray(at, at + 12), newPoses.subarray(at, at + 12)] as const;
+    const moved = pair[0].some((value, component) => Math.fround(value) !== pair[1][component]);
+    // Tolerances are of what is drawn, so a scale that did not change counts too.
+    const scaled = !moved && Math.abs(Math.sqrt(dot(pair[1], 0, pair[1], 0)) - 1) > options.angle;
     const posed =
-      pair[0].some((value, component) => Math.fround(value) !== pair[1][component]) &&
+      moved &&
       (options.everyWord ||
         // A transform is one value: it is promised when the kernel kept every component the program does not write.
         pair[0].every((value, component) => (poseWriters?.[at + component] ?? 0) > 0 || value === pair[1][component]));
-    if (!posed && compared.has(part)) {
+    if (!posed && !scaled && compared.has(part)) {
       // Another occurrence of a part that did not move holds the same words.
       continue;
     }
-    if (!posed) {
+    if (!posed && !scaled) {
       compared.add(part);
     }
     const bySection = <V>(from: (section: WritableSection) => V) =>
@@ -461,7 +536,7 @@ export function compareOutputs(
         words: partWordsOf(previous, part),
         predicted: bySection((section) => drawn.get(key(part, section)) ?? previous.floats(part, section)),
         actual: bySection((section) => arrived.floats(part, section)),
-        poses: posed ? pair : undefined,
+        poses: posed ? pair : scaled ? [pair[1], pair[1]] : undefined,
         writers: bySection((section) => writers.get(key(part, section))) as PartPair['writers'],
         options,
       },

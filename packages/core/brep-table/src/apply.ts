@@ -7,11 +7,12 @@
 
 import type { ScalarPreviewPlan } from '@taucad/scalar-core';
 
-import type { ArtifactOutput } from '#artifact.js';
+import type { ArtifactOutput, WritableSection } from '#artifact.js';
 import { curveType, faceKind, recordWords } from '#constants.js';
 import { recomputeFaceBoxes } from '#derived.js';
 import { curveHeader } from '#records.js';
 import type { PartWords } from '#records.js';
+import { readSurface } from '#surface.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 
@@ -45,12 +46,13 @@ export type AppliedOutputs = Readonly<{
 }>;
 
 /**
- * A step's values: the registers of an evaluator of the artifact's program, or the `program` or `anchors` plan that
- * `planPreview` answered.
+ * A step's values: the registers of an evaluator of the artifact's program, or the `program` plan that `planPreview`
+ * answered. An `anchors` plan is not one: a parameter demoted by a failed check still has the outputs that failed it,
+ * so its steps need the kernel.
  *
  * @public
  */
-export type OutputValues = ArrayLike<number> | Extract<ScalarPreviewPlan, Readonly<{ outputs: Float64Array }>>;
+export type OutputValues = ArrayLike<number> | Extract<ScalarPreviewPlan, Readonly<{ lane: 'program' }>>;
 
 /** Runs this many words apart or fewer are uploaded as one: a curve record. */
 const joinedGap = recordWords.curve;
@@ -73,6 +75,8 @@ type Layout = Readonly<{
   /** By position in `order`: the block word, and the target face, or −1 − the instance. */
   words: Uint32Array;
   owners: Int32Array;
+  /** By position in `order`: the least value the word may hold is above 0 (1), is 0 (2), or has no such limit (0). */
+  limits: Uint8Array<ArrayBuffer>;
   targets: readonly Target[];
   block: Uint32Array<ArrayBuffer>;
   floats: Float32Array<ArrayBuffer>;
@@ -116,6 +120,54 @@ const ownersOf = (words: PartWords): Owners => {
     }
   }
   return owners;
+};
+
+/** Whether a word is a radius or a weight, which rules V9 and V10 hold above 0 (1), or a cone's radius, which may be 0 (2). */
+// oxlint-disable-next-line max-params -- a part, one of its faces and a word of it.
+const limitOf = (words: PartWords, face: number, section: WritableSection, word: number): 0 | 1 | 2 => {
+  if (section === 'trimPoles') {
+    return word % recordWords.trimPole === 2 ? 1 : 0;
+  }
+  if (section === 'curves') {
+    const at = word % recordWords.curve;
+    return at === 3 && curveHeader(words.curves[word - at]!).type === curveType.arc ? 1 : 0;
+  }
+  if (section === 'faces') {
+    return 0;
+  }
+  const kind = words.faces[face * recordWords.face]!;
+  const record = words.faces[face * recordWords.face + 1]!;
+  const at = word - record - recordWords.frame;
+  switch (kind) {
+    case faceKind.cylinder:
+    case faceKind.sphere: {
+      return at === 0 ? 1 : 0;
+    }
+    case faceKind.torus: {
+      return at === 0 || at === 1 ? 1 : 0;
+    }
+    case faceKind.cone: {
+      return at === 0 ? 2 : 0;
+    }
+    case faceKind.revgen: {
+      // Four header words, then poles `(ρ·w, ζ·w, w)`.
+      return at >= 4 && (at - 4) % 3 === 2 ? 1 : 0;
+    }
+    case faceKind.bezierSet: {
+      // Four header words, then per patch its box and its poles `(x·w, y·w, z·w, w)`.
+      const patch = 4 + 4 * (words.surfaces[record + 12]! + 1) * (words.surfaces[record + 13]! + 1);
+      return at >= 4 && (at - 4) % patch >= 4 && at % 4 === 3 ? 1 : 0;
+    }
+    default: {
+      return 0;
+    }
+  }
+};
+
+/** The radius an `offsetOf` face is drawn with; undefined for a base that has none. */
+const offsetRadius = (words: PartWords, face: number): number | undefined => {
+  const surface = readSurface(words, face);
+  return surface && ('minor' in surface ? surface.minor : 'radius' in surface ? surface.radius : undefined);
 };
 
 const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout => {
@@ -163,10 +215,10 @@ const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout 
       if (!(output.component >= 0 && output.component < 12 && at < view.length)) {
         throw new RangeError(`Output ${index} addresses no instance transform component of this table.`);
       }
-      return { index, word: offsetOf(view) + at, owner: -1 - output.instance };
+      return { index, word: offsetOf(view) + at, owner: -1 - output.instance, limit: 0 };
     }
     const view = table.words(output.part, output.section);
-    const { owners } = partFor(output.part);
+    const { owners, words } = partFor(output.part);
     const face =
       output.section === 'faces' ? Math.floor(output.word / recordWords.face) : owners[output.section][output.word];
     if (!(output.word < view.length) || face === undefined || face < 0) {
@@ -174,7 +226,12 @@ const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout 
         `Output ${index} addresses no face's word of this table: outputs apply only to the table of their artifact.`,
       );
     }
-    return { index, word: offsetOf(view) + output.word, owner: targetFor(output.part, face) };
+    return {
+      index,
+      word: offsetOf(view) + output.word,
+      owner: targetFor(output.part, face),
+      limit: limitOf(words, face, output.section, output.word),
+    };
   });
   written.sort((a, b) => a.word - b.word);
 
@@ -197,6 +254,7 @@ const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout 
     order: Uint32Array.from(written, ({ index }) => index),
     words: Uint32Array.from(written, ({ word }) => word),
     owners: Int32Array.from(written, ({ owner }) => owner),
+    limits: Uint8Array.from(written, ({ limit }) => limit),
     targets,
     block,
     floats: new Float32Array(block.buffer, block.byteOffset, block.length),
@@ -214,6 +272,11 @@ const readerOf = (
   { largestRegister }: Layout,
 ): ((output: number) => number) => {
   if ('lane' in values) {
+    // Plain JavaScript, or a plan whose type was widened, can bring another lane.
+    const { lane }: Readonly<{ lane: string }> = values;
+    if (lane !== 'program') {
+      throw new RangeError(`A plan of the ${lane} lane is not drawn: the step needs the kernel.`);
+    }
     if (values.outputs.length !== outputs.length) {
       throw new RangeError(`The plan holds ${values.outputs.length} outputs; the artifact has ${outputs.length}.`);
     }
@@ -228,7 +291,7 @@ const readerOf = (
 /**
  * Write one step of a program into a table, in place: every output whose `f32` differs from the table's word, then the
  * boxes of the faces those words belong to (T5). Apply it to the artifact's own `table` and nothing else,
- * and only with values whose guards passed: `planPreview`'s `program` or `anchors` plan.
+ * and only with values whose guards passed: `planPreview`'s `program` plan. A step is applied whole or not at all.
  *
  * Every output is compared, not only the plan's `moved` ones, so a parameter that returned to its base takes its words
  * back with it. Where each output goes is worked out on the first call for a table and its outputs, so pass the same
@@ -240,8 +303,9 @@ const readerOf = (
  * @param outputs - The artifact's outputs.
  * @param registers - The evaluator's registers at the step's values, or the plan that holds the outputs' values.
  * @returns What changed; empty when nothing did.
- * @throws {RangeError} When an output's value is not finite as an `f32`, when the values do not belong to these outputs,
- *   or when an output addresses a word this table does not have. The table is then unchanged.
+ * @throws {RangeError} When the step needs the kernel: the plan is not a `program` plan, a value or a box is not finite as
+ *   an `f32`, or a radius or a weight is not positive. Also when the values do not belong to these outputs, or an output
+ *   addresses a word this table does not have. The table is then unchanged.
  * @public
  *
  * @example <caption>One step of a drag</caption>
@@ -279,20 +343,28 @@ export function applyOutputs(
     byOutputs.set(outputs, layout);
   }
   const valueOf = readerOf(outputs, registers, layout);
-  for (let output = 0; output < outputs.length; output++) {
-    if (!Number.isFinite(Math.fround(valueOf(output)))) {
+  const { order, words, owners, limits, targets, block, floats, targetSteps, instanceSteps, count } = layout;
+  for (const [position, output] of order.entries()) {
+    const value = Math.fround(valueOf(output));
+    if (!Number.isFinite(value)) {
       throw new RangeError(
         `Output ${output} is ${valueOf(output)}, not a finite f32: the step needs the kernel (I10).`,
       );
     }
+    if (limits[position]! > 0 && !(value > 0 || (value === 0 && limits[position] === 2))) {
+      throw new RangeError(
+        `Output ${output} is ${valueOf(output)}, a radius or weight that is not positive: the step needs the kernel.`,
+      );
+    }
   }
 
-  const { order, words, owners, targets, block, floats, targetSteps, instanceSteps, count } = layout;
   count.steps += 1;
   const step = count.steps;
   const runs: Array<[start: number, end: number]> = [];
   const touched: Target[] = [];
   const instances: number[] = [];
+  /** Every word written, with what it held, for a step that cannot be finished. */
+  const undo: Array<[word: number, bits: number]> = [];
   const touch = (index: number): void => {
     if (targetSteps[index] !== step) {
       targetSteps[index] = step;
@@ -305,6 +377,7 @@ export function applyOutputs(
     if (floats[word] === value) {
       continue;
     }
+    undo.push([word, block[word]!]);
     floats[word] = value;
     const last = runs.at(-1);
     if (last && word - last[1] <= joinedGap) {
@@ -321,16 +394,34 @@ export function applyOutputs(
     }
   }
   // `touched` grows while it is walked: a base brings the faces offset from it.
-  for (const { words: part, face, boxes, dependents } of touched) {
-    for (const dependent of dependents) {
-      touch(dependent);
-    }
-    recomputeFaceBoxes(part, face);
-    for (const [start, end] of boxes) {
-      if (start < end) {
-        runs.push([start, end]);
+  try {
+    for (const { words: part, face, boxes, dependents } of touched) {
+      for (const dependent of dependents) {
+        touch(dependent);
+      }
+      if (part.faces[face * recordWords.face] === faceKind.offsetOf && !((offsetRadius(part, face) ?? 1) > 0)) {
+        throw new RangeError(`Face ${face} is offset to a radius that is not positive: the step needs the kernel.`);
+      }
+      for (const [start, end] of boxes) {
+        for (let word = start; word < end; word++) {
+          undo.push([word, block[word]!]);
+        }
+      }
+      recomputeFaceBoxes(part, face);
+      for (const [start, end] of boxes) {
+        if (!floats.subarray(start, end).every((value) => Number.isFinite(value))) {
+          throw new RangeError(`A box of face ${face} is not finite as an f32: the step needs the kernel.`);
+        }
+        if (start < end) {
+          runs.push([start, end]);
+        }
       }
     }
+  } catch (error) {
+    for (const [word, bits] of undo.reverse()) {
+      block[word] = bits;
+    }
+    throw error;
   }
 
   runs.sort((a, b) => a[0] - b[0]);

@@ -17,7 +17,7 @@ const tracedCube = (): TracedArtifact => {
 };
 const planAt = (artifact: TracedArtifact, width: number) => {
   const plan = planPreview(artifact, { '/width': width });
-  if (plan.lane === 'kernel') {
+  if (plan.lane !== 'program') {
     throw new Error('the cube is inside its guards');
   }
   return plan;

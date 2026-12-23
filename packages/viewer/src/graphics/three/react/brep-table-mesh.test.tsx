@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { FaceTable } from '@taucad/brep-table-core';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import type { BrepTableLoad, BrepTablePack, loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePresented } from '#graphics/three/materials/brep-table-preview-source.js';
@@ -102,7 +103,12 @@ describe('BrepTableMesh', () => {
     const onRefusal = vi.fn<() => void>();
     const finish = (bytes: Uint8Array<ArrayBuffer>): void => {
       act(() => {
-        slices.waiting.get(bytes)!({ ok: true, pack: mock<BrepTablePack>(), loadMilliseconds: 0 });
+        slices.waiting.get(bytes)!({
+          ok: true,
+          pack: mock<BrepTablePack>(),
+          table: mock<FaceTable>(),
+          loadMilliseconds: 0,
+        });
       });
       frame.run();
     };
@@ -141,6 +147,7 @@ describe('BrepTableMesh', () => {
   ])('should present a load with its own bytes when the next artifact $outcome in the same commit', ({ isRefused }) => {
     const [second, third] = [new Uint8Array(1), new Uint8Array(1)];
     const [secondPack, thirdPack] = [mock<BrepTablePack>(), mock<BrepTablePack>()];
+    const secondTable = mock<FaceTable>();
     const presented: Array<Pick<BrepTablePresented, 'content' | 'table'>> = [];
     const mesh = (content: Uint8Array<ArrayBuffer>, key: string): React.JSX.Element => (
       <BrepTableMesh
@@ -152,10 +159,13 @@ describe('BrepTableMesh', () => {
       />
     );
     const view = render(mesh(second, 'second'));
-    slices.immediate.set(third, isRefused ? refused : { ok: true, pack: thirdPack, loadMilliseconds: 0 });
+    slices.immediate.set(
+      third,
+      isRefused ? refused : { ok: true, pack: thirdPack, table: mock<FaceTable>(), loadMilliseconds: 0 },
+    );
     // One batch: the load of the second settles, and the third arrives.
     act(() => {
-      slices.waiting.get(second)!({ ok: true, pack: secondPack, loadMilliseconds: 0 });
+      slices.waiting.get(second)!({ ok: true, pack: secondPack, table: secondTable, loadMilliseconds: 0 });
       view.rerender(mesh(third, 'third'));
     });
     frame.run();
@@ -163,7 +173,7 @@ describe('BrepTableMesh', () => {
     expect(presented.map(({ content }) => (content === second ? 'second' : 'third'))).toEqual(
       isRefused ? ['second'] : ['second', 'third'],
     );
-    expect(presented[0]!.table).toBe(secondPack.table);
+    expect(presented[0]!.table).toBe(secondTable);
     expect(graphics.send.mock.calls).toEqual([[{ type: 'brepTablePresented', key: 'third' }]]);
     view.unmount();
   });
@@ -185,7 +195,12 @@ describe('BrepTableMesh', () => {
 
   it('should offer a load no pack that another device admitted, also after that device refused a table', () => {
     const [first, second, third] = [new Uint8Array(1), new Uint8Array(1), new Uint8Array(1)];
-    slices.immediate.set(first, { ok: true, pack: mock<BrepTablePack>(), loadMilliseconds: 0 });
+    slices.immediate.set(first, {
+      ok: true,
+      pack: mock<BrepTablePack>(),
+      table: mock<FaceTable>(),
+      loadMilliseconds: 0,
+    });
     slices.immediate.set(second, refused);
     const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
     canvas.backend = { ...canvas.backend, device: { limits: {} } };

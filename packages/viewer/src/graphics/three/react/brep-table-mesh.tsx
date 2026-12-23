@@ -173,7 +173,7 @@ export function BrepTableMesh({
       const { artifact: read } = load;
       presentedRef.current?.({
         content: loaded,
-        table: read?.table ?? load.pack.table,
+        table: load.table,
         ...(read === undefined ? {} : { artifact: read }),
       });
     }

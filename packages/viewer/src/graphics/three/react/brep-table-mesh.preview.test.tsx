@@ -172,6 +172,19 @@ describe('BrepTableMesh with a parameter preview', () => {
     await stage.close();
   });
 
+  it('should present the table it read when the pack on screen already draws it', async () => {
+    const stage = await createStage();
+    await stage.show(plainCube(), 'plain');
+    const pack = presenters.last!.pack();
+    const again = plainCube();
+    await stage.show(again, 'again');
+
+    expect(presenters.last!.pack()).toBe(pack);
+    // The name and build metadata in the header can differ where the drawn words do not.
+    expect(stage.presented[1]!.table.bytes.buffer).toBe(again.content.buffer);
+    await stage.close();
+  });
+
   it('should tell the machine of the second answer alone when it comes before the first was drawn', async () => {
     const stage = await createStage();
     await stage.show(plainCube(), 'plain', { isFramed: false });

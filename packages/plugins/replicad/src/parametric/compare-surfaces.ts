@@ -225,7 +225,12 @@ export const compareSurfaces = (input: SurfaceComparisonInput): SurfaceCompariso
           case curveType.bezier: {
             const first = curves[at + 1]!;
             for (let pole = first; pole <= first + degree; pole++) {
-              point('trimPoles', pole * poleStride, words.trimPoles[pole * poleStride + 2]);
+              const weight = pole * poleStride + 2;
+              point('trimPoles', pole * poleStride, words.trimPoles[weight]);
+              settled.trimPoles.add(weight);
+              if (claims('trimPoles', [weight])) {
+                judge(words.trimPoles[weight]!, kernel.trimPoles[weight]!, 'trimPoles', [weight]);
+              }
             }
             break;
           }

@@ -912,6 +912,11 @@
     "reason": "enumerates or probes sibling project directories"
   },
   {
+    "file": "packages/viewer/src/graphics/three/materials/brep-table-worker-client.test.ts",
+    "target": "packages/core/brep-table/src/fixtures/**",
+    "reason": "reads the committed BRep table corpus of a package it depends on, to hold the worker to the page loader's result on every table"
+  },
+  {
     "file": "scripts/spikes/native-deps/**",
     "target": "packages/**",
     "reason": "native-deps spike script imports plugin and core source directly instead of through their packages"

@@ -676,6 +676,11 @@ export interface GraphicsContext {
    */
   brepTablePresentedKey?: string;
   /**
+   * The unit and components of the table `brepTablePresentedKey` names, for an artifact the mesh drew before the host's
+   * update reached the machine; absent for a refused table.
+   */
+  brepTablePresentedModel?: Readonly<{ unitId: string; manifest: GeometryComponentManifest }>;
+  /**
    * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
    * kernel run, never persisted, ended by the next artifact or by the host.
    */
@@ -977,8 +982,11 @@ export type GraphicsEvent =
       unitId?: string;
       manifest?: GeometryComponentManifest;
     }
-  /** The table mesh drew the table of the artifact with this key, or refused it and draws nothing. */
-  | { type: 'brepTablePresented'; key: string }
+  /**
+   * The table mesh drew the table of the artifact with this key, with its unit and components for model interaction, or
+   * refused it and draws nothing.
+   */
+  | { type: 'brepTablePresented'; key: string; unitId?: string; manifest?: GeometryComponentManifest }
   /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
   | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
@@ -2886,6 +2894,7 @@ const graphicsMachineDefinition = setup({
               artifactSourceFile: undefined,
               fieldPresentedKey: undefined,
               brepTablePresentedKey: undefined,
+              brepTablePresentedModel: undefined,
               fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
@@ -2907,6 +2916,13 @@ const graphicsMachineDefinition = setup({
           // Two artifacts with no source file are not known to be one model.
           const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
           const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
+          // A table has the component ids of the same build's glTF, so a change of view keeps the selection as an edit
+          // does; its `brepTablePresented` loads the table's own manifest.
+          const isSameModel =
+            isTable &&
+            isSameSource &&
+            (context.artifact?.mimeType === 'model/vnd.tau.brep-table' ||
+              context.artifact?.mimeType === 'model/gltf-binary');
           // A new drawing of the file on screen keeps its selection too: the read of the new drawing reconciles it
           // against the new document, dropping only what that document no longer has (I11).
           const isSameDrawing =
@@ -2917,6 +2933,7 @@ const graphicsMachineDefinition = setup({
             context.ownsModelInteractionRef &&
             event.artifact.mimeType !== 'model/gltf-binary' &&
             !isSameField &&
+            !isSameModel &&
             !isSameDrawing
           ) {
             const incomingUnitId = presentedUnitIdOf(event);
@@ -2928,6 +2945,12 @@ const graphicsMachineDefinition = setup({
               forwardToModelInteraction(context, enq, { type: 'clearSelection', unitId, source: 'viewer' });
               forwardToModelInteraction(context, enq, { type: 'clearFocus', unitId, source: 'viewer' });
             }
+          }
+          // The mesh already drew this table: its components load here, as `brepTablePresented` loads a later one's.
+          const drawnModel =
+            isTable && context.brepTablePresentedKey === event.hash ? context.brepTablePresentedModel : undefined;
+          if (drawnModel !== undefined) {
+            forwardToModelInteraction(context, enq, { type: 'loadManifest', ...drawnModel, source: 'viewer' });
           }
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
@@ -2980,6 +3003,7 @@ const graphicsMachineDefinition = setup({
               fieldPresentedKey:
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               brepTablePresentedKey: isTable ? context.brepTablePresentedKey : undefined,
+              brepTablePresentedModel: isTable ? context.brepTablePresentedModel : undefined,
               // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
               fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
@@ -3002,7 +3026,10 @@ const graphicsMachineDefinition = setup({
                     ),
               modelInteractionUnitId,
               presentedManifest:
-                event.artifact.mimeType === 'model/gltf-binary' || isSameField ? context.presentedManifest : undefined,
+                drawnModel?.manifest ??
+                (event.artifact.mimeType === 'model/gltf-binary' || isSameField || isSameModel
+                  ? context.presentedManifest
+                  : undefined),
               pickableMeshesVersion:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? context.pickableMeshesVersion
@@ -3037,9 +3064,17 @@ const graphicsMachineDefinition = setup({
             },
           };
         },
-        brepTablePresented: ({ context, event }) => {
+        brepTablePresented: ({ context, event }, enq) => {
           if (context.brepTablePresentedKey === event.key) {
             return {};
+          }
+          const isCurrent =
+            context.artifact?.mimeType === 'model/vnd.tau.brep-table' && context.artifactKey === event.key;
+          const { unitId, manifest } = event;
+          const model = unitId === undefined || manifest === undefined ? undefined : { unitId, manifest };
+          if (isCurrent && model !== undefined) {
+            forwardToModelInteraction(context, enq, { type: 'loadManifest', ...model, source: 'viewer' });
+            emitPresentedUnitChange(context, enq, { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' });
           }
           // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
           // the presentation is this artifact's only when the keys agree.
@@ -3047,7 +3082,11 @@ const graphicsMachineDefinition = setup({
           return {
             context: {
               brepTablePresentedKey: event.key,
-              ...(context.artifact?.mimeType === 'model/vnd.tau.brep-table' && context.artifactKey === event.key
+              brepTablePresentedModel: model,
+              ...(isCurrent && model !== undefined
+                ? { modelInteractionUnitId: model.unitId, presentedManifest: model.manifest }
+                : {}),
+              ...(isCurrent
                 ? { gltfPresentation: { ...context.gltfPresentation, presentedRevision: requestedRevision } }
                 : {}),
             },

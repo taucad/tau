@@ -370,10 +370,10 @@ const invertTransform = (c: Float32Array): number[] => {
 };
 
 /**
- * Every instance that is neither hidden nor an operand: its part, and the scale of its transform. The contract allows
+ * Every instance that is neither hidden nor an operand: its index, its part, and the scale of its transform. The contract allows
  * rigid and similarity transforms only (face-table-v1.md § 7.1), whose axes all have the length of the scale.
  */
-export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
+export const drawnInstancesOf = (table: FaceTable): Array<BrepDrawnInstance & Readonly<{ instance: number }>> => {
   const words = table.words(-1, 'instances');
   const floats = table.floats(-1, 'instances');
   return table.header.instances.flatMap((_, instance) => {
@@ -383,7 +383,7 @@ export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
     }
     const axis = (index: number): number =>
       Math.hypot(floats[at + 4 + index * 3]!, floats[at + 5 + index * 3]!, floats[at + 6 + index * 3]!);
-    return [{ part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
+    return [{ instance, part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
   });
 };
 

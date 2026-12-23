@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync, useFrame, useThree } from '@react-three/fiber';
+import type { Group } from 'three';
 import type { BrepTableArtifact } from '@taucad/runtime';
+import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type {
   BrepTableDeviceLimits,
@@ -9,14 +11,17 @@ import type {
   BrepTableRefusal,
 } from '#graphics/three/materials/brep-table-pack.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
-import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import type { BrepTableMoved, BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type {
   BrepTablePresented,
   BrepTablePreviewOutcome,
   BrepTablePreviewSource,
   BrepTablePreviewStep,
 } from '#graphics/three/materials/brep-table-preview-source.js';
+import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
+import { useBrepTableInteraction } from '#graphics/three/react/use-brep-table-interaction.js';
 import { useGraphics } from '#hooks/use-graphics.jsx';
+import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 
@@ -67,6 +72,14 @@ export type BrepTableMeshProperties = Readonly<{
    * stage measures that table and not the one drawn while it loaded.
    */
   artifactKey?: string;
+  /** The file the build came from: with it the table is the same model as that file's mesh, and keeps its selection. */
+  sourceFile?: string;
+  /** Whether to draw the faces. */
+  enableSurfaces?: boolean;
+  /** Whether to draw the edge lines. */
+  enableLines?: boolean;
+  /** Called on a press of the secondary button with the component under it, for the host's context menu. */
+  onModelComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
   /** Called when the canvas runs a backend that cannot draw a table (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
   /**
@@ -97,7 +110,10 @@ export type BrepTableMeshProperties = Readonly<{
  * uploads nothing. The steps of `preview` then write the program's values into the words on screen (W43): no React render,
  * no compile, one frame a step.
  *
- * Not here yet: component pick and selection, edge lines and section (W42), and the governor's rungs (no host drives them).
+ * Its components are the mesh view's (W42): the same ids under the pointer, in the model tree and in the unit's hover,
+ * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has.
+ *
+ * Not here yet: opacity, matcap, section and measurement (the rest of W42), and the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -106,6 +122,10 @@ export type BrepTableMeshProperties = Readonly<{
 export function BrepTableMesh({
   artifact,
   artifactKey,
+  sourceFile,
+  enableSurfaces = true,
+  enableLines = true,
+  onModelComponentSecondaryPointerCandidate,
   onBackendUnsupported,
   onRefusal,
   preview,
@@ -179,6 +199,8 @@ export function BrepTableMesh({
     }
   }, [settled]);
 
+  /** Moves the edge lines and the emphasis with a step; the interaction below owns them. */
+  const followRef = useRef<((moved: BrepTableMoved) => void) | undefined>(undefined);
   const drawStep = useCallback((): BrepTablePreviewOutcome => {
     const [step, program] = [stepRef.current, programRef.current];
     if (step === undefined || program === undefined || step.content !== program.content) {
@@ -229,15 +251,49 @@ export function BrepTableMesh({
       shownRef.current = { pack: load.pack, device: loadedFor };
       setPresenter(current);
       if (load.artifact?.capability === 'traced') {
-        programRef.current = { content: loaded, preview: createBrepTablePreview(current, load.artifact.outputs) };
+        programRef.current = {
+          content: loaded,
+          preview: createBrepTablePreview(current, load.artifact.outputs, (moved) => followRef.current?.(moved)),
+        };
       }
     }
     // Not the current key: the next artifact can arrive between this load settling and its commit. An attached program
     // changes no pixel, but the stage measures a new key in a frame of its own, and this is that frame.
     unreportedRef.current = key;
     invalidate();
-    drawStep();
-  }, [settled, invalidate, drawStep, endPreview]);
+  }, [settled, invalidate, endPreview]);
+
+  const unitId = deriveModelInteractionUnitId({ sourceFile, geometryHash: settled?.key });
+  const shown = useMemo(
+    () =>
+      isWebGpu && presenter !== undefined && settled?.load.ok === true
+        ? {
+            presenter,
+            pack: settled.load.pack,
+            components: createBrepTableComponents(settled.load.table, { sourceFile, geometryHash: settled.key }),
+          }
+        : undefined,
+    [isWebGpu, presenter, settled, sourceFile],
+  );
+  // oxlint-disable-next-line typescript/no-restricted-types -- React refs use null
+  const groupRef = useRef<Group | null>(null);
+  // Its effects run after the load's, so the presenter already shows the table the edges are made for.
+  const { handlers, follow } = useBrepTableInteraction({
+    shown,
+    groupRef,
+    unitId,
+    enableSurfaces,
+    enableLines,
+    onModelComponentSecondaryPointerCandidate,
+  });
+  followRef.current = follow;
+
+  // After both: a step that waited for this table moves its edges too.
+  useLayoutEffect(() => {
+    if (shown !== undefined) {
+      drawStep();
+    }
+  }, [shown, drawStep]);
 
   // After the load's effect: a source that already holds a step finds the program it belongs to.
   useLayoutEffect(() => {
@@ -267,15 +323,18 @@ export function BrepTableMesh({
     }
     unreportedRef.current = undefined;
     flushSync(() => {
-      graphics.send({ type: 'brepTablePresented', key });
+      graphics.send({
+        type: 'brepTablePresented',
+        key,
+        ...(shown === undefined ? {} : { unitId, manifest: shown.components.manifest }),
+      });
     });
   }, reportPriority);
 
-  // A refused table draws nothing; the presenter keeps its buffers for the next table that loads.
-  const isDrawn = isWebGpu && presenter !== undefined && settled?.load.ok === true;
   return (
-    <group scale={millimetresToMetres} name='TauBrepTable'>
-      {isDrawn ? <primitive object={presenter.mesh} /> : undefined}
+    <group ref={groupRef} scale={millimetresToMetres} name='TauBrepTable' {...handlers}>
+      {/* A refused table draws nothing; the presenter keeps its buffers for the next table that loads. */}
+      {shown === undefined ? undefined : <primitive object={shown.presenter.mesh} />}
     </group>
   );
 }

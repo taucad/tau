@@ -267,6 +267,10 @@ export const CadViewer = memo(
           <BrepTableMesh
             artifact={known}
             artifactKey={artifactHash}
+            sourceFile={sourceFile}
+            enableSurfaces={enableSurfaces}
+            enableLines={enableLines}
+            onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
             onBackendUnsupported={refuseFieldBackend}
             onRefusal={(refusal, content) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });

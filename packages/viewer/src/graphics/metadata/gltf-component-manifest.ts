@@ -1,4 +1,5 @@
 import type { GLTF } from '@gltf-transform/core';
+import { createCapabilities, dedupeComponentId } from '#graphics/metadata/component-manifest.utils.js';
 import { tauCadTopologyExtension } from '@taucad/types/constants';
 import type {
   GeometryComponentAppearance,
@@ -101,8 +102,6 @@ export type ParsedGltf = {
 };
 
 const rootId = 'root';
-const defaultMeshFormats = ['glb', 'stl'];
-const defaultBrepFormats = ['step', 'stp', 'brep', 'dxf'];
 
 function alignTo4(value: number): number {
   const remainder = value % 4;
@@ -191,35 +190,6 @@ export function listReachableGltfPrimitiveReferences(
 
 function createFallbackComponentId(nodeIndex: number): string {
   return `component:node-${nodeIndex}`;
-}
-
-function dedupeComponentId(baseId: string, usedIds: Map<string, number>): string {
-  const occurrence = usedIds.get(baseId) ?? 0;
-  usedIds.set(baseId, occurrence + 1);
-  if (occurrence === 0) {
-    return baseId;
-  }
-  return `${baseId}#${occurrence + 1}`;
-}
-
-function createCapabilities(hasPreciseTopology: boolean): GeometryComponentCapabilities {
-  return {
-    canHide: true,
-    canIsolate: true,
-    canFocus: true,
-    canAdjustOpacity: true,
-    hasDrawings: false,
-    hasPreciseTopology,
-    exports: [
-      { fidelity: 'mesh', formats: defaultMeshFormats, available: true },
-      {
-        fidelity: 'brep',
-        formats: defaultBrepFormats,
-        available: hasPreciseTopology,
-        ...(hasPreciseTopology ? {} : { reason: 'Precise topology is not available for this component.' }),
-      },
-    ],
-  };
 }
 
 type TopologyPayload = { components?: TopologyComponent[]; mechanism?: unknown };

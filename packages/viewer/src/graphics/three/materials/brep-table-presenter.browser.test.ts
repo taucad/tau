@@ -1039,21 +1039,27 @@ const createRig = async (): Promise<Rig> => {
   return { instrumented, renderer, target, scene: new Scene() };
 };
 
+/** The CPU picture's id of a draw record: its instance and its face's place among all parts' faces. */
+const idOfDraw = ({ host, table }: BrepTablePack): ((draw: number) => number) => {
+  const bases = faceBases(table);
+  return (draw) => {
+    const at = host[2]! + draw * brepHostDrawWords;
+    return host[at]! * 65_536 + bases[host[at + 1]!]! + host[at + 2]!;
+  };
+};
+
 /** Draws the id material and reads it back: `(draw + 1, world hit)` where a face is hit. */
 const gpuPicture = async (rig: Rig, presenter: BrepTablePresenter, camera: Camera): Promise<Picture> => {
   rig.renderer.setRenderTarget(rig.target);
   rig.renderer.render(rig.scene, camera);
   rig.renderer.setRenderTarget(null);
   const pixels = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
-  const { host, table } = presenter.pack();
-  const bases = faceBases(table);
+  const idOf = idOfDraw(presenter.pack());
   const ids = new Int32Array(size * size).fill(-1);
   const points = new Float64Array(size * size * 3);
   for (let index = 0; index < size * size; index++) {
     if (pixels[index * 4]! > 0.5) {
-      const draw = Math.round(pixels[index * 4]!) - 1;
-      const at = host[2]! + draw * brepHostDrawWords;
-      ids[index] = host[at]! * 65_536 + bases[host[at + 1]!]! + host[at + 2]!;
+      ids[index] = idOf(Math.round(pixels[index * 4]!) - 1);
       points.set(pixels.subarray(index * 4 + 1, index * 4 + 4), index * 3);
     }
   }
@@ -1151,7 +1157,8 @@ const proxyPixels = async (
   for (const [index, mesh] of [presenter.mesh, ...presenter.freeformMeshes].entries()) {
     if (mesh.visible) {
       const proxy = new Mesh(mesh.geometry, materialOf(mesh));
-      setModelPickId(proxy, index + 1);
+      // A run of ids a mesh, as the picker gives them: one a draw.
+      setModelPickId(proxy, index * presenter.pack().counts.draws + 1);
       scene.add(proxy);
     }
   }
@@ -2092,13 +2099,15 @@ describe('BRep table presenter in the scene pass', () => {
     const camera = cameraFor(pack.table, views[0]!);
     const drawn = await gpuPicture(rig, presenter, camera);
     const pixels = await proxyPixels(rig, presenter, camera, (mesh) => getModelOwnMaterials(mesh)!.pick());
+    const idOf = idOfDraw(pack);
     let picked = 0;
     let wrong = 0;
     let worst = 0;
     for (let index = 0; index < size * size; index++) {
       const isPicked = pixels[index * 4]! > 0.5;
-      picked += isPicked && pixels[index * 4]! > 1.5 ? 1 : 0;
-      wrong += isPicked === drawn.ids[index]! >= 0 ? 0 : 1;
+      const id = pixels[index * 4]! - 1;
+      picked += id >= pack.counts.draws ? 1 : 0;
+      wrong += (isPicked ? idOf(id % pack.counts.draws) : -1) === drawn.ids[index]! ? 0 : 1;
       if (isPicked) {
         const point = new Vector3(...pixels.subarray(index * 4 + 1, index * 4 + 4));
         worst = Math.max(worst, point.distanceTo(new Vector3().fromArray(drawn.points, index * 3)));

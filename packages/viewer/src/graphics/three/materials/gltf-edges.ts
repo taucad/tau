@@ -344,6 +344,8 @@ type ApplyFatLineSegmentsOptions = Readonly<{
   edgeColor?: number;
   /** Keep a live pose target as the parent when edges are expanded after presentation. */
   preserveSourceNodes?: boolean;
+  /** The shared material of an earlier call, for a scene whose lines change while its pipelines stay. */
+  material?: GltfFatLineMaterial;
 }>;
 
 /**
@@ -468,11 +470,7 @@ export function applyFatLineSegments(
   }
 
   // Single material instance shared across every wrapped fat line — the R1 perf win.
-  const sharedMaterial = createGltfFatLineMaterial({
-    backend,
-    resolution,
-    edgeColor,
-  });
+  const sharedMaterial = options.material ?? createGltfFatLineMaterial({ backend, resolution, edgeColor });
 
   const prototypes = new Map<LineSegments['geometry'], LineSegmentsGeometry>();
   for (const { parent, lineSegments } of sources) {

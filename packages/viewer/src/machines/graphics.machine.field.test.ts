@@ -63,8 +63,9 @@ describe('graphics presented field key', () => {
   });
 });
 
+const table = { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array(4) } as unknown as KnownArtifact;
+
 describe('graphics presented BRep table key', () => {
-  const table = { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array(4) } as unknown as KnownArtifact;
   const presentation = (actor: GraphicsActor) => {
     const { requestedRevision, presentedRevision } = actor.getSnapshot().context.gltfPresentation;
     return { key: selectPresentedGeometryKey(actor.getSnapshot()), isCurrent: presentedRevision === requestedRevision };
@@ -146,6 +147,48 @@ describe('graphics field unit', () => {
     expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual([]);
     expect(unitOf('source:model.wgsl').focusedComponentId).toBeUndefined();
     expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+});
+
+describe('graphics table unit', () => {
+  const unitId = 'source:model.ts';
+  // One part of the table and of the same build's glTF: they carry one id.
+  const manifestOf = (geometryHash: string) =>
+    createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.ts', geometryHash });
+  const unitIn = (actor: ReturnType<typeof start>) =>
+    getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+
+  it('should keep the selection when the view changes between the table and the mesh of one file, and drop it for another file', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+    expect(actor.getSnapshot().context.modelInteractionUnitId).toBe(unitId);
+    actor.send({ type: 'toggleModelComponentSelection', unitId, componentId: 'plate' });
+
+    const glb = { mimeType: 'model/gltf-binary', content: new Uint8Array([1]) } as const;
+    actor.send({ type: 'updateArtifact', artifact: glb, hash: 'mesh', sourceFile: 'model.ts' });
+    const revision = actor.getSnapshot().context.gltfPresentation.requestedRevision;
+    actor.send({ type: 'gltfPresentationCommitted', revision, key: 'mesh', unitId, manifest: manifestOf('mesh') });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'again', sourceFile: 'model.ts' });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+    actor.send({ type: 'brepTablePresented', key: 'again', unitId, manifest: manifestOf('again') });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+    expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('again');
+
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'other', sourceFile: 'other.ts' });
+    expect(unitIn(actor).selectedComponentIds).toEqual([]);
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+
+  it('should load the components of a table the mesh drew before the update came', () => {
+    const actor = start();
+    actor.send({ type: 'brepTablePresented', key: 'early', unitId, manifest: manifestOf('early') });
+    expect(unitIn(actor).manifest).toBeUndefined();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'early', sourceFile: 'model.ts' });
+    expect(unitIn(actor).manifest?.geometryHash).toBe('early');
+    expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('early');
   });
 });
 

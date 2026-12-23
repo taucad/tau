@@ -3,7 +3,7 @@
   "name": "rev-zero",
   "projectType": "application",
   "sourceRoot": "apps/rev-zero/App",
-  "tags": ["scope:rev-zero"],
+  "tags": ["scope:ui", "type:app"],
   "targets": {
     "prove": {
       "command": "cargo kani",

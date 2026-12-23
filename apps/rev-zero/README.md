@@ -14,4 +14,14 @@ xcodegen generate
 open RevZero.xcodeproj
 ```
 
+## Commands
+
+| Task                           | Command                                     |
+| ------------------------------ | ------------------------------------------- |
+| Prove the rules                | `cd core/proofs && cargo kani`              |
+| Check the house rules          | `scripts/lint.sh`                           |
+| Build the core for Xcode (Mac) | `scripts/build-core.sh`                     |
+| Make the Xcode project (Mac)   | `xcodegen generate`                         |
+| Photograph every screen (Mac)  | `scripts/screens.sh <RevZero.app> <folder>` |
+
 [AGENTS.md](AGENTS.md) has the working rules and [docs/charter.md](docs/charter.md) the decisions.

@@ -24,8 +24,8 @@ export type SetupOptions = {
   readonly from?: string;
   readonly lock?: ToolchainLock;
   readonly fetch?: typeof fetch;
-  /** The waits, in milliseconds, before each new attempt at a download the host could not answer. */
-  readonly retryDelays?: readonly number[];
+  /** Waits before a download is tried again. */
+  readonly wait?: (milliseconds: number) => Promise<unknown>;
   readonly log?: (line: string) => void;
 };
 
@@ -74,32 +74,39 @@ type Obtain = {
   readonly destination: string;
 };
 
-/** Downloads one artefact, again when the host answers 429 or 5xx or the connection fails: neither says it is not there. */
-const download = async (options: SetupOptions, url: string): Promise<Uint8Array<ArrayBuffer>> => {
-  const delays = options.retryDelays ?? [2000, 8000, 20_000];
-  for (let attempt = 0; ; attempt += 1) {
-    let failure: Error;
-    let canRetry = true;
+const retryDelays = [2000, 8000, 20_000] as const;
+
+/** A busy server (429 or 5xx) or a lost connection is tried again; any other refusal is final. */
+const download = async (
+  options: SetupOptions,
+  url: string,
+  delays: readonly number[] = retryDelays,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const attempt = async (): Promise<
+    Uint8Array<ArrayBuffer> | { readonly problem: Error; readonly isFinal: boolean }
+  > => {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- one attempt at a time
       const response = await (options.fetch ?? fetch)(url);
-      if (response.ok) {
-        // oxlint-disable-next-line no-await-in-loop -- one attempt at a time
-        return new Uint8Array(await response.arrayBuffer());
-      }
-      failure = new Error(`download ${url}: HTTP ${response.status}`);
-      canRetry = response.status === 429 || response.status >= 500;
+      return response.ok
+        ? new Uint8Array(await response.arrayBuffer())
+        : {
+            problem: new Error(`download ${url}: HTTP ${response.status}`),
+            isFinal: response.status !== 429 && response.status < 500,
+          };
     } catch (error) {
-      failure = new Error(`download ${url} failed`, { cause: error });
+      return { problem: new Error(`download ${url}: ${String(error)}`, { cause: error }), isFinal: false };
     }
-    const retryDelay = canRetry ? delays[attempt] : undefined;
-    if (retryDelay === undefined) {
-      throw failure;
-    }
-    options.log?.(`${failure.message}; trying again in ${String(retryDelay / 1000)} s`);
-    // oxlint-disable-next-line no-await-in-loop -- the wait between attempts
-    await sleep(retryDelay);
+  };
+  const result = await attempt();
+  if (result instanceof Uint8Array) {
+    return result;
   }
+  const [delay, ...rest] = delays;
+  if (result.isFinal || delay === undefined) {
+    throw result.problem;
+  }
+  await (options.wait ?? sleep)(delay);
+  return download(options, url, rest);
 };
 
 /** Places a verified copy at `destination`, from `--from` when it holds one of `names`, otherwise by download. */

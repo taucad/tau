@@ -266,7 +266,7 @@ catalog:
   oxc-transform-react: 0.148.0
   pdf-parse: 2.4.5
   polygon-clipping: ^0.15.7
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.4
   replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7
   publint: ^0.3.21
   qrcode-terminal: ^0.12.0

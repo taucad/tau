@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Environment variable names. */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -66,44 +66,46 @@ describe('setup', () => {
     ).toBe(false);
   });
 
-  it('should download again when the host is briefly unavailable', async () => {
-    const { context, from, lock } = fixture();
-    const attempts = new Map<string, number>();
-    const flaky: typeof fetch = async (input) => {
-      const { url } = new Request(input);
-      const attempt = (attempts.get(url) ?? 0) + 1;
-      attempts.set(url, attempt);
-      if (attempt === 1) {
-        return new Response(undefined, { status: 503 });
+  it('should download again when the server is busy', async () => {
+    const { context, lock } = fixture();
+    const waits: number[] = [];
+    let calls = 0;
+    const busyOnce: typeof fetch = async (url) => {
+      calls += 1;
+      if (calls <= 2) {
+        return new Response('', { status: 503 });
       }
-      if (attempt === 2) {
-        throw new TypeError('fetch failed');
-      }
-      const name = url === lock.tlc.url ? 'tla2tools.jar' : 'CommunityModules-deps.jar';
-      return new Response(new Uint8Array(readFileSync(path.join(from, name))));
+      return new Response(url === lock.tlc.url ? 'tlc bytes' : 'community bytes');
     };
 
-    await setup(context, { tools: ['tlc'], lock, fetch: flaky, retryDelays: [0, 0], log: () => undefined });
+    await setup(context, {
+      tools: ['tlc'],
+      lock,
+      fetch: busyOnce,
+      wait: async (milliseconds) => waits.push(milliseconds),
+      log: () => undefined,
+    });
 
+    expect(calls).toBe(4);
+    expect(waits).toEqual([2000, 2000]);
     expect(locateTools(context, lock).tlc).toBeDefined();
-    expect([...attempts.values()]).toEqual([3, 3]);
   });
 
-  it.each([
-    [404, 1],
-    [503, 3],
-  ])('should give up on HTTP %i after %i attempts', async (status, expected) => {
+  it('should not download again when the file is not there', async () => {
     const { context, lock } = fixture();
-    let attempts = 0;
-    const down: typeof fetch = async (input) => {
-      attempts += new Request(input).url === lock.tlc.url ? 1 : 0;
-      return new Response(undefined, { status });
-    };
+    const missing: typeof fetch = async () => new Response('', { status: 404 });
 
     await expect(
-      setup(context, { tools: ['tlc'], lock, fetch: down, retryDelays: [0, 0], log: () => undefined }),
-    ).rejects.toThrow(`HTTP ${status}`);
-    expect(attempts).toBe(expected);
+      setup(context, {
+        tools: ['tlc'],
+        lock,
+        fetch: missing,
+        wait: async () => {
+          throw new Error('waited');
+        },
+        log: () => undefined,
+      }),
+    ).rejects.toThrow('HTTP 404');
   });
 
   it('should print a different toolchain id when a tool is absent', async () => {

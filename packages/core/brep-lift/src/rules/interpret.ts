@@ -551,7 +551,9 @@ export function* interpret(
         } else if (same(ra, rb)) {
           put({ kind: 'cylinder', p, a: zAxis, r: ra }, [at(b[1])]);
         } else {
-          put({ kind: 'cone', p, a: zAxis, r: ra, slope: div(sub(rb, ra), sub(b[1], a[1])) }, [at(b[1])]);
+          const rise = sub(b[1], a[1]);
+          guard(`${label}: keeps its rise`, held(rise));
+          put({ kind: 'cone', p, a: zAxis, r: ra, slope: div(sub(rb, ra), rise) }, [at(b[1])]);
         }
       }
     }

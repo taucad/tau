@@ -680,6 +680,8 @@ export interface GraphicsContext {
    * update reached the machine; absent for a refused table.
    */
   brepTablePresentedModel?: Readonly<{ unitId: string; manifest: GeometryComponentManifest }>;
+  /** The observers were last told that this view shows no model: its table was refused, and none was drawn since. */
+  isBrepTableWithdrawn?: boolean;
   /**
    * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
    * kernel run, never persisted, ended by the next artifact or by the host.
@@ -1814,7 +1816,7 @@ const emitPresentedUnitChange = (
  * think that the view shows no model, so they are told of the same unit and media type again.
  */
 const emitPresentedTable: typeof emitPresentedUnitChange = (context, enq, next) => {
-  if (context.brepTablePresentedKey !== undefined && context.presentedManifest === undefined) {
+  if (context.isBrepTableWithdrawn === true) {
     enq.emit({ type: 'presentedUnitChanged', ...next });
   } else {
     emitPresentedUnitChange(context, enq, next);
@@ -2936,6 +2938,7 @@ const graphicsMachineDefinition = setup({
               fieldPresentedKey: undefined,
               brepTablePresentedKey: undefined,
               brepTablePresentedModel: undefined,
+              isBrepTableWithdrawn: false,
               fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
@@ -3070,6 +3073,13 @@ const graphicsMachineDefinition = setup({
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               brepTablePresentedKey: isTable ? context.brepTablePresentedKey : undefined,
               brepTablePresentedModel: isTable ? context.brepTablePresentedModel : undefined,
+              // Until a table is drawn, or the observers hear of another unit.
+              isBrepTableWithdrawn:
+                isRefused ||
+                (isTable &&
+                  context.isBrepTableWithdrawn === true &&
+                  drawnModel === undefined &&
+                  modelInteractionUnitId === context.modelInteractionUnitId),
               // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
               fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
@@ -3156,6 +3166,7 @@ const graphicsMachineDefinition = setup({
               ? {
                   modelInteractionUnitId: model?.unitId ?? context.modelInteractionUnitId,
                   presentedManifest: model?.manifest,
+                  isBrepTableWithdrawn: model === undefined,
                 }
               : {}),
           };

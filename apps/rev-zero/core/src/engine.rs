@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::circuit::Circuit;
 use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
@@ -445,6 +446,7 @@ impl Engine {
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
             planner: Planner::new(vec![
                 Box::new(OpenRscad::default()),
+                Box::new(Circuit::default()),
                 Box::new(Fields),
                 Box::new(Usd),
                 #[cfg(feature = "replicad")]

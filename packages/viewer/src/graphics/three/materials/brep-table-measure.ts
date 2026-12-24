@@ -19,8 +19,8 @@ import type { BrepTableEdgeTrims } from '#graphics/three/materials/brep-table-ed
 import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
 import { nearestBodySteps } from '#graphics/three/materials/brep-table-measure-bodies.js';
 import type { BodyFaces } from '#graphics/three/materials/brep-table-measure-bodies.js';
-import { edgePathSteps } from '#graphics/three/materials/brep-table-measure-edges.js';
-import type { EdgePath } from '#graphics/three/materials/brep-table-measure-edges.js';
+import { agreedEdgeSteps, edgePathsSteps } from '#graphics/three/materials/brep-table-measure-edges.js';
+import type { AgreedEdge, EdgePath } from '#graphics/three/materials/brep-table-measure-edges.js';
 import { holdsSteps, shellPoints } from '#graphics/three/materials/brep-table-measure-inside.js';
 import {
   add,
@@ -34,7 +34,6 @@ import {
 import type {
   BrepPartShape,
   Calculated,
-  ShapeCircle,
   ShapePiece,
   Vector,
 } from '#graphics/three/materials/brep-table-measure-shape.js';
@@ -77,7 +76,7 @@ type PartEdge = Readonly<{
   points: readonly THREE.Vector3[];
   isClosed: boolean;
   path: EdgePath;
-  circle: (ShapeCircle & Readonly<{ isClosed: boolean; sweep: number }>) | undefined;
+  circle: AgreedEdge['circle'];
   /** What a place on the edge, and its length, may be off by, in the part's frame. */
   error: number;
   lengthError: number;
@@ -86,7 +85,10 @@ type PartEdge = Readonly<{
 /** What the instances of a part share. */
 type PartFeatures = Readonly<{
   shape: BrepPartShape;
-  /** `undefined` for an edge that no trim of a face is: a table says too little of it to measure it. */
+  /**
+   * `undefined` for an edge that no trim of a face is, or that its two faces have otherwise: a table says too little of it
+   * to measure it.
+   */
   edges: ReadonlyArray<PartEdge | undefined>;
   /** The edges around each face. */
   edgesOfFace: ReadonlyMap<number, readonly number[]>;
@@ -107,31 +109,6 @@ const uniformScaleOf = (matrix: THREE.Matrix4): Readonly<{ scale: number; spread
   return spread > 1e-6 * x ? undefined : { scale: x, spread };
 };
 
-/** The circle all of a path's pieces lie on. */
-const circleOf = (
-  shape: BrepPartShape,
-  { face, pieces }: EdgePath,
-  within: number,
-): (ShapeCircle & Readonly<{ sweep: number }>) | undefined => {
-  let circle: ShapeCircle | undefined;
-  let sweep = 0;
-  for (const { curve } of pieces) {
-    const next = shape.circleOf(face, curve);
-    if (next === undefined) {
-      return undefined;
-    }
-    if (
-      circle !== undefined &&
-      (Math.abs(circle.radius - next.radius) > within || distance(circle.center, next.center) > within)
-    ) {
-      return undefined;
-    }
-    circle ??= next;
-    sweep += next.sweep;
-  }
-  return circle === undefined || circle.radius <= within ? undefined : { ...circle, sweep };
-};
-
 /** Reads one part, in steps far shorter than a frame. */
 function* partSteps(table: FaceTable, part: number, reach: number): Generator<void, PartFeatures, void> {
   const shape = readBrepPartShape(table, part);
@@ -140,6 +117,8 @@ function* partSteps(table: FaceTable, part: number, reach: number): Generator<vo
   const { trimApproximation, surfaceFit } = table.header.tolerance;
   const nothing = rounding * reach;
   const within = trimApproximation + surfaceFit + nothing;
+  const errorOf = ({ face, deviation }: EdgePath): number =>
+    nothing + trimApproximation + Math.max(shape.isFitted(face) ? surfaceFit : 0, deviation - trimApproximation);
   yield;
   const edges: Array<PartEdge | undefined> = [];
   const edgesOfFace = new Map<number, number[]>();
@@ -153,8 +132,7 @@ function* partSteps(table: FaceTable, part: number, reach: number): Generator<vo
     /** How well a face states the edge: best one whose surface is no net and whose trims are the kernel's own. */
     const worth = (face: number): number =>
       (shape.hasApproximatedTrims(face) ? 1 : 0) + (shape.surface(face)?.kind === 'bezierSet' ? 2 : 0);
-    const paths: EdgePath[] = [];
-    let round: Readonly<{ path: EdgePath; circle: PartEdge['circle'] }> | undefined;
+    const sides: Array<readonly EdgePath[]> = [];
     for (const face of [...trims.sidesOf(edge)].sort((a, b) => worth(a) - worth(b))) {
       const around = edgesOfFace.get(face);
       if (around === undefined) {
@@ -162,35 +140,25 @@ function* partSteps(table: FaceTable, part: number, reach: number): Generator<vo
       } else {
         around.push(edge);
       }
-      const found = (yield* trims.curvesOf(face)).get(edge);
-      const path =
-        found && (yield* edgePathSteps(shape, face, { points, isClosed, found, slack: trims.slack, nothing }));
-      if (path !== undefined) {
-        paths.push(path);
-        const circle = round === undefined ? circleOf(shape, path, within) : undefined;
-        round ??= circle && { path, circle: { ...circle, isClosed } };
-      }
+      const found = (yield* trims.curvesOf(face)).get(edge) ?? [];
+      sides.push(yield* edgePathsSteps(shape, face, { points, isClosed, found, slack: trims.slack, nothing }));
       yield;
     }
-    // Only a face that is no net can say that the edge is a circle.
-    const path = round?.path ?? paths[0];
-    if (path === undefined) {
+    const agreed = yield* agreedEdgeSteps(shape, sides, { within, errorOf });
+    if (agreed === undefined) {
       edges.push(undefined);
       continue;
     }
-    const error =
-      nothing +
-      trimApproximation +
-      Math.max(shape.isFitted(path.face) ? surfaceFit : 0, path.deviation - trimApproximation);
-    const lengths = paths.map(({ length: long }) => long);
+    const { path, circle, lengthSpread } = agreed;
+    const error = errorOf(path);
     edges.push({
       points: points.map((point) => toVector3(point)),
       isClosed,
       path,
-      circle: round?.circle,
+      circle,
       error,
       // Each joint between two trims, and each end, may be off by the error; and the two faces have the edge each their way.
-      lengthError: error * (path.pieces.length + 1) + path.lengthError + Math.max(...lengths) - Math.min(...lengths),
+      lengthError: error * (path.pieces.length + 1) + path.lengthError + lengthSpread,
     });
   }
   const centroids: Array<PartFeatures['centroids'][number]> = [];
@@ -220,6 +188,7 @@ const movedPiece = (piece: ShapePiece, matrix: THREE.Matrix4): ShapePiece => {
       const { center, radius } = piece.ball();
       return { center: add(origin, turn(center)), radius: radius * matrix.getMaxScaleOnAxis() };
     },
+    fastest: () => piece.fastest().map((speed) => speed * matrix.getMaxScaleOnAxis()),
   };
 };
 
@@ -230,6 +199,7 @@ const pointPiece = (point: Vector): ShapePiece => ({
   holds: () => true,
   seeds: () => [[]],
   ball: () => ({ center: point, radius: 0 }),
+  fastest: () => [],
 });
 
 /** The exact feature a target names. */
@@ -776,7 +746,7 @@ export const createBrepTableMeasure = (
           center,
           toward: add([0, 0, 0], outward, 1 / (length(outward) || 1)),
           radius,
-          error: edge.error,
+          error: edge.error + edge.circle.spread,
           name: edge.isClosed ? 'Circle' : 'Arc',
         }),
       );

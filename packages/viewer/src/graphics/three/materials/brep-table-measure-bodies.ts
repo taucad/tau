@@ -4,7 +4,11 @@
  * looked at next. So the answer is that of a search of every face with every face, and most faces are never read.
  */
 
-import type { MeasuredShape, NearestPoints } from '#graphics/three/materials/brep-table-measure-solve.js';
+import type {
+  MeasuredShape,
+  NearestPoints,
+  SearchedCells,
+} from '#graphics/three/materials/brep-table-measure-solve.js';
 import { nearestSteps } from '#graphics/three/materials/brep-table-measure-solve.js';
 
 /** The least corner of a box, then its greatest. */
@@ -130,6 +134,7 @@ export function* nearestBodySteps(
   yield;
   const heap: Pair[] = [{ least: leastBetween(a.box, b.box), a, b }];
   let best: NearestPoints | undefined;
+  const cells: SearchedCells = new Map();
   for (let next = pop(heap); next !== undefined; next = pop(heap)) {
     if (best !== undefined && (next.least >= best.distance || best.distance <= nothing)) {
       break;
@@ -146,7 +151,7 @@ export function* nearestBodySteps(
       if (shapeA.length === 0 || shapeB.length === 0) {
         return undefined;
       }
-      best = yield* nearestSteps(shapeA, shapeB, best);
+      best = yield* nearestSteps(shapeA, shapeB, { known: best, cells });
     }
     yield;
   }

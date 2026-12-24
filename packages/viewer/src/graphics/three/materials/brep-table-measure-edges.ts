@@ -3,6 +3,9 @@
  * an edge is a polyline and two faces, and a trim near two edges can belong to either. The trims of an edge follow each
  * other in one loop from its first point to its last, and pass through every point of its polyline. A run of trims that
  * does both is the edge; what it misses them by is stated with it, and there is no answer when none does.
+ *
+ * Its polyline alone does not settle which run: a kernel writes a shallow arc as its two ends, which are those of its chord
+ * too, and a face between the two has a trim for each. So the faces beside an edge must agree on its shape.
  */
 
 import * as THREE from 'three';
@@ -11,6 +14,7 @@ import { distance, dot, length, subtract } from '#graphics/three/materials/brep-
 import type {
   BrepPartShape,
   Calculated,
+  ShapeCircle,
   ShapePiece,
   Vector,
 } from '#graphics/three/materials/brep-table-measure-shape.js';
@@ -23,6 +27,9 @@ const pointsPerStep = 16;
 
 /** Samples of a trim this near each other, in millimetres, are one place. */
 const tieDistance = 1e-4;
+
+/** The samples of a trim, of its 17, at which two paths are held against each other: its quarters. */
+const comparedSamples = [4, 8, 12] as const;
 
 /** How much longer than its polyline an edge may be, as a part of it: the points are where the curve bends. */
 const largestExcess = 0.02;
@@ -42,6 +49,22 @@ export type EdgePath = Readonly<{
   deviation: number;
   /** The gaps between the trims, and from their ends to the ends of the polyline, together. */
   gaps: number;
+  /** The trims, sampled and as curves in space. */
+  trims: ReadonlyArray<readonly [SampledCurve, ShapePiece]>;
+}>;
+
+/**
+ * An edge as the faces beside it have it.
+ *
+ * @public
+ */
+export type AgreedEdge = Readonly<{
+  /** The path of the face that states the edge best. */
+  path: EdgePath;
+  /** The circle the edge is on, how far around it goes, and how far apart the faces have its radius. */
+  circle: (ShapeCircle & Readonly<{ sweep: number; spread: number }>) | undefined;
+  /** How far apart the lengths of all paths that can be the edge are. */
+  lengthSpread: number;
 }>;
 
 /**
@@ -65,9 +88,16 @@ export type EdgeRun = Readonly<{
 export const polylineLength = (points: readonly Vector[]): number =>
   points.slice(1).reduce((total, point, index) => total + distance(point, points[index]!), 0);
 
-/** How far a point is from the nearest of some trims: from their nearest samples, by steps along the tangent. */
-const distanceToTrims = (trims: ReadonlyArray<readonly [SampledCurve, ShapePiece]>, point: Vector): number => {
-  const measured = trims.map(([sampled, piece]) => {
+/**
+ * How far a point is from the nearest of some trims: from their nearest samples, by steps along the tangent. A distance no
+ * longer than `enough` may be more than the least.
+ */
+const distanceToTrims = (trims: EdgePath['trims'], point: Vector, enough = 0): number => {
+  // A trim is no farther from its middle sample than its samples are apart, together: most need no other look.
+  const middles = trims.map(([{ samples }]) => distance(samples[Math.floor(samples.length / 2)]!, point));
+  const bound = Math.min(...middles);
+  const near = trims.filter(([{ samples, gap }], index) => middles[index]! - (samples.length / 2 + 1) * gap <= bound);
+  const measured = near.map(([sampled, piece]) => {
     const distances = sampled.samples.map((sample) => distance(sample, point));
     return { sampled, piece, distances, least: Math.min(...distances) };
   });
@@ -86,6 +116,9 @@ const distanceToTrims = (trims: ReadonlyArray<readonly [SampledCurve, ShapePiece
         const { point: on, partials } = piece.at([t]);
         const [along] = partials as readonly [Vector];
         nearest = Math.min(nearest, distance(on, point));
+        if (nearest <= enough) {
+          return nearest;
+        }
         const next = THREE.MathUtils.clamp(t + dot(subtract(point, on), along) / (dot(along, along) || 1), low, high);
         if (Math.abs(next - t) < 1e-9) {
           break;
@@ -143,22 +176,22 @@ const goesBackward = ({ points }: EdgeRun, { curves }: Chain): boolean => {
 };
 
 /**
- * Finds the trims of a face that are an edge, in steps far shorter than a frame.
+ * Finds the runs of trims of a face that can be an edge, in steps far shorter than a frame.
  *
  * @param shape - The part.
  * @param face - A face beside the edge.
  * @param run - The edge's polyline and the trims near it.
- * @returns The trims; `undefined` when no run of them is the edge.
+ * @returns Each run that starts and ends where the edge does and passes through its points.
  * @public
  */
-export function* edgePathSteps(
+export function* edgePathsSteps(
   shape: BrepPartShape,
   face: number,
   run: EdgeRun,
-): Generator<void, EdgePath | undefined, void> {
+): Generator<void, readonly EdgePath[], void> {
   const { points, isClosed, slack, nothing } = run;
   const total = polylineLength(points);
-  let best: EdgePath | undefined;
+  const paths: EdgePath[] = [];
   for (const chain of chainsOf(run)) {
     if (isClosed && chain.isReversed !== goesBackward(run, chain)) {
       continue;
@@ -185,8 +218,7 @@ export function* edgePathSteps(
         break;
       }
     }
-    const isBetter = best === undefined || deviation + gaps < best.deviation + best.gaps;
-    if (deviation > slack || !isBetter || long + gaps + 2 * (deviation + nothing) * points.length < total) {
+    if (deviation > slack || long + gaps + 2 * (deviation + nothing) * points.length < total) {
       continue;
     }
     const pieces = chain.curves.map(({ curve }, index) => ({
@@ -194,14 +226,134 @@ export function* edgePathSteps(
       isReversed: chain.isReversed,
       length: lengths[index]!.value,
     }));
-    best = {
+    paths.push({
       face,
       pieces: chain.isReversed ? pieces.toReversed() : pieces,
       length: long,
       lengthError: gaps + lengths.reduce((sum, { error }) => sum + error, 0),
       deviation,
       gaps,
-    };
+      trims,
+    });
   }
-  return best;
+  return paths;
+}
+
+/** Whether the quarters of the trims of either path are no farther from the other path than a distance: a step a trim. */
+function* alongSteps(a: EdgePath, b: EdgePath, within: number): Generator<void, boolean, void> {
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    for (const [{ samples }] of from.trims) {
+      if (comparedSamples.some((at) => distanceToTrims(to.trims, samples[at]!, within) > within)) {
+        return false;
+      }
+      yield;
+    }
+  }
+  return true;
+}
+
+type PathCircle = ShapeCircle & Readonly<{ sweep: number }>;
+
+/** The circle all of a path's trims lie on. */
+const circleOf = (shape: BrepPartShape, { face, pieces }: EdgePath, within: number): PathCircle | undefined => {
+  let circle: ShapeCircle | undefined;
+  let sweep = 0;
+  // A trim around a pole or an apex has no length, and says nothing of the edge that ends there.
+  for (const { curve } of pieces.filter(({ length: long }) => long > within)) {
+    const next = shape.circleOf(face, curve);
+    if (next === undefined) {
+      return undefined;
+    }
+    if (
+      circle !== undefined &&
+      (Math.abs(circle.radius - next.radius) > within || distance(circle.center, next.center) > within)
+    ) {
+      return undefined;
+    }
+    circle ??= next;
+    sweep += next.sweep;
+  }
+  return circle === undefined || circle.radius <= within ? undefined : { ...circle, sweep };
+};
+
+/** What a place on a path may be off by, and what the table's tolerances leave open of any place. */
+type EdgeErrors = Readonly<{ errorOf: (path: EdgePath) => number; within: number }>;
+
+/** A path of each face beside an edge that have one shape, the face that states the edge best first. */
+type Match = Readonly<{
+  paths: readonly EdgePath[];
+  misses: number;
+  circle: AgreedEdge['circle'];
+  /** Whether one face has a circle where the other has a line or another circle, within their errors of each other. */
+  isDisputed: boolean;
+}>;
+
+const matchOf = (shape: BrepPartShape, paths: readonly EdgePath[], { errorOf, within }: EdgeErrors): Match => {
+  const circles = paths.map((path) => circleOf(shape, path, within));
+  const [circle, ...others] = circles.filter((stated) => stated !== undefined);
+  const spread = Math.max(0, ...others.map(({ radius }) => Math.abs(radius - circle!.radius)));
+  const isStraight = paths.some(({ face, pieces }) => pieces.every(({ curve }) => shape.isStraight(face, curve)));
+  const allowed = paths.reduce((sum, path) => sum + errorOf(path), 0);
+  const isRound = circle !== undefined && !isStraight && spread <= allowed;
+  return {
+    // Only a face that is no net can say that the edge is a circle, and then it states the edge best.
+    paths: isRound && circles[0] === undefined ? paths.toReversed() : paths,
+    misses: paths.reduce((sum, { deviation, gaps }) => sum + deviation + gaps, 0),
+    circle: isRound ? { ...circle, spread } : undefined,
+    isDisputed: circle !== undefined && !isRound,
+  };
+};
+
+/**
+ * Picks the path of an edge that the faces beside it agree on, in steps far shorter than a frame.
+ *
+ * @param shape - The part.
+ * @param sides - The paths each face has for the edge, the face that states it best first.
+ * @param errors - What the places on the paths may be off by.
+ * @returns The edge; `undefined` when the faces have it otherwise, or have it in two ways as good.
+ * @public
+ */
+export function* agreedEdgeSteps(
+  shape: BrepPartShape,
+  sides: ReadonlyArray<readonly EdgePath[]>,
+  errors: EdgeErrors,
+): Generator<void, AgreedEdge | undefined, void> {
+  const { errorOf, within } = errors;
+  const [first = [], second] = sides;
+  const matches: Match[] = [];
+  for (const a of first) {
+    if (second === undefined) {
+      matches.push(matchOf(shape, [a], errors));
+    }
+    for (const b of second ?? []) {
+      if (yield* alongSteps(a, b, errorOf(a) + errorOf(b))) {
+        matches.push(matchOf(shape, [a, b], errors));
+      }
+    }
+  }
+  matches.sort((a, b) => Number(a.isDisputed) - Number(b.isDisputed) || a.misses - b.misses);
+  const [best] = matches;
+  if (best === undefined) {
+    return undefined;
+  }
+  // The points of the polyline are on the kernel's own curve: they tell paths apart that miss them by more than this.
+  const rivals = matches.filter(
+    ({ misses, isDisputed }) => isDisputed === best.isDisputed && misses <= best.misses + within,
+  );
+  const path = best.paths[0]!;
+  for (const { paths } of rivals.slice(1)) {
+    const other = paths[0]!;
+    if (other !== path && !(yield* alongSteps(path, other, errorOf(path) + errorOf(other)))) {
+      return undefined;
+    }
+  }
+  const { circle } = best;
+  const isRound = rivals.every(
+    (rival) => rival.circle !== undefined && Math.abs(rival.circle.radius - (circle?.radius ?? 0)) <= within,
+  );
+  const lengths = rivals.flatMap(({ paths }) => paths.map(({ length: long }) => long));
+  return { path, circle: isRound ? circle : undefined, lengthSpread: Math.max(...lengths) - Math.min(...lengths) };
 }

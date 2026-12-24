@@ -31,6 +31,8 @@ export type ShapePiece = Readonly<{
   seeds: () => ReadonlyArray<readonly number[]>;
   /** A ball around the whole piece: a centre and a radius, neither of which rests on samples. */
   ball: () => Readonly<{ center: Vector; radius: number }>;
+  /** No smaller than the length of the derivative along each parameter anywhere on the piece. */
+  fastest: () => readonly number[];
 }>;
 
 /**
@@ -161,6 +163,38 @@ const hullOf = ({ poles }: BezierPatch): readonly Vector[] =>
     return [poles[pole * 4]! / w, poles[pole * 4 + 1]! / w, poles[pole * 4 + 2]! / w];
   });
 
+/** No smaller than the length of a patch's partial derivatives anywhere on it: from the differences of its poles. */
+const patchFastest = (
+  { degreeU, degreeV }: Extract<Surface, { kind: 'bezierSet' }>,
+  patch: BezierPatch,
+): readonly [number, number] => {
+  const { box, poles } = patch;
+  const hull = hullOf(patch);
+  const [center] = hull as readonly [Vector];
+  const reach = Math.max(...hull.map((pole) => distance(pole, center)));
+  const weightOf = (pole: number): number => poles[pole * 4 + 3]!;
+  const least = Math.min(...hull.map((_, pole) => weightOf(pole)));
+  // About a pole, the derivative of `n / w` is `(n' - (n / w) w') / w`, and `n / w` is no longer than `reach`.
+  const along = (degree: number, stride: number, isLast: (pole: number) => boolean): number => {
+    let most = 0;
+    for (const [pole, from] of hull.entries()) {
+      if (!isLast(pole)) {
+        const next = pole + stride;
+        const [here, there] = [weightOf(pole), weightOf(next)];
+        const [a, b] = [subtract(from, center), subtract(hull[next]!, center)];
+        const step = Math.hypot(b[0] * there - a[0] * here, b[1] * there - a[1] * here, b[2] * there - a[2] * here);
+        most = Math.max(most, step + reach * Math.abs(there - here));
+      }
+    }
+    return (degree * most) / least;
+  };
+  const row = degreeU + 1;
+  return [
+    along(degreeU, 1, (pole) => pole % row === degreeU) / (box[1] - box[0] || 1),
+    along(degreeV, row, (pole) => pole >= row * degreeV) / (box[3] - box[2] || 1),
+  ];
+};
+
 /** Where a parameter lies in a patch's range, a rounding past its ends included. */
 const isWithin = (value: number, low: number, high: number): boolean => {
   const slack = 1e-7 * Math.max(1, high - low);
@@ -269,6 +303,9 @@ const lengthOver = (piece: ShapePiece, ends: readonly [number, number], runs: nu
   return total;
 };
 
+/** Whether a line keeps one of its two parameters, up to the rounding of its two ends. */
+const isStill = (span: number, value: number): boolean => Math.abs(span) <= 4e-7 * Math.max(1, Math.abs(value));
+
 /**
  * The exact shape of one part.
  *
@@ -287,6 +324,8 @@ export type BrepPartShape = Readonly<{
   curveLength: (face: number, curve: number, t?: number) => Calculated<number>;
   /** The circle a trim curve is, when the records of the face and the curve say so, and how far around it goes. */
   circleOf: (face: number, curve: number) => (ShapeCircle & Readonly<{ sweep: number }>) | undefined;
+  /** Whether the records of the face and the curve say that a trim curve is straight. */
+  isStraight: (face: number, curve: number) => boolean;
   /**
    * The centroid of a face's area, in steps shorter than a frame; `undefined` for a face of no area. Its error counts how
    * far a border `borderError` out of place moves it: far, for a sliver.
@@ -417,6 +456,13 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     return { center, radius: beyond + radius };
   };
 
+  /** {@link patchFastest} over all patches of a Bézier set. */
+  const netFastest = cached((face): readonly [number, number] => {
+    const read = surface(face) as Extract<Surface, { kind: 'bezierSet' }>;
+    const speeds = smoothPatches(face).map(({ patch }) => patchFastest(read, patch!));
+    return [Math.max(...speeds.map(([u]) => u)), Math.max(...speeds.map(([, v]) => v))];
+  });
+
   /** A curve of the `(u, v)` plane of a face, on its surface. */
   const onSurface = (face: number, evaluate: (u: number, v: number) => ShapeSample, border: Trim): ShapePiece => {
     const { type, at, fastest } = border;
@@ -461,6 +507,10 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
           seeds.map((seed) => piece.at(seed).point),
           longest / 2,
         );
+      },
+      fastest() {
+        const speed = fastestIn(surface(face)!, boxOf(face).slice(2) as [number, number]) ?? netFastest(face);
+        return [fastest[0] * speed[0] + fastest[1] * speed[1]];
       },
     };
     return piece;
@@ -541,6 +591,10 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
             (fastU * (u1 - u0)) / countU / 2 + (fastV * (v1 - v0)) / countV / 2,
           );
         },
+        fastest: () =>
+          patch !== undefined && read.kind === 'bezierSet'
+            ? patchFastest(read, patch)
+            : (fastestIn(read, [v0, v1]) ?? [Infinity, Infinity]),
       };
     });
     const around = curvesOf(face).length > 0 ? curvesOf(face).map((index) => trim(index)) : sidesOf(face);
@@ -616,8 +670,6 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
       return undefined;
     }
     const { u, v, du, dv } = at(0);
-    // A parameter line, up to the rounding of its two ends.
-    const isStill = (span: number, value: number): boolean => Math.abs(span) <= 4e-7 * Math.max(1, Math.abs(value));
     if (isStill(dv, v) && !isStill(du, u)) {
       const { point } = evaluator(face)!(u, v);
       const height = dot(subtract(point, frame.origin), frame.z);
@@ -636,6 +688,15 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
       };
     }
     return undefined;
+  };
+
+  const isStraight: BrepPartShape['isStraight'] = (face, index) => {
+    const { type, at } = trim(index);
+    const kind = surface(face)?.kind;
+    const { u, du } = at(0);
+    return (
+      type === curveType.line && (kind === 'plane' || ((kind === 'cylinder' || kind === 'cone') && isStill(du, u)))
+    );
   };
 
   const centroidSteps: BrepPartShape['centroidSteps'] = function* (face, borderError) {
@@ -763,6 +824,7 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     facePieces,
     curveLength,
     circleOf,
+    isStraight,
     centroidSteps,
     holds: isInside,
     isNearBorder,

@@ -18,6 +18,12 @@ const maximumSteps = 40;
 /** How many pairs of pieces are looked at between two yields. */
 const pairsPerStep = 20_000;
 
+/** Pairs of cells looked at to tell that two pieces are farther apart than what is found; then they are searched. */
+const mostCellPairs = 256;
+
+/** What a speed is raised by: the axes of a surface are 32-bit floats, and can be this much longer than one. */
+const roundedUp = 1 + 1e-6;
+
 /** Rows the pairs of two large shapes are put in, by distance. */
 const pairRows = 1024;
 
@@ -145,6 +151,59 @@ const minimize = (objective: Objective, range: Range, start: readonly number[]):
   return { x: at.x, value: at.now.value };
 };
 
+/** A box of a piece's parameters: the point in its middle, and how far any other of its points can be from that. */
+type Cell = Readonly<{ center: Vector; reach: number; halves: () => readonly [Cell, Cell] }>;
+
+/** The cells of the pieces one search has looked at: many pairs share a piece, and nothing of them is kept after it. */
+export type SearchedCells = Map<ShapePiece, Cell>;
+
+/** The cell around some parameters, `reaches` how far the piece can go along each from there; its halves are made once. */
+const cellOf = (
+  piece: ShapePiece,
+  middle: readonly number[],
+  { half, reaches }: Readonly<{ half: readonly number[]; reaches: readonly number[] }>,
+): Cell => {
+  let halves: readonly [Cell, Cell] | undefined;
+  return {
+    center: piece.at(middle).point,
+    reach: reaches.reduce((sum, reach) => sum + reach, 0),
+    halves() {
+      if (halves === undefined) {
+        const widest = reaches.indexOf(Math.max(...reaches));
+        const inHalf = (values: readonly number[]): readonly number[] =>
+          values.map((value, index) => (index === widest ? value / 2 : value));
+        const next = { half: inHalf(half), reaches: inHalf(reaches) };
+        const side = (sign: number): Cell =>
+          cellOf(
+            piece,
+            middle.map((value, index) => (index === widest ? value + sign * next.half[index]! : value)),
+            next,
+          );
+        halves = [side(-1), side(1)];
+      }
+      return halves;
+    },
+  };
+};
+
+/** The cell of all of a piece's parameters. */
+const wholeOf = (piece: ShapePiece, cells: SearchedCells): Cell => {
+  const known = cells.get(piece);
+  if (known !== undefined) {
+    return known;
+  }
+  const { low, high } = piece;
+  const half = low.map((from, index) => (high[index]! - from) / 2);
+  const speeds = piece.fastest();
+  const whole = cellOf(
+    piece,
+    low.map((from, index) => from + half[index]!),
+    { half, reaches: half.map((by, index) => by * speeds[index]! * roundedUp) },
+  );
+  cells.set(piece, whole);
+  return whole;
+};
+
 /** A piece in the frame two shapes share, with its samples and a ball that holds all of it. */
 type Placed = Readonly<{
   piece: ShapePiece;
@@ -210,12 +269,45 @@ const startsOf = <Start extends Readonly<{ x: readonly number[]; score: number }
   return starts;
 };
 
+/**
+ * Whether no point of one piece is nearer to the other than a distance, and that is certain: the larger cell of a pair is
+ * halved until its ball is far enough from the other's. A piece is taken with what its trims cut off, which only makes it
+ * nearer.
+ */
+const isApart = (whole: readonly [Cell, Cell], least: number): boolean => {
+  const pending = [whole];
+  for (let count = 0; count < mostCellPairs; count++) {
+    const pair = pending.pop();
+    if (pair === undefined) {
+      return true;
+    }
+    const [one, other] = pair;
+    const apart = distance(one.center, other.center);
+    if (apart < least) {
+      return false;
+    }
+    if (apart - one.reach - other.reach < least) {
+      if (one.reach >= other.reach) {
+        const [low, high] = one.halves();
+        pending.push([low, other], [high, other]);
+      } else {
+        const [low, high] = other.halves();
+        pending.push([one, low], [one, high]);
+      }
+    }
+  }
+  return pending.length === 0;
+};
+
 /** Searches one pair of pieces, a step a start; answers `best` when nothing nearer is on both. */
 function* searchPair(
   a: Placed,
   b: Placed,
-  best: NearestPoints | undefined,
+  { best, cells }: Readonly<{ best: NearestPoints | undefined; cells: SearchedCells }>,
 ): Generator<void, NearestPoints | undefined, void> {
+  if (best !== undefined && isApart([wholeOf(a.piece, cells), wholeOf(b.piece, cells)], best.distance)) {
+    return best;
+  }
   const split = a.piece.low.length;
   const box = { low: [...a.piece.low, ...b.piece.low], high: [...a.piece.high, ...b.piece.high] };
   const spans = box.low.map((from, index) => box.high[index]! - from);
@@ -284,14 +376,15 @@ function* searchPair(
  *
  * @param first - One shape.
  * @param second - The other, in the same frame.
- * @param known - Points already found, which are the answer when these shapes have none nearer.
+ * @param search - The points already `known`, which are the answer when these shapes have none nearer, and the `cells` that a
+ * search of many shapes shares between them.
  * @returns The points, after the steps; `undefined` for a shape of no pieces.
  * @public
  */
 export function* nearestSteps(
   first: MeasuredShape,
   second: MeasuredShape,
-  known?: NearestPoints,
+  { known, cells }: Readonly<{ known?: NearestPoints; cells: SearchedCells }> = { cells: new Map() },
 ): Generator<void, NearestPoints | undefined, void> {
   const isLarge = first.length * second.length > pairsPerStep;
   // The shapes are no farther apart than the far sides of two balls that both hold some of them.
@@ -325,7 +418,8 @@ export function* nearestSteps(
       if (best !== undefined && (least >= best.distance || best.distance === 0)) {
         return best;
       }
-      best = yield* searchPair(a, b, best);
+      best = yield* searchPair(a, b, { best, cells });
+      yield;
     }
   }
   return best;

@@ -716,6 +716,7 @@ describe('two bodies, one in or around the other', () => {
           holds: () => true,
           seeds: () => [[]],
           ball: () => ({ center: [x, 0, 0], radius: 0 }),
+          fastest: () => [],
         },
       ]);
     const read: number[] = [];
@@ -762,9 +763,78 @@ describe('two bodies, one in or around the other', () => {
       holds: () => isHeld,
       seeds: () => [[0.5, 0.5]],
       ball: () => ({ center: [x, 0.5, 0.5], radius: Math.SQRT1_2 }),
+      fastest: () => [1, 1],
     });
     const [near, far] = [placeShape([patch(0, true)]), placeShape([patch(1, false), patch(50, true)])];
     expect(finishSteps(nearestSteps(near, far))?.distance).toBe(50);
+  });
+
+  it('searches no piece that is farther away all along, however long it is', () => {
+    const searched = new Set<number>();
+    /** A rod of a metre: a ball around it reaches all the others. */
+    const rod = (x: number): ShapePiece => ({
+      low: [0],
+      high: [1],
+      at: ([t]) => ({ point: [x, 0, 1000 * t!], partials: [[0, 0, 1000]] }),
+      holds() {
+        searched.add(x);
+        return true;
+      },
+      seeds: () => Array.from({ length: 17 }, (_, index) => [index / 16]),
+      ball: () => ({ center: [x, 0, 500], radius: 500 }),
+      fastest: () => [1000],
+    });
+    const one = placeShape([rod(0)]);
+    const others = placeShape([rod(100), ...Array.from({ length: 50 }, (_, index) => rod(200 + index))]);
+    searched.clear();
+    expect(finishSteps(nearestSteps(one, others))?.distance).toBe(100);
+    expect([...searched].toSorted((a, b) => a - b)).toEqual([0, 100]);
+  });
+
+  /** The axes of a frame are 32-bit floats, a hair longer or shorter than one; the search allows for it. */
+  const roundedUp = 1 + 1e-6;
+
+  it('knows how fast a point can go on every face and trim', () => {
+    // What rules a pair out rests on it: one place where a piece is faster could hide the nearest point.
+    const faster: string[] = [];
+    const isFaster = ({ low, high, at: place, fastest }: ShapePiece): boolean => {
+      const speeds = fastest();
+      return Array.from({ length: 25 }, (_, sample) => {
+        const shares = low.length === 1 ? [sample / 24] : [(sample % 5) / 4, Math.floor(sample / 5) / 4];
+        return place(low.map((from, axis) => from + (high[axis]! - from) * shares[axis]!));
+      }).some(({ partials }) => partials.some((partial, axis) => Math.hypot(...partial) > speeds[axis]! * roundedUp));
+    };
+    const check = (table: FaceTable, name: string): void => {
+      for (const [part] of table.header.parts.entries()) {
+        const shape = readBrepPartShape(table, part);
+        for (let face = 0; face < shape.faceCount; face++) {
+          if (shape.facePieces(face).some((piece) => isFaster(piece))) {
+            faster.push(`${name} part ${part} face ${face}`);
+          }
+        }
+      }
+    };
+    check(tableOf('fixtures/measured-shapes.table.bin.gz'), 'measured-shapes');
+    check(tableOf('fixtures/nested-bodies.table.bin.gz'), 'nested-bodies');
+    check(tableOf(`${bench}bottle.table.bin.gz`), 'bottle');
+    expect(faster).toEqual([]);
+  });
+
+  it('knows it of a patch of uneven weights', () => {
+    const shape = readBrepPartShape(tableOf(`${bench}bottle.table.bin.gz`), 0);
+    const { patches } = shape.surface(28) as unknown as { patches: ReadonlyArray<{ poles: Float64Array }> };
+    for (const { poles } of patches) {
+      poles.set(poles.map((value, index) => value * (Math.floor(index / 4) % 3 === 1 ? 12 : 1)));
+    }
+    for (const { low, high, at: place, fastest } of shape.facePieces(28).filter((piece) => piece.low.length === 2)) {
+      const speeds = fastest();
+      for (let sample = 0; sample < 2500; sample++) {
+        const [u, v] = [(sample % 50) / 49, Math.floor(sample / 50) / 49];
+        const { partials } = place([low[0]! + (high[0]! - low[0]!) * u, low[1]! + (high[1]! - low[1]!) * v]);
+        expect(Math.hypot(...partials[0]!)).toBeLessThanOrEqual(speeds[0]! * roundedUp);
+        expect(Math.hypot(...partials[1]!)).toBeLessThanOrEqual(speeds[1]! * roundedUp);
+      }
+    }
   });
 });
 

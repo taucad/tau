@@ -23,7 +23,7 @@ enum Trial {
         var after = ""
         var dollars = 0.0
         var seconds = 0.0
-        var source = ""
+        var files: [String: String] = [:]
         var transcript: [JSONValue] = []
     }
     private struct Check: Encodable {
@@ -71,7 +71,7 @@ enum Trial {
         record.dollars = spent - before
         if let document = app.document {
             await document.settled()
-            record.source = document.source
+            record.files = document.files
             let last = try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil)
             record.after = document.failure ?? last?.report ?? "It could not be measured."
             if let picture = document.scene.flatMap({ app.renderer?.thumbnail(of: $0, size: 512) }) { save(picture, as: "\(name).png") }
@@ -156,6 +156,7 @@ enum Trial {
         Item(words: ["Something to hold ten triple A batteries upright on my desk"]),
         Item(words: ["A clip that holds a 6 millimeter cable to the edge of a 25 millimeter thick desk"]),
         Item(words: ["A toy car with four wheels that can turn"]),
+        Item(words: ["A little table with a dark wooden top and four shiny brass legs"]),
         // A fault that is there already and that the person does not mention: the handle floats 4 mm from the mug.
         Item(start: Demo.mug, words: ["Make the mug green"]),
         Item(start: Demo.mug, words: ["Make the walls thicker, it feels flimsy"]),

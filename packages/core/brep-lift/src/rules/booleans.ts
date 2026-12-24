@@ -927,7 +927,6 @@ export function* guardBooleans({
           upright: () => false,
         };
       }
-      demand(isZero(across), 'a plane at an angle has no clause rule');
       const normal = axis(unit);
       const place = at && mul(at, dot3(normal, unit));
       /** Whether a wall is clear of the plane; a circle that is not may have an edge in it. */
@@ -958,10 +957,7 @@ export function* guardBooleans({
         },
       };
     };
-    // A callback comes last: it was not asked about the edges another clause leaves out.
-    const choices = use.clauses
-      .toSorted((a, b) => Number(a.rule === 'edges.when') - Number(b.rule === 'edges.when'))
-      .map((clause) => choiceOf(clause));
+    const choices = use.clauses.map((clause) => choiceOf(clause));
     /** The walls and the heights with a chosen edge. */
     const chosen = new Set<Wall>();
     const levels = new Set<Term>();
@@ -1026,11 +1022,6 @@ export function* guardBooleans({
       demand(smooth || (!f.turn && !g.turn && dot3(u, v) > -1e-9), 'a sharp corner under a fillet');
       return smooth;
     };
-    const spans = (f: Wall, g: Wall): boolean => {
-      const [low, high] = extentOf(f.hull, g.n);
-      const at = dot3(valuesOf(g.p), g.n);
-      return low < at + contact && high > at - contact;
-    };
     // The kernel carries a fillet on along a smooth edge, and two walls on one surface may have one edge.
     for (const wall of chosen) {
       yield;
@@ -1074,11 +1065,9 @@ export function* guardBooleans({
               isSmooth(f, g);
               continue;
             }
+            // Two square walls may cross; short of that, one ends at a wall that is not square to the other.
             const isAcross = !f.turn && !g.turn && perpendicular(f.n, g.n);
-            if (isAcross && spans(f, g) && spans(g, f)) {
-              continue;
-            }
-            demand(apart(f, g, label, undefined, room), 'a fillet with no room');
+            demand(isAcross || apart(f, g, label, undefined, room), 'a fillet with no room');
           }
         }
       }

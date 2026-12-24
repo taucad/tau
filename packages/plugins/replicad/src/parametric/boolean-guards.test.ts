@@ -93,6 +93,15 @@ const moved: Record<string, string> = {
   'fillet-when.ts': `drawCircle(30).sketchOnPlane().extrude(20)
     .cut(drawCircle(p.y + 12).sketchOnPlane().extrude(30).translate([0, 0, p.x + 9]))
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > 16))`,
+  // Cylinders along the edges, and a sphere at each corner.
+  'fillet-all.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(p.y + 20).fillet(2)`,
+  'fillet-twice.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20).fillet(1, (e) => e.inPlane('XY', 20))
+    .fillet(1, (e) => e.inPlane('XY', 0))`,
+  'fillet-shell.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20).fillet(3, (e) => e.inDirection('Z'))
+    .shell(1, (f) => f.inPlane('XY', 20))`,
+  // Nothing says where the middle of a straight edge is.
+  'fillet-when-box.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20)
+    .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > p.y + 19))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -281,6 +290,9 @@ describe('boolean guards', () => {
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
     ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
     ['fillet-side.ts', 'a blend comes to have no room', -7.51],
+    ['fillet-twice.ts', 'no guard says what a second fillet does', 3],
+    ['fillet-shell.ts', 'no guard says what a shell of a rounded solid does', 3],
+    ['fillet-when-box.ts', 'the lift has no rule for what a callback asks', 3],
     ['fillet-when.ts', 'a callback comes to keep another edge', 3.01],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
@@ -297,6 +309,8 @@ describe('boolean guards', () => {
     ['level-parts.ts', -8.8],
     ['fillet-box.ts', 4.99],
     ['fillet-side.ts', 0.4],
+    ['fillet-all.ts', -30],
+    ['fillet-all.ts', 60],
     ['fillet-side.ts', -7.49],
     ['fillet-when.ts', 2.99],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
@@ -304,6 +318,11 @@ describe('boolean guards', () => {
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');
     const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
     expect(read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome).toBe('agrees');
+  });
+
+  it('should say that a test of the geometry is behind a parameter when the lift has no rule for it', async () => {
+    const { slots } = await artifactOf('fillet-when-box.ts');
+    expect(slots.find(({ name }) => name === 'y')).toMatchObject({ level: 'structural', reason: 'geometry-read' });
   });
 
   it('refuses a contact that holds on one piece of `Math.max` only', async () => {

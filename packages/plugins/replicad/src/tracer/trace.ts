@@ -375,7 +375,6 @@ type Asking = {
 const createAsking = (
   library: Pick<ReplicadLibrary, 'bypassOperationCache'>,
   tracer: Pick<ScalarTracer, 'unwrap'>,
-  isQuiet: () => boolean,
 ): Asking => {
   let edges: AskedEdge[] = [];
   let records: Array<() => void> = [];
@@ -393,7 +392,7 @@ const createAsking = (
       current = undefined;
     },
     place(receiver, point) {
-      if (!current || !isQuiet() || tracer.unwrap(receiver) !== current.element) {
+      if (!current || tracer.unwrap(receiver) !== current.element) {
         return;
       }
       const { x, y, z } = library.bypassOperationCache(() => {
@@ -414,10 +413,7 @@ const createAsking = (
     },
     settle(isCovered) {
       const asked = edges;
-      const isKnown =
-        isCovered &&
-        asked.length > 0 &&
-        asked.every(({ point, kept, tests }) => point && kept !== undefined && tests.length > 0);
+      const isKnown = isCovered && asked.length > 0 && asked.every(({ point, kept }) => point && kept !== undefined);
       if (!isKnown) {
         for (const record of records) {
           record();
@@ -1231,7 +1227,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
       },
     },
   );
-  const asking = createAsking(library, tracer, () => running.length === 1 && running[0]!.isQuiet === true);
+  const asking = createAsking(library, tracer);
   const answers = recordAnswers(tracer, ledger, { operations, running, isListed, takeRecorded });
   const tests: TestUse[] = [];
   const main =

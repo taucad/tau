@@ -288,7 +288,7 @@ describe('answers of the library that hold no number', () => {
         'tests something else of the edge too',
         asks("element.pointAt(0.5).x > p.w - 1 && element.geomType === 'CIRCLE'"),
       ],
-      ['tests nothing of some edges', asks('p.x > 100 || (element.pointAt(0.5), true)')],
+      ['asks nothing of some edges', asks('p.x < 100 || element.pointAt(0.5).x > 1')],
       ['keeps the middle', asks('{ const at = element.pointAt(0.5); on = at.x > 27; return at.x > p.w - 1; }')],
       [
         'takes the middle of another edge',

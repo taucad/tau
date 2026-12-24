@@ -35,7 +35,12 @@ inline std::string text(Ctx c, Val v) {
   return out;
 }
 inline Val string(Ctx c, const std::string& t) { return JSValueMakeString(c, Str(t)); }
-inline Val error(Ctx c, const std::string& t) { Val a = string(c, t); return JSObjectMakeError(c, 1, &a, nullptr); }
+// Made by the script's own `Error`, because one from `JSObjectMakeError` does not know where the script was.
+inline Val error(Ctx c, const std::string& t) {
+  Val a = string(c, t), made = nullptr, maker = JSObjectGetProperty(c, JSContextGetGlobalObject(c), Str("Error"), nullptr);
+  if (JSValueIsObject(c, maker)) made = JSObjectCallAsConstructor(c, const_cast<JSObjectRef>(maker), 1, &a, nullptr);
+  return made ? made : JSObjectMakeError(c, 1, &a, nullptr);
+}
 
 // ---- names
 struct Name {

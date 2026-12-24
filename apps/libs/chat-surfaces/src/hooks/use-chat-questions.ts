@@ -12,7 +12,7 @@ import {
   lateAnswerMessage,
   lateAnswers,
 } from '@taucad/chat';
-import type { AnswersFile, Ask, AskAnswers, QuestionReply } from '@taucad/chat';
+import type { AnswersFile, Ask, AskAnswers, QuestionReply, AskId } from '@taucad/chat';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
@@ -28,9 +28,9 @@ export type ChatQuestions = {
   readonly recordFailure?: string | undefined;
   /** Says how many recorded asks this build could not read; the readable asks still show beside it. */
   readonly skippedAsksNotice?: string | undefined;
-  readonly answer: (askId: string, questionId: string, reply: QuestionReply) => Promise<void>;
-  readonly hold: (askId: string) => Promise<void>;
-  readonly decline: (askId: string) => Promise<void>;
+  readonly answer: (askId: AskId, questionId: string, reply: QuestionReply) => Promise<void>;
+  readonly hold: (askId: AskId) => Promise<void>;
+  readonly decline: (askId: AskId) => Promise<void>;
 };
 
 /** The project's file manager; a chat's questions are read and answered only inside one. */
@@ -105,7 +105,7 @@ const skippedAsksNoticeOf = (skippedAsks: number): string | undefined => {
 };
 
 /** Resolve a known ask whose host can consume this version, or a settled historical ask. */
-const editableAsk = (asks: readonly Ask[], askId: string): Ask => {
+const editableAsk = (asks: readonly Ask[], askId: AskId): Ask => {
   const ask = asks.find((candidate) => candidate.id === askId);
   if (ask === undefined) {
     throw new Error('This question is no longer available.');
@@ -214,7 +214,7 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
   );
 
   const answer = useCallback(
-    async (askId: string, questionId: string, reply: QuestionReply): Promise<void> => {
+    async (askId: AskId, questionId: string, reply: QuestionReply): Promise<void> => {
       const ask = editableAsk(asks, askId);
       const at = new Date().toISOString();
       const question = ask.questions.find((candidate) => candidate.id === questionId);
@@ -256,7 +256,7 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
   );
 
   const hold = useCallback(
-    async (askId: string): Promise<void> => {
+    async (askId: AskId): Promise<void> => {
       editableAsk(asks, askId);
       if (answers[askId]?.heldAt !== undefined) {
         return;
@@ -271,7 +271,7 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
   );
 
   const decline = useCallback(
-    async (askId: string): Promise<void> => {
+    async (askId: AskId): Promise<void> => {
       editableAsk(asks, askId);
       await mutate((file) => ({
         ...file,

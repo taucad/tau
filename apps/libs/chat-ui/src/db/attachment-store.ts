@@ -21,6 +21,8 @@ import {
   isSupportedAttachmentMediaType,
 } from '#utils/attachment.utils.js';
 import type { AttachmentReference, StoredAttachment } from '#utils/attachment.utils.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /** The filesystem surface an attachment or composer record store needs, so tests and hosts can supply anything shaped like it. */
 export type AttachmentClient = {
@@ -193,12 +195,12 @@ export function createAttachmentStore(client: AttachmentClient, directory: strin
  */
 export function createChatAttachmentStore(
   client: AttachmentClient,
-  projectId: string,
-  chatId: string,
+  projectId: WorkingCopyId,
+  chatId: ChatName,
 ): AttachmentStore {
   return createAttachmentStore(client, chatAttachmentsPath(projectId, chatId));
 }
 
 /** The directory `createChatAttachmentStore` roots at, for readers that resolve references without a store. */
-export const chatAttachmentsPath = (projectId: string, chatId: string): string =>
+export const chatAttachmentsPath = (projectId: WorkingCopyId, chatId: ChatName): string =>
   `/projects/${projectId}/${chatRecordsPath(chatId)}/attachments`;

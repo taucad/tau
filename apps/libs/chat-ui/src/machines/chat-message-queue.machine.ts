@@ -9,8 +9,11 @@ import { createActor, createAsyncLogic, createCallbackLogic, setup, types } from
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 
-export type ChatMessageQueueMachineInput = Readonly<{ chatId: ChatId; projectId: string }>;
+export type ChatMessageQueueMachineInput = Readonly<{ chatId: ChatId; projectId: WorkingCopyId }>;
 export type QueueAdvanceResult = Readonly<{
   items: readonly QueuedChatMessage[];
   status: 'waiting' | 'changed' | 'blocked';
@@ -21,8 +24,10 @@ export type ChatMessageQueueMachineContext = ChatMessageQueueMachineInput &
     items: readonly QueuedChatMessage[];
     revision: number;
     error: string | undefined;
-    sendingId: string | undefined;
+    sendingId: MessageId | undefined;
   }>;
+/** The queue as the store holds it now, and the message being sent. */
+type LoadedQueue = Readonly<{ items: readonly QueuedChatMessage[]; sendingId?: MessageId }>;
 export const chatMessageQueueIgnoredEvents: ReadonlyArray<readonly [state: string, eventType: string]> = [];
 export const chatMessageQueueMachine = setup({
   schemas: {
@@ -31,9 +36,9 @@ export const chatMessageQueueMachine = setup({
       refresh: z.object({}),
       retry: z.object({}),
       watchFailed: z.object({ error: z.string() }),
-      loaded: types<{ items: readonly QueuedChatMessage[]; sendingId?: string }>(),
+      loaded: types<LoadedQueue>(),
     },
-    input: z.object({ chatId: chatIdSchema, projectId: z.string().min(1) }),
+    input: z.object({ chatId: chatIdSchema, projectId: workingCopyIdSchema }),
   },
   actors: {
     advance: createAsyncLogic<

@@ -10,6 +10,10 @@ import {
 } from '#db/composer-record-store.js';
 import type { ComposerRecord, ComposerRecordPatch } from '#db/composer-record-store.js';
 import { buildDraftMessage } from '#hooks/draft.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copy1 = exampleId(workingCopyIdSchema, 'project-1');
 
 const imageHash = 'a'.repeat(64);
 const documentHash = 'b'.repeat(64);
@@ -111,15 +115,15 @@ const memoryClient = (initial?: Readonly<Record<string, string>>) => {
   };
 };
 
-const chatPath = composerRecordPaths.chat('project-1', 'chat-1');
+const chatPath = composerRecordPaths.chat(copy1, 'chat-1');
 
 describe('composer record store', () => {
   describe('paths', () => {
     it('should pin both record families under the Home composers root', () => {
       expect(composerRecordPaths.newProject).toBe('/.tau/composers/new-project.json');
-      expect(composerRecordPaths.chat('project-1', 'chat-1')).toBe('/.tau/composers/chats/project-1/chat-1.json');
-      expect(composerRecordPaths.unread('project-1')).toBe('/.tau/composers/chats/project-1/unread.json');
-      expect(composerRecordPaths.project('project-1')).toBe('/.tau/composers/chats/project-1');
+      expect(composerRecordPaths.chat(copy1, 'chat-1')).toBe(`/.tau/composers/chats/${copy1}/chat-1.json`);
+      expect(composerRecordPaths.unread(copy1)).toBe(`/.tau/composers/chats/${copy1}/unread.json`);
+      expect(composerRecordPaths.project(copy1)).toBe(`/.tau/composers/chats/${copy1}`);
     });
 
     it('should never touch a project tree or a chat ref tree', async () => {
@@ -144,7 +148,7 @@ describe('composer record store', () => {
       const stored = await createComposerRecordStore(client, chatPath).attachments.put(png, 'image/png');
 
       expect([...client.files.keys()]).toEqual([
-        `/.tau/composers/chats/project-1/chat-1/attachments/${stored.hash}.png`,
+        `/.tau/composers/chats/${copy1}/chat-1/attachments/${stored.hash}.png`,
       ]);
     });
   });
@@ -576,7 +580,7 @@ describe('composer record store', () => {
 
     it('should drop an unread entry set to false', async () => {
       const client = memoryClient();
-      const store = createComposerRecordStore(client, composerRecordPaths.unread('project-1'));
+      const store = createComposerRecordStore(client, composerRecordPaths.unread(copy1));
 
       await store.patch({ unread: { chatOne: true, chatTwo: true } });
       await store.patch({ unread: { chatOne: false } });
@@ -589,7 +593,7 @@ describe('composer record store', () => {
 
     it('should drop a read receipt set to false, and refuse one that is not a row key (PV-S8)', async () => {
       const client = memoryClient();
-      const path = composerRecordPaths.unread('project-1');
+      const path = composerRecordPaths.unread(copy1);
       const store = createComposerRecordStore(client, path);
 
       await store.patch({

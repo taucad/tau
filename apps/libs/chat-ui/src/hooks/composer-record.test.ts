@@ -13,6 +13,10 @@ import { composerRecordPaths, createComposerRecordStore } from '#db/composer-rec
 import { createComposerRecordActor, draftPersistenceFor } from '#hooks/composer-record.js';
 import { composerRecordMachine } from '#machines/composer-record.machine.js';
 import { spyOnSend } from '@taucad/ui-core/lib/xstate-test.utils';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copy1 = exampleId(workingCopyIdSchema, 'project_1');
 
 const unused = async (): Promise<never> => {
   throw new Error('The selection hand-off never touches the store.');
@@ -26,7 +30,7 @@ const recordRead: { type: 'recordRead'; result: ComposerRecordReadResult } = {
 
 const store = createComposerRecordStore(
   { readFile: unused, writeFile: unused, exists: unused, readdir: unused, unlink: unused, rmdir: unused },
-  composerRecordPaths.chat('project_1', 'chat_1'),
+  composerRecordPaths.chat(copy1, 'chat_1'),
 );
 
 describe('draftPersistenceFor', () => {
@@ -64,7 +68,7 @@ describe('draftPersistenceFor', () => {
   /* The rest of the seam, each against a real store: a removed or miswired actor fails its row (S18). */
   describe('against a real record', () => {
     const notFound = (path: string): Error => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
-    const path = composerRecordPaths.chat('project_1', 'chat_2');
+    const path = composerRecordPaths.chat(copy1, 'chat_2');
     const open = () => {
       const files = new Map<string, Uint8Array<ArrayBuffer>>();
       const client = {

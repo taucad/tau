@@ -15,8 +15,12 @@ import type {
   ChatMessageQueueMachineInput,
   QueueAdvanceResult,
 } from '#machines/chat-message-queue.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
-const input = { chatId: chatIdSchema.parse('chat'), projectId: 'project' };
+const copyExample = exampleId(workingCopyIdSchema, 'project');
+
+const input = { chatId: chatIdSchema.parse('chat'), projectId: copyExample };
 const waiting: QueueAdvanceResult = { items: [], status: 'waiting' };
 const setupActor = (advance: (signal: AbortSignal, canDeliver: boolean) => Promise<QueueAdvanceResult>) => {
   const cleanup = vi.fn();
@@ -30,10 +34,12 @@ const setupActor = (advance: (signal: AbortSignal, canDeliver: boolean) => Promi
   return { actor, cleanup };
 };
 describe('chat message queue coordination', () => {
-  /* An unchecked caller's empty chat id: set past the type, which a parsed chat id never is. */
+  /* An unchecked caller's empty id: set past the type, which a parsed id never is. */
   const emptyChat = { ...input };
   Reflect.set(emptyChat, 'chatId', '');
-  it.each([emptyChat, { ...input, projectId: '' }])(
+  const emptyProject = { ...input };
+  Reflect.set(emptyProject, 'projectId', '');
+  it.each([emptyChat, emptyProject])(
     'should reject an empty identity at the validated boundary: %j',
     (invalidInput) => {
       const guard = guardActors({ ignore: { 'chat-message-queue': chatMessageQueueIgnoredEvents } });

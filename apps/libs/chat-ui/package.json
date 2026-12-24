@@ -125,6 +125,7 @@
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",
     "@taucad/revisions": "workspace:*",
+    "@taucad/runtime": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/ui-core": "workspace:*",

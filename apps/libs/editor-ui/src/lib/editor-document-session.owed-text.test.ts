@@ -21,6 +21,11 @@ import type {
   OwedEditorText,
 } from '#lib/editor-document-session.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+/** The same working copy for the same seed. */
+const copyNamed = (seed: string) => exampleId(workingCopyIdSchema, seed);
 
 /*
  * A7e (I6, B7): text a document had not confirmed on disk when the page went is recorded at `pagehide`, synchronously,
@@ -78,8 +83,12 @@ async function closeWithUnsavedEdit(
   const content = service('one\n');
   /* The save is in flight when the page goes: it never answers. */
   content.saveEditor.mockReturnValue(Promise.withResolvers<void>().promise);
-  setEditorTextScope(projectId, scope);
-  const session = new EditorDocumentSession({ contentService: content, projectId, textDebts: debts });
+  setEditorTextScope(copyNamed(projectId), scope);
+  const session = new EditorDocumentSession({
+    contentService: content,
+    projectId: copyNamed(projectId),
+    textDebts: debts,
+  });
   await session.acquire('main.ts');
   session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'mine' }] });
   /* Never answers; held only so the save is in flight. */
@@ -87,7 +96,7 @@ async function closeWithUnsavedEdit(
   session.flushSaves();
   session.recordOwedText();
   session.dispose();
-  setEditorTextScope(projectId, undefined);
+  setEditorTextScope(copyNamed(projectId), undefined);
   expect(pending).toBeInstanceOf(Promise);
 }
 
@@ -108,15 +117,19 @@ describe('EditorDocumentSession owed text (A7e)', () => {
   it('should record a document whose save had not answered at pagehide, under the published scope only', async () => {
     const debts = createDebts();
     await closeWithUnsavedEdit('p-record', debts);
-    const [record] = debts.list({ scope: ada, projectId: 'p-record' });
+    const [record] = debts.list({ scope: ada, projectId: copyNamed('p-record') });
     expect(record).toMatchObject({ path: 'main.ts', text: 'mine\n' });
     expect(record?.base).toBe(stringToBase64('one\n'));
-    expect(debts.list({ scope: bea, projectId: 'p-record' })).toEqual([]);
+    expect(debts.list({ scope: bea, projectId: copyNamed('p-record') })).toEqual([]);
 
     /* Without a scope nothing is recorded: the session does not know whose text it is. */
     const none = createDebts();
     const content = service('one\n');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-unscoped', textDebts: none });
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-unscoped'),
+      textDebts: none,
+    });
     await session.acquire('main.ts');
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'mine' }] });
     session.recordOwedText();
@@ -127,22 +140,26 @@ describe('EditorDocumentSession owed text (A7e)', () => {
   it('should record nothing for a clean document, and clear its own record once its save is confirmed', async () => {
     const debts = createDebts();
     const content = service('one\n');
-    setEditorTextScope('p-clean', ada);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-clean', textDebts: debts });
+    setEditorTextScope(copyNamed('p-clean'), ada);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-clean'),
+      textDebts: debts,
+    });
     await session.acquire('main.ts');
     session.recordOwedText();
     expect(debts.records.size).toBe(0);
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'two' }] });
     /* A pagehide the document survives (the back/forward cache) records the edit; its confirmed save clears it. */
     session.recordOwedText();
-    expect(debts.list({ scope: ada, projectId: 'p-clean' })).toHaveLength(1);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-clean') })).toHaveLength(1);
     content.peekOutcome.mockReturnValue(outcome('two\n'));
     await session.save('main.ts');
-    expect(debts.list({ scope: ada, projectId: 'p-clean' })).toEqual([]);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-clean') })).toEqual([]);
     session.recordOwedText();
     expect(debts.records.size).toBe(0);
     session.dispose();
-    setEditorTextScope('p-clean', undefined);
+    setEditorTextScope(copyNamed('p-clean'), undefined);
   });
 
   it('should keep today’s behaviour when storage refuses the write at pagehide (quota)', async () => {
@@ -160,7 +177,7 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     });
     expect(() => {
       editorTextDebts.write(
-        { scope: ada, projectId: 'p-quota' },
+        { scope: ada, projectId: copyNamed('p-quota') },
         { token: 't', path: 'a.ts', base: stringToBase64('a'), text: 'b', at: Date.now() },
       );
     }).not.toThrow();
@@ -168,7 +185,7 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');
     });
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-quota' })).toEqual([]);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-quota') })).toEqual([]);
   });
 
   it('should replay the owed text through the checked save against its base before a pane adopts the file', async () => {
@@ -177,21 +194,25 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     const content = service('one\n');
     const saved = Promise.withResolvers<void>();
     content.saveEditor.mockReturnValue(saved.promise);
-    setEditorTextScope('p-replay', ada);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-replay', textDebts: debts });
-    expect(isOwingEditorText('p-replay')).toBe(true);
+    setEditorTextScope(copyNamed('p-replay'), ada);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-replay'),
+      textDebts: debts,
+    });
+    expect(isOwingEditorText(copyNamed('p-replay'))).toBe(true);
     const document = await session.acquire('main.ts');
     expect(document?.text).toBe('mine\n');
     expect(content.saveEditor).toHaveBeenCalledWith('main.ts', bytes('mine\n'), bytes('one\n'));
-    expect(debts.list({ scope: ada, projectId: 'p-replay' })).toHaveLength(1);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-replay') })).toHaveLength(1);
     content.peekOutcome.mockReturnValue(outcome('mine\n'));
     saved.resolve();
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-replay' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-replay') })).toEqual([]);
     });
-    expect(isOwingEditorText('p-replay')).toBe(false);
+    expect(isOwingEditorText(copyNamed('p-replay'))).toBe(false);
     session.dispose();
-    setEditorTextScope('p-replay', undefined);
+    setEditorTextScope(copyNamed('p-replay'), undefined);
   });
 
   it('should refuse a replay whose base moved into the conflict record, never onto the file', async () => {
@@ -200,74 +221,86 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     const content = service('theirs\n');
     const answer = Promise.withResolvers<EditorConflictOutcome>();
     const record = vi.fn(async () => answer.promise);
-    setEditorTextScope('p-moved', ada);
+    setEditorTextScope(copyNamed('p-moved'), ada);
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-moved',
+      projectId: copyNamed('p-moved'),
       textDebts: debts,
       recordEditorConflict: record,
     });
     await vi.waitFor(() => {
       expect(record).toHaveBeenCalledWith({ path: 'main.ts', base: 'one\n', mine: 'mine\n' });
     });
-    expect(isRecordingEditorConflict('p-moved')).toBe(true);
+    expect(isRecordingEditorConflict(copyNamed('p-moved'))).toBe(true);
     expect(content.saveEditor).not.toHaveBeenCalled();
     const opened = await session.acquire('main.ts');
     expect(opened?.text).toBe('theirs\n');
     answer.resolve(recorded);
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-moved' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-moved') })).toEqual([]);
     });
-    expect(isRecordingEditorConflict('p-moved')).toBe(false);
+    expect(isRecordingEditorConflict(copyNamed('p-moved'))).toBe(false);
     session.dispose();
-    setEditorTextScope('p-moved', undefined);
+    setEditorTextScope(copyNamed('p-moved'), undefined);
   });
 
   it('should clear a record whose text is already on disk, with no save', async () => {
     const debts = createDebts();
     await closeWithUnsavedEdit('p-landed', debts);
     const content = service('mine\n');
-    setEditorTextScope('p-landed', ada);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-landed', textDebts: debts });
+    setEditorTextScope(copyNamed('p-landed'), ada);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-landed'),
+      textDebts: debts,
+    });
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-landed' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-landed') })).toEqual([]);
     });
     expect(content.saveEditor).not.toHaveBeenCalled();
     session.dispose();
-    setEditorTextScope('p-landed', undefined);
+    setEditorTextScope(copyNamed('p-landed'), undefined);
   });
 
   it('should never replay another account’s text, and keep it for that account', async () => {
     const debts = createDebts();
     await closeWithUnsavedEdit('p-second', debts, ada);
     const content = service('one\n');
-    setEditorTextScope('p-second', bea);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-second', textDebts: debts });
+    setEditorTextScope(copyNamed('p-second'), bea);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-second'),
+      textDebts: debts,
+    });
     const opened = await session.acquire('main.ts');
     expect(opened?.text).toBe('one\n');
     expect(content.saveEditor).not.toHaveBeenCalled();
-    expect(debts.list({ scope: ada, projectId: 'p-second' })).toHaveLength(1);
-    expect(isOwingEditorText('p-second')).toBe(false);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-second') })).toHaveLength(1);
+    expect(isOwingEditorText(copyNamed('p-second'))).toBe(false);
     session.dispose();
-    setEditorTextScope('p-second', undefined);
+    setEditorTextScope(copyNamed('p-second'), undefined);
   });
 
   it('should replay over a pane opened before the scope, but record it as a conflict once the person typed', async () => {
     const debts = createDebts();
     await closeWithUnsavedEdit('p-late', debts);
     const content = service('one\n');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-late', textDebts: debts });
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-late'),
+      textDebts: debts,
+    });
     const document = await session.acquire('main.ts');
     expect(document?.text).toBe('one\n');
     content.peekOutcome.mockReturnValue(outcome('mine\n'));
-    setEditorTextScope('p-late', ada);
+    setEditorTextScope(copyNamed('p-late'), ada);
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-late' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-late') })).toEqual([]);
     });
     expect(document?.text).toBe('mine\n');
     expect(content.saveEditor).toHaveBeenCalledWith('main.ts', bytes('mine\n'), bytes('one\n'));
     session.dispose();
-    setEditorTextScope('p-late', undefined);
+    setEditorTextScope(copyNamed('p-late'), undefined);
 
     await closeWithUnsavedEdit('p-typed', debts);
     const typedContent = service('one\n');
@@ -278,13 +311,13 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     );
     const typedSession = new EditorDocumentSession({
       contentService: typedContent,
-      projectId: 'p-typed',
+      projectId: copyNamed('p-typed'),
       textDebts: debts,
       recordEditorConflict: record,
     });
     await typedSession.acquire('main.ts');
     typedSession.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'new' }] });
-    setEditorTextScope('p-typed', ada);
+    setEditorTextScope(copyNamed('p-typed'), ada);
     await vi.waitFor(() => {
       expect(record).toHaveBeenCalledWith({ path: 'main.ts', base: 'one\n', mine: 'mine\n' });
     });
@@ -292,9 +325,9 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     expect(typedContent.saveEditor).not.toHaveBeenCalled();
     /* Unchanged is no record of the text: it is kept until the pane's own save lands. */
     await vi.waitFor(() => {
-      expect(isRecordingEditorConflict('p-typed')).toBe(false);
+      expect(isRecordingEditorConflict(copyNamed('p-typed'))).toBe(false);
     });
-    expect(debts.list({ scope: ada, projectId: 'p-typed' })).toHaveLength(1);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-typed') })).toHaveLength(1);
     disk.text = 'new\n';
     typedContent.resolve.mockResolvedValue(outcome('new\n'));
     typedContent.peekOutcome.mockReturnValue(outcome('new\n'));
@@ -303,11 +336,11 @@ describe('EditorDocumentSession owed text (A7e)', () => {
       expect(record).toHaveBeenCalledTimes(2);
     });
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-typed' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-typed') })).toEqual([]);
     });
     expect(typedSession.get('main.ts')?.text).toBe('new\n');
     typedSession.dispose();
-    setEditorTextScope('p-typed', undefined);
+    setEditorTextScope(copyNamed('p-typed'), undefined);
   });
 
   it('should keep the record when the replay cannot land, for a later open', async () => {
@@ -319,10 +352,10 @@ describe('EditorDocumentSession owed text (A7e)', () => {
       failed.resolve();
       throw new Error('disk full');
     });
-    setEditorTextScope('p-fail', ada);
+    setEditorTextScope(copyNamed('p-fail'), ada);
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-fail',
+      projectId: copyNamed('p-fail'),
       textDebts: editorTextDebts,
     });
     await failed.promise;
@@ -330,11 +363,11 @@ describe('EditorDocumentSession owed text (A7e)', () => {
       expect(session.get('main.ts')?.text).toBe('mine\n');
     });
     await macrotask();
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-fail' })).toHaveLength(1);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-fail') })).toHaveLength(1);
     /* Kept, it still owes: the owed close cut waits for a later open. */
-    expect(isOwingEditorText('p-fail')).toBe(true);
+    expect(isOwingEditorText(copyNamed('p-fail'))).toBe(true);
     session.dispose();
-    setEditorTextScope('p-fail', undefined);
+    setEditorTextScope(copyNamed('p-fail'), undefined);
   });
 
   it('should keep at most the record limit in storage, dropping the oldest, and drop expired records on read', () => {
@@ -342,7 +375,7 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     vi.setSystemTime(1_000_000_000_000);
     for (let index = 0; index <= editorTextDebtLimit; index += 1) {
       editorTextDebts.write(
-        { scope: ada, projectId: 'p-cap' },
+        { scope: ada, projectId: copyNamed('p-cap') },
         {
           token: `t${String(index)}`,
           path: `f${String(index)}.ts`,
@@ -352,38 +385,38 @@ describe('EditorDocumentSession owed text (A7e)', () => {
         },
       );
     }
-    const kept = editorTextDebts.list({ scope: ada, projectId: 'p-cap' });
+    const kept = editorTextDebts.list({ scope: ada, projectId: copyNamed('p-cap') });
     expect(kept).toHaveLength(editorTextDebtLimit);
     expect(kept.some((record) => record.path === 'f0.ts')).toBe(false);
     const keys = Object.keys(localStorage).filter((key) => key.startsWith(editorTextDebtStorageKeyPrefix));
     expect(keys).toHaveLength(editorTextDebtLimit);
 
     vi.setSystemTime(1_000_000_000_000 + editorTextDebtLimit + editorTextDebtMaxAgeMilliseconds + 1);
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-cap' })).toEqual([]);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-cap') })).toEqual([]);
     expect(Object.keys(localStorage).filter((key) => key.startsWith(editorTextDebtStorageKeyPrefix))).toEqual([]);
   });
 
   it('should owe text for a project while a record exists under its scope, even with no editor mounted', () => {
-    setEditorTextScope('p-owing', ada);
-    expect(isOwingEditorText('p-owing')).toBe(false);
+    setEditorTextScope(copyNamed('p-owing'), ada);
+    expect(isOwingEditorText(copyNamed('p-owing'))).toBe(false);
     editorTextDebts.write(
-      { scope: ada, projectId: 'p-owing' },
+      { scope: ada, projectId: copyNamed('p-owing') },
       { token: 't', path: 'a.ts', base: stringToBase64('a'), text: 'b', at: Date.now() },
     );
-    expect(isOwingEditorText('p-owing')).toBe(true);
-    setEditorTextScope('p-owing', bea);
-    expect(isOwingEditorText('p-owing')).toBe(false);
-    setEditorTextScope('p-owing', undefined);
+    expect(isOwingEditorText(copyNamed('p-owing'))).toBe(true);
+    setEditorTextScope(copyNamed('p-owing'), bea);
+    expect(isOwingEditorText(copyNamed('p-owing'))).toBe(false);
+    setEditorTextScope(copyNamed('p-owing'), undefined);
   });
 
   it('should not replay its own record as the page goes, even when the store signals the write', async () => {
     const content = service('one\n');
     content.saveEditor.mockReturnValue(Promise.withResolvers<void>().promise);
     const record = vi.fn(async (): Promise<EditorConflictOutcome> => recorded);
-    setEditorTextScope('p-own', ada);
+    setEditorTextScope(copyNamed('p-own'), ada);
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-own',
+      projectId: copyNamed('p-own'),
       textDebts: editorTextDebts,
       recordEditorConflict: record,
     });
@@ -396,10 +429,10 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     await macrotask();
     expect(record).not.toHaveBeenCalled();
     expect(content.resolve.mock.calls.length).toBe(reads);
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-own' })).toHaveLength(1);
-    expect(isOwingEditorText('p-own')).toBe(true);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-own') })).toHaveLength(1);
+    expect(isOwingEditorText(copyNamed('p-own'))).toBe(true);
     session.dispose();
-    setEditorTextScope('p-own', undefined);
+    setEditorTextScope(copyNamed('p-own'), undefined);
     expect(pending).toBeInstanceOf(Promise);
   });
 
@@ -408,13 +441,17 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     await closeWithUnsavedEdit('p-stuck', debts);
     const content = service('one\n');
     content.resolve.mockReturnValue(Promise.withResolvers<FileContentResult>().promise);
-    setEditorTextScope('p-stuck', ada);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-stuck', textDebts: debts });
-    expect(isOwingEditorText('p-stuck')).toBe(true);
+    setEditorTextScope(copyNamed('p-stuck'), ada);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-stuck'),
+      textDebts: debts,
+    });
+    expect(isOwingEditorText(copyNamed('p-stuck'))).toBe(true);
     session.dispose();
-    expect(isOwingEditorText('p-stuck')).toBe(false);
-    expect(debts.list({ scope: ada, projectId: 'p-stuck' })).toHaveLength(1);
-    setEditorTextScope('p-stuck', undefined);
+    expect(isOwingEditorText(copyNamed('p-stuck'))).toBe(false);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-stuck') })).toHaveLength(1);
+    setEditorTextScope(copyNamed('p-stuck'), undefined);
   });
 
   it('should not adopt a replay once the person it was taken up for is no longer the one recording', async () => {
@@ -423,29 +460,33 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     const content = service('one\n');
     const read = Promise.withResolvers<FileContentResult>();
     content.resolve.mockReturnValueOnce(read.promise);
-    setEditorTextScope('p-swap', ada);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-swap', textDebts: debts });
-    setEditorTextScope('p-swap', bea);
+    setEditorTextScope(copyNamed('p-swap'), ada);
+    const session = new EditorDocumentSession({
+      contentService: content,
+      projectId: copyNamed('p-swap'),
+      textDebts: debts,
+    });
+    setEditorTextScope(copyNamed('p-swap'), bea);
     read.resolve(outcome('one\n'));
     const opened = await session.acquire('main.ts');
     expect(opened?.text).toBe('one\n');
     expect(content.saveEditor).not.toHaveBeenCalled();
-    expect(debts.list({ scope: ada, projectId: 'p-swap' })).toHaveLength(1);
+    expect(debts.list({ scope: ada, projectId: copyNamed('p-swap') })).toHaveLength(1);
     session.dispose();
-    setEditorTextScope('p-swap', undefined);
+    setEditorTextScope(copyNamed('p-swap'), undefined);
   });
 
   it('should keep text two pages left owed for one path, replaying the later as a conflict over the earlier', async () => {
     /* In the real store, a second page's text for the same path is a record of its own, not a write over the first. */
     await closeWithUnsavedEdit('p-two', editorTextDebts);
     await closeWithUnsavedEdit('p-two', editorTextDebts);
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-two' })).toHaveLength(2);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-two') })).toHaveLength(2);
     localStorage.clear();
     /* Listed later-first, replayed earlier-first. */
     const debts = createDebts();
     const owed = { path: 'main.ts', base: stringToBase64('one\n') };
-    debts.write({ scope: ada, projectId: 'p-two' }, { ...owed, token: 'later', text: 'also\n', at: 2000 });
-    debts.write({ scope: ada, projectId: 'p-two' }, { ...owed, token: 'earlier', text: 'mine\n', at: 1000 });
+    debts.write({ scope: ada, projectId: copyNamed('p-two') }, { ...owed, token: 'later', text: 'also\n', at: 2000 });
+    debts.write({ scope: ada, projectId: copyNamed('p-two') }, { ...owed, token: 'earlier', text: 'mine\n', at: 1000 });
 
     const content = service('one\n');
     const record = vi.fn(async (): Promise<EditorConflictOutcome> => recorded);
@@ -453,21 +494,21 @@ describe('EditorDocumentSession owed text (A7e)', () => {
       content.resolve.mockResolvedValue({ kind: 'text', content: data });
       content.peekOutcome.mockReturnValue({ kind: 'text', content: data });
     });
-    setEditorTextScope('p-two', ada);
+    setEditorTextScope(copyNamed('p-two'), ada);
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-two',
+      projectId: copyNamed('p-two'),
       textDebts: debts,
       recordEditorConflict: record,
     });
     await vi.waitFor(() => {
-      expect(debts.list({ scope: ada, projectId: 'p-two' })).toEqual([]);
+      expect(debts.list({ scope: ada, projectId: copyNamed('p-two') })).toEqual([]);
     });
     expect(content.saveEditor).toHaveBeenCalledTimes(1);
     expect(content.saveEditor).toHaveBeenCalledWith('main.ts', bytes('mine\n'), bytes('one\n'));
     expect(record).toHaveBeenCalledWith({ path: 'main.ts', base: 'one\n', mine: 'also\n' });
     session.dispose();
-    setEditorTextScope('p-two', undefined);
+    setEditorTextScope(copyNamed('p-two'), undefined);
   });
 
   it('should record nothing for an unedited file whose bytes decode with a mark or a replaced byte', async () => {
@@ -476,18 +517,18 @@ describe('EditorDocumentSession owed text (A7e)', () => {
       const file: FileContentResult = { kind: 'text', content: raw };
       content.resolve.mockResolvedValue(file);
       content.peekOutcome.mockReturnValue(file);
-      setEditorTextScope('p-bom', ada);
+      setEditorTextScope(copyNamed('p-bom'), ada);
       const session = new EditorDocumentSession({
         contentService: content,
-        projectId: 'p-bom',
+        projectId: copyNamed('p-bom'),
         textDebts: editorTextDebts,
       });
       // oxlint-disable-next-line eslint/no-await-in-loop -- one file at a time, each in its own session.
       await session.acquire('main.ts');
       session.recordOwedText();
-      expect(editorTextDebts.list({ scope: ada, projectId: 'p-bom' })).toEqual([]);
+      expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-bom') })).toEqual([]);
       session.dispose();
-      setEditorTextScope('p-bom', undefined);
+      setEditorTextScope(copyNamed('p-bom'), undefined);
     }
   });
 
@@ -495,10 +536,10 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     const content = service('one\n');
     content.saveEditor.mockReturnValue(Promise.withResolvers<void>().promise);
     const record = vi.fn(async (): Promise<EditorConflictOutcome> => recorded);
-    setEditorTextScope('p-twice', ada);
+    setEditorTextScope(copyNamed('p-twice'), ada);
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-twice',
+      projectId: copyNamed('p-twice'),
       textDebts: editorTextDebts,
       recordEditorConflict: record,
     });
@@ -510,10 +551,10 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     session.apply('main.ts', { expectedVersion: 2, origin: 'view', changes: [{ from: 0, to: 4, insert: 'more' }] });
     session.recordOwedText();
     await macrotask();
-    expect(editorTextDebts.list({ scope: ada, projectId: 'p-twice' })).toMatchObject([{ text: 'more\n' }]);
+    expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-twice') })).toMatchObject([{ text: 'more\n' }]);
     expect(record).not.toHaveBeenCalled();
     session.dispose();
-    setEditorTextScope('p-twice', undefined);
+    setEditorTextScope(copyNamed('p-twice'), undefined);
     expect(pending).toBeInstanceOf(Promise);
   });
 });

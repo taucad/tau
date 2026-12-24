@@ -28,6 +28,7 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var redoSteps: [Snapshot] = []
     @ObservationIgnored private var gesture: String?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var savingGeometry: Task<Void, Never>?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     private struct Snapshot {
@@ -49,9 +50,8 @@ final class ModelDocument: Identifiable {
         readSource()
     }
 
-    /// Load the saved geometry cache, then build.
-    func open() async {
-        if let cache = await store.geometryCache(of: id) { await engine.importCache(cache) }
+    /// Show the model. The engine answers from disk when nothing changed since it was last built.
+    func open() {
         if !isEmpty { advance(.changed) }
     }
 
@@ -176,6 +176,7 @@ final class ModelDocument: Identifiable {
     }
 
     private func advance(_ event: BuildEvent, result: Result<ModelScene, any Error>? = nil) {
+        savingGeometry?.cancel()
         let step = buildScheduleStep(state: schedule, event: event)
         schedule = step.next
         switch result {
@@ -191,6 +192,7 @@ final class ModelDocument: Identifiable {
             let finished = waiting
             waiting = []
             for continuation in finished { continuation.resume() }
+            saveGeometry()
         }
     }
 
@@ -217,6 +219,14 @@ final class ModelDocument: Identifiable {
         }
     }
 
+    /// Waits for the same quiet, so the values a drag passes through never reach the disk.
+    private func saveGeometry() {
+        savingGeometry = Task { [engine] in
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            await engine.save()
+        }
+    }
+
     func saveNow() async {
         saving?.cancel()
         saving = nil
@@ -230,11 +240,13 @@ final class ModelDocument: Identifiable {
     /// The project is going away: a build still running is of no use to anyone.
     func stop() { engine.stop() }
 
-    /// Save everything, including the picture for the project list and the engine's cache.
+    /// Save everything, including the picture for the project list and the finished geometry.
     func close(thumbnail: Data?) async {
         await saveNow()
         if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
-        await store.saveGeometryCache(engine.exportCache(), of: id)
+        savingGeometry?.cancel()
+        await engine.save()
+        await engine.tidy()
     }
 }
 

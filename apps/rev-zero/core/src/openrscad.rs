@@ -5,14 +5,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use openrscad_eval::{EvalOutput, FileResolver, LoadedFile, eval_program_with_budget};
 use openrscad_geom::{
-    self as geom, CacheEnvelope, GeomCache, Kernel as _, Mesh, RustManifoldKernel, render_cached_diag,
-    render_groups_cached,
+    self as geom, GeomCache, Mesh, render_cached_diag, render_groups_cached,
 };
 use openrscad_ir::Node;
 
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
-use crate::kernel::{BUILD, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::memo::Memo;
 use crate::mesh::PartMesh;
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
@@ -27,7 +27,14 @@ const IDENTITY: Identity = Identity { id: "openrscad", version: "1" };
 
 #[derive(Default)]
 pub(crate) struct OpenRscad {
-    cache: Arc<Mutex<GeomCache>>,
+    kept: Arc<Kept>,
+}
+
+/// What earlier builds left behind: whole subtrees, and the steps inside their booleans.
+#[derive(Default)]
+struct Kept {
+    subtrees: Mutex<GeomCache>,
+    steps: Memo,
 }
 
 /// A panic can leave the cache half written, so a poisoned one starts again empty.
@@ -40,10 +47,6 @@ fn lock(cache: &Mutex<GeomCache>) -> MutexGuard<'_, GeomCache> {
     })
 }
 
-fn envelope() -> CacheEnvelope {
-    CacheEnvelope { engine_version: BUILD.to_owned(), kernel_id: RustManifoldKernel::new().id().to_owned() }
-}
-
 fn failed(error: geom::GeomError) -> EngineError {
     EngineError::Geometry { reason: error.to_string() }
 }
@@ -52,7 +55,12 @@ fn failed(error: geom::GeomError) -> EngineError {
 struct Resolver<'a>(&'a dyn Files);
 
 /// The path a file names, from the project's root. `None` when it leaves the project.
+///
+/// A path that starts with `/` is already from the root. The evaluator joins a nested file's
+/// path to its folder itself and then asks again from that same folder, so folders are given to
+/// it that way (`Resolver::load`). Without it, `lib/a.scad` could not use its neighbour.
 fn resolve(path: &str, from: &str) -> Option<String> {
+    let from = if path.starts_with('/') { "" } else { from };
     let mut names: Vec<&str> = Vec::new();
     for name in from.split('/').chain(path.split('/')) {
         match name {
@@ -70,7 +78,7 @@ impl FileResolver for Resolver<'_> {
     fn load(&self, path: &str, from_dir: &str) -> Option<LoadedFile> {
         let key = resolve(path, from_dir)?;
         let source = std::str::from_utf8(&self.0.read(&key)?).ok()?.to_owned();
-        let dir = key.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
+        let dir = format!("/{}", key.rsplit_once('/').map_or("", |(dir, _)| dir));
         Some(LoadedFile { key, source, dir })
     }
 
@@ -96,6 +104,10 @@ fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Vec<String>), EngineError>
 }
 
 impl Kernel for OpenRscad {
+    fn identity(&self) -> Identity {
+        IDENTITY
+    }
+
     fn extensions(&self) -> &'static [&'static str] {
         &["scad"]
     }
@@ -106,7 +118,7 @@ impl Kernel for OpenRscad {
         let parts = parts::split(output.node)
             .into_iter()
             .map(|piece| Part {
-                recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.cache))),
+                recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
                 color: piece.color,
                 mode: piece.mode,
@@ -121,7 +133,7 @@ impl Kernel for OpenRscad {
         stop.check()?;
         let node: &Node = &output.node;
         let (mesh, diagnostics) =
-            render_cached_diag(node, &RustManifoldKernel::new(), &mut lock(&self.cache)).map_err(failed)?;
+            render_cached_diag(node, &self.kept.steps, &mut lock(&self.kept.subtrees)).map_err(failed)?;
         if let Some(reason) = diagnostics.errors.into_iter().next() {
             return Err(EngineError::Geometry { reason });
         }
@@ -141,8 +153,8 @@ impl Kernel for OpenRscad {
         let text = &*input.text()?;
         let outline = crate::engine::model_outline(text.to_owned());
         let places = Places::new(text, &outline);
-        let mut cache = lock(&self.cache);
-        let kernel = RustManifoldKernel::new();
+        let mut cache = lock(&self.kept.subtrees);
+        let kernel = &self.kept.steps;
         let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };
         let mut empty: Vec<Option<(u32, u32)>> = Vec::new();
         let mut triangles = 0;
@@ -151,7 +163,7 @@ impl Kernel for OpenRscad {
                 continue;
             }
             stop.check()?;
-            let (mesh, _) = render_cached_diag(&piece.node, &kernel, &mut cache).map_err(failed)?;
+            let (mesh, _) = render_cached_diag(&piece.node, kernel, &mut cache).map_err(failed)?;
             if mesh.is_empty() {
                 empty.push(piece.span);
                 continue;
@@ -171,11 +183,11 @@ impl Kernel for OpenRscad {
             return Ok(measured);
         }
         stop.check()?;
-        let (fused, diagnostics) = render_cached_diag(&output.node, &kernel, &mut cache).map_err(failed)?;
+        let (fused, diagnostics) = render_cached_diag(&output.node, kernel, &mut cache).map_err(failed)?;
         measured.errors = diagnostics.errors;
         let Mesh { verts, tris } = fused.welded(CONTACT);
         measured.fused = Some(Surface { verts, tris });
-        let mut cuts = Cuts { cache: &mut cache, missed: BTreeMap::new() };
+        let mut cuts = Cuts { kernel, cache: &mut cache, missed: BTreeMap::new() };
         cuts.walk(&output.node);
         measured.missed_cuts =
             cuts.missed.into_iter().filter(|(_, missed)| *missed).map(|(span, _)| places.at(Some(span))).collect();
@@ -183,19 +195,14 @@ impl Kernel for OpenRscad {
     }
 
     fn trim(&self, bytes: usize) {
-        lock(&self.cache).trim_to(CACHED_SUBTREES, bytes);
+        // The steps earn their place: without them one changed feature redoes the whole body.
+        let steps = self.kept.steps.trim(bytes / 2);
+        lock(&self.kept.subtrees).trim_to(CACHED_SUBTREES, bytes - steps);
     }
 
     fn clear(&self) {
-        *lock(&self.cache) = GeomCache::default();
-    }
-
-    fn save_cache(&self) -> Vec<u8> {
-        lock(&self.cache).export_since(0, &envelope())
-    }
-
-    fn load_cache(&self, bytes: &[u8]) -> bool {
-        lock(&self.cache).import_bytes(bytes, &envelope()).is_ok()
+        *lock(&self.kept.subtrees) = GeomCache::default();
+        self.kept.steps.clear();
     }
 }
 
@@ -203,14 +210,14 @@ impl Kernel for OpenRscad {
 struct Subtree {
     node: Node,
     key: ShapeKey,
-    cache: Arc<Mutex<GeomCache>>,
+    kept: Arc<Kept>,
 }
 
 impl Subtree {
-    fn new(node: Node, cache: Arc<Mutex<GeomCache>>) -> Self {
+    fn new(node: Node, kept: Arc<Kept>) -> Self {
         let mut hasher = KeyHasher::new(IDENTITY);
         parts::hash(&node, &mut hasher);
-        Self { key: hasher.key(), node, cache }
+        Self { key: hasher.key(), node, kept }
     }
 }
 
@@ -232,12 +239,12 @@ impl Recipe for Subtree {
     }
 
     fn build(&self, _stop: &Stop) -> Result<Shape, EngineError> {
-        let kernel = RustManifoldKernel::new();
-        let mut cache = lock(&self.cache);
-        let (fused, diagnostics) = render_cached_diag(&self.node, &kernel, &mut cache).map_err(failed)?;
+        let kernel = &self.kept.steps;
+        let mut cache = lock(&self.kept.subtrees);
+        let (fused, diagnostics) = render_cached_diag(&self.node, kernel, &mut cache).map_err(failed)?;
         // A colour inside a boolean splits the part into regions; otherwise the fused mesh is the part.
         let regions = if geom::has_display_attrs(&self.node) {
-            render_groups_cached(&self.node, &kernel, &mut cache)
+            render_groups_cached(&self.node, kernel, &mut cache)
                 .map_err(failed)?
                 .into_iter()
                 .filter_map(|group| {
@@ -290,13 +297,14 @@ impl<'a> Places<'a> {
 /// Cuts that take nothing away. A statement counts only when all of its uses miss, so a grid of
 /// holes that runs past the edge is not reported.
 struct Cuts<'a> {
+    kernel: &'a Memo,
     cache: &'a mut GeomCache,
     missed: BTreeMap<(u32, u32), bool>,
 }
 
 impl Cuts<'_> {
     fn bounds(&mut self, node: &Node) -> Option<([f64; 3], [f64; 3])> {
-        render_cached_diag(node, &RustManifoldKernel::new(), self.cache).ok()?.0.bbox()
+        render_cached_diag(node, self.kernel, self.cache).ok()?.0.bbox()
     }
 
     fn walk(&mut self, node: &Node) {

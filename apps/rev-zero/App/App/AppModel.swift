@@ -59,7 +59,7 @@ final class AppModel {
     }
 
     func enterBackground() async {
-        // A few seconds are enough to write the project and its cache.
+        // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await keep()
         UIApplication.shared.endBackgroundTask(task)
@@ -91,7 +91,7 @@ final class AppModel {
         try await store.save(project, source: source)
         let document = ModelDocument(project: project, source: source, store: store, device: renderer.device)
         self.document = document
-        await document.open()
+        document.open()
         await reload()
     }
 

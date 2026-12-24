@@ -22,7 +22,7 @@ These rules apply here only and win over the rest of the repository where they d
 The web version ran out of memory on phones. Treat growth as a defect.
 
 - One project is open at a time. Closing it frees its engine, meshes, textures and tasks.
-- Rebuild only what changed. Geometry is cached by structure in the core; the app asks for a mesh once and the core keeps no copy.
+- Rebuild only what changed. The core caches geometry by structure and keeps no copy of a mesh. Every input of a build is in its key or its recorded reads.
 - Every cache has a byte budget from `memory_plan` and empties on a memory warning.
 - Draw on demand. A model at rest uses no GPU. Anti-aliasing and depth textures are memoryless.
 - Store every long-lived `Task` and cancel it. Hold `self` weakly in anything that outlives a call.

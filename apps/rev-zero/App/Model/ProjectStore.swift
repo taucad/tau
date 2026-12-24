@@ -3,15 +3,13 @@ import os
 
 /// Projects on this device: one folder each, holding `project.json`, `main.scad` and a thumbnail.
 ///
-/// The engine's cache lives in Caches, where the system may delete it: losing it costs time, not work.
+/// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
 actor ProjectStore {
     private let root: URL
-    private let caches: URL
     private let log = Logger(subsystem: "com.taucad.revzero", category: "store")
 
     init(root: URL = .documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)) {
         self.root = root
-        caches = .cachesDirectory.appending(path: "Geometry", directoryHint: .isDirectory)
     }
 
     nonisolated func thumbnail(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/thumbnail.png") }
@@ -48,22 +46,9 @@ actor ProjectStore {
 
     func delete(_ id: UUID) throws {
         try FileManager.default.removeItem(at: folder(id))
-        try? FileManager.default.removeItem(at: cacheFile(id))
-    }
-
-    func geometryCache(of id: UUID) -> Data? { try? Data(contentsOf: cacheFile(id)) }
-
-    func saveGeometryCache(_ data: Data, of id: UUID) {
-        do {
-            try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
-            try data.write(to: cacheFile(id), options: .atomic)
-        } catch {
-            log.error("Geometry cache not saved: \(error, privacy: .public)")
-        }
     }
 
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
-    private func cacheFile(_ id: UUID) -> URL { caches.appending(path: "\(id.uuidString).cache") }
 }
 
 nonisolated extension JSONEncoder {

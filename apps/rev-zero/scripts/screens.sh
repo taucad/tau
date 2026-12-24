@@ -9,26 +9,38 @@ out="$2"
 bundle=com.taucad.revzero
 mkdir -p "$out"
 
-device="$(xcrun simctl list devices available --json | python3 -c '
+# The newest phone or tablet of a kind, started and with the app on it.
+start() {
+  device="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
+kind, name = sys.argv[1:]
 runtimes = json.load(sys.stdin)["devices"]
-phones = [(r, d) for r, ds in runtimes.items() if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "Pro" in d["name"]]
-print(sorted(phones, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])')"
-xcrun simctl boot "$device"
+found = [(r, d) for r, ds in runtimes.items() if "iOS" in r for d in ds if d["name"].startswith(kind) and name in d["name"]]
+print(sorted(found, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])' "$1" "$2")"
+  boot
+  xcrun simctl install "$device" "$app"
+}
+
+boot() {
+  xcrun simctl bootstatus "$device" -b > /dev/null
+  xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+}
+
+device=
 trap 'xcrun simctl shutdown "$device"' EXIT
-xcrun simctl bootstatus "$device" -b > /dev/null
-xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
-xcrun simctl install "$device" "$app"
+start iPhone Pro
+# Goes before the names of the files.
+prefix=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$1-$2.log" patience="${3:-60}"
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-60}"
   xcrun simctl ui "$device" appearance "$look" || return 2
   xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
   # The app says when the view is ready; the wait after it is for the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
-  xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null || return 2
+  xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # Read whole before searching: a search that stops early would look like a failure.
   local running
@@ -44,8 +56,7 @@ shoot() {
   if [[ "$result" == 2 ]]; then
     echo "$1 ($2): starting the simulator again"
     xcrun simctl shutdown "$device" || true
-    xcrun simctl bootstatus "$device" -b > /dev/null
-    xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+    boot
     result=0
     take "$@" || result=$?
   fi
@@ -63,6 +74,12 @@ grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-sh
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
+# One of the sizes for people who need large text.
+xcrun simctl ui "$device" content_size accessibility-extra-large
+prefix=large-text-
+for view in welcome projects model sliders parts conversation settings; do shoot "$view" light || failed=1; done
+prefix=
+xcrun simctl ui "$device" content_size large
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
@@ -93,6 +110,10 @@ grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed
 grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
+xcrun simctl shutdown "$device"
+start iPad Pro
+prefix=ipad-
+for view in welcome projects model sliders parts conversation settings assembly-parts; do shoot "$view" light || failed=1; done
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"

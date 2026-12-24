@@ -10,13 +10,14 @@ struct ProjectScreen: View {
     @State private var exported: ExportedFile?
     @State private var isExporting = false
     @State private var height: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         @Bindable var app = app
         ZStack {
             Theme.canvas.ignoresSafeArea()
             if let renderer = app.renderer {
-                ModelView(document: document, renderer: renderer, bottomInset: app.panel == nil ? 60 : height * 0.45)
+                ModelView(document: document, renderer: renderer, bottomInset: isCovered ? height * 0.45 : 60)
                     .ignoresSafeArea()
             }
             if document.isEmpty, !app.agent.isWorking {
@@ -25,8 +26,8 @@ struct ProjectScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        // A panel brings its own bar; a second one would only show through it.
-        .safeAreaInset(edge: .bottom) { if app.panel == nil { dock } }
+        // A sheet brings its own bar; a second one would only show through it.
+        .safeAreaInset(edge: .bottom) { if !isCovered { dock } }
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -48,10 +49,17 @@ struct ProjectScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { document.rename(name) }
         }
-        .sheet(item: $app.panel) { PanelSheet(panel: $0, document: document) }
+        .sheet(item: isWide ? .constant(nil) : $app.panel) { PanelSheet(panel: $0, document: document) }
+        .inspector(isPresented: Binding(get: { isWide && app.panel != nil }, set: { if !$0, isWide { app.panel = nil } })) { // NATIVE
+            if let panel = app.panel { PanelContent(panel: panel, document: document).inspectorColumnWidth(min: 320, ideal: 360, max: 440) }
+        }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .fullScreenCover(isPresented: $app.isInRoom) { RoomScreen(document: document) }
     }
+
+    /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
+    private var isWide: Bool { width == .regular }
+    private var isCovered: Bool { app.panel != nil && !isWide }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -83,6 +91,7 @@ struct ProjectScreen: View {
             .padding(.horizontal, Theme.pad)
             AgentBar()
         }
+        .frame(maxWidth: Theme.barWidth)
     }
 
     private func export(_ format: ExportFormat) {
@@ -125,11 +134,26 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-/// Sliders, parts or the conversation, over the lower half while the model stays in reach above.
+/// A panel over the lower half, while the model stays in reach above.
 private struct PanelSheet: View {
     let panel: Panel
     let document: ModelDocument
-    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PanelContent(panel: panel, document: document, hasBar: true)
+            .presentationDetents([.medium, .large])
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            .presentationContentInteraction(.scrolls)
+    }
+}
+
+/// Sliders, parts or the conversation.
+private struct PanelContent: View {
+    let panel: Panel
+    let document: ModelDocument
+    /// Beside the model, the screen's own bar stays in view.
+    var hasBar = false
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         NavigationStack {
@@ -142,11 +166,8 @@ private struct PanelSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
-            .safeAreaBar(edge: .bottom) { AgentBar() } // NATIVE: blurs what scrolls beneath
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { app.panel = nil } } }
+            .safeAreaBar(edge: .bottom) { if hasBar { AgentBar() } } // NATIVE: blurs what scrolls beneath
         }
-        .presentationDetents([.medium, .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        .presentationContentInteraction(.scrolls)
     }
 }

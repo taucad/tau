@@ -1,5 +1,6 @@
 /RevZero.xcodeproj
 /App/Resources/Info.plist
+/App/Resources/Licences.json
 /build
 /Packages/RevZeroCore/RevZeroCoreFFI.xcframework
 /Packages/RevZeroCore/Sources/RevZeroCore/*.swift

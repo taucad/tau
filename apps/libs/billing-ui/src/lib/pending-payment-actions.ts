@@ -1,4 +1,9 @@
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import { paymentActionIdSchema } from '@taucad/billing/billing-ids';
+import type { PaymentActionId } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
 
 /**
@@ -16,30 +21,39 @@ export const pendingPaymentActionLifetimeMilliseconds = 24 * 60 * 60 * 1000;
 const storageKey = `${appMetaConfig.databasePrefix}pending-payment-actions`;
 
 /**
- * One stored action. `ownerId` is the text the window that opened it stored, compared with the session's user id; a
- * stored action is never rewritten for its owner's shape. @public
+ * One stored action. Its ids are what the window that opened it stored, so either may be text no kind has: the row keeps
+ * it as it was written, and nothing is rewritten for the shape of an id. @public
  */
 export type PendingPaymentAction = Readonly<{
-  actionId: string;
+  actionId: Recorded<PaymentActionId>;
   environment: string;
-  ownerId: string;
+  ownerId: Recorded<UserId>;
   openedAt: number;
 }>;
+
+/** One row as the store holds it, before its ids are read. */
+type StoredRow = Omit<PendingPaymentAction, 'actionId' | 'ownerId'> & Readonly<{ actionId: string; ownerId: string }>;
 
 const read = (): PendingPaymentAction[] => {
   try {
     const raw = globalThis.localStorage.getItem(storageKey);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
     return Array.isArray(parsed)
-      ? parsed.filter(
-          (entry): entry is PendingPaymentAction =>
-            typeof entry === 'object' &&
-            entry !== null &&
-            typeof (entry as PendingPaymentAction).actionId === 'string' &&
-            typeof (entry as PendingPaymentAction).environment === 'string' &&
-            typeof (entry as PendingPaymentAction).ownerId === 'string' &&
-            typeof (entry as PendingPaymentAction).openedAt === 'number',
-        )
+      ? parsed
+          .filter(
+            (entry): entry is StoredRow =>
+              typeof entry === 'object' &&
+              entry !== null &&
+              typeof (entry as StoredRow).actionId === 'string' &&
+              typeof (entry as StoredRow).environment === 'string' &&
+              typeof (entry as StoredRow).ownerId === 'string' &&
+              typeof (entry as StoredRow).openedAt === 'number',
+          )
+          .map((entry) => ({
+            ...entry,
+            actionId: recordedBillingId(paymentActionIdSchema, entry.actionId),
+            ownerId: recordedBillingId(userIdSchema, entry.ownerId),
+          }))
       : [];
   } catch {
     return [];
@@ -69,7 +83,8 @@ export const rememberPendingPaymentAction = (entry: PendingPaymentAction): void 
 };
 
 /**
- * The actions an identity still follows, dropping the expired ones.
+ * The actions an identity still follows, dropping the expired ones. A stored id that names no payment action is left
+ * out, as the API answers none by it; its row stays until it expires.
  *
  * @param identity - The environment and owner.
  * @param now - Epoch milliseconds.
@@ -79,7 +94,7 @@ export const rememberPendingPaymentAction = (entry: PendingPaymentAction): void 
 export const pendingPaymentActions = (
   identity: Readonly<{ environment: string; ownerId: UserId }>,
   now: number,
-): string[] => {
+): PaymentActionId[] => {
   const all = read();
   const live = all.filter((entry) => now - entry.openedAt < pendingPaymentActionLifetimeMilliseconds);
   if (live.length !== all.length) {
@@ -87,7 +102,7 @@ export const pendingPaymentActions = (
   }
   return live
     .filter((entry) => entry.environment === identity.environment && entry.ownerId === identity.ownerId)
-    .map((entry) => entry.actionId);
+    .flatMap((entry) => paymentActionIdSchema.safeParse(entry.actionId).data ?? []);
 };
 
 /**
@@ -96,6 +111,6 @@ export const pendingPaymentActions = (
  * @param actionId - The action.
  * @public
  */
-export const forgetPendingPaymentAction = (actionId: string): void => {
+export const forgetPendingPaymentAction = (actionId: PaymentActionId): void => {
   write(read().filter((entry) => entry.actionId !== actionId));
 };

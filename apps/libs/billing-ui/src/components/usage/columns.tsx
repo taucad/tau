@@ -5,10 +5,11 @@ import { DataTableColumnHeader } from '@taucad/ui-kit/components/data-table';
 import { formatNumberAbbreviation } from '@taucad/ui-core/utils/number.utils';
 import { formatCreditAtomsDisplay } from '@taucad/billing';
 import type { WireUsageEvent } from '@taucad/billing';
+import type { CreditTransactionId } from '@taucad/billing/billing-ids';
 import { getUsageColor } from '#components/usage/provider-colors.js';
 
 /** Stable row identity used for sorting keys and the open detail row. */
-export const usageEventId = (event: WireUsageEvent): string =>
+export const usageEventId = (event: WireUsageEvent): CreditTransactionId =>
   event.kind === 'base' ? event.baseTransactionId : event.transactionId;
 
 const executionLabels = {

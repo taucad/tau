@@ -92,7 +92,7 @@ export type LiftRuleName =
 
 /**
  * What a script's callback did with one edge at the base. A `read` node in a test whose label ends in `.x`, `.y` or
- * `.z` is that coordinate of `point`.
+ * `.z` is that coordinate of `point`: a caller hands over no test of a number of another edge.
  * @public
  */
 export type AskedEdge = Readonly<{

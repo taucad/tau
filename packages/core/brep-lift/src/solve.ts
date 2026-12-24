@@ -131,14 +131,10 @@ export function equations(math: Arithmetic) {
     };
     return pair(a, b) ?? pair(b, a);
   };
-  const det3 = (m: ReadonlyArray<readonly Term[]>): Term =>
-    add(
-      sub(
-        mul(m[0]![0]!, sub(mul(m[1]![1]!, m[2]![2]!), mul(m[1]![2]!, m[2]![1]!))),
-        mul(m[0]![1]!, sub(mul(m[1]![0]!, m[2]![2]!), mul(m[1]![2]!, m[2]![0]!))),
-      ),
-      mul(m[0]![2]!, sub(mul(m[1]![0]!, m[2]![1]!), mul(m[1]![1]!, m[2]![0]!))),
-    );
+  const det3 = (rows: ReadonlyArray<readonly Term[]>): Term => {
+    const [a, b, c] = rows as readonly [Vec, Vec, Vec];
+    return vdot(a, vcross(b, c));
+  };
   /** A 3 by 3 solve by Cramer's rule. */
   const solve3 = (a: ReadonlyArray<readonly Term[]>, b: readonly Term[]): Vec => {
     const d = det3(a);

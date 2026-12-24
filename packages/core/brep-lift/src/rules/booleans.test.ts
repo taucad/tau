@@ -778,6 +778,15 @@ describe('finders of edges on extrusions', () => {
     ['a box that has an edge all inside', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 9.998 }, { q: 9.9992 }],
     ['the upper edge of a box', { q: 16 }, block, (p) => [box(p, 5, p['q']!)], { q: 10.01 }, { q: 9.99 }],
     ['the side of a box', { m: 25 }, block, (p) => [box(p, 5, 50)], { m: 20.01 }, { m: 19.99 }],
+    ['a box that has a wall all inside', { m: 25 }, block, (p) => [box(p, 5, 50)], { m: 20.002 }, { m: 20.0008 }],
+    [
+      'a box that has a wall all inside its other side',
+      { m: -25 },
+      block,
+      (p) => [op('edges.inBox', [p['m'], -100, 5], [100, 100, 50])],
+      { m: -20.002 },
+      { m: -20.0008 },
+    ],
     [
       'the side of a box that leaves a post out',
       { g: 18, x: 12, m: 7 },
@@ -834,6 +843,7 @@ describe('finders of edges on extrusions', () => {
 
   it.each<[string, Values, Model, Model, RegExp]>([
     ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /crosses the side/u],
+    ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
     ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /ofLength has no clause rule/u],
     ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
     ['a direction that is nearly one of an edge', {}, block, () => [op('edges.inDirection', [1e-5, 0, 1])], /nearly/u],

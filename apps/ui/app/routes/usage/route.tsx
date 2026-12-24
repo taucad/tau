@@ -36,6 +36,7 @@ import {
 import { useCloudProjects } from '#hooks/use-cloud-projects.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useProjects } from '#hooks/use-projects.js';
+import type { CreditTransactionId } from '@taucad/billing/billing-ids';
 import type { ChatRecordsReader } from '@taucad/billing-ui/components/usage/use-chat-name';
 import type { ProjectNames } from '@taucad/billing-ui/components/usage/activity-names';
 import {
@@ -182,7 +183,7 @@ function UsageContent(): React.JSX.Element {
     result.status === 'signed-out' && minimum !== undefined ? { status: 'unavailable', retry: result.retry } : result;
   const saveOutcome = usePersistSavedUsage(query, usage);
   const balance = useCredits(minimum);
-  const [openEventId, setOpenEventId] = useState<string>();
+  const [openEventId, setOpenEventId] = useState<CreditTransactionId>();
   const snapshot = 'snapshot' in usage ? usage.snapshot : undefined;
   /* Project names come from the account's own listing, never from local storage:
      this page is prerendered as a session-neutral offline shell, and a saved

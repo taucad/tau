@@ -1206,6 +1206,7 @@
       // Branded ids ID3: the project a host's status frame names (`revision-status-frame.ts`), and the disposable
       // project the observability harness names to its own revision worker.
       "files": [
+        "apps/libs/billing-ui/src/components/usage/use-chat-name.ts",
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
         "apps/libs/files-ui/src/filesystem/working-copy-row.ts",
         "apps/libs/project-library/src/runtime/held-copy-commands.ts",

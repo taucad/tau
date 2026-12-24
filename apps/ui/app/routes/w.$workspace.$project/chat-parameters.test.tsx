@@ -1,10 +1,12 @@
+import { useSyncExternalStore } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
+import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
+import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.client.js';
 import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
@@ -166,18 +168,21 @@ const holdFrames = () => {
     frames.push(callback);
     return frames.length;
   });
-  const runFrame = (): void => {
+  const runFrame = (now = 0): void => {
     act(() => {
       for (const callback of frames.splice(0)) {
-        callback(0);
+        callback(now);
       }
     });
   };
   return { requestFrame, runFrame };
 };
 
-/** A unit past its kernel budget whose pane shows a BRep table; its program answers every sample. */
-function createTableCadRef() {
+/**
+ * A unit past its kernel budget whose pane shows a BRep table; its program answers every sample. A cooperative kernel
+ * is live whatever its budget.
+ */
+function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?: boolean }> = {}) {
   const plan: TablePreview['plan'] = {
     lane: 'program',
     slots: new Float64Array(),
@@ -189,8 +194,16 @@ function createTableCadRef() {
     planPreview: () => plan,
   } as unknown as ParameterLaneEngine;
   const unit = createUncancellableCadRef();
-  const base = unit.ref.getSnapshot();
-  let context = { ...base.context, edgeViewers: { pane: false } };
+  let isLoading = false;
+  const base = { ...unit.ref.getSnapshot(), hasTag: (tag: string) => isLoading && tag === 'cad-loading' };
+  const cooperative = {
+    renderCapabilities: { openscad: { cancellation: 'cooperative' } },
+  } as unknown as typeof base.context.capabilities;
+  let context = {
+    ...base.context,
+    edgeViewers: { pane: false },
+    ...(isCooperative ? { capabilities: cooperative } : {}),
+  };
   const listeners = new Set<(snapshot: unknown) => void>();
   const set = (patch: Partial<typeof context>): void => {
     context = { ...context, ...patch };
@@ -198,9 +211,13 @@ function createTableCadRef() {
       listener({ ...base, context });
     }
   };
-  const showTable = ({ hasProgram }: Readonly<{ hasProgram: boolean }>): void => {
+  const showTable = ({
+    hasProgram,
+    isChecking = false,
+  }: Readonly<{ hasProgram: boolean; isChecking?: boolean }>): void => {
     const content = new Uint8Array([1]);
     const shown = { content, rendering: { hash: 'table' } } as unknown as ShownTable;
+    const comparison = { previous: content, arrived: content, changed: {}, source: 'main.ts', build: 'build' };
     const program = { content, artifact: {}, values: {}, source: 'main.ts' } as unknown as ParameterLane['program'];
     set({
       preview: undefined,
@@ -209,6 +226,7 @@ function createTableCadRef() {
         engine,
         shown: { pane: shown },
         program: hasProgram ? program : undefined,
+        comparisons: isChecking ? [comparison] : [],
       },
     });
   };
@@ -230,8 +248,22 @@ function createTableCadRef() {
     },
     send,
   } as unknown as ActorRefFrom<typeof cadMachine>;
-  return { ref, showTable, scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters') };
+  /** The unit begins or ends a build. */
+  const setLoading = (next: boolean): void => {
+    isLoading = next;
+    set({});
+  };
+  return {
+    ref,
+    set,
+    showTable,
+    setLoading,
+    scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters'),
+  };
 }
+
+/** A row with no levels has nothing to observe. */
+const observeNothing = () => () => undefined;
 
 let mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
 const mockMainEntryPath = 'main.ts';
@@ -257,7 +289,11 @@ const mockParameterSnapshots = new Map<
 >();
 const mockParameterActors = new Map<
   string,
-  { getSnapshot: () => unknown; subscribe: () => { unsubscribe: () => void }; send: ReturnType<typeof vi.fn> }
+  {
+    getSnapshot: () => unknown;
+    subscribe: (listener?: () => void) => { unsubscribe: () => void };
+    send: ReturnType<typeof vi.fn>;
+  }
 >();
 let mockParameterState: 'ready' | 'disconnected' | 'uncertain' = 'ready';
 const mockParameterActorSend = vi.fn();
@@ -436,7 +472,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
-        levels?: { level: (pointer: string) => { level: string } | undefined };
+        levels?: ParameterCommit['levels'];
       };
     };
   }) => (
@@ -449,6 +485,10 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       data-display-symbol={units.length.displaySymbol}
       data-has-levels={String(parameterEdit?.commit.levels !== undefined)}
       data-width-level={parameterEdit?.commit.levels?.level('/width')?.level}
+      data-width-blocked={useSyncExternalStore(
+        parameterEdit?.commit.levels?.subscribe ?? observeNothing,
+        () => parameterEdit?.commit.levels?.level('/width')?.blocked,
+      )}
     >
       <button
         type='button'
@@ -1166,6 +1206,56 @@ describe('ChatParameters', () => {
     }
   });
 
+  it('should say of a row what its record lets the program draw, and follow the record', () => {
+    const unit = createTableCadRef();
+    const { parameterLane } = unit.ref.getSnapshot().context;
+    const kernelPlan = { lane: 'kernel', causes: [{ cause: 'no-slot', pointer: '/width' }] };
+    // The program of a table built with no width of its own draws a width up to 20.
+    const engine = {
+      ...parameterLane.engine,
+      planPreview: (_subject: unknown, changed: Readonly<Record<string, number>>) =>
+        (changed['/width'] ?? 0) > 20 ? kernelPlan : { lane: 'program' },
+    } as unknown as ParameterLaneEngine;
+    unit.set({
+      parameterLane: {
+        ...parameterLane,
+        engine,
+        tablePanes: ['pane'],
+        levels: { '/width': { level: 'exact', reason: 'lifted' } },
+      },
+    });
+    mockGeometryUnits.set('main.ts', unit.ref);
+    const listeners = new Set<() => void>();
+    vi.spyOn(mockParameterService.actor('main.ts'), 'subscribe').mockImplementation((listener?: () => void) => {
+      if (listener !== undefined) {
+        listeners.add(listener);
+      }
+      return { unsubscribe: () => undefined };
+    });
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const blocked = () => screen.getByTestId('parameters-component').dataset['widthBlocked'];
+      expect(blocked()).toBeUndefined();
+      // Written by an agent: the unit has not heard of it yet.
+      act(() => {
+        mockParameterEntries.set('main.ts', { activeGroup: 'default', groups: { default: { values: { width: 45 } } } });
+        for (const listener of listeners) {
+          listener();
+        }
+      });
+      expect(blocked()).toBe('no-program');
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+      mockParameterActors.delete('main.ts');
+    }
+  });
+
   it('should keep a queued field sample when a later one in its frame has no uniform slot', () => {
     const { requestFrame, runFrame } = holdFrames();
     try {
@@ -1216,6 +1306,122 @@ describe('ChatParameters', () => {
       });
       runFrame();
       expect(unit.scrubs()).toHaveLength(2);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should draw a value held since before the first program once that program comes, and end it with the drag', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef();
+      act(() => {
+        unit.showTable({ hasProgram: false });
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const showProgram = (hasProgram: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram });
+        });
+        runFrame();
+      };
+      // A drag that ended before the program came leaves nothing to draw.
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      showProgram(true);
+      showProgram(false);
+      expect(unit.ref.send).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      expect(unit.scrubs()).toEqual([]);
+      showProgram(true);
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: true };
+      expect(unit.scrubs()).toEqual([[sample]]);
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      expect(unit.ref.send).toHaveBeenLastCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should wait for the check of a table before a drag goes to a live kernel, and draw the newest value then', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const showTable = (isChecking: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram: true, isChecking });
+        });
+      };
+      showTable(true);
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      expect(unit.scrubs()).toEqual([]);
+      showTable(false);
+      runFrame();
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: false };
+      expect(unit.scrubs()).toEqual([[sample]]);
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+
+      // A drag that ends first sends nothing.
+      showTable(true);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      showTable(false);
+      runFrame();
+      expect(unit.scrubs()).toHaveLength(1);
+
+      // Past the budget the kernel's picture is no later than the check's, so the drag waits no longer.
+      showTable(true);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(2000);
+      runFrame(2249);
+      expect(unit.scrubs()).toHaveLength(1);
+      runFrame(2250);
+      expect(unit.scrubs()).toEqual([[sample], [sample]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should count the wait for a check from the end of a load that came between', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const showUnchecked = (): void => {
+        act(() => {
+          unit.showTable({ hasProgram: true, isChecking: true });
+        });
+      };
+      const setLoading = (isLoading: boolean): void => {
+        act(() => {
+          unit.setLoading(isLoading);
+        });
+      };
+      showUnchecked();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+
+      // An edit from outside loads the model, and the next table has a check of its own.
+      setLoading(true);
+      runFrame(1100);
+      setLoading(false);
+      showUnchecked();
+      runFrame(1400);
+      runFrame(1649);
+      expect(unit.scrubs()).toEqual([]);
+      runFrame(1650);
+      expect(unit.scrubs()).toHaveLength(1);
     } finally {
       requestFrame.mockRestore();
     }

@@ -24,14 +24,16 @@ export type ProviderButtonProps = {
  * @param props - Social provider button rendering and loading-state options.
  */
 /**
- * For Tau Desktop's sign-in page (DSI-3): a refused sign-in returns to the same request rather than a bare sign-in
+ * For a native app's sign-in page (DSI-3): a refused sign-in returns to the same request rather than a bare sign-in
  * page, and after "Use a different account" (`prompt=login`) GitHub and Google show their own account chooser, or they
- * would silently return the account already signed in there.
+ * would silently return the account already signed in there. Apple has no such prompt: it always names the account.
  *
+ * @param provider - The provider the button signs in with.
  * @param baseURL - The web app's origin.
  * @returns The extra social sign-in options, or none outside a desktop request.
  */
 const desktopSignInOptions = (
+  provider: SocialProvider,
   baseURL: string,
 ): { errorCallbackURL?: string; additionalParams?: Record<string, string> } => {
   const authorization = readDesktopAuthorization(globalThis.location.search);
@@ -40,7 +42,9 @@ const desktopSignInOptions = (
   }
   return {
     errorCallbackURL: `${baseURL}${globalThis.location.pathname}${globalThis.location.search}`,
-    ...(authorization.prompts.includes('login') ? { additionalParams: { prompt: 'select_account' } } : {}),
+    ...(authorization.prompts.includes('login') && provider !== 'apple'
+      ? { additionalParams: { prompt: 'select_account' } }
+      : {}),
   };
 };
 
@@ -85,7 +89,7 @@ export function ProviderButton({
       disabled={isDisabled}
       onClick={() => {
         onActiveProviderChange(provider);
-        signInSocial({ provider, callbackURL, errorCallbackURL, ...desktopSignInOptions(baseURL) });
+        signInSocial({ provider, callbackURL, errorCallbackURL, ...desktopSignInOptions(provider, baseURL) });
       }}
       {...props}
       // Only the icon-only layout has no visible text; otherwise the visible text is the name (WCAG 2.5.3).

@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- OAuth wire parameters (RFC 6749, RFC 7009, RFC 7636) and the provider's API names keep their spelling */
 import { createHash, randomBytes } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
-import { desktopClientId, desktopScopes } from '#config/desktop-oauth.js';
+import { desktopClientId, desktopScopes, rev0ClientId, rev0RedirectUri } from '#config/desktop-oauth.js';
 import type { CookieJar, SessionCacheHarness } from '#testing/session-cache.fixture.js';
 
 /** A PKCE pair (RFC 7636, S256). */
@@ -21,7 +21,7 @@ export const loopbackRedirect = (port = 49_152): string =>
 /** The stored (hashed) form of a code or token. */
 export const storedToken = (token: string): string => createHash('sha256').update(token).digest('base64url');
 
-/** `/v1/auth/oauth2/authorize?…` for the desktop client. */
+/** `/v1/auth/oauth2/authorize?…`, for the desktop client unless `client_id` names another. */
 export const authorizeUrl = (parameters: Record<string, string>): string =>
   `/v1/auth/oauth2/authorize?${new URLSearchParams({
     response_type: 'code',
@@ -54,6 +54,7 @@ export const postForm = async (
   });
 
 export type ApprovedSignIn = {
+  readonly clientId: string;
   readonly verifier: string;
   readonly redirect: string;
   readonly state: string;
@@ -69,15 +70,20 @@ export type ApprovedSignIn = {
  *
  * @param h - The harness.
  * @param jar - The browser's cookies.
- * @param port - The loopback port.
+ * @param app - The app's client and redirect URI; Tau Desktop on a loopback port when omitted.
  * @returns What the desktop's listener receives, with the PKCE verifier it holds.
  */
-export const approveSignIn = async (h: SessionCacheHarness, jar: CookieJar, port = 49_152): Promise<ApprovedSignIn> => {
+export const approveSignIn = async (
+  h: SessionCacheHarness,
+  jar: CookieJar,
+  app?: { readonly clientId: string; readonly redirect: string },
+): Promise<ApprovedSignIn> => {
   const { verifier, challenge } = pkcePair();
-  const redirect = loopbackRedirect(port);
+  const { clientId, redirect } = app ?? { clientId: desktopClientId, redirect: loopbackRedirect() };
   const state = randomBytes(16).toString('base64url');
   const authorize = await h.inject({
     url: authorizeUrl({
+      client_id: clientId,
       redirect_uri: redirect,
       state,
       code_challenge: challenge,
@@ -94,7 +100,7 @@ export const approveSignIn = async (h: SessionCacheHarness, jar: CookieJar, port
     payload: { accept: true, oauth_query: consentUrl.search.slice(1) },
   });
   const back = new URL(consent.json<{ url: string }>().url);
-  return { verifier, redirect, state, consentUrl, back, code: back.searchParams.get('code') ?? '' };
+  return { clientId, verifier, redirect, state, consentUrl, back, code: back.searchParams.get('code') ?? '' };
 };
 
 export type DesktopTokens = {
@@ -118,7 +124,7 @@ export const exchangeCode = async (h: SessionCacheHarness, signIn: ApprovedSignI
     code: signIn.code,
     code_verifier: signIn.verifier,
     redirect_uri: signIn.redirect,
-    client_id: desktopClientId,
+    client_id: signIn.clientId,
   });
 
 /**
@@ -130,6 +136,24 @@ export const exchangeCode = async (h: SessionCacheHarness, signIn: ApprovedSignI
  */
 export const signInDesktop = async (h: SessionCacheHarness, jar: CookieJar): Promise<DesktopTokens> => {
   const response = await exchangeCode(h, await approveSignIn(h, jar));
+  if (response.statusCode !== 200) {
+    throw new Error(`Token exchange failed with ${String(response.statusCode)}: ${response.body}`);
+  }
+  return response.json<DesktopTokens>();
+};
+
+/**
+ * Sign Rev0 in end to end and return its tokens.
+ *
+ * @param h - The harness.
+ * @param jar - The approving browser's cookies.
+ * @returns The token set.
+ */
+export const signInRev0 = async (h: SessionCacheHarness, jar: CookieJar): Promise<DesktopTokens> => {
+  const response = await exchangeCode(
+    h,
+    await approveSignIn(h, jar, { clientId: rev0ClientId, redirect: rev0RedirectUri }),
+  );
   if (response.statusCode !== 200) {
     throw new Error(`Token exchange failed with ${String(response.statusCode)}: ${response.body}`);
   }

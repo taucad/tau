@@ -2,6 +2,7 @@ import type { DirectShareProtection } from '@taucad/project-core/share-direct';
 import type { ShareArtifactCodec, ShareOpenedArtifact } from '#artifact.js';
 import type { ShareLocator, ShareLocatorSecrets } from '#locator.js';
 import type { ShareProjectSnapshot } from '#snapshot.js';
+import type { ProjectShareId } from '@taucad/project-core/publication-id';
 
 /** Independent operations a share provider may implement. @public */
 export type ShareProviderCapability = 'project.publish' | 'project.resolve' | 'project.republish' | 'project.unpublish';
@@ -57,9 +58,9 @@ export type TauShareTransport = {
   readonly publish: (input: {
     readonly snapshot: ShareProjectSnapshot;
     readonly signal?: AbortSignal;
-  }) => Promise<{ readonly shareId: string; readonly externalUrl?: string }>;
+  }) => Promise<{ readonly shareId: ProjectShareId; readonly externalUrl?: string }>;
   readonly resolve: (input: {
-    readonly shareId: string;
+    readonly shareId: ProjectShareId;
     readonly signal?: AbortSignal;
   }) => Promise<ShareOpenedArtifact>;
 };

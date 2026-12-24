@@ -13,6 +13,7 @@ import { assertRootedPath } from '@taucad/utils/path';
 import { randomUuid } from '@taucad/utils/id';
 import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
 import { URI } from 'vscode-uri';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { decodeTextFile } from '@taucad/ui-core/utils/filesystem.utils';
 import { EditorDocument } from '#lib/editor-document.js';
 import type { DocumentChange, DocumentTransaction } from '#lib/editor-document.js';
@@ -46,10 +47,10 @@ type PendingRebase = {
   gone?: boolean;
 };
 
-const recordingProjects = new Map<string, number>();
+const recordingProjects = new Map<WorkingCopyId, number>();
 const recordingChanges = new Topic<void>({ name: 'EditorDocumentSession.conflictRecords' });
 
-export function isRecordingEditorConflict(projectId: string): boolean {
+export function isRecordingEditorConflict(projectId: WorkingCopyId): boolean {
   return (recordingProjects.get(projectId) ?? 0) > 0;
 }
 
@@ -63,7 +64,7 @@ export function subscribeEditorConflictRecords(listener: () => void): () => void
  *
  * @param projectId - The project.
  */
-export async function editorConflictRecordsSettled(projectId: string): Promise<void> {
+export async function editorConflictRecordsSettled(projectId: WorkingCopyId): Promise<void> {
   if (!isRecordingEditorConflict(projectId)) {
     return;
   }
@@ -80,13 +81,13 @@ export async function editorConflictRecordsSettled(projectId: string): Promise<v
   }
 }
 
-export function refuseCloseWhileRecording(projectId: string): void {
+export function refuseCloseWhileRecording(projectId: WorkingCopyId): void {
   if (isRecordingEditorConflict(projectId)) {
     throw new Error('An edit that overlapped another change is still being recorded. Try again in a moment.');
   }
 }
 
-function holdEditorConflictRecord(projectId: string): () => void {
+function holdEditorConflictRecord(projectId: WorkingCopyId): () => void {
   recordingProjects.set(projectId, (recordingProjects.get(projectId) ?? 0) + 1);
   recordingChanges.emit();
   return () => {
@@ -120,8 +121,8 @@ export type EditorTextDebtPort = Readonly<{
   clear: (place: EditorTextPlace, path: string, token: string) => void;
 }>;
 
-/** One project's owed text under one scope: the only records a session reads or clears. */
-export type EditorTextPlace = Readonly<{ scope: EditorTextScope; projectId: string }>;
+/** One working copy's owed text under one scope, by its route key: the only records a session reads or clears. */
+export type EditorTextPlace = Readonly<{ scope: EditorTextScope; projectId: WorkingCopyId }>;
 
 /** The `localStorage` key prefix of owed editor text; the workspace, project, person, path and token follow it. */
 export const editorTextDebtStorageKeyPrefix = 'tau-editor-text-owed:';
@@ -130,8 +131,8 @@ export const editorTextDebtLimit = 64;
 /** A record older than this is dropped when its scope is read. */
 export const editorTextDebtMaxAgeMilliseconds = 30 * 24 * 60 * 60 * 1000;
 
-const textScopes = new Map<string, EditorTextScope>();
-const replayingProjects = new Map<string, number>();
+const textScopes = new Map<WorkingCopyId, EditorTextScope>();
+const replayingProjects = new Map<WorkingCopyId, number>();
 const owedTextChanges = new Topic<void>({ name: 'EditorDocumentSession.owedText' });
 
 const scopeHead = ({ scope, projectId }: EditorTextPlace): string =>
@@ -240,7 +241,7 @@ export const editorTextDebts: EditorTextDebtPort = {
  * @param projectId - The project.
  * @param scope - The scope, or `undefined` to withdraw it.
  */
-export function setEditorTextScope(projectId: string, scope: EditorTextScope | undefined): void {
+export function setEditorTextScope(projectId: WorkingCopyId, scope: EditorTextScope | undefined): void {
   const current = textScopes.get(projectId);
   if (current?.workspace === scope?.workspace && current?.actorId === scope?.actorId) {
     return;
@@ -253,7 +254,7 @@ export function setEditorTextScope(projectId: string, scope: EditorTextScope | u
   owedTextChanges.emit();
 }
 
-export function getEditorTextScope(projectId: string): EditorTextScope | undefined {
+export function getEditorTextScope(projectId: WorkingCopyId): EditorTextScope | undefined {
   return textScopes.get(projectId);
 }
 
@@ -264,7 +265,7 @@ export function getEditorTextScope(projectId: string): EditorTextScope | undefin
  *
  * @param projectId - The project.
  */
-export function isOwingEditorText(projectId: string): boolean {
+export function isOwingEditorText(projectId: WorkingCopyId): boolean {
   if ((replayingProjects.get(projectId) ?? 0) > 0) {
     return true;
   }
@@ -276,7 +277,7 @@ export function subscribeOwedEditorText(listener: () => void): () => void {
   return owedTextChanges.subscribe(listener);
 }
 
-function holdReplay(projectId: string): () => void {
+function holdReplay(projectId: WorkingCopyId): () => void {
   replayingProjects.set(projectId, (replayingProjects.get(projectId) ?? 0) + 1);
   owedTextChanges.emit();
   return () => {
@@ -315,7 +316,7 @@ function mergeOneFile({
 
 export type EditorDocumentSessionConfig = Readonly<{
   contentService: FileContentService;
-  projectId: string;
+  projectId: WorkingCopyId;
   recordEditorConflict?: (input: EditorConflictInput) => Promise<EditorConflictOutcome>;
   /** Where unconfirmed text is recorded at `pagehide` and replayed from (A7e); absent, nothing is. */
   textDebts?: EditorTextDebtPort;
@@ -387,7 +388,7 @@ export class EditorDocumentSession {
   /* Records whose conflict record found nothing to record against yet: taken up again after a confirmed save. */
   readonly #retryAfterSave = new Set<string>();
   readonly #subscriptions: Array<() => void>;
-  #projectId: string;
+  #projectId: WorkingCopyId;
   #epoch = 0;
   #disposed = false;
 
@@ -657,7 +658,7 @@ export class EditorDocumentSession {
     }
   }
 
-  public setProjectSession(projectId: string): void {
+  public setProjectSession(projectId: WorkingCopyId): void {
     /* Text still in the window belongs to the old session's files: it is written there now. */
     this.flushSaves();
     this.#epoch += 1;

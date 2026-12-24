@@ -533,8 +533,8 @@ const baseSections = [
   },
 ] as const satisfies readonly SettingsSectionDefinition[];
 
-/** The id of a setting: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
-export type SettingId = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
+/** The key of a setting, which names its landmark: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
+export type SettingKey = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
 
 /**
  * The whole settings catalogue, ungated. Navigation and search share it; entries point to explicit settings

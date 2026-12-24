@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 const topic = new Topic<void>({ name: 'revision-reveal' });
 /*
@@ -9,7 +11,7 @@ const topic = new Topic<void>({ name: 'revision-reveal' });
  * B's pane, because both panes read the same scalar — the same reason
  * `revision-outcomes.tsx` keys its notices by project.
  */
-const requested = new Map<string, string>();
+const requested = new Map<WorkingCopyId, RevisionId>();
 
 /**
  * Ask the Revisions pane to bring one revision into view.
@@ -21,7 +23,7 @@ const requested = new Map<string, string>();
  * @param revisionId - The revision to reveal.
  * @public
  */
-export const requestRevisionReveal = (projectId: string, revisionId: string): void => {
+export const requestRevisionReveal = (projectId: WorkingCopyId, revisionId: RevisionId): void => {
   requested.set(projectId, revisionId);
   topic.emit();
 };
@@ -33,7 +35,7 @@ export const requestRevisionReveal = (projectId: string, revisionId: string): vo
  * @param revisionId - The revision the pane revealed.
  * @public
  */
-export const consumeRevisionReveal = (projectId: string, revisionId: string): void => {
+export const consumeRevisionReveal = (projectId: WorkingCopyId, revisionId: RevisionId): void => {
   if (requested.get(projectId) === revisionId) {
     requested.delete(projectId);
     topic.emit();
@@ -47,7 +49,7 @@ export const consumeRevisionReveal = (projectId: string, revisionId: string): vo
  * @returns The pending revision id.
  * @public
  */
-export const useRevisionReveal = (projectId: string): string | undefined =>
+export const useRevisionReveal = (projectId: WorkingCopyId): RevisionId | undefined =>
   useSyncExternalStore(
     (listener) => topic.subscribe(listener),
     () => requested.get(projectId),

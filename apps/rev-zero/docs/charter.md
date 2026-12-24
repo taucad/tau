@@ -45,6 +45,14 @@ A phone app in which the main action is to say what you want. An assistant write
 - An edit made against an older model never lands.
 - The caches leave at least half of the available memory free.
 
+## The assistant's feedback loop
+
+- A tool that changes the model returns measurements, findings and, for a change of shape, a picture. Keep it one round trip.
+- `core/src/inspect.rs` owns what counts as a finding. Each names the part, the place and the likely cause. `Broken` and `Doubtful` hold the turn open, so a new rule of that weight must be right nearly always; otherwise make it a note.
+- When a turn may end is decided by `turn_step` and `turn_checked`, not by the instructions.
+- Say when something was not checked. Never report it as sound.
+- `--demo check` plays the loop on a model with a planted fault. CI keeps what the assistant was told and shown.
+
 ## Known limits
 
 - A model cannot use `include` or `use`, so OpenSCAD libraries such as BOSL2 are not available.

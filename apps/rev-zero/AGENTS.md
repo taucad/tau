@@ -1,6 +1,6 @@
 # Rev0
 
-A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for what was decided and why, and [the README](README.md) for commands.
+A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for what was decided and why and for the assistant's feedback loop, and [the README](README.md) for commands.
 
 These rules apply here only and win over the rest of the repository where they differ.
 
@@ -35,14 +35,6 @@ The web version ran out of memory on phones. Treat growth as a defect.
 - Swift 6 with complete concurrency checking and warnings as errors. Screens and state are on the main actor; the engine and the store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Fail with an error that `message(for:)` can turn into a sentence a non-technical person understands.
 - `scripts/lint.sh` enforces what a search can. An exception ends its line with `// lint: allow <reason>`.
-
-## The assistant's feedback loop
-
-- A tool that changes the model returns measurements, findings and, for a change of shape, a picture. Keep it one round trip.
-- `core/src/inspect.rs` owns what counts as a finding. Each names the part, the place and the likely cause. `Broken` and `Doubtful` hold the turn open, so a new rule of that weight must be right nearly always; otherwise make it a note.
-- When a turn may end is decided by `turn_step` and `turn_checked`, not by the instructions.
-- Say when something was not checked. Never report it as sound.
-- `--demo check` plays the loop on a model with a planted fault. CI keeps what the assistant was told and shown.
 
 ## Interface
 

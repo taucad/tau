@@ -1,12 +1,11 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-24T00:21:32.389Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-24T00:27:16.989Z. Do not edit: the next run rewrites it.
 
-## Quarantined (17 of 20)
+## Quarantined (16 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
-| `src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref` | `packages/revisions/quarantine.json` | [taucad/tau-brain#363](https://github.com/taucad/tau-brain/issues/363) | unreproduced | rifont | 2026-12-24 (0 d) |
 | `app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed` | `apps/ui/quarantine.json` | [taucad/tau-brain#353](https://github.com/taucad/tau-brain/issues/353) | unreproduced | rifont | 2026-12-25 (1 d) |
 | `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2026-12-28 (4 d) |
 | `src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | `packages/host/quarantine.json` | [taucad/tau-brain#374](https://github.com/taucad/tau-brain/issues/374) | timing-budget | rifont | 2026-12-28 (4 d) |

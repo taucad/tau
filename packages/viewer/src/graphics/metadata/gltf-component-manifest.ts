@@ -248,6 +248,26 @@ function validGroups(
 }
 
 /**
+ * Whether an `xyz-scalars-v1` edge list counts line vertices instead.
+ *
+ * Replicad kernels before 1.10.0 wrote vertices under that label, and exported GLBs keep them. Their groups always
+ * tile the whole primitive, so the two units cannot be confused: scalar groups that tile it end three times later.
+ */
+function countsLineVertices(
+  groups: ReadonlyArray<{ start: number; count: number }>,
+  vertexCount: number | undefined,
+): boolean {
+  let end = 0;
+  for (const group of groups) {
+    if (group.start !== end) {
+      return false;
+    }
+    end += group.count;
+  }
+  return end === vertexCount;
+}
+
+/**
  * Preserve Replicad's current-build face and edge groups at the displayed primitive boundary.
  * Surface spans count index entries. Its non-indexed LINES spans count flat XYZ scalars, so
  * divide them by three before handing them to the Three.js draw/selection path.
@@ -301,6 +321,13 @@ function buildMeasurementFeatures(
       const faceLimit = primitive.indices === undefined ? undefined : json.accessors?.[primitive.indices]?.count;
       const edgeLimit = json.accessors?.[primitive.attributes?.['POSITION'] ?? -1]?.count;
       const faceUnit = primitive.extras?.['tauFaceGroupUnit'] ?? source.sourceRefs?.['faceGroupUnit'];
+      const edgeSpanWidth =
+        primitive.mode === 1 &&
+        source.sourceRefs?.['kernelId'] === 'replicad' &&
+        edgeGroups &&
+        countsLineVertices(edgeGroups, edgeLimit)
+          ? 1
+          : 3;
       const edgeUnit = primitive.extras?.['tauEdgeGroupUnit'] ?? source.sourceRefs?.['edgeGroupUnit'];
       const faces =
         primitive.mode !== 1 &&
@@ -318,10 +345,14 @@ function buildMeasurementFeatures(
         edgeUnit === 'xyz-scalars-v1' &&
         validGroups(
           edgeGroups?.map((group) => ({ ...group, id: group.edgeId })),
-          edgeLimit === undefined ? undefined : edgeLimit * 3,
-          6,
+          edgeLimit === undefined ? undefined : edgeLimit * edgeSpanWidth,
+          edgeSpanWidth * 2,
         )
-          ? edgeGroups?.map((group) => ({ id: `edge:${group.edgeId}`, start: group.start / 3, count: group.count / 3 }))
+          ? edgeGroups?.map((group) => ({
+              id: `edge:${group.edgeId}`,
+              start: group.start / edgeSpanWidth,
+              count: group.count / edgeSpanWidth,
+            }))
           : undefined;
       if (!faces?.length && !edges?.length) {
         continue;

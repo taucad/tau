@@ -1,6 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { readChannelDiagnostics, saveChannelDiagnostic } from '#db/channel-diagnostics.js';
+import { exampleId } from '@taucad/ids/testing';
+import { agentPageIdSchema, projectHostIdSchema } from '#workers/agent-host-ids.js';
+
+const pageNew = exampleId(agentPageIdSchema, 'new');
 
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
@@ -10,8 +14,8 @@ it('should retain only bounded metadata across independent connections and concu
   const secret = 'prompt and bearer credential';
   const event = {
     event: 'placement.closed',
-    tabId: 'tab',
-    hostId: 'host',
+    tabId: exampleId(agentPageIdSchema, 'tab'),
+    hostId: exampleId(projectHostIdSchema, 'host'),
     generation: 1,
     code: 'PEER_UNRESPONSIVE',
     reason: secret,
@@ -22,7 +26,7 @@ it('should retain only bounded metadata across independent connections and concu
   expect(JSON.stringify(await readChannelDiagnostics())).not.toContain(secret);
   await Promise.all(
     Array.from({ length: 210 }, async (_, generation) =>
-      saveChannelDiagnostic({ event: 'placement.replaced', tabId: 'tab', generation }),
+      saveChannelDiagnostic({ event: 'placement.replaced', tabId: exampleId(agentPageIdSchema, 'tab'), generation }),
     ),
   );
   const rows = await readChannelDiagnostics();
@@ -32,11 +36,11 @@ it('should retain only bounded metadata across independent connections and concu
 
 it('should expire old records on a subsequent write and report unavailable persistence without throwing', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(0);
-  await saveChannelDiagnostic({ event: 'worker.opened', tabId: 'old' });
+  await saveChannelDiagnostic({ event: 'worker.opened', tabId: exampleId(agentPageIdSchema, 'old') });
   now.mockReturnValue(8 * 24 * 60 * 60 * 1000);
-  await saveChannelDiagnostic({ event: 'worker.opened', tabId: 'new' });
+  await saveChannelDiagnostic({ event: 'worker.opened', tabId: pageNew });
   expect(await readChannelDiagnostics()).toMatchObject([{ tabId: 'new' }]);
   now.mockRestore();
   vi.stubGlobal('indexedDB', undefined);
-  await expect(saveChannelDiagnostic({ event: 'worker.closed', tabId: 'new' })).resolves.toBe(false);
+  await expect(saveChannelDiagnostic({ event: 'worker.closed', tabId: pageNew })).resolves.toBe(false);
 });

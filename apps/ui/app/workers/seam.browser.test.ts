@@ -31,6 +31,14 @@ import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+const liveCheckout = checkoutIdSchema.parse('live');
 
 /** Which fault the owner suffers on its next `start`. */
 type Fault = 'none' | 'die-before-effect' | 'die-after-effect' | 'hang' | 'slow';
@@ -42,7 +50,7 @@ const livenessTimeout = 3500;
 const chatId = testChatId('chat-seam');
 
 /** The chat's cross-tab names, as `chatLeadershipNames` derives them (RH-R6). */
-const namesOf = (projectId: string) => {
+const namesOf = (projectId: WorkingCopyId) => {
   const key = [projectId, chatId].map((part) => encodeURIComponent(part)).join(':');
   return { lock: `agent-host-log:${key}`, channel: `agent-host:${key}` };
 };
@@ -61,7 +69,7 @@ type SeamWorker = {
 type Harness = {
   fault: Fault;
   /** The project, and so the chat's lock and channel, every worker of this harness shares. */
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   /** Workers the page booted, the first and every replacement. */
   readonly workers: SeamWorker[];
   /** `start` commands an owner's effect ran, across owners. */
@@ -85,7 +93,7 @@ const harness = async (): Promise<Harness> => {
   const fileSystemProvider = new OPFSProvider();
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-seam-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const storageRoot = await navigator.storage.getDirectory();
   await storageRoot.getDirectoryHandle(providerBasePath, { create: true });
   const project = rootedProvider(fileSystemProvider, providerBasePath);
@@ -96,7 +104,7 @@ const harness = async (): Promise<Harness> => {
     const answers: CommandAnswer[] = [];
     let server: ChannelServerHandle<AgentHostWorkerProtocol> | undefined;
     let host: BrowserProjectHost | undefined;
-    let tabId: string = crypto.randomUUID();
+    let tabId = generateAgentPageId();
     /** A dead or hung process sends nothing, not even keepalives, and hears nothing. */
     let silent = false;
     let dead = false;
@@ -271,7 +279,7 @@ const harness = async (): Promise<Harness> => {
     openPlacementPort: () => livePlacementPort(project, providerBasePath, createFileSystemBridgePort),
     projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Seam fixture.',
     systemPromptBlocks: [
@@ -293,14 +301,14 @@ const harness = async (): Promise<Harness> => {
         {
           ...clientOptions,
           projectId: providerBasePath,
-          hostId: `leader-${crypto.randomUUID()}`,
+          hostId: exampleId(projectHostIdSchema, `leader-${crypto.randomUUID()}`),
           fileSystemPort: createFileSystemBridgePort(fileSystemProvider).port,
           projectRootPort: createFileSystemBridgePort(project).port,
           placementPort: livePlacementPort(project, providerBasePath, createFileSystemBridgePort),
           computeMode: 'off',
         },
         {
-          tabId: `tab-leader-${crypto.randomUUID()}`,
+          tabId: generateAgentPageId(),
           visibility: { visible: () => true, subscribe: () => () => undefined },
         },
       );
@@ -441,7 +449,7 @@ type StartFrame = Readonly<{
 }>;
 
 /** Every forwarded command of one verb on the chat's channel, whoever sent or answers it. */
-const heardStarts = (projectId: string, type = 'start'): StartFrame[] => {
+const heardStarts = (projectId: WorkingCopyId, type = 'start'): StartFrame[] => {
   const channel = new BroadcastChannel(namesOf(projectId).channel);
   const starts: StartFrame[] = [];
   channel.addEventListener('message', (event: MessageEvent<StartFrame>) => {
@@ -461,7 +469,7 @@ const heardStarts = (projectId: string, type = 'start'): StartFrame[] => {
  */
 /* Epoch 0: a played leader writes no term row, so a real successor claims epoch 1 from the empty log and is heard
  * above the follower's floor once epoch 0 falls silent. */
-const playLeader = async (projectId: string, epoch: number) => {
+const playLeader = async (projectId: WorkingCopyId, epoch: number) => {
   const names = namesOf(projectId);
   const channel = new BroadcastChannel(names.channel);
   const sender = `tab-${String(epoch)}`;

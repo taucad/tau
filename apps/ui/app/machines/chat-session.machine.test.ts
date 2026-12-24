@@ -27,12 +27,18 @@ import type {
   ChatTurnGesture,
 } from './chat-session.machine.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+import { exampleId } from '@taucad/ids/testing';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const proj1 = routeKeyFixture('proj_1');
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
 
 const start = () => {
-  const actor = createActor(chatSessionMachine, { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' } });
+  const actor = createActor(chatSessionMachine, { input: { chatId: testChatId('chat-1'), projectId: proj1 } });
   actor.start();
   return actor;
 };
@@ -81,7 +87,7 @@ describe('chatSessionMachine', () => {
       request: { kind: 'regenerate' },
     };
     const paths = getShortestPaths(chatSessionMachine, {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       serializeState: (state) => JSON.stringify((state.value as { run: unknown }).run),
       events: [
         request({ kind: 'regenerate' }, 'quiet'),
@@ -196,7 +202,7 @@ describe('chatSessionMachine', () => {
  * `admitting` admits; the daemon owns settlement, and the store's one release function ends this page's turn.
  */
 describe('chatSessionMachine run ownership', () => {
-  const turnOf = (runId: string, leaseTurnId: string, attempt = 0): ChatTurn => ({
+  const turnOf = (runId: StoredRunId, leaseTurnId: string, attempt = 0): ChatTurn => ({
     runId,
     attempt,
     leaseTurnId: testTurnId(leaseTurnId),
@@ -226,7 +232,7 @@ describe('chatSessionMachine run ownership', () => {
   const startOwning = (actors: ReturnType<typeof turnActors>['actors']) => {
     const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
     const actor = createActor(chatSessionMachine.provide({ actors }), {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       inspect: guard.inspect,
     });
     actor.start();
@@ -549,7 +555,7 @@ const pendingPlan: AutoResumePlan = {
   kind: 'modelPending',
   runId: testRunId('run-1'),
   attempt: 1,
-  attemptId: 'req_1:1:5',
+  attemptId: exampleId(modelAttemptIdSchema, 'req_1:1:5'),
   boundMilliseconds: 20_000,
   pollMilliseconds: 5000,
 };
@@ -592,7 +598,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
   it('answers every sampled event, or declares it ignored, in every reachable state', () => {
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: proj1 },
         events,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -612,7 +618,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     const stalePlans: string[] = [];
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: proj1 },
         events: waitEvents,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -646,7 +652,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
           })),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, inspect: guard.inspect },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, inspect: guard.inspect },
     ).start();
     actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'unknown' });
     actor.send({ type: 'logQuiet' });
@@ -678,7 +684,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
       },
     });
     const actor = createActor(logic, {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       clock,
       inspect: guard.inspect,
     }).start();
@@ -794,7 +800,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, clock },
     ).start();
     const due: AutoResumePlan[] = [];
     actor.on('autoResumeDue', ({ plan }) => {
@@ -923,7 +929,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, clock },
     ).start();
     actor.send({ type: 'autoResumeOffered', plan: pendingPlan });
     await clock.advanceAsync(0);

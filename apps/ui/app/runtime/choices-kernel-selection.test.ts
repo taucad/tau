@@ -15,6 +15,10 @@ import {
 import { remoteKernelOptions } from '#constants/remote-kernel-options.js';
 import { useProjectKernelOptions } from '#hooks/use-project-kernel-options.js';
 import { selectProjectKernelSelection } from '#runtime/choices-kernel-selection.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+
+const copyP = routeKeyFixture('p');
 
 /** The stores as `choices` reads them. */
 const currentChoices = () => ({
@@ -96,7 +100,7 @@ describe('selectProjectKernelSelection', () => {
   });
 
   it('should return the key and placement useProjectKernelOptions returns for the same inputs, row by row', () => {
-    const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+    const projectId = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
     for (const [name, step, nativeKernelId] of rows) {
       step();
       const { result, unmount } = renderHook(() => useProjectKernelOptions({ projectId, nativeKernelId }));
@@ -118,12 +122,12 @@ describe('selectProjectKernelSelection', () => {
   });
 
   it('should key a local runtime by the reuse revision and a remote one by its device', () => {
-    const before = selectProjectKernelSelection(currentChoices(), { projectId: 'p' }).key;
+    const before = selectProjectKernelSelection(currentChoices(), { projectId: copyP }).key;
     setComputeReuseMode('memory');
-    const afterReuse = selectProjectKernelSelection(currentChoices(), { projectId: 'p' }).key;
+    const afterReuse = selectProjectKernelSelection(currentChoices(), { projectId: copyP }).key;
     expect(afterReuse).not.toBe(before);
     selectRemoteComputeDevice('device-a');
-    const remote = selectProjectKernelSelection(currentChoices(), { projectId: 'p' });
+    const remote = selectProjectKernelSelection(currentChoices(), { projectId: copyP });
     expect(remote.key).toBe(`device-a:${String(getRemoteComputeSelectionRevision())}`);
     expect(remote.isLocal).toBe(false);
   });

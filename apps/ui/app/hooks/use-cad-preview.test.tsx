@@ -1,5 +1,12 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projPersistent = routeKeyFixture('proj_persistent');
+const projX = routeKeyFixture('proj_X');
+const projPython = routeKeyFixture('proj_python');
+const projExplicit = routeKeyFixture('proj_explicit');
+const projRelease = routeKeyFixture('proj_release');
 
 // ── Mock fns ──────────────────────────────────────────────────────────────────
 
@@ -139,11 +146,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
 
   it('uses an instance-scoped preview root even when its project id matches a persistent project', async () => {
     const result = render(
-      <CadPreviewProvider
-        projectId='proj_persistent'
-        mainFile='main.scad'
-        files={makeFiles([['main.scad', [1, 2, 3]]])}
-      >
+      <CadPreviewProvider projectId={projPersistent} mainFile='main.scad' files={makeFiles([['main.scad', [1, 2, 3]]])}>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
@@ -170,7 +173,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
 
   it('makes no filesystem calls when `files` prop is omitted', async () => {
     const result = render(
-      <CadPreviewProvider projectId='proj_X' mainFile='main.scad'>
+      <CadPreviewProvider projectId={projX} mainFile='main.scad'>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
@@ -184,7 +187,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
     expect(mockMount).not.toHaveBeenCalled();
     expect(mockClientWriteFiles).not.toHaveBeenCalled();
     expect(mockProjectKernelOptions).toHaveBeenCalledWith({
-      projectId: 'proj_X',
+      projectId: projX,
       nativeKernelId: undefined,
     });
     result.unmount();
@@ -193,13 +196,13 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
 
   it('places a persistent Python project on its native kernel', () => {
     const result = render(
-      <CadPreviewProvider projectId='proj_python' mainFile='main.py'>
+      <CadPreviewProvider projectId={projPython} mainFile='main.py'>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
 
     expect(mockProjectKernelOptions).toHaveBeenCalledWith({
-      projectId: 'proj_python',
+      projectId: projPython,
       nativeKernelId: 'build123d',
     });
     result.unmount();
@@ -208,7 +211,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
   it('keeps explicit factories authoritative without consulting project placement', () => {
     const explicitFactory = vi.fn();
     const result = render(
-      <CadPreviewProvider projectId='proj_explicit' mainFile='main.py' kernelOptionsFactory={explicitFactory}>
+      <CadPreviewProvider projectId={projExplicit} mainFile='main.py' kernelOptionsFactory={explicitFactory}>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
@@ -219,7 +222,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
 
   it('releases the preview kernel client on unmount', () => {
     const result = render(
-      <CadPreviewProvider projectId='proj_release' mainFile='main.scad'>
+      <CadPreviewProvider projectId={projRelease} mainFile='main.scad'>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );

@@ -5,6 +5,9 @@ import type { WorkbenchViewId, WorkbenchLaneNode, WorkbenchLaneTab, ViewerNode }
 import { generateWorkbenchViewId, paneIds, workbenchViewIdSchema } from '@taucad/workbench';
 import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import persistedEditorRow from '#workbench-records/fixtures/persisted-editor-row.json';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 const dockviews: Array<{ element: HTMLElement; dockview: DockviewComponent }> = [];
 const createDockview = (layout: SerializedDockview, disableFloatingGroups = false): DockviewComponent => {
@@ -67,7 +70,7 @@ const workbench: WorkbenchLaneNode = {
     { kind: 'group', size: 2, tabs: [{ kind: 'pane', pane: 'print' }] },
   ],
 };
-const files = { 'docs/readme.md': { paneId: 'pane_real_1', filesWidth: 288 } };
+const files = { 'docs/readme.md': { paneId: exampleId(editorPaneIdSchema, 'pane_real_1'), filesWidth: 288 } };
 
 function shape(node: ViewerNode | WorkbenchLaneNode): Record<string, unknown> {
   if (node.kind === 'group') {
@@ -89,7 +92,10 @@ describe('workbench Dockview converters', () => {
           { kind: 'file', path: 'models/MainPart.ts' },
         ],
       },
-      { dimensions: { width: 800, height: 500 }, files: { 'models/MainPart.ts': { paneId: 'pane-main' } } },
+      {
+        dimensions: { width: 800, height: 500 },
+        files: { 'models/MainPart.ts': { paneId: exampleId(editorPaneIdSchema, 'pane-main') } },
+      },
     );
 
     expect(mount(layout).panels).toMatchObject({
@@ -353,7 +359,7 @@ describe('workbench Dockview converters', () => {
     const row = persistedEditorRow as unknown as {
       viewerLayout: SerializedDockview;
       workbenchLayout: SerializedDockview;
-      openFiles: Array<{ paneId: string; path: string }>;
+      openFiles: Array<{ paneId: EditorPaneId; path: string }>;
     };
     expect(row.openFiles).toHaveLength(1);
     expect(row.viewerLayout.grid.root.size).toBe(740);

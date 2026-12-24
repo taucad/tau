@@ -3,11 +3,14 @@
 /* oxlint-disable eslint/no-await-in-loop -- Interleaving cases intentionally run in sequence. */
 import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { describe, expect, it, vi } from 'vitest';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { createWorkbenchViewStore, fenceClosedView, finishClosedView } from '#workbench-records/view-store.js';
 import type { ViewRecordPatch, ViewRecordState } from '#workbench-records/view-store.js';
+import { exampleId } from '@taucad/ids/testing';
+
+const viewVAbcd1234 = exampleId(workbenchViewIdSchema, 'v-abcd1234');
 
 const encoder = new TextEncoder();
 /**
@@ -70,7 +73,7 @@ function memory() {
 const makeStore = (data: ReturnType<typeof memory>) =>
   createWorkbenchViewStore({
     root: '/root',
-    viewId: 'v-abcd1234',
+    viewId: viewVAbcd1234,
     files: data.files,
     onChange: () => undefined,
     onError: (error) => {
@@ -100,7 +103,7 @@ describe('workbench view checked store', () => {
     const data = memory();
     const input = {
       root: '/abandoned-view-lifetime',
-      viewId: 'v-c1e20003',
+      viewId: exampleId(workbenchViewIdSchema, 'v-c1e20003'),
       files: data.files,
       onChange: vi.fn(),
       onError: vi.fn(),
@@ -174,7 +177,7 @@ describe('workbench view checked store', () => {
         owners.push(
           createWorkbenchViewStore({
             root,
-            viewId: `v-retained${index}`,
+            viewId: exampleId(workbenchViewIdSchema, `v-retained${index}`),
             files: data.files,
             onChange: vi.fn(),
             onError: vi.fn(),
@@ -205,7 +208,7 @@ describe('workbench view checked store', () => {
     const data = memory();
     const input = {
       root: '/replacement-lifetime',
-      viewId: 'v-c1e20001',
+      viewId: exampleId(workbenchViewIdSchema, 'v-c1e20001'),
       files: data.files,
       onChange: vi.fn(),
       onError: vi.fn(),
@@ -233,7 +236,7 @@ describe('workbench view checked store', () => {
     const data = memory();
     const input = {
       root: '/closed-lifetime',
-      viewId: 'v-c1e20002',
+      viewId: exampleId(workbenchViewIdSchema, 'v-c1e20002'),
       files: data.files,
       onChange: vi.fn(),
       onError: vi.fn(),
@@ -273,7 +276,7 @@ describe('workbench view checked store', () => {
     let hold = true;
     const owner = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-fenced',
+      viewId: exampleId(workbenchViewIdSchema, 'v-fenced'),
       files: {
         ...data.files,
         readFile: async () => {
@@ -328,7 +331,7 @@ describe('workbench view checked store', () => {
     const release = Promise.withResolvers<void>();
     const view = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'first-read',
+      viewId: exampleId(workbenchViewIdSchema, 'first-read'),
       files: {
         ...data.files,
         readFile: async () => {
@@ -442,7 +445,7 @@ describe('workbench view checked store', () => {
     });
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: { ...data.files, writeFileChecked },
       onChange,
       onError: (error) => {
@@ -481,7 +484,7 @@ describe('workbench view checked store', () => {
     const onChange = vi.fn<(state: ViewRecordState, source: 'read' | 'write', patch?: ViewRecordPatch) => void>();
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: {
         ...data.files,
         readFile: async () => {
@@ -640,7 +643,7 @@ describe('workbench view checked store', () => {
     data.set(base);
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: data.files,
       editDebounce: 500,
       onChange: () => undefined,
@@ -685,7 +688,7 @@ describe('workbench view checked store', () => {
     data.set(base);
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: data.files,
       editDebounce: 500,
       onChange: () => undefined,
@@ -741,7 +744,7 @@ describe('workbench view checked store', () => {
     let next: 'normal' | 'hold' | 'fail' = 'normal';
     const view = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: {
         ...data.files,
         readFile: async () => {
@@ -818,7 +821,7 @@ describe('workbench view checked store', () => {
     let failures = 1;
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: {
         ...data.files,
         writeFileChecked: async (input) => {
@@ -874,7 +877,7 @@ describe('workbench view checked store', () => {
     });
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-abcd1234',
+      viewId: viewVAbcd1234,
       files: { ...data.files, readFile, writeFileChecked },
       onChange: () => undefined,
       onError: () => undefined,
@@ -917,7 +920,7 @@ describe('workbench view checked store', () => {
       });
       const store = createWorkbenchViewStore({
         root: '/root',
-        viewId: 'v-abcd1234',
+        viewId: viewVAbcd1234,
         files: { ...data.files, writeFileChecked },
         onChange: () => undefined,
         onError: () => undefined,
@@ -945,7 +948,7 @@ describe('workbench view checked store', () => {
       let holdWatch = false;
       const store = createWorkbenchViewStore({
         root: '/root',
-        viewId: 'v-abcd1234',
+        viewId: viewVAbcd1234,
         files: {
           ...data.files,
           readFile: async () => {
@@ -1311,7 +1314,7 @@ describe('workbench view checked store', () => {
       const errors = vi.fn();
       const store = createWorkbenchViewStore({
         root: '/root',
-        viewId: 'v-abcd1234',
+        viewId: viewVAbcd1234,
         files: {
           ...data.files,
           writeFileChecked: async (input) => {
@@ -1349,7 +1352,7 @@ describe('workbench view checked store', () => {
       const data = memory();
       const store = createWorkbenchViewStore({
         root: '/root',
-        viewId: 'v-abcd1234',
+        viewId: viewVAbcd1234,
         files: data.files,
         editDebounce: 500,
         onChange: () => undefined,
@@ -1381,7 +1384,7 @@ describe('workbench view checked store', () => {
     const reading = Promise.withResolvers<Uint8Array<ArrayBuffer>>();
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-fenced01',
+      viewId: exampleId(workbenchViewIdSchema, 'v-fenced01'),
       files: { ...data.files, readFile: async () => reading.promise },
       onChange,
       onError: vi.fn(),
@@ -1412,7 +1415,7 @@ describe('workbench view checked store', () => {
     const onHealth = vi.fn();
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-health01',
+      viewId: exampleId(workbenchViewIdSchema, 'v-health01'),
       files: data.files,
       onChange: () => undefined,
       onError: vi.fn(),
@@ -1437,7 +1440,7 @@ describe('workbench view checked store', () => {
     const onError = vi.fn();
     const store = createWorkbenchViewStore({
       root: '/root',
-      viewId: 'v-error001',
+      viewId: exampleId(workbenchViewIdSchema, 'v-error001'),
       files: data.files,
       onChange: () => undefined,
       onError,

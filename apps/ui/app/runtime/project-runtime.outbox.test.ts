@@ -24,6 +24,9 @@ import type { editorMachine } from '#machines/editor.machine.js';
 import { composerBindingDeadline, outboxWriteFailedStatus, startOutboxLane } from '#runtime/project-runtime.outbox.js';
 import type { OutboxPorts } from '#runtime/project-runtime.outbox.js';
 import { testRunId } from '#services/agent-ids.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 /* One device: its Home filesystem (shared by its tabs), its lock table, and a write that can be made to fail. */
 const device = () => {
@@ -70,11 +73,11 @@ const device = () => {
       };
     },
     pending: async () => {
-      const record = await createPendingSendsStore(client, 'project', lock).read();
+      const record = await createPendingSendsStore(client, project, lock).read();
       return record.items;
     },
     queue: async (chatId: string) => {
-      const record = await createChatMessageQueueStore(client, chatMessageQueuePath('project', chatId), lock).read();
+      const record = await createChatMessageQueueStore(client, chatMessageQueuePath(project, chatId), lock).read();
       return record.items;
     },
   };
@@ -90,7 +93,7 @@ const tab = (
 ) => {
   const admission = createActor(admissionLogic).start();
   const listeners = new Set<(snapshot: unknown) => void>();
-  let context = { projectId: 'project', requestedChatId: route.chatId, focusedChatId: undefined as string | undefined };
+  let context = { projectId: project, requestedChatId: route.chatId, focusedChatId: undefined as string | undefined };
   const editor = {
     getSnapshot: () => ({ context }),
     subscribe: (listener: (snapshot: unknown) => void) => {
@@ -151,7 +154,7 @@ const tab = (
     /* Each tab's own input: the tabs share one test document. The box is still found by its attribute (`closest`). */
     served: () => input,
   };
-  const lane = startOutboxLane(ports, { admission, editor, projectId: 'project' });
+  const lane = startOutboxLane(ports, { admission, editor, projectId: project });
   lane.attach(true);
   return {
     admission,
@@ -433,7 +436,7 @@ describe('input lane failures (P37)', () => {
 
   it('should say a failed outbox write at the composer and keep the text', async () => {
     const d = device();
-    d.failing.add(pendingSendsPath('project'));
+    d.failing.add(pendingSendsPath(project));
     const t = tab(d);
     t.facts({ ...cold, readiness: 'entryReady' });
     t.type('make it taller');
@@ -490,7 +493,7 @@ describe('input lane, a failed move (E2d fix 2)', () => {
     t.enter();
     await settle();
 
-    d.failing.add(chatMessageQueuePath('project', 'chat-a'));
+    d.failing.add(chatMessageQueuePath(project, 'chat-a'));
     t.facts({ chats: 'ready', focused: 'known' });
     t.focus('chat-a');
     await settle();

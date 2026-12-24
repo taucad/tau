@@ -14,6 +14,11 @@ import {
   useMachinesFacet,
 } from '#hooks/use-machines.js';
 import { hostAuthorityIdSchema, hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const selectionSync = routeKeyFixture('selection-sync');
+const selectionOther = routeKeyFixture('selection-other');
 
 const state = vi.hoisted(() => ({ bridge: undefined as unknown, enabled: true }));
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => state.enabled }));
@@ -255,17 +260,17 @@ describe('machine identity across telemetry', () => {
       entry({ machineId: machineIdSchema.parse('mini') }),
     ];
     const panes = renderHook(() => ({
-      print: useMachinesSelection('selection-sync', entries),
-      preview: useMachinesSelection('selection-sync', entries),
-      other: useMachinesSelection('selection-other', entries),
+      print: useMachinesSelection(selectionSync, entries),
+      preview: useMachinesSelection(selectionSync, entries),
+      other: useMachinesSelection(selectionOther, entries),
     }));
     act(() => {
-      panes.result.current.print.select('mini');
+      panes.result.current.print.select(exampleId(machineIdSchema, 'mini'));
     });
     expect(panes.result.current.preview.selected?.machineId).toBe('mini');
     expect(panes.result.current.other.selected?.machineId).toBe('x1');
     panes.unmount();
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node26/jsdom can omit storage; the selection owner intentionally supports that environment.
-    globalThis.localStorage?.removeItem('tau:print:selected-machine:selection-sync');
+    globalThis.localStorage?.removeItem(`tau:print:selected-machine:${selectionSync}`);
   });
 });

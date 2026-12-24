@@ -22,6 +22,9 @@ import { revisionFailureCopy } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 const listeners = new Set<(event: WorkerRevisionEvent) => void>();
 const publish = (event: WorkerRevisionEvent): void => {
@@ -94,7 +97,7 @@ vi.mock('@taucad/ui/components/sonner', () => ({
 
 /** Reads the same store the pane's attention line reads. */
 function Latest(): React.JSX.Element {
-  const outcome = useTurnOutcomes('p').at(-1);
+  const outcome = useTurnOutcomes(copyP).at(-1);
   return <span data-testid='latest'>{outcome === undefined ? 'none' : `${outcome.kind}:${outcome.turnId}`}</span>;
 }
 
@@ -107,13 +110,13 @@ const renderTurnOutcomes = (): ReturnType<typeof render> =>
   );
 
 beforeEach(() => {
-  route.key = 'p';
+  route.key = copyP;
   sessionsStore = undefined;
   chatLog.runs = {};
   chatLog.listeners.clear();
   revisionStatusHarness.reset();
   errors.length = 0;
-  clearTurnOutcome('p');
+  clearTurnOutcome(copyP);
 });
 
 afterEach(() => {
@@ -313,7 +316,7 @@ describe('RevisionOutcomes', () => {
       turnId: testTurnId('turn-3'),
       runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
-      projectId: testProjectId('p'),
+      projectId: testProjectId(copyP),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: [],
@@ -330,7 +333,7 @@ describe('RevisionOutcomes', () => {
    * reader here would reread the listing twice. */
   it('should leave a chat projection to the chat workspace authority, invalidating nothing and noticing nothing', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(['chats', 'p', { includeDeleted: false }], []);
+    queryClient.setQueryData(['chats', copyP, { includeDeleted: false }], []);
     queryClient.setQueryData(['all-chats'], []);
     queryClient.setQueryData(['chat', 'remote-chat'], { id: 'remote-chat' });
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
@@ -341,10 +344,10 @@ describe('RevisionOutcomes', () => {
       </QueryClientProvider>,
     );
 
-    publish({ type: 'chats.projected', projectId: testProjectId('p'), chatIds: [testChatId('remote-chat')] });
+    publish({ type: 'chats.projected', projectId: testProjectId(copyP), chatIds: [testChatId('remote-chat')] });
 
     expect(invalidate).not.toHaveBeenCalled();
-    expect(queryClient.getQueryState(['chats', 'p', { includeDeleted: false }])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['chats', copyP, { includeDeleted: false }])?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(false);
     expect(getByTestId('latest')).toHaveTextContent('none');

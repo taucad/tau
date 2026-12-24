@@ -10,6 +10,8 @@ import {
   resetChatTurnServices,
 } from '#chat-clients/_internal/chat-host-binding.js';
 import type { ChatTurn } from '#machines/chat-session.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The chat session's admission service, driven as a real actor through its registry (I8). The host places and
@@ -22,7 +24,7 @@ describe('chatTurnAdmission', () => {
   });
 
   const turn: ChatTurn = {
-    runId: 'run-1',
+    runId: exampleId(storedRunIdSchema, 'run-1'),
     attempt: 0,
     leaseTurnId: testTurnId('user-1'),
     request: { kind: 'regenerate' },
@@ -103,7 +105,7 @@ describe('chatTurnAdmission', () => {
   /* Project identity W8: two working copies hold one chat id, and each copy's chat is admitted by its own host. */
   it('should admit a working copy’s turn through that copy’s admission, never another copy’s', async () => {
     const admitA = vi.fn(async () => turn);
-    const admitB = vi.fn(async () => ({ ...turn, runId: 'run-b' }));
+    const admitB = vi.fn(async () => ({ ...turn, runId: testRunId('run-b') }));
     const unpublishA = publishChatTurnAdmission(
       { routeKey: 'wc_copyalpha', chatId: testChatId('chat-shared') },
       admitA,

@@ -8,6 +8,13 @@ import { mock } from 'vitest-mock-extended';
 import type { AgentHostProjectProvide, AgentHostProjectRebridge } from '#workers/agent-host.contract.js';
 import { createDisposers, createProjectHosts } from '#workers/agent-host-projects.js';
 import type { ProjectHostIncarnation } from '#workers/agent-host-projects.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { projectHostIdSchema } from '#workers/agent-host-ids.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project-1');
+const host1 = exampleId(projectHostIdSchema, 'host-1');
 
 type FakeHost = ProjectHostIncarnation & {
   readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
@@ -16,9 +23,9 @@ type FakeHost = ProjectHostIncarnation & {
 };
 
 /* No ports: a deep mock would answer each with a stand-in that is not a port. */
-const provideOf = (hostId: string): AgentHostProjectProvide =>
+const provideOf = (hostId: ProjectHostId): AgentHostProjectProvide =>
   mock<AgentHostProjectProvide>({
-    projectId: 'project-1',
+    projectId: project1,
     hostId,
     fileSystemPort: undefined,
     projectRootPort: undefined,
@@ -27,11 +34,11 @@ const provideOf = (hostId: string): AgentHostProjectProvide =>
     placementPort: undefined,
   });
 
-const rebridgeOf = (hostId: string): AgentHostProjectRebridge => {
+const rebridgeOf = (hostId: ProjectHostId): AgentHostProjectRebridge => {
   const fileSystem = new MessageChannel();
   const projectRoot = new MessageChannel();
   return {
-    projectId: 'project-1',
+    projectId: project1,
     hostId,
     fileSystemPort: fileSystem.port1,
     projectRootPort: projectRoot.port1,
@@ -85,7 +92,7 @@ describe('createProjectHosts', () => {
   it('should answer a connect sent behind its provide with the host that provide opened', async () => {
     const { hosts, settleOpen } = registry();
     const provide = hosts.provide(provideOf('host-1'));
-    const connect = hosts.connectable({ projectId: 'project-1', hostId: 'host-1' });
+    const connect = hosts.connectable({ projectId: project1, hostId: host1 });
     await settleOpen('open');
 
     await expect(provide).resolves.toEqual({});
@@ -95,7 +102,7 @@ describe('createProjectHosts', () => {
   it('should answer no host to a connect behind a provide that failed or opened another host', async () => {
     const { hosts, settleOpen } = registry();
     const failed = hosts.provide(provideOf('host-1'));
-    const orphan = hosts.connectable({ projectId: 'project-1', hostId: 'host-1' });
+    const orphan = hosts.connectable({ projectId: project1, hostId: host1 });
     await settleOpen('fail');
     await expect(failed).rejects.toMatchObject({ code: 'STORAGE_NOT_WRITABLE' });
     await expect(orphan).resolves.toBeUndefined();
@@ -104,7 +111,7 @@ describe('createProjectHosts', () => {
     await settleOpen('open');
     await first;
     const replacing = hosts.provide(provideOf('host-3'));
-    const stale = hosts.connectable({ projectId: 'project-1', hostId: 'host-2' });
+    const stale = hosts.connectable({ projectId: project1, hostId: exampleId(projectHostIdSchema, 'host-2') });
     await settleOpen('open');
     await replacing;
     await expect(stale).resolves.toBeUndefined();
@@ -120,7 +127,7 @@ describe('createProjectHosts', () => {
     await settleOpen('fail');
 
     await expect(second).rejects.toMatchObject({ code: 'STORAGE_NOT_WRITABLE' });
-    expect(hosts.hostOf('project-1')?.hostId).toBe('host-1');
+    expect(hosts.hostOf(project1)?.hostId).toBe('host-1');
     expect(opened[0]?.close).not.toHaveBeenCalled();
   });
 
@@ -151,7 +158,7 @@ describe('createProjectHosts', () => {
 
     await expect(first).resolves.toEqual({});
     await expect(second).resolves.toEqual({ replaced: 'host-1' });
-    expect(hosts.hostOf('project-1')?.hostId).toBe('host-2');
+    expect(hosts.hostOf(project1)?.hostId).toBe('host-2');
     expect(opened.map((host) => host.drain.mock.calls.length)).toEqual([1, 0]);
   });
 
@@ -165,9 +172,9 @@ describe('createProjectHosts', () => {
     await second;
     drained.resolve();
 
-    await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    await hosts.release({ projectId: project1, hostId: host1 });
 
-    expect(hosts.hostOf('project-1')?.hostId).toBe('host-2');
+    expect(hosts.hostOf(project1)?.hostId).toBe('host-2');
     expect(opened[1]?.close).not.toHaveBeenCalled();
   });
 
@@ -178,9 +185,9 @@ describe('createProjectHosts', () => {
     await first;
     drained.resolve();
 
-    await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    await hosts.release({ projectId: project1, hostId: host1 });
 
-    expect(hosts.hostOf('project-1')).toBeUndefined();
+    expect(hosts.hostOf(project1)).toBeUndefined();
     expect(opened[0]?.close).toHaveBeenCalledOnce();
   });
 
@@ -193,7 +200,7 @@ describe('createProjectHosts', () => {
 
     let released = false;
     const releasing = (async (): Promise<void> => {
-      await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+      await hosts.release({ projectId: project1, hostId: host1 });
       released = true;
     })();
     await vi.waitFor(() => {
@@ -203,7 +210,7 @@ describe('createProjectHosts', () => {
     await settleOpen('open');
 
     await expect(second).resolves.toEqual({});
-    expect(hosts.hostOf('project-1')?.hostId).toBe('host-2');
+    expect(hosts.hostOf(project1)?.hostId).toBe('host-2');
     expect(opened[0]?.close).not.toHaveBeenCalled();
     expect(released).toBe(false);
 
@@ -227,7 +234,7 @@ describe('createProjectHosts', () => {
     expect(opened[0]?.close).not.toHaveBeenCalled();
     let released = false;
     const releasing = (async (): Promise<void> => {
-      await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+      await hosts.release({ projectId: project1, hostId: host1 });
       released = true;
     })();
     await new Promise((resolve) => {
@@ -238,7 +245,7 @@ describe('createProjectHosts', () => {
     drained.resolve();
     await releasing;
     expect(opened[0]?.close).toHaveBeenCalledOnce();
-    expect(hosts.hostOf('project-1')?.hostId).toBe('host-2');
+    expect(hosts.hostOf(project1)?.hostId).toBe('host-2');
   });
 
   /* W6.r1 round 3: a file-manager restart during a drain gives the draining host fresh bridges too. */
@@ -247,7 +254,7 @@ describe('createProjectHosts', () => {
     const first = hosts.provide(provideOf('host-1'));
     await settleOpen('open');
     await first;
-    const releasing = hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    const releasing = hosts.release({ projectId: project1, hostId: host1 });
     const ports = rebridgeOf('host-1');
 
     await expect(hosts.rebridge(ports)).resolves.toEqual({ status: 'rebridged' });
@@ -269,7 +276,7 @@ describe('createProjectHosts', () => {
     const first = hosts.provide(provideOf('host-1'));
     await settleOpen('open');
     await first;
-    const releasing = hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    const releasing = hosts.release({ projectId: project1, hostId: host1 });
     const swapped = Promise.withResolvers<void>();
     opened[0]!.rebridge.mockImplementationOnce(async () => swapped.promise);
     const rebridging = hosts.rebridge(rebridgeOf('host-1'));
@@ -325,7 +332,7 @@ describe('createProjectHosts', () => {
     await settleOpen('open');
     await first;
 
-    await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    await hosts.release({ projectId: project1, hostId: host1 });
 
     expect(opened[0]?.drain).toHaveBeenCalledOnce();
     expect(opened[0]?.close).toHaveBeenCalledOnce();
@@ -343,9 +350,9 @@ describe('createProjectHosts', () => {
     expect(opened[0]?.rebridge).toHaveBeenCalledExactlyOnceWith(ports);
     expect(opened[0]?.close).not.toHaveBeenCalled();
 
-    await hosts.release({ projectId: 'project-1', hostId: 'host-1' });
+    await hosts.release({ projectId: project1, hostId: host1 });
     await expect(hosts.rebridge(rebridgeOf('host-1'))).resolves.toEqual({ status: 'needs' });
-    expect(hosts.hostOf('project-1')).toBeUndefined();
+    expect(hosts.hostOf(project1)).toBeUndefined();
     expect(opened).toHaveLength(1);
   });
 });

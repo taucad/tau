@@ -64,6 +64,7 @@ import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
 const actorOptions = vi.hoisted(
@@ -2131,7 +2132,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
     await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
     await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
-    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    await expect(
+      root.tag({ name: 'v1', revisionId: exampleId(revisionIdSchema, '-not a revision') }),
+    ).rejects.toMatchObject(refused);
     expect(asked).toEqual([]);
   });
 
@@ -3489,7 +3492,7 @@ describe('the placement session (W8 TS-S5)', () => {
 
 describe('the revisions reader port (W6.r1 finding 9)', () => {
   /** The resident agent host's revisions port, as the worker hands it to `connectReader`. */
-  const reader = (fixture: Harness, projectId: string) => {
+  const reader = (fixture: Harness, projectId: WorkingCopyId) => {
     const channel = new MessageChannel();
     let closed = false;
     const frames: WorkerRevisionResponse[] = [];

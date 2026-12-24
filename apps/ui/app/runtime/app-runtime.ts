@@ -188,6 +188,9 @@ type AppRuntimeServices = Readonly<{
   openAhead: SessionsOpenAhead;
 }>;
 
+/** The working copy on screen, or none. */
+type FocusedProject = WorkingCopyId | undefined;
+
 /** The desktop bridge's quit seam: a no-op outside the desktop build. Read when `environment` starts, not on import. */
 const desktopBridgeQuit: EnvironmentDesktopQuit = {
   onQuitRequested: (listener) => onDesktopQuitRequested(listener),
@@ -221,7 +224,7 @@ const createChatSessions = (
     focusedProject,
     projectSessions,
   }: Readonly<{
-    focusedProject: SessionsObservable<WorkingCopyId | undefined>;
+    focusedProject: SessionsObservable<FocusedProject>;
     projectSessions: SessionsObservable<LiveProjectSessions>;
   }>,
 ): ChatSessionStore =>
@@ -431,7 +434,7 @@ export const createAppRuntime = ({
   });
   /* A7b: the project focus has the person on, and whether the page is on screen, as the root's focus and `environment`
    * report them once the root exists. The sessions' `presence` and `revisions` children and the chat store read them. */
-  const focusedProject = lateObservable<WorkingCopyId | undefined>(undefined);
+  const focusedProject = lateObservable<FocusedProject>(undefined);
   const documentVisible = lateObservable(false);
   const liveSessions = lateObservable<LiveProjectSessions>({});
   const chatSessions = createChatSessions(projectLibrary, options, {

@@ -276,7 +276,7 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
-    names: ['kernelId', 'activeKernelId', 'nativeKernelId', 'runtimeKernelId'],
+    names: ['kernelId', 'activeKernelId', 'nativeKernelId', '_nativeKernelId', 'runtimeKernelId'],
     paths: [
       'apps/ui/app/constants/available-kernel-configurations.ts',
       'apps/ui/app/constants/desktop-kernel-options.ts',

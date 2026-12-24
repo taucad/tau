@@ -19,6 +19,14 @@ import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fix
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { chatScopeIdSchema, generateCommandId, legacyStoredIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { agentPageIdSchema, projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+
+const host2 = exampleId(projectHostIdSchema, 'host-2');
+const host1 = exampleId(projectHostIdSchema, 'host-1');
+const hostDurableCompute = exampleId(projectHostIdSchema, 'host-durable-compute');
 
 afterEach(disposeOpfsProject);
 
@@ -73,7 +81,7 @@ const provideOver = (control: ReturnType<typeof controlOf>, options: Awaited<Ret
     durability: _durability,
     ...rest
   } = options;
-  return async (hostId: string) => {
+  return async (hostId: ProjectHostId) => {
     const fileSystem = options.openFileSystemBridge();
     const projectRoot = options.openProjectRootBridge();
     const placementPort = options.openPlacementPort();
@@ -92,7 +100,7 @@ const provideOver = (control: ReturnType<typeof controlOf>, options: Awaited<Ret
 };
 
 /** One agent-wire stream on the named host, or the worker's `needs`. */
-const streamOn = async (control: ReturnType<typeof controlOf>, projectId: string, hostId: string) => {
+const streamOn = async (control: ReturnType<typeof controlOf>, projectId: WorkingCopyId, hostId: ProjectHostId) => {
   const { port1, port2 } = new MessageChannel();
   const answer = await control.call('connect', { value: { projectId, hostId, port: port1 }, transferables: [port1] });
   return {
@@ -110,14 +118,14 @@ it("should keep a new project host's bridges when the previous host's project-cl
   const provide = provideOver(control, options);
   const { projectId } = options.authority;
   try {
-    await control.call('init', { tabId: `tab-${crypto.randomUUID()}` });
+    await control.call('init', { tabId: generateAgentPageId() });
     await expect(provide('host-1')).resolves.toEqual({});
     await expect(provide('host-2')).resolves.toEqual({ replaced: 'host-1' });
 
-    await control.call('release', { projectId, hostId: 'host-1' });
+    await control.call('release', { projectId, hostId: host1 });
 
-    await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: 'host-2' });
-    const stream = await streamOn(control, projectId, 'host-2');
+    await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: host2 });
+    const stream = await streamOn(control, projectId, host2);
     expect(stream.answer).toEqual({ status: 'connected' });
     await expect(
       stream.client.execute({
@@ -141,11 +149,11 @@ it('should answer needs to a rebridge that names a host that is no longer open',
   const provide = provideOver(control, options);
   const { projectId } = options.authority;
   try {
-    await control.call('init', { tabId: `tab-${crypto.randomUUID()}` });
+    await control.call('init', { tabId: generateAgentPageId() });
     await expect(provide('host-1')).resolves.toEqual({});
     await expect(provide('host-2')).resolves.toEqual({ replaced: 'host-1' });
     /* The first host closes once its (empty) drain ends; a rebridge naming it then finds nothing to rebridge. */
-    await control.call('release', { projectId, hostId: 'host-1' });
+    await control.call('release', { projectId, hostId: host1 });
     const fileSystem = options.openFileSystemBridge();
     const projectRoot = options.openProjectRootBridge();
     const placementPort = options.openPlacementPort();
@@ -156,7 +164,7 @@ it('should answer needs to a rebridge that names a host that is no longer open',
       control.call('rebridge', {
         value: {
           projectId,
-          hostId: 'host-1',
+          hostId: host1,
           fileSystemPort: fileSystem.port,
           projectRootPort: projectRoot.port,
           placementPort,
@@ -164,8 +172,8 @@ it('should answer needs to a rebridge that names a host that is no longer open',
         transferables: [fileSystem.port, projectRoot.port, placementPort],
       }),
     ).resolves.toEqual({ status: 'needs' });
-    await expect(streamOn(control, projectId, 'host-1')).resolves.toMatchObject({ answer: { status: 'needs' } });
-    const stream = await streamOn(control, projectId, 'host-2');
+    await expect(streamOn(control, projectId, host1)).resolves.toMatchObject({ answer: { status: 'needs' } });
+    const stream = await streamOn(control, projectId, host2);
     await expect(
       stream.client.execute({
         type: 'attach',
@@ -208,14 +216,14 @@ it('should close every transferred port when the project host fails to open', as
       {
         ...rest,
         projectId: options.authority.projectId,
-        hostId: 'host-failed',
+        hostId: exampleId(projectHostIdSchema, 'host-failed'),
         computeMode: 'off',
         fileSystemPort: fileSystem.port,
         projectRootPort: projectRoot.port,
         revisionsPort: revisions.port1,
         placementPort: placement.port1,
       },
-      { tabId: `tab-${crypto.randomUUID()}`, visibility },
+      { tabId: generateAgentPageId(), visibility },
     ),
   ).rejects.toMatchObject({ code: 'STORAGE_NOT_WRITABLE' });
 
@@ -347,14 +355,14 @@ it('should use registered durable compute before and after a project-host rebrid
       {
         ...rest,
         projectId: options.authority.projectId,
-        hostId: 'host-durable-compute',
+        hostId: hostDurableCompute,
         computeMode: 'durable',
         computeStorePort: computePorts.port2,
         fileSystemPort: fileSystem.port,
         projectRootPort: projectRoot.port,
         placementPort,
       },
-      { tabId: `tab-${crypto.randomUUID()}`, visibility },
+      { tabId: generateAgentPageId(), visibility },
     );
     const channel = new MessageChannel();
     host.connect(channel.port1);
@@ -436,7 +444,7 @@ it('should use registered durable compute before and after a project-host rebrid
     reboundProjectRoot = options.openProjectRootBridge();
     await host.rebridge({
       projectId: options.authority.projectId,
-      hostId: 'host-durable-compute',
+      hostId: hostDurableCompute,
       fileSystemPort: reboundFileSystem.port,
       projectRootPort: reboundProjectRoot.port,
       computeStorePort: reboundPorts.port2,

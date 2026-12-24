@@ -24,6 +24,18 @@ import type { FileSystemProvider } from '@taucad/filesystem';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- The browser vitest config reads this same composed source fixture until FIX-PROJ adds the UI package dependency.
 import { authoritativeGatewayWireFixtures } from '../../../../packages/agent-host/src/transport/gateway-wire.fixture.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { projectHostIdSchema, agentPageIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+const liveCheckout = checkoutIdSchema.parse('live');
+
+const noSuchProject = routeKeyFixture('no-such-project');
 
 let provider: FileSystemProvider | undefined;
 
@@ -151,7 +163,7 @@ const attach = async (sessionId: string, chatId: ChatId): Promise<Attached> => {
 };
 
 const initializeSession = async (
-  sessionId: string,
+  sessionId: ProjectHostId,
   request: Omit<AgentHostProjectProvide, 'computeMode' | 'computeStorePort' | 'projectId' | 'hostId'>,
   delays?: ResidentWorkerContext['delays'],
 ): Promise<BrowserProjectHost> => {
@@ -211,7 +223,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const storageRoot = await navigator.storage.getDirectory();
   await storageRoot.getDirectoryHandle(providerBasePath, { create: true });
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), {
@@ -229,7 +241,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
       ),
     projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -299,7 +311,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
     await client.close();
     const retryClient = createBrowserAgentHostClient({
       ...clientOptions,
-      authority: { projectId: providerBasePath, workspaceId: `${providerBasePath}-retry` },
+      authority: { projectId: providerBasePath, workspaceId: checkoutIdSchema.parse('retry') },
     });
     try {
       // A settled publication creates a fresh workspace and worker. Retry must
@@ -340,7 +352,7 @@ it('refuses initialization when the persisted project root is missing', async ()
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `missing-agent-host-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const client = createBrowserAgentHostClient({
     openFileSystemBridge: () => createFileSystemBridgePort(fileSystemProvider),
     openProjectRootBridge: () => createFileSystemBridgePort(rootedProvider(fileSystemProvider, providerBasePath)),
@@ -352,7 +364,7 @@ it('refuses initialization when the persisted project root is missing', async ()
       ),
     projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -379,7 +391,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-browser-recovery');
   const runId = testRunId('run-browser-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
@@ -427,7 +439,7 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
       ),
     projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
     durability: 'transactional-rewrite',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -453,7 +465,7 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-follower-recovery');
   const runId = testRunId('run-follower-recovery');
   const eventPath = `${providerBasePath}/.tau/chats/${chatId}/events.jsonl`;
@@ -468,7 +480,7 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
       ),
     projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
     durability: 'transactional-rewrite',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -572,7 +584,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-tools-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
   const sessionId = `session-${crypto.randomUUID()}`;
   const turns = authoritativeGatewayWireFixtures.browserFileToolTurns;
@@ -596,7 +608,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
       projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
-      authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+      authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser file-tool fixture.',
       systemPromptBlocks: [
@@ -661,7 +673,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-external-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
   const sessionId = `session-${crypto.randomUUID()}`;
 
@@ -671,7 +683,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
       projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
-      authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+      authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser external-agent fixture.',
       systemPromptBlocks: [
@@ -713,7 +725,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
 const seedChatLog = async (
   fileSystemProvider: FileSystemProvider,
   input: {
-    readonly providerBasePath: string;
+    readonly providerBasePath: WorkingCopyId;
     readonly chatId: string;
     readonly runId: string;
     readonly rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -747,9 +759,9 @@ const seedChatLog = async (
 const initializeSeededSession = async (
   fileSystemProvider: FileSystemProvider,
   input: {
-    readonly providerBasePath: string;
+    readonly providerBasePath: WorkingCopyId;
     readonly sessionId: string;
-    readonly workspaceId?: string;
+    readonly workspaceId?: CheckoutId;
     readonly delays?: ResidentWorkerContext['delays'];
   },
 ): Promise<BrowserProjectHost> => {
@@ -766,7 +778,7 @@ const initializeSeededSession = async (
         backend: 'indexeddb',
         providerBasePath: input.providerBasePath,
       },
-      authority: { projectId: input.providerBasePath, workspaceId: input.workspaceId ?? input.providerBasePath },
+      authority: { projectId: input.providerBasePath, workspaceId: input.workspaceId ?? liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser takeover fixture.',
       systemPromptBlocks: [
@@ -792,7 +804,7 @@ it('records an attached run whose driver is gone as abandoned instead of resumin
   const fileSystemProvider = new DirectIdbProvider(`agent-host-${crypto.randomUUID()}`);
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
-  const providerBasePath = `agent-host-abandoned-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-abandoned');
   const runId = testRunId('run-abandoned');
   const sessionId = `session-${crypto.randomUUID()}`;
@@ -855,7 +867,7 @@ it('leaves an attached paused run paused and republishes its pending interrupt',
   const fileSystemProvider = new DirectIdbProvider(`agent-host-${crypto.randomUUID()}`);
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
-  const providerBasePath = `agent-host-paused-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-paused');
   const runId = testRunId('run-paused');
   const sessionId = `session-${crypto.randomUUID()}`;
@@ -914,7 +926,7 @@ it('attaches to a chat whose log holds records but no admitted run', async () =>
   const fileSystemProvider = new DirectIdbProvider(`agent-host-${crypto.randomUUID()}`);
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
-  const providerBasePath = `agent-host-runless-${crypto.randomUUID()}`;
+  const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-runless');
   const runId = testRunId('run-runless');
   const sessionId = `session-${crypto.randomUUID()}`;
@@ -1021,7 +1033,7 @@ const seededProject = async (label: string) => {
   const fileSystemProvider = new DirectIdbProvider(`agent-host-${crypto.randomUUID()}`);
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
-  return { fileSystemProvider, providerBasePath: `agent-host-${label}-${crypto.randomUUID()}` };
+  return { fileSystemProvider, providerBasePath: generateWorkingCopyId() };
 };
 
 const settled = async (sessionId: string, chatId: ChatId, state: HostRunSnapshot['state']) =>
@@ -1119,7 +1131,7 @@ it('should answer a follower on another checkout within one heartbeat', async ()
     await initializeSeededSession(fileSystemProvider, {
       providerBasePath,
       sessionId: follower,
-      workspaceId: 'another-checkout',
+      workspaceId: checkoutIdSchema.parse('another-checkout'),
     });
     /* A chat is led only while it needs a writer (RH-R8): a held run keeps the leader's lock. */
     await command(leader, {
@@ -1399,12 +1411,12 @@ it('should drop a queued reconcile request when the page is hidden and queue it 
   const host = await openBrowserProjectHost(
     {
       projectId: providerBasePath,
-      hostId: `host-${crypto.randomUUID()}`,
+      hostId: exampleId(projectHostIdSchema, `host-${crypto.randomUUID()}`),
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
       projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
-      authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+      authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser takeover fixture.',
       systemPromptBlocks: [
@@ -1415,7 +1427,7 @@ it('should drop a queued reconcile request when the page is hidden and queue it 
       runtimeConfig: { tauApiUrl: 'https://api.tau.test', tauWebSocketUrl: 'wss://api.tau.test' },
     },
     {
-      tabId: `tab-${crypto.randomUUID()}`,
+      tabId: generateAgentPageId(),
       visibility: {
         visible: () => visible,
         subscribe: (listener) => {
@@ -1478,12 +1490,12 @@ it("should publish the worker's capability in the project-host status", async ()
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
   const control = controlOf(worker);
   try {
-    await control.call('init', { tabId: `tab-${crypto.randomUUID()}` });
-    await expect(control.call('status', { projectId: 'no-such-project' })).resolves.toEqual({
+    await control.call('init', { tabId: generateAgentPageId() });
+    await expect(control.call('status', { projectId: noSuchProject })).resolves.toEqual({
       capability: expect.objectContaining({ supported: true }) as unknown,
     });
     await expect(
-      control.call('runStoppability', { projectId: 'no-such-project', chatId: testChatId('chat-unseen') }),
+      control.call('runStoppability', { projectId: noSuchProject, chatId: testChatId('chat-unseen') }),
     ).resolves.toBe('background-window');
   } finally {
     control.close();
@@ -1561,7 +1573,7 @@ it('should offer the history tool on the browser host', async () => {
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
       revisionsPort: revisions.port1,
       projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
-      authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+      authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser revisions fixture.',
       systemPromptBlocks: [

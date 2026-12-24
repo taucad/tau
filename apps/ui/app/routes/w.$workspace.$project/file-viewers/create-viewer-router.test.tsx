@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createViewer } from '#routes/w.$workspace.$project/file-viewers/create-viewer.js';
 import { createViewerRouter } from '#routes/w.$workspace.$project/file-viewers/create-viewer-router.js';
 import type { FileViewerProbe } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const probe = (kind: 'text' | 'binary'): FileViewerProbe => ({
-  paneId: 'pane-1',
+  paneId: exampleId(editorPaneIdSchema, 'pane-1'),
   path: 'asset',
   name: 'asset',
   content:

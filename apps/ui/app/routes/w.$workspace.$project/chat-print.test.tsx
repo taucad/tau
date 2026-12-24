@@ -99,6 +99,10 @@ import { PrintPanel, nextAction } from '#routes/w.$workspace.$project/chat-print
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
 import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
+import { exampleId } from '@taucad/ids/testing';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
+
+const interrupt1 = exampleId(interruptIdSchema, 'interrupt-1');
 
 vi.mock('#machines/await-fresh-render.js', () => ({ awaitFreshRender: vi.fn() }));
 /** Whether the pane renders as if inside a phone drawer, as the workbench's docked drawers host it. */
@@ -1531,12 +1535,12 @@ describe('Print pane jobs', () => {
   it('starts an agent job with the attestation, then answers the paused chat as approved', async () => {
     const fixture = createFixture({ jobs: [agentJob()] });
     const { bridge, respond } = createBridge({
-      interruptId: 'interrupt-1',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-1'),
       kind: 'approval',
       prompt: 'Print pyramid.gcode.3mf on Workshop X1C? 125 layers, about 42 min.',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-1',
+      approvalId: interrupt1,
       context: { jobId: 'job-agent-1' },
     });
     const user = userEvent.setup();
@@ -1601,12 +1605,12 @@ describe('Print pane jobs', () => {
 
   it('denies on the person’s session, then answers the paused chat, or denies directly when no chat waits', async () => {
     const paused = createBridge({
-      interruptId: 'interrupt-1',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-1'),
       kind: 'approval',
       prompt: 'Print pyramid.gcode.3mf on Workshop X1C?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-1',
+      approvalId: interrupt1,
       context: { jobId: 'job-agent-1' },
     });
     const first = createFixture({ jobs: [agentJob()] });
@@ -2206,12 +2210,12 @@ describe('Print pane monitor and controls', () => {
 
   it('holds an agent’s request for a control not yet qualified, even while a person tests it', async () => {
     const approval = {
-      interruptId: 'interrupt-2',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-2'),
       kind: 'approval',
       prompt: 'Load filament from A2?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-2',
+      approvalId: exampleId(interruptIdSchema, 'interrupt-2'),
       context: { machineId: 'machine-1', componentId: 'filament', action: 'material.load', operationId: 'op-9' },
     } as const;
     const { bridge } = createBridge(undefined, [
@@ -2238,12 +2242,12 @@ describe('Print pane monitor and controls', () => {
 
   it('records an agent’s approved action on the host, then answers the chat', async () => {
     const approval = {
-      interruptId: 'interrupt-2',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-2'),
       kind: 'approval',
       prompt: 'Chamber light ({"on":true}) on Workshop X1C?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-2',
+      approvalId: exampleId(interruptIdSchema, 'interrupt-2'),
       context: { machineId: 'machine-1', componentId: 'chamber-light', action: 'switch.set', operationId: 'op-9' },
     } as const;
     const { bridge, respond } = createBridge(undefined, [
@@ -2290,12 +2294,12 @@ describe('Print pane monitor and controls', () => {
 
   it('records a decline on the host before answering, and leaves the chat unanswered when the host refuses', async () => {
     const approval = {
-      interruptId: 'interrupt-4',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-4'),
       kind: 'approval',
       prompt: 'Chamber light ({"on":true}) on Workshop X1C?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-4',
+      approvalId: exampleId(interruptIdSchema, 'interrupt-4'),
       context: { machineId: 'machine-1', componentId: 'chamber-light', action: 'switch.set', operationId: 'op-11' },
     } as const;
     const { bridge, respond } = createBridge(undefined, [
@@ -2335,12 +2339,12 @@ describe('Print pane monitor and controls', () => {
 
   it('shows the values of the exact intent an agent asks to apply before it can be approved', async () => {
     const approval = {
-      interruptId: 'interrupt-3',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-3'),
       kind: 'approval',
       prompt: 'Chamber light ({"on":false}) on Workshop X1C?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-3',
+      approvalId: exampleId(interruptIdSchema, 'interrupt-3'),
       context: {
         machineId: 'machine-1',
         componentId: 'chamber-light',
@@ -4077,12 +4081,12 @@ describe('Print settings from the provider’s own form', () => {
 describe('Agent machine actions an interrupt names', () => {
   it('reads one only when its intent says which run the agent saw, null for none', () => {
     const approval = {
-      interruptId: 'interrupt-9',
+      interruptId: exampleId(interruptIdSchema, 'interrupt-9'),
       kind: 'approval',
       prompt: 'Chamber light ({"on":true}) on Workshop X1C?',
       options: [],
       messageId: 'assistant-1',
-      approvalId: 'interrupt-9',
+      approvalId: exampleId(interruptIdSchema, 'interrupt-9'),
       context: {
         machineId: 'machine-1',
         componentId: 'chamber-light',

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { connectAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { agentPageIdSchema, projectHostIdSchema } from '#workers/agent-host-ids.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+const project1 = routeKeyFixture('project-1');
+const pageTab1 = exampleId(agentPageIdSchema, 'tab-1');
 
 /* The page's half of the worker's control channel. */
 type PageChannel = ReturnType<typeof connectAgentWorkerChannel<AgentHostWorkerProtocol>>;
@@ -10,20 +18,20 @@ const implementation = vi.hoisted(() => ({ evaluations: 0 }));
 
 /* A `provide` the wire accepts; each call transfers fresh ports. */
 const provideArgs = (
-  hostId: string,
+  hostId: ProjectHostId,
 ): Readonly<{ value: AgentHostWorkerProtocol['calls']['provide']['args']; transferables: MessagePort[] }> => {
   const fileSystem = new MessageChannel();
   const projectRoot = new MessageChannel();
   const placement = new MessageChannel();
   return {
     value: {
-      projectId: 'project-1',
+      projectId: project1,
       hostId,
       fileSystemPort: fileSystem.port1,
       projectRootPort: projectRoot.port1,
       placementPort: placement.port1,
-      projectStorage: { projectId: 'project-1', backend: 'opfs', providerBasePath: '/projects' },
-      authority: { projectId: 'project-1', workspaceId: 'workspace-1' },
+      projectStorage: { projectId: project1, backend: 'opfs', providerBasePath: '/projects' },
+      authority: { projectId: project1, workspaceId: checkoutIdSchema.parse('live') },
       gatewayBaseUrl: 'http://localhost:4000',
       systemPrompt: '',
       systemPromptBlocks: [
@@ -89,7 +97,7 @@ describe('agent-host worker', () => {
     });
     channel = await connectWorker();
 
-    await channel.call('init', { tabId: 'tab-1' });
+    await channel.call('init', { tabId: pageTab1 });
     await settle();
     /* Connected and initialised, not yet probed: the session's readiness probe has the worker to itself. */
     expect(implementation.evaluations).toBe(0);
@@ -109,7 +117,7 @@ describe('agent-host worker', () => {
       });
     });
     channel = await connectWorker();
-    await channel.call('init', { tabId: 'tab-1' });
+    await channel.call('init', { tabId: pageTab1 });
 
     const report = await channel.call('capabilities', { durability: 'exclusive-append' });
     expect(report.checks.worker).toBe(true);
@@ -141,12 +149,12 @@ describe('agent-host worker', () => {
     });
     vi.doMock('#workers/agent-host.impl.js', () => ({ openBrowserProjectHost }));
     channel = await connectWorker();
-    await channel.call('init', { tabId: 'tab-1' });
+    await channel.call('init', { tabId: pageTab1 });
 
     const provide = channel.call('provide', provideArgs('host-1'));
     const stream = new MessageChannel();
     const connect = channel.call('connect', {
-      value: { projectId: 'project-1', hostId: 'host-1', port: stream.port1 },
+      value: { projectId: project1, hostId: exampleId(projectHostIdSchema, 'host-1'), port: stream.port1 },
       transferables: [stream.port1],
     });
     await vi.waitFor(() => {

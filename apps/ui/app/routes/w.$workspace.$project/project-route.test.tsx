@@ -34,6 +34,7 @@ import type * as ProjectWorkspaceWarmupModule from '#lib/project-workspace-warmu
 import type * as FocusedProjectViewModule from '#routes/w.$workspace.$project/focused-project-view.js';
 import type * as ProjectSyncPlaceholderModule from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import type * as ProjectOpenMarkModule from '#hooks/use-project-open-mark.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /*
  * A6d: each session's `project` child builds its runtime; a stand-in records what the session handed it: the chat
@@ -1000,7 +1001,7 @@ describe('project route session identity', () => {
     expect(browserClientOptions).toHaveLength(2);
     expect(retainBrowserAgentHostProject).toHaveBeenCalledOnce();
     expect(browserClientOptions[0]).toMatchObject({
-      authority: { projectId: projectA, workspaceId: 'live' },
+      authority: { projectId: projectA, workspaceId: checkoutIdSchema.parse('live') },
       projectStorage: { projectId: projectA, backend: 'opfs' },
     });
     expect((browserClientOptions[0] as { systemPrompt: string }).systemPrompt).toContain('model-browser');

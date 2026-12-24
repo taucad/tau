@@ -46,6 +46,7 @@ import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-rec
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateAgentHostSessionId, generateAgentPageId, generateProjectHostId } from '#workers/agent-host-ids.js';
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /** The page's telemetry context for a provided host, only when the page would record its entries. */
 const telemetryContextOf = (
@@ -164,7 +165,7 @@ export type AgentHostClientOptions = {
   readonly openPlacementPort: () => MessagePort | undefined;
   readonly projectStorage: ProjectFileSystemConfig;
   readonly durability: StorageDurabilityClass;
-  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: 'live' };
+  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;
   readonly systemPromptBlocks: AgentHostAdmissionConfig['systemPromptBlocks'];

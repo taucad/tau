@@ -14,13 +14,19 @@ import {
   reportRefusedAgentTurn,
   trackAgentTurn,
 } from '#chat-clients/_internal/agent-usage-telemetry.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+
+const runDelivered = exampleId(storedRunIdSchema, 'run_delivered');
+const runReplayed = exampleId(storedRunIdSchema, 'run_replayed');
 
 const external = { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } };
 
 type TrackOptions = Parameters<typeof trackAgentTurn>[0];
 
 const harness = (
-  runId: string,
+  runId: StoredRunId,
   options: Partial<Pick<TrackOptions, 'identity' | 'usageMetrics' | 'onAccepted' | 'onSettled'>> & {
     prior?: ReadonlyArray<Record<string, unknown>>;
   } = {},
@@ -719,19 +725,19 @@ describe('trackAgentTurn', () => {
   /* B4, C3: the store records delivery and admission facts by run; the turn's entry carries them, content-free. */
   it('should report the recorded admission phases and tool-result delivery, counting an unshown result as unsettled', () => {
     const { publish, report } = harness('run_delivered');
-    recordTurnAdmission('run_delivered', { admissionDelay: { create: 1.2, page: 0.05 }, hostStart: 'cold' });
-    recordTurnAdmission('run_delivered', {
+    recordTurnAdmission(runDelivered, { admissionDelay: { create: 1.2, page: 0.05 }, hostStart: 'cold' });
+    recordTurnAdmission(runDelivered, {
       admissionDelay: { dispatch: 0.03, host: 0.08, delivery: 0.02 },
       chatState: 'reopened',
       deploymentRefetched: true,
     });
-    recordToolResultFolded('run_delivered', 'call_a', true);
-    recordToolResultFolded('run_delivered', 'call_b', true);
-    recordToolResultFolded('run_delivered', 'call_c', true);
-    recordToolResultFolded('run_delivered', 'call_d', false);
-    recordToolResultShown('run_delivered', 'call_a', 0.2);
-    recordToolResultShown('run_delivered', 'call_b', 0.9);
-    recordToolResultShown('run_delivered', 'call_d', 5);
+    recordToolResultFolded(runDelivered, 'call_a', true);
+    recordToolResultFolded(runDelivered, 'call_b', true);
+    recordToolResultFolded(runDelivered, 'call_c', true);
+    recordToolResultFolded(runDelivered, 'call_d', false);
+    recordToolResultShown(runDelivered, 'call_a', 0.2);
+    recordToolResultShown(runDelivered, 'call_b', 0.9);
+    recordToolResultShown(runDelivered, 'call_d', 5);
 
     publish([lifecycleRow(0, 'admitted', 'run_delivered'), lifecycleRow(0, 'completed', 'run_delivered')], 1100);
 
@@ -752,11 +758,11 @@ describe('trackAgentTurn', () => {
   /* The ingest rejects a negative count or NaN for the whole batch, so a replay or a bad clock must not produce one. */
   it('should keep the counts nonnegative when a shown result is folded again untimed, and drop a delay that is not finite', () => {
     const { publish, report } = harness('run_replayed');
-    recordToolResultFolded('run_replayed', 'call_a', true);
-    recordToolResultShown('run_replayed', 'call_a', 0.4);
-    recordToolResultFolded('run_replayed', 'call_a', false);
-    recordToolResultFolded('run_replayed', 'call_b', true);
-    recordToolResultShown('run_replayed', 'call_b', Number.NaN);
+    recordToolResultFolded(runReplayed, 'call_a', true);
+    recordToolResultShown(runReplayed, 'call_a', 0.4);
+    recordToolResultFolded(runReplayed, 'call_a', false);
+    recordToolResultFolded(runReplayed, 'call_b', true);
+    recordToolResultShown(runReplayed, 'call_b', Number.NaN);
 
     publish([lifecycleRow(0, 'admitted', 'run_replayed'), lifecycleRow(0, 'completed', 'run_replayed')], 1100);
 
@@ -766,7 +772,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('should report no delivery field for a run with nothing recorded, nor reuse one already reported', () => {
-    recordToolResultFolded('run_once', 'call_a', true);
+    recordToolResultFolded(exampleId(storedRunIdSchema, 'run_once'), 'call_a', true);
     const first = harness('run_once');
     first.publish([lifecycleRow(0, 'admitted', 'run_once'), lifecycleRow(0, 'completed', 'run_once')], 1100);
     expect(first.report.mock.calls[0]![0]).toMatchObject({ detail: { toolResults: 1, toolResultsUnsettled: 1 } });
@@ -875,7 +881,7 @@ describe('createAgentUsageTelemetry', () => {
   it.each(['denied', 'unknown'] as const)('reports nothing, turn or session, when consent is %s', (consent) => {
     const { telemetry, publish, report } = surface();
 
-    telemetry.begin(codex, { kernelId: 'replicad', consent }).admitted('run_off');
+    telemetry.begin(codex, { kernelId: 'replicad', consent }).admitted(exampleId(storedRunIdSchema, 'run_off'));
     publish('run_off', [lifecycleRow(0, 'admitted', 'run_off'), lifecycleRow(0, 'completed', 'run_off')]);
     telemetry.begin(codex, { kernelId: 'replicad', consent }).refused(new Error('refused'));
     telemetry.end();
@@ -886,7 +892,9 @@ describe('createAgentUsageTelemetry', () => {
   it('reports the turn, its context and its session when consent is granted', () => {
     const { telemetry, publish, report } = surface();
 
-    telemetry.begin(codex, { kernelId: 'replicad', consent: 'granted' }).admitted('run_on');
+    telemetry
+      .begin(codex, { kernelId: 'replicad', consent: 'granted' })
+      .admitted(exampleId(storedRunIdSchema, 'run_on'));
     publish('run_on', [lifecycleRow(0, 'admitted', 'run_on'), lifecycleRow(0, 'completed', 'run_on')]);
     telemetry.end();
 
@@ -899,7 +907,9 @@ describe('createAgentUsageTelemetry', () => {
   it('does not end a session opened with consent once a later turn finds it withdrawn', () => {
     const { telemetry, publish, report } = surface();
 
-    telemetry.begin(codex, { kernelId: 'replicad', consent: 'granted' }).admitted('run_first');
+    telemetry
+      .begin(codex, { kernelId: 'replicad', consent: 'granted' })
+      .admitted(exampleId(storedRunIdSchema, 'run_first'));
     publish('run_first', [lifecycleRow(0, 'admitted', 'run_first'), lifecycleRow(0, 'completed', 'run_first')]);
     report.mockClear();
     telemetry.begin(codex, { kernelId: 'replicad', consent: 'denied' }).refused(new Error('second'));

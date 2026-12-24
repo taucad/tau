@@ -16,6 +16,11 @@ import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fix
 import { randomUuid } from '@taucad/utils/id';
 import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
 import { generateAgentHostSessionId } from '#workers/agent-host-ids.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+const liveCheckout = checkoutIdSchema.parse('live');
 
 let provider: FileSystemProvider | undefined;
 
@@ -121,7 +126,7 @@ export const livePlacementPort = (
 /** The client options over one OPFS project directory. */
 const projectOptions = (
   fileSystemProvider: FileSystemProvider,
-  providerBasePath: string,
+  providerBasePath: WorkingCopyId,
   createFileSystemBridgePort: typeof createBridgePort,
 ) =>
   ({
@@ -135,7 +140,7 @@ const projectOptions = (
       ),
     projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -152,7 +157,7 @@ export const opfsProject = async (label: string): Promise<ReturnType<typeof proj
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-${label}-${randomUuid()}`;
+  const providerBasePath = generateWorkingCopyId();
   const storageRoot = await navigator.storage.getDirectory();
   await storageRoot.getDirectoryHandle(providerBasePath, { create: true });
   return projectOptions(fileSystemProvider, providerBasePath, createFileSystemBridgePort);

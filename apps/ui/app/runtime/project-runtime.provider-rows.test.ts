@@ -58,7 +58,7 @@ import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
-const projectId = 'proj_123456789012345678901';
+const projectId = routeIdOf('proj_123456789012345678901');
 
 /** Let the content service's reads and the observation's retries run. */
 const settle = async (rounds = 10): Promise<void> => {

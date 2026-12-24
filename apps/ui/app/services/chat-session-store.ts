@@ -1432,8 +1432,11 @@ const receivedAtOf = async (client: SegmentStatClient, path: string): Promise<Re
   return mtimeMs === undefined || mtimeMs <= 0 ? {} : { receivedAt: mtimeMs };
 };
 
+/** What a lookup asks about; `''` while no attempt is pending. */
+type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
+
 /* The attempt route, asked with the page's session cookie while a chat waits on a pending model attempt (RA-R1). */
-const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId | '' }>({
+const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', AttemptLookupInput>({
   run: async ({ input, signal }) => {
     if (input.attemptId === '') {
       return 'waiting';

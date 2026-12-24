@@ -239,6 +239,9 @@ export type ChatSessionMachineEmitted =
 export type ChatSessionActorRef = ActorRefFrom<typeof chatSessionMachine>;
 
 /** What `admitTurn` is asked with: the chat, its working copy and the gesture. */
+/** What a lookup asks about; `''` while no attempt is pending. */
+type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
+
 type AdmitTurnInput = { readonly chatId: ChatId; readonly routeKey: string; readonly gesture: ChatTurnGesture };
 
 const chatSessionActors = {
@@ -251,7 +254,7 @@ const chatSessionActors = {
     },
   ),
   /* The attempt route's answer for a pending model attempt (`lookUpModelAttempt`); the store provides it (MC-R8). */
-  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId | '' }>({
+  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', AttemptLookupInput>({
     run: async () => {
       throw new Error('chat-session: lookUpModelAttempt was not provided.');
     },

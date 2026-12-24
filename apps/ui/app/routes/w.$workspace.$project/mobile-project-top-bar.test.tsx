@@ -29,6 +29,9 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 let focusedChatId: string | undefined = 'chat-1';
 let panelState: { mobileActiveTab?: string } = {};
@@ -135,7 +138,7 @@ const onBranch = (): void => {
         name: revisionBranchName('main'),
         head: undefined,
         checkoutId: testCheckoutId('live'),
-        checkoutRoot: '/projects/p',
+        checkoutRoot: `/projects/${copyP}`,
         leaseChatIds: [],
       },
       {
@@ -196,8 +199,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => {
-    publishRecordIssue('p', 'layout', undefined);
-    publishRecordIssue('p', 'entries', undefined);
+    publishRecordIssue(copyP, 'layout', undefined);
+    publishRecordIssue(copyP, 'entries', undefined);
   });
 });
 
@@ -420,7 +423,7 @@ describe('MobileProjectTopBar', () => {
     {
       name: 'record issues',
       setup: () => {
-        publishRecordIssue('p', 'layout', recordIssue({ state: 'invalid' }));
+        publishRecordIssue(copyP, 'layout', recordIssue({ state: 'invalid' }));
       },
       words: '1 issue',
     },
@@ -495,7 +498,7 @@ describe('MobileProjectTopBar', () => {
     const retrySave = vi.fn(async () => true);
     render(<MobileProjectTopBar />, { wrapper });
     act(() => {
-      publishRecordIssue('p', 'layout', recordIssue({ retrySave }));
+      publishRecordIssue(copyP, 'layout', recordIssue({ retrySave }));
     });
 
     expect(titleButton()).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));

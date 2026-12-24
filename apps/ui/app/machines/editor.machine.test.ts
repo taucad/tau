@@ -14,6 +14,12 @@ import { editorMachine } from '#machines/editor.machine.js';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const testBuild = routeKeyFixture('test-build');
+const dockHost = routeKeyFixture('dock-host');
 
 // ---------------------------------------------------------------------------
 // Stubs
@@ -98,7 +104,7 @@ function createTestActor(options?: {
   const machine = editorMachine.provide({ actors: saveResult === undefined ? baseActors : savingActors });
 
   return createActor(machine, {
-    input: { projectId: options?.projectId ?? 'test-build', requestedChatId: options?.requestedChatId },
+    input: { projectId: options?.projectId ?? testBuild, requestedChatId: options?.requestedChatId },
   });
 }
 
@@ -141,7 +147,11 @@ describe('editorMachine', () => {
     expect(actor.getSnapshot().context.graphicsBackendPreferences['v-main']).toBe('webgpu');
     expect(actor.getSnapshot().context.previousLayout).toEqual(previousLayout);
     actor.send({ type: 'setFileSidebarWidth', path: 'src/main.ts', width: 320 });
-    actor.send({ type: 'setGraphicsBackendPreference', viewId: 'v-main', preference: 'webgl' });
+    actor.send({
+      type: 'setGraphicsBackendPreference',
+      viewId: exampleId(workbenchViewIdSchema, 'v-main'),
+      preference: 'webgl',
+    });
     actor.send({ type: 'renameFile', oldPath: 'src/main.ts', newPath: 'src/renamed.ts' });
     expect(actor.getSnapshot().context.fileSidebars).toEqual({ 'src/renamed.ts': 320 });
     expect(actor.getSnapshot().context.graphicsBackendPreferences).toEqual({ 'v-main': 'webgl' });
@@ -260,7 +270,7 @@ describe('editorMachine', () => {
           }),
         } satisfies Partial<MachineActors<typeof editorMachine>>;
         const actor = createActor(editorMachine.provide({ actors }), {
-          input: { projectId: 'test-build', requestedChatId: undefined },
+          input: { projectId: testBuild, requestedChatId: undefined },
         });
         actor.start();
         actor.send({ type: 'load' });
@@ -943,7 +953,7 @@ describe('loading.ensuringFocusedChat', () => {
 
     expect(ensureCalls).toHaveLength(1);
     expect(ensureCalls[0]).toEqual({
-      projectId: 'test-build',
+      projectId: testBuild,
       requestedChatId: undefined,
       persistedChatId: testChatId('chat-1'),
     });
@@ -967,7 +977,7 @@ describe('loading.ensuringFocusedChat', () => {
     await waitFor(actor, (state) => state.matches({ ready: {} }));
 
     expect(ensureCalls[0]).toEqual({
-      projectId: 'test-build',
+      projectId: testBuild,
       requestedChatId: testChatId('chat-requested'),
       persistedChatId: testChatId('chat-1'),
     });
@@ -1194,7 +1204,7 @@ describe('dock adapters on a layout-less page (A8c)', () => {
       };
     });
     const actor = createActor(editorMachine.provide({ actors: { workbenchAdapter } }), {
-      input: { projectId: 'dock-host', requestedChatId: undefined },
+      input: { projectId: dockHost, requestedChatId: undefined },
     });
     actor.start();
     const ready = (dockId: string, api: string): void => {

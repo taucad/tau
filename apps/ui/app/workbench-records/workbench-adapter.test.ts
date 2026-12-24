@@ -29,6 +29,9 @@ import type {
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { exampleId } from '@taucad/ids/testing';
 import { contentDigestSchema } from '@taucad/cache-core';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 type Tab = Extract<WorkbenchLaneNode, { kind: 'group' }>['tabs'][number];
 type EditorEvent = Parameters<WorkbenchAdapterEditor['send']>[0];
@@ -252,7 +255,7 @@ function hosted(record: WorkbenchLayout, open: readonly string[], options: Reado
   const dock = scriptedDock();
   const ports: WorkbenchAdapterPorts = {
     editor: editor.editor as unknown as WorkbenchAdapterEditor,
-    projectId: 'p',
+    projectId: copyP,
     profile: 'editor',
     isMobile: false,
     controller: shim,

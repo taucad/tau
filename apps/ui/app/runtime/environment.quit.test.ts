@@ -7,10 +7,11 @@ import { createActor } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { createEnvironmentLogic, createUnloadSequencer } from '#runtime/environment.js';
 import { createSessionsActor } from '#services/sessions-store.js';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 
 it('should answer a second quit ask once the registry is already quiesced (round 9)', async () => {
   const registry = createSessionsActor({ clock: new StepClock() }).start();
-  const asks: Array<(attemptId: string) => void> = [];
+  const asks: Array<(attemptId: QuitAttemptId) => void> = [];
   const answers: string[] = [];
   const environment = createActor(
     createEnvironmentLogic(() => undefined, {

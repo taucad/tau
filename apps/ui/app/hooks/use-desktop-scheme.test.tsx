@@ -6,10 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useDesktopScheme } from '#hooks/use-desktop-scheme.js';
 import { machineDeepLink } from '#utils/machine-url.utils.js';
+import { machineIdSchema } from '@taucad/runtime/machine/ids';
+import { exampleId } from '@taucad/ids/testing';
+import { hostInstanceIdSchema } from '@taucad/runtime/host';
 
 const MachineLink = (): React.JSX.Element => {
   const scheme = useDesktopScheme();
-  const href = machineDeepLink({ hostId: 'local', machineId: 'Printer α' }, scheme);
+  const href = machineDeepLink(
+    { hostId: exampleId(hostInstanceIdSchema, 'local'), machineId: exampleId(machineIdSchema, 'Printer α') },
+    scheme,
+  );
   return <a href={href}>{href}</a>;
 };
 const originalEnvironment = globalThis.window.ENV;

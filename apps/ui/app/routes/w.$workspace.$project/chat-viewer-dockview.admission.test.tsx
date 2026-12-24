@@ -53,7 +53,7 @@ const panel = {
       return { dispose: () => dimensionListeners.delete(listener) };
     },
   },
-} as unknown as IDockviewPanelProps<{ viewId: string; entryPath: string }>;
+} as unknown as IDockviewPanelProps<ViewerPanelParameters>;
 
 const workbenchUnit = ['workbench'] as const;
 const layoutUnits = ['other'] as const;

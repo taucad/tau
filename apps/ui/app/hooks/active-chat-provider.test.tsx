@@ -27,6 +27,12 @@ import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-bind
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { exampleId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const routeNewModel = exampleId(modelRouteIdSchema, 'new-model');
+const copyHome = routeKeyFixture('home');
 
 /** A run a Stop can name: one the log recorded under a well-formed run id. */
 const stoppableRunId = testRunId('run_1');
@@ -222,7 +228,7 @@ const { useChatSelector } = await import('#hooks/use-chat.js');
 const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider, fixtureWorkingCopyOf } =
   await import('#hooks/chat-session-store.fixture.js');
 /* The working copy the mirrored store names for the `'home'` project the sessions here are acquired under. */
-const home = fixtureWorkingCopyOf('home');
+const home = fixtureWorkingCopyOf(copyHome);
 const { UnloadProvider, useFlushOnClose } = await import('#hooks/use-flush-on-close.js');
 
 const testModel: DraftAttachmentModel = {
@@ -233,7 +239,7 @@ const testModel: DraftAttachmentModel = {
 function makeChat(overrides: Partial<Chat> = {}): Chat {
   return {
     id: chatNameSchema.parse('chat_default'),
-    resourceId: storedProjectIdSchema.parse('home'),
+    resourceId: storedProjectIdSchema.parse(copyHome),
     name: '',
     messages: [],
     createdAt: 0,
@@ -242,7 +248,7 @@ function makeChat(overrides: Partial<Chat> = {}): Chat {
   };
 }
 
-function createSessionWrapper(chatId: ChatId, projectId = 'home') {
+function createSessionWrapper(chatId: ChatId, projectId = copyHome) {
   return function Wrapper({ children }: { readonly children: ReactNode }) {
     return (
       <ChatSessionStoreProvider>
@@ -421,7 +427,7 @@ describe('ChatComposerProvider', () => {
     });
 
     act(() => {
-      result.current.model.setActiveModel('new-model');
+      result.current.model.setActiveModel(routeNewModel);
     });
 
     expect(harness.setSelectedModelId).toHaveBeenCalledWith('new-model');
@@ -921,7 +927,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home'>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome}>
           <Pane />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -947,7 +953,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined, isPlaceholder: boolean): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home' placeholder={isPlaceholder ? <span /> : undefined}>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome} placeholder={isPlaceholder ? <span /> : undefined}>
           <Pane />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -974,7 +980,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home'>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome}>
           <Pane chatId={chatId} />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -1078,7 +1084,7 @@ describe('ActiveChatProvider', () => {
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
     const unpublish = publishChatTurnAdmission(
-      { routeKey: 'home', chatId: testChatId('chat_auto_resume') },
+      { routeKey: copyHome, chatId: testChatId('chat_auto_resume') },
       async () => {
         throw new Error('Refused by the row.');
       },
@@ -1226,7 +1232,7 @@ describe('ActiveChatProvider', () => {
       });
 
       act(() => {
-        result.current.model.setActiveModel('new-model');
+        result.current.model.setActiveModel(routeNewModel);
       });
 
       await waitFor(() => {
@@ -1285,7 +1291,7 @@ describe('ActiveChatProvider', () => {
         expect(result.current.model.modelId).toBe('old-model');
       });
       act(() => {
-        result.current.model.setActiveModel('new-model');
+        result.current.model.setActiveModel(routeNewModel);
       });
 
       await waitFor(() => {
@@ -1520,7 +1526,7 @@ describe('ActiveChatProvider', () => {
           if (!isTargetRetained) {
             return;
           }
-          store.acquire(testChatId('chat_new'), 'home');
+          store.acquire(testChatId('chat_new'), copyHome);
           return () => {
             store.release(testChatId('chat_new'));
           };
@@ -1553,7 +1559,7 @@ describe('ActiveChatProvider', () => {
         return (
           <ChatSessionStoreProvider>
             <RetainedTarget />
-            <ActiveChatProvider chatId={chatId} projectId='home'>
+            <ActiveChatProvider chatId={chatId} projectId={copyHome}>
               <Viewer />
             </ActiveChatProvider>
           </ChatSessionStoreProvider>
@@ -1602,7 +1608,7 @@ describe('ActiveChatProvider', () => {
     function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
       return (
         <ChatSessionStoreProvider>
-          <ActiveChatProvider chatId={chatId} projectId='home'>
+          <ActiveChatProvider chatId={chatId} projectId={copyHome}>
             <History />
           </ActiveChatProvider>
         </ChatSessionStoreProvider>
@@ -1611,7 +1617,7 @@ describe('ActiveChatProvider', () => {
     const view = render(<Surface chatId={testChatId('chat_current')} />);
     await act(async () => {
       /* Read for the route's own copy of the chat, before the chat is opened there (audit row 22). */
-      publishLogRows(stores[0]!, { routeKey: 'home', chatId: testChatId('chat_history') }, [
+      publishLogRows(stores[0]!, { routeKey: copyHome, chatId: testChatId('chat_history') }, [
         lifecycleRow(0, 'admitted'),
         logRow(1, {
           type: 'message.appended',
@@ -1657,7 +1663,7 @@ describe('ActiveChatProvider', () => {
       function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
         return (
           <ChatSessionStoreProvider>
-            <ActiveChatProvider chatId={chatId} projectId='home'>
+            <ActiveChatProvider chatId={chatId} projectId={copyHome}>
               <Probe />
             </ActiveChatProvider>
           </ChatSessionStoreProvider>
@@ -1687,7 +1693,7 @@ describe('ActiveChatProvider', () => {
 
     const { rerender } = render(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={testChatId('chat_first')} projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_first')} projectId={copyHome}>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,
@@ -1697,7 +1703,7 @@ describe('ActiveChatProvider', () => {
 
     rerender(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={testChatId('chat_second')} projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_second')} projectId={copyHome}>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,

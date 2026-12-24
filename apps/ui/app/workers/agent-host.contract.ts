@@ -34,6 +34,8 @@ import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkbenchViewId } from '@taucad/workbench';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /** The worker's hello and leadership `build` (I32), compared for equality between workers (`#lib/build-identity`). */
 export const agentHostWorkerBuild = readBuildIdentity();
@@ -117,7 +119,7 @@ export type AgentHostProjectProvide = {
   /** The project's placement session in the file-manager worker (W8 TS-S5); required, so no turn runs unplaced (D13). */
   readonly placementPort: MessagePort;
   readonly projectStorage: ProjectFileSystemConfig;
-  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: 'live' };
+  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;
   /**
@@ -445,7 +447,7 @@ const provideSchema = z.strictObject({
   revisionsPort: messagePortSchema.optional(),
   placementPort: messagePortSchema,
   projectStorage: projectStorageSchema,
-  authority: z.strictObject({ projectId: workingCopyIdSchema, workspaceId: z.literal('live') }),
+  authority: z.strictObject({ projectId: workingCopyIdSchema, workspaceId: checkoutIdSchema }),
   gatewayBaseUrl: z.url(),
   systemPrompt: z.string(),
   systemPromptBlocks: z.union([

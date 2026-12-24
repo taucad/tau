@@ -13,6 +13,9 @@ import { metaConfig } from '#constants/meta.constants.js';
 import { personRecordStores } from '#preferences/person-record.store.js';
 import { useViewLevels } from '#workbench-records/view-levels.js';
 import { viewExceptions } from '#workbench-records/view-exceptions.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectA = routeKeyFixture('project-a');
 
 const state = vi.hoisted(() => ({
   capture: vi.fn<(event: string, properties?: Readonly<Record<string, unknown>>) => void>(),
@@ -97,9 +100,9 @@ describe('Settings → Viewer over the person record', () => {
     const inherits = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.ts' });
     const sets: WorkbenchView = { ...inherits, display: { ...inherits.display, grid: false } };
     // The same file as `inherits`, but this device lists the grid as set in the view, at its format value.
-    viewExceptions.add('project-a', 'pinned', 'display.grid');
+    viewExceptions.add(projectA, 'pinned', 'display.grid');
     function OpenView({ viewId, record }: { readonly viewId: string; readonly record: WorkbenchView }) {
-      const levels = useViewLevels('project-a', viewId);
+      const levels = useViewLevels(projectA, viewId);
       const grid = resolveViewSettings({ tau: tauViewDefaults, ...levels, view: record }).values['display.grid'];
       return <output aria-label={viewId}>{String(grid)}</output>;
     }

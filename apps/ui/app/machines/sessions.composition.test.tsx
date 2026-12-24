@@ -39,7 +39,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ProjectRouteAccess } from '@taucad/project-library/runtime/project-library';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 
 import { SessionsProvider } from '#hooks/use-sessions.js';
@@ -60,6 +60,7 @@ import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 /*
  * The rows name their working copies by readable seeds (`pin-f`); the registry and the route take parsed keys. `key`
@@ -625,7 +626,7 @@ const ready = (projectId: string): ProjectRouteAccess => ({
  * @param chatId - The chat.
  * @returns The chat's machine.
  */
-const openChatRoot = (projectId: string, chatId: ChatId) => {
+const openChatRoot = (projectId: WorkingCopyId, chatId: ChatId) => {
   const root = createActor(chatSessionMachine, { input: { chatId, projectId } }).start();
   chatStore.logs.set(chatId, createActor(chatProjectionLogic).start());
   const roots = chatStore.roots.get(projectId) ?? new Map<string, unknown>();
@@ -2171,7 +2172,7 @@ describe('sessions composition — the desktop quit hold (S48(17))', () => {
     const release = Promise.withResolvers<void>();
     const record = createWorkbenchViewStore({
       root: '/projects/quit-record',
-      viewId: 'accepted-view',
+      viewId: exampleId(workbenchViewIdSchema, 'accepted-view'),
       files: {
         exists: async () => true,
         readFile: async () => bytes,

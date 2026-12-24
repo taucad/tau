@@ -26,7 +26,10 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, interruptIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+
+const interrupt1 = exampleId(interruptIdSchema, 'interrupt-1');
 
 /* Whether the project's revision root is connected yet (W8 TS-S5): the host places turns through it. */
 const revisionRoot = vi.hoisted(() => ({ connected: true }));
@@ -636,7 +639,7 @@ describe('useCadChatClient', () => {
     installActions(actions);
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', true, { reason: 'Proceed' }));
+    await act(async () => result.current.respondToToolApproval(interrupt1, true, { reason: 'Proceed' }));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-1', {
       approved: true,
@@ -674,7 +677,7 @@ describe('useCadChatClient', () => {
     });
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', true));
+    await act(async () => result.current.respondToToolApproval(interrupt1, true));
 
     expect(messages.some((message) => message.id === 'resumed-reply')).toBe(true);
   });
@@ -687,7 +690,7 @@ describe('useCadChatClient', () => {
     installActions(buildActions());
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-stale', true));
+    await act(async () => result.current.respondToToolApproval(exampleId(interruptIdSchema, 'interrupt-stale'), true));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-stale', {
       approved: true,
@@ -702,7 +705,7 @@ describe('useCadChatClient', () => {
     installActions(buildActions());
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', false));
+    await act(async () => result.current.respondToToolApproval(interrupt1, false));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-1', {
       approved: false,
@@ -718,7 +721,7 @@ describe('useCadChatClient', () => {
     installActions(buildActions());
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', true));
+    await act(async () => result.current.respondToToolApproval(interrupt1, true));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-1', {
       approved: true,
@@ -737,7 +740,7 @@ describe('useCadChatClient', () => {
     installActions(actions);
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', true));
+    await act(async () => result.current.respondToToolApproval(interrupt1, true));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-1', {
       approved: true,
@@ -756,7 +759,7 @@ describe('useCadChatClient', () => {
     installActions(buildActions());
 
     const { result } = renderClient();
-    await act(async () => result.current.respondToToolApproval('interrupt-1', true, { optionId: 'allow-always' }));
+    await act(async () => result.current.respondToToolApproval(interrupt1, true, { optionId: 'allow-always' }));
 
     expect(browserHostHarness.resolveInterrupt).toHaveBeenCalledExactlyOnceWith('chat_test', 'interrupt-1', {
       approved: true,

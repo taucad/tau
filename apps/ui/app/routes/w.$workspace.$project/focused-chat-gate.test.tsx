@@ -17,6 +17,9 @@ import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/adm
 import { admissionRefContext } from '#hooks/use-admission.js';
 import { admissionKitOf } from '#runtime/project-runtime.admission.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 /* The page's admission context over a bare fold, as the project's provider gives it. */
 function FoldProvider({
@@ -229,7 +232,7 @@ function SessionScope({ children }: { readonly children: React.ReactNode }): Rea
   return (
     <ActiveChatProvider
       chatId={context.focusedChatId === undefined ? undefined : testChatId(context.focusedChatId)}
-      projectId='p'
+      projectId={copyP}
     >
       {children}
     </ActiveChatProvider>

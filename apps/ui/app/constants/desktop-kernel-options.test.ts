@@ -13,6 +13,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as DesktopKernelOptions from '#constants/desktop-kernel-options.js';
 import type * as HandleStore from '@taucad/files-ui/filesystem/handle-store';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 /** The build target `@taucad/*` libraries resolve; the app's own reads still follow `TAU_TARGET`. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -23,7 +24,7 @@ vi.mock('@taucad/ui-core/lib/build-target', () => ({
 }));
 
 const homeRoot = '/Users/tester/Library/Application Support/Tau/home';
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
 
 const requestRuntimePort = vi.fn();
 const releaseRuntimeHost = vi.fn();

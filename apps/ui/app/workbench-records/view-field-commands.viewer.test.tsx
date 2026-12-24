@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { viewFieldPaths, workbenchRecords } from '@taucad/workbench';
+import { viewFieldPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { viewerViewFieldPaths } from '@taucad/viewer/cad/viewer-view-fields';
 import type { WorkbenchView } from '@taucad/workbench';
 import { personRecordStores } from '#preferences/person-record.store.js';
 import { viewExceptions } from '#workbench-records/view-exceptions.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectA = routeKeyFixture('project-a');
 
 const state = vi.hoisted(() => ({
   capture: vi.fn<(event: string, properties?: Readonly<Record<string, unknown>>) => void>(),
@@ -33,7 +37,10 @@ const base = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.t
 /* The view sets the grid off and the unit to inches; the person sets axes off and the grid on by default. */
 const record: WorkbenchView = { ...base, display: { ...base.display, grid: false }, grid: { unit: 'in' } };
 
-const mount = () => renderHook(() => useViewerViewFieldCommands({ viewId: 'view-1', entryPath: 'main.ts' }));
+const mount = () =>
+  renderHook(() =>
+    useViewerViewFieldCommands({ viewId: exampleId(workbenchViewIdSchema, 'view-1'), entryPath: 'main.ts' }),
+  );
 const events = (name: string): unknown[] =>
   state.capture.mock.calls.filter(([event]) => event === name).map(([, properties]) => properties);
 
@@ -59,7 +66,7 @@ describe("a view's menu states (T5.3, V5)", () => {
   });
 
   it('counts a leaf this device lists as set in the view at its format value', () => {
-    viewExceptions.add('project-a', 'view-1', 'display.lines');
+    viewExceptions.add(projectA, 'view-1', 'display.lines');
     const { result } = mount();
     expect(result.current?.sourceOf?.('display.lines')).toBe('view');
   });

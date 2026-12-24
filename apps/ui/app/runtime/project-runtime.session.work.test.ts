@@ -16,18 +16,22 @@ import { EditorDocumentSession, isRecordingEditorConflict } from '@taucad/editor
 import { sessionRuntimeWork } from '#runtime/project-runtime.session.js';
 import type { SessionRuntimeFlushKind } from '#services/sessions-store.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projWork = routeKeyFixture('proj-work');
 
 /** One flush of the runtime's parts, as its session's `project` child asks it. */
 const flushOf =
   (kind: SessionRuntimeFlushKind) =>
   async ({
-    projectId = 'proj-work',
+    projectId = projWork,
     parameterService,
     projectRef,
     editorRef,
     flushWorkbenchRecords = async () => undefined,
   }: Readonly<{
-    projectId?: string;
+    projectId?: WorkingCopyId;
     parameterService: Pick<ParameterSetService, 'close'>;
     projectRef: ActorRefFrom<typeof projectMachine>;
     editorRef: ActorRefFrom<typeof editorMachine>;
@@ -103,7 +107,7 @@ describe('sessionRuntimeWork — the close flush (A7c, S6)', () => {
     parameters.close.mockRejectedValue(new Error('checked parameter flush failed'));
 
     const work = sessionRuntimeWork({
-      projectId: 'proj-work',
+      projectId: projWork,
       producers: { flushAll: async () => undefined },
       parameterService: () => parameters,
       projectRef: project,

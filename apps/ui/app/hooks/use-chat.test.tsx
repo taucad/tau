@@ -30,6 +30,7 @@ import type { ChatSessionStore } from '#services/chat-session-store.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -603,7 +604,7 @@ describe('hooks resolution rules', () => {
    * copy reads this copy's chat, never the other's: its status, its transcript and its commands. */
   it("reads its own working copy's chat when another copy of the project opened the same chat id last", () => {
     const chatId = testChatId('chat_two_copies');
-    const otherCopy = 'wc_othercopy000000000000';
+    const otherCopy = workingCopyIdSchema.parse('wc_othercopy000000000000');
     const { result } = renderHook(
       () => ({
         status: useChatSelector((state) => state.status),

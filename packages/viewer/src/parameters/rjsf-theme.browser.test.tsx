@@ -12,6 +12,7 @@ declare module 'vitest/internal/browser' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
   interface BrowserCommands {
     emulateCoarsePointer(coarse: boolean): Promise<void>;
+    tapButton(name: string): Promise<void>;
   }
 }
 

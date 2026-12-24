@@ -44,6 +44,13 @@ export const describeParameterLevel = ({
       why: 'A drag rebuilds the model until there is one again.',
     };
   }
+  if (isPreviewable && blocked === 'failed-build') {
+    return {
+      isPreviewable,
+      title: 'No quick preview right now',
+      why: 'The last build failed, so the view follows a drag again once the model builds.',
+    };
+  }
   if (isPreviewable && blocked === 'other-view') {
     return {
       isPreviewable: false,

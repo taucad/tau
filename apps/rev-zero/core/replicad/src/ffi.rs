@@ -1,0 +1,231 @@
+//! The C interface of `cpp/kernel.h`, made safe. This is the only unsafe code in the core.
+
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::slice;
+
+use crate::{Asked, Error, Model, Part};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Text {
+    at: *const u8,
+    length: usize,
+}
+
+impl Text {
+    const EMPTY: Self = Self { at: std::ptr::null(), length: 0 };
+
+    fn of(text: &str) -> Self {
+        Self { at: text.as_ptr(), length: text.len() }
+    }
+
+    /// # Safety
+    /// `at` points to `length` bytes, or `length` is zero.
+    unsafe fn read(self) -> String {
+        if self.length == 0 {
+            return String::new();
+        }
+        String::from_utf8_lossy(unsafe { slice::from_raw_parts(self.at, self.length) }).into_owned()
+    }
+}
+
+#[repr(C)]
+struct Module {
+    path: Text,
+    code: Text,
+}
+
+#[repr(C)]
+struct StopCall {
+    asked: extern "C" fn(*const c_void) -> bool,
+    who: *const c_void,
+}
+
+impl StopCall {
+    /// The answer borrows `stop`, so it must not outlive the call it is given to.
+    fn new(stop: &Asked<'_>) -> Self {
+        extern "C" fn asked(who: *const c_void) -> bool {
+            // SAFETY: `who` is the reference below, which outlives the call that asks.
+            (unsafe { &*who.cast::<Asked<'_>>() })()
+        }
+        Self { asked, who: std::ptr::from_ref(stop).cast() }
+    }
+}
+
+const FINE: u32 = 0;
+const STOPPED: u32 = 2;
+
+#[repr(C)]
+struct RawEngine([u8; 0]);
+#[repr(C)]
+struct RawPlan([u8; 0]);
+#[repr(C)]
+struct RawShape([u8; 0]);
+#[repr(C)]
+struct RawMesh([u8; 0]);
+
+unsafe extern "C" {
+    fn rz_open(library: Text) -> *mut RawEngine;
+    fn rz_close(engine: *mut RawEngine);
+    fn rz_kept(engine: *mut RawEngine) -> usize;
+    fn rz_trim(engine: *mut RawEngine, bytes: usize);
+    fn rz_run(
+        engine: *mut RawEngine,
+        modules: *const Module,
+        count: usize,
+        entry: Text,
+        values: Text,
+        font: Text,
+        stop: StopCall,
+    ) -> *mut RawPlan;
+    fn rz_plan_error(plan: *const RawPlan, message: *mut Text) -> u32;
+    fn rz_plan_parts(plan: *const RawPlan) -> usize;
+    fn rz_plan_part(
+        plan: *const RawPlan,
+        index: usize,
+        name: *mut u8,
+        color: *mut f64,
+        painted: *mut bool,
+        title: *mut Text,
+    ) -> *const RawShape;
+    fn rz_plan_echoes(plan: *const RawPlan) -> usize;
+    fn rz_plan_echo(plan: *const RawPlan, index: usize) -> Text;
+    fn rz_plan_free(plan: *mut RawPlan);
+    fn rz_shape_share(shape: *const RawShape) -> *mut RawShape;
+    fn rz_shape_free(shape: *mut RawShape);
+    fn rz_mesh(
+        engine: *mut RawEngine,
+        shapes: *const *const RawShape,
+        count: usize,
+        tolerance: f64,
+        angle: f64,
+        stop: StopCall,
+    ) -> *mut RawMesh;
+    fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
+    fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
+    fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_free(mesh: *mut RawMesh);
+}
+
+/// Something C++ made and frees.
+struct Owned<T>(NonNull<T>, unsafe extern "C" fn(*mut T));
+
+impl<T> Owned<T> {
+    fn new(made: *mut T, free: unsafe extern "C" fn(*mut T)) -> Result<Self, Error> {
+        NonNull::new(made).map(|made| Self(made, free)).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+    }
+}
+
+impl<T> Drop for Owned<T> {
+    fn drop(&mut self) {
+        // SAFETY: this is the only owner, and the function is the one that belongs to the type.
+        unsafe { (self.1)(self.0.as_ptr()) }
+    }
+}
+
+// SAFETY: every call that touches shared state takes the one lock of kernel.cpp.
+unsafe impl<T> Send for Owned<T> {}
+unsafe impl<T> Sync for Owned<T> {}
+
+/// A solid or a surface. It stays usable after the engine is gone.
+pub struct Shape(Owned<RawShape>);
+
+#[derive(Default)]
+pub struct Mesh {
+    pub points: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+pub(crate) struct Engine(Option<Owned<RawEngine>>);
+
+fn outcome(code: u32, message: Text) -> Result<(), Error> {
+    match code {
+        FINE => Ok(()),
+        STOPPED => Err(Error::Stopped),
+        // SAFETY: the message belongs to the plan or mesh the caller still holds.
+        _ => Err(Error::Failed(unsafe { message.read() })),
+    }
+}
+
+impl Engine {
+    pub fn new(library: &str) -> Self {
+        // SAFETY: the text is copied before the call returns.
+        Self(Owned::new(unsafe { rz_open(Text::of(library)) }, rz_close).ok())
+    }
+
+    fn raw(&self) -> Result<*mut RawEngine, Error> {
+        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+    }
+
+    pub fn run(&self, modules: &[(&str, &str)], entry: &str, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
+        let modules: Vec<Module> =
+            modules.iter().map(|(path, code)| Module { path: Text::of(path), code: Text::of(code) }).collect();
+        // SAFETY: everything passed in outlives the call, and what comes back is read while `plan` holds it.
+        unsafe {
+            let made = rz_run(
+                self.raw()?,
+                modules.as_ptr(),
+                modules.len(),
+                Text::of(entry),
+                Text::of(values),
+                Text::of(font),
+                StopCall::new(&stop),
+            );
+            let plan = Owned::new(made, rz_plan_free)?;
+            let raw = plan.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_plan_error(raw, &raw mut message), message)?;
+            let parts = (0..rz_plan_parts(raw)).map(|index| {
+                let (mut name, mut color, mut painted, mut title) = ([0; 16], [0.0; 4], false, Text::EMPTY);
+                let shape = rz_plan_part(
+                    raw,
+                    index,
+                    name.as_mut_ptr(),
+                    color.as_mut_ptr(),
+                    &raw mut painted,
+                    &raw mut title,
+                );
+                let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
+                Ok(Part { shape, name, color: painted.then_some(color), title: title.read() })
+            });
+            Ok(Model {
+                parts: parts.collect::<Result<_, Error>>()?,
+                echoes: (0..rz_plan_echoes(raw)).map(|index| rz_plan_echo(raw, index).read()).collect(),
+            })
+        }
+    }
+
+    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
+        if shapes.is_empty() {
+            return Ok(Mesh::default());
+        }
+        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.0.0.as_ptr().cast_const()).collect();
+        // SAFETY: as in `run`. The counts are of triples.
+        unsafe {
+            let made =
+                rz_mesh(self.raw()?, shapes.as_ptr(), shapes.len(), tolerance, angle, StopCall::new(&stop));
+            let mesh = Owned::new(made, rz_mesh_free)?;
+            let raw = mesh.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_mesh_error(raw, &raw mut message), message)?;
+            let (mut points, mut triangles) = (0, 0);
+            let (at, corners) = (rz_mesh_points(raw, &raw mut points), rz_mesh_triangles(raw, &raw mut triangles));
+            if points == 0 || triangles == 0 {
+                return Ok(Mesh::default());
+            }
+            Ok(Mesh {
+                points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
+                triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+            })
+        }
+    }
+
+    pub fn trim(&self, bytes: usize) -> usize {
+        // SAFETY: the engine is alive as long as `self`.
+        self.raw().map_or(0, |raw| unsafe {
+            rz_trim(raw, bytes);
+            rz_kept(raw)
+        })
+    }
+}

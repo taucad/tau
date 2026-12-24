@@ -1,0 +1,220 @@
+// Runs a model and gives its shapes to Rust.
+#include "kernel.h"
+#include "bind.hpp"
+#include <BRepAlgoAPI_BuilderAlgo.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Tool.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <mutex>
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#else
+#include <malloc.h>
+#endif
+
+using namespace js;
+
+// Checks between looks at the clock: one check is one turn of a loop or one call.
+static constexpr double checksEach = 10'000;
+// Looks before a script is refused. Counted, not timed, so every device refuses the same scripts.
+static constexpr int mostLooks = 20'000;
+
+struct RzEngine {
+  Runtime runtime;
+  JSContextGroupRef group = JSContextGroupCreate();
+  JSStringRef library;
+  size_t kept = 0;
+};
+struct RzShape { Ref<State> state; };
+struct RzPlan {
+  struct Part { RzShape shape; double color[4]; bool painted; std::string title; };
+  RzError error = RzFine; std::string message;
+  std::vector<Part> parts; std::vector<std::string> echoes;
+  int looks = 0;
+};
+struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles; };
+
+static RzText view(const std::string& s) { return {s.data(), s.size()}; }
+static std::string copy(RzText t) { return std::string(t.at, t.length); }
+static size_t inUse() {
+#ifdef __APPLE__
+  malloc_statistics_t s; malloc_zone_statistics(nullptr, &s); return s.size_in_use;
+#else
+  auto m = mallinfo2(); return m.uordblks + m.hblkhd;
+#endif
+}
+
+// The bindings are shared by every engine, so one call runs at a time.
+struct Turn {
+  static std::recursive_mutex& lock() { static std::recursive_mutex m; return m; }
+  std::lock_guard<std::recursive_mutex> held{lock()};
+  RzEngine* engine; size_t before = 0;
+  Turn(RzEngine* e, RzStop stop) : engine(e) {
+    static bool once = (declare(), true); (void)once;
+    runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who; before = inUse();
+  }
+  ~Turn() {
+    size_t now = inUse(); engine->kept = engine->kept + now > before ? engine->kept + now - before : 0;
+    engine->runtime.asked = nullptr; runtime() = nullptr;
+  }
+};
+
+static JSObjectRef object(Ctx c, Val v) { return JSValueIsObject(c, v) ? const_cast<JSObjectRef>(v) : nullptr; }
+static Val get(Ctx c, JSObjectRef o, const char* k) { return JSObjectGetProperty(c, o, Str(k), nullptr); }
+static RzPlan* planOf(JSObjectRef f) { return static_cast<RzPlan*>(JSObjectGetPrivate(f)); }
+static Val onEcho(Ctx c, JSObjectRef f, JSObjectRef, size_t n, const Val* v, Val*) {
+  std::string line; for (size_t i = 0; i < n; i++) line += (i ? " " : "") + text(c, v[i]);
+  auto& echoes = planOf(f)->echoes; if (echoes.size() < 200) echoes.push_back(line.substr(0, 2'000));
+  return JSValueMakeUndefined(c);
+}
+static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* ex) {
+  RzPlan* p = planOf(f);
+  bool stop = runtime()->stop();
+  if (stop || p->looks >= mostLooks) {
+    // The counter stays at zero, so a script that catches this meets it again at once.
+    p->error = stop ? RzStopped : RzFailed; p->message = "The model runs for too long";
+    JSObjectSetProperty(c, JSContextGetGlobalObject(c), Str("__fuel"), JSValueMakeNumber(c, 0), 0, nullptr);
+    *ex = error(c, p->message);
+  } else {
+    p->looks++;
+    JSObjectSetProperty(c, JSContextGetGlobalObject(c), Str("__fuel"), JSValueMakeNumber(c, checksEach), 0, nullptr);
+  }
+  return JSValueMakeUndefined(c);
+}
+
+static std::string describe(Ctx c, Val ex) {
+  if (JSObjectRef o = object(c, ex)) { Val m = get(c, o, "message"); if (JSValueIsString(c, m)) return text(c, m); }
+  return text(c, ex);
+}
+static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font) {
+  JSGlobalContextRef c = JSGlobalContextCreateInGroup(e->group, nullptr);
+  JSObjectRef g = JSContextGetGlobalObject(c);
+  auto set = [&](JSObjectRef o, const char* k, Val v) { JSObjectSetProperty(c, o, Str(k), v, kJSPropertyAttributeDontEnum, nullptr); };
+  auto fn = [&](const char* k, JSObjectCallAsFunctionCallback f) {
+    JSClassDefinition d = kJSClassDefinitionEmpty; d.callAsFunction = f; JSClassRef k2 = JSClassCreate(&d);
+    set(g, k, JSObjectMake(c, k2, p)); JSClassRelease(k2);
+  };
+  Val ex = nullptr;
+  fn("__echo", onEcho); fn("__spend", onSpend);
+  set(g, "__fuel", JSValueMakeNumber(c, checksEach));
+  set(g, "__oc", install(c, e->runtime));
+  auto run = [&](JSStringRef source) { if (!ex) return JSEvaluateScript(c, source, nullptr, nullptr, 1, &ex); return Val(nullptr); };
+  auto call = [&](const char* name, std::vector<Val> with) -> JSObjectRef {
+    JSObjectRef f = ex ? nullptr : object(c, get(c, g, name)); if (!f) return nullptr;
+    Val r = JSObjectCallAsFunction(c, f, nullptr, with.size(), with.data(), &ex); return ex ? nullptr : object(c, r);
+  };
+  run(e->library);
+  for (size_t i = 0; i < count; i++) {
+    std::string code = "(function(__import,__export,__all){" + copy(modules[i].code) + "\n})";
+    if (Val f = run(Str(code)); f && !ex) call("__module", {string(c, copy(modules[i].path)), f});
+  }
+  if (font.length) call("__font", {string(c, copy(font))});
+  // Promises settle between these two calls.
+  call("__start", {string(c, copy(entry)), string(c, copy(values))});
+  if (JSObjectRef parts = call("__finish", {})) {
+    int n = static_cast<int>(JSValueToNumber(c, get(c, parts, "length"), nullptr));
+    for (int i = 0; i < n && !ex; i++) {
+      JSObjectRef part = object(c, JSObjectGetPropertyAtIndex(c, parts, i, nullptr));
+      Box* b = part ? boxOf(c, get(c, part, "shape")) : nullptr;
+      if (!b || !b->state) { ex = error(c, "The model gave something that is not a shape"); break; }
+      RzPlan::Part made{{b->state}, {}, false, text(c, get(c, part, "name"))};
+      if (JSObjectRef color = object(c, get(c, part, "color"))) {
+        for (unsigned k = 0; k < 3; k++) made.color[k] = JSValueToNumber(c, JSObjectGetPropertyAtIndex(c, color, k, nullptr), nullptr);
+        made.color[3] = JSValueToNumber(c, get(c, part, "opacity"), nullptr); made.painted = true;
+      }
+      p->parts.push_back(std::move(made));
+    }
+  }
+  if (ex && p->error == RzFine) { p->error = runtime()->stop() ? RzStopped : RzFailed; p->message = describe(c, ex); }
+  if (p->error != RzFine) p->parts.clear();
+  for (JSObjectRef o : e->runtime.protos) JSValueUnprotect(c, o);
+  e->runtime.protos.clear();
+  JSGlobalContextRelease(c);
+}
+
+namespace {
+struct Watch : Message_ProgressIndicator {
+  bool UserBreak() override { return runtime()->stop(); }
+  void Show(const Message_ProgressScope&, const bool) override {}
+};
+}
+
+static TopoDS_Shape shapeOf(const RzShape* s) { return *static_cast<TopoDS_Shape*>(cast(need(s->state), s->state->type, &classOf<TopoDS_Shape>())); }
+static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double tolerance, double angle) {
+  auto check = [] { if (runtime()->stop()) throw Stopped(); };
+  opencascade::handle<Watch> watch = new Watch;
+  TopoDS_Shape whole;
+  if (count == 1) whole = shapeOf(shapes[0]);
+  else {
+    NCollection_List<TopoDS_Shape> first, rest;
+    for (size_t i = 0; i < count; i++) (i ? rest : first).Append(shapeOf(shapes[i]));
+    Standard_Transient::NextOrder() = 0;
+    BRepAlgoAPI_Fuse op; op.SetArguments(first); op.SetTools(rest); op.SetRunParallel(true); op.SetNonDestructive(true);
+    op.Build(watch->Start()); check();
+    if (!op.IsDone() || op.HasErrors()) throw std::runtime_error("The parts could not be joined");
+    whole = op.Shape();
+  }
+  if (whole.IsNull()) return;
+  // Triangles are kept inside the shape they are made for. A copy keeps them out of the shapes that
+  // are remembered, so they take no memory there and no later step can depend on them.
+  Standard_Transient::NextOrder() = 0;  // the same triangles every time
+  whole = BRepBuilderAPI_Copy(whole, false, false).Shape();
+  IMeshTools_Parameters how; how.Deflection = tolerance; how.Angle = angle; how.InParallel = true;
+  opencascade::handle<Watch> second = new Watch;
+  BRepMesh_IncrementalMesh(whole, how, second->Start()); check();
+  for (TopExp_Explorer f(whole, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    TopLoc_Location at; auto t = BRep_Tool::Triangulation(face, at);
+    if (t.IsNull()) continue;
+    uint32_t base = static_cast<uint32_t>(out.points.size() / 3) - 1; gp_Trsf move = at.Transformation();
+    for (int i = 1; i <= t->NbNodes(); i++) { gp_Pnt p = t->Node(i).Transformed(move); out.points.insert(out.points.end(), {p.X(), p.Y(), p.Z()}); }
+    bool flip = (face.Orientation() == TopAbs_REVERSED) != move.IsNegative();
+    for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); if (flip) std::swap(b, c); out.triangles.insert(out.triangles.end(), {base + a, base + b, base + c}); }
+  }
+}
+
+extern "C" {
+RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
+void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
+size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return e->kept; }
+void rz_trim(RzEngine* e, size_t bytes) {
+  for (int keep : {1, 0}) { if (bytes && rz_kept(e) <= bytes) return; Turn t(e, {}); e->runtime.memory.finish(keep); }
+}
+RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop stop) {
+  auto* p = new RzPlan; Turn t(e, stop);
+  try { execute(e, p, modules, count, entry, values, font); }
+  catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
+  e->runtime.memory.finish(2);
+  return p;
+}
+RzError rz_plan_error(const RzPlan* p, RzText* m) { *m = view(p->message); return p->error; }
+size_t rz_plan_parts(const RzPlan* p) { return p->parts.size(); }
+const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double color[4], bool* painted, RzText* title) {
+  auto& part = p->parts[i]; const Name& n = part.shape.state->name;
+  for (int b = 0; b < 8; b++) { name[b] = uint8_t(n.a >> (8 * b)); name[8 + b] = uint8_t(n.b >> (8 * b)); }
+  std::copy(part.color, part.color + 4, color); *painted = part.painted; *title = view(part.title); return &part.shape;
+}
+size_t rz_plan_echoes(const RzPlan* p) { return p->echoes.size(); }
+RzText rz_plan_echo(const RzPlan* p, size_t i) { return view(p->echoes[i]); }
+void rz_plan_free(RzPlan* p) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete p; }
+RzShape* rz_shape_share(const RzShape* s) { return new RzShape(*s); }
+void rz_shape_free(RzShape* s) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete s; }
+RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop stop) {
+  auto* m = new RzMesh; Turn t(e, stop);
+  try { mesh(*m, shapes, count, tolerance, angle); }
+  catch (const Stopped&) { m->error = RzStopped; }
+  catch (const Standard_Failure& x) { m->error = RzFailed; m->message = std::string(x.ExceptionType()) + " " + x.what(); }
+  catch (const std::exception& x) { m->error = RzFailed; m->message = x.what(); }
+  return m;
+}
+RzError rz_mesh_error(const RzMesh* m, RzText* t) { *t = view(m->message); return m->error; }
+const double* rz_mesh_points(const RzMesh* m, size_t* n) { *n = m->points.size() / 3; return m->points.data(); }
+const uint32_t* rz_mesh_triangles(const RzMesh* m, size_t* n) { *n = m->triangles.size() / 3; return m->triangles.data(); }
+void rz_mesh_free(RzMesh* m) { delete m; }
+}

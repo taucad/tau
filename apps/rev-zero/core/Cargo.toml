@@ -8,6 +8,7 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
+members = ["replicad"]
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -27,6 +28,11 @@ manifold-rust = "0.19.10"
 sha2 = "0.10"
 thiserror = "2"
 uniffi = "0.33"
+rev-zero-replicad = { path = "replicad", optional = true }
+
+[features]
+# Replicad in TypeScript. Off until the owner decides on JavaScript in the app (charter D20).
+replicad = ["dep:rev-zero-replicad"]
 
 [profile.release]
 opt-level = 3

@@ -1,0 +1,261 @@
+//! Turns one TypeScript module into the body of a function that a loader can call and that can be
+//! stopped: types go, imports become calls, and every loop and function gets a check.
+
+use std::path::Path;
+
+use oxc::allocator::Allocator;
+use oxc::ast::ast::*;
+use oxc::ast_visit::{Visit, walk};
+use oxc::codegen::Codegen;
+use oxc::diagnostics::OxcDiagnostic;
+use oxc::parser::Parser;
+use oxc::semantic::SemanticBuilder;
+use oxc::span::{GetSpan, SourceType, Span};
+use oxc::transformer::{TransformOptions, Transformer};
+
+/// A script that cannot run, and where the trouble starts.
+#[derive(Debug)]
+pub struct Fault {
+    pub offset: Option<usize>,
+    pub reason: String,
+}
+
+impl Fault {
+    fn new(reason: impl Into<String>) -> Self {
+        Self { offset: None, reason: reason.into() }
+    }
+
+    fn of(found: &[OxcDiagnostic]) -> Result<(), Self> {
+        let Some(first) = found.first() else { return Ok(()) };
+        let offset = first.labels.first().map(|label| label.offset());
+        Err(Self { offset: offset.map(|at| at as usize), reason: first.message.to_string() })
+    }
+}
+
+/// Names a script may not use, because the checks are made of them.
+const RESERVED: [&str; 2] = ["__fuel", "__spend"];
+const CHECK: &str = "if(--__fuel<0)__spend();";
+
+/// Text to put in at byte offsets, and ranges to take out.
+#[derive(Default)]
+struct Edits(Vec<(u32, u32, String)>);
+
+impl Edits {
+    fn add(&mut self, at: u32, text: impl Into<String>) {
+        self.0.push((at, at, text.into()));
+    }
+
+    fn replace(&mut self, span: Span, text: impl Into<String>) {
+        self.0.push((span.start, span.end, text.into()));
+    }
+
+    fn apply(self, source: &str) -> String {
+        // Where several bodies end together, the innermost, added last, closes first.
+        let closes = |text: &str| text == ")" || text == "}";
+        let mut order: Vec<_> = (0i64..).zip(self.0).collect();
+        order.sort_by_key(|(n, (from, to, text))| if closes(text) { (*from, *to, 0, -n) } else { (*from, *to, 1, *n) });
+        let (mut out, mut at) = (String::with_capacity(source.len() * 2), 0);
+        for (from, to, text) in order.into_iter().map(|(_, edit)| edit) {
+            out.push_str(&source[at.min(from as usize)..from as usize]);
+            out.push_str(&text);
+            at = to as usize;
+        }
+        out.push_str(&source[at..]);
+        out
+    }
+}
+
+struct Checks(Edits);
+
+impl Checks {
+    fn body(&mut self, body: &Statement<'_>) {
+        if let Statement::BlockStatement(block) = body {
+            self.0.add(block.span.start + 1, CHECK);
+        } else {
+            self.0.add(body.span().start, format!("{{{CHECK}"));
+            self.0.add(body.span().end, "}");
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Checks {
+    fn visit_while_statement(&mut self, it: &WhileStatement<'a>) {
+        self.body(&it.body);
+        walk::walk_while_statement(self, it);
+    }
+    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'a>) {
+        self.body(&it.body);
+        walk::walk_do_while_statement(self, it);
+    }
+    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
+        self.body(&it.body);
+        walk::walk_for_statement(self, it);
+    }
+    fn visit_for_in_statement(&mut self, it: &ForInStatement<'a>) {
+        self.body(&it.body);
+        walk::walk_for_in_statement(self, it);
+    }
+    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
+        self.body(&it.body);
+        walk::walk_for_of_statement(self, it);
+    }
+    fn visit_arrow_function_body(&mut self, it: &ArrowFunctionBody<'a>) {
+        if !matches!(it, ArrowFunctionBody::FunctionBody(_)) {
+            self.0.add(it.span().start, "(--__fuel<0&&__spend(),");
+            self.0.add(it.span().end, ")");
+        }
+        walk::walk_arrow_function_body(self, it);
+    }
+    fn visit_function_body(&mut self, it: &FunctionBody<'a>) {
+        self.0.add(it.directives.last().map_or(it.span.start + 1, |d| d.span.end), CHECK);
+        walk::walk_function_body(self, it);
+    }
+}
+
+/// Replaces `import` and `export` by calls. `find` turns what a script asks for into a module's path.
+struct Links<'f> {
+    find: &'f mut dyn FnMut(&str) -> Result<String, String>,
+    edits: Edits,
+    /// Exported name, and the expression that gives it.
+    exports: Vec<(String, String)>,
+    stars: String,
+    count: u32,
+}
+
+impl Links<'_> {
+    fn import(&mut self, from: &StringLiteral<'_>) -> Result<String, Fault> {
+        let path = (self.find)(from.value.as_str().unwrap_or_default()).map_err(Fault::new)?;
+        Ok(format!("__import({path:?})"))
+    }
+
+    /// Keep a whole module under a name of ours.
+    fn hold(&mut self, span: Span, from: &str) -> String {
+        self.count += 1;
+        let name = format!("__m{}", self.count);
+        self.edits.replace(span, format!("const {name}={from};"));
+        name
+    }
+
+    fn statement(&mut self, statement: &Statement<'_>) -> Result<(), Fault> {
+        let text = |name: &ModuleExportName<'_>| name.name().to_string();
+        match statement {
+            Statement::ImportDeclaration(it) => {
+                let from = self.import(&it.source)?;
+                let (mut whole, mut named) = (String::new(), Vec::new());
+                for one in it.specifiers.iter().flatten() {
+                    match one {
+                        ImportDeclarationSpecifier::ImportSpecifier(i) => {
+                            named.push(format!("{:?}:{}", text(&i.imported), i.local.name));
+                        }
+                        ImportDeclarationSpecifier::ImportDefaultSpecifier(i) => {
+                            named.push(format!("default:{}", i.local.name));
+                        }
+                        ImportDeclarationSpecifier::ImportNamespaceSpecifier(i) => {
+                            whole = format!("const {}={from};", i.local.name);
+                        }
+                    }
+                }
+                let named = if named.is_empty() { String::new() } else { format!("const {{{}}}={from};", named.join(",")) };
+                let bare = if whole.is_empty() && named.is_empty() { format!("{from};") } else { String::new() };
+                self.edits.replace(it.span, whole + &named + &bare);
+            }
+            Statement::ExportDeclaration(it) => {
+                self.edits.replace(Span::new(it.span.start, it.declaration.span().start), "");
+                let names: Vec<String> = match &it.declaration {
+                    Declaration::VariableDeclaration(all) => all
+                        .declarations
+                        .iter()
+                        .flat_map(|one| one.id.get_binding_identifiers())
+                        .map(|id| id.name.to_string())
+                        .collect(),
+                    other => other.id().map(|id| id.name.to_string()).into_iter().collect(),
+                };
+                self.exports.extend(names.into_iter().map(|name| (name.clone(), name)));
+            }
+            Statement::ExportNamedDeclaration(it) => {
+                self.exports.extend(it.specifiers.iter().map(|one| (text(&one.exported), text(&one.local))));
+                self.edits.replace(it.span, "");
+            }
+            Statement::ExportFromDeclaration(it) => {
+                let from = self.import(&it.source)?;
+                let name = self.hold(it.span, &from);
+                let of = |one: &ExportSpecifier<'_>| (text(&one.exported), format!("{name}[{:?}]", text(&one.local)));
+                self.exports.extend(it.specifiers.iter().map(of));
+            }
+            Statement::ExportAllDeclaration(it) => {
+                let from = self.import(&it.source)?;
+                if let Some(exported) = &it.exported {
+                    let name = self.hold(it.span, &from);
+                    self.exports.push((text(exported), name));
+                } else {
+                    self.edits.replace(it.span, "");
+                    self.stars += &format!("__all({from});");
+                }
+            }
+            Statement::ExportDefaultDeclaration(it) => {
+                let name = match &it.declaration {
+                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.id.as_ref(),
+                    ExportDefaultDeclarationKind::ClassDeclaration(c) => c.id.as_ref(),
+                    _ => None,
+                }
+                .map(|id| id.name.to_string());
+                let start = if name.is_some() { "" } else { "const __default=" };
+                self.edits.replace(Span::new(it.span.start, it.declaration.span().start), start);
+                self.exports.push(("default".to_owned(), name.unwrap_or_else(|| "__default".to_owned())));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// `import()` would need a loader that waits.
+struct Late(bool);
+
+impl<'a> Visit<'a> for Late {
+    fn visit_import_expression(&mut self, _: &ImportExpression<'a>) {
+        self.0 = true;
+    }
+}
+
+/// The body of `function (__import, __export, __all)` for one module.
+pub(crate) fn prepare(
+    source: &str,
+    path: &str,
+    find: &mut dyn FnMut(&str) -> Result<String, String>,
+) -> Result<String, Fault> {
+    if let Some(name) = RESERVED.into_iter().find(|name| source.contains(name)) {
+        return Err(Fault { offset: source.find(name), reason: format!("“{name}” is a reserved name") });
+    }
+    let allocator = Allocator::default();
+    let kind = SourceType::from_path(path).map_err(|e| Fault::new(e.to_string()))?;
+    let first = Parser::new(&allocator, source, kind).parse();
+    Fault::of(&first.diagnostics)?;
+    let mut late = Late(false);
+    late.visit_program(&first.program);
+    if late.0 {
+        return Err(Fault::new("Imports belong at the top of the file"));
+    }
+
+    let mut checks = Checks(Edits::default());
+    checks.visit_program(&first.program);
+    let checked = checks.0.apply(source);
+    let mut second = Parser::new(&allocator, &checked, kind).parse();
+    Fault::of(&second.diagnostics)?;
+    let scoping = SemanticBuilder::new().with_enum_eval(true).build(&second.program).semantic.into_scoping();
+    let options = TransformOptions::default();
+    let done = Transformer::new(&allocator, Path::new(path), &options).build_with_scoping(scoping, &mut second.program);
+    Fault::of(&done.diagnostics)?;
+
+    let plain = Codegen::new().build(&second.program).code;
+    let third = Parser::new(&allocator, &plain, SourceType::mjs()).parse();
+    Fault::of(&third.diagnostics)?;
+    let mut links = Links { find, edits: Edits::default(), exports: Vec::new(), stars: String::new(), count: 0 };
+    for statement in &third.program.body {
+        links.statement(statement)?;
+    }
+    let exports: Vec<_> =
+        links.exports.iter().map(|(name, value)| format!("get {name:?}(){{return {value}}}")).collect();
+    let body = links.edits.apply(&plain);
+    Ok(format!("\"use strict\";__export({{{}}});{}{body}", exports.join(","), links.stars))
+}

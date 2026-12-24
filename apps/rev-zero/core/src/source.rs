@@ -92,6 +92,15 @@ fn parse_literal(text: &str) -> Option<Expr> {
     Parser::new(tokens, &canonical).parse_expr().ok()
 }
 
+/// The same literal as JSON, for models that are not written in OpenSCAD.
+#[cfg(feature = "replicad")]
+pub(crate) fn json(text: &str) -> Option<String> {
+    let value = literal(&customizer::parse_value(text)?);
+    // A literal differs from JSON only in the control characters a string may hold as they are.
+    let plain = |c: char| if c.is_control() { format!("\\u{:04x}", c as u32) } else { c.to_string() };
+    Some(value.chars().map(plain).collect())
+}
+
 /// Put overrides into the parsed program. Working on the tree rather than the
 /// text keeps every source position valid. Unknown names and malformed values
 /// are reported and skipped.

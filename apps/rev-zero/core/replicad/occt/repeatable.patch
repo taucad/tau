@@ -1,0 +1,229 @@
+Makes OpenCascade 8.0.2 give the same shape for the same call, in every run and on any number of threads.
+
+OpenCascade keeps shapes and curves in hash maps keyed by memory address, and several algorithms (hollowing,
+filleting, booleans) then visit them in map order. The address changes with every run, so the order of the
+faces, and sometimes the triangles, changed too. Here each object is numbered as it is made, and maps hash that
+number. A parallel loop numbers what each item makes by the item, not by the thread that ran it. The bindings
+start the numbers from the name of the call (cpp/bind.hpp).
+
+diff --git a/src/FoundationClasses/TKernel/OSD/OSD_Parallel_Threads.cxx b/src/FoundationClasses/TKernel/OSD/OSD_Parallel_Threads.cxx
+index e50d23d2..546812e4 100644
+--- a/src/FoundationClasses/TKernel/OSD/OSD_Parallel_Threads.cxx
++++ b/src/FoundationClasses/TKernel/OSD/OSD_Parallel_Threads.cxx
+@@ -42,7 +42,8 @@ public:
+           const OSD_Parallel::UniversalIterator& theEnd)
+         : myBegin(theBegin),
+           myEnd(theEnd),
+-          myIt(theBegin)
++          myIt(theBegin),
++          myOrder(Standard_Transient::NextOrder()++)
+     {
+     }
+ 
+@@ -54,12 +55,17 @@ public:
+ 
+     //! Returns first non processed element or end.
+     //! Thread-safe method.
+-    inline OSD_Parallel::UniversalIterator It() const
++    //! The item's position in the loop is put in theItem.
++    inline OSD_Parallel::UniversalIterator It(int& theItem) const
+     {
+       std::lock_guard<std::mutex> aMutex(myMutex);
++      theItem = myItem++;
+       return (myIt != myEnd) ? myIt++ : myEnd;
+     }
+ 
++    //! Number the objects made by this loop start from.
++    uint32_t Order() const { return myOrder; }
++
+   private: //! @name private methods
+     //! Empty copy constructor
+     Range(const Range& theCopy) = delete;
+@@ -72,6 +78,8 @@ public:
+     const OSD_Parallel::UniversalIterator& myEnd;   //!< Last element of range.
+                                                     // clang-format off
+       mutable OSD_Parallel::UniversalIterator   myIt;    //!< First non processed element of range.
++      mutable int                               myItem = 0; //!< Position of that element.
++      const uint32_t                            myOrder; //!< Number the objects made by this loop start from.
+       mutable std::mutex                        myMutex; //!< Access controller for the first non processed element.
+                                                     // clang-format on
+   };
+@@ -91,9 +99,11 @@ public:
+     //! so this method defines the main calculations.
+     void Perform(int) override
+     {
+-      for (OSD_Parallel::UniversalIterator anIter = myRange.It(); anIter != myRange.End();
+-           anIter                                 = myRange.It())
++      int anItem = 0;
++      for (OSD_Parallel::UniversalIterator anIter = myRange.It(anItem); anIter != myRange.End();
++           anIter                                 = myRange.It(anItem))
+       {
++        Standard_Transient::OrderScope anOrder(myRange.Order(), anItem);
+         myPerformer(*anIter);
+       }
+     }
+diff --git a/src/FoundationClasses/TKernel/OSD/OSD_ThreadPool.hxx b/src/FoundationClasses/TKernel/OSD/OSD_ThreadPool.hxx
+index 13e9ed27..988d96a3 100644
+--- a/src/FoundationClasses/TKernel/OSD/OSD_ThreadPool.hxx
++++ b/src/FoundationClasses/TKernel/OSD/OSD_ThreadPool.hxx
+@@ -281,7 +281,8 @@ protected:
+     JobRange(const int& theBegin, const int& theEnd)
+         : myBegin(theBegin),
+           myEnd(theEnd),
+-          myIt(theBegin)
++          myIt(theBegin),
++          myOrder(Standard_Transient::NextOrder()++)
+     {
+     }
+ 
+@@ -295,6 +296,9 @@ protected:
+     //! Thread-safe method.
+     int It() const { return myIt.fetch_add(1); }
+ 
++    //! Number the objects made by this loop start from.
++    uint32_t Order() const { return myOrder; }
++
+   private:
+     JobRange(const JobRange& theCopy)            = delete;
+     JobRange& operator=(const JobRange& theCopy) = delete;
+@@ -303,6 +307,7 @@ protected:
+     const int&               myBegin; //!< First element of range
+     const int&               myEnd;   //!< Last  element of range
+     mutable std::atomic<int> myIt;    //!< First non processed element of range
++    const uint32_t           myOrder; //!< Number the objects made by this loop start from
+   };
+ 
+   //! Auxiliary wrapper class for thread function.
+@@ -322,6 +327,7 @@ protected:
+     {
+       for (int anIter = myRange.It(); anIter < myRange.End(); anIter = myRange.It())
+       {
++        Standard_Transient::OrderScope anOrder(myRange.Order(), anIter);
+         myPerformer(theThreadIndex, anIter);
+       }
+     }
+diff --git a/src/FoundationClasses/TKernel/Standard/Standard_Handle.hxx b/src/FoundationClasses/TKernel/Standard/Standard_Handle.hxx
+index 1dcd3a95..3c801eef 100644
+--- a/src/FoundationClasses/TKernel/Standard/Standard_Handle.hxx
++++ b/src/FoundationClasses/TKernel/Standard/Standard_Handle.hxx
+@@ -456,7 +456,7 @@ struct hash<Handle(TheTransientType)>
+ {
+   size_t operator()(const Handle(TheTransientType)& theHandle) const noexcept
+   {
+-    return static_cast<size_t>(reinterpret_cast<std::uintptr_t>(theHandle.get()));
++    return theHandle.IsNull() ? 0 : static_cast<size_t>(theHandle->Order());
+   }
+ };
+ } // namespace std
+diff --git a/src/FoundationClasses/TKernel/Standard/Standard_Transient.cxx b/src/FoundationClasses/TKernel/Standard/Standard_Transient.cxx
+index 81d0591d..92e3d185 100644
+--- a/src/FoundationClasses/TKernel/Standard/Standard_Transient.cxx
++++ b/src/FoundationClasses/TKernel/Standard/Standard_Transient.cxx
+@@ -18,6 +18,14 @@
+ #include <Standard_CString.hxx>
+ #include <Standard_ProgramError.hxx>
+ 
++uint32_t& Standard_Transient::NextOrder() noexcept
++{
++  static thread_local uint32_t THE_NEXT = 0;
++  return THE_NEXT;
++}
++
++//
++
+ const Handle(Standard_Type)& Standard_Transient::get_type_descriptor()
+ {
+   static const Handle(Standard_Type) THE_TYPE_INSTANCE =
+diff --git a/src/FoundationClasses/TKernel/Standard/Standard_Transient.hxx b/src/FoundationClasses/TKernel/Standard/Standard_Transient.hxx
+index 87d67cf6..719ae1d9 100644
+--- a/src/FoundationClasses/TKernel/Standard/Standard_Transient.hxx
++++ b/src/FoundationClasses/TKernel/Standard/Standard_Transient.hxx
+@@ -28,6 +28,7 @@
+ #include <Standard_CString.hxx>
+ 
+ #include <atomic>
++#include <cstdint>
+ 
+ class Standard_Type;
+ 
+@@ -49,13 +50,15 @@ public:
+ public:
+   //! Empty constructor
+   Standard_Transient()
+-      : myRefCount_(0)
++      : myRefCount_(0),
++        myOrder(NextOrder()++)
+   {
+   }
+ 
+   //! Copy constructor -- does nothing
+   Standard_Transient(const Standard_Transient&)
+-      : myRefCount_(0)
++      : myRefCount_(0),
++        myOrder(NextOrder()++)
+   {
+   }
+ 
+@@ -130,6 +133,33 @@ public:
+     return aResult;
+   }
+ 
++  //! Number that the next object made by this thread is given. Maps hash objects by this number
++  //! instead of by address, so that an operation started from the same number visits them in the
++  //! same order in every run.
++  Standard_EXPORT static uint32_t& NextOrder() noexcept;
++
++  //! Number given to this object when it was made. Not necessarily unique.
++  uint32_t Order() const noexcept { return myOrder; }
++
++  //! Numbers the objects made by one item of a parallel loop by the item, whichever thread runs it.
++  class OrderScope
++  {
++  public:
++    OrderScope(uint32_t theStart, int theItem) noexcept
++        : mySaved(NextOrder())
++    {
++      NextOrder() = (theStart ^ (static_cast<uint32_t>(theItem) + 1u) * 0x9E3779B1u) * 0x85EBCA6Bu;
++    }
++
++    ~OrderScope() { NextOrder() = mySaved; }
++
++    OrderScope(const OrderScope&)            = delete;
++    OrderScope& operator=(const OrderScope&) = delete;
++
++  private:
++    uint32_t mySaved;
++  };
++
+   //! Memory deallocator for transient classes
+   virtual void Delete() const { delete this; }
+ 
+@@ -138,6 +168,9 @@ private:
+   //! Note use of underscore, aimed to reduce probability
+   //! of conflict with names of members of derived classes.
+   std::atomic_int myRefCount_;
++
++  //! Number given at creation, see NextOrder().
++  const uint32_t myOrder;
+ };
+ 
+ //! Definition of opencascade::handle<Standard_Transient> as typedef for compatibility
+diff --git a/src/ModelingData/TKBRep/TopoDS/TopoDS_Shape.hxx b/src/ModelingData/TKBRep/TopoDS/TopoDS_Shape.hxx
+index b9f5da9b..64166860 100644
+--- a/src/ModelingData/TKBRep/TopoDS/TopoDS_Shape.hxx
++++ b/src/ModelingData/TKBRep/TopoDS/TopoDS_Shape.hxx
+@@ -333,10 +333,11 @@ struct hash<TopoDS_Shape>
+ {
+   size_t operator()(const TopoDS_Shape& theShape) const noexcept
+   {
+-    const size_t aHL = std::hash<TopLoc_Location>{}(theShape.Location());
++    const uint32_t anOrder = theShape.IsNull() ? 0 : theShape.TShape()->Order();
++    const size_t   aHL     = std::hash<TopLoc_Location>{}(theShape.Location());
+     return aHL == 0
+-             ? opencascade::hash(theShape.TShape().get())
+-             : opencascade::MurmurHash::hash_combine(theShape.TShape().get(), sizeof(void*), aHL);
++             ? opencascade::hash(anOrder)
++             : opencascade::hash_combine(anOrder, sizeof(anOrder), aHL);
+   }
+ };
+ } // namespace std

@@ -28,6 +28,8 @@ mod outline;
 mod parts;
 mod protocol;
 mod reads;
+#[cfg(feature = "replicad")]
+mod replicad;
 mod reuse;
 mod saved;
 mod source;

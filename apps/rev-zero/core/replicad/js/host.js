@@ -1,0 +1,119 @@
+// The script side of the kernel: gives a model its modules and Replicad, and collects its shapes.
+import { modeRgb, parse, useMode } from 'culori/fn';
+import * as replicad from 'replicad';
+
+const { __oc: native, __echo: echo } = globalThis;
+
+// In OpenCascade's JavaScript form an enum value is its own name.
+const enums =
+  /^(TopAbs_|GeomAbs_|BRepOffset_Mode|BRepBuilderAPI_(TransitionMode|WireError)|BRepFill_TypeOfContact|ChFi3d_|BOPAlgo_GlueEnum|Extrema_ExtAlgo)/;
+const names = new Proxy({}, { get: (_, name) => name });
+replicad.setOC(
+  new Proxy(native, {
+    get(target, name) {
+      if (name in target) return target[name];
+      if (typeof name !== 'string') return undefined;
+      if (enums.test(name)) return names;
+      if (/^[A-Z]/.test(name)) throw new Error(`Rev0 does not have ${name} yet`);
+      return undefined;
+    },
+  }),
+);
+
+// A model gives the same shapes every time it runs, so nothing in it may differ between runs.
+let seed = 1;
+Math.random = () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+Date.now = () => 0;
+globalThis.Date = class extends Date {
+  constructor(...given) {
+    super(...(given.length ? given : [0]));
+  }
+};
+// Every script passes through the step that makes it stoppable. Text cannot become code after it.
+const refuse = () => {
+  throw new Error('A model cannot make code from text');
+};
+globalThis.eval = refuse;
+for (const f of [function () {}, function* () {}, async function () {}, async function* () {}]) {
+  Object.defineProperty(Object.getPrototypeOf(f), 'constructor', { value: refuse });
+}
+globalThis.Function = refuse;
+delete globalThis.WebAssembly;
+globalThis.console = Object.fromEntries(['log', 'info', 'warn', 'error', 'debug'].map((name) => [name, echo]));
+
+const libraries = { replicad };
+const modules = {};
+const load = (path) => {
+  if (Object.hasOwn(libraries, path)) return libraries[path];
+  const module = modules[path];
+  if (!module) throw new Error(`There is no module “${path}”`);
+  if (!module.exports) {
+    module.exports = {};
+    const define = (from) => Object.defineProperties(module.exports, Object.getOwnPropertyDescriptors(from));
+    const all = (from) => {
+      for (const name of Object.keys(from)) {
+        if (name === 'default' || name in module.exports) continue;
+        Object.defineProperty(module.exports, name, { get: () => from[name], enumerable: true });
+      }
+    };
+    module.code(load, define, all);
+  }
+  return module.exports;
+};
+
+useMode(modeRgb);
+/** Red, green and blue as the screen shows them, from 0 to 1, or nothing. */
+const paint = ({ color, material }) => {
+  // A material's own colour is in proportion to light, not to what the eye sees.
+  const base = material?.pbrMetallicRoughness?.baseColorFactor;
+  if (base) return base.slice(0, 3).map((v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  if (color === undefined) return undefined;
+  const found = parse(String(color));
+  if (!found) echo(`“${color}” is not a colour`);
+  return found && [found.r, found.g, found.b];
+};
+const outcome = {};
+const part = (entry) => {
+  const { shape = entry, opacity = 1 } = entry;
+  const name = shape === entry ? '' : String(entry.name ?? '');
+  if (typeof shape.toSVGPaths === 'function') throw new Error('The model is a flat drawing. Extrude it to make a part');
+  if (!shape.wrapped) throw new Error('The model gave something that is not a shape');
+  return { shape: shape.wrapped, color: shape === entry ? undefined : paint(entry), opacity, name };
+};
+Object.assign(globalThis, {
+  __module(path, code) {
+    modules[path] = { code };
+  },
+  /** For text. Read only by models that write some, because reading it takes time. */
+  __font(base64) {
+    const at = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const code = new Uint8Array(128);
+    for (let i = 0; i < 64; i++) code[at.charCodeAt(i)] = i;
+    const text = base64.replace(/=+$/, '');
+    const bytes = new Uint8Array(Math.floor((text.length * 3) / 4));
+    for (let i = 0, o = 0; i < text.length; i += 4) {
+      const [a, b, c, d] = [0, 1, 2, 3].map((k) => code[text.charCodeAt(i + k)] ?? 0);
+      const all = (a << 18) | (b << 12) | (c << 6) | d;
+      bytes[o++] = all >> 16;
+      bytes[o++] = all >> 8;
+      bytes[o++] = all;
+    }
+    replicad.loadFont(bytes.buffer, 'default');
+  },
+  __start(path, values) {
+    const { default: standard, main = standard, defaultParams } = load(path);
+    if (typeof main !== 'function') throw new Error('The model has no main function to export');
+    Promise.resolve(main({ ...defaultParams, ...JSON.parse(values) })).then(
+      (value) => (outcome.value = value),
+      (error) => (outcome.error = error),
+    );
+  },
+  __finish() {
+    if ('error' in outcome) throw outcome.error;
+    if (!('value' in outcome)) throw new Error('The model waits for something that never comes');
+    return [outcome.value?.shapes ?? outcome.value].flat(Infinity).filter(Boolean).map(part);
+  },
+});

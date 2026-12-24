@@ -1,0 +1,175 @@
+//! TypeScript, through Replicad and OpenCascade.
+//!
+//! A Replicad script asks questions about its shapes while it runs, so planning makes geometry. What
+//! one run made is kept by name for the next, and only the triangles are left to `build`.
+
+use std::hash::Hasher as _;
+use std::sync::Arc;
+
+use openrscad_geom::Mesh;
+use rev_zero_replicad::{self as replicad, Error, Program};
+
+use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::matrix::Matrix;
+use crate::mesh::PartMesh;
+use crate::parts::DisplayMode;
+use crate::reads::Files as _;
+use crate::source;
+
+const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
+/// How far a triangle may stray from the true surface, in millimetres.
+const SHOWN: f64 = 0.1;
+const EXPORTED: f64 = 0.02;
+/// How far neighbouring triangles may turn, in radians. Less than the crease of `mesh`, so a round
+/// surface looks round.
+const TURN: f64 = 0.3;
+
+#[derive(Default)]
+pub(crate) struct Replicad {
+    engine: Arc<replicad::Engine>,
+}
+
+fn failed(error: Error) -> EngineError {
+    match error {
+        Error::Stopped => EngineError::Cancelled,
+        Error::Failed(reason) => EngineError::Geometry { reason },
+        Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
+    }
+}
+
+fn mesh(
+    engine: &replicad::Engine,
+    shapes: &[&replicad::Shape],
+    tolerance: f64,
+    stop: &Stop,
+) -> Result<Mesh, EngineError> {
+    let mesh = engine.mesh(shapes, tolerance, TURN, &|| stop.check().is_err()).map_err(failed)?;
+    Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
+}
+
+impl Replicad {
+    fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
+        let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
+        let program = Program::load(input.path, &read).map_err(|error| match error {
+            Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } if path == input.path => {
+                EngineError::Source { line: source::line_of(&read(&path).unwrap_or_default(), at), reason }
+            }
+            error => failed(error),
+        })?;
+        let mut warnings = Vec::new();
+        let mut values = Vec::new();
+        for entry in input.overrides {
+            match source::json(&entry.literal) {
+                Some(value) => values.push(format!("{:?}:{value}", entry.name)),
+                None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
+            }
+        }
+        let values = format!("{{{}}}", values.join(","));
+        let model = self.engine.run(&program, &values, &|| stop.check().is_err()).map_err(failed)?;
+        Ok((model, warnings))
+    }
+}
+
+impl Kernel for Replicad {
+    fn identity(&self) -> Identity {
+        IDENTITY
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["ts", "js"]
+    }
+
+    fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
+        let (model, warnings) = self.run(input, stop)?;
+        let parts = model
+            .parts
+            .into_iter()
+            .map(|part| {
+                let mut hasher = KeyHasher::new(IDENTITY);
+                hasher.write(&part.name);
+                Part {
+                    recipe: Arc::new(Solid { key: hasher.key(), shape: part.shape, engine: Arc::clone(&self.engine) }),
+                    transform: Matrix::IDENTITY,
+                    color: part.color.map(|color| color.map(|channel| channel as f32)),
+                    mode: DisplayMode::Solid,
+                    span: None,
+                }
+            })
+            .collect();
+        Ok(Plan { parts, warnings, echoes: model.echoes })
+    }
+
+    fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
+        let (model, _) = self.run(input, stop)?;
+        let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+        let mesh = mesh(&self.engine, &shapes, EXPORTED, stop)?.welded(CONTACT);
+        if mesh.is_empty() {
+            return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
+        }
+        Ok(match format {
+            ExportFormat::Stl => mesh.to_binary_stl(),
+            ExportFormat::ThreeMf => mesh.to_3mf(),
+            ExportFormat::Obj => mesh.to_obj().into_bytes(),
+        })
+    }
+
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+        let (model, _) = self.run(input, stop)?;
+        let mut measured = Measured::default();
+        let mut triangles = 0;
+        for (index, part) in model.parts.iter().enumerate() {
+            let name = if part.title.is_empty() { format!("part {}", index + 1) } else { part.title.clone() };
+            // A script makes a shape over many lines, so there is no one line to point at.
+            let place = Place { name, line: 1, span: None };
+            let mesh = mesh(&self.engine, &[&part.shape], SHOWN, stop)?;
+            if mesh.is_empty() {
+                measured.empty.push(place);
+                continue;
+            }
+            triangles += mesh.tris.len();
+            measured.parts.push(MeasuredPart { place, points: mesh.verts });
+        }
+        if triangles <= most {
+            let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+            let Mesh { verts, tris } = mesh(&self.engine, &shapes, SHOWN, stop)?.welded(CONTACT);
+            measured.fused = Some(Surface { verts, tris });
+        }
+        Ok(measured)
+    }
+
+    fn trim(&self, bytes: usize) {
+        self.engine.trim(bytes);
+    }
+
+    fn clear(&self) {
+        self.engine.trim(0);
+    }
+}
+
+/// One finished shape, waiting for its triangles.
+struct Solid {
+    key: ShapeKey,
+    shape: replicad::Shape,
+    engine: Arc<replicad::Engine>,
+}
+
+impl Recipe for Solid {
+    fn key(&self) -> ShapeKey {
+        self.key
+    }
+
+    fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
+        let mesh = mesh(&self.engine, &[&self.shape], SHOWN, stop)?;
+        let regions = mesh.bbox().map(|(lo, hi)| Region {
+            corners: (0..8)
+                .map(|i| std::array::from_fn(|axis| if i >> axis & 1 == 0 { lo[axis] } else { hi[axis] }))
+                .collect(),
+            mesh: PartMesh::new(&mesh),
+            color: None,
+            mode: DisplayMode::Solid,
+        });
+        Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
+    }
+}

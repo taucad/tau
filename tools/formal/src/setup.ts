@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FormalContext, LeanPlatform, Pinned, ToolchainLock } from '#toolchain.js';
 import { cacheDirectory, readLock, toolDirectories } from '#toolchain.js';
 
@@ -23,6 +24,8 @@ export type SetupOptions = {
   readonly from?: string;
   readonly lock?: ToolchainLock;
   readonly fetch?: typeof fetch;
+  /** Waits before a download is tried again. */
+  readonly wait?: (milliseconds: number) => Promise<unknown>;
   readonly log?: (line: string) => void;
 };
 
@@ -71,6 +74,39 @@ type Obtain = {
   readonly destination: string;
 };
 
+const retryDelays = [2000, 8000, 20_000] as const;
+
+/** A busy server (429 or 5xx) or a lost connection is tried again; any other refusal is final. */
+const download = async (
+  options: SetupOptions,
+  url: string,
+  delays: readonly number[] = retryDelays,
+): Promise<Uint8Array> => {
+  const attempt = async (): Promise<Uint8Array | { readonly problem: Error; readonly isFinal: boolean }> => {
+    try {
+      const response = await (options.fetch ?? fetch)(url);
+      return response.ok
+        ? new Uint8Array(await response.arrayBuffer())
+        : {
+            problem: new Error(`download ${url}: HTTP ${response.status}`),
+            isFinal: response.status !== 429 && response.status < 500,
+          };
+    } catch (error) {
+      return { problem: new Error(`download ${url}: ${String(error)}`, { cause: error }), isFinal: false };
+    }
+  };
+  const result = await attempt();
+  if (result instanceof Uint8Array) {
+    return result;
+  }
+  const [delay, ...rest] = delays;
+  if (result.isFinal || delay === undefined) {
+    throw result.problem;
+  }
+  await (options.wait ?? sleep)(delay);
+  return download(options, url, rest);
+};
+
 /** Places a verified copy at `destination`, from `--from` when it holds one of `names`, otherwise by download. */
 const obtain = async (install: Install, { names, pin, destination }: Obtain): Promise<'local' | 'download'> => {
   const { from } = install.options;
@@ -79,11 +115,7 @@ const obtain = async (install: Install, { names, pin, destination }: Obtain): Pr
   if (local) {
     copyFileSync(local, staged);
   } else {
-    const response = await (install.options.fetch ?? fetch)(pin.url);
-    if (!response.ok) {
-      throw new Error(`download ${pin.url}: HTTP ${response.status}`);
-    }
-    writeFileSync(staged, Buffer.from(await response.arrayBuffer()));
+    writeFileSync(staged, await download(install.options, pin.url));
   }
   verify(staged, pin.sha256, names[0] ?? destination);
   mkdirSync(path.dirname(destination), { recursive: true });

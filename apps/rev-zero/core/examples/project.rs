@@ -57,7 +57,8 @@ fn main() -> Result<(), Error> {
             let text = String::from_utf8(files.get(entry).ok_or("the entry file is missing")?.clone())?;
             if known.is_empty() {
                 for control in engine.controls(text.clone()) {
-                    println!("  {} = {}", control.name, control.literal);
+                    let about = control.summary.map(|text| format!(", {text}")).unwrap_or_default();
+                    println!("  {} = {}: {:?}{about}", control.name, control.literal, control.control);
                 }
             }
             if let Some(file) = &export {

@@ -34,7 +34,7 @@ struct RzEngine {
 struct RzShape { Ref<State> state; };
 struct RzPlan {
   struct Part { RzShape shape; double color[4]; bool painted; std::string title; };
-  RzError error = RzFine; std::string message;
+  RzError error = RzFine; std::string message, trace;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
 };
@@ -105,15 +105,15 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
   fn("__echo", onEcho); fn("__spend", onSpend);
   set(g, "__fuel", JSValueMakeNumber(c, checksEach));
   set(g, "__oc", install(c, e->runtime));
-  auto run = [&](JSStringRef source) { if (!ex) return JSEvaluateScript(c, source, nullptr, nullptr, 1, &ex); return Val(nullptr); };
+  auto run = [&](JSStringRef source, JSStringRef from) { if (!ex) return JSEvaluateScript(c, source, nullptr, from, 1, &ex); return Val(nullptr); };
   auto call = [&](const char* name, std::vector<Val> with) -> JSObjectRef {
     JSObjectRef f = ex ? nullptr : object(c, get(c, g, name)); if (!f) return nullptr;
     Val r = JSObjectCallAsFunction(c, f, nullptr, with.size(), with.data(), &ex); return ex ? nullptr : object(c, r);
   };
-  run(e->library);
+  run(e->library, nullptr);
   for (size_t i = 0; i < count; i++) {
     std::string code = "(function(__import,__export,__all){" + copy(modules[i].code) + "\n})";
-    if (Val f = run(Str(code)); f && !ex) call("__module", {string(c, copy(modules[i].path)), f});
+    if (Val f = run(Str(code), Str("module:" + std::to_string(i))); f && !ex) call("__module", {string(c, copy(modules[i].path)), f});
   }
   if (font.length) call("__font", {string(c, copy(font))});
   // Promises settle between these two calls.
@@ -133,6 +133,7 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
     }
   }
   if (ex && p->error == RzFine) { p->error = runtime()->stop() ? RzStopped : RzFailed; p->message = describe(c, ex); }
+  if (JSObjectRef o = object(c, ex)) { Val t = get(c, o, "stack"); if (JSValueIsString(c, t)) p->trace = text(c, t); }
   if (p->error != RzFine) p->parts.clear();
   for (JSObjectRef o : e->runtime.protos) JSValueUnprotect(c, o);
   e->runtime.protos.clear();
@@ -194,7 +195,7 @@ RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry,
   e->runtime.memory.finish(2);
   return p;
 }
-RzError rz_plan_error(const RzPlan* p, RzText* m) { *m = view(p->message); return p->error; }
+RzError rz_plan_error(const RzPlan* p, RzText* m, RzText* t) { *m = view(p->message); *t = view(p->trace); return p->error; }
 size_t rz_plan_parts(const RzPlan* p) { return p->parts.size(); }
 const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double color[4], bool* painted, RzText* title) {
   auto& part = p->parts[i]; const Name& n = part.shape.state->name;

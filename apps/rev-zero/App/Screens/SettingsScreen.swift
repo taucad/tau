@@ -33,7 +33,7 @@ struct SettingsScreen: View {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Assistant", value: "\(app.content.pack.version)")
                 } footer: {
-                    Text("Projects stay on this device. The assistant updates by itself; new versions arrive through TestFlight.")
+                    Text("Projects stay on this device. The assistant updates by itself.")
                 }
             }
             .scrollContentBackground(.hidden)

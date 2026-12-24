@@ -180,8 +180,9 @@ impl Kernels {
     }
 
     pub fn reading(&self, path: &str) -> Option<&dyn Kernel> {
-        let (_, ending) = path.rsplit_once('.')?;
-        self.iter().find(|kernel| kernel.extensions().iter().any(|known| known.eq_ignore_ascii_case(ending)))
+        let path = path.to_ascii_lowercase();
+        let ends = |known: &&str| path.strip_suffix(*known).is_some_and(|rest| rest.ends_with('.'));
+        self.iter().find(|kernel| kernel.extensions().iter().any(ends))
     }
 }
 

@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::slice;
 
-use crate::{Asked, Error, Model, Part};
+use crate::{Asked, Error, Model, Part, Program};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -79,7 +79,7 @@ unsafe extern "C" {
         font: Text,
         stop: StopCall,
     ) -> *mut RawPlan;
-    fn rz_plan_error(plan: *const RawPlan, message: *mut Text) -> u32;
+    fn rz_plan_error(plan: *const RawPlan, message: *mut Text, trace: *mut Text) -> u32;
     fn rz_plan_parts(plan: *const RawPlan) -> usize;
     fn rz_plan_part(
         plan: *const RawPlan,
@@ -158,24 +158,26 @@ impl Engine {
         self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
     }
 
-    pub fn run(&self, modules: &[(&str, &str)], entry: &str, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
+    pub fn run(&self, program: &Program, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
+        let modules = program.modules.iter();
         let modules: Vec<Module> =
-            modules.iter().map(|(path, code)| Module { path: Text::of(path), code: Text::of(code) }).collect();
+            modules.map(|(path, script)| Module { path: Text::of(path), code: Text::of(&script.code) }).collect();
         // SAFETY: everything passed in outlives the call, and what comes back is read while `plan` holds it.
         unsafe {
             let made = rz_run(
                 self.raw()?,
                 modules.as_ptr(),
                 modules.len(),
-                Text::of(entry),
+                Text::of(&program.entry),
                 Text::of(values),
                 Text::of(font),
                 StopCall::new(&stop),
             );
             let plan = Owned::new(made, rz_plan_free)?;
             let raw = plan.0.as_ptr();
-            let mut message = Text::EMPTY;
-            outcome(rz_plan_error(raw, &raw mut message), message)?;
+            let (mut message, mut trace) = (Text::EMPTY, Text::EMPTY);
+            let code = rz_plan_error(raw, &raw mut message, &raw mut trace);
+            outcome(code, message).map_err(|error| program.place(error, &trace.read()))?;
             let parts = (0..rz_plan_parts(raw)).map(|index| {
                 let (mut name, mut color, mut painted, mut title) = ([0; 16], [0.0; 4], false, Text::EMPTY);
                 let shape = rz_plan_part(

@@ -43,7 +43,7 @@ struct Name {
   static uint64_t mix(uint64_t x, uint64_t y) { __uint128_t m = static_cast<__uint128_t>(x) * y; return static_cast<uint64_t>(m) ^ static_cast<uint64_t>(m >> 64); }
   Name& add(uint64_t v) { a = mix(a ^ v, 0xa0761d6478bd642f) + b; b = mix(b ^ v, 0xe7037ed1a0b428db) ^ (a << 23 | a >> 41); return *this; }
   Name& add(const Name& n) { return add(n.a).add(n.b); }
-  Name& add(const std::string& s) { add(s.size()); for (size_t i = 0; i < s.size(); i += 8) { uint64_t v = 0; memcpy(&v, s.data() + i, std::min<size_t>(8, s.size() - i)); add(v); } return *this; }
+  Name& add(const std::string& s) { add(uint64_t(s.size())); for (size_t i = 0; i < s.size(); i += 8) { uint64_t v = 0; memcpy(&v, s.data() + i, std::min<size_t>(8, s.size() - i)); add(v); } return *this; }
   Name& add(double d) { uint64_t v; memcpy(&v, &d, 8); return add(v); }
   bool operator==(const Name& o) const { return a == o.a && b == o.b; }
 };

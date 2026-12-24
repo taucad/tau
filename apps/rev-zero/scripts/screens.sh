@@ -40,11 +40,9 @@ for view in welcome projects model selection sliders parts conversation settings
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
-# The simulator may show only the shared file's name, so the Mac's own Quick Look draws it too. For the eye: no picture
-# is not a failure.
+# The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
-qlmanage -t -s 1024 -o "$out" "$out/shared.usdz" > "$out/quicklook.txt" 2>&1 & drawing=$!
-(sleep 60; kill "$drawing" 2> /dev/null) & wait "$drawing" || true
+usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1

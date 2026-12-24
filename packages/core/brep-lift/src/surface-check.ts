@@ -7,7 +7,7 @@
  */
 import { compareOutputs } from '@taucad/brep-table-core';
 import type { FaceTable, OutputComparison, TracedArtifact } from '@taucad/brep-table-core';
-import { createScalarEvaluator, planPreview } from '@taucad/scalar-core';
+import { createScalarEvaluator, planPreview, scalarGuardMargins } from '@taucad/scalar-core';
 
 import { demoteSlots, liftAngleTolerance, liftWordTolerance } from '#check.js';
 
@@ -41,6 +41,16 @@ export type TableCheck = Readonly<{
   demoted: readonly string[];
   /** The largest difference of a value the program promised, in the value's own unit (mm or radians). */
   maxError: number;
+  /** What a host counts of a program that failed; present where the outcome is `differs`. */
+  difference?: Readonly<{
+    /**
+     * How far the values are from the nearest edge of the program's guards, in mm: the least that a `rule` or `topology`
+     * guard is over its margin. `Infinity` without such a guard. An end buried in another solid counts a thousandfold.
+     */
+    guardDistance: number;
+    /** Whether a face that differs has `approximatedTrims`, in either table. */
+    approximatedTrims: boolean;
+  }>;
 }>;
 
 /**
@@ -70,6 +80,18 @@ const causesOf = (
     }
   }
   return moved.filter((slot) => causes.has(slot));
+};
+
+/** The least that a guard of a length is over its margin. A script's value and a solve's residual are none. */
+const guardDistanceOf = ({ program, guards }: CheckedArtifact, slots: ArrayLike<number>): number => {
+  const { registers } = createScalarEvaluator({ program, slots });
+  let least = Number.POSITIVE_INFINITY;
+  for (const { source, reg, margin } of guards) {
+    if (source === 'rule' || source === 'topology') {
+      least = Math.min(least, registers[reg]! - Math.max(margin, scalarGuardMargins[source]));
+    }
+  }
+  return least;
 };
 
 /**
@@ -140,9 +162,12 @@ export function checkArrivedTable(
     return { outcome: 'agrees', structure, relisted, demoted: [], maxError };
   }
   const demoted = pointersOf(causesOf(artifact, moved, findings));
-  return demoted.length === 0
-    ? { outcome: 'no-claim', ...nothing }
-    : { outcome: 'differs', structure, relisted: false, demoted, maxError };
+  if (demoted.length === 0) {
+    return { outcome: 'no-claim', ...nothing };
+  }
+  const { approximatedTrims } = findings;
+  const difference = { guardDistance: guardDistanceOf(artifact, plan.slots), approximatedTrims };
+  return { outcome: 'differs', structure, relisted: false, demoted, maxError, difference };
 }
 
 /**

@@ -562,6 +562,37 @@ describe('faces listed another way', () => {
     };
   };
 
+  it('should agree where a table of the same structure cuts a tube open at another angle', () => {
+    const arrived = tableOfFaces([sheet(0), sheet(5), { ...turnedTube(Math.PI), box: tube(2).box }]);
+    expect(arrived.header.structure).toBe(base.table.header.structure);
+    expect(checkArrivedTable(base, changed, arrived)).toMatchObject({ outcome: 'agrees', relisted: true });
+  });
+
+  it('should say how near a program that failed was to its guards, in lengths alone', () => {
+    const wrong = tableOfFaces([sheet(0), sheet(5.001), tube(2)]);
+    const near = { source: 'topology', margin: 1e-4, slots: [0] } as const;
+    const differenceWith = (guards: TracedArtifact['guards']) =>
+      checkArrivedTable({ ...base, guards }, changed, wrong).difference;
+    const value = changed['/s'];
+    // Register 0 is the parameter and 2 one more; a residual and a script's value are no lengths.
+    const others = [
+      { reg: 0, source: 'solve', margin: 0, slots: [0] },
+      { reg: 0, source: 'script', margin: 0, slots: [0] },
+    ] as const;
+    expect(differenceWith([...others, { ...near, reg: 2 }])!.guardDistance).toBeCloseTo(value + 1 - 1e-4, 9);
+    expect(
+      differenceWith([
+        { ...near, reg: 2 },
+        { ...near, reg: 0, source: 'rule' },
+      ]),
+    ).toEqual({
+      guardDistance: value - 1e-4,
+      approximatedTrims: false,
+    });
+    expect(differenceWith(others)).toEqual({ guardDistance: Number.POSITIVE_INFINITY, approximatedTrims: false });
+    expect(checkArrivedTable(base, changed, base.table).difference).toBeUndefined();
+  });
+
   it('should agree where another structure cuts a tube open at another angle, and not where it is another part of it', () => {
     const cut = { ...turnedTube(2.5), box: tube(2).box };
     expect(checkArrivedTable(base, changed, tableOfFaces([cut, sheet(0), sheet(5)])).outcome).toBe('agrees');

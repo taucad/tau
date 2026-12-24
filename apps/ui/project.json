@@ -518,7 +518,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "Real-browser source editor, chat lane, transcript turn rhythm, pinned disclosure lines and composer image conversion acceptance (raster host parity over the web-worker transport) on the affected CI browser lane."
+        "description": "Real-browser source editor, chat lane, transcript turn rhythm, pinned disclosure lines, composer image conversion acceptance (raster host parity over the web-worker transport), and the table view's program lane against the real table worker, on the affected CI browser lane."
       },
       "options": {
         "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
@@ -528,7 +528,8 @@
           "vitest run --config chat-history.vitest.browser.config.ts",
           "vitest run --config chat-turn-group.vitest.browser.config.ts",
           "vitest run --config chat-pinned-lines.vitest.browser.config.ts",
-          "vitest run --config ../../hooks/attachment-image.vitest.browser.config.ts --project chromium"
+          "vitest run --config ../../hooks/attachment-image.vitest.browser.config.ts --project chromium",
+          "vitest run --config ../../machines/parameter-lane.vitest.browser.config.ts"
         ]
       }
     },

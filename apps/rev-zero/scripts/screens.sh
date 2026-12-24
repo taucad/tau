@@ -80,6 +80,9 @@ prefix=large-text-
 for view in welcome projects model sliders parts conversation settings; do shoot "$view" light || failed=1; done
 prefix=
 xcrun simctl ui "$device" content_size large
+# A model made with a library from inside the app, and what the assistant reads about one of its modules.
+shoot library light || failed=1
+grep '^library: In BOSL2/screws.scad' "$out/library-light.log" || failed=1
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1

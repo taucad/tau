@@ -1,5 +1,6 @@
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
 import { draftHintReaderSource } from '#lib/frame-hint-draft.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
  * The hand-off contract (progressive loading architecture P4), as DOM: a native input in the document accepts text
@@ -75,7 +76,7 @@ export type HandOffSnapshot = {
   /** The text is the stored draft the served page painted (A15d), unedited: not an edit, so the record still wins. */
   readonly prefilled?: boolean;
   /** The chat a painted draft belongs to, where the hint names one. */
-  readonly prefilledChatId?: string;
+  readonly prefilledChatId?: ChatId;
   /** E2d: the text is unbound ({@link HandOffState.unbound}). */
   readonly unbound?: true;
 };

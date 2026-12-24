@@ -979,7 +979,7 @@ export const createSessionsOpenAhead = (
   }>,
 ): SessionsOpenAhead => {
   const load = loadOnce(input.loadRevisions);
-  let current: Readonly<{ projectId: string; release: () => void }> | undefined;
+  let current: Readonly<{ projectId: WorkingCopyId; release: () => void }> | undefined;
   return (gesture) => {
     const worker = input.worker();
     if ((input.hostServesRevisions ?? (isDesktopTarget || isServedPage())) || worker === undefined) {

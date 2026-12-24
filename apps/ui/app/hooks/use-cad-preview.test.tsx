@@ -239,7 +239,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
         }),
     );
     const result = render(
-      <CadPreviewProvider projectId='import-preview-late' mainFile='main.scad' files={makeFiles([['main.scad', [1]]])}>
+      <CadPreviewProvider mainFile='main.scad' files={makeFiles([['main.scad', [1]]])}>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
@@ -263,11 +263,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
     mockClientWriteFiles.mockRejectedValueOnce(new Error('write failed'));
 
     const result = render(
-      <CadPreviewProvider
-        projectId='import-preview-Z'
-        mainFile='main.scad'
-        files={makeFiles([['main.scad', [1, 2, 3]]])}
-      >
+      <CadPreviewProvider mainFile='main.scad' files={makeFiles([['main.scad', [1, 2, 3]]])}>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );
@@ -300,11 +296,7 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
     mockClientWriteFiles.mockRejectedValueOnce(new Error('preview initialization sentinel'));
 
     render(
-      <CadPreviewProvider
-        projectId='import-preview-init-error'
-        mainFile='main.scad'
-        files={makeFiles([['main.scad', [1, 2, 3]]])}
-      >
+      <CadPreviewProvider mainFile='main.scad' files={makeFiles([['main.scad', [1, 2, 3]]])}>
         <PreviewError />
       </CadPreviewProvider>,
     );

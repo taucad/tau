@@ -95,6 +95,8 @@ import type { ChatMode, ReasoningLevel } from '@taucad/chat/constants';
 import { effectiveEffort } from '#utils/model-reasoning.js';
 import { useComposerRecordToasts } from '@taucad/chat-ui/hooks/use-composer-record-toasts';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 // ---------------------------------------------------------------------------
 // Public contract
@@ -111,7 +113,7 @@ export type ActiveChatModel = {
    * the model within `Chat.activeExecution`, falling back to the cookie default. Under the
    * composer provider this is the cookie default.
    */
-  modelId: string;
+  modelId: ModelRouteId;
   /** Display-resolved view of {@link ActiveChatModel.modelId}. */
   model: ResolvedModel;
   /**
@@ -119,7 +121,7 @@ export type ActiveChatModel = {
    * cookie) per decision C in `chat-active-model-kernel-persistence.md`;
    * the composer provider writes the cookie only.
    */
-  setActiveModel: (modelId: string) => void;
+  setActiveModel: (modelId: ModelRouteId) => void;
   /**
    * The reasoning level this chat runs its model at — its own choice clamped
    * to what the model offers, else the model's default. `undefined` when the
@@ -471,7 +473,7 @@ export function ActiveChatProvider({
 }: {
   readonly children: React.ReactNode;
   readonly chatId: ChatId | undefined;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   /** Rendered beside the children while a session is in scope: the chat's own hosts, which need its session. */
   readonly sessionHosts?: React.ReactNode;
   /** Shown in the children's place while given, before the children may render; it does not count as their render. */

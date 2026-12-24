@@ -19,6 +19,8 @@ import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useAgentHostPlacements } from '#hooks/use-cad-agent-config.js';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import { isDesktopTarget } from '#lib/build-target.js';
+import type { AgentHostId } from '@taucad/project-core/agent-host-id';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 /**
  * One physical residual (blueprint "Residuals and their treatment"): what the person sees, and its action. R2 (another
@@ -227,7 +229,7 @@ export function ChatResidualLine({
  * @returns Its name.
  * @public
  */
-export const useComputerName = (hostId: string | undefined): string => {
+export const useComputerName = (hostId: AgentHostId | undefined): string => {
   const { targets } = useAgentHostPlacements();
   return targets.find((target) => target.hostId === hostId)?.label ?? 'that computer';
 };
@@ -253,7 +255,7 @@ function QueueHeadOf({
 
 type ResidualFacts = Readonly<{
   residual: 'R1' | 'R4' | 'R6' | 'R8';
-  hostId: string | undefined;
+  hostId: AgentHostId | undefined;
   local: boolean;
   /** The queued entry prepared for that computer (HA-I4): it, not the queue's head, is the one R1 offers. */
   pinnedId: string | undefined;
@@ -394,7 +396,7 @@ export function ChatResidual({ className }: { readonly className?: string }): Re
       chat={chat}
       facts={{
         residual,
-        hostId: hostId === '' ? undefined : hostId,
+        hostId: agentHostIdSchema.safeParse(hostId).data,
         local: local === 'true',
         pinnedId: residual === 'R1' && pinnedId !== '' ? pinnedId : undefined,
       }}

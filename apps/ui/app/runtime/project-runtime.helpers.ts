@@ -46,7 +46,7 @@ export function isKnownChatId({
 }: {
   readonly chatId: ChatId;
   readonly createdChatId: ChatId | undefined;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly queryClient: QueryClient;
 }): boolean {
   if (chatId === createdChatId) {

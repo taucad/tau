@@ -12,6 +12,7 @@ import { followCloudOpen } from '@taucad/ui-core/lib/cloud-open-lock';
 import { closureHasPending, kernelClosure } from '@taucad/ui-core/lib/kernel-closure';
 import type { KernelClosure } from '@taucad/ui-core/lib/kernel-closure';
 import { useReconciledManifest } from '#lib/manifest-reconciliation.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** First-open readiness comes from the durable gesture and the worker's acknowledged checkout. */
 export type ProjectAvailability =
@@ -604,7 +605,7 @@ export function ownOpenReadiness(
 export function useProjectReadiness(): ProjectReadiness | undefined {
   const { routeKey } = useProject();
   const pending = useTauCloudIntent(routeKey) === 'open';
-  const [followed, setFollowed] = useState<Readonly<{ projectId: string; readiness: ProjectReadiness }>>();
+  const [followed, setFollowed] = useState<Readonly<{ projectId: WorkingCopyId; readiness: ProjectReadiness }>>();
   useEffect(
     () =>
       pending

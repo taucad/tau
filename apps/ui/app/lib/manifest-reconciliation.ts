@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
 import { sha256Bytes } from '@taucad/utils/hash';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const reconciled = new Map<string, string>();
 /* Per project, the latest finding: a digest that settles after a newer finding speaks for nothing. */
@@ -27,7 +28,7 @@ const notify = (): void => {
 const subscribe = (listener: () => void): (() => void) => changes.subscribe(listener);
 
 /* One finding's digest, recorded only while no newer finding has been made since. */
-const record = async (projectId: string, finding: number, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+const record = async (projectId: WorkingCopyId, finding: number, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
   try {
     const digest = await sha256Bytes(bytes);
     if (findings.get(projectId) === finding && reconciled.get(projectId) !== digest) {
@@ -46,7 +47,7 @@ const record = async (projectId: string, finding: number, bytes: Uint8Array<Arra
  * @param bytes - The `tau.json` bytes its loaded manifest was found equal to; `undefined` when it is no longer known
  *   to be any bytes' (it is reloading, or the bytes read are not its manifest).
  */
-export function noteManifestReconciled(projectId: string, bytes: Uint8Array<ArrayBuffer> | undefined): void {
+export function noteManifestReconciled(projectId: WorkingCopyId, bytes: Uint8Array<ArrayBuffer> | undefined): void {
   const finding = (findings.get(projectId) ?? 0) + 1;
   findings.set(projectId, finding);
   if (bytes === undefined) {
@@ -70,7 +71,7 @@ export function noteManifestReconciled(projectId: string, bytes: Uint8Array<Arra
  * @param projectId - The project.
  * @returns The digest, or `undefined` while none is known.
  */
-export function reconciledManifest(projectId: string): string | undefined {
+export function reconciledManifest(projectId: WorkingCopyId): string | undefined {
   return reconciled.get(projectId);
 }
 
@@ -80,7 +81,7 @@ export function reconciledManifest(projectId: string): string | undefined {
  * @param projectId - The project.
  * @returns The digest, or `undefined` while none is known.
  */
-export function useReconciledManifest(projectId: string): string | undefined {
+export function useReconciledManifest(projectId: WorkingCopyId): string | undefined {
   return useSyncExternalStore(
     subscribe,
     () => reconciled.get(projectId),

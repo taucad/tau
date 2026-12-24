@@ -11,6 +11,7 @@ import { hostChatIdOf } from '#services/agent-chat-id.js';
 import type { ChatWorkingCopy, CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import { chatQueryKeyOf, chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import type { ChatHistoricalUsage, ChatSessionStore } from '#services/chat-session-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Keep an observation slot until its host read settles, without holding every project log open. */
 const waitForUsageProjection = async ({
@@ -21,7 +22,7 @@ const waitForUsageProjection = async ({
 }: {
   store: ChatSessionStore;
   chatId: ChatId;
-  projectId: string;
+  projectId: WorkingCopyId;
   signal: AbortSignal;
 }): Promise<boolean> =>
   new Promise((resolve) => {
@@ -53,7 +54,11 @@ const waitForUsageProjection = async ({
  * Stop the session of a chat being deleted. A chat stored under an id the chat id kind refuses never had one, and is
  * removed from its record alone (branded ids ID2: listed and deletable).
  */
-const removeChatSession = async (store: ChatSessionStore, routeKey: string, storedChatId: string): Promise<void> => {
+const removeChatSession = async (
+  store: ChatSessionStore,
+  routeKey: WorkingCopyId,
+  storedChatId: string,
+): Promise<void> => {
   const chatId = hostChatIdOf(storedChatId);
   if (chatId !== undefined) {
     await store.removeChat(routeKey, chatId);
@@ -62,7 +67,7 @@ const removeChatSession = async (store: ChatSessionStore, routeKey: string, stor
 
 /** Projected host-log usage, computed only for views that request it. */
 export function useProjectChatUsage(
-  resourceId: string,
+  resourceId: WorkingCopyId,
   chatIds: readonly ChatId[],
   enabled = true,
 ): ReadonlyMap<string, ChatHistoricalUsage> {

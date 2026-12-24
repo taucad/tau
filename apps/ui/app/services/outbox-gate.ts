@@ -8,6 +8,7 @@
  */
 import type { ChatMessageQueueRecord, QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { ChatRunPhase as ProjectedRunPhase } from '#machines/chat-projection.logic.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 /** The phases that keep a run live: admitted, running, or paused for the person. */
 const retainsLiveRun = (phase: ProjectedRunPhase): boolean =>
@@ -63,7 +64,7 @@ export type OutboxGateFacts = Readonly<{
   /** This chat's machine holds a turn or is taking one. */
   live: boolean;
   /** The log's current run, when there is one. */
-  run: Readonly<{ runId: string; phase: ProjectedRunPhase }> | undefined;
+  run: Readonly<{ runId: StoredRunId; phase: ProjectedRunPhase }> | undefined;
   /** The run the outbox last handed over is not in the log yet ({@link isAfterRunUnseen}). */
   afterRunUnseen: boolean;
   /** The entry a Stop is taking back, which nothing may deliver. */

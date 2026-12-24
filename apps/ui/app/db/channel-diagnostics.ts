@@ -1,6 +1,8 @@
 /* oxlint-disable tau-lint/no-direct-indexeddb -- Browser-local channel lifecycle evidence must survive failure of the filesystem channel it diagnoses. Separate bounded store; no portable project content. */
 import { metaConfig } from '#constants/meta.constants.js';
 import { readBuildIdentity } from '#lib/build-identity.js';
+import type { AgentHostSessionId, AgentPageId, ProjectHostId } from '#workers/agent-host-ids.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Metadata only: never pass errors, command payloads, prompts or credentials here. */
 export type ChannelDiagnostic = {
@@ -18,10 +20,10 @@ export type ChannelDiagnostic = {
     | 'host.released'
     | 'host.closed'
     | 'claim.refused';
-  tabId: string;
-  hostId?: string;
-  projectId?: string;
-  workerId?: string;
+  tabId: AgentPageId;
+  hostId?: ProjectHostId;
+  projectId?: WorkingCopyId;
+  workerId?: AgentHostSessionId;
   generation?: number;
   previousGeneration?: number;
   visible?: boolean;
@@ -52,10 +54,10 @@ const recordOf = (event: ChannelDiagnostic): SavedChannelDiagnostic => ({
   event: event.event,
   recordedAt: Date.now(),
   build: readBuildIdentity(),
-  tabId: event.tabId.slice(0, 128),
-  hostId: event.hostId?.slice(0, 128),
-  projectId: event.projectId?.slice(0, 128),
-  workerId: event.workerId?.slice(0, 128),
+  tabId: event.tabId,
+  hostId: event.hostId,
+  projectId: event.projectId,
+  workerId: event.workerId,
   generation: event.generation,
   previousGeneration: event.previousGeneration,
   visible: event.visible,

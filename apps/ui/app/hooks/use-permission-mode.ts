@@ -17,10 +17,11 @@ import { toast } from '@taucad/ui/components/sonner';
 import { desktopPermissions } from '@taucad/files-ui/filesystem/desktop-permissions';
 import type { PermissionChat, PermissionMode } from '@taucad/files-ui/filesystem/desktop-permissions';
 import { desktopWorkspaceRoot } from '#lib/agent-host-placement.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const permissionKeys = {
   all: ['permission-mode'] as const,
-  chat: (projectId: string, chatId: string) => ['permission-mode', 'chat', projectId, chatId] as const,
+  chat: (projectId: WorkingCopyId, chatId: string) => ['permission-mode', 'chat', projectId, chatId] as const,
   default: ['permission-mode', 'default'] as const,
 };
 
@@ -44,11 +45,11 @@ const permissionQueryOptions = {
 const chatSeeded = new Topic<void>({ name: 'PermissionMode.chatSeeded' });
 /* How many seeds have landed per chat: a mounted chat keys its read on it, so a seed's landing starts a fresh read. */
 const seedCounts = new Map<string, number>();
-const seedKeyOf = (projectId: string, chatId: string): string => `${projectId}\n${chatId}`;
+const seedKeyOf = (projectId: WorkingCopyId, chatId: string): string => `${projectId}\n${chatId}`;
 const subscribeSeeds = (listener: () => void): (() => void) => chatSeeded.subscribe(listener);
 
 /** The store's identity for a chat: the project's folder on this computer, never its `tau.json` id. */
-const chatOf = async (projectId: string, chatId: ChatId): Promise<PermissionChat> => ({
+const chatOf = async (projectId: WorkingCopyId, chatId: ChatId): Promise<PermissionChat> => ({
   projectRoot: await desktopWorkspaceRoot(projectId),
   chatId,
 });
@@ -74,7 +75,10 @@ export type PermissionModeState = Readonly<{
  * @param chatId - The chat.
  * @returns The mode and its setter.
  */
-export function useChatPermissionMode(projectId: string | undefined, chatId: ChatId | undefined): PermissionModeState {
+export function useChatPermissionMode(
+  projectId: WorkingCopyId | undefined,
+  chatId: ChatId | undefined,
+): PermissionModeState {
   const bridge = desktopPermissions();
   const queryClient = useQueryClient();
   const enabled = bridge !== undefined && projectId !== undefined && chatId !== undefined;
@@ -102,7 +106,7 @@ export function useChatPermissionMode(projectId: string | undefined, chatId: Cha
     }: {
       mode: PermissionMode;
       confirmed: boolean;
-      target: Readonly<{ projectId: string; chatId: ChatId }> | undefined;
+      target: Readonly<{ projectId: WorkingCopyId; chatId: ChatId }> | undefined;
     }) => {
       if (bridge === undefined || target === undefined) {
         throw new Error('This chat has no permission mode.');
@@ -189,7 +193,10 @@ export function useDefaultPermissionMode(): PermissionModeState {
  * @param chatId - The new chat.
  * @returns The chat's mode, or `undefined` when the seed was skipped or failed.
  */
-export const seedChatPermission = async (projectId: string, chatId: ChatId): Promise<PermissionMode | undefined> => {
+export const seedChatPermission = async (
+  projectId: WorkingCopyId,
+  chatId: ChatId,
+): Promise<PermissionMode | undefined> => {
   const bridge = desktopPermissions();
   if (bridge === undefined) {
     return undefined;
@@ -232,7 +239,7 @@ export const seedChatPermission = async (projectId: string, chatId: ChatId): Pro
  * @param chatId - The deleted chat.
  * @returns Once the host answered or the removal was skipped.
  */
-export const removeChatPermission = async (projectId: string, chatId: ChatId): Promise<void> => {
+export const removeChatPermission = async (projectId: WorkingCopyId, chatId: ChatId): Promise<void> => {
   const bridge = desktopPermissions();
   if (bridge === undefined) {
     return;

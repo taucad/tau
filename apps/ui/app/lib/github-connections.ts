@@ -5,26 +5,25 @@ import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 
-const githubId = z.number().int().positive();
 const connectionSchema = z.object({
   id: githubConnectionIdSchema,
-  subject: githubId,
+  subject: z.int().positive(),
   login: z.string().min(1),
   avatarUrl: z.url().optional(),
   generation: z.number().int().positive(),
 });
 const installationSchema = z.object({
-  id: githubId,
-  owner: z.object({ id: githubId, login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
+  id: z.int().positive(),
+  owner: z.object({ id: z.int().positive(), login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
   repositorySelection: z.enum(['all', 'selected']),
   suspended: z.boolean(),
   permissions: z.record(z.string(), z.string()),
 });
 const repositorySchema = z.object({
-  id: githubId,
+  id: z.int().positive(),
   name: z.string(),
   fullName: z.string(),
-  owner: z.object({ id: githubId, login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
+  owner: z.object({ id: z.int().positive(), login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
   visibility: z.enum(['public', 'private', 'internal']),
   access: z.enum(['unknown', 'read', 'write']),
   archived: z.boolean(),
@@ -299,8 +298,8 @@ export const githubConnections = Object.freeze({
     request(
       `/connections/${encodeURIComponent(connectionId)}/repositories/${String(repositoryId)}/access`,
       z.object({
-        repositoryId: githubId,
-        ownerId: githubId,
+        repositoryId: z.int().positive(),
+        ownerId: z.int().positive(),
         fullName: z.string(),
         cloneUrl: z.url(),
         canRead: z.boolean(),

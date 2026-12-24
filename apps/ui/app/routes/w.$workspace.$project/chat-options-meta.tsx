@@ -10,6 +10,7 @@ import { useChatRecords } from '#hooks/use-chat-records.js';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { ReceiptCreditsSummary } from '#routes/w.$workspace.$project/chat-message-data-usage.js';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 const none = '—';
 
@@ -57,7 +58,7 @@ export function ChatOptionsMeta(): React.JSX.Element {
 
     return [...ids].sort().join(' ');
   });
-  const operationIds = operationKey === '' ? [] : operationKey.split(' ');
+  const operationIds = operationKey.split(' ').flatMap((id) => creditOperationIdSchema.safeParse(id).data ?? []);
   const hasCredits = showCredits && operationIds.length > 0;
 
   const model = useMemo(

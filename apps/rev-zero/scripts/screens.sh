@@ -63,6 +63,9 @@ grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-sh
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
+# A model made with a library from inside the app, and what the assistant reads about one of its modules.
+shoot library light || failed=1
+grep '^library: In BOSL2/screws.scad' "$out/library-light.log" || failed=1
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1

@@ -84,6 +84,7 @@ const createClient = () => {
       return () => waiting.delete(bytes);
     },
     check: async () => undefined,
+    edges: () => () => undefined,
   };
   return { client, waiting };
 };

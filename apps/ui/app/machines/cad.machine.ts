@@ -40,9 +40,11 @@ import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
 import {
   answerTable,
+  currentLevels,
   emptyParameterLane,
   leaveTable,
   planTableStep,
+  setTablePane,
   showTable,
   panesOfPreview,
   tableRequestKey,
@@ -1711,8 +1713,7 @@ export const cadMachine = setup({
           void requestDefaultViewEdges(view, wanted);
         });
       }
-      const parameterLane =
-        event.isTable === true ? context.parameterLane : leaveTable(context.parameterLane, event.viewerId);
+      const parameterLane = setTablePane(context.parameterLane, event.viewerId, event.isTable === true);
       return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
@@ -2199,10 +2200,12 @@ export const selectCadTableAnswer =
   (request: TableRequest) =>
   ({ context }: CadSnapshot): ParameterLane['answers'][string] | undefined =>
     context.parameterLane.answers[tableRequestKey(request)];
-const noLevels: ParameterLevels = {};
-/** How each parameter of the table on screen can be previewed and why, by JSON pointer; empty without a table. */
-export const selectCadParameterLevels = ({ context: { parameterLane } }: CadSnapshot): ParameterLevels =>
-  Object.keys(parameterLane.shown).length === 0 ? noLevels : parameterLane.levels;
+/** What a drag of each parameter does now and why, by JSON pointer; empty while no pane is on a table view. */
+export const selectCadParameterLevels = ({ context }: CadSnapshot): ParameterLevels =>
+  currentLevels(context.parameterLane, {
+    viewers: Object.keys(context.edgeViewers),
+    isKernelDrag: context.parameterRender?.kind === 'scrub',
+  });
 /** The lane that answered the last drag step where a program could have, and why it was the kernel's. */
 export const selectCadParameterLaneStep = ({ context }: CadSnapshot): ParameterLaneStep | undefined =>
   context.parameterLane.step;

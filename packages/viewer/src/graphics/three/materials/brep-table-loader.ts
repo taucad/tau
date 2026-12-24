@@ -4,6 +4,9 @@
  * a worker (`brep-table-worker-client.ts`), or in slices on the page where no worker can start or the worker falls
  * silent, and a large pack is uploaded in slices before it is shown.
  */
+import type { FaceTable } from '@taucad/brep-table-core';
+import { brepTableEdgeAnchorSteps } from '#graphics/three/materials/brep-table-edge-anchors.js';
+import type { BrepTableEdgeAnchors } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import { loadBrepTableInSlices, loadFailure, runInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableLoad, LoadBrepTableOptions } from '#graphics/three/materials/brep-table-pack.js';
 import { brepTableUploadSteps, isUploadedInSteps } from '#graphics/three/materials/brep-table-upload.js';
@@ -87,5 +90,42 @@ export const startBrepTableLoad = (
     for (const stop of stops) {
       stop();
     }
+  };
+};
+
+/**
+ * Finds where a table's edges run on its faces, for the edge lines of a parameter preview: in slices on the page for a
+ * small table, and in the worker for a larger one, where v8-engine takes seconds.
+ *
+ * @param table - A validated table.
+ * @param onAnchors - Called once with the anchors of each part, unless cancelled first or the search fails.
+ * @param client - The worker's client.
+ * @returns Cancels the search.
+ */
+export const startBrepTableEdgeAnchors = (
+  table: FaceTable,
+  onAnchors: (anchors: readonly BrepTableEdgeAnchors[]) => void,
+  client: BrepTableWorkerClient = brepTableWorkerClient,
+): (() => void) => {
+  const failed = (error: unknown): void => {
+    console.error("The table's edges were not found on its faces: they stay hidden in a preview", error);
+  };
+  let stop = (): void => undefined;
+  const findOnPage = (): void => {
+    stop = runInSlices(brepTableEdgeAnchorSteps(table), { done: onAnchors, failed });
+  };
+  if (table.bytes.byteLength <= brepTablePageBytes) {
+    findOnPage();
+  } else {
+    const cancel = client.edges(table.bytes, { anchors: onAnchors, failed, unavailable: findOnPage });
+    // Without a worker the page has begun already.
+    const stopPage = stop;
+    stop = () => {
+      cancel();
+      stopPage();
+    };
+  }
+  return () => {
+    stop();
   };
 };

@@ -599,30 +599,43 @@ describe('on the bench models', () => {
 });
 
 describe('a trim across patches', () => {
+  /** A straight trim of the bottle that runs along `u` over all four patches of its face. */
+  const [face, index] = [28, 148];
+  /** A fresh reading, whose patches a test can change. */
+  const bottle = () => {
+    const shape = readBrepPartShape(tableOf(`${bench}bottle.table.bin.gz`), 0);
+    const { patches } = shape.surface(face) as unknown as {
+      patches: ReadonlyArray<{ box: number[]; poles: Float64Array }>;
+    };
+    return { shape, patches };
+  };
+
   it('has its length where the speed jumps between them', () => {
-    const table = tableOf(`${bench}wavy-vase.table.bin.gz`);
-    const shape = readBrepPartShape(table, 0);
-    const firsts = Array.from({ length: shape.faceCount }, (_, face) => face).flatMap((face) => {
-      const read = shape.surface(face);
-      return read?.kind === 'bezierSet' && read.patches.length > 1 ? [{ face, patches: read.patches }] : [];
-    });
-    const { face, patches } = firsts[0]!;
-    // Every other patch twice as large: a trim across them speeds up and slows down at once.
-    for (const { poles } of patches.filter((_, index) => index % 2 === 1)) {
+    const { shape, patches } = bottle();
+    // Every other patch twice as large: the trim speeds up and slows down at once.
+    for (const { poles } of patches.filter((_, place) => place % 2 === 1)) {
       poles.set(poles.map((value, at) => (at % 4 === 3 ? value : 2 * value)));
     }
-    const loops = table.words(0, 'loops');
-    const loop = table.words(0, 'faces')[face * 16 + 2]!;
-    const [first, count] = loops.subarray(loop * 4, loop * 4 + 2);
-    const samples = 40_000;
-    for (let index = first!; index < first! + count!; index++) {
-      const { at } = shape.curve(face, index)!;
-      let dense = 0;
-      for (let sample = 0; sample < samples; sample++) {
-        dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
-      }
-      expect(Math.abs(shape.curveLength(face, index) - dense)).toBeLessThan(5e-3);
+    const { at } = shape.curve(face, index)!;
+    const samples = 100_000;
+    let dense = 0;
+    for (let sample = 0; sample < samples; sample++) {
+      dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
     }
+    expect(Math.abs(shape.curveLength(face, index) - dense)).toBeLessThan(2e-3);
+  });
+
+  it('has its length where a patch is far narrower than the points of a run are apart', () => {
+    const want = bottle().shape.curveLength(face, index);
+    const { shape, patches } = bottle();
+    const cuts = [...new Set(patches.flatMap(({ box }) => [box[0]!, box[1]!]))].toSorted((a, b) => a - b);
+    // The second patch keeps its shape over a ten-thousandth of its parameters.
+    const moved = cuts[2]! - (cuts[2]! - cuts[1]!) / 10_000;
+    for (const { box } of patches) {
+      box.splice(0, 2, ...box.slice(0, 2).map((side) => (side === cuts[1] ? moved : side)));
+    }
+    expect(want).toBeGreaterThan(1);
+    expect(Math.abs(shape.curveLength(face, index) - want)).toBeLessThan(1e-6);
   });
 });
 

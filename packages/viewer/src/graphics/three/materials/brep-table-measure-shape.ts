@@ -465,6 +465,45 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     return [...surfaces, ...around.map((boundary) => onSurface(face, evaluate, boundary))];
   });
 
+  /** Where a trim crosses from one patch to another, and the ends of eight runs: between two of them it is smooth. */
+  const patchEnds = new Map<number, readonly number[]>();
+  const patchEndsOf = (face: number, index: number): readonly number[] => {
+    const known = patchEnds.get(index);
+    if (known !== undefined) {
+      return known;
+    }
+    const { at } = trim(index);
+    const ends = Array.from({ length: 9 }, (_, run) => run / 8);
+    const steps = Array.from({ length: 33 }, (_, step) => at(step / 32));
+    const boxes = smoothBoxes(face);
+    for (const [axis, cuts] of [
+      ['u', new Set(boxes.flatMap(([from, to]) => [from, to]))],
+      ['v', new Set(boxes.flatMap((box) => [box[2], box[3]]))],
+    ] as const) {
+      for (const cut of cuts) {
+        for (let step = 1; step < steps.length; step++) {
+          const isPast = steps[step - 1]![axis] > cut;
+          if (isPast === steps[step]![axis] > cut) {
+            continue;
+          }
+          let [low, high] = [(step - 1) / 32, step / 32];
+          for (let halving = 0; halving < 48; halving++) {
+            const middle = (low + high) / 2;
+            if (at(middle)[axis] > cut === isPast) {
+              low = middle;
+            } else {
+              high = middle;
+            }
+          }
+          ends.push(high);
+        }
+      }
+    }
+    const sorted = ends.toSorted((a, b) => a - b);
+    patchEnds.set(index, sorted);
+    return sorted;
+  };
+
   const curveLength = (face: number, index: number, t = 1): number => {
     const piece = curve(face, index);
     if (piece === undefined || t <= 0) {
@@ -480,7 +519,7 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     if (surface(face)?.kind !== 'bezierSet') {
       return over([0, t], trim(index).type === curveType.line ? 2 : 8);
     }
-    // A trim on a Bézier set crosses its patches, where the speed can jump: a run is halved until its halves agree.
+    // The speed can jump from patch to patch, so each is a run of its own, halved until its halves agree.
     const settled = ([from, to]: readonly [number, number], whole: number, halvings: number): number => {
       const middle = (from + to) / 2;
       const [low, high] = [over([from, middle], 1), over([middle, to], 1)];
@@ -488,9 +527,15 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
         ? low + high
         : settled([from, middle], low, halvings - 1) + settled([middle, to], high, halvings - 1);
     };
-    return Array.from({ length: 8 }, (_, run) => [(run / 8) * t, ((run + 1) / 8) * t] as const)
-      .map((ends) => settled(ends, over(ends, 1), 32))
-      .reduce((sum, part) => sum + part, 0);
+    const ends = [...patchEndsOf(face, index).filter((end) => end < t), t];
+    let total = 0;
+    for (const [run, to] of ends.entries()) {
+      if (run > 0) {
+        const from = ends[run - 1]!;
+        total += settled([from, to], over([from, to], 1), 32);
+      }
+    }
+    return total;
   };
 
   // oxlint-disable-next-line complexity -- One case a surface kind.

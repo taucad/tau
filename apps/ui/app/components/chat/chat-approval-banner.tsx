@@ -32,13 +32,15 @@ import type { RuntimeTransportFacet } from '@taucad/runtime/transport';
 import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 import { selectOpenApprovals } from '#machines/chat-projection.logic.js';
 import type { OpenApproval } from '#machines/chat-projection.logic.js';
+import type { InterruptId } from '@taucad/agent-host/wire';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 /** One unresolved interrupt, located in the transcript that projected it. @public */
 export type PendingAgentHostApproval = AgentHostApproval & {
   /** Assistant message whose part carries the request. */
   readonly messageId: string;
   /** Id the chat client resolves — the SDK approval id, which is the interrupt id for a host-projected part. */
-  readonly approvalId: string;
+  readonly approvalId: InterruptId;
   /** An ordinary Tau tool approval is not an external-agent interrupt. */
   readonly tauTool?: true;
 };
@@ -88,6 +90,11 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
     if (!isAnyToolPart(part) || part.state !== 'approval-requested') {
       continue;
     }
+    // An empty id names no interrupt, so no answer could reach it.
+    const approvalId = interruptIdSchema.safeParse(part.approval.id).data;
+    if (approvalId === undefined) {
+      continue;
+    }
     const projected =
       part.type === 'dynamic-tool' && part.toolName === agentApprovalToolName
         ? parseAgentHostApproval(part.input)
@@ -98,15 +105,15 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
       projected === undefined
         ? {
             messageId: message.id,
-            approvalId: part.approval.id,
-            interruptId: part.approval.id,
+            approvalId,
+            interruptId: approvalId,
             kind: 'approval',
             prompt: getToolPartName(part),
             options: [],
             tauTool: true,
             request: { input: withheldInput ? undefined : part.input },
           }
-        : { ...projected, messageId: message.id, approvalId: part.approval.id },
+        : { ...projected, messageId: message.id, approvalId },
     );
   }
   return pending;
@@ -228,7 +235,7 @@ const answerInterrupt = async ({
   approval: PendingAgentHostApproval;
   approved: boolean;
   machines: RuntimeTransportFacet<MachineClient>;
-  answer: (approvalId: string, approved: boolean) => Promise<void>;
+  answer: (approvalId: InterruptId, approved: boolean) => Promise<void>;
 }>): Promise<'answered' | 'print-pane'> => {
   const action = pendingMachineActionOf(approval);
   const jobId = machineJobIdSchema.safeParse(approval.context?.jobId);

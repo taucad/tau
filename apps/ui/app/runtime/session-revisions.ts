@@ -115,7 +115,7 @@ export type SessionRevisionsCloseCutPort = Readonly<{
 
 /** An editor's conflict still being recorded for a project (RV-W5b2 R2-1): its value, and its changes. */
 export type SessionRevisionsRecordingPort = Readonly<{
-  get: (projectId: string) => boolean;
+  get: (projectId: WorkingCopyId) => boolean;
   subscribe: (listener: () => void) => () => void;
 }>;
 
@@ -123,7 +123,7 @@ export type SessionRevisionsRecordingPort = Readonly<{
  * Whose close cut is owed, for which project in which workspace (B7): `actorId` is the id the closing document
  * recorded as (an account id, or an anonymous pseudonym), so only the same person in the same workspace pays it.
  */
-export type SessionRevisionsCloseDebtKey = Readonly<{ workspace: string; projectId: string; actorId: string }>;
+export type SessionRevisionsCloseDebtKey = Readonly<{ workspace: string; projectId: WorkingCopyId; actorId: string }>;
 
 /** A close cut owed by a document that went before its cut answered (A7d, I6); the token says which record it is. */
 export type SessionRevisionsCloseDebt = Readonly<{ token: string }>;
@@ -170,8 +170,8 @@ export type SessionRevisionsCloudOpenPort = Readonly<{
  * still owed (a record stored, or a replay running), and its changes. The owed close cut waits on it.
  */
 export type SessionRevisionsEditorTextPort = Readonly<{
-  setScope: (projectId: string, scope: EditorTextScope | undefined) => void;
-  owing: (projectId: string) => boolean;
+  setScope: (projectId: WorkingCopyId, scope: EditorTextScope | undefined) => void;
+  owing: (projectId: WorkingCopyId) => boolean;
   subscribe: (listener: () => void) => () => void;
 }>;
 
@@ -181,7 +181,7 @@ export type SessionRevisionsWiring = Readonly<{
   /** The project focus is on: the one whose client holds the long poll and whose workbench follows its checkout. */
   focusedProject: SessionRevisionsObservable<string | undefined>;
   /** Tell one project's chats its revision facts (the chat store's `setRevisionFacts`). */
-  chatFacts: (projectId: string, facts: ChatRevisionFacts) => void;
+  chatFacts: (projectId: WorkingCopyId, facts: ChatRevisionFacts) => void;
 }>;
 
 /** The ports the lifecycle reads. {@link createSessionRevisionsPorts} builds the real ones; tests pass fakes. */

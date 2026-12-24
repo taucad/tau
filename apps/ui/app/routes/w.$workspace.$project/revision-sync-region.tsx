@@ -1,4 +1,4 @@
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { GithubRepositoryWriteSettings } from '#components/github/github-repository-write-settings.js';
 import { useEffect, useRef, useState } from 'react';
@@ -159,7 +159,7 @@ export type RevisionSyncRegionProps = {
    * The project id: the owner's collaborator surface needs it, and so does a
    * moved GitHub repository, whose binding it keys (D11).
    */
-  readonly projectId?: string;
+  readonly projectId?: WorkingCopyId;
   /**
    * The Tau Cloud project the open copy holds, when it is known: the owner's collaborator count is read by it, never by
    * the route key in `projectId` (route-key cloud identity S2). Unknown, no count is read.

@@ -29,6 +29,7 @@ import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-
 import { subscribeRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { isFailedOpen } from '#hooks/use-project-availability.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /**
  * This document's resident agent host, as a CAD turn's execution target names it. The host places the turn itself,
@@ -233,7 +234,7 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
          * gateway's own 402 would have carried. An unavailable balance or a
          * route with no published estimate returns silently — the server's
          * admission stays the authority, and a failed read never blocks a turn. */
-        creditPreflight(turnExecution.model, resolved.name);
+        creditPreflight(modelRouteIdSchema.parse(turnExecution.model), resolved.name);
       }
       /* Every host places its own turn: the daemon on its tree, the resident agent host through the file-manager
        * worker's revision root (W8 TS-S5). */

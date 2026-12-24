@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAdaptivePlan } from '#cloud/use-plan-wait.js';
 import type { CreditFacts } from '#cloud/plan-facts.types.js';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 
 /** Credit atoms per whole credit, the same figure as `cardCreditAtomsPerCredit` (gate G1 keeps billing out of Core). */
 const creditAtomsPerCredit = 10_000n;
@@ -16,7 +17,7 @@ export type CreditStanding = Readonly<{
   /** No spendable credit at all: the zero-balance surfaces (first prompt, note above the composer) apply. */
   isEmpty: boolean;
   /** Whether the balance covers this route's floor; `undefined` when the route publishes none. */
-  covers: (routeId: string) => boolean | undefined;
+  covers: (routeId: ModelRouteId) => boolean | undefined;
   /** Whether any published route's floor is covered, so a cheaper model is a fix worth offering. */
   coversAnyRoute: boolean;
   /** Credits one US dollar buys, when the Cloud chunk published it. */
@@ -36,7 +37,7 @@ export const creditStandingOf = (credit: CreditFacts | undefined): CreditStandin
     return undefined;
   }
   const availableAtoms = BigInt(credit.availableAtoms);
-  const covers = (routeId: string): boolean | undefined => {
+  const covers = (routeId: ModelRouteId): boolean | undefined => {
     const floor = credit.minimumHoldAtoms[routeId];
     return floor === undefined || !/^\d+$/u.test(floor) ? undefined : availableAtoms >= BigInt(floor);
   };

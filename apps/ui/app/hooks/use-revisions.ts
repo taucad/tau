@@ -15,7 +15,7 @@
 import { useMemo } from 'react';
 import { createRevisionHistoryHooks } from '@taucad/revisions-ui/hooks/use-revisions';
 import type { RevisionAuthorship } from '@taucad/revisions-ui/hooks/use-revisions';
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { useProject } from '#hooks/use-project.js';
 import { revisionWho } from '@taucad/revisions-ui/lib/revision-who';
 import { useRevisionWhoContext } from '#lib/revision-actor.js';
@@ -29,7 +29,7 @@ const useProjectId = (): string => useProject().routeKey;
 const useCloudProjectId = (): ProjectId | undefined => useProject().cloudProjectId;
 
 /* Subscribed, not read once: a sign-in mid-session relabels every card. */
-const useRevisionAuthorship = (projectId: string): RevisionAuthorship => {
+const useRevisionAuthorship = (projectId: WorkingCopyId): RevisionAuthorship => {
   const who = useRevisionWhoContext(projectId);
   return useMemo(() => ({ accountId: who.session?.id, whoOf: (row) => revisionWho(row, who) }), [who]);
 };

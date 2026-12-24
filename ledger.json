@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-24T00:18:38.236Z",
+  "updatedAt": "2026-12-24T00:21:32.389Z",
   "ingested": [
     {
       "run": 48428803243,
@@ -18552,6 +18552,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51471244033,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3972",
+      "sha": "41fdf5dd048ef8a711a398461416ddd9e154ca75",
+      "at": "2026-12-24T00:20:12Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -138040,7 +138053,6 @@
     }
   },
   "shadowTimedRuns": [
-    49549445113,
     49549449365,
     49550661764,
     49555038634,
@@ -138439,7 +138451,8 @@
     51460786781,
     51463890427,
     51467670657,
-    51467673539
+    51467673539,
+    51471244033
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-23": {

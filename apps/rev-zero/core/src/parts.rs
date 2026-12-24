@@ -1,6 +1,6 @@
-//! Splits an evaluated CSG tree into placed parts with position-free keys.
+//! Splits an evaluated CSG tree into placed parts, and names a part's shape without its position.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{Hash, Hasher};
 
 use openrscad_ir::{FragmentSpec, Node};
 
@@ -17,9 +17,8 @@ pub enum DisplayMode {
 }
 
 /// A top-level piece of the model: a subtree, where it sits and how it looks.
-pub(crate) struct Part<'a> {
-    pub node: &'a Node,
-    pub key: u64,
+pub(crate) struct Piece {
+    pub node: Node,
     pub transform: Matrix,
     pub color: Option<[f32; 4]>,
     pub mode: DisplayMode,
@@ -39,7 +38,7 @@ struct Placement {
 ///
 /// Overlapping parts keep their hidden interior walls, which an opaque render
 /// never shows. Exports go through the fused tree instead.
-pub(crate) fn split(root: &Node) -> Vec<Part<'_>> {
+pub(crate) fn split(root: Node) -> Vec<Piece> {
     let mut out = Vec::new();
     let start = Placement {
         transform: Matrix::IDENTITY,
@@ -51,16 +50,36 @@ pub(crate) fn split(root: &Node) -> Vec<Part<'_>> {
     out
 }
 
-fn walk<'a>(node: &'a Node, at: Placement, out: &mut Vec<Part<'a>>) {
-    let mut moved = |matrix: Matrix, child: &'a Node| {
+/// The move a node makes, when it can be taken off the shape and put in the part's placement.
+fn rigid(node: &Node) -> Option<Matrix> {
+    match node {
+        Node::Translate { v, .. } => Some(Matrix::translate(*v)),
+        Node::Rotate { deg, .. } => Some(Matrix::rotate(*deg)),
+        Node::Scale { v, .. } => Some(Matrix::scale(*v)),
+        Node::Mirror { v, .. } => Some(Matrix::mirror(*v)),
+        // Only an affine matrix can be peeled off; the last row must be 0 0 0 1.
+        Node::MultMatrix { m, .. } if m[3] == [0.0, 0.0, 0.0, 1.0] => Some(Matrix(*m)),
+        _ => None,
+    }
+}
+
+fn walk(node: Node, at: Placement, out: &mut Vec<Piece>) {
+    if let Some(matrix) = rigid(&node) {
         let transform = at.transform.then_inside(&matrix);
         // A flattened or broken matrix has no usable inverse for normals; leave it to the kernel.
-        if transform.is_finite() && transform.determinant().abs() > 1e-12 {
-            walk(child, Placement { transform, ..at }, out);
-        } else {
-            push(node, at, out);
+        if !transform.is_finite() || transform.determinant().abs() <= 1e-12 {
+            return push(node, at, out);
         }
-    };
+        if let Node::Translate { child, .. }
+        | Node::Rotate { child, .. }
+        | Node::Scale { child, .. }
+        | Node::Mirror { child, .. }
+        | Node::MultMatrix { child, .. } = node
+        {
+            walk(*child, Placement { transform, ..at }, out);
+        }
+        return;
+    }
     match node {
         Node::Empty => {}
         Node::Group(children) | Node::Union(children) => {
@@ -71,32 +90,17 @@ fn walk<'a>(node: &'a Node, at: Placement, out: &mut Vec<Part<'a>>) {
         Node::Provenance { frame, child } => {
             let site = &frame.call_site;
             let span = at.span.or((site.source_id.0 == 0).then_some((site.start, site.end)));
-            walk(child, Placement { span, ..at }, out);
+            walk(*child, Placement { span, ..at }, out);
         }
-        Node::Color { rgba, child } => walk(child, Placement { color: Some(*rgba), ..at }, out),
-        Node::Highlight(child) => walk(child, Placement { mode: DisplayMode::Highlight, ..at }, out),
-        Node::Background(child) => walk(child, Placement { mode: DisplayMode::Background, ..at }, out),
-        Node::Translate { v, child } => moved(Matrix::translate(*v), child),
-        Node::Rotate { deg, child } => moved(Matrix::rotate(*deg), child),
-        Node::Scale { v, child } => moved(Matrix::scale(*v), child),
-        Node::Mirror { v, child } => moved(Matrix::mirror(*v), child),
-        // Only an affine matrix can be peeled off; the last row must be 0 0 0 1.
-        Node::MultMatrix { m, child } if m[3] == [0.0, 0.0, 0.0, 1.0] => moved(Matrix(*m), child),
-        _ => push(node, at, out),
+        Node::Color { rgba, child } => walk(*child, Placement { color: Some(rgba), ..at }, out),
+        Node::Highlight(child) => walk(*child, Placement { mode: DisplayMode::Highlight, ..at }, out),
+        Node::Background(child) => walk(*child, Placement { mode: DisplayMode::Background, ..at }, out),
+        other => push(other, at, out),
     }
 }
 
-fn push<'a>(node: &'a Node, at: Placement, out: &mut Vec<Part<'a>>) {
-    let mut hasher = DefaultHasher::new();
-    hash(node, &mut hasher);
-    out.push(Part {
-        node,
-        key: hasher.finish(),
-        transform: at.transform,
-        color: at.color,
-        mode: at.mode,
-        span: at.span,
-    });
+fn push(node: Node, at: Placement, out: &mut Vec<Piece>) {
+    out.push(Piece { node, transform: at.transform, color: at.color, mode: at.mode, span: at.span });
 }
 
 fn floats(values: &[f64], h: &mut impl Hasher) {
@@ -119,7 +123,7 @@ fn all(children: &[Node], h: &mut impl Hasher) {
 
 /// Structural hash. Provenance is skipped so that editing one line does not
 /// change the key of every part below it.
-fn hash(node: &Node, h: &mut impl Hasher) {
+pub(crate) fn hash(node: &Node, h: &mut impl Hasher) {
     if let Node::Provenance { child, .. } = node {
         return hash(child, h);
     }

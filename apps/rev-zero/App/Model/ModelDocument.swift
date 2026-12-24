@@ -227,6 +227,9 @@ final class ModelDocument: Identifiable {
         }
     }
 
+    /// The project is going away: a build still running is of no use to anyone.
+    func stop() { engine.stop() }
+
     /// Save everything, including the picture for the project list and the engine's cache.
     func close(thumbnail: Data?) async {
         await saveNow()

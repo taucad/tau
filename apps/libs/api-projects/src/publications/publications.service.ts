@@ -937,10 +937,9 @@ export class PublicationsService {
     if (request.thumbnail === undefined) {
       return undefined;
     }
-    const bytes = new Uint8Array(Buffer.from(request.thumbnail, 'base64'));
     try {
-      inspectProjectPreview(bytes);
-      return bytes;
+      inspectProjectPreview(request.thumbnail);
+      return request.thumbnail;
     } catch (error) {
       this.logger.warn({ projectId: request.projectId, error }, 'A publish sent a thumbnail that is not a preview');
       return undefined;

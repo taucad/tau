@@ -2247,11 +2247,10 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
       bytes.writeUInt16LE(480, 28);
       return new Uint8Array(bytes);
     };
-    const base64 = (bytes: Uint8Array<ArrayBuffer>): string => Buffer.from(bytes).toString('base64');
 
     /** Publishes over whatever row exists and answers what was written. */
     const publish = async (args: {
-      readonly thumbnail: string;
+      readonly thumbnail: Uint8Array<ArrayBuffer>;
       readonly files?: Map<string, Uint8Array<ArrayBuffer>>;
       readonly visibility?: 'private' | 'public';
       readonly heldManifestKey?: string;
@@ -2306,7 +2305,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     it.each(['public', 'private'] as const)('is a file of a %s version like any other', async (visibility) => {
       const sent = picture(640);
       const sha = sha256HexFromBytes(sent);
-      const { row, references, blobs, files } = await publish({ thumbnail: base64(sent), visibility });
+      const { row, references, blobs, files } = await publish({ thumbnail: sent, visibility });
 
       expect(files['thumbnail.webp']).toBe(`sha256:${sha}`);
       expect(references).toContain(sha);
@@ -2317,15 +2316,15 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     });
 
     it('makes the same revision a new manifest only when the picture changes', async () => {
-      const first = await publish({ thumbnail: base64(picture(640)) });
+      const first = await publish({ thumbnail: picture(640) });
       const heldManifestKey = String(first.row?.['manifestKey']);
       const again = await publish({
-        thumbnail: base64(picture(640)),
+        thumbnail: picture(640),
         heldManifestKey,
         repositoryPath: first.repositoryPath,
       });
       const redrawn = await publish({
-        thumbnail: base64(picture(800)),
+        thumbnail: picture(800),
         heldManifestKey,
         repositoryPath: first.repositoryPath,
       });
@@ -2342,7 +2341,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     it('gives way to a thumbnail the version itself holds', async () => {
       const own = validWebpSignature();
       const { files, row, repositoryPath } = await publish({
-        thumbnail: base64(picture(640)),
+        thumbnail: picture(640),
         files: new Map([
           ['main.ts', encodeUtf8('code')],
           ['thumbnail.webp', own],
@@ -2354,7 +2353,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     });
 
     it('never costs the publish when it is not a preview', async () => {
-      const { files, row } = await publish({ thumbnail: base64(encodeUtf8('not a picture')) });
+      const { files, row } = await publish({ thumbnail: encodeUtf8('not a picture') });
 
       expect(files).not.toHaveProperty('thumbnail.webp');
       expect(row?.['thumbnailKey']).toBe('defaults/thumb.webp');

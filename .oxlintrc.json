@@ -1092,15 +1092,6 @@
     // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
     // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
     // the list. A project not listed here is held at "error".
-    // Debt: branded-ids GI6
-    {
-      "files": [
-        "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
-        "apps/libs/preferences/src/person-field.ts",
-        "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
     // Debt: branded-ids GI7
     {
       "files": [
@@ -1128,41 +1119,6 @@
       "files": ["apps/desktop/**"],
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/billing-ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/chat-surfaces/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/chat-ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/desktop-services-host/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/editor-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/files-ui/**"],
-      "rules": { "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/project-workspace/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/publish-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/revisions-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/ui-core/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids GI7
     {
       "files": ["apps/ui/**"],

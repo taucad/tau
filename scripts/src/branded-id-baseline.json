@@ -1,21 +1,6 @@
 {
   "owners": {
     "apps/desktop": "GI7",
-    "apps/libs/agent-host-ui": "GI6",
-    "apps/libs/billing-ui": "GI6",
-    "apps/libs/chat-surfaces": "GI6",
-    "apps/libs/chat-ui": "GI6",
-    "apps/libs/desktop-services-host": "GI6",
-    "apps/libs/editor-ui": "GI6",
-    "apps/libs/files-ui": "GI6",
-    "apps/libs/preferences": "GI6",
-    "apps/libs/project-library": "GI6",
-    "apps/libs/project-workspace": "GI6",
-    "apps/libs/publish-ui": "GI6",
-    "apps/libs/revisions-ui": "GI6",
-    "apps/libs/settings-ui": "GI6",
-    "apps/libs/share": "GI6",
-    "apps/libs/ui-core": "GI6",
     "apps/ui": "GI7",
     "apps/ui-e2e": "GI7"
   },
@@ -29,142 +14,12 @@
       "branded-id-signature:runtimeKernelIds": 1,
       "branded-id-signature:windowId": 1
     },
-    "apps/libs/agent-host-ui": {
-      "branded-id-signature:projectId": 1
-    },
-    "apps/libs/billing-ui": {
-      "branded-id-field:ownerId": 1,
-      "branded-id-signature:actionId": 6,
-      "branded-id-signature:closureId": 1,
-      "branded-id-signature:consentId": 1,
-      "branded-id-signature:openEventId": 1,
-      "branded-id-signature:ownerId": 3,
-      "branded-id-signature:requestId": 5,
-      "branded-id-signature:resourceId": 1,
-      "branded-id-signature:subjectId": 2
-    },
-    "apps/libs/chat-surfaces": {
-      "branded-id-signature:askId": 3,
-      "branded-id-signature:questionId": 1
-    },
-    "apps/libs/chat-ui": {
-      "branded-id-field:afterRunId": 1,
-      "branded-id-field:afterTerminalRunId": 1,
-      "branded-id-field:expectedRunId": 2,
-      "branded-id-field:id": 3,
-      "branded-id-field:interruptId": 1,
-      "branded-id-field:jobId": 2,
-      "branded-id-field:machineId": 2,
-      "branded-id-field:operationId": 2,
-      "branded-id-field:projectId": 1,
-      "branded-id-field:requestId": 1,
-      "branded-id-signature:afterRunId": 1,
-      "branded-id-signature:afterTerminalRunId": 2,
-      "branded-id-signature:attemptId": 1,
-      "branded-id-signature:beforeId": 2,
-      "branded-id-signature:categoryId": 1,
-      "branded-id-signature:chatId": 6,
-      "branded-id-signature:commandId": 1,
-      "branded-id-signature:editIds": 1,
-      "branded-id-signature:expectedRunId": 1,
-      "branded-id-signature:interruptId": 1,
-      "branded-id-signature:jobId": 1,
-      "branded-id-signature:machineId": 1,
-      "branded-id-signature:modelId": 2,
-      "branded-id-signature:operationId": 1,
-      "branded-id-signature:projectId": 7,
-      "branded-id-signature:resourceId": 2,
-      "branded-id-signature:runId": 7,
-      "branded-id-signature:sendingId": 3
-    },
-    "apps/libs/desktop-services-host": {
-      "branded-id-signature:kernelId": 2,
-      "branded-id-signature:projectId": 1,
-      "branded-id-signature:requestId": 3,
-      "branded-id-signature:runId": 3
-    },
-    "apps/libs/editor-ui": {
-      "branded-id-signature:actorId": 1,
-      "branded-id-signature:groupId": 2,
-      "branded-id-signature:languageId": 5,
-      "branded-id-signature:paneId": 3,
-      "branded-id-signature:projectId": 12,
-      "branded-id-signature:viewId": 7,
-      "id-declaration:jsonRpcIdSchema": 1
-    },
-    "apps/libs/files-ui": {
-      "branded-id-signature:activeKernelId": 3,
-      "branded-id-signature:attachmentId": 4,
-      "branded-id-signature:attemptId": 4,
-      "branded-id-signature:initialSelectedId": 1,
-      "branded-id-signature:itemId": 2,
-      "branded-id-signature:nextWorkspaceId": 1,
-      "branded-id-signature:operationId": 12,
-      "branded-id-signature:previousWorkspaceId": 1,
-      "branded-id-signature:projectId": 17,
-      "branded-id-signature:requestId": 1,
-      "branded-id-signature:rootId": 3,
-      "branded-id-signature:runId": 1,
-      "branded-id-signature:runtimeKernelIds": 2,
-      "branded-id-signature:workspaceId": 8
-    },
-    "apps/libs/preferences": {
-      "id-declaration:Exclude<GoalId, 'exploring'>": 1
-    },
-    "apps/libs/project-library": {
-      "branded-id-signature:chatId": 18,
-      "branded-id-signature:exceptOperationId": 1,
-      "branded-id-signature:failedOperationIds": 1,
-      "branded-id-signature:operationId": 25,
-      "branded-id-signature:projectId": 4,
-      "branded-id-signature:requestId": 25,
-      "branded-id-signature:resourceId": 4,
-      "branded-id-signature:sourceProjectId": 1,
-      "branded-id-signature:workspaceId": 4
-    },
-    "apps/libs/project-workspace": {
-      "branded-id-signature:parentId": 1,
-      "branded-id-signature:projectId": 3,
-      "branded-id-signature:revisionId": 2,
-      "branded-id-signature:rootId": 1
-    },
-    "apps/libs/publish-ui": {
-      "branded-id-signature:projectId": 2,
-      "branded-id-signature:providerId": 1,
-      "branded-id-signature:publicationId": 1,
-      "branded-id-signature:userId": 1
-    },
-    "apps/libs/revisions-ui": {
-      "branded-id-signature:accountId": 3,
-      "branded-id-signature:checkoutId": 4,
-      "branded-id-signature:previousRevisionId": 1,
-      "branded-id-signature:projectId": 17,
-      "branded-id-signature:repositoryId": 1,
-      "branded-id-signature:revisionId": 18
-    },
-    "apps/libs/settings-ui": {
-      "id-declaration:SettingId": 1
-    },
-    "apps/libs/share": {
-      "branded-id-signature:providerId": 1,
-      "branded-id-signature:shareId": 2
-    },
-    "apps/libs/ui-core": {
-      "branded-id-signature:buildId": 1,
-      "branded-id-signature:deviceId": 2,
-      "branded-id-signature:fixtureId": 1,
-      "branded-id-signature:journeyId": 1,
-      "branded-id-signature:parentSpanId": 1,
-      "branded-id-signature:projectId": 10,
-      "branded-id-signature:runId": 1,
-      "branded-id-signature:spanId": 1
-    },
     "apps/ui": {
       "branded-id-field:attemptId": 1,
       "branded-id-field:cloudProjectId": 1,
       "branded-id-field:deviceId": 1,
       "branded-id-field:hostId": 6,
-      "branded-id-field:id": 2,
+      "branded-id-field:id": 1,
       "branded-id-field:projectId": 16,
       "branded-id-field:requestId": 5,
       "branded-id-field:tabId": 1,
@@ -173,7 +28,6 @@
       "branded-id-signature:_nativeKernelId": 1,
       "branded-id-signature:_projectId": 1,
       "branded-id-signature:accountId": 2,
-      "branded-id-signature:actionId": 1,
       "branded-id-signature:activeKernelId": 2,
       "branded-id-signature:activePaneId": 3,
       "branded-id-signature:activeRunId": 1,
@@ -196,7 +50,6 @@
       "branded-id-signature:departingId": 1,
       "branded-id-signature:departingMessageId": 1,
       "branded-id-signature:descriptionId": 1,
-      "branded-id-signature:deviceId": 2,
       "branded-id-signature:dockId": 7,
       "branded-id-signature:evaluationId": 1,
       "branded-id-signature:eventId": 2,
@@ -229,7 +82,7 @@
       "branded-id-signature:prefilledChatId": 1,
       "branded-id-signature:presentedRunId": 1,
       "branded-id-signature:profileId": 1,
-      "branded-id-signature:projectId": 157,
+      "branded-id-signature:projectId": 156,
       "branded-id-signature:providerId": 1,
       "branded-id-signature:providerIds": 2,
       "branded-id-signature:questionId": 1,

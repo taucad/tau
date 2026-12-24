@@ -178,13 +178,6 @@ export const idExemptions = [
       'run hands it back to git and drops it, so it is not the `GitObjectId` a store keeps.',
   },
   {
-    class: 'third-party-payload',
-    names: ['tokenId'],
-    paths: ['apps/r2-audit/src/environment.ts'],
-    reason:
-      "The access keys an operator lists as expected writers, compared as text with the audit log's `accessKeyId`.",
-  },
-  {
     class: 'author-chosen',
     names: ['questionId'],
     paths: ['apps/libs/chat-surfaces/src/hooks/use-chat-questions.ts'],
@@ -210,6 +203,18 @@ export const idExemptions = [
       'written to the log and read by no code.',
   },
   {
+    class: 'author-chosen',
+    names: ['languageId'],
+    paths: [
+      'apps/libs/editor-ui/src/components/code/',
+      'apps/libs/editor-ui/src/lib/editor-language-runtime.ts',
+      'apps/libs/editor-ui/src/lib/editor-syntax.ts',
+    ],
+    reason:
+      "A source language's name, from the table of file types or from the fence of a documentation block, whose author " +
+      'may write any word. The grammar registry resolves the ones it knows, and any other is shown as plain text.',
+  },
+  {
     class: 'module-local',
     names: ['viewId', 'groupId'],
     paths: [
@@ -223,15 +228,11 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
-    names: ['languageId'],
-    paths: [
-      'apps/libs/editor-ui/src/components/code/',
-      'apps/libs/editor-ui/src/lib/editor-language-runtime.ts',
-      'apps/libs/editor-ui/src/lib/editor-syntax.ts',
-    ],
+    names: ['actorId'],
+    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts'],
     reason:
-      "A source language's name, from the table of file types or from the fence of a documentation block, whose author " +
-      'may write any word. The grammar registry resolves the ones it knows, and any other is shown as plain text.',
+      "Whoever the project's revisions record as: a `UserId`, or this browser's `anon:` pseudonym when nobody is signed " +
+      'in. It is one part of the key the unsaved text is stored under, compared whole and never looked up as an account.',
   },
   {
     class: 'third-party-payload',
@@ -239,14 +240,6 @@ export const idExemptions = [
     paths: ['apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts'],
     fields: true,
     reason: "JSON-RPC's own `id`, text or a number, which the language server returns on the answer to one call.",
-  },
-  {
-    class: 'author-chosen',
-    names: ['actorId'],
-    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts'],
-    reason:
-      "Whoever the project's revisions record as: a `UserId`, or this browser's `anon:` pseudonym when nobody is signed " +
-      'in. It is one part of the key the unsaved text is stored under, compared whole and never looked up as an account.',
   },
   {
     class: 'author-chosen',
@@ -304,7 +297,14 @@ export const idExemptions = [
     reason:
       'The local measurement harness labels its own run, journey, build and fixture, and the page draws one for each ' +
       "span it measures. They label entries of the page's performance timeline. `runId` here is a measurement, not a " +
-      "chat's `RunId`.",
+      "chat's `RunId`, and `spanId` names no span of a stored trace, which has the kind `SpanId`.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['tokenId'],
+    paths: ['apps/r2-audit/src/environment.ts'],
+    reason:
+      "The access keys an operator lists as expected writers, compared as text with the audit log's `accessKeyId`.",
   },
   {
     class: 'author-chosen',

@@ -1,8 +1,7 @@
 #if DEBUG
 import Foundation
-import QuickLook
 import RealityKit
-import UIKit
+import SwiftUI
 
 /// Opens a known project on a known view, so CI can photograph every screen. Debug builds only.
 ///
@@ -47,31 +46,28 @@ enum Demo {
         }
     }
 
-    /// Share the open model as USDZ, read it back with RealityKit, and open it in the system's own viewer.
+    /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own
+    /// viewers; Quick Look itself shows only a file's name in the simulator.
     private static func showShared(in app: AppModel) async throws {
         guard let document = app.document else { return }
         let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
-        let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
-        let size = try await Entity(contentsOf: file.url).visualBounds(relativeTo: nil).extents
-        print("shared: \(data.count) bytes, \(size.x) × \(size.y) × \(size.z) m") // lint: allow read by CI
         try data.write(to: .documentsDirectory.appending(path: "shared.usdz"))
-        let viewer = QLPreviewController()
-        shared = Shared(url: file.url)
-        viewer.dataSource = shared
+        let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
+        let model = try await Entity(contentsOf: file.url)
+        let bounds = model.visualBounds(relativeTo: nil)
+        print("shared: \(data.count) bytes, \(bounds.extents.x) × \(bounds.extents.y) × \(bounds.extents.z) m") // lint: allow read by CI
+        let camera = PerspectiveCamera()
+        camera.look(at: bounds.center, from: bounds.center + [-0.59, 0.45, 0.81] * bounds.boundingRadius * 4, relativeTo: nil)
+        let light = DirectionalLight()
+        light.look(at: .zero, from: [-0.3, 1, 1], relativeTo: nil)
+        let screen = UIHostingController(rootView: RealityView { content in // NATIVE
+            content.camera = .virtual
+            content.add(model)
+            content.add(camera)
+            content.add(light)
+        }.background(.white))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        scene?.keyWindow?.rootViewController?.present(viewer, animated: false)
-        // It reads the file in a process of its own and does not say when it is done. Covering the first screen
-        // cancels the work that screen started, which is this, so the wait is a task apart.
-        await Task { try? await Task.sleep(for: .seconds(12)) }.value
-    }
-
-    private static var shared: Shared?
-
-    private final class Shared: NSObject, QLPreviewControllerDataSource {
-        let url: URL
-        init(url: URL) { self.url = url }
-        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
-        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { url as NSURL }
+        scene?.keyWindow?.rootViewController?.present(screen, animated: false)
     }
 
     // MARK: - The feedback loop

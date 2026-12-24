@@ -1627,18 +1627,88 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       expect(outputs[lane], lane).toBe('false');
     }
     expect(outputs['native-linux']).toBe('');
-    expect(outputs['browser-projects']).toBe('[]');
+    expect(outputs['browser-rows']).toBe('[]');
   });
 
   it('should run the browser lane on a pull request only for the browser projects its diff touches (MQ-5)', () => {
     const touched = plan('pull_request', { affected: everything, files: ['apps/ui/app/root.tsx'] });
     expect(touched.status, touched.stderr).toBe(0);
     expect(touched.outputs['browser']).toBe('true');
-    expect(touched.outputs['browser-projects']).toBe('["ui"]');
+    expect(JSON.parse(touched.outputs['browser-rows'] ?? 'null')).toEqual([
+      { target: 'verify-browser', projects: ['ui'], label: 'ui', slug: 'projects' },
+    ]);
     const untouched = plan('pull_request', { affected: everything, files: ['packages/core/src/index.ts'] });
     expect(untouched.status, untouched.stderr).toBe(0);
     expect(untouched.outputs['browser']).toBe('false');
-    expect(untouched.outputs['browser-projects']).toBe('[]');
+    expect(untouched.outputs['browser-rows']).toBe('[]');
+  });
+
+  describe('browser rows', () => {
+    const browser = (root: string, targets: readonly string[]): Node => ({
+      root,
+      type: 'lib',
+      tags: ['ci:browser'],
+      targets,
+    });
+    const graphNodes: Record<string, Node> = {
+      ...nodes,
+      lsp: browser('apps/libs/lsp', ['verify-browser']),
+      viewer: browser('packages/viewer', [
+        'verify-browser:shard-2',
+        'verify-browser',
+        'verify-browser:shard-1',
+        'verify-browser:shard-0',
+        'verify-browser:shard-x',
+      ]),
+    };
+    const shards = [
+      { target: 'verify-browser:shard-1', projects: ['viewer'], label: 'viewer 1/2', slug: 'viewer-1' },
+      { target: 'verify-browser:shard-2', projects: ['viewer'], label: 'viewer 2/2', slug: 'viewer-2' },
+    ];
+
+    it('should run a project with verify-browser:shard-<n> targets as one row per shard, and the others in one row', () => {
+      const { status, stderr, outputs } = plan('merge_group', {
+        affected: [...everything, 'lsp', 'viewer'],
+        files: ['packages/viewer/src/index.ts'],
+        graphNodes,
+      });
+      expect(status, stderr).toBe(0);
+      expect(outputs['browser']).toBe('true');
+      expect(JSON.parse(outputs['browser-rows'] ?? 'null')).toEqual([
+        { target: 'verify-browser', projects: ['lsp', 'ui'], label: 'lsp, ui', slug: 'projects' },
+        ...shards,
+      ]);
+    });
+
+    it('should run only the shards when no other browser project is selected', () => {
+      const { status, stderr, outputs } = plan('pull_request', {
+        affected: [...everything, 'lsp', 'viewer'],
+        files: ['packages/viewer/src/index.ts'],
+        graphNodes,
+      });
+      expect(status, stderr).toBe(0);
+      expect(outputs['browser']).toBe('true');
+      expect(JSON.parse(outputs['browser-rows'] ?? 'null')).toEqual(shards);
+    });
+
+    it('should give every row its own job, target, evidence and outcomes, behind the one required gate', () => {
+      const job = ci.jobs['browser'];
+      expect(job?.if).toBe("needs.plan.outputs.browser == 'true'");
+      expect(ci.jobs['plan']?.outputs?.['browser-rows']).toBe(expression('steps.plan.outputs.browser-rows'));
+      expect(job?.strategy?.matrix?.['row']).toBe(expression('fromJSON(needs.plan.outputs.browser-rows)'));
+      const run = job?.steps?.find((step) => step.run?.includes('run-many'));
+      expect(run?.env?.['BROWSER_PROJECTS']).toBe(expression("join(matrix.row.projects, ',')"));
+      expect(run?.env?.['BROWSER_TARGET']).toBe(expression('matrix.row.target'));
+      expect(run?.run).toContain('-t "$BROWSER_TARGET" --projects "$BROWSER_PROJECTS"');
+      const artifacts = job?.steps?.flatMap((step) => step.with?.['name'] ?? []);
+      expect(artifacts).toEqual([
+        `browser-evidence-${expression('matrix.row.slug')}`,
+        `test-outcomes-browser-${expression('matrix.row.slug')}`,
+      ]);
+      const gate = ci.jobs['affected']?.steps?.[0];
+      expect(gate?.env?.['BROWSER_RESULT']).toBe(expression('needs.browser.result'));
+      expect(gate?.run).toContain('if [ "$BROWSER_REQUIRED" = true ]; then test "$BROWSER_RESULT" = success; fi');
+    });
   });
 
   it('should own a file by the deepest project root above it, as Nx does', () => {

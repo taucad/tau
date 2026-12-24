@@ -1140,6 +1140,7 @@ describe('the program lane of a table view', () => {
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     unit.evaluate('next');
     unit.show('next', { table: wideTable(), record: wide });
+    await unit.compared();
     await unit.answerByKernel('next sample', { h: 31 });
     expect(unit.awaits({ h: 32 })).toBe(true);
     unit.actor.stop();

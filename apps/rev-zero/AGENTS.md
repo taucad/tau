@@ -11,7 +11,7 @@ These rules apply here only and win over the repository's.
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption or delete a proof to make it pass.
 - Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
-- CI proves the rules, builds the app, photographs every screen and uses the app hard (`App/App/Stress.swift`), which fails if memory keeps growing. Look at the photographs before calling it finished.
+- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before calling it finished.
 
 ## Branches
 

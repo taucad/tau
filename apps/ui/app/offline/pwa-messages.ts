@@ -98,6 +98,32 @@ export type VersionStateAnswer = Readonly<{
   bytesLeft?: number;
   /** The bytes of the whole catalogue. */
   bytesTotal?: number;
+  /**
+   * Set when the worker's version is settled (OW7, Settled versions): how many entries this browser will not give it,
+   * up to {@link settledPathsShown} of their paths, and whether every answered class's closure is stored (`shells`).
+   */
+  settled?: VersionSettledSummary;
+  /**
+   * What keeps the fill from going on, when it is not whole (OW7): `quota`, the storage quota refused a write in this
+   * worker start; `no-headroom`, the next entry the fill would take does not fit the headroom now.
+   */
+  cause?: FillStopCause;
+}>;
+
+/** What keeps a version's fill from going on (OW7): the storage quota refused a write, or the headroom is too small. */
+export type FillStopCause = 'quota' | 'no-headroom';
+
+/** The most missing paths a settled answer carries (OW7). */
+export const settledPathsShown = 10;
+
+/** A settled version as a page is told it (OW7): the missing count, up to ten of their paths, and `shells`. */
+export type VersionSettledSummary = Readonly<{
+  /** How many entries are missing: every one `blocked` or `refused`. */
+  count: number;
+  /** Up to {@link settledPathsShown} missing paths (Tau's own asset names), in fill order. */
+  paths: readonly string[];
+  /** Whether every answered class's closure (each shell and the files it needs to boot) is stored. */
+  shells: boolean;
 }>;
 
 /**
@@ -150,8 +176,18 @@ export const fillMessageType = 'tau-fill';
  * - `stopped`: safe mode, a kill switch or a quota error; ask again only for a new worker or the next page load.
  * - `nothing-storable`: every remaining entry is skipped for this worker start; as `stopped`.
  * - `whole`: every entry is stored or superseded; as `stopped`.
+ * - `settled`: every remaining entry is `blocked` or `refused`, and the settled record is written (OW7); as `stopped`.
+ *   The next worker start tries each missing entry once more.
  */
-export type FillResult = 'stored' | 'held' | 'network' | 'no-headroom' | 'stopped' | 'nothing-storable' | 'whole';
+export type FillResult =
+  | 'stored'
+  | 'held'
+  | 'network'
+  | 'no-headroom'
+  | 'stopped'
+  | 'nothing-storable'
+  | 'whole'
+  | 'settled';
 
 /** The worker's answer to a fill request. */
 export type FillAnswer = Readonly<{
@@ -187,6 +223,12 @@ export const bootTierStoredPath = '/__tau/boot-tier-stored/';
 
 /** Where the version records keep each build's whole record, by build id (Fill, Whole). */
 export const versionWholePath = '/__tau/whole/';
+
+/**
+ * Where the version records keep each build's settled record, by build id (OW7, Settled versions): the entries this
+ * browser will not give the worker, each with its reason, the superseded entries, and `shells`.
+ */
+export const versionSettledPath = '/__tau/settled/';
 
 /** Where the version records keep live holds, by hold id (H1). */
 export const fillHoldPath = '/__tau/holds/';

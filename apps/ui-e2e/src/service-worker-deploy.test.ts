@@ -1656,8 +1656,10 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     await context.addInitScript(fillLogPageScript);
     await context.addCookies([{ name: 'tau-entry', value: 'app', url: live.origin }]);
     const page = await context.newPage();
-    const lastAnswer = async (): Promise<string | undefined> =>
-      readFillTraffic(page).then(({ answers }) => answers.at(-1));
+    const lastAnswer = async (): Promise<string | undefined> => {
+      const { answers } = await readFillTraffic(page);
+      return answers.at(-1);
+    };
     await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
     await waitForControllingWorker(page);
     await expect.poll(lastAnswer, { timeout: 300_000, interval: 500 }).toBe('settled');
@@ -1666,19 +1668,19 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     live.deploy();
     await activateNextWorker(page);
     const { to: chunk } = renamedOne(renamed, viewerChunk);
-    const afterInstall = {
-      asked: (await readFillTraffic(page)).asked,
-      diffStored: (await readPrecachedUrls(page)).includes(chunk),
-    };
+    const installTraffic = await readFillTraffic(page);
+    const installStored = await readPrecachedUrls(page);
+    const afterInstall = { asked: installTraffic.asked, diffStored: installStored.includes(chunk) };
     expect(afterInstall).toStrictEqual({ asked: 0, diffStored: true });
 
     await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
     await expect.poll(lastAnswer, { timeout: 120_000, interval: 500 }).toBe('settled');
     const { answers } = await readFillTraffic(page);
+    const settledStored = await readPrecachedUrls(page);
     expect({
       build: await readBuildIdOf(page),
       withinTwoBatches: answers.length <= 2,
-      blockedStored: (await readPrecachedUrls(page)).includes(blocked),
+      blockedStored: settledStored.includes(blocked),
     }).toStrictEqual({ build: String(renamed.nextBuildId), withinTwoBatches: true, blockedStored: false });
   }, 900_000);
 });

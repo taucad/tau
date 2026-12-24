@@ -444,8 +444,9 @@ describe('settled versions (OW7, FL4)', () => {
     const harness = createFillHarness(
       urls.map((url) => entry(url)),
       {
-        behaviours: Object.fromEntries(urls.map((url) => [url, 'not-found' as const])),
-        readSettled: async () => settledRecord(urls.map((url) => ({ url, reason: 'refused' as const }))),
+        behaviours: Object.fromEntries(urls.map((url): [string, Behaviour] => [url, 'not-found'])),
+        readSettled: async () =>
+          settledRecord(urls.map((url): VersionSettled['missing'][number] => ({ url, reason: 'refused' }))),
       },
     );
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
@@ -460,7 +461,7 @@ describe('settled versions (OW7, FL4)', () => {
       [`${origin}/__tau/settled/7`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
       [`${origin}/__tau/settled/8`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
     ]);
-    const state = { match: async (key: RequestInfo | URL) => records.get(String(key))?.clone() };
+    const state = { match: async (key: string) => records.get(key)?.clone() };
     await expect(readVersionSettled(state, origin, 7)).resolves.toBeUndefined();
     await expect(readVersionSettled(state, origin, 8)).resolves.toStrictEqual(
       settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]),

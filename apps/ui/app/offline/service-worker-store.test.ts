@@ -780,7 +780,8 @@ describe('failure classes: the witness and strikes (OW7, FL4)', () => {
     const report = runBatch({ entries: [blocked], clock, fetchEntry: late, write, witness });
     await settle();
     await clock.advance(fillNoNewFetchAfter + 1);
-    expect((await report).outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+    const { outcomes } = await report;
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
     expect(witness).not.toHaveBeenCalled();
 
     const fetchEntry = vi.fn(refuse);
@@ -808,7 +809,8 @@ describe('failure classes: the witness and strikes (OW7, FL4)', () => {
     await settle();
     expect(fetchEntry).toHaveBeenCalledTimes(2);
     await clock.advance(fillAbortAfter);
-    expect((await report).outcomes.map(({ kind }) => kind)).toStrictEqual(['aborted']);
+    const { outcomes } = await report;
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['aborted']);
   });
 
   it('should call no witness and retry nothing in the install’s boot tier', async () => {

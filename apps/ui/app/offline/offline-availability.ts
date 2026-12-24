@@ -9,12 +9,21 @@
  * row its progress and never decide whole. While the registration has a waiting worker the reading asks the active worker
  * nothing and shows no bytes ({@link isUpdateWaiting}, K1): the row's 2 s poll would otherwise keep an update waiting.
  *
+ * **Settled** (OW7) is read the same way as whole, from the settled record of the active build (a reader that finds
+ * both takes whole): the missing count, up to ten paths, and whether every shell's closure is stored. **The cause**
+ * that keeps the fill from going on (`quota` or `no-headroom`) comes from the worker's answer, beside the bytes.
+ *
  * Loaded by Settings, which the boot tier holds, so it imports only the version records' readers (`version-records.ts`)
  * and message names.
  */
-import { isUpdateWaiting, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
-import type { VersionStateAnswer } from '#offline/pwa-messages.js';
-import { readVersionPointers, readVersionWhole } from '#offline/version-records.js';
+import {
+  isUpdateWaiting,
+  settledPathsShown,
+  versionStateCacheName,
+  versionStateMessageType,
+} from '#offline/pwa-messages.js';
+import type { FillStopCause, VersionSettledSummary, VersionStateAnswer } from '#offline/pwa-messages.js';
+import { readVersionPointers, readVersionSettled, readVersionWhole } from '#offline/version-records.js';
 
 /** What the row shows. */
 export type OfflineAvailability = Readonly<{
@@ -24,6 +33,10 @@ export type OfflineAvailability = Readonly<{
   bytesLeft: number | undefined;
   /** Bytes of the whole catalogue, when the controlling worker answered. */
   bytesTotal: number | undefined;
+  /** The active version's settled record, summarised, when it is settled and not whole (OW7). */
+  settled: VersionSettledSummary | undefined;
+  /** What keeps the fill from going on, when the controlling worker named it (OW7). */
+  cause: FillStopCause | undefined;
 }>;
 
 /** How long a reading waits for the worker's answer before it shows no bytes. Milliseconds. */
@@ -50,26 +63,59 @@ const defaultTimer = (callback: () => void, milliseconds: number): (() => void) 
   };
 };
 
-/** The active version's whole record, read now; not whole without the cache, the pointer or the record. */
-const readActiveWhole = async (storage: OfflineAvailabilitySources['caches'], origin: string): Promise<boolean> => {
+type ActiveRecords = Pick<OfflineAvailability, 'whole' | 'settled'>;
+
+/**
+ * The active version's whole and settled records, read now: not whole and not settled without the cache, the pointer or
+ * the record, and not settled when whole.
+ */
+const readActiveRecords = async (
+  storage: OfflineAvailabilitySources['caches'],
+  origin: string,
+): Promise<ActiveRecords> => {
+  const none: ActiveRecords = { whole: false, settled: undefined };
   try {
     if (storage === undefined || !(await storage.has(versionStateCacheName))) {
-      return false;
+      return none;
     }
     const state = await storage.open(versionStateCacheName);
     const { active } = await readVersionPointers(state, origin);
-    return active !== undefined && (await readVersionWhole(state, origin, active)) !== undefined;
+    if (active === undefined) {
+      return none;
+    }
+    if ((await readVersionWhole(state, origin, active)) !== undefined) {
+      return { whole: true, settled: undefined };
+    }
+    const settled = await readVersionSettled(state, origin, active);
+    return {
+      whole: false,
+      settled:
+        settled === undefined
+          ? undefined
+          : {
+              count: settled.missing.length,
+              paths: settled.missing.slice(0, settledPathsShown).map((entry) => entry.url),
+              shells: settled.shells,
+            },
+    };
   } catch {
-    return false;
+    return none;
   }
 };
 
-/** The controlling worker's catalogue bytes, or `undefined` with no worker, no answer in time or an older worker. */
-const askBytes = async (
+type WorkerAnswer = Pick<OfflineAvailability, 'bytesLeft' | 'bytesTotal' | 'cause'>;
+
+const isCause = (value: unknown): value is FillStopCause => value === 'quota' || value === 'no-headroom';
+
+/**
+ * The controlling worker's catalogue bytes and the cause it names, or none with no worker, no answer in time or an
+ * older worker.
+ */
+const askWorker = async (
   controller: OfflineAvailabilitySources['controller'],
   setTimer: NonNullable<OfflineAvailabilitySources['setTimer']>,
-): Promise<Pick<OfflineAvailability, 'bytesLeft' | 'bytesTotal'>> => {
-  const none = { bytesLeft: undefined, bytesTotal: undefined };
+): Promise<WorkerAnswer> => {
+  const none: WorkerAnswer = { bytesLeft: undefined, bytesTotal: undefined, cause: undefined };
   if (controller === null) {
     return none;
   }
@@ -82,13 +128,16 @@ const askBytes = async (
       channel.port1.addEventListener('message', (event: MessageEvent) => {
         cancel();
         const data = event.data as Partial<VersionStateAnswer> | undefined;
-        resolve(
-          data?.type === versionStateMessageType &&
-            typeof data.bytesLeft === 'number' &&
-            typeof data.bytesTotal === 'number'
-            ? { bytesLeft: data.bytesLeft, bytesTotal: data.bytesTotal }
-            : none,
-        );
+        if (data?.type !== versionStateMessageType) {
+          resolve(none);
+          return;
+        }
+        const sized = typeof data.bytesLeft === 'number' && typeof data.bytesTotal === 'number';
+        resolve({
+          bytesLeft: sized ? data.bytesLeft : undefined,
+          bytesTotal: sized ? data.bytesTotal : undefined,
+          cause: isCause(data.cause) ? data.cause : undefined,
+        });
       });
       channel.port1.start();
       controller.postMessage({ type: versionStateMessageType }, [channel.port2]);
@@ -104,13 +153,13 @@ const askBytes = async (
  * Read what the row shows, now.
  *
  * @param sources - The origin's caches, its origin, the controlling worker and the page's registration.
- * @returns Whether the active version is whole, from its whole record, and the catalogue's bytes left and total (none
- *   while a worker waits).
+ * @returns Whether the active version is whole or settled, from its records, and the catalogue's bytes left and total
+ *   and the cause the worker names (none while a worker waits).
  */
 export const readOfflineAvailability = async (sources: OfflineAvailabilitySources): Promise<OfflineAvailability> => {
-  const [whole, bytes] = await Promise.all([
-    readActiveWhole(sources.caches, sources.origin),
-    askBytes(isUpdateWaiting(sources.registration) ? null : sources.controller, sources.setTimer ?? defaultTimer),
+  const [records, answer] = await Promise.all([
+    readActiveRecords(sources.caches, sources.origin),
+    askWorker(isUpdateWaiting(sources.registration) ? null : sources.controller, sources.setTimer ?? defaultTimer),
   ]);
-  return { whole, ...bytes };
+  return { ...records, ...answer };
 };

@@ -206,7 +206,8 @@ describe('readOfflineAvailability (OW4)', () => {
     const read = async () =>
       readOfflineAvailability({ caches: storage, origin, controller: null, registration: undefined });
     recordSettled(true);
-    expect((await read()).settled).toStrictEqual({
+    const withShells = await read();
+    expect(withShells.settled).toStrictEqual({
       count: 12,
       paths: missing.slice(0, 10).map(({ url }) => url),
       shells: true,

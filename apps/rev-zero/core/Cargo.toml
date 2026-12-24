@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
 publish = false
-description = "Rev Zero's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
+description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
 

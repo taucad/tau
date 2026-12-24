@@ -35,7 +35,8 @@ targets:
     info:
       path: App/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Rev Zero
+        CFBundleDisplayName: Rev0
+        CFBundleName: Rev0
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
@@ -44,9 +45,9 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSCameraUsageDescription: Rev Zero uses the camera to show your model in the room.
-        NSMicrophoneUsageDescription: Rev Zero listens while you describe a change.
-        NSSpeechRecognitionUsageDescription: Rev Zero turns what you say into text on this iPhone.
+        NSCameraUsageDescription: Rev0 uses the camera to show your model in the room.
+        NSMicrophoneUsageDescription: Rev0 listens while you describe a change.
+        NSSpeechRecognitionUsageDescription: Rev0 turns what you say into text on this iPhone.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen:

@@ -1,4 +1,4 @@
-# Rev Zero charter
+# Rev0 charter
 
 ## What it is
 

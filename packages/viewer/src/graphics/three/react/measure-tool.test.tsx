@@ -9,7 +9,7 @@ import type { Actor } from 'xstate';
 import type { Mechanism } from '@taucad/kinematics';
 import type { MeasurementRecord } from '#constants/measurement.types.js';
 import { applyFatLineSegments } from '#graphics/three/materials/gltf-edges.js';
-import { MeasureTool, describeMeasurementTarget } from '#graphics/three/react/measure-tool.jsx';
+import { MeasureTool, describeMeasurementTarget, tableEvidence } from '#graphics/three/react/measure-tool.jsx';
 import * as measurementFeatures from '#graphics/three/utils/measurement-features.js';
 import { getMeshMeasurementFeatures } from '#graphics/three/utils/measurement-features.js';
 import type { BodyFeature, EdgeFeature, MeasurementTarget } from '#graphics/three/utils/measurement-features.js';
@@ -510,6 +510,14 @@ describe('MeasureTool', () => {
       line.geometry.dispose();
       material.dispose();
     }
+  });
+
+  it('should round what a value may be off by up, never down', () => {
+    expect(tableEvidence(4.24e-7)).toContain('off by 0.00043 mm.');
+    expect(tableEvidence(9.91e-6)).toContain('off by 0.010 mm.');
+    expect(tableEvidence(2e-7)).toContain('off by 0.00020 mm.');
+    expect(tableEvidence(0)).toContain('off by 0 mm.');
+    expect(tableEvidence(Math.PI / 180, true)).toContain('off by 1.0°.');
   });
 
   it('names same-edge endpoints and distinct edges without exposing feature IDs', () => {

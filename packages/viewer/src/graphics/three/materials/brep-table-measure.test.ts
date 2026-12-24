@@ -11,6 +11,7 @@ import {
   buildGltfMeasurementFeatures,
   parseGltfBytes,
 } from '#graphics/metadata/gltf-component-manifest.js';
+import { readBrepPartShape } from '#graphics/three/materials/brep-table-measure-shape.js';
 import { createBrepTableMeasure } from '#graphics/three/materials/brep-table-measure.js';
 import type { BrepTableMeasure } from '#graphics/three/materials/brep-table-measure.js';
 import {
@@ -563,6 +564,8 @@ describe('on the bench models', () => {
       instances: [
         { part: 0, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },
         { part: 0, transform: [1, 0, 0, 0, 0, 1, 0, -1, 0, 300, 0, 0] },
+        // And one ten times as large.
+        { part: 0, transform: [10, 0, 0, 0, 10, 0, 0, 0, 10, 0, 3000, 0] },
       ],
       materials: [{ authored: true, colour: [0.7, 0.7, 0.7], opacity: 1, roughness: 0.5, metallic: 0 }],
     });
@@ -571,7 +574,7 @@ describe('on the bench models', () => {
       throw new Error(table.issues[0].message);
     }
     const shown = await show(table.value);
-    const [first, second] = [...shown.measure.carriers.values()].map((carrier) =>
+    const [first, second, large] = [...shown.measure.carriers.values()].map((carrier) =>
       targetOf(carrier, featureOf(graphOf(carrier), 'edge', 0), 'edge'),
     );
     expect(first!.featureId).not.toBe(second!.featureId);
@@ -587,10 +590,54 @@ describe('on the bench models', () => {
     const apart = find(measureTargetPair(first!, second!), 'minimum-distance').value;
     expect(apart).toBeLessThanOrEqual(nearest);
     expect(apart).toBeGreaterThan(nearest - 0.002);
+    // What a length may be off by grows with its instance.
+    for (const operation of ['distance', 'minimum-distance'] as const) {
+      const [near, far] = [second!, large!].map((other) => find(measureTargetPair(first!, other), operation).error!);
+      expect(far! / near!).toBeCloseTo(11 / 2, 9);
+    }
+  });
+});
+
+describe('a trim across patches', () => {
+  it('has its length where the speed jumps between them', () => {
+    const table = tableOf(`${bench}wavy-vase.table.bin.gz`);
+    const shape = readBrepPartShape(table, 0);
+    const firsts = Array.from({ length: shape.faceCount }, (_, face) => face).flatMap((face) => {
+      const read = shape.surface(face);
+      return read?.kind === 'bezierSet' && read.patches.length > 1 ? [{ face, patches: read.patches }] : [];
+    });
+    const { face, patches } = firsts[0]!;
+    // Every other patch twice as large: a trim across them speeds up and slows down at once.
+    for (const { poles } of patches.filter((_, index) => index % 2 === 1)) {
+      poles.set(poles.map((value, at) => (at % 4 === 3 ? value : 2 * value)));
+    }
+    const loops = table.words(0, 'loops');
+    const loop = table.words(0, 'faces')[face * 16 + 2]!;
+    const [first, count] = loops.subarray(loop * 4, loop * 4 + 2);
+    const samples = 40_000;
+    for (let index = first!; index < first! + count!; index++) {
+      const { at } = shape.curve(face, index)!;
+      let dense = 0;
+      for (let sample = 0; sample < samples; sample++) {
+        dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
+      }
+      expect(Math.abs(shape.curveLength(face, index) - dense)).toBeLessThan(5e-3);
+    }
   });
 });
 
 describe('while the features are not ready', () => {
+  it('answers a wait with nothing when the table goes away', async () => {
+    const table = tableOf(`${bench}gridfinity-box.table.bin.gz`);
+    const { componentIds } = createBrepTableComponents(table, { sourceFile: 'main.ts' });
+    const measure = createBrepTableMeasure(table, componentIds, { now: () => 0, later: () => () => undefined });
+    const waits = [...measure.carriers.values()].map(async (carrier) =>
+      getMeasurementSource(carrier)!.prepare(carrier),
+    );
+    measure.dispose();
+    expect(await Promise.all(waits)).toEqual(waits.map(() => undefined));
+  });
+
   it('answers once the parts are read, and nothing for a table that went away', async () => {
     const table = tableOf(`${bench}gridfinity-box.table.bin.gz`);
     const { componentIds } = createBrepTableComponents(table, { sourceFile: 'main.ts' });

@@ -146,11 +146,18 @@ const pickFirst = ({
   return first;
 };
 
+/** A bound in two digits, never less than it is. */
+const roundedUp = (bound: number): string => {
+  if (!(bound > 0)) {
+    return '0';
+  }
+  const digit = 10 ** (Math.floor(Math.log10(bound)) - 1);
+  return (Math.ceil(bound / digit) * digit).toPrecision(2);
+};
+
 /** The metres a table's measurement may be off by, in words. */
-const tableEvidence = (errorMeters: number, isAngle = false): string => {
-  const error = isAngle
-    ? `${((errorMeters * 180) / Math.PI).toPrecision(2)}°`
-    : `${(errorMeters * 1000).toPrecision(2)} mm`;
+export const tableEvidence = (errorMeters: number, isAngle = false): string => {
+  const error = isAngle ? `${roundedUp((errorMeters * 180) / Math.PI)}°` : `${roundedUp(errorMeters * 1000)} mm`;
   return `Calculated from the CAD surfaces and curves of the table on screen; may be off by ${error}. Gaps the CAD kernel closed within its own tolerance are not recorded.`;
 };
 

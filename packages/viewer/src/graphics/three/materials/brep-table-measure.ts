@@ -324,8 +324,11 @@ export const createBrepTableMeasure = (
     ...header.parts.flatMap(({ bounds }) => bounds.map((value) => Math.abs(value))),
   );
   const roundingError = rounding * reach;
+  /** What any place on a part may be off by, whichever face or edge it is on. */
+  const largestError = roundingError + surfaceFit + trimApproximation;
   const parts = new Map<number, PartFeatures>();
-  const preparing = new Map<number, Promise<PartFeatures>>();
+  const preparing = new Map<number, Promise<PartFeatures | undefined>>();
+  /** What ends the work under way when another table is shown, each wait on it answered with nothing. */
   const stops = new Set<() => void>();
   let isDisposed = false;
   const isShown = (): boolean => !isDisposed;
@@ -344,24 +347,33 @@ export const createBrepTableMeasure = (
       });
     }
   };
-  const preparePart = async (part: number): Promise<PartFeatures> => {
+  const preparePart = async (part: number): Promise<PartFeatures | undefined> => {
+    if (isDisposed) {
+      return undefined;
+    }
     const running = preparing.get(part);
     if (running !== undefined) {
       return running;
     }
-    const next = new Promise<PartFeatures>((resolve, reject) => {
+    const next = new Promise<PartFeatures | undefined>((resolve, reject) => {
+      const abandon = (): void => {
+        resolve(undefined);
+      };
+      stops.add(abandon);
       const read = (settled: () => void): void => {
         const stop = runInSlices(
           partSteps(table, part, reach),
           {
             done(features) {
               parts.set(part, features);
+              stops.delete(abandon);
               resolve(features);
               settled();
             },
             failed(error) {
               // Asked again, it is read again.
               preparing.delete(part);
+              stops.delete(abandon);
               reject(error instanceof Error ? error : new Error(String(error)));
               settled();
             },
@@ -525,6 +537,10 @@ export const createBrepTableMeasure = (
     return { matrix, scale: new THREE.Vector3().setFromMatrixColumn(matrix, 0).length() };
   };
 
+  /** How much longer a part's lengths, and so what they may be off by, are in the table's frame. */
+  const partScaleOf = ({ instance }: Occurrence): number =>
+    Math.max(1, new THREE.Vector3().setFromMatrixColumn(matrixOf(instance), 0).length());
+
   /** Shapes already sampled, in the table's frame. */
   const placed = new Map<string, MeasuredShape>();
   const shapeOf = (occurrence: Occurrence, key: string, pieces: () => readonly ShapePiece[]): MeasuredShape => {
@@ -568,7 +584,7 @@ export const createBrepTableMeasure = (
       const { index, edge } = exact;
       return {
         shape: shapeOf(occurrence, `edge:${index}`, () => edgePieces(features, edge)),
-        error: pathError(features.shape, edge),
+        error: pathError(features.shape, edge) * partScaleOf(occurrence),
       };
     }
     if (target.kind === 'face' && exact?.kind === 'face') {
@@ -576,7 +592,7 @@ export const createBrepTableMeasure = (
       return {
         shape: shapeOf(occurrence, `face:${index}`, () => features.shape.facePieces(index)),
         // The nearest point can be on a trim.
-        error: faceError(features.shape, index) + trimApproximation,
+        error: (faceError(features.shape, index) + trimApproximation) * partScaleOf(occurrence),
       };
     }
     return {
@@ -587,16 +603,17 @@ export const createBrepTableMeasure = (
 
   /** What a picked point may be off by, in table millimetres. */
   const pointError = (target: MeasurementTarget): number => {
-    const { part, exact: names } = occurrenceOf(target.sourceMesh);
-    const { shape } = parts.get(part)!;
-    const exact = names.get(target.feature.id);
+    const occurrence = occurrenceOf(target.sourceMesh);
+    const { shape } = parts.get(occurrence.part)!;
+    const exact = occurrence.exact.get(target.feature.id);
+    const partScale = partScaleOf(occurrence);
     if (exact?.kind === 'edge') {
-      return pathError(shape, exact.edge);
+      return pathError(shape, exact.edge) * partScale;
     }
     if (exact?.kind === 'face') {
-      return faceError(shape, exact.index) + trimApproximation;
+      return (faceError(shape, exact.index) + trimApproximation) * partScale;
     }
-    return roundingError + surfaceFit + trimApproximation;
+    return largestError * partScale;
   };
 
   const nearestOf = (first: MeasuredShape, second: MeasuredShape): NearestPoints | undefined =>
@@ -738,20 +755,48 @@ export const createBrepTableMeasure = (
     return results;
   };
 
+  /** The point of an instance farthest along a direction, from the faces whose boxes reach that far. */
+  const farthestOf = (occurrence: Occurrence, direction: Vector): Vector | undefined => {
+    const { shape } = parts.get(occurrence.part)!;
+    const matrix = matrixOf(occurrence.instance);
+    const boxes = table.floats(occurrence.part, 'faceBoxes');
+    const box = new THREE.Box3();
+    const [middle, half, axis] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const faces = Array.from({ length: shape.faceCount }, (_, face) => {
+      box.setFromArray(boxes.subarray(face * 6, face * 6 + 6)).applyMatrix4(matrix);
+      box.getCenter(middle);
+      box.getSize(half);
+      axis.fromArray(direction);
+      const reachAlong =
+        middle.dot(axis) + (half.x * Math.abs(axis.x) + half.y * Math.abs(axis.y) + half.z * Math.abs(axis.z)) / 2;
+      return { face, reachAlong };
+    }).toSorted((a, b) => b.reachAlong - a.reachAlong);
+    let best: Vector | undefined;
+    for (const { face, reachAlong } of faces) {
+      if (best !== undefined && reachAlong <= dot(best, direction)) {
+        break;
+      }
+      const placedFace = shapeOf(occurrence, `face:${face}`, () => shape.facePieces(face));
+      const found = farthestAlong(placedFace, direction);
+      if (found !== undefined && (best === undefined || dot(found, direction) > dot(best, direction))) {
+        best = found;
+      }
+    }
+    return best;
+  };
+
   const measureBody = (
     { sourceMesh }: MeasurementTarget,
     occurrence: Occurrence,
     axes: readonly THREE.Vector3[],
   ): FeatureMeasurement[] => {
     const { matrix, scale } = worldOf(sourceMesh);
-    const features = parts.get(occurrence.part)!;
-    const shape = bodyShape(occurrence, features);
     const toTable = matrix.clone().invert();
     return axes.flatMap((axis, index): FeatureMeasurement[] => {
       const direction = toVector(axis.clone().transformDirection(toTable));
       const [low, high] = [
-        farthestAlong(shape, [-direction[0], -direction[1], -direction[2]]),
-        farthestAlong(shape, direction),
+        farthestOf(occurrence, [-direction[0], -direction[1], -direction[2]]),
+        farthestOf(occurrence, direction),
       ];
       if (low === undefined || high === undefined) {
         return [];
@@ -763,7 +808,7 @@ export const createBrepTableMeasure = (
         {
           operation: 'extent',
           value: 2 * half * scale,
-          error: 2 * (roundingError + surfaceFit + trimApproximation) * scale,
+          error: 2 * largestError * partScaleOf(occurrence) * scale,
           evidence: 'cad',
           witnesses: [
             toVector3(add(middle, direction, -half)).applyMatrix4(matrix),
@@ -928,7 +973,10 @@ export const createBrepTableMeasure = (
             operation: 'plane-spacing',
             value: Math.abs(offset),
             // Planes a little out of parallel are spaced by where the second one's centroid is.
-            error: (2 * roundingError + trimApproximation * (1 + 2 * Math.sin(between))) * scale,
+            error:
+              (2 * roundingError + trimApproximation * (1 + 2 * Math.sin(between))) *
+              Math.max(...[a, b].map(({ sourceMesh }) => partScaleOf(occurrenceOf(sourceMesh)))) *
+              scale,
             evidence: 'cad',
             witnesses: [first, first.clone().addScaledVector(normalA, offset)],
             label: 'Plane spacing',
@@ -940,6 +988,9 @@ export const createBrepTableMeasure = (
     async measureBodies(a, b, signal) {
       const [first, second] = [occurrenceOf(a), occurrenceOf(b)];
       const [featuresA, featuresB] = await Promise.all([preparePart(first.part), preparePart(second.part)]);
+      if (featuresA === undefined || featuresB === undefined || !isShown()) {
+        return undefined;
+      }
       const steps = function* (): Generator<void, NearestPoints | undefined, void> {
         const shapeA = bodyShape(first, featuresA);
         yield;
@@ -962,12 +1013,13 @@ export const createBrepTableMeasure = (
         return nearest;
       };
       const nearest = await new Promise<NearestPoints | undefined>((resolve, reject) => {
-        const stop = runInSlices(steps(), { done: resolve, failed: reject }, clock);
-        stops.add(stop);
-        signal?.addEventListener('abort', () => {
-          stop();
+        const cancel = runInSlices(steps(), { done: resolve, failed: reject }, clock);
+        const stop = (): void => {
+          cancel();
           resolve(undefined);
-        });
+        };
+        stops.add(stop);
+        signal?.addEventListener('abort', stop);
       });
       if (nearest === undefined || !isShown()) {
         return undefined;
@@ -975,7 +1027,7 @@ export const createBrepTableMeasure = (
       const { matrix, scale } = worldOf(a);
       return {
         value: nearest.distance * scale,
-        error: 2 * (roundingError + surfaceFit + trimApproximation) * scale,
+        error: largestError * (partScaleOf(first) + partScaleOf(second)) * scale,
         witnesses: [
           toVector3(nearest.points[0]).applyMatrix4(matrix),
           toVector3(nearest.points[1]).applyMatrix4(matrix),
@@ -1028,6 +1080,7 @@ export const createBrepTableMeasure = (
   };
 
   const carriers = new Map<number, MeasurementCarrier>();
+  const largestPartScale = (): number => Math.max(1, ...[...occurrences.values()].map((shown) => partScaleOf(shown)));
   const surface: MeasurementSurface = {
     pick(raycaster, isKept, farthest = Infinity) {
       const [any] = carriers.values();
@@ -1063,11 +1116,11 @@ export const createBrepTableMeasure = (
     // An edge is on two faces, each off by its own error, and a ray meets a face at a slant.
     tolerance() {
       const [any] = carriers.values();
-      return any === undefined ? 0 : worldOf(any).scale * (0.01 + 4 * (roundingError + surfaceFit + trimApproximation));
+      return any === undefined ? 0 : worldOf(any).scale * (0.01 + 4 * largestError * largestPartScale());
     },
     pointError() {
       const [any] = carriers.values();
-      return any === undefined ? 0 : worldOf(any).scale * (roundingError + surfaceFit + trimApproximation);
+      return any === undefined ? 0 : worldOf(any).scale * largestError * largestPartScale();
     },
   };
 

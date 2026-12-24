@@ -222,6 +222,9 @@ const integrate = (
   }
 };
 
+/** How far two ways to integrate a run of a length may differ, in millimetres: under the rounding of any table. */
+const lengthAgreement = 1e-8;
+
 /** A trim curve of a face: a line, an arc or a rational Bézier in the face's `(u, v)`, over `t` in [0, 1]. */
 type Trim = Readonly<{
   type: number;
@@ -467,13 +470,27 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     if (piece === undefined || t <= 0) {
       return 0;
     }
-    // A trim on a Bézier set crosses its patches, where the speed is not smooth: more runs hold the error there.
-    const runs = surface(face)?.kind === 'bezierSet' ? 32 : trim(index).type === curveType.line ? 2 : 8;
-    let total = 0;
-    integrate([0, t], runs, (at, weight) => {
-      total += weight * length(piece.at([at]).partials[0]!);
-    });
-    return total;
+    const over = (ends: readonly [number, number], runs: number): number => {
+      let total = 0;
+      integrate(ends, runs, (at, weight) => {
+        total += weight * length(piece.at([at]).partials[0]!);
+      });
+      return total;
+    };
+    if (surface(face)?.kind !== 'bezierSet') {
+      return over([0, t], trim(index).type === curveType.line ? 2 : 8);
+    }
+    // A trim on a Bézier set crosses its patches, where the speed can jump: a run is halved until its halves agree.
+    const settled = ([from, to]: readonly [number, number], whole: number, halvings: number): number => {
+      const middle = (from + to) / 2;
+      const [low, high] = [over([from, middle], 1), over([middle, to], 1)];
+      return halvings === 0 || Math.abs(low + high - whole) <= lengthAgreement
+        ? low + high
+        : settled([from, middle], low, halvings - 1) + settled([middle, to], high, halvings - 1);
+    };
+    return Array.from({ length: 8 }, (_, run) => [(run / 8) * t, ((run + 1) / 8) * t] as const)
+      .map((ends) => settled(ends, over(ends, 1), 32))
+      .reduce((sum, part) => sum + part, 0);
   };
 
   // oxlint-disable-next-line complexity -- One case a surface kind.

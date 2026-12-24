@@ -100,6 +100,7 @@ final class AppModel {
         guard document != nil else { return }
         panel = nil
         isInRoom = false
+        document?.stop()
         await keep()
         document = nil
         await reload()
@@ -112,7 +113,10 @@ final class AppModel {
     }
 
     func delete(_ project: Project) async {
-        if document?.id == project.id { document = nil }
+        if document?.id == project.id {
+            document?.stop()
+            document = nil
+        }
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
         await reload()
     }

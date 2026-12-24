@@ -1,0 +1,199 @@
+//! The contract every modelling kernel meets, and the only thing the engine knows about one.
+//!
+//! A kernel *plans*: it runs the model's program and answers with placed parts, each with a
+//! [`Recipe`] for its shape. No geometry is made yet. The engine looks every recipe's
+//! [`ShapeKey`] up and builds only the shapes it does not have. That keeps reuse, storage,
+//! ordering and memory in one place, whatever language the model is written in.
+//!
+//! Plans compose. One plan may hold recipes from several kernels, which is how an assembly
+//! mixes them. Every kernel answers in millimetres with Z up.
+
+use std::fmt;
+use std::hash::Hasher;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use sha2::{Digest, Sha256};
+
+use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::Measured;
+use crate::matrix::Matrix;
+use crate::mesh::PartMesh;
+use crate::parts::DisplayMode;
+use crate::source::ParameterOverride;
+
+/// Names one shape for good: the same on every launch and every device.
+///
+/// It covers the kernel, its version and everything that decides the geometry. It leaves out
+/// where the part sits and its colour, so moving or repeating a part never builds it again.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct ShapeKey(pub [u8; 16]);
+
+impl ShapeKey {
+    /// The key a host uses for one mesh of the shape while the app runs.
+    pub fn mesh_key(self, region: usize) -> u64 {
+        let [a, b, c, d, e, f, g, h, ..] = self.0;
+        let first = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+        first.wrapping_add((region as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+}
+
+impl fmt::Debug for ShapeKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+/// Builds a [`ShapeKey`]. It is a `Hasher` so a kernel can feed it with `#[derive(Hash)]` types,
+/// but the answer is [`KeyHasher::key`]: a 64-bit `finish` is too short to name a shape for good.
+pub(crate) struct KeyHasher(Sha256);
+
+impl KeyHasher {
+    pub fn new(kernel: Identity) -> Self {
+        let mut hasher = Self(Sha256::new());
+        for text in [kernel.id, kernel.version, BUILD] {
+            hasher.write_usize(text.len());
+            hasher.write(text.as_bytes());
+        }
+        hasher
+    }
+
+    pub fn key(self) -> ShapeKey {
+        let digest: [u8; 32] = self.0.finalize().into();
+        ShapeKey(std::array::from_fn(|i| digest[i]))
+    }
+}
+
+impl Hasher for KeyHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    // Integers are written in one byte order and one width, so every device agrees.
+    fn write_u16(&mut self, i: u16) {
+        self.write(&i.to_le_bytes());
+    }
+    fn write_u32(&mut self, i: u32) {
+        self.write(&i.to_le_bytes());
+    }
+    fn write_u64(&mut self, i: u64) {
+        self.write(&i.to_le_bytes());
+    }
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+    fn write_isize(&mut self, i: isize) {
+        self.write_u64(i as u64);
+    }
+
+    fn finish(&self) -> u64 {
+        let digest: [u8; 32] = self.0.clone().finalize().into();
+        let [a, b, c, d, e, f, g, h, ..] = digest;
+        u64::from_le_bytes([a, b, c, d, e, f, g, h])
+    }
+}
+
+/// Changes with any dependency of the core, so geometry kept from an older app is never mistaken
+/// for what this one would build. Raise the number when the core's own code changes its meshes.
+pub(crate) const BUILD: &str = concat!("1-", env!("REV_ZERO_DEPENDENCIES"));
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Identity {
+    pub id: &'static str,
+    /// Anything that changes geometry and is not a dependency of the core.
+    pub version: &'static str,
+}
+
+/// Says that nobody wants the answer any more. A kernel looks between steps and returns
+/// [`EngineError::Cancelled`].
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Stop(Arc<AtomicBool>);
+
+impl Stop {
+    pub fn now(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn check(&self) -> Result<(), EngineError> {
+        if self.0.load(Ordering::Relaxed) { Err(EngineError::Cancelled) } else { Ok(()) }
+    }
+}
+
+/// The project's files, by path from its root with `/` between names. The only files a model
+/// can reach.
+pub(crate) trait Files {
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+}
+
+/// A model: the file it starts in, what else it may read, and the values set by hand.
+pub(crate) struct Input<'a> {
+    pub path: &'a str,
+    pub source: &'a str,
+    pub files: &'a dyn Files,
+    pub overrides: &'a [ParameterOverride],
+}
+
+pub(crate) trait Kernel: Send + Sync {
+    /// The file endings it reads, without the dot.
+    fn extensions(&self) -> &'static [&'static str];
+
+    /// Run the program and say what the model is made of. Must stop by itself: a generated
+    /// program can loop forever.
+    fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError>;
+
+    /// The whole model as one file, fused into one body.
+    fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError>;
+
+    /// The model as [`Kernel::export`] would write it, with the parts it came from. A kernel that
+    /// finds more than `most` triangles in the parts leaves the fused surface out.
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
+
+    // What a kernel keeps between builds to speed up the next one is its own affair, within
+    // the budget it is given.
+    fn trim(&self, bytes: usize);
+    fn clear(&self);
+    fn save_cache(&self) -> Vec<u8>;
+    /// Returns whether the bytes came from this version of the kernel and were used.
+    fn load_cache(&self, bytes: &[u8]) -> bool;
+}
+
+/// What a model is made of, before any geometry.
+#[derive(Default)]
+pub(crate) struct Plan {
+    pub parts: Vec<Part>,
+    pub warnings: Vec<String>,
+    pub echoes: Vec<String>,
+}
+
+/// One placed part.
+pub(crate) struct Part {
+    pub recipe: Arc<dyn Recipe>,
+    pub transform: Matrix,
+    pub color: Option<[f32; 4]>,
+    pub mode: DisplayMode,
+    /// Byte range, in the entry file, of the outermost statement that made the part.
+    pub span: Option<(u32, u32)>,
+}
+
+/// A shape that can be built, and named without building it.
+pub(crate) trait Recipe: Send + Sync {
+    fn key(&self) -> ShapeKey;
+    fn build(&self, stop: &Stop) -> Result<Shape, EngineError>;
+}
+
+#[derive(Default)]
+pub(crate) struct Shape {
+    /// One for each colour. Most shapes have exactly one.
+    pub regions: Vec<Region>,
+    pub warnings: Vec<String>,
+    /// Steps that failed and were replaced by something simpler. The shape is wrong somewhere.
+    pub errors: Vec<String>,
+}
+
+pub(crate) struct Region {
+    pub mesh: PartMesh,
+    pub color: Option<[f32; 4]>,
+    pub mode: DisplayMode,
+    /// The corners of the region's box.
+    pub corners: Vec<[f64; 3]>,
+}

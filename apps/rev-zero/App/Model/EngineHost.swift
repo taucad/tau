@@ -55,6 +55,9 @@ actor EngineHost {
         try engine.inspect(source: source, overrides: overrides, expected: expected)
     }
 
+    /// End the running build and refuse later ones. It does not wait its turn behind that build.
+    nonisolated func stop() { engine.stop() }
+
     func export(source: String, overrides: [ParameterOverride], format: ExportFormat) throws -> Data {
         try engine.export(source: source, overrides: overrides, format: format)
     }

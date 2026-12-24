@@ -1,31 +1,29 @@
-//! The host-facing engine: one object that builds, caches and exports a model.
+//! The host-facing engine: one object that builds, reuses and exports a model.
+//!
+//! It knows kernels only through [`Kernel`]. A build asks one for a plan, then makes the shapes
+//! that are not already here.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use openrscad_eval::{EvalOutput, NullResolver, eval_program_with_budget};
-use openrscad_geom::{
-    self as geom, CacheEnvelope, GeomCache, Kernel, Mesh, RustManifoldKernel, render_cached_diag, render_groups_cached,
-};
-use openrscad_ir::Node;
-
 use crate::inspect::{self, Expectation, Inspection};
+use crate::kernel::{Files, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
+use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
-use crate::parts::{self, DisplayMode, Part};
+use crate::parts::DisplayMode;
 use crate::source::{self, Parameter, ParameterOverride};
 
-/// Evaluation steps before a model is refused. A generated script with a
-/// runaway loop must end by itself: the app has no way to interrupt it.
-const EVALUATION_BUDGET: u64 = 200_000_000;
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 const MAXIMUM_PARTS: usize = 20_000;
 /// The evaluator recurses; a secondary iOS thread's default 512 KiB stack is far too small.
 const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
 const MESH_LIFETIME: u64 = 8;
+/// The file a project starts in.
+const ENTRY: &str = "main.scad";
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq)]
 pub enum EngineError {
@@ -35,6 +33,9 @@ pub enum EngineError {
     Geometry { reason: String },
     #[error("The value changed since it was shown")]
     StaleEdit,
+    /// [`Engine::stop`] was called.
+    #[error("The build was stopped")]
+    Cancelled,
     #[error("The model engine stopped unexpectedly: {reason}")]
     Internal { reason: String },
 }
@@ -84,13 +85,21 @@ pub enum ExportFormat {
     Obj,
 }
 
-/// One coloured region of a part. Most parts have exactly one.
-#[derive(Clone)]
+/// A project of one file.
+struct NoFiles;
+
+impl Files for NoFiles {
+    fn read(&self, _path: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+/// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
 struct Region {
     mesh_key: u64,
     color: Option<[f32; 4]>,
     mode: DisplayMode,
-    points: Vec<[f64; 3]>,
+    corners: Vec<[f64; 3]>,
     triangles: u64,
 }
 
@@ -103,8 +112,7 @@ struct Shape {
 
 #[derive(Default)]
 struct State {
-    cache: GeomCache,
-    shapes: HashMap<u64, Shape>,
+    shapes: HashMap<ShapeKey, Shape>,
     meshes: HashMap<u64, PartMesh>,
     generation: u64,
 }
@@ -112,115 +120,65 @@ struct State {
 #[derive(uniffi::Object)]
 pub struct Engine {
     state: Mutex<State>,
+    kernels: Vec<Box<dyn Kernel>>,
+    stop: Stop,
     cache_bytes: usize,
 }
 
-fn envelope() -> CacheEnvelope {
-    CacheEnvelope {
-        engine_version: env!("CARGO_PKG_VERSION").to_owned(),
-        kernel_id: RustManifoldKernel::new().id().to_owned(),
-    }
-}
-
-fn evaluate(source: &str, overrides: &[ParameterOverride]) -> Result<(EvalOutput, Vec<String>), EngineError> {
-    let mut program = openrscad_syntax::parse(source).map_err(|e| EngineError::Source {
-        line: source::line_of(source, e.span.start),
-        reason: e.message,
-    })?;
-    let mut warnings = source::apply_overrides(&mut program, overrides);
-    let output = eval_program_with_budget(&program, &NullResolver, ".", EVALUATION_BUDGET).map_err(|e| {
-        EngineError::Source {
-            line: source::line_of(source, e.span.map_or(0, |s| s.start)),
-            reason: e.message,
-        }
-    })?;
-    warnings.extend(output.warnings.iter().map(|w| match &w.span {
-        Some(span) => format!("Line {}: {}", source::line_of(source, span.start), w.message),
-        None => w.message.clone(),
-    }));
-    Ok((output, warnings))
-}
-
 impl State {
-    /// Render a part, or reuse it when its shape was built before and its meshes
-    /// are still here or with the host.
-    fn shape(&mut self, part: &Part<'_>, held: &HashSet<u64>) -> Result<bool, EngineError> {
-        if let Some(shape) = self.shapes.get_mut(&part.key) {
+    /// Make a shape, or reuse it when it was built before and its meshes are still here or with
+    /// the host. Returns whether it had to be made.
+    fn shape(&mut self, recipe: &dyn Recipe, held: &HashSet<u64>, stop: &Stop) -> Result<bool, EngineError> {
+        let key = recipe.key();
+        if let Some(shape) = self.shapes.get_mut(&key) {
             let present = |r: &Region| held.contains(&r.mesh_key) || self.meshes.contains_key(&r.mesh_key);
             if shape.regions.iter().all(present) {
                 shape.last_used = self.generation;
                 return Ok(false);
             }
         }
-        let kernel = RustManifoldKernel::new();
-        let failed = |e: geom::GeomError| EngineError::Geometry { reason: e.to_string() };
-        let (fused, diagnostics) = render_cached_diag(part.node, &kernel, &mut self.cache).map_err(failed)?;
-        // A colour inside a boolean splits the part into regions; otherwise the fused mesh is the part.
-        let groups: Vec<(Mesh, Option<[f32; 4]>, DisplayMode)> = if geom::has_display_attrs(part.node) {
-            render_groups_cached(part.node, &kernel, &mut self.cache)
-                .map_err(failed)?
-                .into_iter()
-                .map(|g| {
-                    let mode = match g.mode {
-                        geom::DisplayMode::Solid => DisplayMode::Solid,
-                        geom::DisplayMode::Highlight => DisplayMode::Highlight,
-                        geom::DisplayMode::Background => DisplayMode::Background,
-                    };
-                    (g.mesh, (g.color != geom::DEFAULT_COLOR).then_some(g.color), mode)
-                })
-                .collect()
-        } else {
-            vec![(fused, None, DisplayMode::Solid)]
-        };
-        let mut regions = Vec::new();
-        for (index, (mesh, color, mode)) in groups.into_iter().enumerate() {
-            if mesh.is_empty() {
-                continue;
-            }
-            let mesh_key = part.key.wrapping_add((index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            let gpu = PartMesh::new(&mesh);
+        // Not in memory. Stored geometry is looked up here, before anything is built.
+        stop.check()?;
+        let built = recipe.build(stop)?;
+        let mut regions = Vec::with_capacity(built.regions.len());
+        for (index, region) in built.regions.into_iter().enumerate() {
+            let mesh_key = key.mesh_key(index);
             regions.push(Region {
                 mesh_key,
-                color,
-                mode,
-                triangles: u64::from(gpu.triangle_count),
-                points: box_corners(&mesh),
+                color: region.color,
+                mode: region.mode,
+                corners: region.corners,
+                triangles: u64::from(region.mesh.triangle_count),
             });
-            self.meshes.insert(mesh_key, gpu);
+            self.meshes.insert(mesh_key, region.mesh);
         }
         self.shapes.insert(
-            part.key,
-            Shape {
-                regions,
-                warnings: diagnostics.warnings,
-                errors: diagnostics.errors,
-                last_used: self.generation,
-            },
+            key,
+            Shape { regions, warnings: built.warnings, errors: built.errors, last_used: self.generation },
         );
         Ok(true)
     }
 
-    fn build(&mut self, source: &str, overrides: &[ParameterOverride], held: &HashSet<u64>) -> Result<Build, EngineError> {
-        let started = Instant::now();
-        let (output, mut warnings) = evaluate(source, overrides)?;
-        let parts = parts::split(&output.node);
-        if parts.len() > MAXIMUM_PARTS {
+    fn build(&mut self, plan: Plan, held: &HashSet<u64>, stop: &Stop) -> Result<Build, EngineError> {
+        if plan.parts.len() > MAXIMUM_PARTS {
             return Err(EngineError::Geometry {
-                reason: format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", parts.len()),
+                reason: format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()),
             });
         }
         self.generation += 1;
-        let (mut rebuilt, mut seen) = (0u32, HashMap::new());
+        let (mut rebuilt, mut seen) = (0u32, HashSet::new());
+        let mut warnings = plan.warnings;
         let mut degradations = Vec::new();
-        let mut instances = Vec::with_capacity(parts.len());
+        let mut instances = Vec::with_capacity(plan.parts.len());
         let mut bounds: Option<([f64; 3], [f64; 3])> = None;
         let mut triangles = 0u64;
-        for part in &parts {
-            let first = seen.insert(part.key, ()).is_none();
-            if self.shape(part, held)? {
+        for part in &plan.parts {
+            let key = part.recipe.key();
+            let first = seen.insert(key);
+            if first && self.shape(part.recipe.as_ref(), held, stop)? {
                 rebuilt += 1;
             }
-            let Some(shape) = self.shapes.get(&part.key) else { continue };
+            let Some(shape) = self.shapes.get(&key) else { continue };
             if first {
                 warnings.extend(shape.warnings.iter().cloned());
                 degradations.extend(shape.errors.iter().cloned());
@@ -228,7 +186,7 @@ impl State {
             for region in &shape.regions {
                 let mode = if region.mode == DisplayMode::Solid { part.mode } else { region.mode };
                 if mode != DisplayMode::Background {
-                    grow(&mut bounds, &part.transform, &region.points);
+                    grow(&mut bounds, &part.transform, &region.corners);
                 }
                 triangles += region.triangles;
                 instances.push(Instance {
@@ -247,31 +205,22 @@ impl State {
             triangle_count: triangles,
             warnings,
             degradations,
-            echoes: output.echoes,
+            echoes: plan.echoes,
             rebuilt_parts: rebuilt,
             reused_parts: seen.len() as u32 - rebuilt,
-            milliseconds: started.elapsed().as_secs_f64() * 1_000.0,
+            milliseconds: 0.0,
         })
     }
 
-    /// Drop shapes no recent build used, then hold the CSG cache to its budget.
-    fn trim(&mut self, cache_bytes: usize) {
+    /// Drop shapes no recent build used. Returns the bytes of the meshes that stay.
+    fn trim(&mut self) -> usize {
         let oldest = self.generation.saturating_sub(MESH_LIFETIME);
         self.shapes.retain(|_, shape| shape.last_used >= oldest);
         let live: HashSet<u64> =
             self.shapes.values().flat_map(|s| s.regions.iter().map(|r| r.mesh_key)).collect();
         self.meshes.retain(|key, _| live.contains(key));
-        let held: usize = self.meshes.values().map(PartMesh::byte_count).sum();
-        self.cache.trim_to(8_192, cache_bytes.saturating_sub(held));
+        self.meshes.values().map(PartMesh::byte_count).sum()
     }
-}
-
-/// The eight corners of a mesh's box: enough to bound it after any transform.
-fn box_corners(mesh: &Mesh) -> Vec<[f64; 3]> {
-    let Some((lo, hi)) = mesh.bbox() else { return Vec::new() };
-    (0..8)
-        .map(|i| std::array::from_fn(|axis| if i >> axis & 1 == 0 { lo[axis] } else { hi[axis] }))
-        .collect()
 }
 
 fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
@@ -307,7 +256,7 @@ fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) 
 }
 
 impl Engine {
-    /// A panic can leave the caches half written, so a poisoned state starts again empty.
+    /// A panic can leave the shapes half written, so a poisoned state starts again empty.
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|poisoned: PoisonError<_>| {
             let mut state = poisoned.into_inner();
@@ -315,6 +264,16 @@ impl Engine {
             self.state.clear_poison();
             state
         })
+    }
+
+    /// The kernel that reads this file, chosen by its ending.
+    fn kernel(&self, path: &str) -> Result<&dyn Kernel, EngineError> {
+        let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
+        self.kernels
+            .iter()
+            .find(|kernel| kernel.extensions().contains(&ending))
+            .map(AsRef::as_ref)
+            .ok_or_else(|| EngineError::Geometry { reason: format!("Nothing here can open “{path}”") })
     }
 }
 
@@ -325,6 +284,8 @@ impl Engine {
     pub fn new(cache_bytes: u64) -> Self {
         Self {
             state: Mutex::default(),
+            kernels: vec![Box::new(OpenRscad::default())],
+            stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
         }
     }
@@ -337,13 +298,24 @@ impl Engine {
         overrides: Vec<ParameterOverride>,
         held: Vec<u64>,
     ) -> Result<Build, EngineError> {
+        let started = Instant::now();
         let held: HashSet<u64> = held.into_iter().collect();
+        let kernel = self.kernel(ENTRY)?;
         on_deep_stack(|| {
+            self.stop.check()?;
+            let input = Input { path: ENTRY, source: &source, files: &NoFiles, overrides: &overrides };
+            let plan = kernel.plan(&input, &self.stop)?;
             let mut state = self.lock();
-            let result = state.build(&source, &overrides, &held);
-            state.trim(self.cache_bytes);
-            result
+            let result = state.build(plan, &held, &self.stop);
+            kernel.trim(self.cache_bytes.saturating_sub(state.trim()));
+            result.map(|build| Build { milliseconds: started.elapsed().as_secs_f64() * 1_000.0, ..build })
         })
+    }
+
+    /// End the build that is running at its next step, and refuse later ones. Called from any
+    /// thread when the project closes.
+    pub fn stop(&self) {
+        self.stop.now();
     }
 
     /// Move a mesh from the last build to the host. The engine keeps no copy, so
@@ -360,15 +332,13 @@ impl Engine {
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
     ) -> Result<Inspection, EngineError> {
-        let outline = model_outline(source.clone());
+        let kernel = self.kernel(ENTRY)?;
         on_deep_stack(|| {
-            let (output, _) = evaluate(&source, &overrides)?;
-            let parts = parts::split(&output.node);
-            let mut state = self.lock();
-            let result = inspect::inspect(&source, &outline, &output.node, &parts, expected.as_ref(), &mut state.cache)
-                .map_err(|reason| EngineError::Geometry { reason });
-            state.trim(self.cache_bytes);
-            result
+            self.stop.check()?;
+            let input = Input { path: ENTRY, source: &source, files: &NoFiles, overrides: &overrides };
+            let measured = kernel.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
+            kernel.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            Ok(inspect::inspect(measured?, expected.as_ref()))
         })
     }
 
@@ -379,40 +349,30 @@ impl Engine {
         overrides: Vec<ParameterOverride>,
         format: ExportFormat,
     ) -> Result<Vec<u8>, EngineError> {
+        let kernel = self.kernel(ENTRY)?;
         on_deep_stack(|| {
-            let (output, _) = evaluate(&source, &overrides)?;
-            let node: &Node = &output.node;
-            let mut state = self.lock();
-            let (mesh, diagnostics) = render_cached_diag(node, &RustManifoldKernel::new(), &mut state.cache)
-                .map_err(|e| EngineError::Geometry { reason: e.to_string() })?;
-            if let Some(reason) = diagnostics.errors.into_iter().next() {
-                return Err(EngineError::Geometry { reason });
-            }
-            if mesh.is_empty() || geom::is_2d(node) {
-                return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
-            }
-            Ok(match format {
-                ExportFormat::Stl => mesh.to_binary_stl(),
-                ExportFormat::ThreeMf => mesh.to_3mf(),
-                ExportFormat::Obj => mesh.to_obj().into_bytes(),
-            })
+            let input = Input { path: ENTRY, source: &source, files: &NoFiles, overrides: &overrides };
+            kernel.export(&input, format, &self.stop)
         })
     }
 
-    /// The CSG cache as opaque bytes, so reopening a project skips its booleans.
+    /// What the kernel kept, as opaque bytes, so reopening a project skips its slow steps.
     pub fn export_cache(&self) -> Vec<u8> {
-        self.lock().cache.export_since(0, &envelope())
+        self.kernel(ENTRY).map(|kernel| kernel.save_cache()).unwrap_or_default()
     }
 
     /// Load bytes from [`Engine::export_cache`]. Bytes from another engine
     /// version are ignored; returns whether they were accepted.
     pub fn import_cache(&self, bytes: Vec<u8>) -> bool {
-        self.lock().cache.import_bytes(&bytes, &envelope()).is_ok()
+        self.kernel(ENTRY).is_ok_and(|kernel| kernel.load_cache(&bytes))
     }
 
     /// Forget everything. Called when the system reports memory pressure.
     pub fn clear(&self) {
         *self.lock() = State::default();
+        for kernel in &self.kernels {
+            kernel.clear();
+        }
     }
 }
 

@@ -5,24 +5,22 @@
 //! likely cause is, because a bare "2 bodies" sends a language model guessing.
 //!
 //! Everything is measured on the fused model, the one an export would write.
+//!
+//! A kernel hands over plain triangles and names ([`Measured`]), so every kernel is checked the same way.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
-use openrscad_geom::{GeomCache, Mesh, RustManifoldKernel, is_2d, render_cached_diag};
-use openrscad_ir::Node;
-
-use crate::outline::{OutlineKind, OutlineNode};
-use crate::parts::{DisplayMode, Part};
 use crate::protocol::Verdict;
 use crate::source::{self, ParameterControl, ParameterOverride};
 
 /// Above this, fusing and measuring would hold a phone up for too long.
-const MAXIMUM_TRIANGLES: usize = 400_000;
+pub(crate) const MAXIMUM_TRIANGLES: usize = 400_000;
 /// Slider positions tried at the end of a turn.
 const MAXIMUM_TRIALS: usize = 24;
 /// Bodies and parts described one by one before the rest are only counted.
 const MAXIMUM_ROWS: usize = 24;
-const CONTACT: f64 = 1e-6;
+/// Points closer than this are one point.
+pub(crate) const CONTACT: f64 = 1e-6;
 
 /// What the assistant said a correct model would measure, before it saw the result.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -66,6 +64,42 @@ pub struct Inspection {
 
 type Point = [f64; 3];
 
+/// A closed surface, wound outwards.
+pub(crate) struct Surface {
+    pub verts: Vec<Point>,
+    pub tris: Vec<[u32; 3]>,
+}
+
+/// A statement of the model, as a person reading its text would point to it.
+#[derive(Clone)]
+pub(crate) struct Place {
+    pub name: String,
+    pub line: u32,
+    pub span: Option<(u32, u32)>,
+}
+
+/// One part, where it stands in the model.
+pub(crate) struct MeasuredPart {
+    pub place: Place,
+    pub points: Vec<Point>,
+}
+
+/// What a kernel knows about a finished model.
+#[derive(Default)]
+pub(crate) struct Measured {
+    pub parts: Vec<MeasuredPart>,
+    /// The model in one piece, points welded within [`CONTACT`]. `None` when there was too much to fuse.
+    pub fused: Option<Surface>,
+    /// Statements that make a shape with nothing in it.
+    pub empty: Vec<Place>,
+    /// Cuts that remove nothing.
+    pub missed_cuts: Vec<Place>,
+    /// Steps that failed and were replaced by something simpler.
+    pub errors: Vec<String>,
+    /// Some of the model has no thickness.
+    pub is_flat: bool,
+}
+
 /// A connected piece of the fused surface.
 struct Body {
     min: Point,
@@ -106,20 +140,6 @@ fn count_bodies(count: usize) -> String {
     if count == 1 { "1 separate body".to_owned() } else { format!("{count} separate bodies") }
 }
 
-/// The words a part goes by: the model's own module when a statement calls one.
-fn name_of(outline: &[OutlineNode], defined: &HashSet<&str>, span: Option<(u32, u32)>) -> String {
-    let Some((start, end)) = span else { return "unnamed".to_owned() };
-    let mut calls = outline
-        .iter()
-        .filter(|n| n.kind == OutlineKind::Operation && n.start >= start && n.end <= end);
-    let wrapper = |name: &str| matches!(name, "color" | "translate" | "rotate" | "scale" | "mirror" | "union");
-    calls
-        .clone()
-        .find(|n| defined.contains(n.name.as_str()))
-        .or_else(|| calls.find(|n| !wrapper(&n.name)))
-        .map_or_else(|| "unnamed".to_owned(), |n| n.name.clone())
-}
-
 fn find(parent: &mut [u32], mut index: u32) -> u32 {
     while parent[index as usize] != index {
         parent[index as usize] = parent[parent[index as usize] as usize];
@@ -129,7 +149,7 @@ fn find(parent: &mut [u32], mut index: u32) -> u32 {
 }
 
 /// The connected pieces of a welded mesh, and the piece each vertex belongs to.
-fn pieces(mesh: &Mesh) -> (Vec<Body>, Vec<usize>) {
+fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
     let mut parent: Vec<u32> = (0..mesh.verts.len() as u32).collect();
     for t in &mesh.tris {
         for other in [t[1], t[2]] {
@@ -165,7 +185,7 @@ fn pieces(mesh: &Mesh) -> (Vec<Body>, Vec<usize>) {
 }
 
 /// The box around edges that do not close, if any.
-fn open_edges(mesh: &Mesh) -> Option<(usize, Point, Point)> {
+fn open_edges(mesh: &Surface) -> Option<(usize, Point, Point)> {
     let mut balance: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.tris.len() * 3 / 2);
     for t in &mesh.tris {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
@@ -241,150 +261,68 @@ fn gap(a: &Body, b: &Body) -> (f64, String) {
     (squared.sqrt(), text)
 }
 
-/// Cuts that take nothing away. A statement counts only when all of its uses miss, so a grid of
-/// holes that runs past the edge is not reported.
-struct Cuts<'a> {
-    cache: &'a mut GeomCache,
-    missed: BTreeMap<(u32, u32), bool>,
-}
-
-impl Cuts<'_> {
-    fn bounds(&mut self, node: &Node) -> Option<(Point, Point)> {
-        render_cached_diag(node, &RustManifoldKernel::new(), self.cache).ok()?.0.bbox()
-    }
-
-    fn walk(&mut self, node: &Node) {
-        match node {
-            Node::Difference(children) => {
-                if let Some((base, tools)) = children.split_first()
-                    && let Some((low, high)) = self.bounds(base)
-                {
-                    for tool in tools {
-                        let Node::Provenance { frame, .. } = tool else { continue };
-                        if frame.call_site.source_id.0 != 0 {
-                            continue;
-                        }
-                        let misses = self.bounds(tool).is_none_or(|(min, max)| {
-                            (0..3).any(|axis| max[axis] < low[axis] - CONTACT || min[axis] > high[axis] + CONTACT)
-                        });
-                        let site = (frame.call_site.start, frame.call_site.end);
-                        *self.missed.entry(site).or_insert(true) &= misses;
-                    }
-                }
-                children.iter().for_each(|c| self.walk(c));
-            }
-            Node::Group(c) | Node::Union(c) | Node::Intersection(c) | Node::Hull(c) | Node::Minkowski(c) => {
-                c.iter().for_each(|c| self.walk(c));
-            }
-            Node::LinearExtrude { child, .. }
-            | Node::RotateExtrude { child, .. }
-            | Node::Offset { child, .. }
-            | Node::Translate { child, .. }
-            | Node::Rotate { child, .. }
-            | Node::Scale { child, .. }
-            | Node::Mirror { child, .. }
-            | Node::MultMatrix { child, .. }
-            | Node::Resize { child, .. }
-            | Node::Projection { child, .. }
-            | Node::Color { child, .. }
-            | Node::Highlight(child)
-            | Node::Provenance { child, .. } => self.walk(child),
-            _ => {}
-        }
-    }
-}
-
-/// Measure the model. The cache makes this cheap after a build and speeds up a later export.
-pub(crate) fn inspect(
-    source: &str,
-    outline: &[OutlineNode],
-    root: &Node,
-    parts: &[Part<'_>],
-    expected: Option<&Expectation>,
-    cache: &mut GeomCache,
-) -> Result<Inspection, String> {
-    let kernel = RustManifoldKernel::new();
-    let defined: HashSet<&str> =
-        outline.iter().filter(|n| n.kind == OutlineKind::Definition).map(|n| n.name.as_str()).collect();
-    let line = |offset: u32| source::line_of(source, offset as usize);
+/// Compare the finished model with what is always wanted and with what was expected.
+pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Inspection {
     let mut findings = Vec::new();
     let mut note = |weight, text: String, plain: &str| findings.push(Finding { weight, text, plain: plain.to_owned() });
 
-    // Parts, by name and place.
-    let mut inspected: Vec<InspectedPart> = Vec::new();
-    let mut corners: Vec<Vec<Point>> = Vec::new();
-    let mut triangles = 0;
-    let mut empty: HashSet<(u32, u32)> = HashSet::new();
-    let mut made: HashSet<(u32, u32)> = HashSet::new();
-    for part in parts.iter().filter(|p| p.mode != DisplayMode::Background) {
-        let (mesh, _) = render_cached_diag(part.node, &kernel, cache).map_err(|e| e.to_string())?;
-        let site = part.span.unwrap_or_default();
-        if mesh.is_empty() {
-            empty.insert(site);
-            continue;
-        }
-        made.insert(site);
-        triangles += mesh.tris.len();
-        let placed: Vec<Point> = mesh.verts.iter().map(|v| part.transform.apply(*v)).collect();
-        let (mut min, mut max) = (placed[0], placed[0]);
-        for p in &placed {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(p[axis]);
-                max[axis] = max[axis].max(p[axis]);
+    let mut inspected: Vec<InspectedPart> = measured
+        .parts
+        .iter()
+        .filter_map(|part| {
+            let first = *part.points.first()?;
+            let (mut min, mut max) = (first, first);
+            for p in &part.points {
+                for axis in 0..3 {
+                    min[axis] = min[axis].min(p[axis]);
+                    max[axis] = max[axis].max(p[axis]);
+                }
             }
-        }
-        inspected.push(InspectedPart {
-            name: name_of(outline, &defined, part.span),
-            line: line(site.0),
-            min: min.to_vec(),
-            max: max.to_vec(),
-            source_start: part.span.map(|s| s.0),
-            source_end: part.span.map(|s| s.1),
-        });
-        corners.push(placed);
-    }
+            Some(InspectedPart {
+                name: part.place.name.clone(),
+                line: part.place.line,
+                min: min.to_vec(),
+                max: max.to_vec(),
+                source_start: part.place.span.map(|s| s.0),
+                source_end: part.place.span.map(|s| s.1),
+            })
+        })
+        .collect();
     number_repeats(&mut inspected);
 
-    let mut vanished: Vec<_> = empty.difference(&made).copied().collect();
-    vanished.sort_unstable();
-    for site in vanished {
+    for Place { name, line, .. } in &measured.empty {
         note(
             Verdict::Doubtful,
-            format!(
-                "{} (line {}) makes nothing: a cut or an intersection removes all of it.",
-                name_of(outline, &defined, Some(site)),
-                line(site.0)
-            ),
+            format!("{name} (line {line}) makes nothing: a cut or an intersection removes all of it."),
             "One of its pieces is missing.",
         );
     }
     if inspected.is_empty() {
         note(Verdict::Broken, "The model builds but contains no shape.".to_owned(), "There is nothing to show yet.");
-        return Ok(Inspection::new(findings, inspected, 0, String::new()));
+        return Inspection::new(findings, inspected, 0, String::new());
     }
-    if triangles > MAXIMUM_TRIANGLES {
-        let text = format!("NOT CHECKED: {triangles} triangles is too many to measure on a phone. Lower $fn if you can.");
+    let Some(mesh) = measured.fused else {
+        let text = format!(
+            "NOT CHECKED: more than {MAXIMUM_TRIANGLES} triangles are too many to measure on a phone. Lower $fn if you can."
+        );
         note(Verdict::Doubtful, text, "It is too detailed to be checked on this phone.");
-        return Ok(Inspection::new(findings, inspected, 0, String::new()));
-    }
-    if is_2d(root) {
+        return Inspection::new(findings, inspected, 0, String::new());
+    };
+    if measured.is_flat {
         note(
             Verdict::Doubtful,
             "At least one shape is flat and has no thickness. Give it some with linear_extrude.".to_owned(),
             "Part of it is flat, with no thickness.",
         );
     }
-
-    let (fused, diagnostics) = render_cached_diag(root, &kernel, cache).map_err(|e| e.to_string())?;
-    for error in diagnostics.errors {
+    for error in measured.errors {
         note(
             Verdict::Broken,
             format!("A combination failed, so the shape on screen is wrong: {error}"),
             "Part of the shape could not be built correctly.",
         );
     }
-    let mesh = fused.welded(CONTACT);
-    if let Some((count, min, max)) = open_edges(&mesh).filter(|_| !is_2d(root)) {
+    if let Some((count, min, max)) = open_edges(&mesh).filter(|_| !measured.is_flat) {
         note(
             Verdict::Broken,
             format!(
@@ -396,19 +334,12 @@ pub(crate) fn inspect(
             "Its surface has a gap, so it may not print.",
         );
         // Volumes and bodies of an open surface mean nothing.
-        return Ok(Inspection::new(findings, inspected, 0, String::new()));
+        return Inspection::new(findings, inspected, 0, String::new());
     }
-
-    let mut cuts = Cuts { cache, missed: BTreeMap::new() };
-    cuts.walk(root);
-    for ((start, end), _) in cuts.missed.into_iter().filter(|(_, missed)| *missed) {
+    for Place { name, line, .. } in &measured.missed_cuts {
         note(
             Verdict::Doubtful,
-            format!(
-                "The cut {} (line {}) removes nothing: it lies wholly outside what it should cut.",
-                name_of(outline, &defined, Some((start, end))),
-                line(start)
-            ),
+            format!("The cut {name} (line {line}) removes nothing: it lies wholly outside what it should cut."),
             "One of its holes or cuts is in the wrong place.",
         );
     }
@@ -420,8 +351,8 @@ pub(crate) fn inspect(
     for (vertex, id) in mesh.verts.iter().zip(&owner).filter(|(_, id)| **id != usize::MAX) {
         places.insert(cell(vertex), *id);
     }
-    for (index, placed) in corners.iter().enumerate() {
-        let mut touched: Vec<usize> = placed.iter().filter_map(|p| places.get(&cell(p)).copied()).collect();
+    for (index, part) in measured.parts.iter().enumerate() {
+        let mut touched: Vec<usize> = part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect();
         touched.sort_unstable();
         touched.dedup();
         if touched.is_empty() {
@@ -439,13 +370,13 @@ pub(crate) fn inspect(
         }
     }
     let (mut solids, hollows): (Vec<Body>, Vec<Body>) = bodies.into_iter().partition(|b| b.volume > 0.0);
-    if solids.is_empty() && !is_2d(root) {
+    if solids.is_empty() && !measured.is_flat {
         note(
             Verdict::Broken,
             "The surface is inside out: reverse the point order of every face of the polyhedron.".to_owned(),
             "Part of the shape could not be built correctly.",
         );
-        return Ok(Inspection::new(findings, inspected, 0, String::new()));
+        return Inspection::new(findings, inspected, 0, String::new());
     }
     solids.sort_by(|a, b| b.volume.total_cmp(&a.volume).then(a.min[0].total_cmp(&b.min[0])));
     let names = |body: &Body| {
@@ -579,7 +510,7 @@ pub(crate) fn inspect(
         rows.push(format!("- and {} more", solids.len() - MAXIMUM_ROWS));
     }
     let count = solids.len() as u32;
-    Ok(Inspection::new(findings, inspected, count, rows.join("\n")))
+    Inspection::new(findings, inspected, count, rows.join("\n"))
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.

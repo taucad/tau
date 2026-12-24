@@ -21,7 +21,9 @@ A phone app in which the main action is to say what you want. An assistant write
 | D11 | Metal for the viewer, RealityKit for the room                                                | SceneKit is deprecated. RealityKit has no crisp feature edges and always redraws.                                                                                                                                                        |
 | D12 | Content updates over the air, code updates through TestFlight and the App Store              | Apple allows downloaded data and forbids downloaded native code.                                                                                                                                                                         |
 | D13 | No unit tests; formal verification and the owner's own check                                 | See [AGENTS.md](../AGENTS.md).                                                                                                                                                                                                           |
-| D14 | The app measures every change, shows the assistant a picture and decides when a turn may end | Instructions alone do not make a model check its work, and it approves of its own pictures. See [Tau Brain: Rev0 assistant feedback loop](https://github.com/taucad/tau-brain/blob/main/research/rev0-agent-feedback-loop-blueprint.md). |
+| D14 | One engine, many kernels: a kernel plans, the engine builds                                  | A kernel runs the model's program and names each shape it would make. The engine makes only the shapes it does not have. Reuse, storage and stopping are written once for every modelling language, and one plan can mix kernels.        |
+| D15 | Shapes are named by SHA-256, with the `sha2` crate                                           | A name must be the same on every launch and device, and two shapes must never share one. Rust's own hasher promises neither.                                                                                                             |
+| D16 | The app measures every change, shows the assistant a picture and decides when a turn may end | Instructions alone do not make a model check its work, and it approves of its own pictures. See [Tau Brain: Rev0 assistant feedback loop](https://github.com/taucad/tau-brain/blob/main/research/rev0-agent-feedback-loop-blueprint.md). |
 
 ## What came from Tau
 
@@ -46,7 +48,7 @@ A phone app in which the main action is to say what you want. An assistant write
 ## Known limits
 
 - A model cannot use `include` or `use`, so OpenSCAD libraries such as BOSL2 are not available.
-- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one.
+- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one. Closing a project stops the build at its next part.
 - Sign-in shows “Tau Desktop” as the app's name (D9).
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
 - The check cannot interrupt a slow boolean, so it does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
@@ -56,5 +58,5 @@ A phone app in which the main action is to say what you want. An assistant write
 
 1. Git-based syncing between devices, specified in TLA+ before it is written.
 2. Libraries on the device.
-3. A second modelling language and exact solids behind the same core interface.
+3. A second modelling language and exact solids, as a second kernel (D14).
 4. Android, on the same core.

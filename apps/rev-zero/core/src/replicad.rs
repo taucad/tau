@@ -38,6 +38,29 @@ fn failed(error: Error) -> EngineError {
     }
 }
 
+/// With the line it is about, where that is known.
+fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
+    match error {
+        Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } => {
+            let line = source::line_of(&read(&path).unwrap_or_default(), at);
+            if path == input.path {
+                EngineError::Source { line, reason }
+            } else {
+                EngineError::Geometry { reason: format!("{path}, line {line}: {reason}") }
+            }
+        }
+        error => failed(error),
+    }
+}
+
+/// A value with the range, choices or description its comments give, written as OpenSCAD's
+/// Customizer has them: `width: 40, // [10:5:80]`.
+fn parameter(value: replicad::Value) -> Option<Parameter> {
+    let replicad::Value { name, value, above, beside } = value;
+    let written = format!("// {above}\n{name} = {value}; // {beside}\n");
+    source::parameters(&written).pop().filter(|found| found.name == name).or_else(|| source::plain(name, &value))
+}
+
 fn mesh(
     engine: &replicad::Engine,
     shapes: &[&replicad::Shape],
@@ -51,12 +74,7 @@ fn mesh(
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
-        let program = Program::load(input.path, &read).map_err(|error| match error {
-            Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } if path == input.path => {
-                EngineError::Source { line: source::line_of(&read(&path).unwrap_or_default(), at), reason }
-            }
-            error => failed(error),
-        })?;
+        let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
         let mut warnings = Vec::new();
         let mut values = Vec::new();
         for entry in input.overrides {
@@ -66,7 +84,8 @@ impl Replicad {
             }
         }
         let values = format!("{{{}}}", values.join(","));
-        let model = self.engine.run(&program, &values, &|| stop.check().is_err()).map_err(failed)?;
+        let model = self.engine.run(&program, &values, &|| stop.check().is_err());
+        let model = model.map_err(|error| placed(error, input, &read))?;
         Ok((model, warnings))
     }
 }
@@ -81,7 +100,7 @@ impl Kernel for Replicad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        replicad::defaults(text).into_iter().filter_map(|(name, value)| source::plain(name, &value)).collect()
+        replicad::defaults(text).into_iter().filter_map(parameter).collect()
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

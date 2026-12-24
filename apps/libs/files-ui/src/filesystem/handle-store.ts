@@ -40,7 +40,7 @@
 
 import { Topic } from '@taucad/events';
 import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { generateWorkspaceId, workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -279,7 +279,7 @@ export const isNodeWorkspaceConnected = async (workspace: Workspace): Promise<bo
  */
 export type ProjectFileSystemConfig =
   | {
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly backend: 'indexeddb' | 'opfs';
       readonly providerBasePath: string;
     }
@@ -296,19 +296,19 @@ export type ProjectFileSystemConfig =
        * discovery-reconcile comparison for no durability gain — the workspace
        * row stores the same path.
        */
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly backend: 'node';
       readonly path?: string;
       readonly providerBasePath: string;
     }
   | {
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly backend: 'memory';
       readonly storageRootKey: string;
       readonly providerBasePath: string;
     }
   | {
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly backend: 'webaccess';
       readonly workspaceId: WorkspaceId;
       readonly providerBasePath: string;
@@ -1307,7 +1307,7 @@ export async function createNodeWorkspace(hostPath: string, options?: { name?: s
 // ============ Locate (blueprint D2) ============
 
 /** One project the file service found in a folder: its manifest id and the immediate child directory holding it. @public */
-export type FolderProject = { readonly projectId: string; readonly directory: string };
+export type FolderProject = { readonly projectId: ProjectId; readonly directory: string };
 
 /** What Locate reads from a picked folder before it decides anything (D2 steps 3 and 8). @public */
 export type FolderEvidence = {
@@ -2705,7 +2705,7 @@ export async function getProjectFileSystemConfig(routeKey: string): Promise<Work
  * @param projectId - The project.
  * @returns Its rows, any number.
  */
-export async function getWorkingCopiesOfProject(projectId: string): Promise<WorkingCopyRow[]> {
+export async function getWorkingCopiesOfProject(projectId: ProjectId): Promise<WorkingCopyRow[]> {
   const values = await withDb(async (db) =>
     readRequest(
       db
@@ -3135,7 +3135,7 @@ export async function getWorkingCopyRows(
 export type WorkspaceBindingRepair = {
   /** The row to re-point: a working copy in a workspace row that duplicated another (audit row 12). */
   readonly workingCopyId: WorkingCopyId;
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly sourceWorkspaceId: WorkspaceId;
   readonly providerBasePath: string;
 };
@@ -3149,7 +3149,7 @@ export type WorkspaceBindingRepairSkipReason =
 export type WorkspaceBindingRepairResult = {
   readonly repairedProjectCount: number;
   readonly removedWorkspaceIds: readonly WorkspaceId[];
-  readonly skipped: ReadonlyArray<{ readonly projectId: string; readonly reason: WorkspaceBindingRepairSkipReason }>;
+  readonly skipped: ReadonlyArray<{ readonly projectId: ProjectId; readonly reason: WorkspaceBindingRepairSkipReason }>;
 };
 
 const configByKeyOf = (rows: readonly WorkingCopyRow[]): ReadonlyMap<string, WorkingCopyRow> =>
@@ -3247,14 +3247,14 @@ export async function repairWorkspaceBindings(options: {
           const configs = rawConfigs.flatMap((config) => readWorkingCopyRow(config) ?? []);
           const workspaces = rawWorkspaces.flatMap((value) => readStoredWorkspace(value) ?? []);
           const handleIds = new Set(rawHandleKeys.filter((key): key is string => typeof key === 'string'));
-          const skipped: Array<{ projectId: string; reason: WorkspaceBindingRepairSkipReason }> = [];
+          const skipped: Array<{ projectId: ProjectId; reason: WorkspaceBindingRepairSkipReason }> = [];
           if (
             !workspaces.some(({ workspaceId }) => workspaceId === options.canonicalWorkspaceId) ||
             !handleIds.has(options.canonicalWorkspaceId)
           ) {
             skipped.push(
               ...options.repairs.map(
-                ({ projectId }): { projectId: string; reason: WorkspaceBindingRepairSkipReason } => ({
+                ({ projectId }): { projectId: ProjectId; reason: WorkspaceBindingRepairSkipReason } => ({
                   projectId,
                   reason: 'canonical-disconnected',
                 }),

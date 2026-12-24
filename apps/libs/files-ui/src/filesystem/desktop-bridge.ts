@@ -33,6 +33,10 @@ import type {
 import { isDesktopTarget as isDesktopBuildTarget } from '@taucad/ui-core/lib/build-target';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { machineCeremonyIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import type { QuitAttemptId, AgentHostHoldId, ServicesPortRequestId } from '@taucad/types/desktop-ids';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { RunId } from '@taucad/project-core/chat-history-id';
+import { servicesPortRequestIdSchema } from '@taucad/types/desktop-ids';
 
 /**
  * The `window.tau` object the preload script installs on the desktop build:
@@ -64,8 +68,8 @@ type DesktopShell = {
   /** The quit hold's renderer half (D31, P49). */
   readonly quit?: {
     isReady(): boolean;
-    onAsk(handler: (attemptId: string) => void): () => void;
-    reportQuiesced(attemptId: string, forced: boolean): void;
+    onAsk(handler: (attemptId: QuitAttemptId) => void): () => void;
+    reportQuiesced(attemptId: QuitAttemptId, forced: boolean): void;
     onNavigate(handler: (route: string) => void): () => void;
   };
   /** A `tau serve` daemon `tau open --desktop` handed over (X54); absent on a shell that predates it. */
@@ -89,8 +93,8 @@ type DesktopShell = {
     close(): void;
   };
   readonly agentHost: {
-    retain(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
-    release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
+    retain(workspaceRoot: string, projectId: ProjectId, attachmentId: AgentHostHoldId): Promise<void>;
+    release(workspaceRoot: string, projectId: ProjectId, attachmentId: AgentHostHoldId): Promise<void>;
     /**
      * Absent on a shell that predates the rating relay (LW8). A shell that relays it but predates the host's answer
      * resolves with nothing (chat reconnect D11).
@@ -109,7 +113,11 @@ type DesktopShell = {
     >;
   };
   /** Ask main to broker a port for one concern; answered by a relayed message. */
-  requestServicesPort(requestId: string, concern: string, context?: Readonly<Record<string, string>>): void;
+  requestServicesPort(
+    requestId: ServicesPortRequestId,
+    concern: string,
+    context?: Readonly<Record<string, string>>,
+  ): void;
 };
 
 /**
@@ -120,11 +128,11 @@ export type DesktopRatingAnswer = 'held' | 'pending';
 
 /** One rating the account gave a run's reply in the desktop app. @public */
 export type DesktopRunRating = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The rated copy's route key, which addresses its open host (project identity W8). */
   routeKey: string;
   chatId: ChatId;
-  runId: string;
+  runId: RunId;
   value: 'positive' | 'negative';
   at: number;
 }>;
@@ -246,13 +254,13 @@ export const onDesktopFullscreenChange = (listener: () => void): (() => void) =>
  * @returns The unsubscribe.
  * @public
  */
-export const onDesktopQuitRequested = (handler: (attemptId: string) => void): (() => void) => {
+export const onDesktopQuitRequested = (handler: (attemptId: QuitAttemptId) => void): (() => void) => {
   const shell = isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau : undefined;
   return shell?.quit?.onAsk(handler) ?? ((): void => undefined);
 };
 
 /** Tell main every session has closed, or that the person cut it short. @public */
-export const reportDesktopQuiesced = (attemptId: string, forced: boolean): void => {
+export const reportDesktopQuiesced = (attemptId: QuitAttemptId, forced: boolean): void => {
   if (!isDesktopBuildTarget) {
     return;
   }
@@ -266,7 +274,7 @@ export const reportDesktopQuiesced = (attemptId: string, forced: boolean): void 
 export type DesktopAgentHostConnectInput = {
   readonly workspaceRoot: string;
   /** The project id its row holds: everything the API or the repository reads names it. */
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   /**
    * The working copy's route key (project identity W8), which names the copy's evidence queue and its rating address.
    * A shell that predates it names both by the project id.
@@ -333,9 +341,9 @@ export type DesktopBridge = {
      */
     connect(input: DesktopAgentHostConnectInput): Promise<MessagePort>;
     /** Keep launcher 2 alive for one project session in this renderer. */
-    retain(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
+    retain(workspaceRoot: string, projectId: ProjectId, attachmentId: AgentHostHoldId): Promise<void>;
     /** Release that hold and await launcher shutdown when it was the last one. */
-    release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
+    release(workspaceRoot: string, projectId: ProjectId, attachmentId: AgentHostHoldId): Promise<void>;
     /**
      * Tell the desktop project host that the account rated a run (LW8). The project's open host reports it under the
      * feedback grant at once and answers `held` once settled (chat reconnect D11). Anything else answers `pending`, so
@@ -508,7 +516,7 @@ export const desktopBridge = (): DesktopBridge | undefined => {
       return { awaitElectronRelayedPort };
     });
     servicesRequests += 1;
-    const requestId = `tau-services-${servicesRequests}`;
+    const requestId = servicesPortRequestIdSchema.parse(`tau-services-${servicesRequests}`);
     const relayed = awaitElectronRelayedPort(shell.relayTag, (payload) => payload['requestId'] === requestId);
     shell.requestServicesPort(requestId, concern, context);
     return relayed;

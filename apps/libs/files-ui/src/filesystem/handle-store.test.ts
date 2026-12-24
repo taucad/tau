@@ -10,6 +10,7 @@ import type { WorkingCopyRow } from '#filesystem/working-copy-row.js';
 import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /** The build target the store resolves at module scope; a case sets it before {@link loadStore}. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -731,7 +732,7 @@ describe('storage quota errors', () => {
 
     await expect(
       setProjectFileSystemConfig({
-        projectId: 'proj_000000000000000000001',
+        projectId: projectIdSchema.parse('proj_000000000000000000001'),
         backend: 'indexeddb',
         providerBasePath: 'demo',
       }),
@@ -964,7 +965,11 @@ describe('getProjectRootConfigs', () => {
     const beforeRepoint = await getProjectRootConfigs();
     expect(beforeRepoint.projects).toEqual([]);
 
-    await setProjectFileSystemConfig({ projectId, backend: 'indexeddb', providerBasePath: 'legacy' });
+    await setProjectFileSystemConfig({
+      projectId: exampleId(projectIdSchema, projectId),
+      backend: 'indexeddb',
+      providerBasePath: 'legacy',
+    });
 
     const afterRepoint = await getProjectRootConfigs();
     expect(afterRepoint.projects).toEqual([
@@ -978,13 +983,13 @@ describe('getProjectRootConfigs', () => {
     await applyProjectFileSystemConfigChanges({
       upserts: [
         {
-          projectId: 'proj_000000000000000000001',
+          projectId: projectIdSchema.parse('proj_000000000000000000001'),
           backend: 'webaccess',
           workspaceId: workspace.workspaceId,
           providerBasePath: 'first',
         },
         {
-          projectId: 'proj_000000000000000000002',
+          projectId: projectIdSchema.parse('proj_000000000000000000002'),
           backend: 'webaccess',
           workspaceId: workspace.workspaceId,
           providerBasePath: 'second',
@@ -1022,7 +1027,7 @@ describe('getProjectRootConfigs', () => {
     queryPermission.mockClear();
     await applyProjectFileSystemConfigChanges({
       upserts: Array.from({ length: 500 }, (_, index) => ({
-        projectId: `proj_${String(index).padStart(21, '0')}`,
+        projectId: projectIdSchema.parse(`proj_${String(index).padStart(21, '0')}`),
         backend: 'webaccess',
         workspaceId: workspace.workspaceId,
         providerBasePath: `project-${index}`,
@@ -1072,7 +1077,7 @@ describe('getProjectRootConfigs', () => {
     const replacement = makeHandle('Replacement snapshot');
     const workspace = await createWorkspace(original);
     await setProjectFileSystemConfig({
-      projectId: 'proj_000000000000000000011',
+      projectId: projectIdSchema.parse('proj_000000000000000000011'),
       backend: 'webaccess',
       workspaceId: workspace.workspaceId,
       providerBasePath: 'project',
@@ -1286,7 +1291,7 @@ describe('workspace disconnect and undo', () => {
     const markerBefore = readMarker(handle);
     await applyProjectFileSystemConfigChanges({
       upserts: Array.from({ length: 500 }, (_, index) => ({
-        projectId: `proj_${String(index).padStart(21, '0')}`,
+        projectId: projectIdSchema.parse(`proj_${String(index).padStart(21, '0')}`),
         backend: 'webaccess',
         workspaceId: workspace.workspaceId,
         providerBasePath: `bound-project-${index}`,
@@ -1345,7 +1350,7 @@ describe('workspace disconnect and undo', () => {
       { length: 500 },
       (_, index) =>
         ({
-          projectId: `proj_${String(index).padStart(21, '0')}`,
+          projectId: projectIdSchema.parse(`proj_${String(index).padStart(21, '0')}`),
           backend: 'webaccess',
           workspaceId: connected.workspaceId,
           providerBasePath: `bound-project-${index}`,
@@ -1479,13 +1484,13 @@ describe('workspace binding repair', () => {
     await disconnectWorkspace(source.workspaceId);
     const configs = [
       {
-        projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+        projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
         backend: 'webaccess',
         workspaceId: source.workspaceId,
         providerBasePath: 'alpha',
       },
       {
-        projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+        projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
         backend: 'webaccess',
         workspaceId: source.workspaceId,
         providerBasePath: 'beta',
@@ -1531,7 +1536,7 @@ describe('workspace binding repair', () => {
     const source = await createWorkspace(makeHandle('Previous'));
     await disconnectWorkspace(source.workspaceId);
     const readable = {
-      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
       backend: 'webaccess',
       workspaceId: source.workspaceId,
       providerBasePath: 'alpha',
@@ -1564,7 +1569,7 @@ describe('workspace binding repair', () => {
       repairs: [
         {
           workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(readable.projectId)),
-          projectId: readable.projectId,
+          projectId: exampleId(projectIdSchema, readable.projectId),
           sourceWorkspaceId: source.workspaceId,
           providerBasePath: readable.providerBasePath,
         },
@@ -1583,7 +1588,7 @@ describe('workspace binding repair', () => {
     const source = await createWorkspace(makeHandle('Previous'));
     await disconnectWorkspace(source.workspaceId);
     const config = {
-      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
       backend: 'webaccess',
       workspaceId: source.workspaceId,
       providerBasePath: 'alpha',
@@ -1622,7 +1627,7 @@ describe('workspace binding repair', () => {
       repairs: [
         {
           workingCopyId,
-          projectId: config.projectId,
+          projectId: exampleId(projectIdSchema, config.projectId),
           sourceWorkspaceId: source.workspaceId,
           providerBasePath: config.providerBasePath,
         },
@@ -1651,13 +1656,13 @@ describe('workspace binding repair', () => {
     await disconnectWorkspace(source.workspaceId);
     const configs = [
       {
-        projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+        projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
         backend: 'webaccess',
         workspaceId: source.workspaceId,
         providerBasePath: 'alpha',
       },
       {
-        projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+        projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
         backend: 'webaccess',
         workspaceId: source.workspaceId,
         providerBasePath: 'beta',
@@ -1670,13 +1675,13 @@ describe('workspace binding repair', () => {
       repairs: [
         {
           workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[0].projectId)),
-          projectId: configs[0].projectId,
+          projectId: exampleId(projectIdSchema, configs[0].projectId),
           sourceWorkspaceId: source.workspaceId,
           providerBasePath: 'alpha',
         },
         {
           workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[1].projectId)),
-          projectId: configs[1].projectId,
+          projectId: exampleId(projectIdSchema, configs[1].projectId),
           sourceWorkspaceId: source.workspaceId,
           providerBasePath: 'changed',
         },
@@ -1811,7 +1816,7 @@ describe('project-root configuration broadcasts', () => {
     /* oxlint-disable no-await-in-loop -- The burst must be sequential to reproduce the per-write publish. */
     for (let index = 0; index < 5; index++) {
       await setProjectFileSystemConfig({
-        projectId: `proj_00000000000000000000${index}`,
+        projectId: projectIdSchema.parse(`proj_00000000000000000000${index}`),
         backend: 'indexeddb',
         providerBasePath: `project-${index}`,
       });
@@ -1980,15 +1985,25 @@ describe('removeWorkspace', () => {
     const removed = await createWorkspace(handle);
     const kept = await createWorkspace(makeHandle('Studio'));
     const keptBinding = {
-      projectId: projectId(3),
+      projectId: exampleId(projectIdSchema, projectId(3)),
       backend: 'webaccess',
       workspaceId: kept.workspaceId,
       providerBasePath: 'kept',
     } as const;
     await applyProjectFileSystemConfigChanges({
       upserts: [
-        { projectId: projectId(1), backend: 'webaccess', workspaceId: removed.workspaceId, providerBasePath: 'one' },
-        { projectId: projectId(2), backend: 'webaccess', workspaceId: removed.workspaceId, providerBasePath: 'two' },
+        {
+          projectId: exampleId(projectIdSchema, projectId(1)),
+          backend: 'webaccess',
+          workspaceId: removed.workspaceId,
+          providerBasePath: 'one',
+        },
+        {
+          projectId: exampleId(projectIdSchema, projectId(2)),
+          backend: 'webaccess',
+          workspaceId: removed.workspaceId,
+          providerBasePath: 'two',
+        },
         keptBinding,
       ],
       deletes: [],
@@ -2031,15 +2046,19 @@ describe('removeWorkspace', () => {
       path: '/Users/tester/Studio',
       providerBasePath: 'kept',
     } as const;
-    const home = { projectId: projectId(4), backend: 'node', providerBasePath: 'home-project' } as const;
+    const home = {
+      projectId: exampleId(projectIdSchema, projectId(4)),
+      backend: 'node',
+      providerBasePath: 'home-project',
+    } as const;
     await setProjectFileSystemConfig({
-      projectId: projectId(1),
+      projectId: exampleId(projectIdSchema, projectId(1)),
       backend: 'node',
       path: '/Users/tester/Scratch',
       providerBasePath: 'one',
     });
     await setProjectFileSystemConfig({
-      projectId: projectId(2),
+      projectId: exampleId(projectIdSchema, projectId(2)),
       backend: 'node',
       path: '/Users/tester/Scratch',
       providerBasePath: 'two',
@@ -2391,7 +2410,7 @@ describe('relinkWorkspace (Locate)', () => {
     for (const project of bound) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Seeding rows in order.
       await store.setProjectFileSystemConfig({
-        projectId: project.id,
+        projectId: exampleId(projectIdSchema, project.id),
         backend: 'node',
         path: oldPath,
         providerBasePath: project.directory,
@@ -2427,8 +2446,8 @@ describe('relinkWorkspace (Locate)', () => {
       ]);
       const found = evidence({
         projects: [
-          { projectId: projectId(1), directory: 'beta' },
-          { projectId: projectId(2), directory: 'alpha' },
+          { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'beta' },
+          { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'alpha' },
         ],
       });
 
@@ -2448,7 +2467,9 @@ describe('relinkWorkspace (Locate)', () => {
     it('should keep a hold another tab wrote after Locate read the rows', async () => {
       const store = await loadStore();
       const workspace = await seed(store, [{ id: projectId(1), directory: 'gearbox' }]);
-      const found = evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] });
+      const found = evidence({
+        projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' }],
+      });
       const { transaction } = FakeIDBDatabase.prototype;
       /* Just before the relink's write opens, another tab's pass holds the copy: its transaction commits first. */
       const spy = vi.spyOn(FakeIDBDatabase.prototype, 'transaction').mockImplementation(function (
@@ -2515,8 +2536,8 @@ describe('relinkWorkspace (Locate)', () => {
       ]);
       const found = evidence({
         projects: [
-          { projectId: projectId(1), directory: 'gearbox' },
-          { projectId: projectId(2), directory: 'bracket' },
+          { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' },
+          { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'bracket' },
         ],
       });
 
@@ -2542,7 +2563,9 @@ describe('relinkWorkspace (Locate)', () => {
       ]);
       const before = await rawReadWorkspace(workspace.workspaceId);
       const configsBefore = await nodeConfigs(store);
-      const found = evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] });
+      const found = evidence({
+        projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' }],
+      });
 
       const result = await store.relinkWorkspace(
         workspace.workspaceId,
@@ -2576,7 +2599,9 @@ describe('relinkWorkspace (Locate)', () => {
       const result = await store.relinkWorkspace(
         workspace.workspaceId,
         { backend: 'node', path: newPath, wasGranted: false },
-        ports(evidence({ projects: [{ projectId: projectId(9), directory: 'someone-else' }] })),
+        ports(
+          evidence({ projects: [{ projectId: exampleId(projectIdSchema, projectId(9)), directory: 'someone-else' }] }),
+        ),
       );
 
       expect(result).toEqual({ status: 'confirm-different' });
@@ -2597,12 +2622,15 @@ describe('relinkWorkspace (Locate)', () => {
         ports(
           evidence({
             subfolders: [
-              { name: 'Other', projects: [{ projectId: projectId(9), directory: 'other' }] },
+              {
+                name: 'Other',
+                projects: [{ projectId: exampleId(projectIdSchema, projectId(9)), directory: 'other' }],
+              },
               {
                 name: 'Workshop Moved',
                 projects: [
-                  { projectId: projectId(1), directory: 'gearbox' },
-                  { projectId: projectId(2), directory: 'bracket' },
+                  { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' },
+                  { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'bracket' },
                 ],
               },
             ],
@@ -2621,7 +2649,9 @@ describe('relinkWorkspace (Locate)', () => {
       const result = await store.relinkWorkspace(
         workspace.workspaceId,
         { backend: 'node', path: newPath, wasGranted: false },
-        ports(evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox-v2' }] })),
+        ports(
+          evidence({ projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox-v2' }] }),
+        ),
       );
 
       expect(result).toMatchObject({ status: 'relinked', matched: 1 });
@@ -2644,10 +2674,10 @@ describe('relinkWorkspace (Locate)', () => {
           ...ports(
             evidence({
               projects: [
-                { projectId: projectId(1), directory: 'gearbox' },
-                { projectId: projectId(1), directory: 'gearbox copy' },
-                { projectId: projectId(2), directory: 'bracket-a' },
-                { projectId: projectId(2), directory: 'bracket-b' },
+                { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' },
+                { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox copy' },
+                { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'bracket-a' },
+                { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'bracket-b' },
               ],
             }),
           ),
@@ -2673,7 +2703,9 @@ describe('relinkWorkspace (Locate)', () => {
       const workspace = await seed(store, [{ id: projectId(1), directory: 'gearbox' }]);
       const rowsBefore = await store.listWorkspaces();
       const configsBefore = await nodeConfigs(store);
-      const relinkPorts = ports(evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] }));
+      const relinkPorts = ports(
+        evidence({ projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' }] }),
+      );
 
       const result = await store.relinkWorkspace(
         workspace.workspaceId,
@@ -2699,7 +2731,7 @@ describe('relinkWorkspace (Locate)', () => {
             slug: 'elsewhere',
             createdAt: '2026-07-24T00:11:47.808Z',
           },
-          projects: [{ projectId: projectId(1), directory: 'gearbox' }],
+          projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' }],
         }),
       );
 
@@ -2742,8 +2774,8 @@ describe('relinkWorkspace (Locate)', () => {
       const relinkPorts = ports(
         evidence({
           projects: [
-            { projectId: projectId(1), directory: 'gearbox' },
-            { projectId: projectId(2), directory: 'bracket' },
+            { projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' },
+            { projectId: exampleId(projectIdSchema, projectId(2)), directory: 'bracket' },
           ],
         }),
       );
@@ -2778,7 +2810,9 @@ describe('relinkWorkspace (Locate)', () => {
       const store = await loadStore();
       const workspace = await seed(store, [{ id: projectId(1), directory: 'gearbox' }]);
       const seen: Array<Record<string, unknown> | undefined> = [];
-      const relinkPorts = ports(evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] }));
+      const relinkPorts = ports(
+        evidence({ projects: [{ projectId: exampleId(projectIdSchema, projectId(1)), directory: 'gearbox' }] }),
+      );
       relinkPorts.revokeGrant.mockImplementation(async () => {
         seen.push(await rawReadWorkspace(workspace.workspaceId));
       });

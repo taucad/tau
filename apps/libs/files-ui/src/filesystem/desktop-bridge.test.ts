@@ -11,6 +11,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
 import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectWidget = exampleId(projectIdSchema, 'proj_widget');
+const projectWidgetId = exampleId(projectIdSchema, 'project-widget');
+const projectExample = exampleId(projectIdSchema, 'p');
+const runExample = exampleId(runIdSchema, 'r');
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -202,14 +210,14 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
+        projectId: projectWidget,
         routeKey: 'wc_widget',
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
+      projectId: projectWidget,
       routeKey: 'wc_widget',
       computeMode: 'durable',
     });
@@ -222,14 +230,14 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
+        projectId: projectWidget,
         routeKey: 'wc_widget',
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
+      projectId: projectWidget,
       routeKey: 'wc_widget',
       computeMode: 'durable',
     });
@@ -243,7 +251,7 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
+        projectId: projectWidget,
         routeKey: 'wc_widget',
         computeMode: 'memory',
         machines: 'on',
@@ -251,7 +259,7 @@ describe('desktopBridge', () => {
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
+      projectId: projectWidget,
       routeKey: 'wc_widget',
       computeMode: 'memory',
       machines: 'on',
@@ -336,11 +344,11 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
     const agentHost = desktopBridge()?.agentHost;
 
-    await agentHost?.retain('/projects/widget', 'project-widget', 'window-1');
-    await agentHost?.release('/projects/widget', 'project-widget', 'window-1');
+    await agentHost?.retain('/projects/widget', projectWidgetId, 'window-1');
+    await agentHost?.release('/projects/widget', projectWidgetId, 'window-1');
 
-    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
-    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
+    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
   });
 
   /* LW8: the desktop host that ran a turn reports its rating, so a rating made here reaches it through main. */
@@ -348,7 +356,7 @@ describe('desktopBridge', () => {
     const { rateAgentRun } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
     const rating = {
-      projectId: 'project-widget',
+      projectId: projectWidgetId,
       routeKey: 'wc_widget',
       chatId: chatIdSchema.parse('chat-1'),
       runId: 'run-1',
@@ -370,10 +378,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
+        projectId: projectExample,
         routeKey: 'w',
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -390,10 +398,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
+        projectId: projectExample,
         routeKey: 'w',
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -409,7 +417,7 @@ describe('desktopBridge', () => {
       bridge?.nodeFs.connect(),
       bridge?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
+        projectId: projectWidget,
         routeKey: 'wc_widget',
         computeMode: 'off',
       }),

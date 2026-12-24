@@ -27,6 +27,14 @@ numbers; it never predicts topology.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
+- **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
+  revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
+  in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
+  outline with no such direction, or a drag that needs another one, goes to the kernel too.
+- **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
+  join: a corner of a shell whose sine times the wall is under 0.01 mm, a corner of a fillet that turns by less than
+  0.1 radians. The guards stop before either, and before a corner turns the other way. A shell that did nothing at the
+  base, or had no room for one of its walls, has no `exact` parameter among all those of the solid it hollows.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or

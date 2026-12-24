@@ -185,11 +185,7 @@ export function* solveVertices(
     // Across the axis lies the same section again, turned half round, where the root's own guard reads the same.
     for (const face of vertex.seamFaces) {
       const [out] = eq.local(records[face]!, root);
-      guard(
-        `${label}: Gauss-Newton root keeps its side of the axis`,
-        eq.math.mul(out, Math.sign(out.v) || 1),
-        'topology',
-      );
+      guard(`${label}: Gauss-Newton root keeps its side of the axis`, eq.math.held(out), 'topology');
     }
     counts.newton += 1;
   }

@@ -235,7 +235,7 @@ export function equations(math: Arithmetic) {
     if (quadric.kind === 'cone') {
       const l = local(quadric, chosen);
       const rho = add(quadric.radius!, mul(l[2], tan(quadric.semiAngle!)));
-      guard(`${label}: the root stays on its nappe`, mul(rho, Math.sign(rho.v) || 1), 'topology');
+      guard(`${label}: the root stays on its nappe`, math.held(rho), 'topology');
     }
     return chosen;
   };
@@ -317,7 +317,7 @@ export function equations(math: Arithmetic) {
         }
       }
     }
-    const sameSide = mul(div(side, abs(side)), Math.sign(side.v) || 1);
+    const sameSide = math.held(div(side, abs(side)));
     guard(
       `${label}: Gauss-Newton root stays isolated`,
       mul(mul(sqrt(max(least, term(0))), radius), sameSide),

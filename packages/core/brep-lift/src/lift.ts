@@ -218,7 +218,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   // ---- 1. surfaces by rule
   const interpretation = yield* input.interpreter.interpret(tape, input, resolve, controls);
   for (const item of interpretation.guards) {
-    guard(item.name, item.value, item.source);
+    guard(item.name, item.value, 'rule');
   }
   const marks: LiftMark[] = [...interpretation.marks];
   const candidates = Map.groupBy(
@@ -227,7 +227,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   );
   let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
-    ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
+    ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
 
   /** Where the profiles turn: vertices on them need no choice between roots. */
@@ -304,6 +304,10 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
+  /** The shells and fillets that made a face. */
+  const working = new Set<RuleSurface['offer']>();
+  /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
+  const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
   for (const part of base) {
@@ -379,15 +383,27 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
+      if (matched.has(best.surface)) {
+        doubled.add(best.surface.offer);
+      }
       matched.add(best.surface);
+      if (hits.every(({ surface }) => surface.offer)) {
+        for (const { surface } of hits) {
+          working.add(surface.offer);
+        }
+      }
       const label = `part ${String(part.index)} face ${String(face.index)}`;
       const { record } = recordOf(best.surface, { guard, label });
+      const { turn } = best.surface;
+      if (turn) {
+        guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
+      }
       records.push(record);
       plain.push(plainRecord(record));
       for (const key of ['radius', 'major', 'minor'] as const) {
         const value = record[key];
         if (value && tape.live(value) && Math.abs(value.v) > 1e-12 && !(record.kind === 'cone' && key === 'radius')) {
-          guard(`${label}: ${record.kind} ${key} keeps its sign`, mul(value, Math.sign(value.v)), 'rule');
+          guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
       for (const [index, value] of recordWords(record).entries()) {
@@ -633,7 +649,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           }
           guard(
             `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
-            mul(sub(a.radius, b.radius), Math.sign(ar - br)),
+            math.held(sub(a.radius, b.radius)),
             'topology',
           );
         }
@@ -670,15 +686,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     });
   }
 
-  const offered = interpretation.solids.some(({ surfaces }) => surfaces.some(({ definite }) => !definite));
-  if (offered && [...matched].every(({ definite }) => definite)) {
-    // The kernel's shell or fillet left the solid as it was, and no table word says from which amount on it does not.
-    marks.push({
-      values: interpretation.finders.flatMap(({ consumes }) => consumes),
-      pointers: [],
-      reason: 'no-guard',
-      detail: 'a shell or fillet with no face at the base',
-    });
+  for (const offer of new Set([...candidates.values()].flat().map((surface) => surface.offer))) {
+    if (offer && (!working.has(offer) || doubled.has(offer))) {
+      // The kernel left the solid as it was, or made a hollow that crosses itself: no table word says from which shape
+      // on it does not.
+      marks.push({
+        values: offer,
+        pointers: [],
+        reason: 'no-guard',
+        detail: 'a shell or fillet that made no face, or one face twice',
+      });
+    }
   }
 
   // ---- coincidences at the base: identities for every slot value, or `equality`
@@ -702,7 +720,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     input,
     resolve,
     finders: interpretation.finders,
-    exists: (surface) => surface.definite || matched.has(surface),
+    exists: (surface) => !surface.offer || matched.has(surface),
     identical,
   });
   for (const item of finderGuards.guards) {

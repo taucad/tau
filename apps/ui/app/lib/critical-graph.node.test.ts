@@ -12,7 +12,7 @@
  *   `lib/lazy-skill-resolver.ts`.
  * - The RPC handler stack (LB4d) runs only when a tool call runs: `hooks/rpc-handlers` and the handlers
  *   behind `@taucad/chat/rpc`, whose `install_packages` handler brings `@taucad/bundler-core`'s package
- *   resolver and `semver`. The Packages panel's Install action and the debug probes import it on demand.
+ *   resolver and `semver`. Tool calls and the debug probes import it on demand.
  * - The viewer tier (PL5) loads when its pane mounts: the viewport's `chat-viewer` (three.js, the viewer package
  *   and the runtime client), the code viewer (CodeMirror), the printer viewer (react-three), the canonical part
  *   visuals of the part thumbnails (three.js) and the print preparation (the agent-tool registry and its RPC stack).

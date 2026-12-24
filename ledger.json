@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-24T00:12:34.466Z",
+  "updatedAt": "2026-12-24T00:18:38.236Z",
   "ingested": [
     {
       "run": 48428803243,
@@ -15,19 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 48433726335,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "11e9cee95720663c240ebfa309951a7280170d65",
-      "at": "2026-12-10T00:14:23Z",
-      "conclusion": "success",
-      "artifacts": 14,
-      "counted": 170,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 48434634342,
       "attempt": 1,
       "event": "workflow_run",
@@ -36,19 +23,6 @@
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48435964126,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3544",
-      "sha": "4da3cee5812ee13c8005d2c63a2781f01b079ad3",
-      "at": "2026-12-10T00:12:46Z",
-      "conclusion": "cancelled",
-      "artifacts": 28,
-      "counted": 41875,
       "replayed": 0,
       "rejected": 0
     },
@@ -18567,6 +18541,19 @@
       "counted": 27474,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51470694103,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "3b1f36b98502f5c9ce13d1fe23ca2126e36f3d8a",
+      "at": "2026-12-24T00:18:20Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -18913,14 +18900,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 830,
-      "tests": 830,
+      "executions": 831,
+      "tests": 831,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-23T23:36:22Z",
+      "lastSeen": "2026-12-24T00:18:20Z",
       "targets": {
-        "vitest linux-x64 project=suites": 797
+        "vitest linux-x64 project=suites": 798
       }
     },
     "archive-core:test": {

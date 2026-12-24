@@ -844,7 +844,7 @@ export function* guardBooleans({
         // does from the program's, and a script may multiply that, or ask for a remainder or an angle that jumps there.
         for (let k = 0; k < 7; k += 1) {
           const by = k % 2 ? near : -near;
-          const place = found!.map((value, i) => (i === k >> 1 ? add(value, by) : value));
+          const place = found!.map((value, i) => (i === Math.floor(k / 2) ? add(value, by) : value));
           const lower = createLowering(
             { ...math, sqrt: (value) => mul(math.sqrt(value), 1 + by / 1000) },
             resolve,

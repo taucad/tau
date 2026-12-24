@@ -1,4 +1,7 @@
 import type { FaceTable, PartShadows } from '@taucad/brep-table-core';
+import type { guardBooleans } from '#rules/booleans.js';
+import type { guardFinders } from '#rules/finder.js';
+import type { interpret } from '#rules/interpret.js';
 import type { ScalarGuard, ScalarProgram, ScalarReason, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
 
 /**
@@ -86,6 +89,16 @@ export type LiftRuleName =
   | 'edges.ofLength';
 
 /**
+ * The rule families of `@taucad/brep-lift-core/rules`, opaque to a caller.
+ * @public
+ */
+export type LiftInterpreter = Readonly<{
+  interpret: typeof interpret;
+  guardFinders: typeof guardFinders;
+  guardBooleans: typeof guardBooleans;
+}>;
+
+/**
  * Everything `lift` reads. Nothing here is a kernel type (I5).
  * @public
  */
@@ -105,6 +118,8 @@ export type LiftInput = Readonly<{
   parameters?: readonly string[];
   /** The operation stream, in call order. Finder clauses follow the operation whose selection they make. */
   operations: readonly TracedOperation[];
+  /** The rule families: `liftInterpreter` of `@taucad/brep-lift-core/rules`. */
+  interpreter: LiftInterpreter;
   /** The kernel plugin's mapping from its operations to the rule vocabulary. Unmapped operations have no rule. */
   rules: ReadonlyMap<string, LiftRuleName>;
   /** The script's inequality guards. */

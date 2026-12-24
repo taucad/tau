@@ -5,12 +5,12 @@
  * cannot express is not certified, and the parameters that feed it or consume its selection are at most
  * `first-order` with `no-guard` (detail `finder:<operation>`).
  */
-import { createLowering, isLiftExpression } from '#expression.js';
+import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
 import type { Term, Tape, Vec, Vec3 } from '#tape.js';
-import { numbersOf, pointersOf, planeNormal } from '#rules.js';
-import type { FinderUse, LiftMark } from '#rules.js';
+import { numbersOf, planeNormal } from '#rules/interpret.js';
+import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';

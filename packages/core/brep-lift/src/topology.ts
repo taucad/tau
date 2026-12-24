@@ -178,23 +178,39 @@ function plainContact(a: BaseRecord, b: BaseRecord): PlainEquation | undefined {
 }
 
 /**
+ * The linear equations with their indices, one for each normal. Every equation holds at the vertex, so planes of one
+ * normal are one plane, and the solves read a plane's normal alone: the first of them answers for all.
+ */
+const linearOf = (list: readonly PlainEquation[]): Array<Readonly<{ normal: Vec3; index: number }>> => {
+  const out: Array<Readonly<{ normal: Vec3; index: number }>> = [];
+  for (const [index, { linear }] of list.entries()) {
+    if (linear) {
+      const { normal } = linear;
+      const [x, y, z] = normal;
+      const isKnown = out.some(
+        ({ normal: [a, b, c] }) => (a === x && b === y && c === z) || (a === -x && b === -y && c === -z),
+      );
+      if (!isKnown) {
+        out.push({ normal, index });
+      }
+    }
+  }
+  return out;
+};
+
+/**
  * Whether three or more of the linear equations are independent; the best triple by determinant.
  * @param list - The equations.
  * @returns The triple's indices, or `undefined`.
  */
 export function bestLinearTriple(list: readonly PlainEquation[]): [number, number, number] | undefined {
-  const linear = list.map((equation, index) => ({ equation, index })).filter((item) => item.equation.linear);
+  const linear = linearOf(list);
   let best: [number, number, number] | undefined;
   let bestDet = 1e-6;
   for (let i = 0; i < linear.length; i += 1) {
     for (let j = i + 1; j < linear.length; j += 1) {
       for (let k = j + 1; k < linear.length; k += 1) {
-        const d = Math.abs(
-          dot3(
-            linear[i]!.equation.linear!.normal,
-            cross3(linear[j]!.equation.linear!.normal, linear[k]!.equation.linear!.normal),
-          ),
-        );
+        const d = Math.abs(dot3(linear[i]!.normal, cross3(linear[j]!.normal, linear[k]!.normal)));
         if (d > bestDet + 1e-12) {
           bestDet = d;
           best = [linear[i]!.index, linear[j]!.index, linear[k]!.index];
@@ -211,14 +227,14 @@ export function bestLinearTriple(list: readonly PlainEquation[]): [number, numbe
  * @returns Their indices, or `undefined`.
  */
 export function lineQuadricOf(list: readonly PlainEquation[]): [number, number, number] | undefined {
-  const linear = list.map((equation, index) => ({ equation, index })).filter((item) => item.equation.linear);
+  const linear = linearOf(list);
   const quadric = list.findIndex((equation) => equation.quadric);
   if (quadric === -1) {
     return undefined;
   }
   for (let i = 0; i < linear.length; i += 1) {
     for (let j = i + 1; j < linear.length; j += 1) {
-      if (length3(cross3(linear[i]!.equation.linear!.normal, linear[j]!.equation.linear!.normal)) > 1e-6) {
+      if (length3(cross3(linear[i]!.normal, linear[j]!.normal)) > 1e-6) {
         return [linear[i]!.index, linear[j]!.index, quadric];
       }
     }

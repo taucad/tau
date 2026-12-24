@@ -61,7 +61,24 @@ export type Tape = Readonly<{
   op(op: ScalarRegisterOp, a: Term, b?: Term): Term;
   /** Whether a number depends on a slot. */
   live(value: Term): boolean;
+  /** Whether a number was computed with a function of several pieces: what holds near the base may not hold far away. */
+  pieced(value: Term): boolean;
 }>;
+
+/** Functions of more than one analytic piece. */
+const piecedOps: ReadonlySet<ScalarRegisterOp> = new Set([
+  'abs',
+  'min',
+  'max',
+  'floor',
+  'sqrt',
+  'asin',
+  'acos',
+  'atan2',
+  'pow',
+  'mod',
+  'sel',
+]);
 
 /**
  * A new tape over an empty program builder.
@@ -71,6 +88,7 @@ export function createTape(): Tape {
   const builder = createScalarProgramBuilder();
   /** The number each register holds at the base. */
   const terms: Term[] = [];
+  const pieced = new Set<number>();
   return {
     builder,
     k: (value) => ({ v: value, r: builder.constant(value) }),
@@ -86,10 +104,14 @@ export function createTape(): Tape {
       if (!kept) {
         kept = { v: applyScalarOp(op, b ? [a.v, b.v] : [a.v]), r };
         terms[r] = kept;
+        if (piecedOps.has(op) || pieced.has(a.r) || (b && pieced.has(b.r))) {
+          pieced.add(r);
+        }
       }
       return withHidden(kept, union(a.h, b?.h));
     },
     live: (value) => builder.constantOf(value.r) === undefined,
+    pieced: (value) => pieced.has(value.r),
   };
 }
 

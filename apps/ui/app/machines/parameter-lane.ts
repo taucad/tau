@@ -292,7 +292,25 @@ export type BuildFacts = Readonly<{
   evaluationId: Evaluation['id'] | undefined;
   defaults: Values;
   evaluateOptions: Values;
+  /** The last sample of a drag the kernel has a part in: what its tables were built at, over the record. */
+  dragged: Values | undefined;
 }>;
+
+/** One build of one document. */
+export type Build = Readonly<{ documentId: RuntimeDocument['id']; evaluationId: Evaluation['id'] }>;
+
+const buildKey = ({ documentId, evaluationId }: Build): string => canonicalJson([documentId, evaluationId]);
+
+/**
+ * Whether the program in hand is this build's own.
+ *
+ * @param lane - The unit's lane.
+ * @param build - The build.
+ * @returns `true` when it is.
+ */
+export function isProgramOfBuild({ program }: ParameterLane, build: Build | undefined): boolean {
+  return program !== undefined && build !== undefined && program.build === buildKey(build);
+}
 
 /**
  * The lane once its document has closed: no table, program or answer outlives the document that made it, and what this
@@ -334,7 +352,8 @@ export function panesOfPreview(
 
 /**
  * A pane's table came on screen. A committed table is to be compared with the program before it, whether it was
- * just built or came from a cache; one that carries its own program is planned with once that is done.
+ * just built or came from a cache; one that carries its own program is planned with once that is done. A drag's table
+ * is compared with nothing, as its release will be, but its own program takes the drag over from the kernel.
  *
  * @param lane - The unit's lane.
  * @param change - The pane, and its table.
@@ -344,26 +363,23 @@ export function panesOfPreview(
 export function showTable(
   lane: ParameterLane,
   { viewer, shown }: Readonly<{ viewer: string; shown: ShownTable }>,
-  { evaluationId, defaults, evaluateOptions }: BuildFacts,
+  { evaluationId, defaults, evaluateOptions, dragged }: BuildFacts,
 ): ParameterLane {
   const next: ParameterLane = { ...lane, shown: { ...lane.shown, [viewer]: shown } };
   const source = sourceOf(shown, evaluateOptions);
-  // A drag's table, or one an edit has already superseded, was not built at the record's values.
-  if (
-    shown.rendering.transient ||
-    shown.rendering.evaluationId !== evaluationId ||
-    source === undefined ||
-    !isBuiltFromRecord(shown)
-  ) {
+  const { transient } = shown.rendering;
+  // The values of a table an edit has already superseded are not known.
+  if (shown.rendering.evaluationId !== evaluationId || source === undefined || !isBuiltFromRecord(shown)) {
     return next;
   }
-  const values = merged(defaults, shown.record) as Values;
+  const committed = merged(defaults, shown.record) as Values;
+  const values = transient && dragged !== undefined ? (merged(committed, dragged) as Values) : committed;
   let program = lane.program?.source === source ? lane.program : undefined;
   const mask = lane.demotions[source] ?? {};
   let { comparisons, compared } = lane;
   const { engine } = lane;
-  const build = canonicalJson([shown.documentId, evaluationId]);
-  if (program !== undefined) {
+  const build = buildKey({ documentId: shown.documentId, evaluationId });
+  if (program !== undefined && !transient) {
     const changed = changedValues(program.values, values);
     // Where no value changed a program claims nothing, and a build's second answer has the table of its first.
     if (Object.keys(changed).length > 0 && (compared?.previous !== program.content || compared.build !== build)) {
@@ -438,33 +454,50 @@ export function answerComparison(
   };
 }
 
+/** A build's table whose program is asked for. */
+export type AskedTable = Build &
+  Readonly<{
+    request: TableRequest;
+    /** The table itself, when it is on screen and came with its program: only the arithmetic is missing. */
+    shown?: ShownTable;
+  }>;
+
 /**
- * The table whose program is still to be asked for: on screen, committed, current, plain and within
- * {@link parametricTableLimit}. One answer is kept for each request, so a request is made once for a build. A table that
- * came with its program counts too, until the lane has the arithmetic to use it.
+ * The table whose program is still to be asked for. It need not be on screen yet: a pane that shows an earlier build's
+ * table soon shows this one's, and a program asked for at once is there when the table is. The size of the table on
+ * screen decides whether it is within {@link parametricTableLimit}. One answer is kept for each request, so a request is
+ * made once for a build. A table that came with its program counts too, until the lane has the arithmetic to use it.
  *
  * @param lane - The unit's lane.
- * @param evaluationId - The evaluation of the unit's current values, or `undefined` while an edit is on its way.
- * @returns The table, or `undefined` when there is nothing to ask.
+ * @param build - The build of the unit's current values, or `undefined` while an edit is on its way.
+ * @returns What to ask for, or `undefined` when there is nothing to ask.
  */
-export function tableWithoutProgram(
-  lane: ParameterLane,
-  evaluationId: Evaluation['id'] | undefined,
-): ShownTable | undefined {
-  return Object.values(lane.shown).find(
-    ({ rendering, request, content, artifact }) =>
-      (artifact === undefined
-        ? content.byteLength <= parametricTableLimit
-        : artifact.capability === 'traced' && lane.engine === undefined) &&
-      !rendering.transient &&
-      rendering.evaluationId === evaluationId &&
-      lane.answers[tableRequestKey(request)]?.evaluationId !== evaluationId,
-  );
+export function tableWithoutProgram(lane: ParameterLane, build: Build | undefined): AskedTable | undefined {
+  if (build === undefined) {
+    return undefined;
+  }
+  for (const shown of Object.values(lane.shown)) {
+    const { documentId, rendering, request, content, table, artifact } = shown;
+    if (
+      documentId !== build.documentId ||
+      lane.answers[tableRequestKey(request)]?.evaluationId === build.evaluationId
+    ) {
+      continue;
+    }
+    if (artifact !== undefined && rendering.evaluationId === build.evaluationId) {
+      if (artifact.capability === 'traced' && lane.engine === undefined) {
+        return { ...build, request, shown };
+      }
+    } else if ((artifact === undefined ? content : table.bytes).byteLength <= parametricTableLimit) {
+      return { ...build, request };
+    }
+  }
+  return undefined;
 }
 
 /** What the second request answered for a table. */
 export type TableAnswer = Readonly<{
-  asked: ShownTable;
+  asked: AskedTable;
   rendering: SuccessfulRendering | undefined;
   engine?: ParameterLaneEngine;
 }>;
@@ -483,10 +516,7 @@ export function answerTable(
   { asked, rendering, engine = lane.engine }: TableAnswer,
   facts: BuildFacts,
 ): ParameterLane {
-  const {
-    documentId,
-    rendering: { evaluationId },
-  } = asked;
+  const { documentId, evaluationId, shown } = asked;
   const next: ParameterLane = {
     ...lane,
     engine,
@@ -495,9 +525,8 @@ export function answerTable(
       [tableRequestKey(asked.request)]: { documentId, evaluationId, ...(rendering === undefined ? {} : { rendering }) },
     },
   };
-  const viewer =
-    asked.artifact === undefined ? undefined : Object.keys(lane.shown).find((pane) => lane.shown[pane] === asked);
-  return viewer === undefined ? next : showTable(next, { viewer, shown: asked }, facts);
+  const viewer = shown === undefined ? undefined : Object.keys(lane.shown).find((pane) => lane.shown[pane] === shown);
+  return shown === undefined || viewer === undefined ? next : showTable(next, { viewer, shown }, facts);
 }
 
 /**
@@ -576,8 +605,8 @@ const isRecordDrawn = (
  *
  * @param lane - The unit's lane.
  * @param facts - Every pane that presents the unit, the source's defaults and the record's current values, which can be
- *   ahead of the table on screen, whether the drag in hand has gone to the kernel, where it stays, and whether the last
- *   build failed, after which the unit follows no drag.
+ *   ahead of the table on screen, whether the kernel answers the drag in hand, and whether the last build failed, after
+ *   which the unit follows no drag.
  * @returns The levels, the same object while nothing changes; empty while no pane is on a table view.
  */
 export function currentLevels(
@@ -621,6 +650,22 @@ export type TableSample = Readonly<{
   isKernelFree?: boolean;
 }>;
 
+/** The program's answer to a sample, whatever is on screen: every parameter that differs from its table's build. */
+const planSample = (
+  { program, demotions }: ParameterLane,
+  engine: ParameterLaneEngine,
+  { parameters, record, defaults }: TableSample & Readonly<{ defaults: Values }>,
+): ScalarPreviewPlan | undefined => {
+  if (program === undefined) {
+    return undefined;
+  }
+  const committed = record === undefined ? program.values : (merged(defaults, record) as Values);
+  return engine.planPreview(
+    engine.applyDemotions(program.artifact, demotions[program.source] ?? {}),
+    changedValues(program.values, merged(committed, parameters) as Values),
+  );
+};
+
 /**
  * Plan a drag sample with the program: every parameter that differs from its table's build, not only the dragged one.
  *
@@ -632,7 +677,7 @@ export type TableSample = Readonly<{
  */
 export function planTableStep(
   lane: ParameterLane,
-  { parameters, record, isKernelFree = false }: TableSample,
+  sample: TableSample,
   { viewers, defaults }: Readonly<{ viewers: readonly string[]; defaults: Values }>,
 ): Readonly<{ preview: TablePreview }> | Readonly<{ step: ParameterLaneStep }> | undefined {
   const { engine, program } = lane;
@@ -640,12 +685,12 @@ export function planTableStep(
   if (engine === undefined || program === undefined || shown === undefined || !isProgramShown(lane, viewers)) {
     return undefined;
   }
-  const committed = record === undefined ? program.values : (merged(defaults, record) as Values);
-  const plan = engine.planPreview(
-    engine.applyDemotions(program.artifact, lane.demotions[program.source] ?? {}),
-    changedValues(program.values, merged(committed, parameters) as Values),
-  );
+  const plan = planSample(lane, engine, { ...sample, defaults });
+  if (plan === undefined) {
+    return undefined;
+  }
   if (plan.lane === 'program') {
+    const { parameters, isKernelFree = false } = sample;
     return { preview: { hash: shown.rendering.hash, content: program.content, plan, parameters, isKernelFree } };
   }
   return {
@@ -654,4 +699,67 @@ export function planTableStep(
         ? { lane: 'kernel', causes: [], approximate: plan.approximate }
         : { lane: 'kernel', causes: plan.causes },
   };
+}
+
+/**
+ * What a drag sample waits for that the program of the build in hand would draw: the `check` of an arrived table, or that
+ * `program` itself, on its way from the kernel or to a pane.
+ */
+export type LaneWait = 'check' | 'program';
+
+/** Whether the build's program can be expected to draw a sample: the one before it does, or nothing says otherwise. */
+const isDrawExpected = (
+  lane: ParameterLane,
+  sample: TableSample,
+  { defaults, build }: Readonly<{ defaults: Values; build: Build }>,
+): boolean => {
+  const { engine, program, levels, unchecked } = lane;
+  if (engine !== undefined && program !== undefined) {
+    return planSample(lane, engine, { ...sample, defaults })?.lane === 'program';
+  }
+  return (
+    !unchecked.some((known) => known.build === buildKey(build)) &&
+    scalarPointers(sample.parameters).every(([pointer]) =>
+      [undefined, 'exact', 'pose'].includes(levels[pointer]?.level),
+    )
+  );
+};
+
+/**
+ * What a sample that {@link planTableStep} does not draw waits for.
+ *
+ * @param lane - The unit's lane.
+ * @param sample - The sample.
+ * @param facts - The source's defaults, every pane that presents the unit, and the build of its current values.
+ * @returns `undefined` when waiting would change nothing: a value past a guard, a pane that shows something else, a check
+ *   that could not be made, or a build that has no program.
+ */
+export function awaitedByStep(
+  lane: ParameterLane,
+  sample: TableSample,
+  { viewers, defaults, build }: Readonly<{ viewers: readonly string[]; defaults: Values; build: Build | undefined }>,
+): LaneWait | undefined {
+  const { program, comparisons, answers } = lane;
+  const panes = viewers.flatMap((viewer) => lane.shown[viewer] ?? []);
+  const [first] = panes;
+  if (build === undefined || first === undefined || panes.length < viewers.length) {
+    return undefined;
+  }
+  const request = tableRequestKey(first.request);
+  if (
+    panes.some((pane) => tableRequestKey(pane.request) !== request) ||
+    !isDrawExpected(lane, sample, { defaults, build })
+  ) {
+    return undefined;
+  }
+  if (program !== undefined && comparisons.some(({ source }) => source === program.source)) {
+    return 'check';
+  }
+  if (tableWithoutProgram(lane, build) !== undefined) {
+    return 'program';
+  }
+  const answer = answers[request];
+  const content = answer?.evaluationId === build.evaluationId ? answer.rendering?.artifact.content : undefined;
+  // On every screen and still not planned with, it is of no use to a drag.
+  return content !== undefined && panes.some((pane) => pane.content !== content) ? 'program' : undefined;
 }

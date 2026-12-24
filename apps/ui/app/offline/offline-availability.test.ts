@@ -58,7 +58,13 @@ describe('readOfflineAvailability (OW4)', () => {
       registration: undefined,
       controller: createController({ whole: true, buildId: 1000, bytesLeft: 0, bytesTotal: 2048 }),
     });
-    expect(reading).toStrictEqual({ whole: true, bytesLeft: 0, bytesTotal: 2048 });
+    expect(reading).toStrictEqual({
+      whole: true,
+      bytesLeft: 0,
+      bytesTotal: 2048,
+      settled: undefined,
+      cause: undefined,
+    });
   });
 
   it('should read not whole once a new version is active, whatever an earlier reading said: nothing is remembered', async () => {
@@ -77,6 +83,8 @@ describe('readOfflineAvailability (OW4)', () => {
       whole: false,
       bytesLeft: 512,
       bytesTotal: 2048,
+      settled: undefined,
+      cause: undefined,
     });
 
     recordWhole(records, 2000);
@@ -121,6 +129,8 @@ describe('readOfflineAvailability (OW4)', () => {
       whole: false,
       bytesLeft: undefined,
       bytesTotal: undefined,
+      settled: undefined,
+      cause: undefined,
     });
   });
 
@@ -149,7 +159,13 @@ describe('readOfflineAvailability (OW4)', () => {
         return () => undefined;
       },
     });
-    expect(silent).toStrictEqual({ whole: false, bytesLeft: undefined, bytesTotal: undefined });
+    expect(silent).toStrictEqual({
+      whole: false,
+      bytesLeft: undefined,
+      bytesTotal: undefined,
+      settled: undefined,
+      cause: undefined,
+    });
     expect(waits).toStrictEqual([offlineAvailabilityWait]);
   });
 
@@ -170,8 +186,45 @@ describe('readOfflineAvailability (OW4)', () => {
         whole: true,
         bytesLeft: undefined,
         bytesTotal: undefined,
+        settled: undefined,
+        cause: undefined,
       },
     );
     expect(posted).toStrictEqual([]);
+  });
+
+  it('should read the active version’s settled record, with or without its shells, and whole over it', async () => {
+    const { storage, records } = createStorage();
+    activate(records, 1000);
+    const missing = Array.from({ length: 12 }, (_, index) => ({
+      url: `/assets/blocked-${String(index)}.js`,
+      reason: 'blocked',
+    }));
+    const recordSettled = (shells: boolean): void => {
+      records.set(versionRecordKeys.settled(origin, 1000), JSON.stringify({ superseded: [], missing, shells }));
+    };
+    const read = async () =>
+      readOfflineAvailability({ caches: storage, origin, controller: null, registration: undefined });
+    recordSettled(true);
+    expect((await read()).settled).toStrictEqual({
+      count: 12,
+      paths: missing.slice(0, 10).map(({ url }) => url),
+      shells: true,
+    });
+    recordSettled(false);
+    expect(await read()).toMatchObject({ whole: false, settled: { count: 12, shells: false } });
+    recordWhole(records, 1000);
+    expect(await read()).toMatchObject({ whole: true, settled: undefined });
+  });
+
+  it('should read the cause the controlling worker names: paused for headroom, stopped for quota', async () => {
+    const { storage, records } = createStorage();
+    activate(records, 1000);
+    for (const cause of ['no-headroom', 'quota'] as const) {
+      const controller = createController({ whole: false, buildId: 1000, bytesLeft: 512, bytesTotal: 2048, cause });
+      // oxlint-disable-next-line no-await-in-loop -- two causes, one reading each.
+      const reading = await readOfflineAvailability({ caches: storage, origin, controller, registration: undefined });
+      expect(reading).toStrictEqual({ whole: false, bytesLeft: 512, bytesTotal: 2048, settled: undefined, cause });
+    }
   });
 });

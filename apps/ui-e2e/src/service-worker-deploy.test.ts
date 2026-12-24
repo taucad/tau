@@ -1625,4 +1625,60 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     expect(state).toStrictEqual({ script: undefined, caches: [] });
     expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()) === undefined)).toBe(true);
   }, 240_000);
+
+  /* OW7, FL4 across an update (offline PWA blueprint OW7; Settled versions, Update's diff batch): an S3 example model
+   * that both deploys share is refused to the worker's own fetch only, so deploy 1 settles without it. Deploy 2 renames
+   * the chat viewer's chunk: its install runs the diff batch because the active version is settled, storing the renamed
+   * chunk before it activates while the page waits on the publication viewer (off the fill's allowlist, so no batch
+   * runs). Back on an app page, deploy 2's fill settles again within two batches: one strike, then `blocked`. Before
+   * OW7 deploy 1 never ended, and no update on that device ran a diff batch. */
+  it('FL4: should run the next update’s diff batch on a settled device and settle it again within two batches', async () => {
+    if (browser === undefined) {
+      expect.fail('the browser did not start');
+    }
+    const renamed = await prepareDeploys('service-worker-fl4-deploy', { rename: viewerChunk });
+    cleanups.push(async () => renamed.remove());
+    const live = await startDeployServer(
+      renamed.builds,
+      { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+      { hold: false, retain: true },
+    );
+    server = live;
+    const blocked = readCatalogue().find((entry) => entry.group === 'S3' && !renamed.renamed.has(entry.url))?.url;
+    if (blocked === undefined) {
+      expect.fail('the catalogue holds no S3 file both deploys share');
+    }
+    live.inject({ path: blocked, answer: 'reset', destination: workerOnly });
+    context = await browser.newContext();
+    await context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+    });
+    await context.addInitScript(fillLogPageScript);
+    await context.addCookies([{ name: 'tau-entry', value: 'app', url: live.origin }]);
+    const page = await context.newPage();
+    const lastAnswer = async (): Promise<string | undefined> =>
+      readFillTraffic(page).then(({ answers }) => answers.at(-1));
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForControllingWorker(page);
+    await expect.poll(lastAnswer, { timeout: 300_000, interval: 500 }).toBe('settled');
+
+    await page.goto(`${live.origin}${publicationPage}`, { waitUntil: 'load' });
+    live.deploy();
+    await activateNextWorker(page);
+    const { to: chunk } = renamedOne(renamed, viewerChunk);
+    const afterInstall = {
+      asked: (await readFillTraffic(page)).asked,
+      diffStored: (await readPrecachedUrls(page)).includes(chunk),
+    };
+    expect(afterInstall).toStrictEqual({ asked: 0, diffStored: true });
+
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await expect.poll(lastAnswer, { timeout: 120_000, interval: 500 }).toBe('settled');
+    const { answers } = await readFillTraffic(page);
+    expect({
+      build: await readBuildIdOf(page),
+      withinTwoBatches: answers.length <= 2,
+      blockedStored: (await readPrecachedUrls(page)).includes(blocked),
+    }).toStrictEqual({ build: String(renamed.nextBuildId), withinTwoBatches: true, blockedStored: false });
+  }, 900_000);
 });

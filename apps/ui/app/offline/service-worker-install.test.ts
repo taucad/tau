@@ -2,10 +2,16 @@
  * The worker's install under safe mode's stop (offline PWA blueprint revision 6, OW3; H4 and the gated-writes row):
  * the real `service-worker.ts`, loaded over a Cache Storage double, gets the stop while its install is still at its
  * start. Once the stop is acknowledged and the page has swept, the install creates no cache and writes nothing.
+ *
+ * OW7 adds two rows on the same real worker: an update's install runs its diff batch when the active version is
+ * settled, and a version-state question to a worker start that ran no batch names `no-headroom` when the next entry
+ * does not fit.
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stopCachingMessageType, versionStateCacheName } from '#offline/pwa-messages.js';
+import { stopCachingMessageType, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
+import { headroomMinimumBytes, versionRecordKeys } from '#offline/service-worker-store.js';
+import { activeVersionPath, recordKey } from '#offline/version-records.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 
 type Listener = (event: unknown) => void;
@@ -77,16 +83,27 @@ const createCacheStorage = (
   return { storage, stores, puts };
 };
 
+/** What a row changes about the loaded worker: more catalogue files, and the storage estimate. */
+type WorkerOptions = Readonly<{
+  lazy?: readonly string[];
+  estimate?: () => Promise<{ usage?: number; quota?: number }>;
+}>;
+
 /** Load the real worker over the doubles; answers its listeners by type. */
-const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage']) => {
+const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage'], options: WorkerOptions = {}) => {
   const listeners = new Map<string, Listener[]>();
-  vi.stubGlobal('__WB_MANIFEST', [{ url: '/index.html', revision: 'r1' }, '/assets/boot-abc123.js']);
+  const lazy = options.lazy ?? [];
+  vi.stubGlobal('__WB_MANIFEST', [{ url: '/index.html', revision: 'r1' }, '/assets/boot-abc123.js', ...lazy]);
   vi.stubGlobal('__TAU_PRECACHE_CLASSES', {});
   vi.stubGlobal('__TAU_BUILD_ID', 2);
   vi.stubGlobal('__TAU_CATALOGUE', [
     ['/index.html', 'boot', 10],
     ['/assets/boot-abc123.js', 'boot', 10],
+    ...lazy.map((url) => [url, 'S1', 10]),
   ]);
+  if (options.estimate !== undefined) {
+    vi.stubGlobal('navigator', { onLine: true, storage: { estimate: options.estimate } });
+  }
   vi.stubGlobal('caches', caches);
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('clients', { matchAll: async () => [], claim: async () => undefined });
@@ -174,5 +191,66 @@ describe('the install under safe mode’s stop (H4, gated writes)', () => {
     expect(doubles.puts).toStrictEqual([]);
     expect([...doubles.stores.keys()].filter((name) => name.startsWith('tau-precache-'))).toStrictEqual([]);
     expect(doubles.stores.has(versionStateCacheName)).toBe(false);
+  });
+});
+
+describe('a settled version (OW7)', () => {
+  const lazyChunk = '/assets/lazy-def456.js';
+  const { origin } = globalThis.location;
+
+  it('should run an update’s diff batch when the active version is settled', async () => {
+    const doubles = createCacheStorage({});
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await versions.put(recordKey(origin, activeVersionPath), new Response('1'));
+    await versions.put(
+      versionRecordKeys.settled(origin, 1),
+      Response.json({
+        superseded: [],
+        missing: [{ url: '/assets/blocked-aaa111.js', reason: 'blocked' }],
+        shells: true,
+      }),
+    );
+    doubles.puts.length = 0;
+    const worker = await loadWorker(doubles.storage, { lazy: [lazyChunk] });
+
+    await worker.dispatch('install', {});
+
+    const precached = doubles.puts.filter((put) => put.startsWith('tau-precache-')).map((put) => put.split(' ')[1]);
+    expect(precached).toContain(`${origin}${lazyChunk}`);
+  });
+
+  /** Ask the loaded worker the version-state question, as Settings' row does, and return its answer. */
+  const askVersionState = async (worker: Awaited<ReturnType<typeof loadWorker>>): Promise<Record<string, unknown>> =>
+    new Promise((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port; the answer is what the row waits for.
+      void worker.dispatch('message', {
+        data: { type: versionStateMessageType },
+        ports: [
+          {
+            postMessage: (answer: Record<string, unknown>) => {
+              resolve(answer);
+            },
+          },
+        ],
+      });
+    });
+
+  it('should name no-headroom to a worker start that ran no batch when its next entry does not fit, and no cause with room', async () => {
+    const quota = 4 * headroomMinimumBytes;
+    const tight = await loadWorker(createCacheStorage({}).storage, {
+      lazy: [lazyChunk],
+      // Five bytes of room above the headroom; every entry is ten.
+      estimate: async () => ({ quota, usage: quota - headroomMinimumBytes - 5 }),
+    });
+    await expect(askVersionState(tight)).resolves.toMatchObject({ whole: false, cause: 'no-headroom' });
+
+    vi.unstubAllGlobals();
+    const roomy = await loadWorker(createCacheStorage({}).storage, {
+      lazy: [lazyChunk],
+      estimate: async () => ({ quota, usage: 0 }),
+    });
+    const answer = await askVersionState(roomy);
+    expect(answer).toMatchObject({ whole: false });
+    expect(answer).not.toHaveProperty('cause');
   });
 });

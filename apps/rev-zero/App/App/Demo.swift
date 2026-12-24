@@ -1,5 +1,8 @@
 #if DEBUG
 import Foundation
+import QuickLook
+import RealityKit
+import UIKit
 
 /// Opens a known project on a known view, so CI can photograph every screen. Debug builds only.
 ///
@@ -18,6 +21,7 @@ enum Demo {
                 try await app.open(example)
                 await app.document?.settled()
                 _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-sliders" ? .sliders : .model)
+                if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             try await app.create(named: name)
@@ -40,6 +44,31 @@ enum Demo {
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
         }
+    }
+
+    /// Share the open model as USDZ, read it back with RealityKit, and open it in the system's own viewer.
+    private static func showShared(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
+        let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
+        let size = try await Entity(contentsOf: file.url).visualBounds(relativeTo: nil).extents
+        print("demo shared: \(data.count) bytes, \(size.x) × \(size.y) × \(size.z) m") // lint: allow read by CI
+        let viewer = QLPreviewController()
+        shared = Shared(url: file.url)
+        viewer.dataSource = shared
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        scene?.keyWindow?.rootViewController?.present(viewer, animated: false)
+        // It reads the file in a process of its own and does not say when it is done.
+        try await Task.sleep(for: .seconds(8))
+    }
+
+    private static var shared: Shared?
+
+    private final class Shared: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        init(url: URL) { self.url = url }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { url as NSURL }
     }
 
     private static let name = "Desk tidy"

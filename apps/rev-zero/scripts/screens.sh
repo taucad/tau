@@ -39,7 +39,7 @@ failed=0
 for view in welcome projects model selection sliders parts conversation settings; do
   shoot "$view" light || failed=1
 done
-for view in assembly assembly-sliders assembly-parts; do shoot "$view" light || failed=1; done
+for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1

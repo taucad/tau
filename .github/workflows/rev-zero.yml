@@ -1,4 +1,4 @@
-name: Rev Zero
+name: Rev0
 
 # The native iOS app in apps/rev-zero. It lives on its own trunk, `rev-zero`, and shares no build with the
 # rest of the repository. There are no unit tests by design: rules are proved with Kani, and the app is built and

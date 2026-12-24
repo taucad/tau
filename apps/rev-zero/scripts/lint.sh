@@ -27,5 +27,6 @@ forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (
 forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
 forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
+forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
 exit "$failed"

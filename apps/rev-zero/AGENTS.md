@@ -1,4 +1,4 @@
-# Rev Zero
+# Rev0
 
 A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for what was decided and why, and [the README](README.md) for commands.
 
@@ -38,6 +38,7 @@ The web version ran out of memory on phones. Treat growth as a defect.
 
 ## Interface
 
+- The name is written **Rev0**, with the digit and no space.
 - Minimal. No file viewer, no code, no OpenSCAD words. `Naming` holds the plain ones.
 - Every screen carries `AgentBar`. A new screen adds itself to `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool that uses the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark our own `// CUSTOM:` with the reason.

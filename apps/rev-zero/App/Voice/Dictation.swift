@@ -169,7 +169,7 @@ nonisolated enum DictationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noMicrophone: "Allow the microphone in Settings to talk to Rev Zero, or type instead."
+        case .noMicrophone: "Allow the microphone in Settings to talk to Rev0, or type instead."
         case .unavailable: "Speech is not available in your language on this device. You can type instead."
         }
     }

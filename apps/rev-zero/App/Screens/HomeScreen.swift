@@ -15,7 +15,7 @@ struct HomeScreen: View {
                 if app.isLoaded, app.projects.isEmpty { welcome } else { grid }
             }
             .background(Theme.canvas)
-            .navigationTitle("Rev Zero")
+            .navigationTitle("Rev0")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }

@@ -1,4 +1,4 @@
-//! Rev Zero's CAD core.
+//! Rev0's CAD core.
 //!
 //! OpenSCAD source goes in; a list of placed, coloured parts comes out. Two
 //! ideas keep edits cheap:

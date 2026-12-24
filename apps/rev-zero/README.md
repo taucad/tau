@@ -1,6 +1,6 @@
-# Rev Zero
+# Rev0
 
-Say what you want to make. Rev Zero builds a 3D model you can turn, resize with sliders, stand on your desk through the camera and send to a printer.
+Say what you want to make. Rev0 builds a 3D model you can turn, resize with sliders, stand on your desk through the camera and send to a printer.
 
 It is a native app for iPhone and iPad (iOS 26 or later). Models are OpenSCAD underneath, evaluated on the device by [OpenRSCAD](https://github.com/taucad/openrscad) compiled to native code.
 

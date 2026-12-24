@@ -519,7 +519,11 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     let is_assembly = measured.parts.iter().any(|part| part.own.is_some());
     for body in solids.iter().filter(|_| !is_assembly) {
         if body.min[2] - min[2] > 0.05 {
-            if solids.len() <= MAXIMUM_ROWS {
+            // A lid over its box or a pot over its saucer has something under it.
+            let is_under = |other: &Body| {
+                other.min[2] < body.min[2] && (0..2).all(|a| other.min[a] < body.max[a] && body.min[a] < other.max[a])
+            };
+            if solids.len() <= MAXIMUM_ROWS && !solids.iter().any(is_under) {
                 let height = number(body.min[2] - min[2]);
                 note(Verdict::Sound, format!("{} hangs {height} mm up with nothing under it.", names(body)), "");
             }

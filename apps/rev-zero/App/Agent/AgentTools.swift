@@ -197,7 +197,7 @@ extension AppModel {
             var part: InspectedPart?
             if let name = input["part"]?.string, !name.isEmpty {
                 let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
-                part = parts.first { $0.name == name }
+                part = parts.first { $0.name == name } ?? InspectedPart(statement: name, in: parts)
                 guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
             }
             return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
@@ -305,6 +305,20 @@ extension AppModel {
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
         return ToolResult(text: text, image: picture.data)
+    }
+}
+
+private extension InspectedPart {
+    /// One statement that draws several pieces makes `lid 1` and `lid 2`; “lid” means all of them.
+    init?(statement name: String, in parts: [InspectedPart]) {
+        let pieces = parts.filter { $0.name.hasPrefix(name + " ") && UInt($0.name.dropFirst(name.count + 1)) != nil }
+        guard var whole = pieces.first else { return nil }
+        for piece in pieces.dropFirst() {
+            whole.min = zip(whole.min, piece.min).map { Swift.min($0, $1) }
+            whole.max = zip(whole.max, piece.max).map { Swift.max($0, $1) }
+        }
+        whole.name = name
+        self = whole
     }
 }
 

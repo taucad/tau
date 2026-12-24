@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": 7,
-  "model": "claude-opus-5-5",
+  "version": 8,
+  "model": "anthropic-claude-opus-5.5",
   "effort": "medium",
   "maximumTokens": 32000,
   "instructions": [

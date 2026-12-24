@@ -45,13 +45,6 @@ nonisolated enum Gateway {
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue("openscad", forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
-        #if DEBUG
-        if let key = Trial.key, let provider = URL(string: "https://api.anthropic.com/v1/messages") {
-            request.url = provider
-            request.setValue(nil, forHTTPHeaderField: "Authorization")
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
-        }
-        #endif
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -69,9 +62,6 @@ nonisolated enum Gateway {
         var assembler = ReplyAssembler()
         for try await line in bytes.lines where line.hasPrefix("data:") {
             let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
-            #if DEBUG
-            await Trial.saw(event)
-            #endif
             if let text = try assembler.take(event) { await onText(text) }
             if assembler.isFinished { return assembler.reply }
         }

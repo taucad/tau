@@ -28,6 +28,4 @@ open RevZero.xcodeproj
 | Prepare OpenCascade, Replicad  | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Run Replicad models            | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
-To try the assistant with a real model on a Mac, run `REV_ZERO_TRIAL_KEY=… scripts/trial.sh <RevZero.app> <folder>`. It costs money and stops at `REV_ZERO_TRIAL_DOLLARS`, 5 unless you say otherwise.
-
 [AGENTS.md](AGENTS.md) has the working rules and [docs/charter.md](docs/charter.md) the decisions.

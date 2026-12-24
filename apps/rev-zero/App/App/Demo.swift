@@ -14,7 +14,6 @@ enum Demo {
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
-        if view == "trial" { return await Trial.run(in: app) }
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
             if view.hasPrefix("assembly"), let example = Example.all.first {
@@ -313,7 +312,7 @@ enum Demo {
     private static let expect: JSONValue = [
         "size": [106, 80, 90], "bodies": 1, "look": "A white mug with a red ring handle joined to its right side.",
     ]
-    static let mug = """
+    private static let mug = """
     // How tall it is
     height = 90; // [60:1:140]
     // Across the outside

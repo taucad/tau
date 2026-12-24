@@ -46,6 +46,9 @@ import { CadViewer } from '#cad/cad-viewer.jsx';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
+import type * as silhouetteModule from '#graphics/three/materials/model-emphasis-silhouette.node.js';
+import { boxesModel } from '#graphics/three/materials/brep-table.test-utils.js';
+import type { ModelBox } from '#graphics/three/materials/brep-table.test-utils.js';
 import { matcapMaterial } from '#graphics/three/materials/matcap-material.js';
 import type * as tableMeshModule from '#graphics/three/react/brep-table-mesh.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
@@ -98,6 +101,20 @@ vi.mock('#graphics/three/three-context.jsx', async (importOriginal) => {
         <FrameProbe />
       </actual.ThreeProvider>
     ),
+  };
+});
+
+// The outline of the emphasised components, which A18 leaves out.
+const outlines = new Set<{ visible: boolean }>();
+vi.mock('#graphics/three/materials/model-emphasis-silhouette.node.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof silhouetteModule>();
+  return {
+    ...actual,
+    createWebGpuSilhouetteMaterial: (...parameters: Parameters<typeof actual.createWebGpuSilhouetteMaterial>) => {
+      const material = actual.createWebGpuSilhouetteMaterial(...parameters);
+      outlines.add(material);
+      return material;
+    },
   };
 });
 
@@ -164,7 +181,7 @@ const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
  */
 const agreed = (
   { mesh, table }: Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>,
-  opacities: Readonly<Record<number, number>> = {},
+  opacities: Readonly<Record<number, number>> | 'opaque' = {},
 ): { mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> } => {
   const read = readFaceTable(new Uint8Array(table));
   if (!read.ok) {
@@ -219,7 +236,11 @@ const agreed = (
     const { pbrMetallicRoughness: pbr } = material;
     const color = pbr.baseColorFactor ?? [1, 1, 1, 1];
     pbr.baseColorFactor = color;
-    const opacity = opacities[instance] ?? (material.alphaMode === 'BLEND' ? color[3]! : 1);
+    if (opacities === 'opaque') {
+      material.alphaMode = 'OPAQUE';
+    }
+    const authored = material.alphaMode === 'BLEND' ? color[3]! : 1;
+    const opacity = opacities === 'opaque' ? 1 : (opacities[instance] ?? authored);
     material.doubleSided = opacity < 1 || !value.header.parts[part]!.closed;
     if (opacity < 1) {
       color[3] = opacity;
@@ -247,7 +268,10 @@ const agreed = (
 
 type Models = Readonly<{ mesh?: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
 
-const benchModel = async (model: string, opacities?: Readonly<Record<number, number>>): Promise<Required<Models>> =>
+const benchModel = async (
+  model: string,
+  opacities?: Readonly<Record<number, number>> | 'opaque',
+): Promise<Required<Models>> =>
   agreed(
     {
       mesh: await readFixture(`${benchFixtures}${model}.glb.gz`),
@@ -780,6 +804,9 @@ const difference = (a: Uint8ClampedArray, b: Uint8ClampedArray, page: Uint8Clamp
   return { pixels: all.length, ...statistics(all), near: statistics(near) };
 };
 
+/** The 99th percentile a picture may differ by (A18): 8, or what the opaque model's own two pictures differ by where that is more. */
+const percentileLimit = (opaque: Difference): number => Math.max(8, opaque.p99);
+
 /** The page behind the table view, without the model. */
 const capturePage = async (): Promise<Uint8ClampedArray> => {
   const root = pickRootOf('table');
@@ -1007,7 +1034,7 @@ describe('the table view beside the mesh view', () => {
       viewer.stop();
       expect(changed.mean).toBeGreaterThan(5);
       expect(apart.faded.mean).toBeLessThanOrEqual(2);
-      expect(apart.faded.p99).toBeLessThanOrEqual(apart.idle.p99);
+      expect(apart.faded.p99).toBeLessThanOrEqual(percentileLimit(apart.idle));
       expect(emphasis['hovered']!.mesh.pixels).toBeGreaterThan(500);
       expect(emphasis['hovered']!.mesh.share).toBeGreaterThanOrEqual(0.97);
       expect(emphasis['selected']!.mesh.share).toBeGreaterThanOrEqual(0.97);
@@ -1133,59 +1160,119 @@ const drawMatcap = (): void => {
   texture.needsUpdate = true;
 };
 
-// The evidence run's: the merge check compares the glass as authored and two faded components above.
-describe.runIf(isEvidenceKept)('opacity and appearance beside the mesh view', () => {
-  it.each(opacityCases)(
-    'should show $name as the mesh view does (A18)',
-    async ({ name, model, fov, authored = {}, given = {}, focused, enableMatcap = false }) => {
-      if (enableMatcap) {
-        drawMatcap();
-      }
-      const models = await benchModel(model, authored);
-      const viewer = await mountViewer(models, { fov });
-      const { componentIds } = createBrepTableComponents(tableOf(models.table), { sourceFile });
-      const pictures: Record<string, Uint8ClampedArray> = {};
-      for (const kind of ['mesh', 'table'] as const) {
-        // oxlint-disable no-await-in-loop -- One view after the other.
-        await viewer.show({ kind, enableMatcap });
-        for (const [instance, opacity] of Object.entries(given)) {
-          viewer.actor.send({
-            type: 'setModelComponentOpacity',
-            unitId,
-            componentId: componentIds.get(Number(instance))!,
-            opacity,
-            source: 'viewer',
-          });
-        }
-        if (focused !== undefined) {
-          viewer.actor.send({
-            type: 'focusModelComponent',
-            unitId,
-            componentId: componentIds.get(focused)!,
-            source: 'viewer',
-          });
-        }
-        await settle(true);
-        for (const enableLines of [true, false]) {
-          await viewer.show({ kind, enableLines, enableMatcap });
-          const picture = await capture();
-          pictures[`${kind}${enableLines ? '' : '-no-lines'}`] = picture;
-          await saveCapture(`opacity-${name.replaceAll(' ', '-')}-${kind}${enableLines ? '' : '-no-lines'}`, picture);
-        }
-        if (kind === 'table') {
-          pictures['page'] = await capturePage();
-        }
-        // oxlint-enable no-await-in-loop
-      }
-      const results = {
-        lines: difference(pictures['mesh']!, pictures['table']!, pictures['page']!),
-        surfaces: difference(pictures['mesh-no-lines']!, pictures['table-no-lines']!, pictures['page']!),
-      };
-      evidence[`opacity ${name}`] = results;
-      console.info(`W42-2 ${name} ${JSON.stringify(results)}`);
-      viewer.stop();
-      expect(results.surfaces.mean).toBeLessThanOrEqual(2);
+/** What a person or an author made of a model, and how it is looked at. */
+type Appearance = Pick<OpacityCase, 'fov' | 'given' | 'focused' | 'enableMatcap'>;
+
+/**
+ * How far the two views of a model are apart (A18), without its lines and without the outline of a focus. `name` keeps
+ * the pictures.
+ */
+const compareViews = async (
+  models: Required<Models>,
+  { fov, given = {}, focused, enableMatcap = false }: Appearance,
+  name?: string,
+): Promise<Difference> => {
+  const viewer = await mountViewer(models, { fov });
+  const { componentIds } = createBrepTableComponents(tableOf(models.table), { sourceFile });
+  const pictures: Partial<Record<ViewKind | 'page', Uint8ClampedArray>> = {};
+  for (const kind of ['mesh', 'table'] as const) {
+    // oxlint-disable no-await-in-loop -- One view after the other.
+    await viewer.show({ kind, enableMatcap });
+    for (const [instance, opacity] of Object.entries(given)) {
+      const componentId = componentIds.get(Number(instance))!;
+      viewer.actor.send({ type: 'setModelComponentOpacity', unitId, componentId, opacity, source: 'viewer' });
+    }
+    if (focused !== undefined) {
+      const componentId = componentIds.get(focused)!;
+      viewer.actor.send({ type: 'focusModelComponent', unitId, componentId, source: 'viewer' });
+    }
+    await settle(true);
+    if (name !== undefined && isEvidenceKept) {
+      await saveCapture(`${name}-${kind}`, await capture());
+    }
+    await viewer.show({ kind, enableLines: false, enableMatcap });
+    for (const outline of outlines) {
+      outline.visible = false;
+    }
+    pictures[kind] = await capture();
+    if (name !== undefined && isEvidenceKept) {
+      await saveCapture(`${name}-${kind}-no-lines`, pictures[kind]);
+    }
+    if (kind === 'table') {
+      pictures.page = await capturePage();
+    }
+    for (const outline of outlines) {
+      outline.visible = true;
+    }
+    // oxlint-enable no-await-in-loop
+  }
+  viewer.stop();
+  return difference(pictures.mesh!, pictures.table!, pictures.page!);
+};
+
+/**
+ * Three nested boxes and two that overlap, at two opacities, and an opaque box in the innermost. Their faces are flat, so
+ * the opaque pictures agree and a wrong order of blending has nothing to hide behind.
+ */
+const boxes: readonly ModelBox[] = [
+  { name: 'outer', min: [0, 0, 0], max: [60, 50, 40], colour: [0.8, 0.1, 0.1], opacity: 0.35 },
+  { name: 'middle', min: [8, 6, 6], max: [50, 42, 34], colour: [0.1, 0.7, 0.2], opacity: 0.6 },
+  { name: 'inner', min: [14, 12, 10], max: [42, 36, 30], colour: [0.1, 0.2, 0.8], opacity: 0.35 },
+  { name: 'solid', min: [20, 18, 14], max: [34, 30, 24], colour: [0.8, 0.7, 0.1], opacity: 1 },
+  { name: 'left', min: [70, 0, 0], max: [100, 30, 30], colour: [0.7, 0.1, 0.6], opacity: 0.6 },
+  { name: 'right', min: [86, 12, 8], max: [118, 44, 36], colour: [0.1, 0.6, 0.7], opacity: 0.35 },
+];
+const opaqueBoxes = boxes.map((box) => ({ ...box, opacity: 1 }));
+
+describe('flat faces beside the mesh view', () => {
+  it.each([
+    ...(isEvidenceKept ? [{ name: 'opaque', shown: opaqueBoxes, fov: 40 }] : []),
+    { name: 'authored', shown: boxes, fov: 40 },
+    {
+      name: 'given',
+      shown: opaqueBoxes,
+      fov: 0,
+      given: Object.fromEntries([...boxes.entries()].map(([instance, { opacity }]) => [instance, opacity])),
+    },
+  ])(
+    'should blend nested and overlapping boxes as the mesh view does, $name (A18)',
+    async ({ name, shown, ...appearance }) => {
+      const surfaces = await compareViews(boxesModel(shown), appearance, `boxes-${name}`);
+      evidence[`boxes ${name}`] = surfaces;
+      console.info(`W42-2 boxes ${name} ${JSON.stringify(surfaces)}`);
+      expect(surfaces.pixels).toBeGreaterThan(10_000);
+      expect(surfaces.mean).toBeLessThanOrEqual(2);
+      expect(surfaces.p99).toBeLessThanOrEqual(8);
     },
     300_000,
+  );
+});
+
+// The evidence run's: the merge check compares the boxes, the glass as authored and two faded components above.
+describe.runIf(isEvidenceKept)('opacity and appearance beside the mesh view', () => {
+  const opaque = new Map<string, Promise<Difference>>();
+
+  it.each(opacityCases)(
+    'should show $name as the mesh view does (A18)',
+    async ({ name, model, authored, ...appearance }) => {
+      if (appearance.enableMatcap) {
+        drawMatcap();
+      }
+      // The opaque picture's own difference, in this run, camera and look.
+      const { fov, enableMatcap } = appearance;
+      const key = JSON.stringify([model, fov, enableMatcap]);
+      opaque.set(key, opaque.get(key) ?? compareViews(await benchModel(model, 'opaque'), { fov, enableMatcap }));
+      const plain = await opaque.get(key)!;
+      const surfaces = await compareViews(
+        await benchModel(model, authored),
+        appearance,
+        `opacity-${name.replaceAll(' ', '-')}`,
+      );
+      evidence[`opacity ${name}`] = { surfaces, opaque: plain };
+      console.info(`W42-2 ${name} ${JSON.stringify({ surfaces, opaque: plain })}`);
+      expect(surfaces.mean).toBeLessThanOrEqual(2);
+      expect(surfaces.p99).toBeLessThanOrEqual(percentileLimit(plain));
+    },
+    600_000,
   );
 });

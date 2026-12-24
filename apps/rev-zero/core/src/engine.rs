@@ -7,12 +7,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::kernel::{Files, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
+use crate::kernel::{Input, Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
+use crate::reads::{Planner, ProjectFiles, Recorder};
 use crate::source::{self, Parameter, ParameterOverride};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
@@ -74,6 +75,11 @@ pub struct Build {
     /// Distinct part shapes computed by this build, and those reused from earlier ones.
     pub rebuilt_parts: u32,
     pub reused_parts: u32,
+    /// Model files whose program ran in this build; the others' plans were still good.
+    pub planned_files: u32,
+    /// Every file the model depends on, at any depth, and those it looked for and did not find.
+    /// A change to any other file cannot change the model.
+    pub read_files: Vec<String>,
     pub milliseconds: f64,
 }
 
@@ -82,15 +88,6 @@ pub enum ExportFormat {
     Stl,
     ThreeMf,
     Obj,
-}
-
-/// A project of one file.
-struct NoFiles;
-
-impl Files for NoFiles {
-    fn read(&self, _path: &str) -> Option<Vec<u8>> {
-        None
-    }
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -116,10 +113,26 @@ struct State {
     generation: u64,
 }
 
+/// What the host has said about the open project.
+#[derive(Clone)]
+struct Project {
+    files: ProjectFiles,
+    entry: String,
+}
+
+/// A file of the project, by path from its root with `/` between names.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct ProjectFile {
+    pub path: String,
+    /// `None` when the file was deleted.
+    pub bytes: Option<Vec<u8>>,
+}
+
 #[derive(uniffi::Object)]
 pub struct Engine {
     state: Mutex<State>,
-    kernels: Vec<Box<dyn Kernel>>,
+    project: Mutex<Project>,
+    planner: Planner,
     stop: Stop,
     cache_bytes: usize,
 }
@@ -158,7 +171,7 @@ impl State {
         Ok(true)
     }
 
-    fn build(&mut self, plan: Plan, held: &HashSet<u64>, stop: &Stop) -> Result<Build, EngineError> {
+    fn build(&mut self, plan: &Plan, held: &HashSet<u64>, stop: &Stop) -> Result<Build, EngineError> {
         if plan.parts.len() > MAXIMUM_PARTS {
             return Err(EngineError::Geometry {
                 reason: format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()),
@@ -166,7 +179,7 @@ impl State {
         }
         self.generation += 1;
         let (mut rebuilt, mut seen) = (0u32, HashSet::new());
-        let mut warnings = plan.warnings;
+        let mut warnings = plan.warnings.clone();
         let mut degradations = Vec::new();
         let mut instances = Vec::with_capacity(plan.parts.len());
         let mut bounds: Option<([f64; 3], [f64; 3])> = None;
@@ -204,9 +217,11 @@ impl State {
             triangle_count: triangles,
             warnings,
             degradations,
-            echoes: plan.echoes,
+            echoes: plan.echoes.clone(),
             rebuilt_parts: rebuilt,
             reused_parts: seen.len() as u32 - rebuilt,
+            planned_files: 0,
+            read_files: Vec::new(),
             milliseconds: 0.0,
         })
     }
@@ -265,14 +280,17 @@ impl Engine {
         })
     }
 
-    /// The kernel that reads this file, chosen by its ending.
-    fn kernel(&self, path: &str) -> Result<&dyn Kernel, EngineError> {
-        let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
-        self.kernels
-            .iter()
-            .find(|kernel| kernel.extensions().contains(&ending))
-            .map(AsRef::as_ref)
-            .ok_or_else(|| EngineError::Geometry { reason: format!("Nothing here can open “{path}”") })
+    fn project(&self) -> MutexGuard<'_, Project> {
+        self.project.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The project as it is now, with `source` as the text of the file it starts in. Files share
+    /// their bytes, so this copies only names.
+    fn snapshot(&self, source: &str) -> Project {
+        let mut project = self.project();
+        let entry = project.entry.clone();
+        project.files.set(&entry, source.as_bytes());
+        project.clone()
     }
 }
 
@@ -283,10 +301,29 @@ impl Engine {
     pub fn new(cache_bytes: u64) -> Self {
         Self {
             state: Mutex::default(),
-            kernels: vec![Box::new(OpenRscad::default())],
+            project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
+            planner: Planner::new(vec![Box::new(OpenRscad::default())]),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
         }
+    }
+
+    /// Say which files were added, changed or deleted. Call it when they change, not for every
+    /// build: the engine keeps them.
+    pub fn set_files(&self, files: Vec<ProjectFile>) {
+        let mut project = self.project();
+        for file in files {
+            match file.bytes {
+                Some(bytes) => project.files.set(&file.path, &bytes),
+                None => project.files.remove(&file.path),
+            }
+        }
+    }
+
+    /// The file the model starts in, `main.scad` unless this says otherwise. Its ending decides
+    /// which kernel reads it.
+    pub fn set_entry(&self, path: String) {
+        self.project().entry = path;
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`
@@ -299,15 +336,20 @@ impl Engine {
     ) -> Result<Build, EngineError> {
         let started = Instant::now();
         let held: HashSet<u64> = held.into_iter().collect();
-        let kernel = self.kernel(ENTRY)?;
+        let project = self.snapshot(&source);
         on_deep_stack(|| {
-            self.stop.check()?;
-            let input = Input { path: ENTRY, source: &source, files: &NoFiles, overrides: &overrides };
-            let plan = kernel.plan(&input, &self.stop)?;
+            let planned = self.planner.plan(&project.entry, &overrides, &project.files, &self.stop);
+            let planned_files = self.planner.end_build();
+            let planned = planned?;
             let mut state = self.lock();
-            let result = state.build(plan, &held, &self.stop);
-            kernel.trim(self.cache_bytes.saturating_sub(state.trim()));
-            result.map(|build| Build { milliseconds: started.elapsed().as_secs_f64() * 1_000.0, ..build })
+            let result = state.build(&planned.plan, &held, &self.stop);
+            self.planner.trim(self.cache_bytes.saturating_sub(state.trim()));
+            result.map(|build| Build {
+                planned_files,
+                read_files: planned.reads.paths().map(str::to_owned).collect(),
+                milliseconds: started.elapsed().as_secs_f64() * 1_000.0,
+                ..build
+            })
         })
     }
 
@@ -330,30 +372,30 @@ impl Engine {
         overrides: Vec<ParameterOverride>,
         format: ExportFormat,
     ) -> Result<Vec<u8>, EngineError> {
-        let kernel = self.kernel(ENTRY)?;
+        let project = self.snapshot(&source);
         on_deep_stack(|| {
-            let input = Input { path: ENTRY, source: &source, files: &NoFiles, overrides: &overrides };
-            kernel.export(&input, format, &self.stop)
+            let files = Recorder::new(&project.files);
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            self.planner.kernel(&project.entry)?.export(&input, format, &self.stop)
         })
     }
 
     /// What the kernel kept, as opaque bytes, so reopening a project skips its slow steps.
     pub fn export_cache(&self) -> Vec<u8> {
-        self.kernel(ENTRY).map(|kernel| kernel.save_cache()).unwrap_or_default()
+        self.planner.kernel(ENTRY).map(|kernel| kernel.save_cache()).unwrap_or_default()
     }
 
     /// Load bytes from [`Engine::export_cache`]. Bytes from another engine
     /// version are ignored; returns whether they were accepted.
     pub fn import_cache(&self, bytes: Vec<u8>) -> bool {
-        self.kernel(ENTRY).is_ok_and(|kernel| kernel.load_cache(&bytes))
+        self.planner.kernel(ENTRY).is_ok_and(|kernel| kernel.load_cache(&bytes))
     }
 
     /// Forget everything. Called when the system reports memory pressure.
     pub fn clear(&self) {
         *self.lock() = State::default();
-        for kernel in &self.kernels {
-            kernel.clear();
-        }
+        self.planner.clear();
     }
 }
 

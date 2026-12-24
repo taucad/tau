@@ -35,7 +35,7 @@ describe('where a trim meets a line of constant u or v', () => {
   });
 
   it('finds the crossings of a cubic that turns twice in a small part of its way', () => {
-    // A cubic with roots 0.4, 0.401 and 0.402, a million times over: read back in 32 bits it still crosses thrice.
+    // A cubic with roots 0.4, 0.401 and 0.402, four thousand times as large: read back in 32 bits it still crosses thrice.
     const [a, b, c] = [0.25, 0.3125, 0.375];
     const scale = 2 ** 12;
     const bernstein = [
@@ -58,6 +58,19 @@ describe('where a trim meets a line of constant u or v', () => {
     ]);
     expect(along.turns()).toHaveLength(0);
     expect(straightTrim([0, 1, 5, 1]).meets('v', 1)).toEqual([]);
+  });
+
+  it('finds the same places at any common weight', () => {
+    const dip = (weight: number): Trim =>
+      bezier([
+        [0.25, 0, weight],
+        [-0.25, 0.5, weight],
+        [0.25, 1, weight],
+      ]);
+    const want = dip(1).meets('u', 1e-6);
+    expect(want).toHaveLength(2);
+    expect(dip(2 ** 48).meets('u', 1e-6)).toEqual(want);
+    expect(dip(2 ** 48).turns()).toEqual(dip(1).turns());
   });
 
   it('finds the places on an arc, over more than one quarter and either way round', () => {

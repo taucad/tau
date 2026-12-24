@@ -159,7 +159,7 @@ const bezierTrim = (tops: readonly [readonly number[], readonly number[]], weigh
   const lower = binomials(degree - 1);
   const [least, most] = [Math.min(...weights), Math.max(...weights)];
   /** The rounding of what is summed of the coordinates, in 64-bit floats. */
-  const noise = 1e-14 * most * (1 + Math.max(...tops.flat().map((value) => Math.abs(value))));
+  const noise = 1e-14 * (most + Math.max(...tops.flat().map((value) => Math.abs(value))));
   const fastest = tops.map((top) => {
     const places = top.map((value, index) => value / weights[index]!);
     // Floater's bound on the derivative of a rational Bézier curve.
@@ -189,7 +189,7 @@ const bezierTrim = (tops: readonly [readonly number[], readonly number[]], weigh
         tops[axis === 'u' ? 0 : 1].map((top, index) => top - value * weights[index]!),
         noise * (1 + Math.abs(value)),
       ),
-    turns: () => tops.flatMap((top) => rootsOf(slopeOf(top, weights), degree * noise)),
+    turns: () => tops.flatMap((top) => rootsOf(slopeOf(top, weights), degree * most * noise)),
     fastest,
     unevenness: most / least,
   };

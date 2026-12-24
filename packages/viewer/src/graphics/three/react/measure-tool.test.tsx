@@ -513,11 +513,11 @@ describe('MeasureTool', () => {
   });
 
   it('should round what a value may be off by up, never down', () => {
-    expect(tableEvidence(4.24e-7)).toContain('off by 0.00043 mm.');
-    expect(tableEvidence(9.91e-6)).toContain('off by 0.010 mm.');
-    expect(tableEvidence(2e-7)).toContain('off by 0.00020 mm.');
-    expect(tableEvidence(0)).toContain('off by 0 mm.');
-    expect(tableEvidence(Math.PI / 180, true)).toContain('off by 1.0°.');
+    expect(tableEvidence(4.24e-7)).toContain('right within 0.00043 mm.');
+    expect(tableEvidence(9.91e-6)).toContain('right within 0.010 mm.');
+    expect(tableEvidence(2e-7)).toContain('right within 0.00020 mm.');
+    expect(tableEvidence(0)).toContain('right within 0 mm.');
+    expect(tableEvidence(Math.PI / 180, true)).toContain('right within 1.0°.');
   });
 
   it('names same-edge endpoints and distinct edges without exposing feature IDs', () => {

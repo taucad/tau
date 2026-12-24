@@ -158,7 +158,7 @@ const roundedUp = (bound: number): string => {
 /** The metres a table's measurement may be off by, in words. */
 export const tableEvidence = (errorMeters: number, isAngle = false): string => {
   const error = isAngle ? `${roundedUp((errorMeters * 180) / Math.PI)}°` : `${roundedUp(errorMeters * 1000)} mm`;
-  return `Calculated from the CAD surfaces and curves of the table on screen; may be off by ${error}. Gaps the CAD kernel closed within its own tolerance are not recorded.`;
+  return `Calculated from the CAD surfaces and curves of the table on screen; estimated to be right within ${error}. Gaps the CAD kernel closed within its own tolerance are not recorded.`;
 };
 
 /** Whether nothing the pick answered lies in front of `support`. A pending pick is not an answer: not visible yet. */

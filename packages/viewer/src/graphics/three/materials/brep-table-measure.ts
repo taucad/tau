@@ -851,7 +851,11 @@ export const createBrepTableMeasure = (
     const { shape } = parts.get(outer.part)!;
     const [from, to] = [matrixOf(inner.instance), matrixOf(outer.instance).clone().invert()];
     const within = borderDoubt + largestError;
-    for (const local of shellPoints(table, inner.part, parts.get(inner.part)!.shape)) {
+    const points = shellPoints(table, inner.part, parts.get(inner.part)!.shape);
+    if (points === undefined) {
+      return undefined;
+    }
+    for (const local of points) {
       const point = toVector3(local).applyMatrix4(from);
       const isHeld = yield* holdsSteps(
         { table, part: outer.part, shape },
@@ -1087,9 +1091,12 @@ export const createBrepTableMeasure = (
         found = intersectRay(table, origin, direction, {
           // The ray in the table is as long as the one in the world, in the table's units.
           tMax: Math.min(raycaster.far, farthest) / worldOf(any).scale,
-          accept({ instance, t }) {
+          accept({ instance, t, isUndecided }) {
             if (carriers.get(instance)?.visible !== true) {
               return false;
+            }
+            if (isUndecided) {
+              return true;
             }
             const point = worldAt(t);
             return point.distanceTo(raycaster.ray.origin) >= raycaster.near && (isKept === undefined || isKept(point));

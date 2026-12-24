@@ -37,10 +37,11 @@ const rays: readonly Vector[] = Array.from({ length: maximumRays }, (_, index) =
  * @param table - The table.
  * @param part - The part.
  * @param shape - Its shape.
- * @returns The points, in the part's frame; faces that no edge joins count as shells of their own.
+ * @returns The points, in the part's frame; faces that no edge joins count as shells of their own. `undefined` when no
+ *   face of some shell can be read.
  * @public
  */
-export const shellPoints = (table: FaceTable, part: number, shape: BrepPartShape): readonly Vector[] => {
+export const shellPoints = (table: FaceTable, part: number, shape: BrepPartShape): readonly Vector[] | undefined => {
   const shells = Array.from({ length: shape.faceCount }, (_, face) => face);
   const shellOf = (face: number): number => {
     let at = face;
@@ -57,10 +58,16 @@ export const shellPoints = (table: FaceTable, part: number, shape: BrepPartShape
       shells[shellOf(a)] = shellOf(b);
     }
   }
-  return shells.flatMap((shell, face) => {
-    const border = shell === face ? shape.facePieces(face).find(({ low }) => low.length === 1) : undefined;
-    return border === undefined ? [] : [border.at([0.5]).point];
-  });
+  const points = new Map<number, Vector | undefined>();
+  for (const face of shells.keys()) {
+    const shell = shellOf(face);
+    if (points.get(shell) === undefined) {
+      const border = shape.facePieces(face).find(({ low }) => low.length === 1);
+      points.set(shell, border?.at([0.5]).point);
+    }
+  }
+  const found = [...points.values()].filter((point) => point !== undefined);
+  return found.length === points.size ? found : undefined;
 };
 
 /** Whether a ray from a point in a part's frame leaves it an odd number of times; `undefined` where a crossing is unclear. */

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
+import { partWordsOf, readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTable, Transform } from '@taucad/brep-table-core';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import {
@@ -12,7 +12,9 @@ import {
   parseGltfBytes,
 } from '#graphics/metadata/gltf-component-manifest.js';
 import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
+import { shellPoints } from '#graphics/three/materials/brep-table-measure-inside.js';
 import { readBrepPartShape } from '#graphics/three/materials/brep-table-measure-shape.js';
+import { readTrim } from '#graphics/three/materials/brep-table-measure-trims.js';
 import type { ShapePiece } from '#graphics/three/materials/brep-table-measure-shape.js';
 import { nearestBodySteps } from '#graphics/three/materials/brep-table-measure-bodies.js';
 import type { BodyFaces } from '#graphics/three/materials/brep-table-measure-bodies.js';
@@ -685,6 +687,16 @@ describe('two bodies, one in or around the other', () => {
     expect((await between(open, ['plate', 'pin']))!.value / millimetre).toBeCloseTo(1, 4);
   });
 
+  it('has a point of each shell, or none when no face of a shell can be read', () => {
+    const cube = partOf('core');
+    const shape = readBrepPartShape(nested, cube);
+    for (let unread = 0; unread < shape.faceCount; unread++) {
+      const facePieces = (face: number) => (face === unread ? [] : shape.facePieces(face));
+      expect(shellPoints(nested, cube, { ...shape, facePieces })).toHaveLength(1);
+    }
+    expect(shellPoints(nested, cube, { ...shape, facePieces: () => [] })).toBeUndefined();
+  });
+
   it('lets go of a finished job', async () => {
     const { signal } = new AbortController();
     const [added, removed] = [vi.spyOn(signal, 'addEventListener'), vi.spyOn(signal, 'removeEventListener')];
@@ -887,6 +899,37 @@ describe('a trim across patches', () => {
     expect(want).toBeGreaterThan(1);
     expect(Math.abs(shape.curveLength(face, index).value - want)).toBeLessThan(1e-6);
   });
+});
+
+it('bounds a trim that leaves its samples between two of them', () => {
+  const table = tableOf(`${bench}bottle.table.bin.gz`);
+  const shape = readBrepPartShape(table, 0);
+  const [face, index] = [28, 148];
+  const { patches } = shape.surface(face) as unknown as {
+    patches: ReadonlyArray<{ box: number[]; poles: Float64Array }>;
+  };
+  // The second patch a ten-thousandth as wide, and in the middle a metre away.
+  const cuts = [...new Set(patches.flatMap(({ box }) => [box[0]!, box[1]!]))].toSorted((a, b) => a - b);
+  const moved = cuts[2]! - (cuts[2]! - cuts[1]!) / 10_000;
+  for (const { box } of patches) {
+    box.splice(0, 2, ...box.slice(0, 2).map((side) => (side === cuts[1] ? moved : side)));
+  }
+  const { poles } = patches.find(({ box }) => box[0] === moved)!;
+  poles.set(poles.map((value, at) => (at % 4 === 2 && at > 4 && at < poles.length - 4 ? value + 1000 : value)));
+  const piece = shape.curve(face, index)!;
+  const { center, radius } = piece.ball();
+  const { at } = readTrim(partWordsOf(table, 0), index);
+  let outside = 0;
+  for (let sample = 0; sample <= 200; sample++) {
+    // Along `u` the trim is straight: the places over the second patch.
+    const [from, to] = [at(0).u, at(1).u];
+    const t = (moved + ((cuts[2]! - moved) * sample) / 200 - from) / (to - from);
+    outside = Math.max(
+      outside,
+      Math.hypot(...piece.at([t]).point.map((value, axis) => value - center[axis]!)) - radius,
+    );
+  }
+  expect(outside).toBeLessThanOrEqual(1e-9);
 });
 
 it('measures nothing of a face whose weights hide most of it between two samples', async () => {

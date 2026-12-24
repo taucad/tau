@@ -154,6 +154,13 @@ const patchAt = (
   return { point, partials: [partial(4), partial(8)] };
 };
 
+/** The poles of a patch in space, whose hull it lies in. */
+const hullOf = ({ poles }: BezierPatch): readonly Vector[] =>
+  Array.from({ length: poles.length / 4 }, (_, pole) => {
+    const w = poles[pole * 4 + 3]!;
+    return [poles[pole * 4]! / w, poles[pole * 4 + 1]! / w, poles[pole * 4 + 2]! / w];
+  });
+
 /** Where a parameter lies in a patch's range, a rounding past its ends included. */
 const isWithin = (value: number, low: number, high: number): boolean => {
   const slack = 1e-7 * Math.max(1, high - low);
@@ -432,12 +439,24 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
       seeds: () => seeds,
       ball() {
         const [v0, v1] = boxOf(face).slice(2) as [number, number];
-        const speed = fastestIn(surface(face)!, [v0, v1]);
+        const read = surface(face)!;
+        const speed = fastestIn(read, [v0, v1]);
+        if (speed === undefined) {
+          // `u` and `v` go one way from turn to turn, so the curve is in the hulls of the patches its box touches.
+          const places = [0, ...border.turns(), 1].map((t) => at(t));
+          const [lowU, highU] = [Math.min(...places.map(({ u }) => u)), Math.max(...places.map(({ u }) => u))];
+          const [lowV, highV] = [Math.min(...places.map(({ v }) => v)), Math.max(...places.map(({ v }) => v))];
+          const slack = 1e-6 * (1 + highU - lowU + highV - lowV);
+          const patches = smoothPatches(face);
+          const touched = patches.filter(
+            ({ box: [fromU, toU, fromV, toV] }) =>
+              highU >= fromU - slack && lowU <= toU + slack && highV >= fromV - slack && lowV <= toV + slack,
+          );
+          const hull = (touched.length > 0 ? touched : patches).flatMap(({ patch }) => hullOf(patch!));
+          return ballAround(hull, 0);
+        }
         // Between two places a curve is no farther from both than half its way from one to the other.
-        const longest =
-          speed === undefined
-            ? Math.max(...seeds.slice(1).map(([to], index) => lengthOver(piece, [seeds[index]![0]!, to!], 1)))
-            : (fastest[0] * speed[0] + fastest[1] * speed[1]) / seedCount;
+        const longest = (fastest[0] * speed[0] + fastest[1] * speed[1]) / seedCount;
         return ballAround(
           seeds.map((seed) => piece.at(seed).point),
           longest / 2,
@@ -513,13 +532,7 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
         },
         ball() {
           if (patch !== undefined) {
-            // A patch lies in the hull of its poles.
-            const { poles } = patch;
-            const hull = Array.from({ length: poles.length / 4 }, (_, pole): Vector => {
-              const w = poles[pole * 4 + 3]!;
-              return [poles[pole * 4]! / w, poles[pole * 4 + 1]! / w, poles[pole * 4 + 2]! / w];
-            });
-            return ballAround(hull, 0);
+            return ballAround(hullOf(patch), 0);
           }
           const [fastU, fastV] = fastestIn(read, [v0, v1]) ?? [Infinity, Infinity];
           // Each seed is in the middle of its part of the box.

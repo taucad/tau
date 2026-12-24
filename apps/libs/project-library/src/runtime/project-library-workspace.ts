@@ -7,10 +7,12 @@
  * actor's snapshots. Nothing here is mounted, so a provider remount never cancels a connection in flight.
  */
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateOperationId } from '@taucad/project-core/operation-id';
 import type { OperationId } from '@taucad/project-core/operation-id';
+import type { JournaledOperationId } from '#types/journal-ids.js';
 import { selectWorkspaceConnectionState } from '@taucad/files-ui/machines/workspace-connection.machine';
 import type {
   PreparedWorkspaceCatalog,
@@ -60,7 +62,8 @@ const maxEvidenceSubfolders = 64;
 /** A project's generated identity, `.tau/project.json` (`@taucad/project-core`'s `projectIdentityPath`). */
 const projectIdentityFile = '.tau/project.json';
 
-const parseProjectId = (text: string | undefined): string | undefined => {
+/** The project a folder's identity record names; `undefined` when it names none this build reads as a project id. */
+const parseProjectId = (text: string | undefined): ProjectId | undefined => {
   if (text === undefined) {
     return undefined;
   }
@@ -70,9 +73,8 @@ const parseProjectId = (text: string | undefined): string | undefined => {
       record !== null &&
       'version' in record &&
       record.version === 1 &&
-      'projectId' in record &&
-      typeof record.projectId === 'string'
-      ? record.projectId
+      'projectId' in record
+      ? projectIdSchema.safeParse(record.projectId).data
       : undefined;
   } catch {
     return undefined;
@@ -236,7 +238,7 @@ export type WorkspaceCommandsHost = Readonly<{
   /** The connection's telemetry; a library built without it reports none. */
   telemetry: Pick<WorkspaceTelemetry, 'workspaceConnection'> | undefined;
   /** The journal rows this tab saw fail, which are not left out of a probe (review N2). */
-  failedDeletes: () => ReadonlySet<string>;
+  failedDeletes: () => ReadonlySet<JournaledOperationId>;
 }>;
 
 /**
@@ -436,7 +438,7 @@ export class WorkspaceCommands {
    * root `onError` caught after `faultsBefore`: the machine keeps answering where it was, so this operation can no
    * longer settle (B2).
    */
-  async #settled(operationId: string, faultsBefore: number): Promise<ConnectedWorkspace> {
+  async #settled(operationId: OperationId, faultsBefore: number): Promise<ConnectedWorkspace> {
     const { workspaceConnection } = this.#host;
     return new Promise<ConnectedWorkspace>((resolve, reject) => {
       const settle = (snapshot: ConnectionSnapshot): void => {

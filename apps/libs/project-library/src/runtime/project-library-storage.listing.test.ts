@@ -11,6 +11,7 @@ import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-ro
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.js';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { journaledWorkspaceIdSchema } from '#types/journal-ids.js';
 
 const projectP = projectIdSchema.parse(`proj_${'p'.repeat(21)}`);
 const projectQ = projectIdSchema.parse(`proj_${'q'.repeat(21)}`);
@@ -77,10 +78,12 @@ const worker = {
 
 describe('persistentStorageRootKey', () => {
   it('should give a journaled workspace no build minted a key of its own, as before', () => {
-    expect(persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'old-folder' })).toBe('webaccess:old-folder');
-    expect(persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'other-folder' })).toBe(
-      'webaccess:other-folder',
-    );
+    expect(
+      persistentStorageRootKey({ backend: 'webaccess', workspaceId: journaledWorkspaceIdSchema.parse('old-folder') }),
+    ).toBe('webaccess:old-folder');
+    expect(
+      persistentStorageRootKey({ backend: 'webaccess', workspaceId: journaledWorkspaceIdSchema.parse('other-folder') }),
+    ).toBe('webaccess:other-folder');
   });
 });
 

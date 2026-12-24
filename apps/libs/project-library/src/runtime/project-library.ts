@@ -115,6 +115,8 @@ import type {
 import { WorkspaceCommands } from '#runtime/project-library-workspace.js';
 import type { StartedObjectStore } from '#machines/project-manager.machine.js';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
+import type { JournaledOperationId } from '#types/journal-ids.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * What the library takes from the app, beside its commands' services: the object-store worker's start, the runtime
@@ -200,11 +202,11 @@ export type ProjectLibraryObservable<T> = Readonly<{
  * (project identity blueprint, audit row 24). @public
  */
 export type ProjectLibraryChatPorts = Readonly<{
-  getChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  getChat: (workingCopyId: WorkingCopyId, chatId: ChatName) => Promise<Chat | undefined>;
   // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
   patchChat: <K extends keyof Chat>(
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatName,
     key: K,
     value: Chat[K],
   ) => Promise<Chat | undefined>;
@@ -850,7 +852,7 @@ export class ProjectLibrary<
    *
    * @param operationId - The cancelled delete's operation.
    */
-  public readonly dismissCancelledDelete = (operationId: string): void => {
+  public readonly dismissCancelledDelete = (operationId: JournaledOperationId): void => {
     const cancelledDeletes = this.#snapshot.cancelledDeletes.filter((known) => known.operationId !== operationId);
     if (cancelledDeletes.length !== this.#snapshot.cancelledDeletes.length) {
       this.#publish({ ...this.#snapshot, cancelledDeletes });
@@ -983,7 +985,7 @@ export class ProjectLibrary<
   };
 
   /** A chat of one working copy changed: refetch its queries and the listings that show it. */
-  public readonly invalidateChatQueries = (routeKey: WorkingCopyId, chatId: string): void => {
+  public readonly invalidateChatQueries = (routeKey: WorkingCopyId, chatId: ChatName): void => {
     void this.queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
     void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
     void this.queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
@@ -1098,7 +1100,7 @@ export class ProjectLibrary<
   };
 
   /** Ask the filesystem observations to read again: one project's chat metadata, or every watch. */
-  public readonly refreshObservations = (resourceId?: string): void => {
+  public readonly refreshObservations = (resourceId?: WorkingCopyId): void => {
     this.discovery.send(
       resourceId === undefined ? { type: 'refreshObservations' } : { type: 'refreshObservations', resourceId },
     );
@@ -1316,7 +1318,7 @@ export class ProjectLibrary<
   };
 
   /** The person drops a failed row (DF11): its journal row is deleted. */
-  public readonly discardRecovery = async (operationId: string): Promise<void> => {
+  public readonly discardRecovery = async (operationId: JournaledOperationId): Promise<void> => {
     this.#startRecovery();
     const requestId = this.#nextRequestId('discard');
     const ok = await new Promise<boolean>((resolve) => {
@@ -1457,7 +1459,7 @@ export class ProjectLibrary<
   }
 
   /** The journal rows this tab saw fail (review N2): a delete does not leave their directories out of its proof. */
-  #failedDeletes(): ReadonlySet<string> {
+  #failedDeletes(): ReadonlySet<JournaledOperationId> {
     return new Set(
       this.#snapshot.recoveries.flatMap((recovery) => (recovery.status === 'failed' ? [recovery.operationId] : [])),
     );
@@ -1653,7 +1655,7 @@ export class ProjectLibrary<
    * Replay one row for the loop: the operation the journal read gave, or, once an attempt consumed its bytes, the
    * journal's copy read again. A row the journal no longer holds was settled by another tab.
    */
-  async #replay(operationId: string): Promise<ReplayOutcome> {
+  async #replay(operationId: JournaledOperationId): Promise<ReplayOutcome> {
     const known = this.#operations.get(operationId);
     let operation: PendingProjectOperation | undefined;
     // The copy is taken out either way: a later attempt reads the journal again, so a kept one would only hold bytes.

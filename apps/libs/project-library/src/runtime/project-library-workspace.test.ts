@@ -11,6 +11,11 @@ import { workspaceConnectionMachine } from '@taucad/files-ui/machines/workspace-
 import { workspaceMarkerSchemaUrl } from '@taucad/types';
 import { WorkspaceCommands } from '#runtime/project-library-workspace.js';
 import type { WorkspaceCommandsHost } from '#runtime/project-library-workspace.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const gearbox = exampleId(projectIdSchema, 'gearbox');
+const bracket = exampleId(projectIdSchema, 'bracket');
 
 vi.mock('@taucad/files-ui/constants/browser.constants', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -110,8 +115,8 @@ describe('Locate folder evidence (blueprint D2 step 3)', () => {
         slug: 'workshop',
         createdAt: '2026-07-24T00:11:47.808Z',
       }),
-      'gearbox/.tau/project.json': JSON.stringify({ version: 1, projectId: 'proj_gearbox' }),
-      'archive/bracket/.tau/project.json': JSON.stringify({ version: 1, projectId: 'proj_bracket' }),
+      'gearbox/.tau/project.json': JSON.stringify({ version: 1, projectId: gearbox }),
+      'archive/bracket/.tau/project.json': JSON.stringify({ version: 1, projectId: bracket }),
     };
     const scope = { backend: 'node', path: '/Volumes/Archive/Workshop' } as const;
     const readShallowDirectory = vi.fn(async (path: string, options: { scope: unknown }) => {
@@ -136,9 +141,9 @@ describe('Locate folder evidence (blueprint D2 step 3)', () => {
     const evidence = await commands.readFolderEvidence({ ...scope, wasGranted: false });
 
     expect(evidence.marker?.workspaceId).toBe('wsp_locate000000000000000');
-    expect(evidence.projects).toEqual([{ projectId: 'proj_gearbox', directory: 'gearbox' }]);
+    expect(evidence.projects).toEqual([{ projectId: gearbox, directory: 'gearbox' }]);
     expect(evidence.subfolders).toEqual([
-      { name: 'archive', projects: [{ projectId: 'proj_bracket', directory: 'bracket' }] },
+      { name: 'archive', projects: [{ projectId: bracket, directory: 'bracket' }] },
     ]);
   });
 });

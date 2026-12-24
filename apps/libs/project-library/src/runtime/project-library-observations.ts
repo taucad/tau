@@ -22,6 +22,7 @@ import type { WatchEvent } from '@taucad/filesystem';
 import type { LibraryDiscoveryEvent } from '#machines/library-discovery.machine.js';
 import type { ProjectListing } from '#runtime/project-library-storage.js';
 import type { ProjectLibraryFileManager } from '#types/project-library-io.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /*
  * Discovery and chat membership watch only their kinds (charter D18): the
@@ -366,7 +367,7 @@ const copyKeyOf = ({ library }: ProjectListing['projects'][number]): string => l
 export const createMetadataObservation = (host: LibraryObservationHost): LibraryObservationLogic =>
   createCallbackLogic<LibraryDiscoveryEvent>(({ sendBack, receive }) => {
     const { queryClient } = host;
-    let refreshProject: ((resourceId: string) => void) | undefined;
+    let refreshProject: ((resourceId: WorkingCopyId) => void) | undefined;
     let refreshAll: (() => void) | undefined;
     receive((event) => {
       if (event.type !== 'refreshObservations') {
@@ -391,7 +392,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
       ([channel, watchRecordFile, { readOwner }]) => {
         const resources = new Map<string, Set<string>>();
         const projectMetadata = new Map<string, ObservationService<void>>();
-        const refreshProjectMetadata = (resourceId: string): void => {
+        const refreshProjectMetadata = (resourceId: WorkingCopyId): void => {
           projectMetadata.get(resourceId)?.refresh();
         };
         refreshProject = refreshProjectMetadata;

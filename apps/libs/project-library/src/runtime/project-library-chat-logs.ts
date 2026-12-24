@@ -8,9 +8,10 @@ import { leaseChatLogs } from '@taucad/agent-host/browser';
 import { chatIdSchema, chatScopeIdSchema } from '@taucad/agent-host/wire';
 import type { Chat } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /** A chat as a refusal names it: its name, else its id. */
-const chatLabelOf = (chats: readonly Chat[], chatId: string): string => {
+const chatLabelOf = (chats: readonly Chat[], chatId: ChatName): string => {
   const name = chats.find((chat) => chat.id === chatId)?.name;
   return name === undefined || name.length === 0 ? `Chat ${chatId}` : `The chat "${name}"`;
 };
@@ -30,7 +31,7 @@ export const leaseSettledChatLogs = async (
   input: Readonly<{
     routeKey: WorkingCopyId;
     chats: readonly Chat[];
-    readLog: (chatId: string) => Promise<Uint8Array<ArrayBuffer>>;
+    readLog: (chatId: ChatName) => Promise<Uint8Array<ArrayBuffer>>;
   }>,
 ): Promise<SettledChatLogsLease> => {
   const { routeKey, chats, readLog } = input;

@@ -90,7 +90,13 @@ export type GpuRenderPassEncoder = {
   readonly setVertexBuffer: (slot: number, buffer: GpuBuffer) => void;
   readonly setIndexBuffer: (buffer: GpuBuffer, format: 'uint16' | 'uint32') => void;
   readonly draw: (vertexCount: number, instanceCount?: number) => void;
-  readonly drawIndexed: (indexCount: number, instanceCount?: number) => void;
+  // The browser's positional signature: base vertex and first instance follow the first index.
+  readonly drawIndexed: (
+    indexCount: number,
+    instanceCount?: number,
+    ...first: [firstIndex?: number, baseVertex?: number, firstInstance?: number]
+  ) => void;
+  readonly setScissorRect: (...rectangle: [x: number, y: number, width: number, height: number]) => void;
   readonly end: () => void;
 };
 
@@ -147,6 +153,7 @@ export type GpuDevice = {
   readonly createBindGroup: (descriptor: GpuDescriptor) => GpuBindGroup;
   readonly createCommandEncoder: (descriptor?: GpuDescriptor) => GpuCommandEncoder;
   readonly createQuerySet: (descriptor: GpuDescriptor) => GpuQuerySet;
+  readonly lost: Promise<{ readonly reason: string; readonly message: string }>;
   readonly addEventListener: (type: 'uncapturederror', listener: (event: GpuUncapturedErrorEvent) => void) => void;
   readonly destroy: () => void;
 };

@@ -24,8 +24,35 @@ numbers; it never predicts topology.
   that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
   marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
+  profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
+  not the crossing the base has.
+- **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
+  revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
+  in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
+  outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+- **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
+  outside points the other way after. The torus of an arc stops where it is no ring any more: there the kernel makes
+  another kind of surface of it. A fillet's torus may pass that point.
+- **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
+  join: a corner of a shell whose sine times the wall is under 0.01 mm, a corner of a fillet that turns by less than
+  0.1 radians. The guards stop before either, and before a corner turns the other way. A shell that did nothing at the
+  base, or had no room for one of its walls, has no `exact` parameter among all those of the solid it hollows. One case is not guarded: the hollow of a turned
+  shell may come to cross itself in a drag, and is then drawn as the kernel builds it, which is no valid solid.
+- **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
+  extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
+  may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or
+  stay apart by one direction or inside a cylinder. An end that touches a plane at the base alone may grow into the
+  other operand, where nothing shows it. Any other pair (a cylinder through a wall, a side that turns, a solid of
+  revolution, a shell) makes every parameter of both operands `no-guard`. The guards are conservative: they may send a
+  drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
+  A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
+  fixed count of face pairs both operands are `program-too-large`.
+- **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
+  guarded too, for it may hold on one piece only. The plane of a finder is not: a finder whose plane goes through `max`,
+  `min` or `abs` is taken to select the same face on every piece, and a drag to another piece can draw a wrong picture.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary
-  (`liftRuleNames`) and hands over its trace, its table and its shadows.
+  (`liftRuleNames` of `/rules`) and hands over its trace, its table and its shadows.
 
 ## Install
 
@@ -37,6 +64,7 @@ npm i @taucad/brep-lift-core
 
 ```typescript
 import { lift } from '@taucad/brep-lift-core';
+import { liftInterpreter } from '@taucad/brep-lift-core/rules';
 import { compareLiftedWords } from '@taucad/brep-lift-core/check';
 
 // `table` and `shadows` come from the kernel's face table at the base; `operations`, `slots` and `guards` from the
@@ -48,25 +76,58 @@ const { artifact, demoted } = lift({
   operations,
   guards,
   rules,
+  interpreter: liftInterpreter,
 });
 
 // In continuous integration only: compare every output with a kernel build at a point that moves every slot.
 const check = compareLiftedWords(artifact, movedSlots, movedShadows);
 ```
 
+A host checks the program it previewed with against each table that arrives, and keeps what failed in a mask:
+
+```typescript
+import { addDemotions, applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
+import { planPreview } from '@taucad/scalar-core';
+
+// `mask` starts as `{}` for each source; `changed` holds the parameters that differ from `previous`'s base.
+mask = addDemotions(mask, checkArrivedTable(previous, changed, arrived.table));
+const plan = planPreview(applyDemotions(arrived, mask), { '/width': 46 });
+```
+
 ## API
 
-| Export                                                   | Purpose                                                                         |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `lift(input)`                                            | The artifact without its table, the demoted slots and statistics                |
-| `liftRuleNames`, `liftRuleFamilies`                      | The rule vocabulary and the guard set each family declares                      |
-| `/check`: `compareLiftedWords(artifact, slots, shadows)` | Every output against kernel words, with the guards that fail there              |
-| `/check`: `checkAllParametersMoved(...)`                 | The all-parameters-moved check; returns the pointers to demote (`check-failed`) |
-| `/check`: `demoteSlots(slots, pointers, reason?)`        | Slots demoted to `first-order` for the life of a structure                      |
-| `/check`: `liftWordTolerance`, `liftAngleTolerance`      | The comparison's pass lines: 1e-4 mm for lengths, 1e-6 rad for angle outputs    |
+| Export                                                   | Purpose                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `lift(input)`                                            | The artifact without its table, the demoted slots and statistics                      |
+| `liftSteps(input)`                                       | The same lift in small steps, for a thread that must stay responsive                  |
+| `/rules`: `liftInterpreter`                              | The rule families, for `LiftInput.interpreter`                                        |
+| `/rules`: `liftRuleNames`, `liftRuleFamilies`            | The rule vocabulary and the guard set each family declares                            |
+| `/check`: `compareLiftedWords(artifact, slots, shadows)` | Every output against kernel words, with the guards that fail there                    |
+| `/check`: `checkAllParametersMoved(...)`                 | The all-parameters-moved check; returns the pointers to demote (`check-failed`)       |
+| `/check`: `checkArrivedTable(artifact, changed, table)`  | The faces a program predicted against a new table's, as a set; the pointers to demote |
+| `/check`: `addDemotions`, `applyDemotions`               | A host's demotion mask: add a check's result, apply it before `planPreview`           |
+| `/check`: `demoteSlots(slots, pointers, reason?)`        | Slots demoted to `first-order` for the life of a structure                            |
+| `/check`: `liftWordTolerance`, `liftAngleTolerance`      | The comparison's pass lines: 1e-4 mm for lengths, 1e-6 rad for angle outputs          |
 
-The `/check` subpath holds the continuous-integration checks; a host that only lifts imports the root. On
-`six-axis-arm`'s native table the vertex test compiles 84 line-against-quadric vertices: the table leaves out the one
+A large model takes a while to lift. `liftSteps` is a generator that returns what `lift` returns and yields after each
+small piece, so a worker can read its messages in between and drop the lift when a newer edit aborts it:
+
+```typescript
+import { liftSteps } from '@taucad/brep-lift-core';
+
+const steps = liftSteps(input);
+let step = steps.next();
+while (!step.done) {
+  await yieldToMessages(); // the host's own, once a time slice is used up
+  signal.throwIfAborted();
+  step = steps.next();
+}
+const { artifact } = step.value;
+```
+
+The `/check` subpath holds the continuous-integration checks and the host's check of an arriving table; a host that
+only lifts imports the root and `/rules`. The rule families have their own entry, so a host can load them with its first
+trace. On `six-axis-arm`'s native table the vertex test compiles 84 line-against-quadric vertices: the table leaves out the one
 part the face-table writer refuses, and the 87-vertex count waits for the writer to test a Bézier trim's curve rather
 than its control polygon (V15).
 

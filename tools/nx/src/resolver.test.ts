@@ -428,6 +428,7 @@ describe('publishableClosure()', () => {
       'units',
       'brep-table-core',
       'kinematics',
+      'brep-lift-core',
       'filesystem',
       'parameters',
       'revisions',

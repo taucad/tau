@@ -183,6 +183,7 @@ describe('ci.yml merge-queue fail-fast (MQ-7)', () => {
     const matrixLanes = requiredLanes.filter((lane) => ci.jobs[lane]?.strategy?.matrix !== undefined);
     expect(matrixLanes.toSorted()).toEqual([
       'affected-lane',
+      'browser',
       'cli-e2e',
       'e2e-queue',
       'e2e-queue-early',

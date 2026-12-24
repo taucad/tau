@@ -8,6 +8,7 @@ import type { MotionSource } from '#motion/motion-source.js';
 import type { ModelSource } from '#model/model-source.js';
 import type { ParametersSource } from '#parameters/parameters-source.js';
 import type { ShareSource } from '#share/share-source.js';
+import type { UsePaneSetting } from '#host/pane-settings.js';
 
 /**
  * A viewer's graphics actor.
@@ -55,6 +56,11 @@ export type WorkbenchPanesHost = Readonly<{
   export?: ExportSource;
   share?: ShareSource;
   files?: FilesSource;
+  /**
+   * The person's pane settings, kept across projects (`definePaneSetting`). A hook: it is called during render. Without
+   * it a pane keeps its settings for as long as it is mounted.
+   */
+  usePaneSetting?: UsePaneSetting;
 }>;
 
 const WorkbenchPanesHostContext = createContext<WorkbenchPanesHost | undefined>(undefined);

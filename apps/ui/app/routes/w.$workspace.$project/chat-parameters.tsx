@@ -20,9 +20,20 @@ import type {
   ParametersSource,
 } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
-import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
+import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { isUniformFieldSample, selectCadFieldRendering } from '#machines/cad.machine.js';
+import {
+  isKernelFreeSample,
+  isSampleAwaitingCheck,
+  isUncommittedPreview,
+  selectCadHasKernelFreeLane,
+  selectCadHasTable,
+  selectCadParameterLevels,
+  selectCadTablePreview,
+} from '#machines/cad.machine.js';
+import type { TableSample } from '#machines/parameter-lane.js';
+import { useFeature } from '#flags/use-feature.js';
+import { parameterRecordInputValues } from '@taucad/parameters';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -151,6 +162,32 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
   return isWithinBudget;
 }
 
+type GeometryUnit = ActorRefFrom<typeof cadMachine>;
+
+/** One sample of a drag; `isKernelFree` when it may not run the kernel. */
+type HeldSample = Readonly<{ parameters: Record<string, unknown>; isKernelFree: boolean }>;
+
+/**
+ * What to send a unit for a sample, or `undefined` for one granted only without a kernel that would run it.
+ * The record and the grant matter to a table alone.
+ */
+const selectSampleToSend = (
+  unit: GeometryUnit,
+  { parameters, isKernelFree }: HeldSample,
+  readRecord: () => TableSample['record'],
+): TableSample | undefined => {
+  const snapshot = unit.getSnapshot();
+  const sample = selectCadHasTable(snapshot) ? { parameters, record: readRecord(), isKernelFree } : { parameters };
+  return isKernelFree && !isKernelFreeSample(snapshot, sample) ? undefined : sample;
+};
+
+const selectHasTable = (unit: GeometryUnit): boolean => selectCadHasTable(unit.getSnapshot());
+
+const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePreview(unit.getSnapshot()) !== undefined;
+
+const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
+  isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -162,14 +199,23 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
- * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05); a
- * sample they cannot hold (no slot, unit text, a fraction for an integer slot) would run the kernel, so
- * past the budget it is dropped and the row previews it alone. Otherwise `scrub` is absent and the row
- * previews the value on its own. `endScrub` stays, so a drag that loses the lane mid-gesture still ends
- * the samples it sent.
+ * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05), and
+ * so does a BRep table for the samples its program answers; a sample they cannot hold (no slot, unit
+ * text, a failed guard) would run the kernel, so past the budget it is dropped and the row previews it
+ * alone. Otherwise `scrub` is absent and the row previews the value on its own. `endScrub` stays, so a
+ * drag that loses the lane mid-gesture still ends the samples it sent.
+ *
+ * A table that comes on screen under a held drag, as an earlier release's does, ends the preview of the
+ * one before it. The held value is then sent again, so the picture does not wait for the pointer; nor does it
+ * when the drag began before the table had its program.
+ *
+ * A drag that began while the table is being checked against the last program waits for the check, for at most
+ * {@link liveDragRenderBudget}: one the kernel has answered stays with it, because its own table is then on screen and
+ * the program draws only over the committed one.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
+  readRecord: () => Readonly<Record<string, JSONValue>> | undefined,
 ): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
@@ -179,67 +225,122 @@ function useScrubDispatch(
     );
   });
   const isLastRenderWithinBudget = useLastRenderWithinBudget(cadRef);
-  const fieldRendering = useSelector(cadRef, (state) =>
-    state === undefined ? undefined : selectCadFieldRendering(state),
+  // With a table on screen and no program yet, a held drag's samples still say what to draw once it comes.
+  const hasKernelFreeLane = useSelector(
+    cadRef,
+    (state) => state !== undefined && (selectCadHasKernelFreeLane(state) || selectCadHasTable(state)),
   );
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
-  const pending = useRef<
-    Readonly<{ generation: number; parameters: Record<string, unknown>; isUniformOnly: boolean }> | undefined
-  >(undefined);
+  const pending = useRef<HeldSample | undefined>(undefined);
+  /** The held gesture's last sample while a table draws it or has yet to, and what stops watching for that. */
+  const held = useRef<Readonly<{ sample: HeldSample; unwatch: () => void }> | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
+  /** The frame time at which the sample in hand began to wait for a table's check. Milliseconds. */
+  const checkAwaitedSince = useRef<number | undefined>(undefined);
+  /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
   const latestGeneration = useRef(0);
-  const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
+  const activeGeneration = useRef<number | undefined>(undefined);
 
   const lane = useMemo(() => {
     const unit = cadRef;
     const clearPending = (): void => {
       pending.current = undefined;
+      checkAwaitedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
       }
     };
-    function pump(): void {
+    const stopWatching = (): void => {
+      held.current?.unwatch();
+      held.current = undefined;
+    };
+    /**
+     * Keep the gesture's last sample while a pane has a table, and send it whenever none is previewed: the next table,
+     * or the first program, may be on its way.
+     */
+    const holdSample = (sample: HeldSample): void => {
+      if (unit === undefined || !selectHasTable(unit)) {
+        return;
+      }
+      if (held.current !== undefined) {
+        held.current = { ...held.current, sample };
+        return;
+      }
+      const subscription = unit.subscribe((snapshot) => {
+        if (selectCadTablePreview(snapshot) === undefined && held.current !== undefined) {
+          pending.current ??= held.current.sample;
+          frame.current ??= requestAnimationFrame(pump);
+        }
+      });
+      held.current = {
+        sample,
+        unwatch: () => {
+          subscription.unsubscribe();
+        },
+      };
+    };
+    function pump(now: DOMHighResTimeStamp): void {
       frame.current = undefined;
       if (pending.current === undefined || unit === undefined) {
         return;
       }
       const snapshot = unit.getSnapshot();
       if (snapshot.hasTag('cad-loading')) {
+        // A load is no part of the wait: the table it ends with has a check of its own.
+        checkAwaitedSince.current = undefined;
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
+      const sample = selectSampleToSend(unit, next, readRecord);
+      if (sample !== undefined && isSampleAwaitingCheck(snapshot, sample)) {
+        checkAwaitedSince.current ??= now;
+        if (now - checkAwaitedSince.current < liveDragRenderBudget) {
+          frame.current = requestAnimationFrame(pump);
+          return;
+        }
+      }
+      checkAwaitedSince.current = undefined;
       pending.current = undefined;
-      // A sample granted on field grounds alone is checked again against the rendering it reaches: a rebuild while it
-      // waited may have changed the slots, and a sample they no longer hold would run the kernel.
-      if (next.isUniformOnly && !isUniformFieldSample(selectCadFieldRendering(snapshot), next.parameters)) {
+      // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
+      // have changed the slots or the program, and a sample they no longer hold would run the kernel.
+      if (sample === undefined) {
+        holdSample(next);
         return;
       }
-      unit.send({ type: 'scrubParameters', parameters: next.parameters });
-      if (activeGeneration.current?.generation === next.generation) {
-        activeGeneration.current = { ...activeGeneration.current, sent: true };
+      // A step the panes refuse ends its preview within the send, which is no new table to send it for.
+      stopWatching();
+      activeGeneration.current ??= ++latestGeneration.current;
+      unit.send({ type: 'scrubParameters', ...sample });
+      if (selectIsTablePreviewed(unit)) {
+        holdSample(next);
       }
     }
     return {
       scrub(
         field: Readonly<{ pointer: string; value: JSONValue }>,
-        options: Readonly<{ isUniformOnly?: boolean }> = {},
+        options: Readonly<{ isKernelFree?: boolean }> = {},
       ): void {
-        activeGeneration.current ??= { generation: ++latestGeneration.current, sent: false };
-        pending.current = {
-          generation: activeGeneration.current.generation,
+        const sample = {
           parameters: withPointerValue({}, field.pointer, field.value),
-          isUniformOnly: options.isUniformOnly === true,
+          isKernelFree: options.isKernelFree === true,
         };
+        // Dropped here, a sample no slot and no program holds leaves the one queued before it.
+        if (unit !== undefined && selectSampleToSend(unit, sample, readRecord) === undefined) {
+          holdSample(sample);
+          return;
+        }
+        pending.current = sample;
         frame.current ??= requestAnimationFrame(pump);
       },
       async stop(final?: Promise<boolean>): Promise<void> {
         const completed = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
-        if (completed?.sent !== true) {
+        stopWatching();
+        if (completed === undefined) {
           return;
         }
         if (final === undefined) {
@@ -247,16 +348,21 @@ function useScrubDispatch(
           return;
         }
         const committed = await final;
-        if (!committed && latestGeneration.current === completed.generation) {
+        if (latestGeneration.current !== completed) {
+          return;
+        }
+        // A final that found its value already in the record writes nothing, so no build ends the preview.
+        if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
         }
       },
       dispose(): void {
         activeGeneration.current = undefined;
         clearPending();
+        stopWatching();
       },
     };
-  }, [cadRef]);
+  }, [cadRef, readRecord]);
 
   useEffect(() => {
     return () => {
@@ -271,18 +377,16 @@ function useScrubDispatch(
     if (isKernelLive) {
       return { scrub: lane.scrub, endScrub: lane.stop };
     }
-    if (fieldRendering === undefined) {
+    if (!hasKernelFreeLane) {
       return { endScrub: lane.stop };
     }
     return {
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
-        if (isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value))) {
-          lane.scrub(field, { isUniformOnly: true });
-        }
+        lane.scrub(field, { isKernelFree: true });
       },
       endScrub: lane.stop,
     };
-  }, [cadRef, fieldRendering, isKernelLive, lane]);
+  }, [cadRef, hasKernelFreeLane, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,9 +416,61 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
   return useMemo(() => ({ manifest, entry, failure }), [entry, failure, manifest]);
 }
 
-function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
-  const { geometryUnits } = useProject();
-  return useScrubDispatch(geometryUnits.get(entryPath));
+const selectParameterLevel = (
+  unit: GeometryUnit,
+  record: TableSample['record'],
+  pointer: string,
+): ParameterLevel | undefined => selectCadParameterLevels(unit.getSnapshot(), record)[pointer];
+
+/**
+ * The unit's levels, which it has only while a pane shows its table; `undefined` without a unit to ask. They depend on
+ * the record too, which can change before the unit hears of it.
+ */
+function useParameterLevels(
+  cadRef: GeometryUnit | undefined,
+  recordRef: ParameterSetActor | undefined,
+  readRecord: () => TableSample['record'],
+): ParameterCommit['levels'] {
+  return useMemo(
+    () =>
+      cadRef === undefined
+        ? undefined
+        : {
+            level: (pointer) => selectParameterLevel(cadRef, readRecord(), pointer),
+            subscribe(listener) {
+              const subscriptions = [cadRef.subscribe(listener), recordRef?.subscribe(listener)];
+              return () => {
+                for (const subscription of subscriptions) {
+                  subscription?.unsubscribe();
+                }
+              };
+            },
+          },
+    [cadRef, readRecord, recordRef],
+  );
+}
+
+/** One copy of an entry's values for as long as it is the record: every row reads them on every snapshot. */
+const recordValues = new WeakMap<FileParameterEntry, Readonly<Record<string, JSONValue>>>();
+const recordValuesOf = (entry: FileParameterEntry): Readonly<Record<string, JSONValue>> => {
+  const values = recordValues.get(entry) ?? parameterRecordInputValues(entry);
+  recordValues.set(entry, values);
+  return values;
+};
+
+function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'levels'> {
+  const { geometryUnits, parameterService } = useProject();
+  // The whole record: a commit whose table is not on screen yet has already changed it.
+  const readRecord = useCallback(() => {
+    const current = parameterService.snapshot(entryPath);
+    return current === undefined ? undefined : recordValuesOf(current.entry);
+  }, [entryPath, parameterService]);
+  const cadRef = geometryUnits.get(entryPath);
+  const scrub = useScrubDispatch(cadRef, readRecord);
+  const recordRef = useParameterSetActor(entryPath);
+  // Off, no row observes the unit.
+  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined, recordRef, readRecord);
+  return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 
 function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {
@@ -420,7 +576,8 @@ function ParametersManifestWait(): React.JSX.Element {
 
 function ProjectParametersPane(): React.JSX.Element {
   const parameters = useProjectParametersSource();
-  const sources = useMemo(() => ({ parameters }), [parameters]);
+  // The parameters pane declares no person-level setting.
+  const sources = useMemo(() => ({ parameters, usePaneSetting: undefined }), [parameters]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
       <ParametersPane />

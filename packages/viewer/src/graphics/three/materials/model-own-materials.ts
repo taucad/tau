@@ -1,4 +1,4 @@
-import type { Material, MeshBasicMaterial, Object3D } from 'three';
+import type { Material, Mesh, MeshBasicMaterial, Object3D } from 'three';
 
 /**
  * The materials a mesh draws its own surface with in the viewer's model passes, for a mesh whose geometry is not the
@@ -21,6 +21,12 @@ export type ModelOwnMaterials = Readonly<{
    * so a pass that caches its result draws again.
    */
   revision: () => number;
+  /**
+   * For a surface that shows many things in one draw: its pick variant writes the pick ID plus the ordinal of the one it
+   * hit, below `count`. Meshes that answer the same `owner` share one run of ordinals; a hit names the owner and carries
+   * its ordinal as `instanceId`. Without it a mesh is one pick ID.
+   */
+  pickRange?: () => Readonly<{ owner: Mesh; count: number }>;
 }>;
 
 const ownMaterials = new WeakMap<Object3D, ModelOwnMaterials>();

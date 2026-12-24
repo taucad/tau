@@ -3,8 +3,8 @@
  * common-subexpression elimination and an optimizer, the 64-bit CPU evaluator with cone-limited evaluation, guards
  * with margins, slot binding and `planPreview`. Kernel-neutral (I5).
  *
- * Subpaths: `./tracer` (the scalar runtime and tracer, for a kernel worker) and `./rewrite` (the source rewrite, for a
- * bundler). A `ScalarProgram`'s three arrays are the artifact container's `programOps`, `programArgs` and
+ * Subpath: `./tracer` (the scalar runtime and tracer, for a kernel worker). The source rewrite that calls the runtime
+ * belongs to the kernel plugin that traces. A `ScalarProgram`'s three arrays are the artifact container's `programOps`, `programArgs` and
  * `programConstants` sections (parametric § 2); the container itself is written and read by
  * `@taucad/brep-table-core`.
  */
@@ -13,8 +13,10 @@ export type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
 export {
   createScalarProgramBuilder,
   optimizeScalarProgram,
+  pruneScalarProgramSteps,
   scalarProgramOps,
   scalarProgramLimits,
+  scalarSlotMaskSteps,
   validateScalarProgram,
 } from '#program.js';
 export type {

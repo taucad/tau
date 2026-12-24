@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { desktopClientId } from '@taucad/api-auth';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { isNativeClientId, nativeClientIds, nativeClientNames } from '@taucad/api-auth';
+import type { NativeClientId } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { oauthAccessToken, oauthRefreshToken } from '@taucad/api-database/schema';
 import { Span } from '@taucad/api-observability';
@@ -10,11 +11,12 @@ import type { AuthSessionId } from '@taucad/api-auth';
 /** Days after the first sign-in at which a desktop sign-in ends however often it refreshes (ruling D3=B, P1). */
 const desktopSignInDays = 90;
 
-/** One Tau Desktop sign-in, as the web's Security settings list it. */
+/** One sign-in of a native app (Tau Desktop or Rev0), as the web's Security settings list it. */
 export type DesktopSignIn = {
   /** The refresh family: the same for every token one sign-in rotates through. */
   readonly id: string;
-  readonly client: 'Tau Desktop';
+  /** The app's name, as a person knows it. */
+  readonly client: (typeof nativeClientNames)[NativeClientId];
   readonly signedInAt: string;
   /** When it last refreshed: about hourly while the app is in use. */
   readonly lastActiveAt: string;
@@ -23,7 +25,7 @@ export type DesktopSignIn = {
 };
 
 /**
- * The account's Tau Desktop sign-ins, listed and revoked by refresh family. The provider keeps one consent per account
+ * The account's native app sign-ins, listed and revoked by refresh family. The provider keeps one consent per account
  * and client, and deleting it revokes nothing, so the family is the unit a person can see and end (spike finding 4).
  */
 @Injectable()
@@ -41,16 +43,21 @@ export class AccountService {
     const signedInAt = sql<Date>`min(${oauthRefreshToken.createdAt})`;
     const lastActiveAt = sql<Date>`max(${oauthRefreshToken.createdAt})`;
     const rows = await this.databaseService.database
-      .select({ id: oauthRefreshToken.authorizationCodeId, signedInAt, lastActiveAt })
+      .select({
+        id: oauthRefreshToken.authorizationCodeId,
+        clientId: oauthRefreshToken.clientId,
+        signedInAt,
+        lastActiveAt,
+      })
       .from(oauthRefreshToken)
       .where(
         and(
           eq(oauthRefreshToken.userId, userId),
-          eq(oauthRefreshToken.clientId, desktopClientId),
+          inArray(oauthRefreshToken.clientId, [...nativeClientIds]),
           isNotNull(oauthRefreshToken.authorizationCodeId),
         ),
       )
-      .groupBy(oauthRefreshToken.authorizationCodeId)
+      .groupBy(oauthRefreshToken.authorizationCodeId, oauthRefreshToken.clientId)
       .having(
         and(
           sql`bool_or(${oauthRefreshToken.revoked} is null and ${oauthRefreshToken.expiresAt} > now())`,
@@ -59,14 +66,14 @@ export class AccountService {
       )
       .orderBy(desc(lastActiveAt));
     return rows.flatMap((row): DesktopSignIn[] => {
-      if (row.id === null) {
+      if (row.id === null || !isNativeClientId(row.clientId)) {
         return [];
       }
       const started = new Date(row.signedInAt);
       return [
         {
           id: row.id,
-          client: 'Tau Desktop',
+          client: nativeClientNames[row.clientId],
           signedInAt: started.toISOString(),
           lastActiveAt: new Date(row.lastActiveAt).toISOString(),
           endsAt: new Date(started.getTime() + desktopSignInDays * 24 * 60 * 60 * 1000).toISOString(),
@@ -87,7 +94,7 @@ export class AccountService {
   public async revokeDesktopSignIn(userId: UserId, signInId: AuthSessionId): Promise<boolean> {
     const family = and(
       eq(oauthRefreshToken.userId, userId),
-      eq(oauthRefreshToken.clientId, desktopClientId),
+      inArray(oauthRefreshToken.clientId, [...nativeClientIds]),
       eq(oauthRefreshToken.authorizationCodeId, signInId),
     );
     return this.databaseService.database.transaction(async (tx) => {
@@ -104,7 +111,7 @@ export class AccountService {
         .where(
           and(
             eq(oauthAccessToken.userId, userId),
-            eq(oauthAccessToken.clientId, desktopClientId),
+            inArray(oauthAccessToken.clientId, [...nativeClientIds]),
             eq(oauthAccessToken.authorizationCodeId, signInId),
           ),
         );

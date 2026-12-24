@@ -1,9 +1,10 @@
 import type { ScalarGuard, ScalarReason } from '#contract.js';
 import { createScalarProgramBuilder } from '#program.js';
 import type { ScalarProgram, ScalarProgramBuilder } from '#program.js';
+import { isObject, isOpaque, leak } from '#tracer/boundary.js';
 import { lastScalarSite } from '#tracer/runtime.js';
-import { Scalar, emptySet, unionOf } from '#tracer/scalar.js';
-import type { GuardEvent, ScalarEscapeCategory, ScalarOwner } from '#tracer/scalar.js';
+import { Scalar, emptySet, node, nodeOf, unionOf } from '#tracer/scalar.js';
+import type { GuardEvent, ScalarEscapeCategory, ScalarNode, ScalarOwner } from '#tracer/scalar.js';
 
 /**
  * Where a rewritten test or operator sits, as the rewrite reports it. `context` says how its outcome is used: as a
@@ -25,6 +26,10 @@ export type ScalarSite = Readonly<{
 export type ScalarTracerOptions = Readonly<{
   /** The rewrite's site table, so a loop-bound test is told from a branch. */
   sites?: readonly ScalarSite[];
+  /** Called with what the kernel library gives a callback of the script, before it runs. */
+  onCall?: (values: readonly unknown[]) => void;
+  /** Called with what a callback of the script returned to the kernel library, and the parameters in it. */
+  onReturn?: (parameters: ReadonlySet<number>, returned: unknown) => void;
 }>;
 
 /**
@@ -61,7 +66,7 @@ export type ScalarTraceEscape = Readonly<{
 export type ScalarTraceGuard = Readonly<{
   site: number;
   kind: GuardEvent['kind'];
-  value: Scalar | number;
+  value: ScalarNode | number;
   pointers: readonly string[];
 }>;
 
@@ -121,6 +126,13 @@ export type ScalarTracer = {
    * every parameter that reached the kernel before the read. The seam's `read`.
    */
   read(value: unknown, label: string): unknown;
+  /** The library's own objects in place of those `read` wrapped: `value` itself, or in a list. */
+  unwrap(value: unknown): unknown;
+  /**
+   * Note that the run holds code the trace cannot follow (a rewrite gap that `leaks`, or what `observeScalarLeaks` tells):
+   * no parameter can then be better than structural. With `indices` (into the report's parameters), only those cannot.
+   */
+  leak(detail: string, indices?: Iterable<number>): void;
   /** What the trace found so far. */
   report(): ScalarTraceReport;
   /** Compile traced values into a word program over the numeric parameters. */
@@ -164,6 +176,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     }
   >();
   const guards = new Map<string, ScalarTraceGuard>();
+  const leaks = new Map<string, Set<number> | undefined>();
   let nodes = 0;
 
   const reason = (indices: Iterable<number>, code: ScalarReason): void => {
@@ -172,7 +185,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     }
   };
 
-  const touch = (scalar: Scalar): void => {
+  const touch = (scalar: ScalarNode): void => {
     for (const index of scalar.parameters) {
       reached.add(index);
     }
@@ -182,8 +195,8 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
   };
 
   const guardKey = (event: GuardEvent): string => {
-    const id = (operand: Scalar | number): string =>
-      operand instanceof Scalar ? `#${String(operand.id)}` : String(operand);
+    const id = (operand: ScalarNode | number): string =>
+      typeof operand === 'number' ? String(operand) : `#${String(operand.id)}`;
     return `${String(event.site)}:${event.kind}:${id(event.left)}:${id(event.right)}:${String(event.outcome)}`;
   };
 
@@ -213,7 +226,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       reason(scalar.parameters, 'escape');
     },
     guard(event) {
-      const involved = [event.left, event.right].filter((operand): operand is Scalar => operand instanceof Scalar);
+      const involved = [event.left, event.right].filter((operand) => typeof operand !== 'number');
       let indices: ReadonlySet<number> = emptySet;
       for (const operand of involved) {
         touch(operand);
@@ -230,6 +243,12 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       }
       if (loopBound) {
         reason(indices, 'count');
+        return;
+      }
+      if (!involved.every(({ exact }) => exact)) {
+        // `Math.hypot` and its like have no instruction, and what `compile` writes for them rounds otherwise: near
+        // equality the guard could pass where the script takes the other branch.
+        reason(indices, 'rounding');
         return;
       }
       const value = guardValue(event);
@@ -275,6 +294,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         operands: [],
         parameters: new Set([index]),
         reads: emptySet,
+        exact: true,
         label: index,
       });
     }
@@ -310,13 +330,19 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     return value;
   };
 
+  /** Collects the parameters of what is being resolved. */
+  let carrying: Set<number> | undefined;
   const proxies = new WeakMap<WeakKey, unknown>();
   const callbacks = new WeakMap<WeakKey, unknown>();
 
   const resolve = (value: unknown, depth: number): unknown => {
-    if (value instanceof Scalar) {
-      touch(value);
-      return value.value;
+    const traced = nodeOf(value);
+    if (traced) {
+      touch(traced);
+      for (const index of traced.parameters) {
+        carrying?.add(index);
+      }
+      return traced.value;
     }
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
       return value;
@@ -330,7 +356,20 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       if (!wrapped) {
         const original = value as (...values: unknown[]) => unknown;
         wrapped = function (this: unknown, ...values: unknown[]): unknown {
-          return resolve(original.apply(this, values), 0);
+          options.onCall?.(values);
+          const returned = original.apply(this, values);
+          if (options.onReturn) {
+            const carried = new Set<number>();
+            const outer = carrying;
+            carrying = carried;
+            try {
+              return resolve(returned, 0);
+            } finally {
+              carrying = outer;
+              options.onReturn(carried, returned);
+            }
+          }
+          return resolve(returned, 0);
         };
         Object.defineProperty(wrapped, 'length', { value: original.length });
         callbacks.set(value, wrapped);
@@ -338,7 +377,9 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       }
       return wrapped;
     }
-    if (depth > 6) {
+    if (depth > 6 || isOpaque(value)) {
+      // The kernel would read what it holds with no seam between.
+      leak('the kernel library is given an object of a class of the script, or a deeper one than it is read to');
       return value;
     }
     if (Array.isArray(value)) {
@@ -376,10 +417,15 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         operands: [],
         parameters: emptySet,
         reads: new Set(reached),
+        exact: true,
         label,
       });
     }
-    if (depth > 3 || value === null || typeof value !== 'object') {
+    if (!isObject(value) || typeof value === 'function') {
+      return value;
+    }
+    if (depth > 3 || isOpaque(value) || ArrayBuffer.isView(value)) {
+      leak(`${label} holds numbers read from evaluated geometry out of sight`);
       return value;
     }
     if (Array.isArray(value)) {
@@ -394,7 +440,8 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       get(target, property) {
         const item = Reflect.get(target, property, target) as unknown;
         if (typeof item === 'function') {
-          return (item as (...values: unknown[]) => unknown).bind(target);
+          // Not `bind`: a bound function reads as a built-in, and the library's seam resolves these arguments itself.
+          return (...values: unknown[]) => (item as (...values: unknown[]) => unknown).apply(target, values);
         }
         return typeof item === 'number' || Array.isArray(item)
           ? opaque(item, `${label}.${String(property)}`, depth + 1)
@@ -409,7 +456,18 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
     parameters: <T>(value: T): T => scalarise(value, '') as T,
     resolve: (value) => resolve(value, 0),
     read: (value, label) => opaque(value, label, 0),
+    unwrap: (value) => {
+      const own = (item: unknown): unknown => (isObject(item) ? proxies.get(item) : undefined) ?? item;
+      return Array.isArray(value) ? value.map((item) => own(item)) : own(value);
+    },
+    leak(detail, indices) {
+      const known = leaks.has(detail) ? leaks.get(detail) : new Set<number>();
+      leaks.set(detail, indices && known && new Set([...known, ...indices]));
+    },
     report() {
+      for (const indices of leaks.values()) {
+        reason(indices ?? parameters.keys(), 'escape');
+      }
       return {
         parameters: parameters.map((parameter, index) => {
           const used = reached.has(index);
@@ -427,12 +485,22 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
           };
         }),
         guards: [...guards.values()],
-        escapes: [...escapes.values()].map((entry) => ({
-          category: entry.category,
-          detail: entry.detail,
-          site: entry.site,
-          count: entry.count,
-          pointers: [...entry.parameters].map((index) => parameters[index]!.pointer),
+        escapes: [
+          ...escapes.values(),
+          ...[...leaks].map(
+            ([detail, indices]): Omit<ScalarTraceReport['escapes'][number], 'pointers'> & {
+              parameters: ReadonlySet<number>;
+            } => ({
+              category: 'coercion',
+              detail,
+              site: -1,
+              count: 1,
+              parameters: indices ?? new Set(parameters.keys()),
+            }),
+          ),
+        ].map(({ parameters: indices, ...entry }) => ({
+          ...entry,
+          pointers: [...indices].map((index) => parameters[index]!.pointer),
         })),
         nodes,
       };
@@ -444,9 +512,10 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       const memo = new Map<number, number>();
       // Slots in parameter order, so the slot list reads like the parameter object.
       const used = new Set<number>();
-      const values = [...input.roots, ...(input.guards ? [...guards.values()].map((guard) => guard.value) : [])];
+      const roots = input.roots.map((root) => nodeOf(root) ?? (root as number));
+      const values = [...roots, ...(input.guards ? [...guards.values()].map((guard) => guard.value) : [])];
       for (const value of values) {
-        if (value instanceof Scalar) {
+        if (typeof value !== 'number') {
           for (const index of value.parameters) {
             used.add(index);
           }
@@ -457,14 +526,14 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
         slots.push(parameters[index]!.pointer);
       }
       const lower = createLowering(builder, (index) => builder.slot(slotOf.get(index)!));
-      const registerOf = (value: Scalar | number): number =>
-        value instanceof Scalar ? lower(value, memo) : builder.constant(value);
-      const registers = input.roots.map((root) => registerOf(root));
+      const registerOf = (value: ScalarNode | number): number =>
+        typeof value === 'number' ? builder.constant(value) : lower(value, memo);
+      const registers = roots.map((root) => registerOf(root));
       const compiled: ScalarGuard[] = [];
       if (input.guards) {
         for (const guard of guards.values()) {
           const reg = registerOf(guard.value);
-          const value = guard.value instanceof Scalar ? guard.value : undefined;
+          const value = typeof guard.value === 'number' ? undefined : guard.value;
           compiled.push({
             reg,
             margin: 0,
@@ -484,22 +553,20 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
  * `left < right` held: `right - left`; not held: `left - right`, which must stay at or above zero, so a guard with no
  * margin fails at equality, where the outcome would flip.
  */
-function guardValue(event: GuardEvent): Scalar | number | undefined {
-  const { left, right, outcome } = event;
-  const value = (a: Scalar | number, b: Scalar | number): Scalar | number => difference(a, b);
-  switch (event.kind) {
+function guardValue({ kind, left, right, outcome }: GuardEvent): ScalarNode | number | undefined {
+  switch (kind) {
     case 'less':
     case 'less-equal': {
-      return outcome ? value(right, left) : value(left, right);
+      return outcome ? combined('sub', right, left) : combined('sub', left, right);
     }
     case 'truthy': {
-      return outcome ? absolute(left) : undefined;
+      return outcome ? combined('abs', left) : undefined;
     }
     case 'sign': {
       if (outcome === 1) {
         return left;
       }
-      return outcome === -1 ? negate(left) : undefined;
+      return outcome === -1 ? combined('neg', left) : undefined;
     }
     default: {
       return undefined;
@@ -507,56 +574,25 @@ function guardValue(event: GuardEvent): Scalar | number | undefined {
   }
 }
 
-const difference = (a: Scalar | number, b: Scalar | number): Scalar | number => {
-  const owner = a instanceof Scalar ? a.owner : (b as Scalar).owner;
-  const av = a instanceof Scalar ? a.value : a;
-  const bv = b instanceof Scalar ? b.value : b;
-  return new Scalar({
-    owner,
-    value: av - bv,
-    op: 'sub',
-    operands: [a, b],
-    parameters: unionOf(a instanceof Scalar ? a.parameters : emptySet, b instanceof Scalar ? b.parameters : emptySet),
-    reads: unionOf(a instanceof Scalar ? a.reads : emptySet, b instanceof Scalar ? b.reads : emptySet),
-  });
+/** The node of a guard's own arithmetic. */
+const combined = (op: 'sub' | 'abs' | 'neg', a: ScalarNode | number, b: ScalarNode | number = 0): ScalarNode => {
+  const [x, y] = [a, b].map((operand) => (typeof operand === 'number' ? operand : operand.value)) as [number, number];
+  const value = { sub: x - y, abs: Math.abs(x), neg: -x }[op];
+  return nodeOf(node(value, op, op === 'sub' ? [a, b] : [a]))!;
 };
-
-const absolute = (a: Scalar | number): Scalar | number =>
-  a instanceof Scalar
-    ? new Scalar({
-        owner: a.owner,
-        value: Math.abs(a.value),
-        op: 'abs',
-        operands: [a],
-        parameters: a.parameters,
-        reads: a.reads,
-      })
-    : Math.abs(a);
-
-const negate = (a: Scalar | number): Scalar | number =>
-  a instanceof Scalar
-    ? new Scalar({
-        owner: a.owner,
-        value: -a.value,
-        op: 'neg',
-        operands: [a],
-        parameters: a.parameters,
-        reads: a.reads,
-      })
-    : -a;
 
 /** Lower traced nodes into builder instructions; operations outside the instruction set are expressed through it. */
 function createLowering(
   builder: ScalarProgramBuilder,
   slotRegister: (parameter: number) => number,
-): (scalar: Scalar, memo: Map<number, number>) => number {
-  const lower = (scalar: Scalar, memo: Map<number, number>): number => {
+): (scalar: ScalarNode, memo: Map<number, number>) => number {
+  const lower = (scalar: ScalarNode, memo: Map<number, number>): number => {
     const known = memo.get(scalar.id);
     if (known !== undefined) {
       return known;
     }
     // Iterative post-order: traced DAGs from sampling loops are deep.
-    const stack: Scalar[] = [scalar];
+    const stack: ScalarNode[] = [scalar];
     while (stack.length > 0) {
       const top = stack.at(-1)!;
       if (memo.has(top.id)) {
@@ -564,7 +600,7 @@ function createLowering(
         continue;
       }
       const pending = top.operands.filter(
-        (operand): operand is Scalar => operand instanceof Scalar && !memo.has(operand.id),
+        (operand): operand is ScalarNode => typeof operand !== 'number' && !memo.has(operand.id),
       );
       if (pending.length > 0) {
         stack.push(...pending);
@@ -572,7 +608,7 @@ function createLowering(
       }
       stack.pop();
       const operands = top.operands.map((operand) =>
-        operand instanceof Scalar ? memo.get(operand.id)! : builder.constant(operand),
+        typeof operand === 'number' ? builder.constant(operand) : memo.get(operand.id)!,
       );
       memo.set(top.id, emitNode(builder, top, operands, slotRegister));
     }
@@ -584,7 +620,7 @@ function createLowering(
 // oxlint-disable-next-line max-params, complexity -- one case per traced operation.
 function emitNode(
   builder: ScalarProgramBuilder,
-  scalar: Scalar,
+  scalar: ScalarNode,
   operands: readonly number[],
   slotRegister: (parameter: number) => number,
 ): number {

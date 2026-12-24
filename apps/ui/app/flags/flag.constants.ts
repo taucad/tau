@@ -148,6 +148,13 @@ export const flagRegistry = {
     description:
       'Mount the viewer, workbench and other panes one at a time behind the chat lane (STO-25 E2c). Off until the operator reads gate G8 on staging',
   },
+  parameterLane: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    label: 'Kernel-free parameter drags',
+    description:
+      'Draw a parameter drag in the BRep view from the build’s own program, with no kernel run. Off until the lane passes its acceptance on the corpus',
+  },
   tauDebug: {
     showInExperimental: true,
     schema: z.boolean().default(tauDebugDefault),

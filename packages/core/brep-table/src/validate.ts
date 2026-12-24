@@ -34,6 +34,11 @@ import { checkPartRecords } from '#validate-records.js';
 export type ValidateOptions = Readonly<{
   /** Rule V8: also recompute the derived boxes and check that each written box contains its recomputed box. */
   strict?: boolean;
+  /**
+   * The table's bytes are what this package's writer returned in this process, which validated them: read the header
+   * and the section directory only, not every record again. Never for bytes from a store or a wire.
+   */
+  trusted?: boolean;
 }>;
 
 /**
@@ -146,6 +151,9 @@ export function readTableBody(
     return toRead(undefined as unknown as FaceTable, [...issues, ...directory]);
   }
   const table = createFaceTable(bytes, typed, bodyOffset);
+  if (options.trusted) {
+    return toRead(table, issues);
+  }
   const sections = [...checkWordDirectory(table), ...checkLimits(table)];
   if (sections.length > 0) {
     return toRead(undefined as unknown as FaceTable, [...issues, ...sections]);

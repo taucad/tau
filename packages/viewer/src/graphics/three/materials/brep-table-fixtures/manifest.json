@@ -1,0 +1,72 @@
+{
+  "hollow-box": [
+    {
+      "file": "hollow-box.0.tft1.gz",
+      "values": {
+        "width": 109.30924290791152,
+        "length": 132.43329048156738,
+        "height": 53.97450447082519,
+        "thickness": 2.5950572967529295,
+        "cornerRadius": 5.538384437561035
+      }
+    },
+    {
+      "file": "hollow-box.1.tft1.gz",
+      "values": {
+        "width": 110.38740158081055,
+        "length": 120.54282188415527,
+        "height": 61.495161950588226,
+        "thickness": 2.248728609085083,
+        "cornerRadius": 5.982603669166565
+      }
+    }
+  ],
+  "ibeam": [
+    {
+      "file": "ibeam.0.tft1.gz",
+      "values": {
+        "beamHeight": 250.98614692687988,
+        "beamWidth": 88.81126880645752,
+        "webThickness": 4.543150234222413,
+        "flangeThickness": 12.316288650035858,
+        "length": 913.507342338562,
+        "rootFilletRadius": 12.900405645370483
+      }
+    },
+    {
+      "file": "ibeam.1.tft1.gz",
+      "values": {
+        "beamHeight": 167.00851440429688,
+        "beamWidth": 84.97219264507294,
+        "webThickness": 6.294912099838257,
+        "flangeThickness": 12.844165086746216,
+        "length": 852.1231651306152,
+        "rootFilletRadius": 11.392897605895996
+      }
+    }
+  ],
+  "drinking-glass": [
+    {
+      "file": "drinking-glass.0.tft1.gz",
+      "values": {
+        "height": 102.50213575363159,
+        "topRadius": 50.52616354823113,
+        "baseRadius": 88.59820938110352,
+        "wallThickness": 0.9468752384185791,
+        "rimFilletRadius": 0.2831660652160645,
+        "baseFilletRadius": 31.25927224755287
+      }
+    },
+    {
+      "file": "drinking-glass.1.tft1.gz",
+      "values": {
+        "height": 114.7305097579956,
+        "topRadius": 50.326037496328354,
+        "baseRadius": 95.36021995544434,
+        "wallThickness": 1.0923290014266969,
+        "rimFilletRadius": 0.3319960308074952,
+        "baseFilletRadius": 39.55619025230408
+      }
+    }
+  ]
+}

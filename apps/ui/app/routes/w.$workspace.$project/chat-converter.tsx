@@ -51,6 +51,7 @@ import type {
   ExportOptionStore,
   ExportOutcome,
   ExportPreferences,
+  ExportPreferencesState,
   ExportRequest,
   ExportSchema,
   ExportSource,
@@ -64,6 +65,7 @@ import { reportFirstExport } from '#telemetry/onboarding-telemetry.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
+import { usePaneSetting } from '#preferences/use-pane-setting.js';
 import { reportTourActionOnMount } from '#components/tour/tour-actions.js';
 
 const toggleConverterKeyCombination = projectWorkspaceKeyCombinations.export;
@@ -417,9 +419,7 @@ export const readStoredExportPreferences = (stored: unknown): ExportPreferences 
   };
 };
 
-export function useExportPreferences(
-  fileManager: ReturnType<typeof useFileManager>,
-): readonly [ExportPreferences, (next: ExportPreferences) => void, { readonly error?: string; retry(): void }] {
+export function useExportPreferences(fileManager: ReturnType<typeof useFileManager>): ExportPreferencesState {
   const { contentService, writeFiles } = fileManager;
   const service = useMemo(
     () =>
@@ -578,6 +578,12 @@ export function useExportPreferences(
           ? 'Export settings could not be loaded.'
           : 'Export settings could not be saved.'
         : undefined,
+      /* Until the project's kept choices first arrive, the defaults stand in for them. A refresh after a save keeps
+         its value, so it does not count. */
+      isLoading:
+        service !== undefined &&
+        snapshot.value === undefined &&
+        (snapshot.status === 'registering' || snapshot.status === 'pending'),
       retry,
     },
   ] as const;
@@ -837,7 +843,9 @@ function ConverterPanelBodyContent({
   readonly isShown?: boolean;
 } = {}): ReactElement {
   const source = useProjectExportSource({ downloadOnly });
-  const sources = useMemo(() => ({ export: source }), [source]);
+  /* The person's pane settings (preferred and last used format) are wired here, the one mount that passes them: the
+     person record stays off the project route's critical path until the Export pane opens. */
+  const sources = useMemo(() => ({ export: source, usePaneSetting }), [source]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
       {/* Mounted while the pane is shown, so its ref reports the pane opening to the product tour. */}

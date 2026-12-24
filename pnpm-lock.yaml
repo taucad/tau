@@ -331,8 +331,8 @@ catalogs:
       specifier: 0.1.192
       version: 0.1.192
     '@taulabs/openrscad-engine':
-      specifier: 0.11.0-beta.5
-      version: 0.11.0-beta.5
+      specifier: 0.11.0-beta.6
+      version: 0.11.0-beta.6
     '@testing-library/dom':
       specifier: ^10.4.2
       version: 10.4.2
@@ -1061,8 +1061,8 @@ overrides:
   nx@24.1.0>smol-toml: 1.9.1
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.4
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1459,11 +1459,11 @@ importers:
         specifier: 'catalog:'
         version: 11.1.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -2221,7 +2221,7 @@ importers:
         version: link:../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       cadmpeg-ts:
         specifier: 0.1.0-beta.5
         version: 0.1.0-beta.5
@@ -4019,7 +4019,7 @@ importers:
         version: link:../../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       geospec:
         specifier: 'catalog:'
         version: 0.7.1(vitest@5.1.2)
@@ -4649,9 +4649,6 @@ importers:
       react-router:
         specifier: 'catalog:'
         version: 8.5.1(patch_hash=de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      uint8array-extras:
-        specifier: 'catalog:'
-        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -4747,6 +4744,9 @@ importers:
       '@taucad/preferences':
         specifier: workspace:*
         version: link:../preferences
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
       '@taucad/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -4762,6 +4762,9 @@ importers:
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../../../packages/workbench
+      '@taucad/workbench-panes':
+        specifier: workspace:*
+        version: link:../../../packages/workbench-panes
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -4944,8 +4947,8 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -5227,7 +5230,7 @@ importers:
         version: link:../../libs/types
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.2
@@ -5351,6 +5354,12 @@ importers:
       '@taucad/brep':
         specifier: workspace:*
         version: link:../../packages/plugins/brep
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-lift
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-table
       '@taucad/build123d':
         specifier: workspace:*
         version: link:../../packages/plugins/build123d
@@ -5492,6 +5501,9 @@ importers:
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../packages/core/scalar
       '@taucad/settings-ui':
         specifier: workspace:*
         version: link:../libs/settings-ui
@@ -5563,7 +5575,7 @@ importers:
         version: link:../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -6422,11 +6434,11 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0(three@0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358))
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -7056,9 +7068,6 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.10.2
-      rolldown:
-        specifier: 'catalog:'
-        version: 1.2.3
 
   packages/electrical:
     devDependencies:
@@ -7875,7 +7884,7 @@ importers:
         version: link:../../core/geometry
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
     devDependencies:
       '@gltf-transform/core':
         specifier: 'catalog:'
@@ -7987,6 +7996,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../../core/brep-table
@@ -8012,11 +8024,11 @@ importers:
         specifier: 'catalog:'
         version: 4.0.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -8039,9 +8051,15 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       geist:
         specifier: 'catalog:'
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.2.3
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0
@@ -8074,8 +8092,8 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(playwright@1.64.0)(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -8504,9 +8522,6 @@ importers:
       nanoid:
         specifier: 'catalog:'
         version: 5.1.16
-      uint8array-extras:
-        specifier: 'catalog:'
-        version: 1.6.0(patch_hash=5a9eac4ba362c3b12b531400b69521842efce1ef5392b1d4ed831298d2b79445)
     devDependencies:
       '@taucad/formal':
         specifier: workspace:*
@@ -8881,6 +8896,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../core/brep-table
@@ -8975,6 +8993,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../runtime-testing
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../core/scalar
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types
@@ -9076,8 +9097,8 @@ importers:
         specifier: 'catalog:'
         version: 0.7.1(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
-        version: '@taulabs/replicad@1.2.1-taulabs.3'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.4
+        version: '@taulabs/replicad@1.2.1-taulabs.4'
 
   packages/workbench:
     dependencies:
@@ -9238,7 +9259,7 @@ importers:
         version: link:../packages/ui
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       ink:
         specifier: 'catalog:'
         version: 6.8.0(@types/react@19.2.17)(react@19.3.1)
@@ -16773,47 +16794,47 @@ packages:
   '@taucad/kcl-wasm-lib@0.1.192':
     resolution: {integrity: sha512-ju18AEQT7m7wfE0b/beBCmQGAiLHJRLvWve4M4URUrCh3bdjcYv5fCcacKTjGm2RyPOqokq2XN7o+/EmYNQ4cA==}
 
-  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.5':
-    resolution: {integrity: sha512-gZIHet+Qi6bzCXu5uXg+RMLkwFsyLsHq7ok4S4HSE+PrqqC3tcPIk1a689HHCOmmYOoZoBnH32pvPDZmScOjXw==}
+  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.6':
+    resolution: {integrity: sha512-a0oi7x3ZQQoDI1faJAedONgAajOazUWeC/p9O4FU9jgcOlkE9cfQ//MVillTmqUE8pKAnt10K/0brklx9L6IhQ==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [darwin]
 
-  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.5':
-    resolution: {integrity: sha512-kJlJe/B0PQ/lPRP/dELxYfvQZTMsYVbSzDt7MjjqvgwjmKtQ79FfjuNUQz+16Jc+Hdb8MMuPuIIZW9td9TsLhg==}
+  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.6':
+    resolution: {integrity: sha512-E6TcZD4AQithGPR181p4oNNKG2WhnKGj1IjYe0bXTgGe+d0nz4cKlPKAeUn5qtpFX6HUJYk/4K7tWDi0xhzvbA==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [darwin]
 
-  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.5':
-    resolution: {integrity: sha512-uFgmvmgYcdPAFdvSPL8YO33fGAmXXPYLSYZb8v7mzdzPKMuyNdCEH838s3t5kqo+wUwWZRJY0H4bIPucCbj2fw==}
+  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.6':
+    resolution: {integrity: sha512-TEpnIEqsUE7/SeRwF6FZ6hTin+zOmr4K0hnXeGykYzdVKTHywk0j38htS6j9ZGYmMdEYpjU536VYVC2UhR1ymg==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.5':
-    resolution: {integrity: sha512-KMlqDc4fr15DcQNZ98MQ6EM1+cBk2VaD5hEdN1uBwllZfE3yjnsh4X4Za3SFw6KFgPmpwsV6/LUahdSQonbyhA==}
+  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.6':
+    resolution: {integrity: sha512-UWY9klDUXIYMFZ+ggfVYr4W/wGd6qeVprD9NiXLj/j0JHKlBJyWHS/x+0zHRrezjSaOK6H2HviA84IeBbt0/Iw==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.5':
-    resolution: {integrity: sha512-DMvPAhglGV5nMlLx5F19IQA3gQsCusOphR1K4zzR22ShMnTgLEBNcOdr7YIJDDDL26tjwVHxbtHdWVqQ6BRHWQ==}
+  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.6':
+    resolution: {integrity: sha512-MfutY9tipDtRSZgdgnN5zob7lw4Oor0bzUqDRNY4MR/aWCO4Eyy99KK+uF+NBTnVgnnzccuO50xT3sEEyi0CHg==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [win32]
 
-  '@taulabs/openrscad-engine@0.11.0-beta.5':
-    resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
+  '@taulabs/openrscad-engine@0.11.0-beta.6':
+    resolution: {integrity: sha512-1ht/MY563zGajxryyp9p7p5GOutddeN12wOBmSVr7dj9vkrKG9Pi+QcqPsFXrfCzDc72wC3Uw7hn73Dvl8zjFg==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5':
-    resolution: {integrity: sha512-2iHEi3aQHjoPZQNEQOa8BxDDSZ6rbyY0X7FXlqRm1T40WteDdnOzy4/+49j6r7Rv/P0gNvcv+YIGhR/UEvcG3A==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7':
+    resolution: {integrity: sha512-V6Rxxeghx9sdtxuoj8jU/bwGKyOBxdvW/t+xu86eIeVS20iZCV40hgwTY1+zn/LfUfgjv9MDFNMI0sQpJhhCyQ==}
 
-  '@taulabs/replicad@1.2.1-taulabs.3':
-    resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
+  '@taulabs/replicad@1.2.1-taulabs.4':
+    resolution: {integrity: sha512-gi3foml/441lkfs6cXfx4yD+YmF5QhZI3rXtq6IvDv/d86dOqiu/mwQJ2rTi4Chris4zIDT5kYRIHrXAueftPw==}
 
   '@taulabs/three-viewport-gizmo@3.0.1':
     resolution: {integrity: sha512-BKCFB/aNxhdcQ6N0YsIJvAHVd7P8uT8iobKKgEP5+27LWkDHi0WtRssQR3Ut/QEPSsOOgRVMr18LinASdLCnAA==}
@@ -37437,32 +37458,32 @@ snapshots:
 
   '@taucad/kcl-wasm-lib@0.1.192': {}
 
-  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine@0.11.0-beta.5':
+  '@taulabs/openrscad-engine@0.11.0-beta.6':
     optionalDependencies:
-      '@taulabs/openrscad-engine-darwin-arm64': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-darwin-x64': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-linux-arm64-gnu': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
+      '@taulabs/openrscad-engine-darwin-arm64': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-darwin-x64': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-linux-arm64-gnu': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.6
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7': {}
 
-  '@taulabs/replicad@1.2.1-taulabs.3':
+  '@taulabs/replicad@1.2.1-taulabs.4':
     dependencies:
       '@types/opentype.js': 1.3.10
       flatbush: 4.6.2

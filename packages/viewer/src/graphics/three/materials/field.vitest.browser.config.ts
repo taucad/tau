@@ -32,6 +32,8 @@ export default mergeConfig(
         'src/graphics/three/field-bench.browser.test.ts',
         // The BRep table presenter's acceptance rows (BRep WGSL blueprint, W40: A1, A2, A3 on the analytic tables).
         'src/graphics/three/materials/brep-table-presenter.browser.test.ts',
+        // The table view against the mesh view in the production viewer (W42: A3 on hover, A4, A5).
+        'src/graphics/three/react/brep-table-interaction.browser.test.tsx',
       ],
       provide: {
         brepPresenterEvidence: process.env['BREP_PRESENTER_EVIDENCE'] === '1',

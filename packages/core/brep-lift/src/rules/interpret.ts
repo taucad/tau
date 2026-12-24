@@ -1,0 +1,1001 @@
+/**
+ * The rule vocabulary and its interpreter: profiles of lines and arcs, sketches on standard planes, straight
+ * extrusion, full revolution, shell, fillets between coaxial surfaces of revolution, translation and booleans as
+ * pass-through. Each operation family proposes surfaces as expressions over the slots, from the operation's recorded
+ * arguments. Topology is never predicted: the kernel's table at the base says which surfaces exist.
+ */
+import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
+import type { SlotResolver } from '#expression.js';
+import { arithmetic, cross3, valuesOf } from '#tape.js';
+import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
+import { axisOf, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
+import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
+import type { LiftFamilyName, LiftInput, LiftRuleName, TracedOperation } from '#types.js';
+import type { ScalarReason } from '@taucad/scalar-core';
+
+/**
+ * Controls that make the lift wrong on purpose, for the tests' negative controls only; not part of the published
+ * input. `fillet-revolved` with `meridianOffset: 'horizontal'` offsets the meridian lines horizontally instead of along
+ * their normals, which is wrong for any line that is not vertical (X2's wrong-torus control).
+ */
+export type LiftControls = Readonly<{
+  'fillet-revolved'?: Readonly<{ meridianOffset: 'normal' | 'horizontal' }>;
+}>;
+
+/**
+ * The rule families of version 0 and whether each declares a complete guard set (G2 ruling 9, D27). A family with
+ * `complete` emits every condition under which the topology it proposes is unchanged (with the compiler's topology
+ * guards on the kernel's own edges and loops); a family with `none` leaves the parameters in its cone at most
+ * `first-order` with `no-guard`.
+ * @public
+ */
+export const liftRuleFamilies: Readonly<
+  Record<LiftFamilyName, Readonly<{ guards: 'complete' | 'none'; rules: readonly LiftRuleName[] }>>
+> = {
+  profile: {
+    guards: 'complete',
+    rules: [
+      'draw',
+      'pen.lineTo',
+      'pen.line',
+      'pen.hLine',
+      'pen.vLine',
+      'pen.hLineTo',
+      'pen.vLineTo',
+      'pen.tangentArc',
+      'pen.close',
+      'pen.closeWithMirror',
+      'drawing.mirror',
+      'drawing.fuse',
+      'drawing.roundedRectangle',
+      'drawing.rectangle',
+      'drawing.circle',
+      'sketch.onPlane',
+    ],
+  },
+  extrude: { guards: 'complete', rules: ['solid.extrude'] },
+  revolve: { guards: 'complete', rules: ['solid.revolve'] },
+  shell: { guards: 'complete', rules: ['solid.shell'] },
+  'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
+  translate: { guards: 'complete', rules: ['solid.translate'] },
+  // Every pair of extrusions across a fuse or a cut is guarded; for a pair no guard describes (a cylinder through a
+  // wall, a turning side, a solid of revolution) every number of both operands is `no-guard`.
+  boolean: { guards: 'complete', rules: ['solid.fuse', 'solid.cut'] },
+  // Guarded on faces, and on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate
+  // axis); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
+  finder: {
+    guards: 'complete',
+    rules: [
+      'faces.inPlane',
+      'faces.inDirection',
+      'faces.parallelTo',
+      'edges.inPlane',
+      'edges.inDirection',
+      'edges.parallelTo',
+      'edges.inBox',
+      'edges.ofLength',
+    ],
+  },
+  // No clause rule yet: a finder that uses one is not certified.
+  'finder-unguarded': { guards: 'none', rules: ['faces.inBox'] },
+};
+
+/**
+ * Every rule name of the vocabulary.
+ * @public
+ */
+export const liftRuleNames: readonly LiftRuleName[] = Object.values(liftRuleFamilies).flatMap((family) => family.rules);
+
+type P2 = Vec2;
+/** `turn` is the way an arc runs from `a` to `b`: 1 anticlockwise, −1 clockwise. A whole circle ends where it starts. */
+export type Segment =
+  | Readonly<{ kind: 'line'; a: P2; b: P2 }>
+  | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
+/** One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle). */
+export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean }>;
+type Drawing = Readonly<{
+  segments: readonly Segment[];
+  construction: ReadonlyArray<readonly [P2, P2]>;
+  /** The outlines a 2D fuse joined; one for a drawing as the pen left it. */
+  outlines: readonly Outline[];
+}>;
+type SketchPlane = Readonly<{ origin: Vec; x: Vec; y: Vec; n: Vec }>;
+type Sketch = Readonly<{ drawing: Drawing; plane: SketchPlane }>;
+
+/** One extrusion: a solid with no boolean in it. */
+export type Leaf = Readonly<{
+  outline: Outline;
+  plane: SketchPlane;
+  depth: Term;
+  /** The translations after the extrusion, first to last. */
+  moves: readonly Vec[];
+  /** The surfaces of its two ends, at the plane and at the depth; undefined where another outline shares them. */
+  caps?: readonly [RuleSurface, RuleSurface] | undefined;
+  /** The leaf before any translation. */
+  source?: Leaf;
+  /** Whether its sides may turn: it stands for the outline alone, which no boolean uses. */
+  loose?: boolean;
+}>;
+
+/** The set of points of a solid: an extrusion, or two sets fused or cut. */
+export type Region = Leaf | Readonly<{ cut: boolean; parts: readonly [Region, Region] }>;
+
+/** The line a corner of a profile sweeps, or passes through where the profile turns about an axis. */
+export type Corner = Readonly<{
+  p: Vec;
+  /** The unit normal of the sketch plane. */
+  d: Vec;
+  /** Whether an arc ends there. */
+  isArc: boolean;
+  /** The sine of the turn the outline makes there; asked for by the rules that rest on it. */
+  turn: () => Term;
+}>;
+
+/** A solid as the rules know it: the surfaces its faces can lie on. */
+export type RuleSolid = Readonly<{
+  surfaces: readonly RuleSurface[];
+  aux: readonly RuleSurface[];
+  /** The corners of its profiles: a vertex on one is that corner, and no other crossing of the same surfaces. */
+  corners: readonly Corner[];
+  /** Its profiles that were drawn by hand. */
+  profiles: readonly Leaf[];
+  /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
+  region?: Region | undefined;
+  /** The boolean it comes from, when it is no leaf. */
+  joined?: string | undefined;
+}>;
+
+/**
+ * The extrusions of a region.
+ * @param region - The region.
+ * @returns The leaves, first to last.
+ */
+export const leavesOf = (region: Region): Leaf[] => {
+  const leaves: Leaf[] = [];
+  const open: Region[] = [region];
+  for (let next = open.pop(); next; next = open.pop()) {
+    if ('parts' in next) {
+      open.push(next.parts[1], next.parts[0]);
+    } else {
+      leaves.push(next);
+    }
+  }
+  return leaves;
+};
+
+/** A fuse or cut and the solids on each side of it, or one solid and the profiles it was made from. */
+export type BooleanUse = Readonly<{
+  operation: string;
+  cut?: boolean;
+  operands: readonly RuleSolid[];
+  profiles?: readonly Leaf[];
+}>;
+
+/** One clause of a finder. */
+export type FinderClause = Readonly<{
+  rule: LiftRuleName;
+  args: readonly unknown[];
+}>;
+
+/** A finder whose selection an operation consumed. */
+export type FinderUse = Readonly<{
+  operation: string;
+  elements: 'faces' | 'edges';
+  clauses: readonly FinderClause[];
+  operand: RuleSolid;
+  /** The consuming operation's numeric arguments. */
+  consumes: readonly Term[];
+}>;
+
+/**
+ * A mark on parameters: the values whose slots get `reason`. The level is `structural` for `equality` and
+ * `geometry-read` and `first-order` otherwise, unless `level` says.
+ */
+export type LiftMark = Readonly<{
+  values: readonly Term[];
+  pointers: readonly string[];
+  reason: ScalarReason;
+  detail: string;
+  level?: 'first-order' | 'structural';
+}>;
+
+/** What the interpreter produced. */
+export type Interpretation = Readonly<{
+  solids: readonly RuleSolid[];
+  finders: readonly FinderUse[];
+  booleans: readonly BooleanUse[];
+  /** Whether an operation had no rule: no slot that reaches the build is `exact` then. */
+  opaque: boolean;
+  guards: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
+  marks: readonly LiftMark[];
+  /** Numeric arguments of every operation with a rule, for `unused-at-base`. */
+  reached: readonly Term[];
+}>;
+
+/**
+ * The unit vector of an axis by its name.
+ * @param name - `X`, `Y` or `Z`.
+ * @returns The vector; of any other name, no length.
+ */
+export const axisNamed = (name: unknown): Vec3 => [Number(name === 'X'), Number(name === 'Y'), Number(name === 'Z')];
+
+/**
+ * The normal of a standard plane name, or `undefined`.
+ * @param name - `XY`, `XZ`, `YZ`, `ZX`, `YX` or `ZY`.
+ * @returns The unit normal.
+ */
+export function planeNormal(name: unknown): Vec3 | undefined {
+  const [x, y, ...others] = typeof name === 'string' ? name : '';
+  const normal = cross3(axisNamed(x), axisNamed(y));
+  return others.length === 0 && normal.some(Boolean) ? normal : undefined;
+}
+
+/**
+ * Every number a solid's candidate surfaces are written with: the values that move its faces.
+ * @param solid - The solid.
+ * @returns The numbers (constants included).
+ */
+export function numbersOf(solid: RuleSolid): Term[] {
+  return [...solid.surfaces, ...solid.aux].flatMap((surface) =>
+    Object.values(surface.shape).flatMap((value: unknown) =>
+      Array.isArray(value) ? (value as Term[]) : typeof value === 'object' && value !== null ? [value as Term] : [],
+    ),
+  );
+}
+
+const segmentNumbers = (segment: Segment): Term[] => [
+  ...(segment.kind === 'arc' ? [...segment.c, segment.r] : []),
+  ...segment.a,
+  ...segment.b,
+];
+const drawingNumbers = (drawing: Drawing): Term[] => [
+  ...drawing.segments.flatMap((segment) => segmentNumbers(segment)),
+  ...drawing.construction.flat().flat(),
+];
+
+/**
+ * The sine of a turn the kernel's shell may take for a smooth join: it then leaves the solid whole. Measured on walls
+ * 0.25 to 3 mm thick: 5 degrees fail and 6 hold where an arc ends, 1 fails and 3 hold between lines. A thinner wall
+ * fails at more: 3.5 degrees at 0.1 mm, 7 at 0.05 and 14 at 0.02, where the sine times the thickness is under `offset`.
+ * A fillet leaves out a corner that turns under 0.1 radians, whatever its radius.
+ */
+const smoothTurn = {
+  arc: Math.sin((8 * Math.PI) / 180),
+  line: Math.sin((3 * Math.PI) / 180),
+  offset: 0.01,
+  fillet: 0.1,
+};
+
+/** Whether a rule is a clause of a finder. */
+const isClause = (rule?: LiftRuleName): rule is LiftRuleName => /^(?:faces|edges)/u.test(rule ?? '');
+
+/** Raised inside the interpreter for an operation it cannot carry. */
+class NoRule extends Error {}
+
+/**
+ * Interpret the operation stream.
+ * @param tape - The tape.
+ * @param input - The lift input.
+ * @param resolve - The slot of a parameter node.
+ * @param controls - Negative controls (tests only).
+ * @returns The solids, finders, family guards and marks.
+ */
+// oxlint-disable-next-line max-lines-per-function, complexity -- one interpreter over the vocabulary.
+// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver and the controls.
+export function* interpret(
+  tape: Tape,
+  input: LiftInput,
+  resolve: SlotResolver,
+  controls: LiftControls = {},
+): Generator<undefined, Interpretation> {
+  const math = arithmetic(tape);
+  const { term, add, sub, mul, div, neg, sqrt, abs, vadd, vmul, kv, held, sub2, dot2, cross2, along2 } = math;
+  const lower = createLowering(math, resolve);
+  const guards: Array<{ name: string; value: Term }> = [];
+  const marks: LiftMark[] = [];
+  const reached: Term[] = [];
+  const finders: FinderUse[] = [];
+  const booleans: BooleanUse[] = [];
+  const drawings: Drawing[] = [];
+  const sketches: Sketch[] = [];
+  const solids: RuleSolid[] = [];
+  const horizontalFillet = controls['fillet-revolved']?.meridianOffset === 'horizontal';
+
+  const guard = (name: string, value: Term): void => {
+    if (tape.live(value)) {
+      guards.push({ name, value });
+    }
+  };
+  /** Mark what some numbers depend on, and every parameter that the arguments of an operation read. */
+  // oxlint-disable-next-line max-params -- the numbers, the reason, its detail and the arguments.
+  const mark = (values: readonly Term[], reason: ScalarReason, detail: string, args: readonly unknown[] = []): void => {
+    const pointers = new Set<string>();
+    pointersOf(args, input, pointers);
+    marks.push({ values, pointers: [...pointers], reason, detail });
+  };
+  const scalar = (value: unknown): Term => {
+    if (!isLiftExpression(value)) {
+      throw new NoRule(`expected a number, got ${typeof value}`);
+    }
+    const out = lower(value);
+    reached.push(out);
+    return out;
+  };
+  const point = (value: unknown, size: number): Term[] => {
+    if (!Array.isArray(value) || value.length < size) {
+      throw new NoRule(`expected a ${String(size)}D point`);
+    }
+    return value.slice(0, size).map((item) => scalar(item));
+  };
+  const point2 = (value: unknown): P2 => point(value, 2) as unknown as P2;
+  /** The image of a point in another. */
+  const across2 = (q: P2, centre: P2): P2 => [sub(mul(centre[0], 2), q[0]), sub(mul(centre[1], 2), q[1])];
+  const segmentGuards = (segments: readonly Segment[]): void => {
+    for (const [index, segment] of segments.entries()) {
+      if (segment.kind === 'line') {
+        const d = sub2(segment.b, segment.a);
+        const length = Math.hypot(d[0].v, d[1].v);
+        if (length > 0) {
+          guard(
+            `profile segment ${String(index)}: keeps its direction and length`,
+            add(mul(d[0], d[0].v / length), mul(d[1], d[1].v / length)),
+          );
+        }
+      } else {
+        guard(`profile arc ${String(index)}: radius > 0`, segment.r);
+      }
+    }
+  };
+
+  // ---- pen
+  type Pen = { start: P2; current: P2; direction: P2; segments: Segment[] };
+  let pen: Pen | undefined;
+  const needPen = (): Pen => {
+    if (!pen) {
+      throw new NoRule('a pen operation with no pen');
+    }
+    return pen;
+  };
+  const lineTo = (target: P2): void => {
+    needPen().segments.push({ kind: 'line', a: needPen().current, b: target });
+    needPen().direction = sub2(target, needPen().current);
+    needPen().current = target;
+  };
+  const mirrorAcross = (q: P2, a: P2, b: P2): P2 => {
+    const d = sub2(b, a);
+    const length2 = dot2(d, d);
+    return across2(q, along2(a, d, div(dot2(sub2(q, a), d), length2)));
+  };
+  const mapSegment = (segment: Segment, f: (q: P2) => P2): Segment => ({
+    ...segment,
+    ...(segment.kind === 'arc' ? { c: f(segment.c) } : {}),
+    a: f(segment.a),
+    b: f(segment.b),
+  });
+  // oxlint-disable-next-line max-params -- the segments, whether the outline is simple and its construction line.
+  const finish = (segments: readonly Segment[], simple: boolean, construction: Drawing['construction'] = []): void => {
+    segmentGuards(segments);
+    drawings.push({ segments, construction, outlines: [{ segments, simple }] });
+    pen = undefined;
+  };
+
+  const lift2 = (plane: SketchPlane, q: P2): Vec => vadd(vadd(plane.origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
+
+  /** The unit direction a segment runs in at its start or its end. */
+  const directionAt = (segment: Segment, at: 'a' | 'b'): P2 => {
+    const arm = segment.kind === 'line' ? sub2(segment.b, segment.a) : sub2(segment[at], segment.c);
+    const along: P2 = segment.kind === 'line' ? arm : [mul(arm[1], -segment.turn), mul(arm[0], segment.turn)];
+    const length = math.hypot(...along);
+    return [div(along[0], length), div(along[1], length)];
+  };
+  const cornersOf = ({ drawing, plane }: Sketch): Corner[] =>
+    drawing.outlines.flatMap(({ segments }) => {
+      const drawn = segments.filter(
+        ({ kind, a, b }) => kind === 'arc' || Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v) > 1e-7,
+      );
+      return drawn.map((segment, index) => ({
+        p: lift2(plane, segment.a),
+        d: plane.n,
+        isArc: segment.kind === 'arc' || drawn.at(index - 1)!.kind === 'arc',
+        turn: () => {
+          const before = directionAt(drawn.at(index - 1)!, 'b');
+          return cross2(before, directionAt(segment, 'a'));
+        },
+      }));
+    });
+
+  /** What a sketch gives a solid that is made from it. */
+  const outlineOf = (sketch: Sketch): Pick<RuleSolid, 'corners' | 'profiles'> => ({
+    corners: cornersOf(sketch),
+    profiles: sketch.drawing.outlines
+      .filter(({ simple }) => !simple)
+      .map((outline) => ({ outline, plane: sketch.plane, depth: term(0), moves: [], loose: true })),
+  });
+  const noOutline = { corners: [], profiles: [] };
+
+  // ---- solids
+  const extrude = (sketch: Sketch, depth: Term): RuleSolid => {
+    guard('extrude: depth keeps its sign', held(depth));
+    const { plane } = sketch;
+    const step = vmul(plane.n, depth);
+    const surfaces: RuleSurface[] = [];
+    const side = (label: string, a: Vec, b: Vec): RuleSurface => {
+      const direction = math.vsub(b, a);
+      return {
+        family: 'extrude',
+        label,
+        shape: { kind: 'plane', p: a, n: math.vcross(direction, plane.n) },
+        anchors: [a, b, vadd(a, step), vadd(b, step)],
+        xdirs: [direction, plane.n],
+      };
+    };
+    for (const [index, segment] of sketch.drawing.segments.entries()) {
+      if (segment.kind === 'line') {
+        surfaces.push(side(`extrude side ${String(index)}`, lift2(plane, segment.a), lift2(plane, segment.b)));
+      } else {
+        const centre = lift2(plane, segment.c);
+        surfaces.push({
+          family: 'extrude',
+          label: `extrude side ${String(index)}`,
+          shape: { kind: 'cylinder', p: centre, a: plane.n, r: segment.r },
+          anchors: [vadd(centre, step)],
+          xdirs: [plane.x, plane.y],
+        });
+      }
+    }
+    for (const [label, origin] of [
+      ['extrude cap 0', plane.origin],
+      ['extrude cap 1', vadd(plane.origin, step)],
+    ] as const) {
+      surfaces.push({
+        family: 'extrude',
+        label,
+        shape: { kind: 'plane', p: origin, n: plane.n },
+        anchors: [],
+        xdirs: [plane.x, plane.y],
+      });
+    }
+    const aux = sketch.drawing.construction.map(([a, b], index) =>
+      side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
+    );
+    const caps: Leaf['caps'] = sketch.drawing.outlines.length === 1 ? [surfaces.at(-2)!, surfaces.at(-1)!] : undefined;
+    let region: Region | undefined;
+    for (const outline of sketch.drawing.outlines) {
+      const leaf: Leaf = { outline, plane, depth, moves: [], caps };
+      if (region) {
+        booleans.push({
+          operation: 'drawing.fuse',
+          cut: false,
+          operands: [
+            { surfaces, aux, ...noOutline, region },
+            { surfaces, aux, ...noOutline, region: leaf },
+          ],
+        });
+      }
+      region = region ? { cut: false, parts: [region, leaf] } : leaf;
+    }
+    return {
+      surfaces,
+      aux,
+      ...outlineOf(sketch),
+      region,
+      joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined,
+    };
+  };
+
+  const revolve = (sketch: Sketch): RuleSolid => {
+    const { plane } = sketch;
+    const axisPoint = kv([0, 0, 0]);
+    const z: Vec3 = [0, 0, 1];
+    const origin = valuesOf(plane.origin);
+    const normal = valuesOf(plane.n);
+    if (
+      Math.abs(normal[2]) > 1e-12 ||
+      Math.hypot(origin[0], origin[1]) > 1e-12 ||
+      tape.live(plane.origin[0]) ||
+      tape.live(plane.origin[1])
+    ) {
+      throw new NoRule('revolve in a plane beside the Z axis has no rule');
+    }
+    // The in-plane direction perpendicular to the axis is the radial direction of the half-plane.
+    const xValues = valuesOf(plane.x);
+    const radial = Math.abs(xValues[2]) < 1e-12 ? plane.x : plane.y;
+    const meridian = (q: P2): P2 => {
+      const p = lift2(plane, q);
+      return [math.vdot(p, radial), math.vdot(p, kv(z))];
+    };
+    const points = sketch.drawing.segments.flatMap((segment) => [meridian(segment.a), meridian(segment.b)]);
+    const side = Math.sign(points.reduce((sum, q) => sum + q[0].v, 0)) || 1;
+    const rho = (q: P2): Term => mul(q[0], side);
+    const zAxis = kv(z);
+    const at = (h: Term): Vec => vadd(axisPoint, vmul(zAxis, h));
+    const xdirs = [vmul(radial, side)];
+    const surfaces: RuleSurface[] = [];
+    const same = (a: Term, b: Term): boolean => a.r === b.r || (!tape.live(a) && !tape.live(b) && a.v === b.v);
+    for (const [index, segment] of sketch.drawing.segments.entries()) {
+      const label = `revolve ${String(index)}`;
+      const a = meridian(segment.a);
+      const b = meridian(segment.b);
+      for (const q of [a, b]) {
+        const r = rho(q);
+        if (tape.live(r) && Math.abs(r.v) > 1e-12) {
+          guard(`${label}: profile point keeps its side of the axis`, held(r));
+        } else if (tape.live(r)) {
+          mark([r], 'equality', `${label}: profile point on the axis`);
+        }
+      }
+      const [ra, rb] = [rho(a), rho(b)];
+      const put = (shape: RuleShape, anchors: readonly Vec[] = []): void => {
+        surfaces.push({ family: 'revolve', label, shape, anchors, xdirs, way: [sub(rb, ra), sub(b[1], a[1])] });
+      };
+      if (segment.kind === 'arc') {
+        const c = meridian(segment.c);
+        const centre = at(c[1]);
+        put(
+          !tape.live(c[0]) && Math.abs(c[0].v) < 1e-12
+            ? { kind: 'sphere', c: centre, r: segment.r }
+            : { kind: 'torus', c: centre, a: zAxis, major: rho(c), minor: segment.r },
+        );
+      } else if (tape.live(ra) || tape.live(rb) || Math.abs(ra.v) >= 1e-12 || Math.abs(rb.v) >= 1e-12) {
+        const p = at(a[1]);
+        if (same(a[1], b[1])) {
+          put({ kind: 'plane', p, n: zAxis });
+        } else if (same(ra, rb)) {
+          put({ kind: 'cylinder', p, a: zAxis, r: ra }, [at(b[1])]);
+        } else {
+          const rise = sub(b[1], a[1]);
+          guard(`${label}: keeps its rise`, held(rise));
+          put({ kind: 'cone', p, a: zAxis, r: ra, slope: div(sub(rb, ra), rise) }, [at(b[1])]);
+        }
+      }
+    }
+    if (sketch.drawing.outlines.length > 1) {
+      // No separation guard is written for outlines about an axis.
+      const whole = { surfaces, aux: [], ...noOutline };
+      booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
+    }
+    return { surfaces, aux: [], ...outlineOf(sketch) };
+  };
+
+  const shell = (operand: RuleSolid, thickness: Term): RuleSolid => {
+    guard('shell: thickness keeps its sign', held(thickness));
+    for (const [index, { turn, isArc }] of operand.corners.entries()) {
+      const sine = turn();
+      const base = Math.abs(sine.v);
+      const least = isArc ? smoothTurn.arc : smoothTurn.line;
+      if (base > least && base * Math.abs(thickness.v) > smoothTurn.offset) {
+        // Turned the other way, the offsets of a corner's walls meet at their other crossing, or not at all.
+        const turned = held(sine);
+        guard(
+          `shell: corner ${String(index)} keeps its turn`,
+          math.min(sub(turned, least), sub(mul(turned, held(thickness)), smoothTurn.offset)),
+        );
+      } else if (base > 1e-9) {
+        mark([sine, thickness], 'no-guard', 'shell: a corner the kernel takes for a smooth join');
+      }
+    }
+    const surfaces: RuleSurface[] = [...operand.surfaces];
+    for (const surface of operand.surfaces) {
+      surfaces.push(offsetSurface(math, surface, thickness, `${surface.label} offset +t`));
+      surfaces.push(offsetSurface(math, surface, neg(thickness), `${surface.label} offset -t`));
+    }
+    return { ...operand, surfaces, region: undefined };
+  };
+
+  const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
+    guard('fillet: radius > 0', radius);
+    for (const { turn } of operand.corners) {
+      const sine = turn();
+      if (Math.abs(sine.v) > 1e-9 && Math.abs(sine.v) < smoothTurn.fillet) {
+        mark([sine], 'no-guard', 'fillet: a corner the kernel takes for a smooth join');
+      }
+    }
+    const tori: RuleSurface[] = [];
+    const axes: Axis[] = [];
+    for (const surface of operand.surfaces) {
+      const axis = axisOf(math, surface.shape);
+      if (axis && !axes.some((known) => revolvesAbout(math, surface.shape, known))) {
+        axes.push(axis);
+      }
+    }
+    for (const axis of axes) {
+      const members = operand.surfaces.filter((surface) => revolvesAbout(math, surface.shape, axis));
+      for (let i = 0; i < members.length; i += 1) {
+        for (let j = i + 1; j < members.length; j += 1) {
+          yield;
+          const [first, second] = [members[i]!, members[j]!].map(({ shape, way }) => {
+            const line = meridianIn(math, shape, axis);
+            // The way the outline runs, which a wall that comes to lean the other way keeps: a cone's own does not.
+            return line.kind === 'line' ? { ...line, direction: way ?? line.direction } : undefined;
+          });
+          if (!first || !second) {
+            continue;
+          }
+          const across = cross2(first.direction, second.direction);
+          if (Math.abs(across.v) < 1e-12) {
+            continue;
+          }
+          const lengths = [first, second].map(({ direction }) => sqrt(dot2(direction, direction))) as [Term, Term];
+          const turn = sub(div(held(across), mul(...lengths)), smoothTurn.fillet);
+          const offset = (line: typeof first, sign: number): P2 => {
+            const [dx, dy] = line.direction;
+            if (horizontalFillet && Math.abs(dy.v) > 1e-12 && Math.abs(dx.v) > 1e-12) {
+              return [add(line.point[0], mul(radius, sign)), line.point[1]];
+            }
+            const length = sqrt(dot2(line.direction, line.direction));
+            return [
+              add(line.point[0], mul(div(dy, length), mul(radius, sign))),
+              sub(line.point[1], mul(div(dx, length), mul(radius, sign))),
+            ];
+          };
+          for (const s1 of [1, -1]) {
+            for (const s2 of [1, -1]) {
+              const p1 = offset(first, s1);
+              const p2 = offset(second, s2);
+              const t = div(cross2(sub2(p2, p1), second.direction), across);
+              const centre = along2(p1, first.direction, t);
+              if (centre[0].v <= 0) {
+                continue;
+              }
+              tori.push({
+                family: 'fillet-revolved',
+                label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
+                turn,
+                shape: {
+                  kind: 'torus',
+                  c: vadd(axis.point, vmul(axis.direction, centre[1])),
+                  a: axis.direction,
+                  major: centre[0],
+                  minor: radius,
+                },
+                anchors: [],
+                xdirs: [],
+              });
+            }
+          }
+        }
+      }
+    }
+    return { ...operand, surfaces: [...operand.surfaces, ...tori], region: undefined };
+  };
+
+  const translate = (operand: RuleSolid, d: Vec): RuleSolid => {
+    const move = (surface: RuleSurface): RuleSurface => {
+      const { shape } = surface;
+      const moved =
+        shape.kind === 'torus' || shape.kind === 'sphere'
+          ? { ...shape, c: vadd(shape.c, d) }
+          : { ...shape, p: vadd(shape.p, d) };
+      return {
+        ...surface,
+        family: 'translate',
+        shape: moved,
+        anchors: surface.anchors.map((q) => vadd(q, d)),
+      };
+    };
+    const surfaces = new Map(operand.surfaces.map((surface) => [surface, move(surface)]));
+    const moved = (region: Region): Region =>
+      'parts' in region
+        ? { ...region, parts: [moved(region.parts[0]), moved(region.parts[1])] }
+        : {
+            ...region,
+            moves: [...region.moves, d],
+            caps: region.caps && [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
+            source: region.source ?? region,
+          };
+    return {
+      ...operand,
+      surfaces: [...surfaces.values()],
+      aux: operand.aux.map(move),
+      corners: operand.corners.map((corner) => ({ ...corner, p: vadd(corner.p, d) })),
+      region: operand.region && moved(operand.region),
+    };
+  };
+
+  // Every number on the interpreter's stacks: what an operation with no rule may act on.
+  const stackNumbers = (
+    stacks: Readonly<{
+      solids: readonly RuleSolid[];
+      drawings: readonly Drawing[];
+      sketches: readonly Sketch[];
+    }>,
+  ): Term[] => [
+    ...stacks.solids.flatMap((solid) => numbersOf(solid)),
+    ...stacks.drawings.flatMap((drawing) => drawingNumbers(drawing)),
+    ...stacks.sketches.flatMap((sketch) => [...drawingNumbers(sketch.drawing), ...Object.values(sketch.plane).flat()]),
+    ...(pen
+      ? [...pen.segments.flatMap((segment) => segmentNumbers(segment)), ...pen.current, ...pen.start, ...pen.direction]
+      : []),
+  ];
+
+  /** The last of a stack, which an operation acts on. */
+  const take = <T>(stack: T[]): T => {
+    const last = stack.pop();
+    if (!last) {
+      throw new NoRule('nothing to act on');
+    }
+    return last;
+  };
+
+  // ---- the stream
+  const { operations } = input;
+  // Set by the first operation with no rule: the kernel's shapes are then no longer what the stacks model.
+  let opaque: string | undefined;
+  for (let index = 0; index < operations.length; index += 1) {
+    yield;
+    const operation: TracedOperation = operations[index]!;
+    const rule = input.rules.get(operation.op);
+    const { args } = operation;
+    if (opaque !== undefined) {
+      // After an operation with no rule nothing is interpreted: every parameter an operation reads is first-order.
+      mark([], 'no-rule', `${operation.op}: after ${opaque}`, args);
+      continue;
+    }
+    const before = {
+      solids: [...solids],
+      drawings: [...drawings],
+      sketches: [...sketches],
+    };
+    try {
+      if (rule === undefined) {
+        throw new NoRule(`"${operation.op}" has no rule`);
+      }
+      if (isClause(rule)) {
+        // A clause with no consuming operation before it: its selection is not consumed by a lifted operation.
+        continue;
+      }
+      switch (rule) {
+        case 'draw': {
+          pen = {
+            start: point2(args[0] ?? [0, 0]),
+            current: [term(0), term(0)],
+            direction: [term(1), term(0)],
+            segments: [],
+          };
+          pen.current = pen.start;
+          break;
+        }
+        case 'pen.lineTo': {
+          lineTo(point2(args[0]));
+          break;
+        }
+        case 'pen.line': {
+          lineTo([add(needPen().current[0], scalar(args[0])), add(needPen().current[1], scalar(args[1]))]);
+          break;
+        }
+        case 'pen.hLine': {
+          lineTo([add(needPen().current[0], scalar(args[0])), needPen().current[1]]);
+          break;
+        }
+        case 'pen.vLine': {
+          lineTo([needPen().current[0], add(needPen().current[1], scalar(args[0]))]);
+          break;
+        }
+        case 'pen.hLineTo': {
+          lineTo([scalar(args[0]), needPen().current[1]]);
+          break;
+        }
+        case 'pen.vLineTo': {
+          lineTo([needPen().current[0], scalar(args[0])]);
+          break;
+        }
+        case 'pen.tangentArc': {
+          const p = needPen();
+          const d = point2(args);
+          const length = sqrt(dot2(p.direction, p.direction));
+          const normal: P2 = [div(neg(p.direction[1]), length), div(p.direction[0], length)];
+          const s = div(dot2(d, d), mul(dot2(d, normal), 2));
+          guard('tangent arc: turning sense held', held(s));
+          const centre = along2(p.current, normal, s);
+          const end: P2 = [add(p.current[0], d[0]), add(p.current[1], d[1])];
+          p.segments.push({
+            kind: 'arc',
+            c: centre,
+            r: abs(s),
+            a: p.current,
+            b: end,
+            turn: Math.sign(s.v) || 1,
+          });
+          const radiusVector = sub2(end, centre);
+          p.direction = s.v > 0 ? [neg(radiusVector[1]), radiusVector[0]] : [radiusVector[1], neg(radiusVector[0])];
+          p.current = end;
+          break;
+        }
+        case 'pen.close': {
+          lineTo(needPen().start);
+          finish(needPen().segments, false);
+          break;
+        }
+        case 'pen.closeWithMirror': {
+          const p = needPen();
+          const [a, b] = [p.start, p.current];
+          // Back from the end to the start, so that the outline goes round once.
+          const mirrored = p.segments.toReversed().map((segment) => {
+            const back = mapSegment(segment, (q) => mirrorAcross(q, a, b));
+            return { ...back, a: back.b, b: back.a };
+          });
+          finish([...p.segments, ...mirrored], false, [[a, b]]);
+          break;
+        }
+        case 'drawing.mirror': {
+          const top = take(drawings);
+          const centre = point2(args[0]);
+          const f = (q: P2): P2 => across2(q, centre);
+          drawings.push(top, {
+            segments: top.segments.map((segment) => mapSegment(segment, f)),
+            construction: top.construction.map(([a, b]) => [f(a), f(b)] as const),
+            outlines: top.outlines.map(({ segments, simple }) => ({
+              segments: segments.map((segment) => mapSegment(segment, f)),
+              simple,
+            })),
+          });
+          break;
+        }
+        case 'drawing.fuse': {
+          const b = take(drawings);
+          const a = take(drawings);
+          drawings.push({
+            segments: [...a.segments, ...b.segments],
+            construction: [...a.construction, ...b.construction],
+            outlines: [...a.outlines, ...b.outlines],
+          });
+          break;
+        }
+        case 'drawing.rectangle':
+        case 'drawing.roundedRectangle': {
+          const hw = div(scalar(args[0]), 2);
+          const hh = div(scalar(args[1]), 2);
+          const r = rule === 'drawing.rectangle' ? term(0) : scalar(args[2] ?? 0);
+          if (tape.live(r) && r.v <= 0) {
+            throw new NoRule('a radius of 0 at the base has no rule');
+          }
+          const cx = sub(hw, r);
+          const cy = sub(hh, r);
+          const corner = (sx: number, sy: number): Segment => {
+            const c: P2 = [mul(cx, sx), mul(cy, sy)];
+            const across: P2 = [mul(hw, sx), c[1]];
+            const along: P2 = [c[0], mul(hh, sy)];
+            const [a, b] = sx === sy ? [across, along] : [along, across];
+            return { kind: 'arc', c, r, a, b, turn: 1 };
+          };
+          const segments: Segment[] = [
+            { kind: 'line', a: [neg(cx), neg(hh)], b: [cx, neg(hh)] },
+            corner(1, -1),
+            { kind: 'line', a: [hw, neg(cy)], b: [hw, cy] },
+            corner(1, 1),
+            { kind: 'line', a: [cx, hh], b: [neg(cx), hh] },
+            corner(-1, 1),
+            { kind: 'line', a: [neg(hw), cy], b: [neg(hw), neg(cy)] },
+            corner(-1, -1),
+          ];
+          const kept = r.v > 0 ? segments : segments.filter((segment) => segment.kind === 'line');
+          if (r.v > 0) {
+            guard('rounded rectangle: straight width > 0', cx);
+            guard('rounded rectangle: straight length > 0', cy);
+          }
+          finish(kept, true);
+          break;
+        }
+        case 'drawing.circle': {
+          const r = scalar(args[0]);
+          const centre: P2 = [term(0), term(0)];
+          const start: P2 = [r, term(0)];
+          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true);
+          break;
+        }
+        case 'sketch.onPlane': {
+          const drawing = take(drawings);
+          const name = args[0] ?? 'XY';
+          const n = planeNormal(name);
+          if (!n) {
+            throw new NoRule(`plane ${JSON.stringify(name)} has no rule`);
+          }
+          const x = axisNamed((name as string)[0]);
+          const y = cross3(n, x);
+          const offset = scalar(args[1] ?? 0);
+          sketches.push({
+            drawing,
+            plane: {
+              origin: vmul(kv(n), offset),
+              x: kv(x),
+              y: kv(y),
+              n: kv(n),
+            },
+          });
+          break;
+        }
+        case 'solid.extrude': {
+          const sketch = take(sketches);
+          solids.push(extrude(sketch, scalar(args[0])));
+          break;
+        }
+        case 'solid.revolve': {
+          const sketch = take(sketches);
+          if (args.length > 0 && !(args.length === 1 && isLiftExpression(args[0]) && lower(args[0]).v === 360)) {
+            throw new NoRule('revolve with an angle or axis has no rule');
+          }
+          solids.push(revolve(sketch));
+          break;
+        }
+        case 'solid.shell':
+        case 'solid.fillet': {
+          const operand = take(solids);
+          const amount = scalar(args[0]);
+          const clauses: FinderClause[] = [];
+          let elements: 'faces' | 'edges' | undefined;
+          while (index + 1 < operations.length) {
+            const next = input.rules.get(operations[index + 1]!.op);
+            if (!isClause(next)) {
+              break;
+            }
+            elements = next.startsWith('faces.') ? 'faces' : 'edges';
+            clauses.push({ rule: next, args: operations[index + 1]!.args });
+            index += 1;
+          }
+          if (elements) {
+            finders.push({
+              operation: operation.op,
+              elements,
+              clauses,
+              operand,
+              consumes: [amount],
+            });
+          }
+          const offer = [amount, ...numbersOf(operand)];
+          if (operand.joined !== undefined) {
+            // The rules offset and blend what one feature made; over a boolean their guards are not complete.
+            mark(offer, 'no-guard', `boolean:${operand.joined}`);
+          }
+          const made = rule === 'solid.shell' ? shell(operand, amount) : yield* fillet(operand, amount);
+          solids.push({
+            ...made,
+            surfaces: made.surfaces.map((surface, at) =>
+              at < operand.surfaces.length ? surface : { ...surface, offer },
+            ),
+          });
+          break;
+        }
+        case 'solid.translate': {
+          const operand = take(solids);
+          solids.push(translate(operand, point(args[0], 3) as unknown as Vec));
+          break;
+        }
+        case 'solid.fuse':
+        case 'solid.cut': {
+          const operand = take(solids);
+          const receiver = take(solids);
+          booleans.push({ operation: operation.op, cut: rule === 'solid.cut', operands: [receiver, operand] });
+          solids.push({
+            surfaces: [...receiver.surfaces, ...operand.surfaces],
+            aux: [...receiver.aux, ...operand.aux],
+            corners: [...receiver.corners, ...operand.corners],
+            profiles: [],
+            region:
+              receiver.region && operand.region
+                ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }
+                : undefined,
+            joined: operation.op,
+          });
+          break;
+        }
+        default: {
+          throw new NoRule(`"${String(rule)}" has no rule`);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof NoRule) && !(error instanceof Unliftable)) {
+        throw error;
+      }
+      const isRead = error instanceof Unliftable && error.reason === 'geometry-read';
+      mark([], isRead ? 'geometry-read' : 'no-rule', `${operation.op}: ${error.message}`, args);
+      // The operation acts on shapes the rules no longer model: every number on the stacks before it (and after it,
+      // for what it pushed before failing) may move a face it made, and from here on the stacks are opaque (D27).
+      opaque = operation.op;
+      const numbers = [...stackNumbers(before), ...stackNumbers({ solids, drawings, sketches })];
+      mark(numbers, 'no-rule', `${operation.op}: no rule`);
+    }
+  }
+  // A boolean looks at the outlines of its operands; those of every other solid are looked at here.
+  booleans.push(...solids.map((solid) => ({ operation: 'outline', operands: [solid], profiles: solid.profiles })));
+  return { solids, finders, booleans, opaque: opaque !== undefined, guards, marks, reached };
+}

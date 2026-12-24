@@ -1,0 +1,80 @@
+/**
+ * What makes the lift fast and interruptible changes none of its answers: the join grid is the linear scan, and a
+ * lift put down after every piece is the lift done in one go.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
+import { lift, liftSteps } from '#lift.js';
+import { distance3 } from '#tape.js';
+import type { Vec3 } from '#tape.js';
+import { createJoin } from '#topology.js';
+
+/** A repeatable stream of numbers in [0, 1). */
+const createRandom = (seed: number): (() => number) => {
+  let state = seed;
+  return () => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+};
+
+/** The rule the grid stands for: the first known point within 1e-5 mm, or a new one. */
+const joinByScan = (points: readonly Vec3[]): number[] => {
+  const known: Vec3[] = [];
+  return points.map((p) => {
+    const found = known.findIndex((q) => distance3(p, q) < 1e-5);
+    return found === -1 ? known.push(p) - 1 : found;
+  });
+};
+
+describe('the join grid', () => {
+  it.each([0, 1, -250, 1e6])('joins what a scan of every point joins, around %d mm', (centre) => {
+    const random = createRandom(17);
+    const near = (value: number): number => value + (random() - 0.5) * 4e-5;
+    // Clusters a few cells apart (a cell is 8e-5 mm), so many straddle the edge of one.
+    const corner = (): number => centre + Math.floor(random() * 4) * 8e-5;
+    const points = Array.from({ length: 3000 }, (): Vec3 => [near(corner()), near(corner()), near(corner())]);
+    const expected = joinByScan(points);
+    const join = createJoin([]);
+    expect(new Set(expected).size).toBeLessThan(points.length);
+    expect(points.map((point) => join(point))).toEqual(expected);
+  });
+
+  it('joins points a tolerance apart by distance alone, and never a point that is no number', () => {
+    const points: Vec3[] = [
+      [0, 0, 0],
+      [9.999e-6, 0, 0],
+      [-9.999e-6, 0, 0],
+      [1.0001e-5, 0, 0],
+      [0, -0, 0],
+      [Number.NaN, 0, 0],
+      [Number.NaN, 0, 0],
+      [Number.POSITIVE_INFINITY, 0, 0],
+      [Number.POSITIVE_INFINITY, 0, 0],
+    ];
+    const join = createJoin([]);
+    expect(points.map((point) => join(point))).toEqual(joinByScan(points));
+    expect(joinByScan(points)).toEqual([0, 0, 0, 1, 0, 2, 3, 4, 5]);
+  });
+});
+
+describe('the lift in steps', () => {
+  it.each(['hollow-box', 'ibeam', 'drinking-glass'])('%s: gives what the lift gives, at every piece', (model) => {
+    const input = liftInputOf(loadModel(model), loadTrace(model));
+    const steps = liftSteps(input);
+    // Another lift of the same input stands half done meanwhile: the two share nothing.
+    const other = liftSteps(input);
+    let pieces = 0;
+    let step = steps.next();
+    while (!step.done) {
+      pieces += 1;
+      if (pieces % 2 === 0) {
+        other.next();
+      }
+      step = steps.next();
+    }
+    expect(pieces).toBeGreaterThan(100);
+    expect(step.value).toEqual(lift(input));
+  });
+});

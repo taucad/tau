@@ -27,10 +27,26 @@ import type {
   ScalarSlot,
   ScalarStructural,
 } from '@taucad/scalar-core';
-import { Scalar, createScalarTracer, scalarRuntime, scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
-import type { ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
+import {
+  Scalar,
+  createScalarTracer,
+  isKernelObject,
+  isScalar,
+  nodeOf,
+  observeKernelAnswers,
+  observeScalarLeaks,
+  scalarRuntime,
+  scalarRuntimeGlobal,
+} from '@taucad/scalar-core/tracer';
+import type { KernelAnswer, ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
+import { liftStream, reachOf } from '#parametric/lift-operations.js';
+import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
+import { judgeAnswer } from '#tracer/library-answers.js';
+import { createOriginLedger, libraryObjectsIn, partsOf } from '#tracer/object-origins.js';
+import type { OriginLedger, Origins } from '#tracer/object-origins.js';
+import type { TraceRewriteGap } from '#tracer/source-transform.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
 
@@ -42,6 +58,9 @@ const transformOps = new Set([
   'Shape.translateZ',
   'Shape.rotate',
 ]);
+
+/** Operations whose callback selects faces or edges with a finder the lift may certify. */
+const finderOps = new Set(['Shape.shell', 'Shape.fillet']);
 
 /** Reasons in the order one is reported when a parameter has several (the first explains the most). */
 const reasonOrder: readonly ScalarReason[] = [
@@ -58,14 +77,6 @@ const reasonOrder: readonly ScalarReason[] = [
 
 /** A 4 by 3 transform as the table writes it: x axis, y axis, z axis, translation. */
 type Transform = ReadonlyArray<Scalar | number>;
-
-/** One operation of the replay, as user code called it. */
-type TracedOperation = {
-  readonly op: string;
-  readonly receiver: unknown;
-  readonly args: readonly unknown[];
-  result?: unknown;
-};
 
 /** One argument resolved at the seam, and the parameters it carried. */
 type SeamUse = {
@@ -116,6 +127,8 @@ export type ReplicadTrace = {
   readonly structural: readonly ScalarStructural[];
   readonly pose?: ReplicadPoseProgram;
   readonly escapes: readonly ReplicadTraceEscape[];
+  /** The replay's operations as the lift reads them, when every one was answered (W33). */
+  readonly stream?: ReplicadLiftStream;
   /** Instances in delivered order (shapes `main` returned). */
   readonly instances: number;
   readonly report?: ScalarTraceReport;
@@ -133,6 +146,10 @@ export type ReplicadTraceInput = {
   readonly parameters: Readonly<Record<string, unknown>>;
   /** The rewrite's site table for the bundle. */
   readonly sites: readonly ScalarSite[];
+  /** What the rewrite left as it was; a gap that leaks leaves no parameter better than structural. */
+  readonly gaps?: readonly TraceRewriteGap[];
+  /** What `executeTracedModule` says the module scope did out of the trace's sight. */
+  readonly leaks: readonly string[];
   /** `main`'s first argument when it takes two (the registered `replicad` module). */
   readonly firstArg?: unknown;
 };
@@ -149,8 +166,9 @@ const isPlainObject = (value: unknown): boolean => {
 
 /** Parameters carried by scalars inside a value (arrays and plain objects, as the seam resolves them). */
 const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number> => {
-  if (value instanceof Scalar) {
-    for (const index of value.parameters) {
+  const traced = nodeOf(value);
+  if (traced) {
+    for (const index of traced.parameters) {
       into.add(index);
     }
     return into;
@@ -168,6 +186,19 @@ const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number>
     }
   }
   return into;
+};
+
+/** A value as it is now: a script may change an array or a plain object after it gave it to an operation. */
+const snapshotOf = (value: unknown, depth = 0): unknown => {
+  if (typeof value !== 'object' || value === null || isScalar(value) || depth > 6) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => snapshotOf(item, depth + 1));
+  }
+  return isPlainObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshotOf(item, depth + 1)]))
+    : value;
 };
 
 /**
@@ -239,13 +270,13 @@ const withRuntime = async <T>(runtime: typeof scalarRuntime, run: () => Promise<
  * answer it, and the trace may not run a cacheable operation.
  * @param library - The Replicad library.
  * @param execute - Executes the rewritten bundle.
- * @returns What `execute` returned, or the refusal its module scope met.
+ * @returns What `execute` returned and what the trace could not follow in it, or the refusal its module scope met.
  * @internal
  */
 export const executeTracedModule = async <T>(
   library: ReplicadLibrary,
   execute: () => Promise<T>,
-): Promise<{ readonly value: T } | { readonly refusal: ReplayRefusal }> => {
+): Promise<{ readonly value: T; readonly leaks: readonly string[] } | { readonly refusal: ReplayRefusal }> => {
   let refusal: ReplayRefusal | undefined;
   const moduleScope: OperationCache = {
     operation<R>(request: OperationRequest<R>): R {
@@ -260,16 +291,26 @@ export const executeTracedModule = async <T>(
       // Nothing is keyed at module scope.
     },
   };
+  const leaks = new Set<string>();
+  const stop = observeScalarLeaks((detail) => leaks.add(detail));
+  // No parameter exists yet, so only what gives access to raw objects matters.
+  const stopAnswers = observeKernelAnswers(library, (event) => {
+    if (judgeAnswer(event, () => false) === 'leaks') {
+      leaks.add(`${String(event.member)} gives the script an object the trace cannot follow`);
+    }
+  });
   const previous = library.setOperationCache(moduleScope);
   try {
     const value = await withRuntime(scalarRuntime, execute);
-    return refusal === undefined ? { value } : { refusal };
+    return refusal === undefined ? { value, leaks: [...leaks] } : { refusal };
   } catch (error) {
     if (refusal !== undefined || error instanceof ReplayRefusal) {
       return { refusal: refusal ?? (error as ReplayRefusal) };
     }
     throw error;
   } finally {
+    stop();
+    stopAnswers();
     library.setOperationCache(previous);
   }
 };
@@ -278,35 +319,100 @@ export const executeTracedModule = async <T>(
 const createTracerCache = (
   tier: OperationTier,
   tracer: ScalarTracer,
+  { recordOrigin }: OriginLedger,
 ): {
   readonly cache: OperationCache;
+  /** The operations that run now, outermost first. */
+  readonly running: readonly TracedOperation[];
+  /** Whether a value is an element, or a list of them, the library reported reading. */
+  readonly isListed: (value: WeakKey) => boolean;
+  /** Whether an operation on `receiver` recorded this answer. Each answers for one: the next is another call's. */
+  readonly takeRecorded: (answer: unknown, receiver: unknown) => boolean;
   readonly operations: TracedOperation[];
   readonly uses: SeamUse[];
+  /** Finder clauses resolved outside an operation. */
+  readonly looseClauses: TracedClause[];
+  /** Shapes whose faces or edges user code read. */
+  readonly elementOwners: Set<unknown>;
 } => {
   const operations: TracedOperation[] = [];
   const uses: SeamUse[] = [];
+  const looseClauses: TracedClause[] = [];
+  const elementOwners = new Set<unknown>();
+  const lists = new WeakSet();
+  const recorded = new Map<unknown, TracedOperation>();
+  const running: TracedOperation[] = [];
+  /** The same callback, counting the filters of the finder it returns: a lift certifies only clauses it saw. */
+  const counted =
+    (record: TracedOperation, callback: (...values: unknown[]) => unknown) =>
+    (...values: unknown[]): unknown => {
+      const returned = callback(...values);
+      const filters =
+        returned === values[0] && returned !== null && typeof returned === 'object' && 'filters' in returned
+          ? returned.filters
+          : undefined;
+      record.filters = Array.isArray(filters) ? filters.length : undefined;
+      return returned;
+    };
   const cache: OperationCache = {
     operation<T>(request: OperationRequest<T>): T {
       const record: TracedOperation = {
         op: request.op,
         receiver: request.receiver,
-        args: request.args,
+        args: request.args.map((argument) => snapshotOf(argument)),
+        clauses: [],
+        returned: new Set(),
+        handed: [],
       };
       operations.push(record);
+      // The library and the tier share this array, so the counting callback replaces the argument in place.
+      const shared = request.resolved as unknown[];
+      for (const [index, argument] of shared.entries()) {
+        if (typeof argument === 'function' && finderOps.has(request.op)) {
+          shared[index] = counted(record, argument as (...values: unknown[]) => unknown);
+        }
+      }
       // The tier keys what the implementation runs with: the resolved arguments.
       const resolved = new Proxy(request, {
         get: (target, property) =>
           property === 'args' ? target.resolved : (Reflect.get(target, property, target) as unknown),
       });
-      const result = tier.cache.operation(resolved);
-      record.result = result;
-      return result;
+      running.push(record);
+      try {
+        const result = tier.cache.operation(resolved);
+        record.result = result;
+        recorded.set(result, record);
+        const isInPlace = result === record.receiver || record.op.startsWith('set:');
+        if (isInPlace && isKernelObject(record.receiver)) {
+          recordOrigin(record.receiver, 'used', record.args);
+        } else if (isKernelObject(result)) {
+          recordOrigin(result, 'given', [record.receiver, record.args]);
+        }
+        return result;
+      } finally {
+        running.pop();
+      }
     },
     step: (request) => tier.cache.step(request),
     elements: (...parameters) => {
+      if (running.length === 0) {
+        elementOwners.add(parameters[0]);
+        lists.add(parameters[2]);
+        for (const element of parameters[2]) {
+          lists.add(element);
+        }
+      }
       tier.cache.elements(...parameters);
     },
     resolve(value, site) {
+      if (site.op.startsWith('Finder.')) {
+        const clauses = running.at(-1)?.clauses ?? looseClauses;
+        if (site.index === 0) {
+          clauses.push({ op: site.op, args: [snapshotOf(value)] });
+        } else {
+          clauses.at(-1)?.args.push(snapshotOf(value));
+        }
+      }
       const parameters = parametersIn(value, new Set());
       if (parameters.size > 0) {
         uses.push({ site, parameters });
@@ -315,7 +421,112 @@ const createTracerCache = (
     },
     read: (op, _receiver, value) => tracer.read(value, op),
   };
-  return { cache, operations, uses };
+  return {
+    cache,
+    operations,
+    uses,
+    looseClauses,
+    elementOwners,
+    running,
+    isListed: (value) => lists.has(value),
+    takeRecorded: (answer, receiver) =>
+      tracer.unwrap(recorded.get(answer)?.receiver) === (isKernelObject(receiver) ? receiver : undefined) &&
+      recorded.delete(answer),
+  };
+};
+
+/** What the library answered outside the operations it records, and whose parameters that concerns. */
+type AnswerRecord = {
+  readonly observe: (event: KernelAnswer) => void;
+  readonly origins: Origins;
+  /** Answers a parameter may change, with the values they were asked of. */
+  readonly escapes: ReadonlyArray<Readonly<{ member: string; roots: readonly unknown[] }>>;
+  /** Values of calls the library may refuse at other parameters. */
+  readonly asked: readonly unknown[];
+};
+
+/** Whether a value is an object the library did not make. */
+const isScriptObject = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !isScalar(value) && !isKernelObject(value);
+
+/** Members that never fail, whatever they are asked of. */
+const total = new Set(['clone', 'delete']);
+
+/**
+ * Judge and record every answer of the library.
+ * @param tracer - The trace's tracer.
+ * @param ledger - Where origins are written.
+ * @param cache - What the tracer cache recorded so far.
+ * @returns The observer for `observeKernelAnswers`, and what it found.
+ * @internal
+ */
+export const recordAnswers = (
+  tracer: ScalarTracer,
+  { origins, recordOrigin }: OriginLedger,
+  {
+    operations,
+    running,
+    isListed,
+    takeRecorded,
+  }: Pick<ReturnType<typeof createTracerCache>, 'operations' | 'running' | 'isListed' | 'takeRecorded'>,
+): AnswerRecord => {
+  const escapes: Array<{ member: string; roots: readonly unknown[] }> = [];
+  const asked: unknown[] = [];
+  return {
+    origins,
+    escapes,
+    asked,
+    observe(event) {
+      const { kind, answer } = event;
+      const member = String(event.member);
+      // An object `read` wrapped stands for the library's own.
+      const [receiver, ...values] = tracer.unwrap([event.receiver, ...event.values]) as unknown[];
+      // A script may change a list after it gave it: its parts are read now.
+      const roots = partsOf([receiver, values]);
+      for (const object of libraryObjectsIn(roots)) {
+        recordOrigin(object, 'used', []);
+      }
+      const verdict = judgeAnswer(event, isListed);
+      if (verdict === 'leaks') {
+        tracer.leak(`${member} gives the script an object the trace cannot follow`);
+        return;
+      }
+      if (verdict === 'escapes') {
+        if (running.length === 0) {
+          escapes.push({ member, roots });
+        } else {
+          // What a callback decides stays in the operation that called it, or in the values of its script: no better
+          // than what the operation, which has no rule for it, leaves its parameters.
+          asked.push(...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args])));
+        }
+      }
+      const isSetter = ({ op, receiver: target }: TracedOperation): boolean =>
+        target === receiver && op.startsWith('set:') && op.endsWith(`.${member}`);
+      if (
+        kind === 'write' &&
+        values.some((value) => isScriptObject(value)) &&
+        !operations.some((operation) => isSetter(operation))
+      ) {
+        tracer.leak(`${member} of an object of the library holds one of the script`);
+      }
+      const given = tracer.unwrap(answer);
+      if (kind === 'test' || (isKernelObject(given) && takeRecorded(given, receiver))) {
+        return;
+      }
+      const objects = libraryObjectsIn(given);
+      for (const object of objects) {
+        recordOrigin(object, 'given', roots);
+      }
+      if (isKernelObject(receiver)) {
+        // A call or a write may have changed it, and what it gave may be a part of it that the script changes later.
+        recordOrigin(receiver, 'used', [kind === 'read' ? [] : roots, objects]);
+      }
+      const isHeld = kind === 'read' && isKernelObject(event.receiver) && Object.hasOwn(event.receiver, event.member);
+      if (running.length === 0 && !isHeld && !total.has(member)) {
+        asked.push(...roots);
+      }
+    },
+  };
 };
 
 /** The shapes `main` delivered, in order: an array of shapes or shape configurations, a model, or one shape. */
@@ -344,7 +555,7 @@ const div = (a: Value, b: Value): Value => helpers.div(a, b) as Value;
 const sin = (a: Value): Value => (helpers.math['sin'] as (value: Value) => Value)(a);
 const cos = (a: Value): Value => (helpers.math['cos'] as (value: Value) => Value)(a);
 const sqrt = (a: Value): Value => (helpers.math['sqrt'] as (value: Value) => Value)(a);
-const valueOf = (a: Value): number => (a instanceof Scalar ? a.value : a);
+const valueOf = (a: Value): number => nodeOf(a)?.value ?? (a as number);
 
 const identity: Transform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
@@ -482,6 +693,8 @@ const transformOf = (library: ReplicadLibrary, operation: TracedOperation): Tran
 type Analysis = {
   readonly slots: ScalarSlot[];
   readonly pose?: ReplicadPoseProgram;
+  /** Shapes the pose program places, and the transforms it writes for each. */
+  readonly posed: ReadonlyMap<unknown, ReadonlySet<TracedOperation>>;
 };
 
 /** Levels, reasons and pose programs from an answered replay. */
@@ -537,7 +750,8 @@ const analyse = (
   };
 
   // Each delivered shape's transform chain back to the shape it places.
-  const instanceTransforms: Array<Transform | undefined> = delivered.map((shape) => {
+  const chains = delivered.map(() => new Set<TracedOperation>());
+  const instanceTransforms: Array<Transform | undefined> = delivered.map((shape, instance) => {
     let transform: Transform = identity;
     let value = shape;
     for (let guard = 0; guard < 10_000; guard++) {
@@ -550,6 +764,7 @@ const analyse = (
         return undefined;
       }
       transform = compose(transform, step);
+      chains[instance]!.add(operation);
       value = operation.receiver;
     }
     return undefined;
@@ -710,7 +925,8 @@ const analyse = (
     };
     return rank(a) - rank(b);
   });
-  return { slots, ...(pose === undefined ? {} : { pose }) };
+  const posed = new Map((pose?.outputs ?? []).map(({ instance }) => [delivered[instance], chains[instance]!]));
+  return { slots, posed, ...(pose === undefined ? {} : { pose }) };
 };
 
 /** Booleans, text and other non-numeric parameters, from the trace or from the raw parameters. */
@@ -763,6 +979,27 @@ export const untracedLevels = (
 };
 
 /**
+ * The answer for a build that was not traced: every parameter structural.
+ * @param parameters - The build's parameters.
+ * @param outcome - Why it was not traced; also every slot's reason.
+ * @param detail - What happened.
+ * @returns The trace.
+ * @internal
+ */
+export const refused = (
+  parameters: Readonly<Record<string, unknown>>,
+  outcome: Exclude<ReplicadTrace['outcome'], 'answered'>,
+  detail: string,
+): ReplicadTrace => ({
+  outcome,
+  detail,
+  replayTime: 0,
+  escapes: [],
+  instances: 0,
+  ...untracedLevels(parameters, outcome, detail),
+});
+
+/**
  * Replay a delivered build with traced parameters against its operation tier.
  * @param input - The library, the tier the build filled, the rewritten module and the build's parameters.
  * @returns The trace.
@@ -781,15 +1018,46 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
       ...untracedLevels(parameters, 'parity-unavailable', 'no replayable build'),
     };
   }
-  const tracer = createScalarTracer({ sites });
+  const tracer = createScalarTracer({
+    sites,
+    onCall: (values) => {
+      const operation = running.at(-1);
+      if (operation !== undefined) {
+        // The operation made them, or took them from what it was given.
+        for (const object of libraryObjectsIn(values)) {
+          ledger.recordOrigin(object, 'given', [operation.receiver, operation.args]);
+        }
+      }
+    },
+    onReturn: (returned, value) => {
+      running.at(-1)?.handed?.push(...libraryObjectsIn(tracer.unwrap(value)));
+      uses.push({ site: { op: 'callback', index: -1 }, parameters: returned });
+      for (const index of returned) {
+        running.at(-1)?.returned?.add(index);
+      }
+    },
+  });
   const traced = tracer.parameters({ ...parameters });
-  const { cache, operations, uses } = createTracerCache(tier, tracer);
+  const ledger = createOriginLedger();
+  const { cache, operations, uses, looseClauses, elementOwners, running, isListed, takeRecorded } = createTracerCache(
+    tier,
+    tracer,
+    ledger,
+  );
+  const answers = recordAnswers(tracer, ledger, { operations, running, isListed, takeRecorded });
   const tests: TestUse[] = [];
   const main =
     module !== null && typeof module === 'object'
       ? ((module as Record<string, unknown>)['default'] ?? (module as Record<string, unknown>)['main'])
       : undefined;
 
+  for (const detail of input.leaks) {
+    tracer.leak(detail);
+  }
+  const stop = observeScalarLeaks((detail) => {
+    tracer.leak(detail);
+  });
+  const stopAnswers = observeKernelAnswers(library, answers.observe);
   tier.beginReplay();
   const previous = library.setOperationCache(cache);
   let value: unknown;
@@ -805,6 +1073,8 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   } catch (error) {
     thrown = error;
   } finally {
+    stop();
+    stopAnswers();
     library.setOperationCache(previous);
   }
   const replay = tier.endReplay();
@@ -825,6 +1095,16 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     };
   }
 
+  for (const { leaks, construct, path, line } of input.gaps ?? []) {
+    if (leaks) {
+      tracer.leak(`${construct} at ${path}:${String(line)}`);
+    }
+  }
+  const count = tracer.report().parameters.length;
+  const reach = reachOf({ operations, origins: answers.origins, count });
+  for (const { member, roots } of answers.escapes) {
+    tracer.leak(`what the library answers to ${member}`, reach.reaching(roots));
+  }
   const report = tracer.report();
   const delivered = deliveredShapes(value);
   /** An escape's site: its own, or the rewritten coercion site (template hole, key, bitwise) that saw its scalar. */
@@ -852,6 +1132,18 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     sites,
     delivered,
   });
+  const stream = liftStream({
+    operations,
+    reach,
+    asked: answers.asked,
+    looseClauses,
+    elementOwners: [...elementOwners],
+    delivered,
+    returned: value,
+    posed: analysis.posed,
+    parameters: report.parameters.map(({ pointer }) => pointer),
+    guards: report.guards,
+  });
   return {
     outcome: 'answered',
     replayTime: now() - started,
@@ -859,6 +1151,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     slots: analysis.slots,
     structural: structuralOf(report),
     ...(analysis.pose === undefined ? {} : { pose: analysis.pose }),
+    stream,
     escapes: report.escapes.map((escape) => ({
       category: escape.category,
       detail: escape.detail,

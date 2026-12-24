@@ -9,7 +9,7 @@ import type { Actor } from 'xstate';
 import type { Mechanism } from '@taucad/kinematics';
 import type { MeasurementRecord } from '#constants/measurement.types.js';
 import { applyFatLineSegments } from '#graphics/three/materials/gltf-edges.js';
-import { MeasureTool, describeMeasurementTarget } from '#graphics/three/react/measure-tool.jsx';
+import { MeasureTool, describeMeasurementTarget, tableEvidence } from '#graphics/three/react/measure-tool.jsx';
 import * as measurementFeatures from '#graphics/three/utils/measurement-features.js';
 import { getMeshMeasurementFeatures } from '#graphics/three/utils/measurement-features.js';
 import type { BodyFeature, EdgeFeature, MeasurementTarget } from '#graphics/three/utils/measurement-features.js';
@@ -393,9 +393,10 @@ describe('MeasureTool', () => {
     line.visible = false;
     mesh.add(line);
     getMeshMeasurementFeatures(mesh);
-    const graphs = vi.spyOn(measurementFeatures, 'getLineMeasurementFeatures');
+    const graphs = vi.spyOn(measurementFeatures, 'getMeasurementGraph');
+    const lineCalls = (): number => graphs.mock.calls.filter(([source]) => source !== mesh).length;
     pressCentre();
-    expect(graphs).not.toHaveBeenCalled();
+    expect(lineCalls()).toBe(0);
     line.visible = true;
     applyFatLineSegments(
       { scene: mesh },
@@ -410,21 +411,21 @@ describe('MeasureTool', () => {
       pressCentre();
       expect(graphs).toHaveBeenCalledWith(fatLine);
       expect(graphs.mock.calls.every(([source]) => source !== line)).toBe(true);
-      const afterOn = graphs.mock.calls.length;
+      const afterOn = lineCalls();
       line.visible = false;
       await act(async () => {
         mocks.graphicsSnapshot.context.pickableMeshesVersion++;
         renderTool();
       });
       pressCentre();
-      expect(graphs.mock.calls.length).toBe(afterOn);
+      expect(lineCalls()).toBe(afterOn);
       line.visible = true;
       await act(async () => {
         mocks.graphicsSnapshot.context.pickableMeshesVersion++;
         renderTool();
       });
       pressCentre();
-      expect(graphs.mock.calls.length).toBeGreaterThan(afterOn);
+      expect(lineCalls()).toBeGreaterThan(afterOn);
       expect(line.children[0]).toBe(fatLine);
       expect(graphs.mock.calls.every(([source]) => source !== line)).toBe(true);
     } finally {
@@ -468,6 +469,56 @@ describe('MeasureTool', () => {
       fatLine.geometry.dispose();
       (fatLine.material as THREE.Material).dispose();
     }
+  });
+
+  it('should offer the edge of the CAD model before the one derived from the triangles along it', async () => {
+    getMeshMeasurementFeatures(mesh);
+    const material = new THREE.LineBasicMaterial();
+    const line = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 1, 1), new THREE.Vector3(1, 1, 1)]),
+      material,
+    );
+    line.userData['measurementFeatures'] = {
+      componentId: 'part',
+      kind: 'line',
+      edges: [{ id: 'edge:0', start: 0, count: 2 }],
+    };
+    // By id alone the mesh's edge would come first.
+    line.uuid = `z${line.uuid}`;
+    mesh.add(line);
+    try {
+      await act(async () => {
+        mocks.graphicsSnapshot.context.pickableMeshesVersion++;
+        renderTool();
+      });
+      const at = new THREE.Vector3(0.4, 1, 1).applyMatrix4(mesh.matrixWorld).project(getState().camera);
+      act(() => {
+        canvas.dispatchEvent(
+          new MouseEvent('pointermove', {
+            bubbles: true,
+            clientX: ((at.x + 1) / 2) * 800,
+            clientY: ((1 - at.y) / 2) * 600,
+          }),
+        );
+      });
+      await vi.waitFor(() => {
+        const published = mocks.send.mock.calls.findLast(([sent]) => sent.type === 'setMeasureCandidates')?.[0];
+        expect(published?.candidates?.some(({ id }) => id.startsWith(mesh.uuid) && id.endsWith(':edge'))).toBe(true);
+        expect(published?.activeId).toContain('topology:part:edge:0:0:edge');
+      });
+    } finally {
+      mesh.remove(line);
+      line.geometry.dispose();
+      material.dispose();
+    }
+  });
+
+  it('should round what a value may be off by up, never down', () => {
+    expect(tableEvidence(4.24e-7)).toContain('right within 0.00043 mm.');
+    expect(tableEvidence(9.91e-6)).toContain('right within 0.010 mm.');
+    expect(tableEvidence(2e-7)).toContain('right within 0.00020 mm.');
+    expect(tableEvidence(0)).toContain('right within 0 mm.');
+    expect(tableEvidence(Math.PI / 180, true)).toContain('right within 1.0°.');
   });
 
   it('names same-edge endpoints and distinct edges without exposing feature IDs', () => {

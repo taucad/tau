@@ -221,8 +221,8 @@ describe('boolean guards', () => {
     ['ibeam', { webThickness: 0.5, flangeThickness: 14 }],
     ['simple-tray', { filletRadius: 0.9, width: 180, height: 30 }],
     ['simple-tray', { wallThickness: 2.4, cornerRadius: 5 }],
-    ['pot-plant', { filletRadius: 1.4, potInnerDiameter: 90, saucerGap: 2 }],
-    ['pot-plant', { drainageHoleOffset: 25, wallThickness: 3.1 }],
+    ['pot-plant', { filletRadius: 1.4, potInnerDiameter: 160, saucerGap: 2 }],
+    ['pot-plant', { drainageHoleOffset: 25, wallThickness: 8, potInnerHeight: 140 }],
   ])('%s draws %o as a fresh build does', async (name, parameters) => {
     const artifact = (await artifactOf(`${name}.ts`)) as TracedArtifact;
     const changed = changedOf(parameters);
@@ -308,7 +308,7 @@ describe('boolean guards', () => {
     ['finder-max.ts', -8.8],
     ['level-parts.ts', -8.8],
     ['fillet-box.ts', 4.99],
-    ['fillet-side.ts', 0.4],
+    ['fillet-side.ts', 9],
     ['fillet-all.ts', -30],
     ['fillet-all.ts', 60],
     ['fillet-side.ts', -7.49],

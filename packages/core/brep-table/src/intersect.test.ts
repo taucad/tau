@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { faceFlag, faceKind } from '#constants.js';
 import { posedTransform } from '#corpus.test-support.js';
 import { identityTransform } from '#input.js';
-import { intersectRay } from '#intersect.js';
+import { crossSurface, intersectRay } from '#intersect.js';
 import {
   booleansInput,
   cubeFaces,
@@ -99,8 +99,8 @@ const quarterRing = (inner: number, outer: number): FaceTable =>
     ],
   );
 
-/** A cylinder of radius 10 from `z = 0` to `10`, in four quarter turns from the `x` axis, trimmed to its whole box. */
-const closedCylinder = (): FaceTable => {
+/** A cylinder of radius 10 from `z = 0` to `10`, in four quarter turns from the `x` axis, trimmed to a box. */
+const closedCylinder = (box: Parameters<typeof boxLoop>[0] = [0, 4, 0, 1]): FaceTable => {
   const corners = [
     [1, 0],
     [1, 1],
@@ -120,7 +120,7 @@ const closedCylinder = (): FaceTable => {
       }),
     ),
   );
-  return patchTable([2, 1], quarters, [boxLoop([0, 4, 0, 1])]);
+  return patchTable([2, 1], quarters, [boxLoop(box)]);
 };
 
 /** `S(u, v) = ((u − v)(u − ¼), (u − v)(v − ¾), u + v − 6(u − v))`: its diagonal is a straight line along `z`. */
@@ -377,5 +377,47 @@ describe('intersectRay', () => {
     expect(intersectRay(booleans, [12, 12, 50], down)).toBeUndefined();
     expect(intersectRay(booleans, [14, 10, 50], down)).toBeUndefined();
     expect(intersectRay(booleans, [12, 12, 50], down, { includeHidden: true })).toBeUndefined();
+  });
+});
+
+describe('intersectRay with an accept filter', () => {
+  it('passes any number of hits by and answers with the nearest one taken', () => {
+    const count = 100;
+    const table = tableOf(
+      tableInput([cubePart()], {
+        instances: Array.from({ length: count }, (_, index) => ({
+          part: 0,
+          transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20 * index],
+        })),
+      }),
+    );
+    const last = intersectRay(table, [5, 5, 50], down, { accept: ({ instance }) => instance >= count - 2 });
+    expect(last).toMatchObject({ instance: count - 2, face: 1 });
+    expect(last?.t).toBeCloseTo(40 + 20 * (count - 2), 3);
+    // The filter sees the point too, as a clip plane needs it: the far side of a cube whose near side is cut away.
+    expect(intersectRay(table, [5, 5, 50], down, { accept: ({ point }) => point[2] < 5 })?.t).toBeCloseTo(50, 5);
+    expect(intersectRay(table, [5, 5, 50], down, { accept: () => false })).toBeUndefined();
+  });
+});
+
+describe('crossSurface', () => {
+  it('gives every crossing with the surface, trimmed off or not', () => {
+    // Half a turn of the cylinder is trimmed off, and with it the crossing at x = -10.
+    const half = closedCylinder([0, 1, 0, 1]);
+    const ray = [
+      [30, 1, 5],
+      [-1, 0, 0],
+    ] as const;
+    expect(intersectRay(half, ...ray)?.t).toBeCloseTo(30 - Math.sqrt(99), 5);
+    const crossings = crossSurface(half, { part: 0, face: 0 }, ...ray);
+    expect(crossings?.map(({ t }) => t).toSorted((a, b) => a - b)).toEqual([
+      expect.closeTo(30 - Math.sqrt(99), 5),
+      expect.closeTo(30 + Math.sqrt(99), 5),
+    ]);
+  });
+
+  it('has no answer for a ray along the surface', () => {
+    expect(crossSurface(quarterRing(5, 10), { part: 0, face: 0 }, [-20, 5, 0], [1, 0.1, 0])).toBeUndefined();
+    expect(crossSurface(quarterRing(5, 10), { part: 0, face: 0 }, [5, 6, 3], down)).toHaveLength(1);
   });
 });

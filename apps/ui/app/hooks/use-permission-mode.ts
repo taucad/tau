@@ -21,7 +21,7 @@ import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const permissionKeys = {
   all: ['permission-mode'] as const,
-  chat: (projectId: WorkingCopyId, chatId: string) => ['permission-mode', 'chat', projectId, chatId] as const,
+  chat: (projectId: WorkingCopyId | '', chatId: string) => ['permission-mode', 'chat', projectId, chatId] as const,
   default: ['permission-mode', 'default'] as const,
 };
 
@@ -45,7 +45,7 @@ const permissionQueryOptions = {
 const chatSeeded = new Topic<void>({ name: 'PermissionMode.chatSeeded' });
 /* How many seeds have landed per chat: a mounted chat keys its read on it, so a seed's landing starts a fresh read. */
 const seedCounts = new Map<string, number>();
-const seedKeyOf = (projectId: WorkingCopyId, chatId: string): string => `${projectId}\n${chatId}`;
+const seedKeyOf = (projectId: WorkingCopyId | '', chatId: string): string => `${projectId}\n${chatId}`;
 const subscribeSeeds = (listener: () => void): (() => void) => chatSeeded.subscribe(listener);
 
 /** The store's identity for a chat: the project's folder on this computer, never its `tau.json` id. */

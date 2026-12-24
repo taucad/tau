@@ -68,7 +68,7 @@ import type {
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
 import { toast } from 'sonner';
-import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
+import { generateEditorPaneId, editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
 import { isSurfaceShipped, withoutUnshippedPanes } from '#workbench-records/surface-availability.js';
@@ -336,7 +336,7 @@ function EditorPanel(properties: IDockviewPanelProps<EditorPanelParameters>): Re
   const { filePath, readOnly, paneId } = properties.params;
   return (
     <FileEditor
-      paneId={paneId ?? properties.api.id}
+      paneId={paneId ?? editorPaneIdSchema.parse(properties.api.id)}
       filePath={filePath}
       readOnly={profile === 'shared' || readOnly}
       parameters={properties.params}
@@ -896,7 +896,7 @@ export function WorkbenchPlaceholderPanel(
   if (properties.params.mode === 'open-file') {
     return (
       <FileWorkbenchPane
-        paneId={properties.api.id}
+        paneId={editorPaneIdSchema.parse(properties.api.id)}
         title='Open file'
         parameters={properties.params}
         panelApi={properties.api}

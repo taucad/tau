@@ -11,6 +11,7 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import type { HostCommand, RunId, StoredRunId } from '@taucad/agent-host/wire';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 
 /**
  * One chat's live state (D32, S45).
@@ -250,7 +251,7 @@ const chatSessionActors = {
     },
   ),
   /* The attempt route's answer for a pending model attempt (`lookUpModelAttempt`); the store provides it (MC-R8). */
-  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
+  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId | '' }>({
     run: async () => {
       throw new Error('chat-session: lookUpModelAttempt was not provided.');
     },

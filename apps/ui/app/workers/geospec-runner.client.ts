@@ -206,7 +206,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
   let candidateFetchLimitReached = false;
   let candidateFetchInFlight: Promise<void> | undefined;
   let availableCandidates: ReadonlyArray<Uint8Array<ArrayBuffer>> = [];
-  const pendingRuns = new Map<string, PendingRun>();
+  const pendingRuns = new Map<GeoSpecRequestId, PendingRun>();
 
   const hostLimits = resolveGeoSpecHostLimits({
     ...(options.maxRunBudget === undefined ? {} : { maxRunBudget: options.maxRunBudget }),
@@ -456,7 +456,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     terminateWorker(message);
   }
 
-  const ensureInitialized = async (): Promise<string> => {
+  const ensureInitialized = async (): Promise<GeoSpecSessionId> => {
     if (closed) {
       throw new Error('GeoSpec worker client is closed.');
     }

@@ -240,7 +240,7 @@ const holdQuit = ({
   sequencer: UnloadSequencer | undefined;
   desktopQuit: EnvironmentDesktopQuit | undefined;
 }>): (() => void) => {
-  let attempt: string | undefined;
+  let attempt: QuitAttemptId | undefined;
   const requestQuit = async (): Promise<void> => {
     const requestId = attempt;
     if (requestId === undefined) {

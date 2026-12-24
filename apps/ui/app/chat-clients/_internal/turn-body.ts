@@ -286,7 +286,8 @@ const externalAgentContext = (input: {
 export const hostAdmission = (input: {
   readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
-  readonly resolveModel: (modelId: ModelRouteId) => ResolvedModel;
+  /** Looks up the stored execution's model as written: `''` when no model was chosen yet. */
+  readonly resolveModel: (model: string) => ResolvedModel;
   readonly trigger: TurnTrigger;
   /** The geometry references the turn's user message carries (blueprint D6). */
   readonly references?: readonly CadReference[] | undefined;

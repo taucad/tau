@@ -42,7 +42,7 @@ import type {
   SegmentParse,
 } from '@taucad/agent-host';
 import type { MyUIMessage } from '@taucad/chat';
-import { messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema, storedRunIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
 import type { TurnRevisionLog } from '@taucad/revisions-ui/lib/chat-turn-revision-state';
 import {
   agentApprovalToolName,
@@ -851,7 +851,8 @@ const foldRunViews = (
               messageMetadata: { createdAt: Date.parse(row.recordedAt) },
             } satisfies UIMessageChunk,
           ]);
-    const providerId = row.type === 'message.appended' ? row.message.id : projectedUser?.id;
+    const providerId =
+      row.type === 'message.appended' ? row.message.id : legacyStoredIdSchema.safeParse(projectedUser?.id).data;
     views ??= { ...previousViews };
     const { terminal: _terminal, withdrawn: _withdrawn, ...prior } = previous ?? {};
     const finalState = row.type === 'run.lifecycle' ? terminal : previous?.terminal;

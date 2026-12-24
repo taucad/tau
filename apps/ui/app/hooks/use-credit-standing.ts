@@ -37,15 +37,13 @@ export const creditStandingOf = (credit: CreditFacts | undefined): CreditStandin
     return undefined;
   }
   const availableAtoms = BigInt(credit.availableAtoms);
-  const covers = (routeId: ModelRouteId): boolean | undefined => {
-    const floor = credit.minimumHoldAtoms[routeId];
-    return floor === undefined || !/^\d+$/u.test(floor) ? undefined : availableAtoms >= BigInt(floor);
-  };
+  const coversFloor = (floor: string | undefined): boolean | undefined =>
+    floor === undefined || !/^\d+$/u.test(floor) ? undefined : availableAtoms >= BigInt(floor);
   return {
     availableAtoms,
     isEmpty: availableAtoms === 0n,
-    covers,
-    coversAnyRoute: Object.keys(credit.minimumHoldAtoms).some((routeId) => covers(routeId) === true),
+    covers: (routeId) => coversFloor(credit.minimumHoldAtoms[routeId]),
+    coversAnyRoute: Object.values(credit.minimumHoldAtoms).some((floor) => coversFloor(floor) === true),
     creditsPerUsd: credit.creditsPerUsd,
   };
 };

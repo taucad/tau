@@ -203,6 +203,7 @@ import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
 
@@ -723,7 +724,7 @@ const usageOf = (messages: readonly MyUIMessage[]): ChatHistoricalUsage => {
   if (messages.length === 0) {
     return emptyHistoricalUsage;
   }
-  const ids = new Set<string>();
+  const ids = new Set<CreditOperationId>();
   let lastActivityAt = 0;
   let inputTokens = 0;
   let outputTokens = 0;
@@ -889,7 +890,7 @@ type InternalSession = ChatSession & {
    * meanwhile is aimed at it, as the store's copy of the command aimed it (TD5). A turn an earlier release let go
    * leaves it unset.
    */
-  runRefusedWithCommandOut: string | undefined;
+  runRefusedWithCommandOut: StoredRunId | undefined;
   /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD5). */
   seedAwaitsDispatch: boolean;
   /**
@@ -1124,9 +1125,9 @@ type PendingStop = Readonly<{
    * The run this Stop must end once the log has it: a send taken back, prepared or handed over when Stop was pressed,
    * or the command then in flight. Otherwise the log's current run when the cancel goes out.
    */
-  target: string | undefined;
+  target: StoredRunId | undefined;
   /** The run whose cancel was sent, so a reattach or a log update never sends it twice. */
-  sent: string | undefined;
+  sent: StoredRunId | undefined;
   /** The cancel command this Stop sent: its answer settles this Stop and never a later one for the same run. */
   cancelId: CommandId | undefined;
   /**
@@ -1246,7 +1247,7 @@ export type ChatSessionStoreOptions = Pick<ActorOptions<AnyActorLogic>, 'clock' 
      * to its live session again. Focus never names a chat's project: its caller does (PV-S4, L3 D9).
      */
     focusedProject?: Readonly<{
-      get: () => string | undefined;
+      get: () => WorkingCopyId | undefined;
       subscribe: (listener: () => void) => () => void;
     }>;
     /**
@@ -1432,8 +1433,11 @@ const receivedAtOf = async (client: SegmentStatClient, path: string): Promise<Re
 };
 
 /* The attempt route, asked with the page's session cookie while a chat waits on a pending model attempt (RA-R1). */
-const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId }>({
+const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId | '' }>({
   run: async ({ input, signal }) => {
+    if (input.attemptId === '') {
+      return 'waiting';
+    }
     const answer = await lookUpModelAttempt({ apiBaseUrl: ENV.TAU_API_URL, attemptId: input.attemptId, signal });
     signal.throwIfAborted();
     return answer;
@@ -1588,7 +1592,7 @@ export class ChatSessionStore {
    * ran it stays `busy` forever — never idle-closable, never a budget
    * candidate, *Close* asking for the life of the document.
    */
-  readonly #projectSessions = new Map<string, ProjectSessionActorRef>();
+  readonly #projectSessions = new Map<WorkingCopyId, ProjectSessionActorRef>();
   /** One unread record per project (D2, D9), kept for the store's lifetime. */
   readonly #unreadRecords = new Map<string, UnreadRecord>();
   /**
@@ -1717,8 +1721,9 @@ export class ChatSessionStore {
             this.#bindProjectSession(projectId, undefined);
           }
         }
-        for (const [projectId, ref] of Object.entries(live)) {
-          if (this.#projectSessions.get(projectId) !== ref) {
+        for (const [key, ref] of Object.entries(live)) {
+          const projectId = routeIdOrUndefined(key);
+          if (projectId !== undefined && this.#projectSessions.get(projectId) !== ref) {
             this.#bindProjectSession(projectId, ref);
           }
         }
@@ -5013,7 +5018,7 @@ export class ChatSessionStore {
    * @param accepted - The host just accepted this page's command for the run, so an ended attempt this page's log
    *   still shows is the one before it (a resume shares its run id), not proof that nothing runs.
    */
-  async #cancelSessionRun(session: InternalSession, target?: string, accepted = false): Promise<void> {
+  async #cancelSessionRun(session: InternalSession, target?: StoredRunId, accepted = false): Promise<void> {
     if (session.stop === undefined) {
       return;
     }
@@ -8135,7 +8140,7 @@ export class ChatSessionStore {
    * The run of the command in flight whose turn L3 released (TD5): a Stop stays that command's, owed until the log shows
    * its run. After a release that named the command first (L1, an outcome) there is none, and the Stop reads the log.
    */
-  #refusedReadCommandRun(session: InternalSession): string | undefined {
+  #refusedReadCommandRun(session: InternalSession): StoredRunId | undefined {
     return session.commandInFlight ? session.runRefusedWithCommandOut : undefined;
   }
 
@@ -8161,7 +8166,7 @@ export class ChatSessionStore {
   }
 
   /** The run the held turn dispatches: a Start's or a Resume's, else none. */
-  #turnRun(session: InternalSession): string | undefined {
+  #turnRun(session: InternalSession): StoredRunId | undefined {
     const command = this.#heldTurn(session)?.request.command;
     return command?.type === 'start' || command?.type === 'resume' ? command.payload.runId : undefined;
   }

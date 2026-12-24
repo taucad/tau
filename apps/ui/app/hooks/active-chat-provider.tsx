@@ -97,6 +97,7 @@ import { useComposerRecordToasts } from '@taucad/chat-ui/hooks/use-composer-reco
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 // ---------------------------------------------------------------------------
 // Public contract
@@ -113,7 +114,7 @@ export type ActiveChatModel = {
    * the model within `Chat.activeExecution`, falling back to the cookie default. Under the
    * composer provider this is the cookie default.
    */
-  modelId: ModelRouteId;
+  modelId: ModelRouteId | '';
   /** Display-resolved view of {@link ActiveChatModel.modelId}. */
   model: ResolvedModel;
   /**
@@ -699,13 +700,15 @@ function useCookieKernel(): ActiveChatKernel {
  */
 function useExecutionModel(activeExecution: ActiveChatExecution): ActiveChatModel {
   const { selectedModelId, selectedModel, resolveModel } = useModels();
-  const modelId = activeExecution.execution.kind === 'tau' ? activeExecution.execution.model : selectedModelId;
+  /* As stored: `''` until a model is chosen, or what an earlier build wrote. The resolver takes either. */
+  const chosen = activeExecution.execution.kind === 'tau' ? activeExecution.execution.model : selectedModelId;
+  const modelId = modelRouteIdSchema.safeParse(chosen).data ?? '';
   const model = useMemo<ResolvedModel>(
-    () => (modelId === selectedModelId ? selectedModel : resolveModel(modelId)),
-    [modelId, selectedModel, selectedModelId, resolveModel],
+    () => (chosen === selectedModelId ? selectedModel : resolveModel(chosen)),
+    [chosen, selectedModel, selectedModelId, resolveModel],
   );
   const setActiveModel = useCallback(
-    (next: string) => {
+    (next: ModelRouteId) => {
       activeExecution.setActiveExecution(withTauExecutionModel(activeExecution.execution, next));
     },
     [activeExecution],

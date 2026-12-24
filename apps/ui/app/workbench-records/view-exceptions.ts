@@ -38,7 +38,7 @@ export type ViewExceptionsWrite =
   | Readonly<{ kind: 'add'; projectId: WorkingCopyId; viewId: WorkbenchViewId; leaf: ViewFieldPath }>
   | Readonly<{ kind: 'remove'; projectId: WorkingCopyId; viewId: WorkbenchViewId; leaf: ViewFieldPath }>
   | Readonly<{ kind: 'clearView'; projectId: WorkingCopyId; viewId: WorkbenchViewId }>
-  | Readonly<{ kind: 'copy'; projectId: WorkingCopyId; from: string; to: string }>
+  | Readonly<{ kind: 'copy'; projectId: WorkingCopyId; from: WorkbenchViewId; to: WorkbenchViewId }>
   | Readonly<{ kind: 'dropProject'; projectId: WorkingCopyId }>;
 
 /** No exceptions. */
@@ -174,10 +174,10 @@ const noLeaves: readonly ViewFieldPath[] = Object.freeze([]);
 export const exceptionsForView = (
   exceptions: ViewExceptions,
   projectId: WorkingCopyId,
-  viewId: WorkbenchViewId,
+  viewId: WorkbenchViewId | undefined,
 ): readonly ViewFieldPath[] => {
   const views = own(exceptions.byProject, projectId);
-  return (views === undefined ? undefined : own(views, viewId)) ?? noLeaves;
+  return (views === undefined || viewId === undefined ? undefined : own(views, viewId)) ?? noLeaves;
 };
 
 /** Writers over {@link viewExceptionsStore}. Each returns what the section store did. */
@@ -188,7 +188,7 @@ export const viewExceptions = {
     viewExceptionsStore.write({ kind: 'remove', projectId, viewId, leaf }),
   clearView: (projectId: WorkingCopyId, viewId: WorkbenchViewId): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'clearView', projectId, viewId }),
-  copy: (projectId: WorkingCopyId, from: string, to: string): SectionWriteResult =>
+  copy: (projectId: WorkingCopyId, from: WorkbenchViewId, to: WorkbenchViewId): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'copy', projectId, from, to }),
   dropProject: (projectId: WorkingCopyId): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'dropProject', projectId }),

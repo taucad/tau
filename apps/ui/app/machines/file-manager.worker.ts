@@ -82,6 +82,7 @@ import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { workingCopyOpenedMessageType } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 /*
  * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
@@ -650,7 +651,7 @@ let computeStore: ReturnType<typeof createIndexedDbComputeEngine> | undefined;
  * admits its project on `open` and releases it on `close`, and a project's
  * channels are disposed only by its own release.
  */
-const admittedComputeProjectIds = new Set<string>();
+const admittedComputeProjectIds = new Set<WorkingCopyId>();
 const computeChannels = new Map<string, Set<ReturnType<typeof exposeComputeStoreChannel>>>();
 /** Projects whose filesystem is served by a host that owns their revisions (P31). */
 const hostServedProjects = new Set<string>();
@@ -762,6 +763,10 @@ const cloudHeldDetectionOf = (value: unknown): CloudHeldDetection => {
   return { devices: ids, ...(unreadable ? { unreadable: true } : {}) };
 };
 
+/** The route key a page message names as `projectId`, or `undefined` when it names no working copy. */
+const routeKeyOfMessage = (value: unknown): WorkingCopyId | undefined =>
+  typeof value === 'string' ? routeIdOrUndefined(value) : undefined;
+
 self.addEventListener(
   'message',
   (
@@ -783,17 +788,19 @@ self.addEventListener(
   ) => {
     const { data } = event;
     if (data.type === 'computeStoreAdmission') {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
-        admittedComputeProjectIds.add(data.projectId);
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey !== undefined) {
+        admittedComputeProjectIds.add(routeKey);
       }
       return;
     }
     if (data.type === 'computeStoreRelease') {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
-        admittedComputeProjectIds.delete(data.projectId);
-        disposeComputeChannels(data.projectId, 'project closed');
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey !== undefined) {
+        admittedComputeProjectIds.delete(routeKey);
+        disposeComputeChannels(routeKey, 'project closed');
         for (const [generation, roots] of settingsOwners) {
-          if (generation.routeId === data.projectId) {
+          if (generation.routeId === routeKey) {
             for (const owner of roots.values()) {
               owner.dispose();
             }
@@ -827,12 +834,13 @@ self.addEventListener(
       (data.type === 'placementConnect' || data.type === 'revisionsReaderConnect') &&
       data.port instanceof MessagePort
     ) {
-      if (typeof data.projectId !== 'string' || data.projectId.length === 0) {
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey === undefined) {
         data.port.close();
       } else if (data.type === 'placementConnect') {
-        revisionRegistry.connectPlacement(data.port, data.projectId);
+        revisionRegistry.connectPlacement(data.port, routeKey);
       } else {
-        revisionRegistry.connectReader(data.port, data.projectId);
+        revisionRegistry.connectReader(data.port, routeKey);
       }
       return;
     }

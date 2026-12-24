@@ -538,7 +538,7 @@ type Incarnation = {
    * Host incarnations released or replaced and still draining their runs (T3), by `hostId`: they keep their bridges,
    * and take fresh ones on a rebridge, until their release answers.
    */
-  readonly retiring: Map<string, Readonly<{ projectId: WorkingCopyId; options: AgentHostClientOptions }>>;
+  readonly retiring: Map<ProjectHostId, Readonly<{ projectId: WorkingCopyId; options: AgentHostClientOptions }>>;
   /** This worker's session read, shared by its provides until the session changes (R21). */
   session?: Readonly<{ changes: number; read: Promise<SessionRead> }> | undefined;
   dead: boolean;
@@ -623,7 +623,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   let lastCodeLoadFailure: unknown;
   const recovering = new Map<string, Promise<void>>();
   /* Each provide's host id once the provide is sent, by the provide's own promise (STO-25 SP6). */
-  const postedHostIds = new WeakMap<Promise<string>, Promise<string | undefined>>();
+  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<ProjectHostId | undefined>>();
   const recoveryWanted = new Set<string>();
   /* Consecutive retirements for missed keepalives; each one doubles the next worker's bound (D-UI-23). */
   let unresponsiveRetirements = 0;

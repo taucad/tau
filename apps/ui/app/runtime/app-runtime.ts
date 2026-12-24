@@ -87,6 +87,7 @@ import type { DeploymentModeSnapshot } from '#cloud/deployment-mode.types.js';
 import { setReportedDeploymentMode } from '#lib/sentry-context.lib.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { chatRecordDependencies } from '#services/chat-record-dependencies.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The app runtime root actor. @public */
 export type AppRuntime = Actor<typeof appRuntimeMachine>;
@@ -220,7 +221,7 @@ const createChatSessions = (
     focusedProject,
     projectSessions,
   }: Readonly<{
-    focusedProject: SessionsObservable<string | undefined>;
+    focusedProject: SessionsObservable<WorkingCopyId | undefined>;
     projectSessions: SessionsObservable<LiveProjectSessions>;
   }>,
 ): ChatSessionStore =>
@@ -430,7 +431,7 @@ export const createAppRuntime = ({
   });
   /* A7b: the project focus has the person on, and whether the page is on screen, as the root's focus and `environment`
    * report them once the root exists. The sessions' `presence` and `revisions` children and the chat store read them. */
-  const focusedProject = lateObservable<string | undefined>(undefined);
+  const focusedProject = lateObservable<WorkingCopyId | undefined>(undefined);
   const documentVisible = lateObservable(false);
   const liveSessions = lateObservable<LiveProjectSessions>({});
   const chatSessions = createChatSessions(projectLibrary, options, {

@@ -693,7 +693,7 @@ export type SessionWiring = Readonly<{
    */
   registerProducer: (flush: (phase: FlushPhase) => Promise<void>) => () => void;
   /** The project focus has the person on: the route's focused session (`selectFocusTarget`). */
-  focusedProject: SessionsObservable<string | undefined>;
+  focusedProject: SessionsObservable<WorkingCopyId | undefined>;
   /** The page is on screen, as `environment` reports it; its listener runs on every report. */
   documentVisible: SessionsObservable<boolean>;
   /** The chat store: the connector's calls, the chats' revision facts, and the runs a close stops (A7c). */

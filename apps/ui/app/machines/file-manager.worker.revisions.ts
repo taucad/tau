@@ -2500,7 +2500,7 @@ export type PlacementSessionHandle = Readonly<{ onClose: (handler: () => void) =
  * @public
  */
 export type WorkerOpenedCopy = Readonly<{
-  key: string;
+  key: WorkingCopyId;
   projectId: ProjectId;
   workingCopyId?: WorkingCopyId;
   cloudHeld?: CloudHeldDetection;
@@ -2608,7 +2608,9 @@ const answerOf = (
     }
     case 'tag': {
       const { command: _verb, id: _id, ...input } = request;
-      return tree.tag(input).then((tag) => ({ kind: 'tag', tag }) as const);
+      return tree
+        .tag({ ...input, revisionId: requestRevisionId(input.revisionId, 'revisionId') })
+        .then((tag) => ({ kind: 'tag', tag }) as const);
     }
     case 'compare': {
       return tree
@@ -2703,11 +2705,11 @@ const answerOf = (
  * @public
  */
 export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOptions): WorkerRevisionRegistry => {
-  const projects = new Map<string, ProjectEntry>();
+  const projects = new Map<WorkingCopyId, ProjectEntry>();
   /* Placement sessions brokered before the page's own port for their project (RV9-F1). */
-  const waitingPlacements = new Map<string, MessagePort[]>();
+  const waitingPlacements = new Map<WorkingCopyId, MessagePort[]>();
   /** Each project's release while its last holder's close is in flight. */
-  const closing = new Map<string, Promise<void>>();
+  const closing = new Map<WorkingCopyId, Promise<void>>();
 
   const openProject = (copy: WorkerOpenedCopy): ProjectEntry => {
     const projectId = copy.key;
@@ -3069,7 +3071,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
     connect: (port, given) => {
       const copy: WorkerOpenedCopy =
         typeof given === 'string'
-          ? { key: given, projectId: given }
+          ? { key: migratedWorkingCopyId(given), projectId: given }
           : {
               key: given.workingCopyId,
               projectId: given.projectId,

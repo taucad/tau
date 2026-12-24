@@ -144,7 +144,13 @@ export const pendingApprovals = (
     ? transcript
     : [
         ...transcript,
-        ...unshown.map(({ runId, approval }) => ({ ...approval, messageId: runId, approvalId: approval.interruptId })),
+        ...unshown.flatMap(({ runId, approval }) => {
+          /* As for a transcript part above: an interrupt with no id cannot be answered, so it has no card. */
+          const approvalId = interruptIdSchema.safeParse(approval.interruptId).data;
+          return approvalId === undefined
+            ? []
+            : [{ ...approval, interruptId: approvalId, messageId: runId, approvalId }];
+        }),
       ];
 };
 

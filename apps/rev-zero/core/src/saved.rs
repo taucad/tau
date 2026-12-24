@@ -7,7 +7,7 @@
 use std::hash::Hash;
 
 use crate::codec::{Reader, Writer};
-use crate::engine::{Bounds, Build, Instance};
+use crate::engine::{Bounds, Build, Finish, Instance};
 use crate::kernel::{Identity, KeyHasher, Region, Shape, ShapeKey};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
@@ -86,6 +86,8 @@ impl Saved {
             w.option(&instance.name, |w, name| w.bytes(name.as_bytes()));
             w.list(&instance.transform, |w, value| w.f32(*value));
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
+            w.f32(instance.finish.metalness);
+            w.f32(instance.finish.roughness);
             mode_out(w, instance.mode);
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
@@ -111,6 +113,7 @@ impl Saved {
                 name: r.option(Reader::text)?,
                 transform: r.list(4, Reader::f32)?,
                 color: r.option(|r| r.list(4, Reader::f32))?,
+                finish: Finish { metalness: r.f32()?, roughness: r.f32()? },
                 mode: mode_in(r)?,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,

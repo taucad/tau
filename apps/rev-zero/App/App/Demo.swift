@@ -25,6 +25,7 @@ enum Demo {
             }
             if view == "trial" { return await Trial.run(in: app) }
             if view == "check" { return try await check(in: app) }
+            if view == "build" { return try await buildAssembly(in: app) }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
@@ -76,6 +77,7 @@ enum Demo {
     /// Replies to play instead of asking the gateway, so the whole loop runs where nobody is signed in.
     private static var script: [Reply] = []
     private static var pictures = 0
+    private static var album = "check"
 
     /// A mug whose handle floats beside it. The script says it is done without noticing; the app has to notice.
     private static func check(in app: AppModel) async throws {
@@ -91,10 +93,47 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
-        app.agent.send("Make a mug")
+        try await play("Make a mug", in: app)
+        print("demo ready: check") // lint: allow read by CI
+    }
+
+    private static func play(_ words: String, in app: AppModel) async throws {
+        app.agent.send(words)
         while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("check: \(script.count) replies left, problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
-        print("demo ready: check") // lint: allow read by CI
+    }
+
+    /// A stand put together from two files, first with one of them missing. Then undo, and what the disk has kept.
+    private static func buildAssembly(in app: AppModel) async throws {
+        album = "build"
+        try await app.create(named: name)
+        let look: JSONValue = ["size": [80, 60, 36], "bodies": 3, "look": "A dark plate with two brass posts standing on it."]
+        let taller: JSONValue = ["size": [80, 60, 46], "bodies": 3, "look": "The same stand with taller posts."]
+        func file(_ path: String, _ text: String) -> JSONValue { ["path": .string(path), "text": .string(text)] }
+        script = [
+            call("write_assembly", ["assembly": .string(stand), "files": [file("plate.scad", plate)], "expect": look]),
+            call("write_assembly", ["files": [file("post.scad", post)], "expect": look]),
+            call("edit_model", ["edits": [["file": "assembly.usda", "find": "params:height = 30", "replace": "params:height = 40"]], "expect": taller]),
+            call("read_model", ["file": "post.scad"]),
+            Reply(
+                content: [["type": "text", "text": "The stand is ready, with two brass posts."]],
+                text: "The stand is ready, with two brass posts.", stopReason: "end_turn"
+            ),
+        ]
+        try await play("Make a stand with two brass posts", in: app)
+        guard let document = app.document else { return }
+        let made = document.files
+        while document.canUndo { document.undo() }
+        let undone = !document.project.isAssembly && document.isEmpty
+        while document.canRedo { document.redo() }
+        await document.settled()
+        await app.close()
+        guard let project = app.projects.first(where: { $0.name == name }) else { return }
+        try await app.open(project)
+        await app.document?.settled()
+        let kept = made.count == 3 && app.document?.files == made
+        print("build: undo \(undone ? "works" : "fails"), files \(kept ? "kept" : "lost")") // lint: allow read by CI
+        print("demo ready: build \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
     }
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.
@@ -105,7 +144,7 @@ enum Demo {
                 if let text = item["text"]?.string { print("check: \(text)") } // lint: allow read by CI
                 guard let encoded = item["source"]?["data"]?.string, let data = Data(base64Encoded: encoded) else { continue }
                 pictures += 1
-                try? data.write(to: .documentsDirectory.appending(path: "check-\(pictures).jpg"))
+                try? data.write(to: .documentsDirectory.appending(path: "\(album)-\(pictures).jpg"))
             }
         }
         return script.removeFirst()
@@ -118,6 +157,74 @@ enum Demo {
             calls: [ToolCall(id: id, name: name, input: input)], stopReason: "tool_use"
         )
     }
+
+    private static let stand = """
+    #usda 1.0
+    (
+        defaultPrim = "Stand"
+        metersPerUnit = 0.001
+        upAxis = "Z"
+    )
+
+    def Xform "Stand"
+    {
+        def Scope "Looks"
+        {
+            def Material "Brass"
+            {
+                token outputs:surface.connect = <Surface.outputs:surface>
+
+                def Shader "Surface"
+                {
+                    uniform token info:id = "UsdPreviewSurface"
+                    color3f inputs:diffuseColor = (0.80, 0.55, 0.18)
+                    float inputs:metallic = 1
+                    float inputs:roughness = 0.3
+                    token outputs:surface
+                }
+            }
+        }
+
+        def Xform "Plate" (
+            prepend payload = @./plate.scad@
+        )
+        {
+            double tau:part:params:width = 80
+            color3f[] primvars:displayColor = [(0.10, 0.11, 0.13)]
+        }
+
+        def Xform "Post_1" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./post.scad@
+        )
+        {
+            double tau:part:params:height = 30
+            rel material:binding = </Stand/Looks/Brass>
+            double3 xformOp:translate = (30, 20, 6)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def "Post_2" (
+            prepend references = </Stand/Post_1>
+        )
+        {
+            double3 xformOp:translate = (-30, 20, 6)
+        }
+    }
+    """
+    private static let plate = """
+    width = 80; // [70:1:120]
+    translate([-width / 2, -30, 0]) cube([width, 60, 6]);
+    """
+    private static let post = """
+    // How tall it is
+    height = 30; // [10:1:60]
+    $fn = 48;
+    difference() {
+        cylinder(h = height, d = 12);
+        translate([0, 0, height - 10]) cylinder(h = 11, d = 5);
+    }
+    """
 
     private static let expect: JSONValue = [
         "size": [106, 80, 90], "bodies": 1, "look": "A white mug with a red ring handle joined to its right side.",

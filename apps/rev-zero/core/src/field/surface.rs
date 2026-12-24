@@ -15,6 +15,7 @@ use super::Grid;
 use super::program::Program;
 use crate::cubes::{self, Edge};
 use crate::engine::EngineError;
+use crate::inspect::{Surface, pieces};
 use crate::kernel::Stop;
 
 const NONE: u32 = u32::MAX;
@@ -311,4 +312,28 @@ pub(super) fn mesh(program: &Program, values: &[f32], grid: &Grid, stop: &Stop) 
         tris[second] = [other, to, centre];
     }
     Ok(Mesh { verts, tris })
+}
+
+/// A loose piece smaller than this share of the largest one is a crumb.
+const CRUMB: f64 = 0.001;
+
+/// The surface without loose crumbs. A hollow inside the solid has a volume below zero and stays.
+pub(super) fn without_crumbs(mesh: Mesh) -> Mesh {
+    let surface = Surface { verts: mesh.verts, tris: mesh.tris };
+    let (bodies, owner) = pieces(&surface);
+    let least = bodies.iter().map(|body| body.volume).fold(0.0, f64::max) * CRUMB;
+    let stays: Vec<bool> = bodies.iter().map(|body| body.volume < 0.0 || body.volume >= least).collect();
+    let Surface { verts, tris } = surface;
+    if stays.iter().all(|stays| *stays) {
+        return Mesh { verts, tris };
+    }
+    let kept = |vertex: usize| owner.get(vertex).and_then(|body| stays.get(*body)).copied().unwrap_or(false);
+    let mut moved = vec![0u32; verts.len()];
+    let mut out = Mesh { verts: Vec::with_capacity(verts.len()), tris: Vec::with_capacity(tris.len()) };
+    for (vertex, point) in verts.into_iter().enumerate().filter(|(vertex, _)| kept(*vertex)) {
+        moved[vertex] = out.verts.len() as u32;
+        out.verts.push(point);
+    }
+    out.tris.extend(tris.into_iter().filter(|t| kept(t[0] as usize)).map(|t| t.map(|vertex| moved[vertex as usize])));
+    out
 }

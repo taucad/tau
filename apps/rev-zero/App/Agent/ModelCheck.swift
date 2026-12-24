@@ -10,8 +10,8 @@ struct TurnWork {
     var expectedAt: UInt64?
     /// What it said a picture of a correct model would show.
     var look = ""
-    /// The text whose sliders were tried, so an unchanged model is tried once.
-    var triedSource: String?
+    /// The files whose sliders were tried, so an unchanged model is tried once.
+    var tried: [String: String]?
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider.
     func expected(at revision: UInt64) -> Expectation? {
@@ -83,9 +83,9 @@ extension AppModel {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = now.findings.filter { $0.weight != .sound }
-        if now.verdict != .broken, !document.project.isAssembly, work.triedSource != source, (document.scene?.build.milliseconds ?? 0) < Self.slowBuild {
-            work.triedSource = source
-            findings += await trials(of: source, values: values, against: now, on: engine)
+        if now.verdict != .broken, work.tried != document.files, (document.scene?.build.milliseconds ?? 0) < Self.slowBuild {
+            work.tried = document.files
+            findings += await trials(of: source, controls: document.parameters, values: values, against: now, on: engine)
         }
         guard let worst = findings.first else { return .sound }
         return ModelCheck(verdict: worst.weight, text: findings.map(\.text).joined(separator: "\n"), plain: worst.plain)
@@ -93,16 +93,18 @@ extension AppModel {
 
     /// Move each control to its ends, one at a time, and collect what breaks. Every trial is its own call, so a
     /// change by the person goes in between.
-    private func trials(of source: String, values: [ParameterOverride], against now: Inspection, on engine: EngineHost) async -> [Finding] {
+    private func trials(
+        of source: String, controls: [Parameter], values: [ParameterOverride], against now: Inspection, on engine: EngineHost
+    ) async -> [Finding] {
         let clock = ContinuousClock()
         let end = clock.now + Self.trialTime
         var found: [Finding] = []
-        for trial in controlTrials(source: source, overrides: values) {
+        for trial in controlTrials(controls: controls, overrides: values) {
             // Three are enough to act on; the rest usually share the cause.
             guard clock.now < end, found.count < 3, !Task.isCancelled else { break }
             do {
                 let after = try await engine.inspect(source: source, overrides: values.filter { $0.name != trial.name } + [trial], expected: nil)
-                if let finding = trialFinding(source: source, trial: trial, before: now, after: after) { found.append(finding) }
+                if let finding = trialFinding(controls: controls, trial: trial, before: now, after: after) { found.append(finding) }
             } catch {
                 found.append(Finding(
                     weight: .doubtful, text: "With \(trial.name) at \(trial.literal) it does not build. \(message(for: error))",

@@ -9,6 +9,9 @@
 //! step = 0.8;                         // how finely; below the thinnest wall, or it breaks up
 //! function field(p) = ...;            // negative inside the solid
 //! ```
+//!
+//! Where a lattice is cut off, slivers of its next wall can stay behind that hold on to nothing.
+//! They are left out.
 
 mod program;
 mod surface;
@@ -16,7 +19,7 @@ mod surface;
 use std::hash::Hash as _;
 use std::sync::Arc;
 
-use crate::engine::{EngineError, ExportFormat};
+use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -53,6 +56,7 @@ impl Kernel for Fields {
             recipe: Arc::new(solid),
             transform: Matrix::IDENTITY,
             color: None,
+            finish: Finish::PLAIN,
             mode: DisplayMode::Solid,
             span: None,
         };
@@ -132,7 +136,7 @@ impl Recipe for Solid {
 
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
         let values = self.program.sample(&self.grid, stop)?;
-        let mesh = surface::mesh(&self.program, &values, &self.grid, stop)?;
+        let mesh = surface::without_crumbs(surface::mesh(&self.program, &values, &self.grid, stop)?);
         let regions = Region::creased(&mesh, None, DisplayMode::Solid, CREASE_COSINE).into_iter().collect();
         Ok(Shape { regions, ..Shape::default() })
     }

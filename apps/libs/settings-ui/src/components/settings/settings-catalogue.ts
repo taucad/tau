@@ -118,7 +118,7 @@ const baseSections = [
         id: 'linked-accounts',
         label: 'Sign-in methods',
         description: 'Manage Google, GitHub and other sign-in providers',
-        keywords: ['github', 'google', 'login'],
+        keywords: ['github', 'google', 'apple', 'login'],
       },
       {
         id: 'github-permissions',
@@ -134,9 +134,9 @@ const baseSections = [
       },
       {
         id: 'desktop-sign-ins',
-        label: 'Tau Desktop',
-        description: 'Review where Tau Desktop is signed in and sign it out',
-        keywords: ['desktop', 'app', 'logout', 'sign out', 'revoke'],
+        label: 'Signed-in apps',
+        description: 'Review where Tau Desktop and Rev0 are signed in and sign them out',
+        keywords: ['desktop', 'phone', 'rev0', 'app', 'logout', 'sign out', 'revoke'],
       },
     ],
   },

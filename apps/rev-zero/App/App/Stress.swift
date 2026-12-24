@@ -1,8 +1,8 @@
 #if DEBUG
 import Darwin
-import Metal
-import QuartzCore
+import RealityKit
 import RevZeroCore
+import SwiftUI
 
 /// Uses the app hard for a minute or two and reports what it cost, so that memory which only grows is seen in CI
 /// and not on someone's phone. `--demo stress` runs it.
@@ -10,8 +10,10 @@ import RevZeroCore
 /// Two things fail it: a closed project that something still holds, and memory that keeps growing while the same
 /// thing is done again. Timings are printed and never judged, because a shared build machine is no phone.
 enum Stress {
-    /// More growth than this over the later rounds is a leak and not a cache filling up.
-    private static let allowance = 24.0
+    /// How many megabytes the later rounds may add. A cache may still be filling up.
+    private static let whileCaching = 24.0
+    /// Nothing is kept from one time to the next, so this is only noise.
+    private static let whileRepeating = 4.0
 
     static func run(in app: AppModel) async throws -> Bool {
         report("start: \(megabytes()) MB, \(EngineHost.available / 1_048_576) MB to use")
@@ -44,7 +46,7 @@ enum Stress {
         }
         report("drags: \(frames.stop())")
         report("drags: one edit takes \(try await edits(of: "cup_height", from: 50, in: app))")
-        let steady = isSteady("drags", memory)
+        let steady = isSteady("drags", memory, within: whileCaching)
         return await closes("drags", app) && steady
     }
 
@@ -70,7 +72,7 @@ enum Stress {
             memory.append(megabytes())
         }
         report("reopening: \(summary(times))")
-        return isSteady("reopening", memory) && passed
+        return isSteady("reopening", memory, within: whileRepeating) && passed
     }
 
     /// The room opened again and again, without its camera, which the simulator does not have.
@@ -79,12 +81,22 @@ enum Stress {
         try await app.open(example)
         await app.document?.settled()
         var memory: [Double] = []
+        let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.rootViewController
         for _ in 0..<16 {
-            Room().show(app.document?.scene, selection: nil)
+            let room = Room()
+            room.show(app.document?.scene, selection: nil)
+            // RealityKit takes in and lets go of meshes only while it draws.
+            let screen = UIHostingController(rootView: RealityView { content in // NATIVE
+                content.camera = .virtual
+                content.add(room.anchor)
+            })
+            root?.present(screen, animated: false)
+            try await Task.sleep(for: .milliseconds(400))
+            screen.dismiss(animated: false)
             try await Task.sleep(for: .milliseconds(200))
             memory.append(megabytes())
         }
-        let steady = isSteady("rooms", memory)
+        let steady = isSteady("rooms", memory, within: whileRepeating)
         return await closes("rooms", app) && steady
     }
 
@@ -106,7 +118,7 @@ enum Stress {
         // What the phone does when it runs short.
         await app.document?.engine.releaseMemory()
         report("large: \(megabytes()) MB after a memory warning")
-        let steady = isSteady("large", memory)
+        let steady = isSteady("large", memory, within: whileCaching)
         return await closes("large", app) && steady
     }
 
@@ -143,7 +155,7 @@ enum Stress {
     }
 
     /// The first half fills caches. Growth after that is judged on the middle of each quarter, not on one reading.
-    private static func isSteady(_ round: String, _ memory: [Double]) -> Bool {
+    private static func isSteady(_ round: String, _ memory: [Double], within allowance: Double) -> Bool {
         let later = memory.suffix(memory.count / 2)
         let before = later.prefix(later.count / 2).sorted()
         let after = later.suffix(later.count / 2).sorted()
@@ -151,7 +163,6 @@ enum Stress {
         let growth = after[after.count / 2] - before[before.count / 2]
         let steady = growth <= allowance
         report("\(round): \(memory.map { "\($0)" }.joined(separator: " ")) MB\(steady ? "" : " KEEPS GROWING")")
-        report("\(round): \((MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0) / 1_048_576) MB of it for the GPU")
         return steady
     }
 

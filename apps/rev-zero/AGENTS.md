@@ -1,21 +1,21 @@
 # Rev0
 
-A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for what was decided and why and for the assistant's feedback loop, and [the README](README.md) for commands.
+A native iPhone and iPad app that turns a spoken request into a 3D model. [The charter](docs/charter.md) says what was decided and why; [the README](README.md) has the commands.
 
 These rules apply here only and win over the rest of the repository where they differ.
 
 ## How work is checked
 
-- **No unit tests, of any kind.** A unit test is a second copy of the implementation that goes out of date. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path, so there is one source and no model to fall behind.
-- Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
+- **No unit tests, of any kind.** It would be a second copy of the implementation. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
+- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path.
+- Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption or delete a proof to make it pass.
 - Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
-- CI proves the rules, builds the app and photographs every screen. Look at the photographs before you call a change finished.
+- CI proves the rules, builds the app, photographs every screen and uses the app hard (`App/App/Stress.swift`), which fails when something closed stays in memory or memory keeps growing. Look at the photographs before you call a change finished.
 
 ## Branches
 
-`rev-zero` is this app's trunk. Work on a branch from it and open the pull request against it. Nothing from here goes to `main` yet.
+`rev-zero` is this app's trunk. Work on a branch from it and open the pull request against it. Nothing goes to `main` yet.
 
 ## Performance and memory
 

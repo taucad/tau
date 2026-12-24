@@ -16,10 +16,10 @@ name = "rev_zero_core"
 
 [dependencies]
 # One revision for all four crates. Bump it here and nowhere else.
-openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "2f243b0d8ff2286f51c79587cb06b481d04c177a" }
-openrscad-ir = { git = "https://github.com/taucad/openrscad", rev = "2f243b0d8ff2286f51c79587cb06b481d04c177a" }
-openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "2f243b0d8ff2286f51c79587cb06b481d04c177a" }
-openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "2f243b0d8ff2286f51c79587cb06b481d04c177a", features = [
+openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "7a09acffc0253c692a15f92515473df7c0413fe8" }
+openrscad-ir = { git = "https://github.com/taucad/openrscad", rev = "7a09acffc0253c692a15f92515473df7c0413fe8" }
+openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "7a09acffc0253c692a15f92515473df7c0413fe8" }
+openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "7a09acffc0253c692a15f92515473df7c0413fe8", features = [
   "parallel",
 ] }
 # USD: reads and writes .usda, .usdc and .usdz and composes layers, without Pixar's C++ library.

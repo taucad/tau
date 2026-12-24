@@ -253,6 +253,7 @@
             "scalar-core",
             "brep-table-core",
             "scalar-core",
+            "brep-lift-core",
             "occt-core",
             "openrscad",
             "assimp",

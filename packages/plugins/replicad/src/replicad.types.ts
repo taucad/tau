@@ -22,6 +22,7 @@ export type GeometryReplicad = {
   };
   edges: {
     lines: MeshFloats;
+    /** Each edge's span of `lines` counted in vertices, as replicad's `meshEdges` returns it. */
     edgeGroups: Array<{
       start: number;
       count: number;

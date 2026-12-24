@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
+import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.js';
+import { useSetFeatureFlag } from '#flags/use-feature.js';
+import { emptyParameterLane } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
 import { ChatParameters } from '#routes/w.$workspace.$project/chat-parameters.js';
 
@@ -29,6 +33,8 @@ const noop = (): void => {
 const mockCadRef = {
   getSnapshot: vi.fn(() => ({
     context: {
+      edgeViewers: {},
+      parameterLane: emptyParameterLane,
       units: { length: 'mm' },
       activeKernelId: 'test',
       capabilities: { renderCapabilities: { test: { cancellation: 'cooperative' } } },
@@ -60,6 +66,8 @@ const mockCadRef2 = {
   getSnapshot: vi.fn(() => ({
     matches: () => false,
     context: {
+      edgeViewers: {},
+      parameterLane: emptyParameterLane,
       units: { length: 'm' },
       parameterManifest: {
         revision: 'manifest-2',
@@ -149,6 +157,80 @@ function createUncancellableCadRef(initialRendering?: Readonly<Record<string, un
     snapshot = snapshotOf('idle');
   };
   return { ref, enter, repeatRendering, supersede, replaceRenderingQuietly };
+}
+
+/** Animation frames that run when the test says so. */
+const holdFrames = () => {
+  const frames: FrameRequestCallback[] = [];
+  const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  const runFrame = (): void => {
+    act(() => {
+      for (const callback of frames.splice(0)) {
+        callback(0);
+      }
+    });
+  };
+  return { requestFrame, runFrame };
+};
+
+/** A unit past its kernel budget whose pane shows a BRep table; its program answers every sample. */
+function createTableCadRef() {
+  const plan: TablePreview['plan'] = {
+    lane: 'program',
+    slots: new Float64Array(),
+    outputs: new Float64Array(),
+    moved: [],
+  };
+  const engine = {
+    applyDemotions: (artifact: unknown) => artifact,
+    planPreview: () => plan,
+  } as unknown as ParameterLaneEngine;
+  const unit = createUncancellableCadRef();
+  const base = unit.ref.getSnapshot();
+  let context = { ...base.context, edgeViewers: { pane: false } };
+  const listeners = new Set<(snapshot: unknown) => void>();
+  const set = (patch: Partial<typeof context>): void => {
+    context = { ...context, ...patch };
+    for (const listener of listeners) {
+      listener({ ...base, context });
+    }
+  };
+  const showTable = ({ hasProgram }: Readonly<{ hasProgram: boolean }>): void => {
+    const content = new Uint8Array([1]);
+    const shown = { content, rendering: { hash: 'table' } } as unknown as ShownTable;
+    const program = { content, artifact: {}, values: {}, source: 'main.ts' } as unknown as ParameterLane['program'];
+    set({
+      preview: undefined,
+      parameterLane: {
+        ...emptyParameterLane,
+        engine,
+        shown: { pane: shown },
+        program: hasProgram ? program : undefined,
+      },
+    });
+  };
+  showTable({ hasProgram: true });
+  const send = vi.fn((event: Readonly<{ type: string; parameters?: Record<string, unknown> }>) => {
+    if (event.type === 'scrubParameters') {
+      const preview = { hash: 'table', content: new Uint8Array(), plan, isKernelFree: true };
+      set({ preview: { ...preview, parameters: event.parameters ?? {} } });
+    }
+    if (event.type === 'restoreParameters') {
+      set({ preview: undefined });
+    }
+  });
+  const ref = {
+    getSnapshot: () => ({ ...base, context }),
+    subscribe: (listener: (snapshot: unknown) => void) => {
+      listeners.add(listener);
+      return { unsubscribe: () => listeners.delete(listener) };
+    },
+    send,
+  } as unknown as ActorRefFrom<typeof cadMachine>;
+  return { ref, showTable, scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters') };
 }
 
 let mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
@@ -354,6 +436,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
+        levels?: { level: (pointer: string) => { level: string } | undefined };
       };
     };
   }) => (
@@ -364,6 +447,8 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       data-enable-search={String(enableSearch)}
       data-filter-term={filterTerm}
       data-display-symbol={units.length.displaySymbol}
+      data-has-levels={String(parameterEdit?.commit.levels !== undefined)}
+      data-width-level={parameterEdit?.commit.levels?.level('/width')?.level}
     >
       <button
         type='button'
@@ -995,6 +1080,160 @@ describe('ChatParameters', () => {
         await final.promise;
       });
       expect(mockCadRef.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should restore a refused final although a later gesture had every sample dropped', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const runFrame = (): void => {
+      act(() => {
+        for (const callback of frames.splice(0)) {
+          callback(0);
+        }
+      });
+    };
+    try {
+      const final = Promise.withResolvers<boolean>();
+      mockScrubFinal = final.promise;
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: widthField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('release-scrub'));
+      // Unit text has no uniform slot, so this gesture reaches the unit with nothing.
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      expect(unit.ref.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+
+      await act(async () => {
+        final.resolve(false);
+        await final.promise;
+      });
+      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should give the rows their levels while a pane is on a table view, and observe no unit with the lane off', () => {
+    const lane = { ...emptyParameterLane, levels: { '/width': { level: 'exact', reason: 'lifted' } } };
+    const unitWith = (parameterLane: unknown) => {
+      const snapshot = mockCadRef.getSnapshot();
+      return {
+        ...mockCadRef,
+        getSnapshot: () => ({ ...snapshot, context: { ...snapshot.context, parameterLane } }),
+      } as unknown as typeof mockCadRef;
+    };
+    const marksOf = (parameterLane: unknown): Readonly<{ isObserved?: string; width?: string }> => {
+      mockGeometryUnits.set('main.ts', unitWith(parameterLane));
+      const { unmount } = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const rows = screen.getByTestId('parameters-component');
+      const marks = {
+        isObserved: rows.dataset['hasLevels'],
+        width: rows.dataset['widthLevel'],
+      };
+      unmount();
+      return marks;
+    };
+    const onTable = { ...lane, tablePanes: ['view-1'] };
+    expect(marksOf(onTable)).toEqual({ isObserved: 'false', width: undefined });
+
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      expect(marksOf(onTable)).toEqual({ isObserved: 'true', width: 'exact' });
+      expect(marksOf(lane)).toEqual({ isObserved: 'true', width: undefined });
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+    }
+  });
+
+  it('should keep a queued field sample when a later one in its frame has no uniform slot', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: widthField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      runFrame();
+      expect(vi.mocked(unit.ref.send).mock.calls).toEqual([[{ type: 'scrubParameters', parameters: { width: 21 } }]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should send a held drag again once the table that ended its preview has a program', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: true };
+      expect(unit.scrubs()).toEqual([[sample]]);
+
+      // An earlier release's table comes on screen, plain, and the pointer does not move.
+      act(() => {
+        unit.showTable({ hasProgram: false });
+      });
+      runFrame();
+      expect(unit.scrubs()).toHaveLength(1);
+      act(() => {
+        unit.showTable({ hasProgram: true });
+      });
+      runFrame();
+      expect(unit.scrubs()).toEqual([[sample], [sample]]);
+
+      // Once the gesture has ended there is nothing to hold.
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+      act(() => {
+        unit.showTable({ hasProgram: true });
+      });
+      runFrame();
+      expect(unit.scrubs()).toHaveLength(2);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should end the preview of a final that had nothing to write', async () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      mockScrubFinal = Promise.resolve(true);
+      const unit = createTableCadRef();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('release-scrub'));
+      });
+      expect(unit.ref.send).toHaveBeenLastCalledWith({ type: 'restoreParameters' });
     } finally {
       requestFrame.mockRestore();
     }

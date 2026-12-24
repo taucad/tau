@@ -1,12 +1,13 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
 import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
-import { BrepTableMesh, hasBrepTablePresenter } from '#graphics/three/react/brep-table-mesh.jsx';
+import { BrepTableMesh, hasBrepTablePresenter, warmBrepTables } from '#graphics/three/react/brep-table-mesh.jsx';
+import type { BrepTableMeshProperties } from '#graphics/three/react/brep-table-mesh.jsx';
 import type { BrepTableRefusal } from '#graphics/three/materials/brep-table-pack.js';
 import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
 import {
@@ -39,6 +40,12 @@ type CadViewerProperties = Omit<ThreeViewerProperties, 'graphicsBackend'> &
     ) => void;
     /** The GPU's issues for a field module, published under the `gpu` diagnostics owner. */
     readonly onFieldGpuIssues?: (report: FieldGpuReport) => void;
+    /** The steps of a parameter drag a BRep table draws with no kernel run. Keep one for the life of the viewer. */
+    readonly brepTablePreview?: BrepTableMeshProperties['preview'];
+    /** What the table view read of each BRep table, once it is on screen. */
+    readonly onBrepTablePresented?: BrepTableMeshProperties['onPresented'];
+    /** Called with the bytes of a BRep table this viewer does not draw: refused on load, or no WebGPU here. */
+    readonly onBrepTableRefused?: (content: Uint8Array<ArrayBuffer>) => void;
   };
 
 /**
@@ -155,6 +162,9 @@ export const CadViewer = memo(
     enableMatcap = false,
     onModelComponentSecondaryPointerCandidate,
     onFieldGpuIssues,
+    brepTablePreview,
+    onBrepTablePresented,
+    onBrepTableRefused,
     ...properties
   }: CadViewerProperties): React.JSX.Element => {
     const { graphicsBackend } = useViewerEnvironment();
@@ -190,6 +200,27 @@ export const CadViewer = memo(
       },
       [onFieldGpuIssues],
     );
+    const hasNoTablePresenter =
+      !hasBrepTablePresenter ||
+      refusedFieldArtifact === artifact ||
+      (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu');
+    const undrawnTable =
+      known?.mimeType === 'model/vnd.tau.brep-table' && hasNoTablePresenter ? known.content : undefined;
+    useEffect(() => {
+      if (undrawnTable !== undefined) {
+        onBrepTableRefused?.(undrawnTable);
+      }
+    }, [onBrepTableRefused, undrawnTable]);
+    // The canvas and its renderer take longer to start than the worker: a large table then finds it running.
+    const willDrawTable =
+      hasBrepTablePresenter &&
+      known?.mimeType === 'model/vnd.tau.brep-table' &&
+      (isGpuProbeSettled ? graphicsBackendEffective : graphicsBackend) === 'webgpu';
+    useLayoutEffect(() => {
+      if (willDrawTable) {
+        warmBrepTables();
+      }
+    }, [willDrawTable]);
     if (known?.mimeType === 'image/svg+xml') {
       return (
         <SvgViewer
@@ -254,7 +285,7 @@ export const CadViewer = memo(
             </ViewerStatus>
           );
         }
-        if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
+        if (hasNoTablePresenter) {
           // The table presenter is a WebGPU program; WebGL2 sessions keep the mesh view (blueprint D8).
           return (
             <ViewerStatus>
@@ -263,14 +294,22 @@ export const CadViewer = memo(
             </ViewerStatus>
           );
         }
-        const { content } = known;
         scene = (
           <BrepTableMesh
             artifact={known}
             artifactKey={artifactHash}
+            sourceFile={sourceFile}
+            enableSurfaces={enableSurfaces}
+            enableLines={enableLines}
+            onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
+            preview={brepTablePreview}
+            onPresented={onBrepTablePresented}
             onBackendUnsupported={refuseFieldBackend}
-            onRefusal={(refusal) => {
+            onRefusal={(refusal, content) => {
               setTableRefusal(refusal === undefined ? undefined : { content, refusal });
+              if (refusal !== undefined) {
+                onBrepTableRefused?.(content);
+              }
             }}
           />
         );

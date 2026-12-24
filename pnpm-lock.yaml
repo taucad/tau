@@ -1062,7 +1062,7 @@ overrides:
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
   replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1462,8 +1462,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -5342,6 +5342,12 @@ importers:
       '@taucad/brep':
         specifier: workspace:*
         version: link:../../packages/plugins/brep
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-lift
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../../packages/core/brep-table
       '@taucad/build123d':
         specifier: workspace:*
         version: link:../../packages/plugins/build123d
@@ -5483,6 +5489,9 @@ importers:
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../packages/core/scalar
       '@taucad/settings-ui':
         specifier: workspace:*
         version: link:../libs/settings-ui
@@ -6413,8 +6422,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -7029,9 +7038,6 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.10.2
-      rolldown:
-        specifier: 'catalog:'
-        version: 1.2.3
 
   packages/electrical:
     devDependencies:
@@ -7948,6 +7954,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../../core/brep-table
@@ -7976,8 +7985,8 @@ importers:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
         version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.5
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.6
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -8000,9 +8009,15 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       geist:
         specifier: 'catalog:'
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.2.3
       type-fest:
         specifier: 'catalog:'
         version: 4.41.0
@@ -8842,6 +8857,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-lift-core':
+        specifier: workspace:*
+        version: link:../core/brep-lift
       '@taucad/brep-table-core':
         specifier: workspace:*
         version: link:../core/brep-table
@@ -8933,6 +8951,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../runtime-testing
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../core/scalar
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types
@@ -16755,8 +16776,8 @@ packages:
     resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5':
-    resolution: {integrity: sha512-2iHEi3aQHjoPZQNEQOa8BxDDSZ6rbyY0X7FXlqRm1T40WteDdnOzy4/+49j6r7Rv/P0gNvcv+YIGhR/UEvcG3A==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6':
+    resolution: {integrity: sha512-ZqHElOa0NXmbX0RgysBWT1afFoh6anj5tbh9ylZlff99jTy5hs8T+HOBRmxLHS8wWngSIfGLqdNf75o5xTIHaQ==}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
@@ -37406,7 +37427,7 @@ snapshots:
       '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
       '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.5': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.6': {}
 
   '@taulabs/replicad@1.2.1-taulabs.3':
     dependencies:

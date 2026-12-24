@@ -1,4 +1,15 @@
 {
   "$schema": "../../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
+      "owner": "rifont",
+      "issue": 360,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "7 flake events (retry 7) in its last 140 executions; runs 46772636248, 48231486127, 49397258206, 49475793003, 50308158684, 50453457036, 50915909974"
+    }
+  ]
 }

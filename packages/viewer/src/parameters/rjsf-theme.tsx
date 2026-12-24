@@ -42,6 +42,7 @@ import {
   ParameterSection,
   useCanPushParameterPages,
 } from '#parameters/parameter-group-card.jsx';
+import { ParameterLevelInfo } from '#parameters/parameter-level-info.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
 import {
@@ -348,7 +349,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const ancestorMatches =
     fieldPath?.slice(0, -1).some((segment) => formContext.shouldShowField(formatDisplayLabel(segment))) ?? false;
   const instancePointer = fieldPath === undefined ? undefined : toInstancePointer(fieldPath);
-  const { parameterManifest, parameterGroup } = formContext;
+  const { parameterManifest, parameterGroup, parameterEdit } = formContext;
+  const levels = parameterEdit.kind === 'authoritative' ? parameterEdit.commit.levels : undefined;
   const isPushNesting = useIsPushNesting();
   /* The viewport the row's `max-md:` classes follow: a phone's row holds its description in its text column. */
   const isPhoneRow = useIsMobile();
@@ -582,6 +584,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
           className='z-10 group-hover/field:**:data-[slot=dot]:opacity-0 group-hover/field:**:data-[slot=icon]:opacity-100'
         />
       ) : null}
+      {levels === undefined || instancePointer === undefined ? null : (
+        <ParameterLevelInfo source={levels} pointer={instancePointer} name={prettyLabel} />
+      )}
     </>
   );
   const fieldDescription = descriptionText ? (

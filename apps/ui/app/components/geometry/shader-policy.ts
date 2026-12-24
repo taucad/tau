@@ -219,10 +219,14 @@ export const shaderSites = [
       // The static text (analytic proxy and evaluated-grid programs) and the host packer that writes the blocks they read.
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.ts',
       'packages/viewer/src/graphics/three/materials/brep-table-pack.ts',
+      // The one ray of a pixel, from the camera and the viewport.
+      'packages/viewer/src/graphics/three/materials/brep-table-ray.ts',
       // How finely each Bézier set is evaluated, chosen on the host from its control net.
       'packages/viewer/src/graphics/three/materials/brep-table-grids.ts',
       // Which trim curves a point is tested against, built on the host from the written words (W45a).
       'packages/viewer/src/graphics/three/materials/brep-table-trims.ts',
+      // The steps of a parameter drag, written into the blocks on screen (W43).
+      'packages/viewer/src/graphics/three/materials/brep-table-preview.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],
@@ -302,10 +306,22 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
       "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
+      // One ray a pixel, whatever box it is asked through: every hit projects to its pixel's centre, in tiles, viewports,
+      // scaled and far places and at fractional device pixel ratios, and the joints of two tables are closed.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should trace a table $name along the ray through the centre of its pixel, $view.name',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should trace the pixels of a canvas with %d device pixels a CSS pixel',
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should leave no pixel open along the joints of $name but the known',
+      'packages/viewer/src/graphics/three/materials/brep-table-ray.test.ts::should be the whole view’s ray in a tile of it, and in a crop to one pixel as the picker draws',
+      // The table view beside the mesh view (W42): ids and edge lines in both cameras, and the ids of a preview's step.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should answer the same component and face as the mesh, and draw its edge lines, $model $camera (A4, A5)',
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should keep the ids and move the edges with the trims during a parameter preview',
       // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
       // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',
       'packages/viewer/src/graphics/three/materials/brep-table-trims.test.ts::should answer as the full walk on random adversarial loops, arithmetic %s',
+      // W43: a step of a parameter's program is a fresh table's picture in every pixel, and the kernel's own table's face
+      // and depth.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw a step of a parameter as a fresh table at the same values, in every pixel, $name (W43)',
       // A normal at an edge collapsed to a point is the surface's beside it, not f32 rounding noise.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should shade an edge collapsed to a point by the surface beside it, not by rounding noise',
       // The pick pass draws through proxies that share only the geometry.
@@ -334,6 +350,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
       // The ray starts at the near plane, as a mesh is clipped there.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',
+      // The scene material's depth leaves the lines of an edge in front of the faces beside it, in both cameras.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should answer the same component and face as the mesh, and draw its edge lines, $model $camera (A4, A5)',
     ],
     lifecycle: [
       // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes, warm and on a device
@@ -343,6 +361,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
       // A trim edit rebuilds its face's index from the written words: no module, pipeline, buffer or bind group.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should follow a drag of a trim with its index rebuilt, and compile, allocate and bind nothing (A3, W45a)',
+      // A parameter drag writes ranges of the two blocks and nothing else.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should compile, allocate and bind nothing in a drag of every parameter, %s (A3, W43)',
       // The grids' host build stays under 16 ms a structure, warm and, in slices, from cold (W41); a table over the
       // triangle budget is refused before its grids are stored.
       'packages/viewer/src/graphics/three/materials/brep-table-load-slices.test.ts::should hold the thread for less than 16 ms a slice on a first table of 84,000 patches',
@@ -350,6 +370,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should build the grids of the largest freeform bench tables within 16 ms a structure',
       // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
+      // Hover, selection and hiding draw with meshes and materials that exist already.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should hover, select and hide the component the mesh view does, and compile nothing for it, %s (A3)',
     ],
   },
   'field-presenter': {

@@ -31,6 +31,7 @@ import {
   uniqueShapeName,
 } from '@taucad/geometry-core';
 import { extractFaceTableV1Bytes } from 'replicad/shape-functions';
+import type { ParametricTable } from '#parametric/assemble.js';
 import type { NamedInputShape } from '#utils/render-output.js';
 import type { ReplicadMeshMemo } from '#utils/mesh-memo.js';
 
@@ -53,9 +54,7 @@ const surfaceClasses = [
 ] as const;
 
 /** A table, or the one issue that refuses the view. */
-export type FaceTableView =
-  | Readonly<{ ok: true; content: Uint8Array<ArrayBuffer> }>
-  | Readonly<{ ok: false; issue: KernelIssue }>;
+export type FaceTableView = Readonly<{ ok: true } & ParametricTable> | Readonly<{ ok: false; issue: KernelIssue }>;
 
 /** What the `brep` view reads. */
 export type FaceTableViewInput = Readonly<{
@@ -256,7 +255,14 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
     materials,
     edgeTolerance: tolerance,
   });
-  return written.ok ? { ok: true, content: written.value } : { ok: false, issue: tableInvalid(written.issues[0]) };
+  return written.ok
+    ? {
+        ok: true,
+        content: written.value,
+        shadows: parts.flatMap(({ shadows }) => (shadows ? [shadows] : [])),
+        parameterMaps: parts.map(({ parameterMaps }) => parameterMaps),
+      }
+    : { ok: false, issue: tableInvalid(written.issues[0]) };
 }
 
 /** Each part is in the model's frame: the extractor writes located faces. */

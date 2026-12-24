@@ -10,6 +10,16 @@
       "created": "2026-12-22",
       "expires": "2027-01-05",
       "evidence": "18 flake events (retry 18) in its last 230 executions; runs 49925457817, 49965683494, 50119973257, 50152542132, 50214600680, 50222667926, 50232302064, 50393565760, 50399169650, 50423136526, …"
+    },
+    {
+      "test": "src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept",
+      "owner": "rifont",
+      "issue": 351,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-23",
+      "expires": "2027-01-06",
+      "evidence": "25 flake events (retry 25) in its last 230 executions; runs 49385220194, 49550661764, 49606570504, 49664220289, 49703061831, 49703056803, 49713268511, 49764455820, 49903661788, 49928265621, …"
     }
   ]
 }

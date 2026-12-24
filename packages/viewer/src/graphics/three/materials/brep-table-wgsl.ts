@@ -87,6 +87,13 @@ export const brepTorusSteps = 160;
 export const brepTrimEdgeRounding = 2 ** -20;
 
 /**
+ * How far past its parameter box a face is still drawn, as a share of the box's span, or of 1 for a shorter span. A
+ * ray's hit carries the error of the whole intersection, which is far more than `brepTrimEdgeRounding`: a face that
+ * ends there leaves pixels open along its joints. It is 0.011 mm on the bench's metre-long rail.
+ */
+export const brepTrimReach = 1e-5;
+
+/**
  * The library: storage accessors, the face reader, trims, the analytic intersectors and the entry points the node
  * material calls. It is one `wgsl()` code node; the two blocks are its includes.
  */
@@ -100,6 +107,7 @@ const TB_MAX_CURVES: u32 = 65536u;
 const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
 const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
 const TB_EDGE_ROUNDING: f32 = ${brepTrimEdgeRounding};
+const TB_TRIM_REACH: f32 = ${brepTrimReach};
 const TB_MAX_DEGREE: u32 = ${brepBezierMaxDegree}u;
 
 fn tb_w(i: u32) -> u32 { return tau_brep_words.value[i]; }
@@ -135,6 +143,7 @@ fn tb_wrap(value: f32, low: f32, high: f32) -> f32 {
 struct TbFace {
   instance: u32,
   part: u32,
+  closed: bool,
   face: u32,
   global: u32,
   kind: u32,
@@ -160,6 +169,7 @@ fn tb_face(draw: u32) -> TbFace {
   f.face = tb_h(d + 2u);
   f.global = tb_h(d + 3u);
   let p = 16u + 16u * f.part;
+  f.closed = tb_w(p + 11u) != 0u;
   let record = tb_w(p + 1u) + f.face * 16u;
   f.kind = tb_w(record);
   f.surface = tb_w(p + 4u) + tb_w(record + 1u);
@@ -374,14 +384,14 @@ fn tb_inside_index(f: TbFace, index: u32, uv: vec2f) -> bool {
 //
 // The crossings are half-open: a point on the upper edge of the box has no trim beyond it, so it would be outside, and so
 // would one that rounding puts past either edge. But the surface goes on there (a closed face's 0 is its 2π) or ends at a
-// joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, on
-// either side, is judged by the nearest point where the edge's own trims can be told from it.
+// joint, whose other face does not cover the pixel either: a hole. So a point within rounding of the box's edge, or past
+// the edge by no more than the reach, is judged by the nearest point where the edge's own trims can be told from it.
 fn tb_trim(f: TbFace, point: vec2f) -> bool {
   let low = f.box.xz;
   let high = f.box.yw;
   let edge = min(TB_EDGE_ROUNDING * max(abs(low), abs(high)), 0.25 * (high - low));
-  let slack = max(1.0e-5 * max(vec2f(1.0), high - low), edge);
-  if (any(point < low - slack) || any(point > high + slack)) { return false; }
+  let reach = max(TB_TRIM_REACH * max(vec2f(1.0), high - low), edge);
+  if (any(point < low - reach) || any(point > high + reach)) { return false; }
   if ((f.flags & 8u) != 0u) { return true; }
   let uv = clamp(point, low + edge, high - edge);
   // The directory holds a word a global face: how far after the directory's start its index is, 0 for none.
@@ -621,14 +631,16 @@ fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
 
 // A grid vertex from one patch evaluation: its point in table space (column 0), its unit normal in table space
 // (column 1, unoriented; the presenter turns it toward the eye) and its face parameter (u, v) (column 2, .xy): linear
-// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage.
+// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage. Column
+// 2's .z is the sign that turns the normal out of a closed part, and 0 for an open one, which has no outside.
 fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
   let g = tb_grid(instance);
   let sr = tb_grid_local(g, xy);
   let e = tb_patch_point_normal(g, sr);
   let xf = tb_transform(g.f.instance);
   let uv = vec2f(mix(g.box.x, g.box.y, sr.x), mix(g.box.z, g.box.w, sr.y));
-  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, 0.0));
+  let outward = select(0.0, select(1.0, -1.0, (g.f.flags & 1u) != 0u), g.f.closed);
+  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, outward));
 }
 
 // ---------------------------------------------------------------------------------------------------- entry points
@@ -642,7 +654,8 @@ fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
 }
 
 // The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length) with t beyond 'near' (the near
-// plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss.
+// plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss. The
+// normal's length is 2 where the ray leaves a closed part, and 1 elsewhere.
 fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   let f = tb_face(draw);
   let xf = tb_transform(f.instance);
@@ -661,7 +674,7 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
   if ((f.flags & 1u) != 0u) { n = -n; }
   // A visible face of a closed part faces the eye; an open part's back is shaded as its front.
-  if (dot(n, rd) > 0.0) { n = -n; }
+  if (dot(n, rd) > 0.0) { n = select(-1.0, -2.0, f.closed) * n; }
   return vec4f(t / scale, n);
 }
 

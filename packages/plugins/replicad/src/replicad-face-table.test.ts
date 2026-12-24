@@ -140,6 +140,35 @@ const unifiedTorus = (): replicad.Shape3D =>
     .revolve([0, 1, 0], { origin: [0, 0, 0] })
     .fuse(replicad.makeBox([-2, -2, -2], [2, 2, 2]));
 
+/**
+ * The area in `(u, v)` that a face's trim loops enclose, holes taken off. Every curve must be a line, so the shoelace sum
+ * is exact.
+ */
+const trimmedArea = ({ faces, loops, curves }: FaceTablePartInput['sections'], face: number): number => {
+  const floats = new Float32Array(curves.buffer, curves.byteOffset, curves.length);
+  const [firstLoop, loopCount] = faces.subarray(face * 16 + 2, face * 16 + 4);
+  let sum = 0;
+  for (let loop = firstLoop!; loop < firstLoop! + loopCount!; loop++) {
+    const [first, count] = loops.subarray(loop * 4, loop * 4 + 2);
+    for (let curve = first!; curve < first! + count!; curve++) {
+      // oxlint-disable-next-line no-bitwise -- The curve type is bits 0 to 7 of the header word.
+      expect(curves[curve * 8]! & 0xff).toBe(0);
+      const [u0, v0, u1, v1] = floats.subarray(curve * 8 + 1, curve * 8 + 5);
+      sum += (u0! * v1! - u1! * v0!) / 2;
+    }
+  }
+  return Math.abs(sum);
+};
+
+/**
+ * A cylinder of radius 160 mm, whose join tolerance is 0.1 mm, with a square hole through its wall. The seam is at angle
+ * 0 and `past` is how far the hole reaches over it.
+ */
+const drilledCylinder = (size: number, past: number, degrees: number): replicad.Shape3D =>
+  replicad
+    .makeCylinder(160, 1000)
+    .cut(replicad.makeBox([100, -past, 500], [170, size - past, 500 + size]).rotate(degrees, [0, 0, 0], [0, 0, 1]));
+
 describe('face-table extractor in the published replicad', () => {
   it('is present', () => {
     expect(hasFaceTableExtractor()).toBe(true);
@@ -213,6 +242,76 @@ describe('face-table extractor in the published replicad', () => {
       expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
     }
     expect(read.value.header.ids.complete).toBe(true);
+    shape.delete();
+  });
+
+  // A hole that a seam cuts is notches in the outer loop, and losing them hardly changes that loop's area (release 6).
+  it.each([
+    ['on the seam', 0],
+    ['off the seam', 60],
+  ])('refuses a hole below the join tolerance %s', (_place, degrees) => {
+    const shape = drilledCylinder(0.08, 0.04, degrees);
+    const { fatalFaces, diagnostics } = decodedPart(shape);
+
+    // Surface class 1 is a cylinder.
+    expect(fatalFaces).toHaveLength(1);
+    expect(fatalFaces[0]).toMatchObject({ cause: 'wire-dropped', surfaceClass: 1 });
+    expect(diagnostics.join('\n')).toContain('face refused');
+    shape.delete();
+  });
+
+  // The deep case is cut in half by the seam; the shallow one only just crosses it, and loses its shallow notch.
+  it.each([
+    ['halfway', 10],
+    ['by 0.04 mm', 0.04],
+  ])('writes a hole that crosses the seam %s with its area', (_name, past) => {
+    const shape = drilledCylinder(20, past, 0);
+    const { part, fatalFaces } = decodedPart(shape);
+
+    expect(fatalFaces).toEqual([]);
+    const { faces } = part.sections;
+    const wall = Array.from({ length: faces.length / 16 }, (_, face) => face).find((face) => faces[face * 16] === 1);
+    // The angle the hole takes, at the wall: its sides are planes `past` and `20 - past` mm from the axis.
+    const angle = Math.asin(past / 160) + Math.asin((20 - past) / 160);
+    const removed = 2 * Math.PI * 1000 - trimmedArea(part.sections, wall!);
+    expect(removed / (angle * 20)).toBeGreaterThan(0.99);
+    expect(removed / (angle * 20)).toBeLessThan(1.01);
+    expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
+    shape.delete();
+  });
+
+  // A notch 400 mm deep and narrower than the join tolerance (0.1 mm). Its bottom is dropped and the gap closed by moving
+  // the next side's end: only the piece split off at the joint, not the whole side, which would halve the notch.
+  it('splits a long edge where it closes a gap, so the notch beside it keeps its area', () => {
+    const width = 0.08;
+    const shape = replicad
+      .draw([0, 0])
+      .lineTo([500, 0])
+      .lineTo([500, 400])
+      .lineTo([500 + width, 400])
+      .lineTo([500 + width, 0])
+      .lineTo([1000, 0])
+      .lineTo([1000, 1000])
+      .lineTo([0, 1000])
+      .close()
+      .sketchOnPlane()
+      .extrude(10);
+    const { part, fatalFaces, statistics } = decodedPart(shape);
+
+    expect(fatalFaces).toEqual([]);
+    expect(statistics.droppedDegenerateTrims).toBeGreaterThan(0);
+    const { faces } = part.sections;
+    // The two plates: the only faces whose area is near a square metre (a plane's parameters are mm).
+    const removed = Array.from(
+      { length: faces.length / 16 },
+      (_, face) => 1e6 - trimmedArea(part.sections, face),
+    ).filter((area) => area < 1e5);
+    expect(removed).toHaveLength(2);
+    for (const area of removed) {
+      expect(area / (width * 400)).toBeGreaterThan(0.95);
+      expect(area / (width * 400)).toBeLessThan(1.05);
+    }
+    expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
     shape.delete();
   });
 

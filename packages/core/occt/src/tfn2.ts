@@ -74,7 +74,8 @@ export type Tfn2Issue = ContractIssue<Tfn2IssueCode>;
  * - `trim-dropped` (2): a loop is incomplete. An edge's pcurve could not be written, so its curves are missing, or a gap
  *   between two trims is above what the kernel's tolerance allows there, so the loop is open.
  * - `wire-dropped` (3): a loop is missing. Every pcurve of a wire failed, or the loop is larger than the kernel's
- *   tolerance but is below rule V5's resolution in `(u, v)`, or would lose its enclosed area to it.
+ *   tolerance but is below rule V5's resolution in `(u, v)`, or would lose its enclosed area to it. A hole that a seam
+ *   cuts counts as one loop here, though its pieces are part of a larger one.
  *
  * @public
  */

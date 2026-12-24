@@ -338,6 +338,9 @@ const meshCodec: CacheCodec<RenderResult> = {
     if (!value.success) {
       throw new Error('Failed render results are not reusable.');
     }
+    if (value.data.reusable === false) {
+      throw new Error('The kernel marked this render as not reusable.');
+    }
     const encoded = await encodeBinarySlots({ value: value.data.content, signal });
     return {
       bytes: msgpackEncode(

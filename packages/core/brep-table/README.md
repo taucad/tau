@@ -88,7 +88,33 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
-After a host writes new surface words into a face, it recomputes that face's derived boxes:
+The table may also be given as `readFaceTable` returned it. Its records are checked either way. A producer that holds
+bytes `writeFaceTable` just returned in the same process can vouch for them instead, once for the read and once for the
+write: `readFaceTable(bytes, { trusted: true })` reads the header and the section directory alone, and
+`writeParametricArtifact(input, { trusted: true })` checks what it adds alone. Never use either for a table from a store
+or a wire, or one whose words a host edited. `writeParametricArtifactSteps` is
+the same writer as a generator, for a thread that must stay responsive.
+
+Each step of a parameter drag writes the plan into the table of the artifact that was read, in `f32`, and says what to upload:
+
+```typescript
+import { applyOutputs } from '@taucad/brep-table-core';
+import { planPreview } from '@taucad/scalar-core';
+
+if (!read.ok || read.value.capability !== 'traced') {
+  throw new Error('no program to preview with');
+}
+const { value: traced } = read;
+const plan = planPreview(traced, { '/width': 42 });
+if (plan.lane === 'program') {
+  const { ranges, faces, instances } = applyOutputs(traced.table, traced.outputs, plan);
+  // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
+}
+```
+
+Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
+
+A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
 ```typescript
 import { recomputeDerived } from '@taucad/brep-table-core';
@@ -103,10 +129,14 @@ recomputeDerived(table, [[part, face]]);
 | `faceTableFormat`, `faceTableMagic`, `brepTableKind`, `brepTableMediaType` | Format tag, container magic, artifact kind and media type  |
 | `faceKind`, `curveType`, `faceFlag`, `faceTableLimits`, `none`             | Record constants and limits                                |
 | `readFaceTable`, `readFaceTableBody`, `validateFaceTable`, `readContainer` | Read and validate (V1 to V15)                              |
+| `/validated`: `openValidatedFaceTable`                                     | Opens a table another thread validated, without a check    |
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
+| `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
+| `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `compareOutputs`                                                           | What a program draws against a table a kernel built        |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

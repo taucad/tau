@@ -2,8 +2,8 @@ import { interactiveViewContent } from '#lib/interactive-view-content.js';
 import { markGeometryReceipt } from '@taucad/viewer/lib/renderer-telemetry';
 import { observeKillWork, recordGeometryReceived } from '#lib/kill-work-context.js';
 import { recordKillWork } from '#lib/memory-kill-signal.js';
-import { createAsyncLogic, setup, types, waitFor } from 'xstate';
-import type { ActorRefFrom, AnyActorRef, EnqueueObject, SnapshotFrom, SystemRegistry } from 'xstate';
+import { createAsyncLogic, createCallbackLogic, setup, types, waitFor } from 'xstate';
+import type { ActorRefFrom, AnyActorRef, EnqueueObject, EventObject, SnapshotFrom, SystemRegistry } from 'xstate';
 import type { CodeIssue, LogLevel, LogOrigin } from '@taucad/types';
 import type {
   Description,
@@ -34,9 +34,33 @@ import type {
 } from '#types/runtime-client.alias.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
+import { sha256BytesSync } from '@taucad/utils/hash';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
+import {
+  answerTable,
+  currentLevels,
+  emptyParameterLane,
+  leaveTable,
+  planTableStep,
+  setTablePane,
+  showTable,
+  panesOfPreview,
+  tableRequestKey,
+  tableWithoutProgram,
+  withoutTables,
+} from '#machines/parameter-lane.js';
+import type {
+  ParameterLane,
+  ParameterLaneStep,
+  ParameterLevels,
+  ShownTable,
+  TableAnswer,
+  TablePreview,
+  TableRequest,
+  TableSample,
+} from '#machines/parameter-lane.js';
 export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
 
 type CadTag = 'cad-loading' | 'cad-runtime-error';
@@ -52,10 +76,15 @@ export type CadContext = {
   /** Last successful default projection retained across later failures. */
   rendering: Rendering | undefined;
   /**
-   * A drag sample of a committed field, written to its uniform slots with no kernel run (parameter-record policy
-   * rule 6, uniform preview). Never persisted; the next rendering or a restore ends it.
+   * A drag sample drawn with no kernel run: a committed field's uniform slots (parameter-record policy rule 6), or the
+   * words a BRep table's program computes. Never persisted; the next rendering, or for a table the next table on
+   * screen, ends it, as a restore does.
    */
-  fieldPreview: FieldPreview | undefined;
+  preview: FieldPreview | TablePreview | undefined;
+  /** The program lane of the unit's table views; empty unless a pane reports its tables. */
+  parameterLane: ParameterLane;
+  /** The evaluation a commit or another edit has superseded, until its successor arrives. */
+  supersededEvaluationId: Evaluation['id'] | undefined;
   /** Latest projection verdict, including failures, for operation correlation. */
   lastProjection: Rendering | undefined;
   /** Latest document evaluation, including offered views and exports. */
@@ -129,7 +158,15 @@ type CadEvent =
   | { type: 'setEntryPath'; entryPath: string }
   | { type: 'commitParameters'; stage: Record<string, Uint8Array<ArrayBuffer>> }
   | { type: 'setPreviewParameters'; parameters: Record<string, unknown> }
-  | { type: 'scrubParameters'; parameters: Record<string, unknown> }
+  | ({ type: 'scrubParameters' } & TableSample)
+  /** The pane could not draw this preview step, so the kernel answers it. */
+  | { type: 'previewRefused'; preview: TablePreview }
+  /** A BRep table came on screen in a pane. It leaves when `setViewerEdges` reports the pane without one. */
+  | { type: 'tableShown'; viewer: string; shown: ShownTable }
+  /** A pane's table view has nothing to put on screen for its build: the view failed, or the viewer refused the table. */
+  | { type: 'tableUnavailable'; viewer: string }
+  /** The program asked for beside a table on screen, or that there is none. */
+  | ({ type: 'tableProgramAnswered' } & TableAnswer)
   | { type: 'restoreParameters' }
   | { type: 'gpuIssuesReported'; issues: readonly KernelIssue[] }
   | { type: 'setCodeIssues'; errors: CadContext['codeIssues'] }
@@ -172,7 +209,8 @@ type CadEvent =
   /** Replaces the evaluate options and re-evaluates the open document with them. */
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
-  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined }
+  /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
+  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined; isTable?: boolean }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }
@@ -347,6 +385,41 @@ const planFieldScrub = (
   const plan = planFieldPreview(readFieldProgram(known), changes);
   return plan.lane === 'uniforms' ? { hash: rendering.hash, values: plan.values } : undefined;
 };
+
+/** The preview of a sample no kernel need answer, or why the kernel answers it. */
+const planScrub = (
+  context: CadContext,
+  sample: TableSample,
+): Readonly<{ preview: FieldPreview | TablePreview }> | Readonly<{ step: ParameterLaneStep | undefined }> => {
+  const field = planFieldScrub(context.rendering, sample.parameters);
+  if (field !== undefined) {
+    return { preview: field };
+  }
+  /* A drag that has gone to the kernel stays there: its last render can still arrive, over any later preview. */
+  if (context.parameterRender?.kind === 'scrub') {
+    return { step: context.parameterLane.step };
+  }
+  return (
+    planTableStep(context.parameterLane, sample, {
+      viewers: Object.keys(context.edgeViewers),
+      defaults: context.parameterManifest?.defaults ?? {},
+    }) ?? { step: undefined }
+  );
+};
+
+/** Whether a preview is a table's program step, not a field's uniforms. */
+const isTablePreview = (preview: CadContext['preview']): preview is TablePreview =>
+  preview !== undefined && 'plan' in preview;
+
+/** What a change of the panes' tables leaves of the preview: it ends in each pane alone, and with the last of them. */
+const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): CadPatch => ({
+  parameterLane,
+  ...(isTablePreview(preview) && panesOfPreview(parameterLane, preview).length === 0 ? { preview: undefined } : {}),
+});
+
+/** The evaluation of the unit's current values; `undefined` while an edit is on its way. */
+const currentEvaluationId = ({ evaluation, supersededEvaluationId }: CadContext): Evaluation['id'] | undefined =>
+  evaluation?.id === supersededEvaluationId ? undefined : evaluation?.id;
 
 const fallbackCadFailureIssues: readonly KernelIssue[] = Object.freeze([
   Object.freeze({
@@ -691,6 +764,151 @@ const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, s
   await input.document.update(update);
 });
 
+type TableProgramInput = Readonly<{ machineRef: AnyActorRef }>;
+
+/**
+ * Tells of an edit to a file the build read. The worker hears of one too, but evaluates it only after the render it is
+ * in, and the document stays `ready` until then. An echo of the bytes that were built is no edit.
+ */
+const watchBuiltFiles = (
+  { fileManagerRef }: CadContext,
+  { sourceRevision }: ShownTable['rendering'],
+  onEdited: () => void,
+): (() => void) => {
+  const files = fileManagerRef?.getSnapshot().context.contentService;
+  if (files === undefined || sourceRevision === undefined) {
+    return () => undefined;
+  }
+  const built = Object.keys(sourceRevision.files);
+  const isAsBuilt = async (path: string): Promise<boolean> => {
+    // Not the cached bytes: this event can come before the one that drops them.
+    const read = await files.rereadOutcome(path);
+    return read.kind === 'text' && sourceRevision.files[path] === `sha256:${sha256BytesSync(read.content)}`;
+  };
+  const watch = files.watchReady({ paths: built }, async (event) => {
+    const areAsBuilt = await Promise.all(('path' in event ? [event.path] : built).map(async (path) => isAsBuilt(path)));
+    if (areAsBuilt.includes(false)) {
+      onEdited();
+    }
+  });
+  // With no watch the request still ends with an edit, only later: when the worker evaluates it.
+  void Promise.allSettled([watch.ready]);
+  return () => {
+    watch.dispose();
+  };
+};
+
+/** Render the build on screen once more with its program: the same evaluation, so no second kernel run (I8). */
+const requestTableProgram = async (
+  context: CadContext,
+  { rendering, request }: ShownTable,
+  signal: AbortSignal,
+): Promise<Extract<Rendering, { success: true }> | undefined> => {
+  const { document, evaluation } = context;
+  const offer = evaluation?.success ? evaluation.views.find(({ id }) => id === request.view) : undefined;
+  if (document === undefined || offer?.options?.schema.properties?.['parametric'] === undefined) {
+    return undefined;
+  }
+  const view = document.view(request.view, {
+    options: { ...request.options, parametric: true },
+    ...(request.instance === undefined ? {} : { instance: request.instance }),
+  });
+  const edited = new AbortController();
+  const stopWatching = watchBuiltFiles(context, rendering, () => {
+    edited.abort();
+  });
+  try {
+    const outcome = await view.rendering({ signal: AbortSignal.any([signal, edited.signal]) });
+    return !outcome.superseded && outcome.rendering.success && outcome.rendering.evaluationId === rendering.evaluationId
+      ? outcome.rendering
+      : undefined;
+  } finally {
+    // Closing the view is also what stops a render an edit has superseded: the runtime stops none by itself.
+    view.close();
+    stopWatching();
+  }
+};
+
+/**
+ * Asks for the program of each committed table that comes on screen, for as long as the unit is idle: an edit the unit
+ * sends leaves `idle`, which stops this actor and its request with it. An edited file ends the request alone.
+ */
+const tableProgramActor = fromSafeAsync<void, TableProgramInput>(async ({ input: { machineRef }, signal }) => {
+  const nextTable = ({ context }: Readonly<{ context: CadContext }>): ShownTable | undefined =>
+    context.parkWhenIdle || context.parameterRender?.kind === 'scrub'
+      ? undefined
+      : tableWithoutProgram(context.parameterLane, currentEvaluationId(context));
+  for (;;) {
+    let asked: ShownTable | undefined;
+    let answer: Omit<TableAnswer, 'asked'> = { rendering: undefined };
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
+      const snapshot = (await waitFor(
+        machineRef,
+        (state: Readonly<{ context: CadContext }>) => nextTable(state) !== undefined,
+        { signal },
+      )) as Readonly<{ context: CadContext }>;
+      asked = nextTable(snapshot);
+      // oxlint-disable-next-line no-await-in-loop -- one table at a time, as each comes on screen.
+      const rendering = asked && (await requestTableProgram(snapshot.context, asked, signal));
+      if (rendering !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- the first program brings the arithmetic that uses it.
+        const module = await loadCode(async () => import('#machines/parameter-lane-engine.js'));
+        answer = { rendering, engine: module.parameterLaneEngine };
+      }
+    } catch {
+      // A failed request leaves the table with no program: the kernel lane answers its drags.
+    }
+    if (signal.aborted || asked === undefined) {
+      return;
+    }
+    machineRef.send({ type: 'tableProgramAnswered', asked, ...answer });
+  }
+});
+
+/**
+ * Draws the unit's table preview in every pane that shows the table, within the send that made the step and with no
+ * React render. A step some pane does not draw goes back to the unit in the same turn, so the kernel answers that step
+ * and not the next one.
+ */
+const drawTablePreviewActor = createCallbackLogic<EventObject, TableProgramInput>(({ input: { machineRef } }) => {
+  let drawn: TablePreview | undefined;
+  let panes: ReadonlyArray<ShownTable['preview']> = [];
+  /** The panes that draw the preview from here on; one that has left it gets its committed words back. */
+  const keep = (current: typeof panes): void => {
+    for (const pane of panes) {
+      if (!current.includes(pane)) {
+        pane.clear();
+      }
+    }
+    panes = current;
+  };
+  const subscription = machineRef.subscribe(({ context }: Readonly<{ context: CadContext }>) => {
+    const next = isTablePreview(context.preview) ? context.preview : undefined;
+    const isDrawn = next?.plan === drawn?.plan;
+    drawn = next;
+    if (next === undefined) {
+      keep([]);
+      return;
+    }
+    // A pane that already has the next table on screen takes no step of the one before.
+    const current = panesOfPreview(context.parameterLane, next).map(
+      (viewer) => context.parameterLane.shown[viewer]!.preview,
+    );
+    // A release keeps the plan on screen: only a pane that has come to show the table since still needs it.
+    const waiting = isDrawn ? current.filter((pane) => !panes.includes(pane)) : current;
+    keep(current);
+    const outcomes = waiting.map((pane) => pane.show(next));
+    if (outcomes.some((outcome) => outcome !== 'drawn')) {
+      machineRef.send({ type: 'previewRefused', preview: next });
+    }
+  });
+  return () => {
+    subscription.unsubscribe();
+    keep([]);
+  };
+});
+
 /** Traces retained for the telemetry pane. A root span closes its trace, so the cut is trace-aligned. */
 const maxTelemetryTraces = 20;
 /** Entry ceiling so one pathological trace cannot grow the retained window without bound. */
@@ -719,6 +937,8 @@ const boundTelemetryEntries = (entries: TelemetrySpanRecord[]): TelemetrySpanRec
 const cadActors = {
   connectKernelActor,
   renderModelActor,
+  tableProgramActor,
+  drawTablePreviewActor,
   shutdownKernelActor: createAsyncLogic<
     {
       clientClosed: boolean;
@@ -846,6 +1066,12 @@ const notifyKernelRefusal = (
   }
 };
 
+/** What a unit no longer holds once its document closes: nothing of its tables, whose ids the next worker uses again. */
+const withoutDocumentTables = ({ parameterLane, preview }: CadContext): CadPatch => ({
+  parameterLane: withoutTables(parameterLane),
+  ...(isTablePreview(preview) ? { preview: undefined } : {}),
+});
+
 /** Release the kernel. The disposal runs as an effect; the refs clear with the transition. */
 const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
   const { eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient } = context;
@@ -867,6 +1093,7 @@ const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
     kernelClient: undefined,
     connectingClient: undefined,
     heapWatch: undefined,
+    ...withoutDocumentTables(context),
   };
 };
 
@@ -942,12 +1169,16 @@ const destroyDocument = (context: CadContext, enq: CadEnqueue): CadPatch => {
     defaultView: undefined,
     evaluation: undefined,
     lastProjection: undefined,
+    ...withoutDocumentTables(context),
   };
 };
 
 /** Record new actor intent so a superseded asynchronous document open can be closed. */
 const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch => {
-  const bumped = { openAttempt: context.openAttempt + 1 };
+  const bumped = {
+    openAttempt: context.openAttempt + 1,
+    ...(event.type === 'scrubParameters' ? {} : { supersededEvaluationId: context.evaluation?.id }),
+  };
   switch (event.type) {
     case 'initializeModel': {
       return {
@@ -990,6 +1221,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
       return {
         ...bumped,
         parameterRender: { kind: 'commit', stage: event.stage },
+        ...(isTablePreview(context.preview) ? { preview: { ...context.preview, isReleased: true } } : {}),
         latestRenderingOutcome: undefined,
       };
     }
@@ -997,6 +1229,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
       return {
         ...bumped,
         parameterRender: { kind: 'preview', parameters: event.parameters },
+        ...(isTablePreview(context.preview) ? { preview: { ...context.preview, isReleased: true } } : {}),
         latestRenderingOutcome: undefined,
       };
     }
@@ -1009,6 +1242,12 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
     }
   }
 };
+
+/** Record the lane that answered a drag sample, where a program could have. */
+const withLaneStep = (context: CadContext, step: ParameterLaneStep | undefined): CadPatch =>
+  step === undefined && context.parameterLane.step === undefined
+    ? {}
+    : { parameterLane: { ...context.parameterLane, step } };
 
 /** A render-triggering event: record it and go where the state sends it. */
 const renderRequest =
@@ -1034,8 +1273,8 @@ const renderRequest =
   };
 
 /**
- * A drag sample: a uniform write when the committed field's slots hold it (no kernel runs and the state stays),
- * otherwise a transient render like any other trigger.
+ * A drag sample: a preview when a committed field's slots hold it or the program of the table on screen answers it (no
+ * kernel runs and the state stays), otherwise a transient render like any other trigger, in the same transition.
  */
 const scrubRequest =
   (target?: string, options: Readonly<{ reenter?: boolean; destroy?: boolean }> = {}) =>
@@ -1046,8 +1285,42 @@ const scrubRequest =
     }>,
     enq: CadEnqueue,
   ) => {
-    const fieldPreview = planFieldScrub(args.context.rendering, args.event.parameters);
-    return fieldPreview === undefined ? renderRequest(target, options)(args, enq) : { context: { fieldPreview } };
+    const { context } = args;
+    const planned = planScrub(context, args.event);
+    if ('preview' in planned) {
+      return {
+        context: {
+          preview: planned.preview,
+          ...(isTablePreview(planned.preview) ? withLaneStep(context, { lane: 'program' }) : {}),
+        },
+      };
+    }
+    const requested = renderRequest(target, options)(args, enq);
+    const next = { ...context, ...requested.context };
+    return { ...requested, context: { ...requested.context, ...withLaneStep(next, planned.step) } };
+  };
+
+/** The step a pane refused, rendered by the kernel instead; dropped when only a kernel-free sample was allowed. */
+const refusedPreview =
+  (target?: string, options: Readonly<{ reenter?: boolean }> = {}) =>
+  (
+    { context, event }: Readonly<{ context: CadContext; event: Extract<CadEvent, { type: 'previewRefused' }> }>,
+    enq: CadEnqueue,
+  ) => {
+    // A pane beside this one may have refused it first, or a newer sample replaced it.
+    if (context.preview !== event.preview || context.parameterRender?.kind === 'scrub') {
+      return {};
+    }
+    const step: ParameterLaneStep = { lane: 'kernel', causes: [], refused: true };
+    if (event.preview.isKernelFree) {
+      return { context: { ...withLaneStep(context, step), preview: undefined } };
+    }
+    const requested = renderRequest(target, options)(
+      { context, event: { type: 'scrubParameters', parameters: event.preview.parameters } },
+      enq,
+    );
+    const next = { ...context, ...requested.context };
+    return { ...requested, context: { ...requested.context, ...withLaneStep(next, step) } };
   };
 
 /** Record issues against the entry this unit renders; nothing to key them by without one. */
@@ -1148,7 +1421,7 @@ const resultSignals = {
     if (!event.rendering.success) {
       const patch: CadPatch = {
         lastProjection: event.rendering,
-        fieldPreview: undefined,
+        preview: undefined,
         latestRenderingOutcome: 'failure',
         kernelIssues: withEntryIssues(context, (issues, entryPath) => {
           issues.set(entryPath, combinedIssues);
@@ -1162,8 +1435,9 @@ const resultSignals = {
     const patch: CadPatch = {
       rendering: event.rendering,
       lastProjection: event.rendering,
-      // The committed artifact carries the dragged values; a later preview plans against it.
-      fieldPreview: undefined,
+      // The committed artifact carries the dragged values; a later preview plans against it. A table's preview stays
+      // until the pane has the new table on screen, or the old values would flash between the two.
+      ...(isTablePreview(context.preview) ? {} : { preview: undefined }),
       // A GPU presenter's issues belong to the kind it draws: a new rendering of that kind keeps them, any other clears.
       ...(isGpuPresentedArtifact(event.rendering.artifact) &&
       (!context.rendering?.success || context.rendering.artifact.mimeType === event.rendering.artifact.mimeType)
@@ -1194,11 +1468,18 @@ const resultSignals = {
       ...(event.evaluation.success && event.evaluation.views.length === 0
         ? {
             rendering: undefined,
-            fieldPreview: undefined,
+            preview: undefined,
             latestRenderingOutcome: 'success',
           }
         : {}),
-      ...(event.evaluation.success ? {} : { latestRenderingOutcome: 'failure' }),
+      // A failed build brings no table to end the preview with.
+      ...(event.evaluation.success
+        ? {}
+        : {
+            latestRenderingOutcome: 'failure',
+            ...(isTablePreview(context.preview) ? { preview: undefined } : {}),
+          }),
+      supersededEvaluationId: undefined,
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
         if (event.evaluation.issues.length > 0) {
           issues.set(entryPath, [...event.evaluation.issues]);
@@ -1215,6 +1496,10 @@ const resultSignals = {
       ...(event.description.success ? { parameterManifest: event.description.parameters } : {}),
     },
   }),
+  tableProgramAnswered: ({ context, event }: CadArgs<'tableProgramAnswered'>) =>
+    event.asked.documentId === context.document?.id
+      ? { context: { parameterLane: answerTable(context.parameterLane, event) } }
+      : {},
   parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({
     context: { parameterManifest: event.manifest },
   }),
@@ -1275,7 +1560,9 @@ export const cadMachine = setup({
     parameterRender: undefined,
     latestRenderingOutcome: undefined,
     rendering: undefined,
-    fieldPreview: undefined,
+    preview: undefined,
+    parameterLane: emptyParameterLane,
+    supersededEvaluationId: undefined,
     lastProjection: undefined,
     evaluation: undefined,
     kernelIssues: new Map(),
@@ -1307,6 +1594,10 @@ export const cadMachine = setup({
     workerReplacements: 0,
     workerReplacementDelay: 0,
   }),
+  invoke: {
+    src: 'drawTablePreviewActor',
+    input: ({ self }) => ({ machineRef: self }),
+  },
   exit: ({ context }, enq) => ({ context: destroyKernel(context, enq) }),
   on: {
     closeRuntime: {
@@ -1373,19 +1664,35 @@ export const cadMachine = setup({
     },
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
+    tableShown: ({ context, event }) => {
+      if (event.shown.documentId !== context.document?.id) {
+        return {};
+      }
+      const parameterLane = showTable(context.parameterLane, event, {
+        evaluationId: currentEvaluationId(context),
+        defaults: context.parameterManifest?.defaults ?? {},
+        evaluateOptions: context.evaluateOptions,
+      });
+      return { context: tablesPatch(context, parameterLane) };
+    },
+    /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
+    tableUnavailable: ({ context, event }) => ({
+      context: tablesPatch(context, leaveTable(context.parameterLane, event.viewer)),
+    }),
     gpuIssuesReported: ({ event }) => ({
       context: { gpuIssues: event.issues },
     }),
     restoreParameters: ({ context }) =>
-      // A drag that only wrote uniforms left the committed rendering on screen: ending it needs no render.
-      context.fieldPreview !== undefined && context.parameterRender?.kind !== 'scrub'
-        ? { context: { fieldPreview: undefined } }
+      // A drag that only drew previews left the committed rendering on screen: ending it needs no render.
+      context.preview !== undefined && context.parameterRender?.kind !== 'scrub'
+        ? { context: { preview: undefined } }
         : {
             ...(context.parkWhenIdle ? {} : { target: '.rendering.submitting' }),
             context: {
               openAttempt: context.openAttempt + 1,
               parameterRender: undefined,
-              fieldPreview: undefined,
+              supersededEvaluationId: context.evaluation?.id,
+              preview: undefined,
               latestRenderingOutcome: undefined,
             },
           },
@@ -1406,7 +1713,8 @@ export const cadMachine = setup({
           void requestDefaultViewEdges(view, wanted);
         });
       }
-      return { context: { edgeViewers } };
+      const parameterLane = setTablePane(context.parameterLane, event.viewerId, event.isTable === true);
+      return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -1604,11 +1912,12 @@ export const cadMachine = setup({
         commitParameters: renderRequest(),
         setPreviewParameters: renderRequest(),
         scrubParameters: scrubRequest(),
+        previewRefused: refusedPreview(),
         restoreParameters: ({ context }) => ({
           context: {
             openAttempt: context.openAttempt + 1,
             parameterRender: undefined,
-            fieldPreview: undefined,
+            preview: undefined,
             latestRenderingOutcome: undefined,
           },
         }),
@@ -1617,6 +1926,10 @@ export const cadMachine = setup({
     },
 
     idle: {
+      invoke: {
+        src: 'tableProgramActor',
+        input: ({ self }) => ({ machineRef: self }),
+      },
       always: ({ context }, enq) => {
         if (context.parkWhenIdle) {
           return {
@@ -1639,6 +1952,7 @@ export const cadMachine = setup({
         commitParameters: renderRequest('#cad.rendering.submitting'),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
         scrubParameters: scrubRequest('#cad.rendering.submitting'),
+        previewRefused: refusedPreview('#cad.rendering.submitting'),
         ...resultSignals,
       },
     },
@@ -1651,6 +1965,7 @@ export const cadMachine = setup({
         commitParameters: renderRequest('#cad.rendering.submitting'),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
         scrubParameters: scrubRequest('#cad.rendering.submitting'),
+        previewRefused: refusedPreview('#cad.rendering.submitting'),
         ...resultSignals,
       },
     },
@@ -1715,6 +2030,9 @@ export const cadMachine = setup({
         scrubParameters: scrubRequest('#cad.rendering.submitting', {
           reenter: true,
         }),
+        previewRefused: refusedPreview('#cad.rendering.submitting', {
+          reenter: true,
+        }),
         ...resultSignals,
       },
     },
@@ -1738,6 +2056,7 @@ export const cadMachine = setup({
         commitParameters: renderRequest(),
         setPreviewParameters: renderRequest(),
         scrubParameters: scrubRequest(),
+        previewRefused: refusedPreview(),
         /* The root's `restoreParameters` renders, and there is no client to render
          * with: take the intent (drop the staged values) and leave the render to
          * the reconnect, instead of failing into `error` (V1-4). */
@@ -1745,7 +2064,7 @@ export const cadMachine = setup({
           context: {
             openAttempt: context.openAttempt + 1,
             parameterRender: undefined,
-            fieldPreview: undefined,
+            preview: undefined,
             latestRenderingOutcome: undefined,
           },
         }),
@@ -1755,6 +2074,8 @@ export const cadMachine = setup({
 
     error: {
       tags: ['cad-runtime-error'],
+      /* No table will come to end the preview with. */
+      entry: ({ context }) => (isTablePreview(context.preview) ? { context: { preview: undefined } } : {}),
       always: ({ context }, enq) =>
         context.parkWhenIdle
           ? {
@@ -1777,6 +2098,9 @@ export const cadMachine = setup({
         initializeModel: renderRequest('connecting', { destroy: true }),
         setEntryPath: renderRequest('connecting', { destroy: true }),
         setPreviewParameters: renderRequest('connecting', { destroy: true }),
+        /* The watched document builds the committed record itself. What ends here is the drag whose last value failed:
+         * its successors would else keep the kernel lane, with no program asked for. */
+        commitParameters: ({ event }) => ({ context: { parameterRender: { kind: 'commit', stage: event.stage } } }),
         ...resultSignals,
       },
     },
@@ -1853,13 +2177,44 @@ export const selectCadEvaluateOptions = (snapshot: CadSnapshot): Record<string, 
 
 export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined => snapshot.context.rendering;
 export const selectCadGpuIssues = (snapshot: CadSnapshot): readonly KernelIssue[] => snapshot.context.gpuIssues;
-export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | undefined => snapshot.context.fieldPreview;
+export const selectCadFieldPreview = ({ context }: CadSnapshot): FieldPreview | undefined =>
+  isTablePreview(context.preview) ? undefined : context.preview;
+/** The words a table's program computed for the drag in hand: an unconfirmed picture, never the model. */
+export const selectCadTablePreview = ({ context }: CadSnapshot): TablePreview | undefined =>
+  isTablePreview(context.preview) ? context.preview : undefined;
+/** The preview one pane draws: none once its own next table is on screen, whatever the panes beside it still show. */
+export const selectCadPanePreview = (snapshot: CadSnapshot, viewer: string): TablePreview | undefined => {
+  const preview = selectCadTablePreview(snapshot);
+  return preview !== undefined && panesOfPreview(snapshot.context.parameterLane, preview).includes(viewer)
+    ? preview
+    : undefined;
+};
+/** Whether a preview is a drag no one has committed: a capture taken now would pass it off as the model (I3). */
+export const isUncommittedPreview = (preview: TablePreview | undefined): boolean =>
+  preview !== undefined && preview.isReleased !== true;
+/** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
+export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
+  Object.keys(context.parameterLane.shown).length > 0;
+/** What the second request answered for a pane's table, if anything yet. */
+export const selectCadTableAnswer =
+  (request: TableRequest) =>
+  ({ context }: CadSnapshot): ParameterLane['answers'][string] | undefined =>
+    context.parameterLane.answers[tableRequestKey(request)];
+/** What a drag of each parameter does now and why, by JSON pointer; empty while no pane is on a table view. */
+export const selectCadParameterLevels = ({ context }: CadSnapshot): ParameterLevels =>
+  currentLevels(context.parameterLane, {
+    viewers: Object.keys(context.edgeViewers),
+    isKernelDrag: context.parameterRender?.kind === 'scrub',
+  });
+/** The lane that answered the last drag step where a program could have, and why it was the kernel's. */
+export const selectCadParameterLaneStep = ({ context }: CadSnapshot): ParameterLaneStep | undefined =>
+  context.parameterLane.step;
 /**
  * The committed rendering when it is a field, whose uniform parameters preview without a kernel run (WP-05). It reads
  * the media type alone, because a selector runs on every snapshot; whether a sample fits the slots is
- * {@link isUniformFieldSample}'s question.
+ * {@link isKernelFreeSample}'s question.
  */
-export const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | undefined => {
+const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | undefined => {
   const { rendering } = snapshot.context;
   return rendering?.success === true &&
     !rendering.transient &&
@@ -1868,11 +2223,19 @@ export const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | unde
     : undefined;
 };
 /**
- * Whether a drag sample is a uniform write to this committed field rendering, which runs no kernel: its slots hold
- * every changed value as written (no unit text, an integer for an integer slot). Any other sample is a kernel run.
+ * Whether a drag sample would be drawn with no kernel run: a field's slots hold every changed value as written (no
+ * unit text, an integer for an integer slot), or the program of the table on screen answers it.
  */
-export const isUniformFieldSample = (rendering: Rendering | undefined, parameters: Record<string, unknown>): boolean =>
-  planFieldScrub(rendering, parameters) !== undefined;
+export const isKernelFreeSample = ({ context }: CadSnapshot, sample: TableSample): boolean =>
+  'preview' in planScrub(context, sample);
+/** Whether some drag samples of this unit may need no kernel: what it shows is a field, or a table with its program. */
+export const selectCadHasKernelFreeLane = (snapshot: CadSnapshot): boolean => {
+  const { shown, program } = snapshot.context.parameterLane;
+  return (
+    selectCadFieldRendering(snapshot) !== undefined ||
+    (program !== undefined && Object.values(shown).some(({ content }) => content === program.content))
+  );
+};
 export const selectCadEvaluation = (snapshot: CadSnapshot): Evaluation | undefined => snapshot.context.evaluation;
 export const selectCadDocument = (snapshot: CadSnapshot): RuntimeDocument | undefined => snapshot.context.document;
 export const selectCadUnits = (snapshot: CadSnapshot): CadContext['units'] => snapshot.context.units;

@@ -389,7 +389,13 @@ describe('geometryCache', () => {
     expect(warm).toEqual(successfulRender(artifact));
   });
 
-  it.each([['failed', createErrorResult()]])('does not publish a %s mesh result', async (_name, result) => {
+  it.each([
+    ['failed', createErrorResult()],
+    [
+      'not reusable',
+      successfulRender({ mimeType: 'model/gltf-binary', content: new Uint8Array([1]), reusable: false }),
+    ],
+  ])('does not publish a %s mesh result', async (_name, result) => {
     const runtime = createMockRuntime();
     const handler = vi.fn(async () => result);
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-export type MeasurementEvidence = 'mesh' | 'fitted';
+/** Where a value comes from: the rendered mesh, a circle fitted to it, or the CAD surfaces and curves of a table's records. */
+export type MeasurementEvidence = 'mesh' | 'fitted' | 'cad';
 export type MeasurementFeatureKind = 'edge' | 'circle' | 'face' | 'body';
 
 type FeatureBase = { id: string; evidence: MeasurementEvidence; kind: MeasurementFeatureKind };
@@ -23,6 +24,8 @@ export type CircleFeature = FeatureBase & {
   normal: THREE.Vector3;
   regionId: string;
   loopRole: 'outer' | 'hole';
+  /** Whether `points` run along an arc, whose last point does not join the first. */
+  isArc?: boolean;
 };
 export type FaceFeature = FeatureBase & {
   kind: 'face';
@@ -43,6 +46,8 @@ export type MeshFeatureGraph = {
   triangleRegion: number[];
   triangleBody: number[];
   triangleFeatureId: string[];
+  /** The one body of a graph whose hits name faces, not triangles. */
+  wholeBody?: string;
 };
 export type MeasurementTarget = {
   id: string;
@@ -73,8 +78,99 @@ export type FeatureMeasurement = {
   evidence: MeasurementEvidence;
   witnesses: THREE.Vector3[];
   label: string;
+  /** What `value` may be off by, where its source states it: in world units, or radians for an angle. */
+  error?: number;
   fit?: { maxResidual: number; rmsResidual: number; angularCoverage: number };
 };
+
+/** An object of the scene the tool measures: a mesh, a line, or the stand-in of an instance of a table. */
+export type MeasurementCarrier = THREE.Object3D & { geometry: THREE.BufferGeometry };
+
+/** Two bodies' nearest points, in the world. */
+export type MeasuredBodyDistance = Readonly<{
+  value: number;
+  /** What `value` may be off by. */
+  error: number;
+  witnesses: readonly [THREE.Vector3, THREE.Vector3];
+}>;
+
+/**
+ * What answers for objects that have no triangles to measure: the records of a BRep table.
+ *
+ * @public
+ */
+export type MeasurementSource = Readonly<{
+  /** The features of an object once they are prepared, which `prepare` does in slices. */
+  graph: (carrier: THREE.Object3D) => MeshFeatureGraph | undefined;
+  prepare: (carrier: THREE.Object3D) => Promise<MeshFeatureGraph | undefined>;
+  /** Has an object that waits for its features prepared next. */
+  prioritize: (carrier: THREE.Object3D) => void;
+  /** Points of a face, in the object's frame, whose visibility stands for the face's. */
+  supports: (feature: MeshFeature, carrier: THREE.Object3D) => readonly THREE.Vector3[];
+  /** Moves a target from the polyline it was found on to the curve itself. */
+  refine: (target: MeasurementTarget) => MeasurementTarget;
+  measure: (target: MeasurementTarget, axes: readonly THREE.Vector3[]) => FeatureMeasurement[];
+  measurePair: (a: MeasurementTarget, b: MeasurementTarget) => FeatureMeasurement[];
+  measureBodies: (
+    a: THREE.Object3D,
+    b: THREE.Object3D,
+    signal?: AbortSignal,
+  ) => Promise<MeasuredBodyDistance | undefined>;
+}>;
+
+/** A hit on a surface that is no mesh; `faceIndex` is the face. */
+export type MeasurementSurfaceHit = Readonly<{
+  object: MeasurementCarrier;
+  point: THREE.Vector3;
+  distance: number;
+  faceIndex: number;
+}>;
+
+/**
+ * The faces the objects of one source share, for the tool's rays.
+ *
+ * @public
+ */
+export type MeasurementSurface = Readonly<{
+  /** The first face a ray meets no further than `farthest`, which spares it what lies behind. */
+  pick: (
+    raycaster: THREE.Raycaster,
+    isKept?: (world: THREE.Vector3) => boolean,
+    farthest?: number,
+  ) => MeasurementSurfaceHit | undefined;
+  /** How far in front of an edge the faces it bounds can be, in world units. */
+  tolerance: () => number;
+  /** What a picked point may be off by, in world units. */
+  pointError: () => number;
+}>;
+
+type SourceEntry = Readonly<{ source: MeasurementSource; surface: MeasurementSurface }>;
+const sources = new WeakMap<THREE.Object3D, SourceEntry>();
+
+/**
+ * Has a source answer for an object.
+ *
+ * @param carrier - The object.
+ * @param source - Its measurements.
+ * @param surface - The faces it is part of.
+ * @public
+ */
+export const setMeasurementSource = (
+  carrier: THREE.Object3D,
+  source: MeasurementSource,
+  surface: MeasurementSurface,
+): void => {
+  sources.set(carrier, { source, surface });
+};
+
+/** The source that answers for an object; `undefined` for a mesh or a line. */
+export const getMeasurementSource = (object: THREE.Object3D): MeasurementSource | undefined =>
+  sources.get(object)?.source;
+
+/** The surfaces the objects of a scene belong to, each once. */
+export const measurementSurfacesOf = (objects: readonly THREE.Object3D[]): readonly MeasurementSurface[] => [
+  ...new Set(objects.flatMap((object) => sources.get(object)?.surface ?? [])),
+];
 
 type Triangle = { a: number; b: number; c: number; normal: THREE.Vector3; area: number; centroid: THREE.Vector3 };
 type Incidence = { a: number; b: number; triangles: number[] };
@@ -734,11 +830,10 @@ export type TopologyAssociation = {
   edges?: Array<{ id: string; start: number; count: number }>;
 };
 
-type GeometryObject = THREE.Object3D & { geometry: THREE.BufferGeometry };
 const lineGraphs = new WeakMap<THREE.Object3D, CachedGraph>();
 
 /** Build source edge polylines from GLTF line spans, including fat-line replacements. */
-export function getLineMeasurementFeatures(line: GeometryObject): MeshFeatureGraph {
+export function getLineMeasurementFeatures(line: MeasurementCarrier): MeshFeatureGraph {
   const association = line.userData['measurementFeatures'] as TopologyAssociation | undefined;
   const { geometry } = line;
   const start = geometry.getAttribute('instanceStart') as
@@ -926,6 +1021,27 @@ export function getCachedMeshMeasurementFeatures(mesh: THREE.Mesh): MeshFeatureG
   return cached?.signature === signature ? cached.graph : undefined;
 }
 
+/** The features of any object the tool measures, or `undefined` while they are not prepared. */
+export function getMeasurementGraph(object: MeasurementCarrier): MeshFeatureGraph | undefined {
+  const source = getMeasurementSource(object);
+  if (source) {
+    return source.graph(object);
+  }
+  return object.userData['measurementFeatures']?.kind === 'line'
+    ? getLineMeasurementFeatures(object)
+    : getCachedMeshMeasurementFeatures(object as THREE.Mesh);
+}
+
+/** Whether a feature is the kernel's own edge, not one derived from the triangles around it. */
+const isKernelEdge = ({ kind, id }: Pick<MeshFeature, 'kind' | 'id'>): boolean =>
+  kind === 'edge' && id.startsWith('topology:');
+
+/** Orders the kernel's edge before one derived from triangles that lies along it. */
+export const preferKernelEdge = (
+  a: Pick<MeasurementTarget, 'feature'>,
+  b: Pick<MeasurementTarget, 'feature'>,
+): number => Number(isKernelEdge(b.feature)) - Number(isKernelEdge(a.feature));
+
 /** Install a fully received worker graph only if its geometry and occurrence still match. */
 export function installMeshMeasurementFeatures(mesh: THREE.Mesh, signature: string, graph: MeshFeatureGraph): boolean {
   if (geometrySignature(mesh.geometry) !== signature || graph.geometry !== mesh.geometry) {
@@ -1064,11 +1180,18 @@ function closestOnPolyline(
 
 function virtualSupportSome(
   feature: MeshFeature,
-  graph: MeshFeatureGraph,
+  { graph, object }: Readonly<{ graph: MeshFeatureGraph; object: THREE.Object3D }>,
   predicate: (point: THREE.Vector3) => boolean,
 ): boolean {
   if (feature.kind === 'circle' || feature.kind === 'edge' || feature.kind === 'body') {
     return feature.points.some(predicate);
+  }
+  if (feature.evidence === 'cad') {
+    return (
+      getMeasurementSource(object)
+        ?.supports(feature, object)
+        .some((point) => predicate(point)) === true
+    );
   }
   const attribute = graph.geometry.getAttribute('position');
   const index = graph.geometry.getIndex();
@@ -1124,6 +1247,7 @@ export function findMeasurementTargets(
   const width = canvas.clientWidth || canvas.width;
   const height = canvas.clientHeight || canvas.height;
   const candidates: MeasurementTarget[] = [];
+  const noun = (feature: MeshFeature, name: string): string => `${feature.evidence === 'cad' ? 'CAD' : 'Mesh'} ${name}`;
   const isVirtual = (kind: MeasurementTarget['kind']): boolean =>
     kind === 'center' || kind === 'centroid' || kind === 'body';
   // oxlint-disable-next-line max-params -- Target identity, point, score and label remain distinct inputs.
@@ -1182,19 +1306,21 @@ export function findMeasurementTargets(
     /* A point on a section cap belongs to the body the cap fills; it is on no face of the mesh. */
     const bodyFace = faceIndex ?? capBodyFaceIndex;
     const body = bodyFace === undefined ? -1 : (graph.triangleBody[bodyFace] ?? -1);
+    const bodyId = graph.wholeBody ?? `body:${body}`;
     const isOnCap = faceIndex === undefined && capBodyFaceIndex !== undefined;
     for (const feature of graph.features) {
       if (feature.kind === 'face' && feature.id === featureId && (filter === 'auto' || filter === 'face')) {
-        add(feature, 'face', localHit, 0, feature.id.startsWith('topology:') ? 'CAD face tessellation' : 'Mesh face');
+        const isTessellated = feature.evidence !== 'cad' && feature.id.startsWith('topology:');
+        add(feature, 'face', localHit, 0, isTessellated ? 'CAD face tessellation' : noun(feature, 'face'));
       }
-      if (feature.kind === 'body' && feature.id === `body:${body}` && filter === 'body') {
-        add(feature, 'body', localHit, 0, 'Mesh body');
+      if (feature.kind === 'body' && feature.id === bodyId && filter === 'body') {
+        add(feature, 'body', localHit, 0, noun(feature, 'body'));
       }
-      if (feature.kind === 'body' && feature.id === `body:${body}` && (filter === 'auto' || filter === 'point')) {
+      if (feature.kind === 'body' && feature.id === bodyId && (filter === 'auto' || filter === 'point')) {
         if (isOnCap) {
           add(feature, 'surface', localHit, 0, 'Section cap point', ':cap');
         } else {
-          add(feature, 'surface', localHit, 0, 'Mesh surface point', `:${faceIndex ?? ''}`);
+          add(feature, 'surface', localHit, 0, noun(feature, 'surface point'), `:${faceIndex ?? ''}`);
         }
       }
     }
@@ -1202,7 +1328,7 @@ export function findMeasurementTargets(
   for (const feature of graph.features) {
     if (feature.kind === 'body') {
       if (filter === 'body') {
-        point(feature, 'body', feature.bounds.getCenter(new THREE.Vector3()), 'Mesh body');
+        point(feature, 'body', feature.bounds.getCenter(new THREE.Vector3()), noun(feature, 'body'));
       }
       continue;
     }
@@ -1233,7 +1359,9 @@ export function findMeasurementTargets(
             filter === 'point' ? 'nearest' : 'edge',
             nearest.point,
             nearest.distance,
-            filter === 'point' ? 'Nearest point on mesh edge' : 'Mesh edge',
+            filter === 'point'
+              ? `Nearest point on ${feature.evidence === 'cad' ? 'CAD' : 'mesh'} edge`
+              : noun(feature, 'edge'),
           );
         }
 
@@ -1241,11 +1369,22 @@ export function findMeasurementTargets(
       }
       case 'circle': {
         if (filter !== 'point') {
-          point(feature, 'center', feature.center, 'Fitted circle center');
+          point(
+            feature,
+            'center',
+            feature.center,
+            feature.evidence === 'cad' ? 'Circle center' : 'Fitted circle center',
+          );
         }
-        const nearest = closestOnPolyline(feature.points, true, matrix, mousePos, width, height);
+        const nearest = closestOnPolyline(feature.points, !feature.isArc, matrix, mousePos, width, height);
         if (nearest) {
-          add(feature, 'nearest', nearest.point, nearest.distance, 'Nearest on mesh boundary');
+          add(
+            feature,
+            'nearest',
+            nearest.point,
+            nearest.distance,
+            feature.evidence === 'cad' ? 'Nearest on CAD circle' : 'Nearest on mesh boundary',
+          );
         }
 
         break;
@@ -1292,12 +1431,12 @@ export function findMeasurementTargets(
     if (Math.abs(a.distancePx - b.distancePx) > 2) {
       return a.distancePx - b.distancePx;
     }
-    return priority(a) - priority(b) || a.id.localeCompare(b.id);
+    return priority(a) - priority(b) || preferKernelEdge(a, b) || a.id.localeCompare(b.id);
   });
   const eligible = (candidate: MeasurementTarget): boolean => {
     const virtual = isVirtual(candidate.kind);
     const visible = virtual
-      ? virtualSupportSome(candidate.feature, graph, (point) => visibleClip(point, matrix))
+      ? virtualSupportSome(candidate.feature, { graph, object: mesh }, (point) => visibleClip(point, matrix))
       : visibleClip(candidate.localPosition, matrix);
     if (!visible) {
       return false;
@@ -1305,7 +1444,9 @@ export function findMeasurementTargets(
     const kept =
       isKept === undefined ||
       (virtual
-        ? virtualSupportSome(candidate.feature, graph, (point) => isKept(point.clone().applyMatrix4(mesh.matrixWorld)))
+        ? virtualSupportSome(candidate.feature, { graph, object: mesh }, (point) =>
+            isKept(point.clone().applyMatrix4(mesh.matrixWorld)),
+          )
         : isKept(candidate.localPosition.clone().applyMatrix4(mesh.matrixWorld)));
     return kept && isVisible?.(candidate.position, candidate.feature, candidate.kind) !== false;
   };
@@ -1321,8 +1462,10 @@ export function findMeasurementTargets(
         break;
       }
       checked++;
-      if (eligible(candidate)) {
-        visible.push(candidate);
+      // A polyline cuts a curve's corners: what is seen and placed is the point on the curve.
+      const target = getMeasurementSource(mesh)?.refine(candidate) ?? candidate;
+      if (eligible(target)) {
+        visible.push(target);
       }
     }
     return visible;
@@ -1366,6 +1509,13 @@ export function measureFeature(
 ): FeatureMeasurement[] {
   const { feature } = target;
   mesh.updateWorldMatrix(true, false);
+  const source = getMeasurementSource(mesh);
+  if (source) {
+    return source.measure(
+      target,
+      axes ?? [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)],
+    );
+  }
   const world = (point: THREE.Vector3): THREE.Vector3 => point.clone().applyMatrix4(mesh.matrixWorld);
   if (feature.kind === 'edge' && target.kind === 'edge') {
     const points = feature.points.map(world);
@@ -1668,6 +1818,11 @@ function finiteFeatureDistance(a: MeasurementTarget, b: MeasurementTarget): Feat
 
 /** Results are bounded to the selected support; unsupported feature pairs return only the explicit point distance. */
 export function measureTargetPair(a: MeasurementTarget, b: MeasurementTarget): FeatureMeasurement[] {
+  const source = getMeasurementSource(a.sourceMesh);
+  const other = getMeasurementSource(b.sourceMesh);
+  if (source ?? other) {
+    return source === other ? source!.measurePair(a, b) : [];
+  }
   const evidence = a.evidence === 'fitted' || b.evidence === 'fitted' ? 'fitted' : 'mesh';
   const results: FeatureMeasurement[] = [
     {

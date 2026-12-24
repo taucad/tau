@@ -195,6 +195,7 @@ export default defineConfig({
     'jsx-runtime': 'src/engine/jsx-runtime.ts',
     alphabet: 'src/engine/alphabet.ts',
     'stroke-font': 'src/engine/stroke-font.ts',
+    strokes: 'src/engine/strokes.ts',
     'kicad-catalog': 'src/engine/kicad-catalog.ts',
     footprinter: 'src/engine/footprinter.ts',
     'pack-resolver': 'src/engine/pack-resolver.ts',

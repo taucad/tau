@@ -266,7 +266,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "metadata": {
-        "description": "SSR bundle budget (SSR bundle policy): fails when the web build's server output (`du -sk build/server`, after ui:build moved the server source maps out) or its index.js exceeds the budget in scripts/check-ssr-bundle-budget.mts, or when a server file deep-imports @react-three/drei/core. Re-based in RR0 on the output check-server-output keeps clean. CI's build lane runs it whenever this app is affected."
+        "description": "SSR bundle budget (SSR bundle policy): fails when the web build's server output (the sum of the file sizes in build/server, after ui:build moved the server source maps out) or its index.js exceeds the budget in scripts/check-ssr-bundle-budget.mts, or when a server file deep-imports @react-three/drei/core. Re-based in RR0 on the output check-server-output keeps clean. CI's build lane runs it whenever this app is affected."
       },
       "dependsOn": ["build"],
       "inputs": [

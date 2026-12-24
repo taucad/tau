@@ -7,12 +7,18 @@
  * - perpendicular with constant normals (two planes, or a cylinder and a plane across its axis): they may cross;
  * - parallel planes: they keep their order along the normal;
  * - ends of two extrusions on one plane at the base alone, one of them buried in the other operand on one side of it:
- *   they keep to that side, or stay together;
+ *   they keep to that side, or stay asDrawn;
  * - a cylinder and a plane tangent to it by its own outline;
  * - apart: one constant direction separates what bounds them, or one stays inside the other's cylinder where that has
  *   a wall.
  *
  * Anything else is not certified, and every number of both operands is `no-guard`.
+ *
+ * An outline drawn by hand must not come to touch itself, in an operand or in a solid of its own, whatever a shell or a
+ * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. So it
+ * never turns over either, but for a triangle, each two sides of which share a corner: its turn there keeps its sign. A
+ * solid of its own is looked at as its outline alone (`loose`), whose lines and arc ends may turn: the ends of a line
+ * and the tips an arc is inside of are still what a constant direction must separate.
  *
  * Why this is complete. A leaf is written with coordinates (corner points, arc centres, radii, heights) that its faces
  * are linear in, for its lines and arc ends keep their directions. Each condition says that a concave function of
@@ -59,11 +65,17 @@ type Face = Readonly<{
   neighbours: Set<Face>;
 }>;
 
+/** A face along the depth: its line or arc runs from the first of `ends` to the second. */
+type Wall = Face & Readonly<{ ends: readonly [Vec, Vec]; turn?: number }>;
+
 type Body = Readonly<{
   leaf: Leaf;
-  /** The faces along the depth, then the two across it. */
+  /** The faces along the depth, in the order of the outline. */
+  sides: readonly Wall[];
+  /** The two across it. */
+  caps: readonly Face[];
+  /** All of them. */
   faces: readonly Face[];
-  walls: number;
   hull: readonly Bound[];
   directions: readonly Vec3[];
 }>;
@@ -124,11 +136,10 @@ const perpendicular = (a: Vec3, b: Vec3): boolean => Math.abs(dot3(a, b)) < 1e-1
 /** A unit vector with its rounding errors gone, so that a coordinate it leaves out stays out of the program. */
 const snapped = (a: Vec3): Vec3 => {
   const length = length3(a);
-  const clean = (value: number): number => {
+  return a.map((value) => {
     const unit = value / length;
     return Math.abs(unit) < 1e-9 ? 0 : Math.abs(Math.abs(unit) - 1) < 1e-15 ? Math.sign(unit) : unit;
-  };
-  return [clean(a[0]), clean(a[1]), clean(a[2])];
+  }) as unknown as Vec3;
 };
 
 /** One of a direction and its opposite, so that a plane's coordinate has one register whichever way it faces. */
@@ -156,14 +167,13 @@ const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] =>
 
 /**
  * Pairs the guards of a build compare at most: of two extrusions, one from each operand, and of two faces where those
- * are not apart. The largest count measured under one second (rules alone, a fresh process, median of three): 18,725
- * pairs of a 96-sided tube 0.51 s, 23,700 of a plate with 200 holes 0.57 to 0.70 s, 27,300 with 200 slots 1.14 s. A
- * count, never a clock: the bytes of an artifact depend on the build alone.
+ * are not apart. Measured, rules alone: 18,725 pairs of a 96-sided tube 0.51 s, 23,700 of a plate with 200 holes 0.57
+ * to 0.70 s, 27,300 with 200 slots 1.14 s. The pairs of an outline cost more: with a gear of 72 teeth, 41,328 pairs,
+ * the first render takes 27 s instead of 20. A count, never a clock: the bytes of an artifact depend on the build alone.
  */
-const pairLimit = 24_576;
-const tooManyPairs = `over ${String(pairLimit)} pairs of faces`;
+const pairLimit = 49_152;
 
-/** An arc over this angle, in radians, is bounded by its whole circle: its end tangents meet too far away. */
+/** An arc under this angle, in radians, has a middle that may separate it; one over half as much again is bounded by its circle. */
 const longArc = 2.8;
 
 /**
@@ -179,7 +189,7 @@ export function* guardBooleans({
   identical,
 }: BooleanContext): Generator<undefined, BooleanGuards> {
   const math = arithmetic(tape);
-  const { add, sub, mul, min, max, hypot, vadd, vsub, vmul, vdot, kv } = math;
+  const { add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv } = math;
   const guards = new Map<number, Finding>();
   /** The separations to keep, and the guards of other kinds between them, in the order they are met. */
   const separations: Separation[] = [];
@@ -214,7 +224,7 @@ export function* guardBooleans({
     identities.set(value.r, { value, detail });
     return true;
   };
-  const demand = (condition: boolean, message: string): void => {
+  const demand = (condition: boolean | undefined, message: string): void => {
     if (!condition) {
       throw new Uncertified(message);
     }
@@ -233,19 +243,17 @@ export function* guardBooleans({
     const place = (q: P2): Vec => vadd(vadd(origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
     const turned = (u: number, v: number): Vec3 => add3(scale3(x, u), scale3(y, v));
     const straight = 'a line that turns, or an arc whose ends do';
+    const short = 'a segment of no length at the base';
     /** The constant unit vector `d` is a positive multiple of, `length` when that is a number of the program. */
     const constant = (d: P2, length?: Term): readonly [number, number] => {
       const [u, v] = snapped([d[0].v, d[1].v, 0]);
       const errors = length
         ? [sub(d[0], mul(length, u)), sub(d[1], mul(length, v))]
         : [sub(mul(d[0], v), mul(d[1], u))];
-      demand(
-        errors.every((error) => vanishes(error, straight)),
-        straight,
-      );
+      demand(leaf.loose === true || errors.every((error) => vanishes(error, straight)), straight);
       return [u, v];
     };
-    const walls: Array<Face & { ends: readonly P2[] }> = [];
+    const walls: Wall[] = [];
     const foot: Bound[] = [];
     for (const segment of outline.segments) {
       const { a, b } = segment;
@@ -253,75 +261,76 @@ export function* guardBooleans({
       const isWhole = segment.kind === 'arc' && a[0].r === b[0].r && a[1].r === b[1].r;
       if (!isWhole && Math.hypot(chord[0].v, chord[1].v) < contact) {
         demand(
-          chord.every((value) => vanishes(value, 'a segment of no length')),
-          'a segment of no length at the base',
+          chord.every((value) => vanishes(value, short)),
+          short,
         );
         continue;
       }
-      let own: Bound[];
+      const [first, last] = [place(a), place(b)];
+      let own: Bound[] = [{ p: first }, { p: last }];
       let face: Omit<Face, 'hull' | 'neighbours'>;
       if (segment.kind === 'line') {
         const [u, v] = constant(chord);
         const normal = oriented(turned(v, -u));
-        own = [{ p: place(a) }, { p: place(b) }];
-        face = { n: normal, p: own[0]!.p, directions: [normal] };
+        face = { n: normal, p: first, directions: [normal] };
       } else {
         const { c, r, turn } = segment;
         const centre = place(c);
         const spoke = (q: P2) => constant([sub(q[0], c[0]), sub(q[1], c[1])], r);
         const [from, to] = [spoke(a), spoke(b)];
-        const cosine = from[0] * to[0] + from[1] * to[1];
-        const angle = Math.atan2(turn * (from[0] * to[1] - from[1] * to[0]), cosine);
         const middle = turned(from[0] + to[0], from[1] + to[1]);
-        const isShort = !isWhole && angle > 0 && angle < longArc;
-        // The end tangents of a short arc meet at a constant multiple of the radius from its centre.
-        own = isShort
-          ? [{ p: place(a) }, { p: place(b) }, { p: vadd(centre, vmul(kv(scale3(middle, 1 / (1 + cosine))), r)) }]
-          : [{ p: centre, circle: { axis: n, r } }];
+        const [u, v] = [vsub(first, centre), vsub(last, centre)];
+        // From 0 to a whole turn, and a jump at those alone: a circle is at either.
+        const sweep = add(math.atan2(mul(along(math.vcross(u, v), n), -turn), neg(vdot(u, v))), Math.PI);
+        const isShort = !isWhole && sweep.v < longArc;
+        if (isWhole || sweep.v > longArc * 1.5) {
+          own = [{ p: centre, circle: { axis: n, r } }];
+        } else {
+          // Each half of the arc is inside its end tangents: they meet this many radii from the ends.
+          const reached = mul(math.tan(div(sweep, 4)), turn);
+          own.push(
+            { p: vadd(first, vmul(math.vcross(kv(n), u), reached)) },
+            { p: vsub(last, vmul(math.vcross(kv(n), v), reached)) },
+          );
+        }
         // A quarter circle about the middle, or half of one, that holds the arc.
         const m = isShort ? snapped(middle) : x;
         const t = snapped(cross3(n, m));
         const across =
-          isShort && cosine > -1e-12
+          !leaf.loose && isShort && sweep.v < Math.PI / 2 + 1e-12
             ? [add3(m, t), sub3(m, t)].map((unit) => ({ unit: snapped(unit), oneSided: true }))
             : [
-                { unit: m, oneSided: isShort },
+                { unit: m, oneSided: !leaf.loose && isShort },
                 { unit: t, oneSided: false },
               ];
-        face = { n, p: centre, r, across, directions: isShort ? [oriented(middle)] : [] };
+        face = {
+          n,
+          p: centre,
+          r,
+          across,
+          directions: isWhole
+            ? []
+            : [turned(chord[1].v, -chord[0].v), turned(...from), turned(...to)].map((way) => oriented(way)),
+        };
       }
       foot.push(...own);
       walls.push({
         ...face,
         hull: own.flatMap((bound) => [bound, { ...bound, p: vadd(bound.p, step) }]),
         neighbours: new Set(),
-        ends: isWhole ? [] : [a, b],
+        ends: [first, last],
+        ...(segment.kind === 'arc' ? { turn: segment.turn } : {}),
       });
     }
-    // A corner of the outline is where two segments end, for every slot value.
-    const ends = walls.flatMap((wall) => wall.ends.map((q) => ({ wall, q })));
-    for (const { wall, q } of ends) {
-      const others = ends.filter(
-        (other) => other.wall !== wall && Math.hypot(other.q[0].v - q[0].v, other.q[1].v - q[1].v) < contact,
-      );
-      const [other] = others;
-      const corner = 'a corner of an outline';
+    // Each segment starts where the one before it ends, for every slot value.
+    for (const [index, wall] of walls.entries()) {
+      const before = walls.at(index - 1)!;
       demand(
-        others.length === 1 && vanishes(sub(q[0], other!.q[0]), corner) && vanishes(sub(q[1], other!.q[1]), corner),
-        'an outline that touches itself',
+        vsub(wall.ends[0], before.ends[1]).every((value) => vanishes(value, 'a corner of an outline')),
+        'an outline that is not closed',
       );
-      wall.neighbours.add(other!.wall);
-      // Two lines from one corner the same way: on one plane, so that what the pair rules say of neighbours hides it.
-      if (wall.r === undefined && other!.wall.r === undefined) {
-        const [u, v] = [wall, other!.wall].map(({ ends: [a, b] }) => {
-          const far = Math.hypot(a![0].v - q[0].v, a![1].v - q[1].v) < contact ? b! : a!;
-          return [far[0].v - q[0].v, far[1].v - q[1].v] as const;
-        });
-        demand(
-          Math.abs(u![0] * v![1] - u![1] * v![0]) > contact || u![0] * v![0] + u![1] * v![1] < 0,
-          'an outline that runs back on itself',
-        );
-      }
+      wall.neighbours.add(before);
+      before.neighbours.add(wall);
     }
     const hull = walls.flatMap((wall) => wall.hull);
     const caps = [origin, vadd(origin, step)].map(
@@ -334,7 +343,7 @@ export function* guardBooleans({
       }),
     );
     const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
-    return { leaf, faces: [...walls, ...caps], walls: walls.length, hull, directions };
+    return { leaf, sides: walls, caps, faces: [...walls, ...caps], hull, directions };
   };
 
   // ---- the state of two sets of bounds or two faces
@@ -385,18 +394,13 @@ export function* guardBooleans({
     return extent;
   };
   type Sides = Pick<Face, 'hull' | 'directions' | 'across' | 'r'> & { p?: Vec };
-  const middles = new Map<readonly Bound[], Vec3>();
+  /** The middle of some bounds at the base. */
   const middleOf = (hull: readonly Bound[]): Vec3 => {
-    let middle = middles.get(hull);
-    if (!middle) {
-      let sum: Vec3 = [0, 0, 0];
-      for (const bound of hull) {
-        sum = add3(sum, valuesOf(bound.p));
-      }
-      middle = scale3(sum, 1 / hull.length);
-      middles.set(hull, middle);
+    let sum: Vec3 = [0, 0, 0];
+    for (const { p } of hull) {
+      sum = add3(sum, valuesOf(p));
     }
-    return middle;
+    return scale3(sum, 1 / hull.length);
   };
   /** Keep two numbers of the program in their order at the base. */
   const keepOrder = (name: string, a: Term, b: Term): void => {
@@ -512,7 +516,6 @@ export function* guardBooleans({
   /** Two ends on one plane at the base alone, met while an operand pair is compared. */
   type Contact = Readonly<{ first: Body; f: Face; second: Body; g: Face; value: Term }>;
   let contacts: Contact[] = [];
-  const isEnd = (body: Body, face: Face): boolean => body.faces.indexOf(face) >= body.walls;
   /** Pairs of extrusions, one from each operand, that a direction keeps apart as wholes. */
   let separate = new Map<Body, Set<Body>>();
   /** Whether a point at the base, on no face, is in a region. */
@@ -523,7 +526,7 @@ export function* guardBooleans({
     }
     const body = bodies.get(region)!;
     const { plane, outline } = region;
-    const d = sub3(q, valuesOf(body.faces[body.walls]!.p));
+    const d = sub3(q, valuesOf(body.caps[0]!.p));
     const height = dot3(d, valuesOf(plane.n));
     if (Math.sign(height) !== Math.sign(region.depth.v) || Math.abs(height) > Math.abs(region.depth.v)) {
       return false;
@@ -552,9 +555,9 @@ export function* guardBooleans({
   const bury = (body: Body, g: Face, f: Face, region: Region, isFull: boolean, name: string): boolean => {
     const { n } = f;
     const at = valuesOf(g.hull[0]!.p);
-    const far = body.faces.slice(body.walls).find((end) => end !== g);
+    const far = body.caps.find((end) => end !== g);
     const side = Math.sign(dot3(n, sub3(valuesOf(g.p), valuesOf(far!.p))));
-    const cap = body.leaf.caps?.[body.faces.indexOf(g) - body.walls];
+    const cap = body.leaf.caps?.[body.caps.indexOf(g)];
     if (!cap || contains(region, add3(at, scale3(n, (side * leastGap) / 2))) !== isFull) {
       return false;
     }
@@ -563,14 +566,13 @@ export function* guardBooleans({
       if (separate.get(body)?.has(other)) {
         continue;
       }
-      const ends = other.faces.slice(other.walls);
       if (
-        !ends.every((end) => sameDirection(end.n, n)) ||
-        !other.faces.slice(0, other.walls).every((wall) => apart(wall, g, `${name}: a wall stays off an end`, n))
+        !other.caps.every((end) => sameDirection(end.n, n)) ||
+        !other.sides.every((wall) => apart(wall, g, `${name}: a wall stays off an end`, n))
       ) {
         return false;
       }
-      for (const end of ends) {
+      for (const end of other.caps) {
         const gap = sub(along(end.p, n), along(f.p, n));
         if (Math.abs(gap.v) > leastGap) {
           keepOrder(`${name}: parallel faces keep their order`, along(end.p, n), along(f.p, n));
@@ -586,20 +588,14 @@ export function* guardBooleans({
     buried.add(cap);
     return true;
   };
-  // oxlint-disable-next-line max-params -- two faces, what they belong to and whether they share an edge.
-  const guardFaces = (f: Face, g: Face, name: string, adjacent = false): readonly Term[] | undefined => {
+  const guardFaces = (f: Face, g: Face, name: string): readonly Term[] | undefined => {
     if (share(f, g)) {
       return undefined;
     }
     const differences = surfaceDifferences(f, g);
     if (differences?.every((value) => Math.abs(value.v) < contact)) {
       // On one surface at the base alone: the slots that part them have no program, unless the faces are apart on it.
-      return !adjacent && apart(f, g, `${name}: faces stay apart`)
-        ? undefined
-        : differences.filter((value) => !vanishes(value, ''));
-    }
-    if (adjacent) {
-      return undefined;
+      return apart(f, g, `${name}: faces stay apart`) ? undefined : differences.filter((value) => !vanishes(value, ''));
     }
     if (differences && f.r === undefined) {
       const [d] = differences as [Term];
@@ -623,13 +619,49 @@ export function* guardBooleans({
   const count = (): void => {
     pairs += 1;
     if (pairs > pairLimit) {
-      throw new TooManyPairs(tooManyPairs);
+      throw new TooManyPairs(`over ${String(pairLimit)} pairs of faces`);
     }
   };
 
   const coincide = (values: readonly Term[], name: string): void => {
     for (const value of values) {
       coincidences.set(value.r, { value, detail: `${name}: two faces on one surface at the base` });
+    }
+  };
+
+  const crossing = 'an outline that crosses or touches itself';
+  const asDrawn = 'profile: sides stay apart';
+  /** Keep two sides of an outline from meeting anywhere but at the corner `q` they share. */
+  // oxlint-disable-next-line max-params -- two sides, their corner, the normal of their plane and how many sides there are.
+  const guardCorner = (f: Wall, g: Wall, q: Vec, n: Vec3, count: number): void => {
+    const [arc, other] = f.turn ? [f, g] : [g, f];
+    // The other line's way, or the way across the line of centres of two arcs.
+    const way = other.turn ? math.vcross(kv(n), vsub(other.p, arc.p)) : vsub(other.ends[1], other.ends[0]);
+    if (!arc.turn) {
+      const back = vsub(arc.ends[1], arc.ends[0]);
+      const turn = along(math.vcross(way, back), n);
+      demand(Math.abs(turn.v) > contact || vdot(way, back).v > 0, 'an outline that runs back on itself');
+      if (count === 3) {
+        // Every two sides of a triangle share a corner: what keeps it from turning over is the way it turns there.
+        push(asDrawn, math.held(turn));
+      }
+      return;
+    }
+    if (way.every((value) => vanishes(value, 'two arcs of one circle'))) {
+      return;
+    }
+    // A circle and a line, or two circles, cross again at the corner's image in the line that `way` is square to.
+    const again = vadd(q, vmul(way, div(mul(vdot(vsub(arc.p, q), way), 2), vdot(way, way))));
+    if (length3(sub3(valuesOf(again), valuesOf(q))) > contact) {
+      const off = extreme(
+        [f, g].map(({ ends, turn }) => {
+          const [u, v] = ends.map((end) => vsub(end, again)) as [Vec, Vec];
+          return turn ? mul(along(math.vcross(u, v), n), turn) : vdot(u, v);
+        }),
+        max,
+      );
+      demand(off.v > leastGap, crossing);
+      push(asDrawn, off);
     }
   };
 
@@ -640,21 +672,23 @@ export function* guardBooleans({
     if (known) {
       return known;
     }
-    // The walls of a profile are paired by their corners before the profile is compared with itself.
-    const walls = leaf.outline.segments.length;
-    if ((walls * (walls - 1)) / 2 > pairLimit) {
-      throw new TooManyPairs(tooManyPairs);
-    }
     const body = bodyOf(leaf);
     const source = leaf.source ?? leaf;
     if (!leaf.outline.simple && !checked.has(source)) {
-      // A profile drawn by hand must not come to touch itself: a boolean would join or split it there.
-      for (let i = 0; i < body.walls; i += 1) {
+      // A profile drawn by hand must not come to touch itself: the kernel would join or split it there.
+      const { sides } = body;
+      for (const [i, f] of sides.entries()) {
         yield;
-        for (let j = i + 1; j < body.walls; j += 1) {
+        for (const [j, g] of sides.entries()) {
+          if (j <= i) {
+            continue;
+          }
           count();
-          const [f, g] = [body.faces[i]!, body.faces[j]!];
-          coincide(guardFaces(f, g, 'profile', f.neighbours.has(g)) ?? [], 'profile');
+          if (!f.neighbours.has(g)) {
+            demand(apart(f, g, asDrawn), crossing);
+          } else if (sides.length > 2) {
+            guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf(leaf.plane.n), sides.length);
+          }
         }
       }
       checked.add(source);
@@ -663,10 +697,16 @@ export function* guardBooleans({
     bodies.set(leaf, body);
     return body;
   };
-  for (const [index, { operation, cut, operands }] of booleans.entries()) {
+  for (const [index, { operation, cut, operands, profiles }] of booleans.entries()) {
     const name = `${operation} ${String(index)}`;
     try {
       const [left, right] = operands.map((solid) => solid.region);
+      if (profiles) {
+        for (const profile of profiles) {
+          yield* keep(profile);
+        }
+        continue;
+      }
       demand(!opaque, 'beside an operation with no rule');
       demand(left !== undefined && right !== undefined, 'an operand that is no extrusion');
       contacts = [];
@@ -692,7 +732,7 @@ export function* guardBooleans({
             for (const g of second.faces) {
               count();
               const values = guardFaces(f, g, name) ?? [];
-              if (values.length === 1 && isEnd(first, f) && isEnd(second, g)) {
+              if (values.length === 1 && first.caps.includes(f) && second.caps.includes(g)) {
                 contacts.push({ first, f, second, g, value: values[0]! });
               } else {
                 coincide(values, name);

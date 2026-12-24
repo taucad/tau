@@ -21,6 +21,7 @@ import type {
 } from '#graphics/three/materials/brep-table-preview-source.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { useBrepTableInteraction } from '#graphics/three/react/use-brep-table-interaction.js';
+import { useBrepTableMeasure } from '#graphics/three/react/use-brep-table-measure.js';
 import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
 import { useGraphics } from '#hooks/use-graphics.jsx';
 import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
@@ -130,7 +131,9 @@ export type BrepTableMeshProperties = Readonly<{
  * Its components are the mesh view's (W42): the same ids under the pointer, in the model tree and in the unit's hover,
  * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has.
  *
- * Not here yet: opacity, matcap, section and measurement (the rest of W42), and the governor's rungs (no host drives them).
+ * The measure tool measures it from its records (W42).
+ *
+ * Not here yet: opacity, matcap and section (the rest of W42), and the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -329,7 +332,11 @@ export function BrepTableMesh({
     enableLines,
     onModelComponentSecondaryPointerCandidate,
   });
-  followRef.current = follow;
+  const followMeasure = useBrepTableMeasure({ shown, groupRef, unitId, enableSurfaces });
+  followRef.current = (moved) => {
+    follow(moved);
+    followMeasure(moved);
+  };
 
   // After both: a step that waited for this table moves its edges too.
   useLayoutEffect(() => {

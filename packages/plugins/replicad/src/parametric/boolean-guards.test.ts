@@ -30,6 +30,10 @@ const notch = `draw([-12, -12]).hLine(24).vLine(7).hLine(-6).tangentArc(0, 10).h
 const leaf = `draw([0, 0]).line(10, -5).tangentArc(8, 8).closeWithMirror().sketchOnPlane().extrude(5)`;
 /** An outline whose arc ends straight up at (30, 10): the line after it turns left, or right past `x` = 30. */
 const turning = `draw([0, 0]).hLine(20).tangentArc(10, 10).lineTo([p.x + 22, 25]).hLineTo(0).close()`;
+/** A plate with a slot from the top, whose floor leaves the plate through its lower side past `x` = 12. */
+const slotted = `draw([20, 0]).hLine(40).vLine(20).hLine(-15).vLine(-8 - p.x).hLine(-10).vLineTo(20).hLineTo(20).close()`;
+/** Two of its sides cross. */
+const bowTie = `draw([0, 0]).hLine(p.x + 30).lineTo([4, 20]).hLineTo(26).close()`;
 const moved: Record<string, string> = {
   'leaf-fuse.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).fuse(${leaf}.translate([p.x, 0, 10]))`,
   'leaf-cut.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).cut(${leaf}.translate([p.x, 0, 6]))`,
@@ -41,6 +45,46 @@ const moved: Record<string, string> = {
   // The kernel's shell leaves this one whole, outwards round a corner that turns in.
   'unshelled.ts': `draw([0, 0]).hLine(40).vLine(5).hLine(-35).vLine(25).hLine(-5).close().sketchOnPlane().extrude(20)
     .shell(p.x - 1, (f) => f.inPlane('XY', 20))`,
+  // Below 0.16 mm the kernel's shell loses the corner at (20, 0), which turns by 3.5 degrees.
+  'thin-shell.ts': `draw([0, 0]).hLine(20).line(20, 1.22).vLineTo(30).hLineTo(0).close().sketchOnPlane().extrude(8)
+    .shell(1 - p.x, (f) => f.inPlane('XY', 8))`,
+  'thin-shell-base.ts': `draw([0, 0]).hLine(20).line(20, 1.22).vLineTo(30).hLineTo(0).close().sketchOnPlane()
+    .extrude(8).shell(p.x + 0.1, (f) => f.inPlane('XY', 8))`,
+  // Walls of 5 mm in a box 4 mm high: the kernel leaves it whole until there is room for a floor and a hollow.
+  'filled-tray.ts': `drawRectangle(80, 50).sketchOnPlane().extrude(p.x + 4).shell(5, (f) => f.inPlane('XY', p.x + 4))`,
+  // The arm is 1.5 mm wide, less than its two walls.
+  'filled-arm.ts': `draw([0, 0]).hLine(20).vLine(8).hLine(10).vLine(p.x + 1.5).hLine(-10).vLineTo(20).hLineTo(0).close()
+    .sketchOnPlane().extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
+  // The two sides of the hollow cross above its floor at the base, and the kernel makes the floor twice.
+  'crossed-hollow.ts': `draw([11, 0]).hLine(p.x + 7).lineTo([20, 20]).hLineTo(1).close().sketchOnPlane('XZ').revolve()
+    .shell(5, (f) => f.inPlane('XY', 20))`,
+  'fillet-slight.ts': `draw([10, 0]).hLine(8).lineTo([30, 6 - p.x]).vLineTo(24).hLineTo(10).close()
+    .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
+  'fillet-slight-base.ts': `draw([10, 0]).hLine(8).lineTo([30, p.x + 0.5]).vLineTo(24).hLineTo(10).close()
+    .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
+  'tray-twice.ts': `((tray) => [tray, tray.clone()])(drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10)
+    .shell(2, (f) => f.inPlane('XY', 10)))`,
+  'slot.ts': `${slotted}.sketchOnPlane().extrude(8)`,
+  'arc-shell.ts': `draw([16, -16]).line(-8, 28).tangentArc(-16, -24 - p.x).tangentArc(16, -4).close().sketchOnPlane()
+    .extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
+  'slot-revolved.ts': `${slotted}.sketchOnPlane('XZ').revolve()`,
+  'bow-tie.ts': `${bowTie}.sketchOnPlane().extrude(8)`,
+  'bow-tie-shell.ts': `${bowTie}.sketchOnPlane().extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
+  // Level at `x` = 4: past it the cone's outside points down.
+  'sloped-top.ts': `draw([10, 0]).hLine(10).vLine(10).lineTo([10, 14 - p.x]).close().sketchOnPlane('XZ').revolve()`,
+  // Its corner passes over the side opposite at `x` = 20: past it the outline runs the other way round.
+  'triangle.ts': `draw([0, 0]).hLine(30).lineTo([12, 20 - p.x]).close().sketchOnPlane().extrude(5)`,
+  // Its arc grows past straight up between `x` = 0 and 1: its highest point is then no end of it.
+  'grown-arc.ts': `draw([-12, 3]).lineTo([-6, -6]).tangentArc(p.x + 6, 3).tangentArc(-12, 9).close().sketchOnPlane()
+    .extrude(5)`,
+  // A half circle about (12, `x` / 2 + 3): past `x` = 18 its radius is over its centre's distance from the axis.
+  'ring.ts': `draw([4, 0]).hLine(8).tangentArc(0, p.x + 6).hLineTo(4).close().sketchOnPlane('XZ').revolve()`,
+  // The same radius over that distance is a torus to the kernel where a fillet makes it.
+  'ring-fillet.ts': `draw([0, 0]).hLine(8).vLine(12).hLine(-8).close().sketchOnPlane('XZ').revolve()
+    .fillet(p.x + 2, (e) => e.inPlane('XY', 12))`,
+  // Its arc is tangent to its line at `x` = 0 alone: just off it a point near the corner is on both, within a hair.
+  'tangent.ts': `draw([7, 0]).hLine(11).tangentArc(p.x, 10).hLineTo(2).close().sketchOnPlane('XZ').revolve()`,
+  'tangent-height.ts': `draw([7, 0]).hLine(11).tangentArc(0, p.x + 10).hLineTo(2).close().sketchOnPlane('XZ').revolve()`,
   'back-on-itself.ts': `draw([-20, -10]).hLine(40).vLine(20).hLine(-42).hLine(2).close().sketchOnPlane().extrude(10)
     .cut(drawRectangle(4, 4).sketchOnPlane().extrude(8).translate([p.x - 20, 0, 7]))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
@@ -201,11 +245,51 @@ describe('boolean guards', () => {
   it.each([
     ['turning-shell.ts', 'a corner of a shelled outline turns the other way', 12],
     ['turning-shell.ts', 'the corner turns by less than the kernel tells from none', 7],
+    ['thin-shell.ts', 'the wall gets too thin for the kernel to see a slight corner', 0.95],
+    ['thin-shell-base.ts', 'the wall is too thin for that at the base', 0.9],
+    ['filled-tray.ts', 'the shell does nothing at the base and a number of its solid grows', 4],
+    ['filled-arm.ts', 'a wall with no room at the base gets it', 5],
+    ['crossed-hollow.ts', 'the hollow crosses itself at the base', 8],
+    ['fillet-slight.ts', 'a rounded corner turns the other way', 7.5],
+    ['fillet-slight.ts', 'a corner turns too little for the kernel to round it', 5],
+    ['fillet-slight-base.ts', 'the kernel does not round the corner at the base', 5],
+    ['slot.ts', 'an outline comes to cross itself', 15],
+    ['arc-shell.ts', 'the outline of a shell comes to cross itself', 90],
+    ['slot-revolved.ts', 'the outline of a turned solid comes to cross itself', 15],
+    ['bow-tie.ts', 'the outline crosses itself at the base', 2],
+    ['bow-tie-shell.ts', 'the outline of a shell crosses itself at the base', 2],
+    ['sloped-top.ts', 'a sloped line of a turned solid passes level', 5],
+    ['triangle.ts', 'a corner of a triangle passes over the side opposite', 25],
+    ['grown-arc.ts', 'an arc grows past another quarter point', 1],
+    ['ring.ts', 'an arc turned about an axis is no ring torus any more', 20],
+    ['tangent.ts', 'an arc turned about an axis leaves the tangency of its base', -0.003],
     ['back-on-itself.ts', 'the outline runs back on itself', 1],
     ['unshelled.ts', 'the shell does nothing at the base', -1],
     ['nothing-left.ts', 'the base build has no face', 0.5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
+  });
+
+  it.each([
+    ['thin-shell.ts', 0.5],
+    ['fillet-slight.ts', 2],
+    ['tray-twice.ts', 9],
+    ['slot.ts', 9],
+    ['arc-shell.ts', 1],
+    ['slot-revolved.ts', 9],
+    ['sloped-top.ts', 3.9],
+    ['sloped-top.ts', -9],
+    ['triangle.ts', 19.9],
+    ['triangle.ts', -9],
+    ['grown-arc.ts', -1],
+    ['ring.ts', 17.9],
+    ['ring-fillet.ts', 3],
+    ['tangent-height.ts', -1],
+  ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
+    const artifact = await artifactOf(path);
+    expect(planPreview(artifact, { '/x': x }).lane).toBe('program');
+    const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
+    expect(read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome).toBe('agrees');
   });
 
   it('refuses a contact that holds on one piece of `Math.max` only', async () => {

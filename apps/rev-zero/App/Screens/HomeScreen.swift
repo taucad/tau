@@ -5,6 +5,7 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var app
     @Namespace private var zoom
     @State private var doomed: Project?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
 
@@ -30,7 +31,7 @@ struct HomeScreen: View {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
                 }
             }
-            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: "What do you want to make?") }
+            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
             .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { Task { await app.close() } } })) {
                 if let document = app.document {
                     ProjectScreen(document: document)
@@ -63,6 +64,8 @@ struct HomeScreen: View {
         }
         .padding(Theme.pad)
         .frame(maxWidth: 560)
+        // The scroll view is as wide as this, and the title stands in the scroll view.
+        .frame(maxWidth: .infinity)
     }
 
     private var starters: some View {

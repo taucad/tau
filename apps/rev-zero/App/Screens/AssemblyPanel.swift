@@ -24,7 +24,6 @@ struct AssemblyPanel: View {
             .accessibilityElement(children: .combine)
         }
         .listStyle(.plain)
-        .navigationTitle("Parts")
     }
 
     /// One row for each part, although a part can be drawn in several pieces.

@@ -7,6 +7,7 @@ struct PartsPanel: View {
     /// Rows whose children are hidden, and rows whose values are shown, by position in the outline.
     @State private var folded: Set<Int> = []
     @State private var opened: Int?
+    @ScaledMetric private var symbolWidth = 24.0
 
     var body: some View {
         ScrollViewReader { reader in
@@ -30,14 +31,13 @@ struct PartsPanel: View {
                 ContentUnavailableView("No parts yet", systemImage: "square.stack.3d.up", description: Text("Say what you want to make."))
             }
         }
-        .navigationTitle("Parts")
     }
 
     @ViewBuilder private func row(_ index: Int, _ node: OutlineNode) -> some View {
         let naming = Naming.operation(node)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: Theme.gap) {
-                Image(systemName: naming.symbol).foregroundStyle(node.kind == .control ? .secondary : Theme.accent).frame(width: 24)
+                Image(systemName: naming.symbol).foregroundStyle(node.kind == .control ? .secondary : Theme.accent).frame(width: symbolWidth)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(naming.title)
                     if opened != index, let digest = digest(of: node) {
@@ -60,7 +60,7 @@ struct PartsPanel: View {
             .accessibilityAddTraits(.isButton)
             if opened == index {
                 ForEach(node.arguments.indices, id: \.self) { value(node: index, argument: $0, node.arguments[$0]) }
-                    .padding(.leading, 36)
+                    .padding(.leading, symbolWidth + Theme.gap)
             }
         }
         .padding(.leading, CGFloat(min(node.depth, 8)) * 14)

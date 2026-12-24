@@ -14,20 +14,26 @@ struct ProjectScreen: View {
 
     var body: some View {
         @Bindable var app = app
-        ZStack {
-            Theme.canvas.ignoresSafeArea()
-            if let renderer = app.renderer {
-                ModelView(document: document, renderer: renderer, bottomInset: isCovered ? height * 0.45 : 60)
-                    .ignoresSafeArea()
-            }
-            if document.isEmpty, !app.agent.isWorking {
-                ContentUnavailableView("Nothing here yet", systemImage: "cube", description: Text("Say what you want to make."))
-                    .allowsHitTesting(false)
+        HStack(spacing: 0) {
+            model
+            // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
+            if isWide, let panel = app.panel {
+                Divider()
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        RoundButton("Done", symbol: "xmark") { app.panel = nil }
+                    }
+                    .padding(Theme.pad)
+                    PanelContent(panel: panel, document: document)
+                }
+                .frame(width: 360)
+                .transition(.move(edge: .trailing))
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        // A sheet brings its own bar; a second one would only show through it.
-        .safeAreaInset(edge: .bottom) { if !isCovered { dock } }
+        .background(Theme.canvas)
+        .animation(Theme.quick, value: app.panel)
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -50,11 +56,25 @@ struct ProjectScreen: View {
             Button("Rename") { document.rename(name) }
         }
         .sheet(item: isWide ? .constant(nil) : $app.panel) { PanelSheet(panel: $0, document: document) }
-        .inspector(isPresented: Binding(get: { isWide && app.panel != nil }, set: { if !$0, isWide { app.panel = nil } })) { // NATIVE
-            if let panel = app.panel { PanelContent(panel: panel, document: document).inspectorColumnWidth(min: 320, ideal: 360, max: 440) }
-        }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .fullScreenCover(isPresented: $app.isInRoom) { RoomScreen(document: document) }
+    }
+
+    private var model: some View {
+        ZStack {
+            Theme.canvas.ignoresSafeArea()
+            if let renderer = app.renderer {
+                ModelView(document: document, renderer: renderer, bottomInset: isCovered ? height * 0.45 : 60)
+                    .ignoresSafeArea()
+            }
+            if document.isEmpty, !app.agent.isWorking {
+                ContentUnavailableView("Nothing here yet", systemImage: "cube", description: Text("Say what you want to make."))
+                    .allowsHitTesting(false)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        // A sheet brings its own bar; a second one would only show through it.
+        .safeAreaInset(edge: .bottom) { if !isCovered { dock } }
     }
 
     /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
@@ -138,12 +158,19 @@ private struct ShareSheet: UIViewControllerRepresentable {
 private struct PanelSheet: View {
     let panel: Panel
     let document: ModelDocument
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        PanelContent(panel: panel, document: document, hasBar: true)
-            .presentationDetents([.medium, .large])
-            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-            .presentationContentInteraction(.scrolls)
+        NavigationStack {
+            PanelContent(panel: panel, document: document)
+                .navigationTitle(panel.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+                .safeAreaBar(edge: .bottom) { AgentBar() } // NATIVE: blurs what scrolls beneath
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationContentInteraction(.scrolls)
     }
 }
 
@@ -151,23 +178,13 @@ private struct PanelSheet: View {
 private struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
-    /// Beside the model, the screen's own bar stays in view.
-    var hasBar = false
-    @Environment(AppModel.self) private var app
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch panel {
-                case .sliders: SlidersPanel(document: document)
-                case .parts where document.project.isAssembly: AssemblyPanel(document: document)
-                case .parts: PartsPanel(document: document)
-                case .conversation: ConversationPanel(document: document)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { app.panel = nil } } }
-            .safeAreaBar(edge: .bottom) { if hasBar { AgentBar() } } // NATIVE: blurs what scrolls beneath
+        switch panel {
+        case .sliders: SlidersPanel(document: document)
+        case .parts where document.project.isAssembly: AssemblyPanel(document: document)
+        case .parts: PartsPanel(document: document)
+        case .conversation: ConversationPanel(document: document)
         }
     }
 }

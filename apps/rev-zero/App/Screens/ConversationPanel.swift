@@ -19,7 +19,6 @@ struct ConversationPanel: View {
                 ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
             }
         }
-        .navigationTitle("Conversation")
     }
 
     @ViewBuilder private func bubble(_ role: ChatEntry.Role, _ text: String) -> some View {

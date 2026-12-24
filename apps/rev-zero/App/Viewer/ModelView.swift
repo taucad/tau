@@ -37,6 +37,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
     private var hasFramed = false
+    /// Width by height when last drawn, and 1 for anything wider than high.
+    private var framedShape: Float?
     /// Something changed that no presented frame shows yet.
     private var isStale = true
     private var lastFrame = CACurrentMediaTime()
@@ -130,6 +132,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         targets = nil
         if !hasFramed, !drawing.isEmpty { frameModel(animated: false) }
+        // A narrower view would cut off the sides, as when a panel opens beside it.
+        let shape = min(aspect, 1)
+        if hasFramed, let framedShape, shape != framedShape { goal.zoom(by: shape / framedShape) }
+        framedShape = hasFramed ? shape : nil
         redraw()
     }
 

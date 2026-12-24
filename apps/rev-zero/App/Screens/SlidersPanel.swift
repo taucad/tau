@@ -18,7 +18,6 @@ struct SlidersPanel: View {
                 ContentUnavailableView("No sliders yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
             }
         }
-        .navigationTitle("Sliders")
     }
 
     /// In the order the model lists them, which a dictionary would lose.

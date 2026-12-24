@@ -185,7 +185,8 @@ final class Renderer {
     @discardableResult
     func draw(
         _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
-        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil
+        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
+        onFinish: (@MainActor @Sendable () -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -246,6 +247,7 @@ final class Renderer {
         }
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }
+        if let onFinish { commands.addCompletedHandler { @Sendable _ in Task { @MainActor in onFinish() } } }
         commands.commit()
         return commands
     }

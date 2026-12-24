@@ -40,6 +40,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// Something changed that no presented frame shows yet.
     private var isStale = true
     private var lastFrame = CACurrentMediaTime()
+    /// The GPU has a frame of ours that it has not finished.
+    private var isDrawing = false
 
     var bottomInset: CGFloat = 0 {
         didSet { if bottomInset != oldValue { redraw() } }
@@ -143,7 +145,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
         let isResting = !isTouched && spin == .zero && shownCamera == goal
 
-        guard let drawable = currentDrawable else { return }
+        // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
+        // The next tick tries again.
+        guard !isDrawing, let drawable = currentDrawable else { return }
         let (width, height) = (drawable.texture.width, drawable.texture.height)
         if targets?.width != width || targets?.height != height {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
@@ -151,10 +155,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let targets else { return }
         var shown = shownCamera
         shown.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
-        renderer.draw(
+        let commands = renderer.draw(
             drawing, camera: shown, palette: palette, scale: Float(contentScaleFactor), targets: targets,
-            into: drawable.texture, presenting: drawable
+            into: drawable.texture, presenting: drawable, onFinish: { [weak self] in self?.isDrawing = false }
         )
+        isDrawing = commands != nil
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
         if isResting, !isStale { isPaused = true }
         isStale = false

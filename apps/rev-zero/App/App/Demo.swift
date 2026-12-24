@@ -33,6 +33,10 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view == "check" { return try await check(in: app) }
+            if view == "stress" {
+                let passed = try await Stress.run(in: app)
+                return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
+            }
             if view == "build" { return try await buildAssembly(in: app) }
             try await app.create(named: name)
             app.document?.write(source)
@@ -311,8 +315,8 @@ enum Demo {
     color("DimGray") translate([-12, 0, 6]) screw("M8", head = "hex", length = 12, anchor = BOTTOM);
     """
 
-    private static let name = "Desk tidy"
-    private static let source = """
+    static let name = "Desk tidy"
+    static let source = """
     /* [Cup] */
     // How tall the pen cup is
     cup_height = 80; // [40:1:140]

@@ -20,19 +20,36 @@ xcrun simctl bootstatus "$device" -b > /dev/null
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
 xcrun simctl install "$device" "$app"
 
-shoot() {
+# Fails with 2 when the simulator gave up, and with 1 when the app did.
+take() {
   local view="$1" look="$2" log="$out/$1-$2.log"
-  xcrun simctl ui "$device" appearance "$look"
-  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null
+  xcrun simctl ui "$device" appearance "$look" || return 2
+  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
   # The app says when the view is ready; the wait after it is for the transition.
   for _ in $(seq 60); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
-  xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null
+  xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # Read whole before searching: a search that stops early would look like a failure.
   local running
-  running="$(xcrun simctl spawn "$device" launchctl list)"
+  running="$(xcrun simctl spawn "$device" launchctl list)" || return 2
   [[ "$running" == *"$bundle"* ]] || { echo "$view ($look) is no longer running"; return 1; }
+}
+
+# A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,
+# once for a view. A fault of the app is never tried again.
+shoot() {
+  local result=0
+  take "$@" || result=$?
+  if [[ "$result" == 2 ]]; then
+    echo "$1 ($2): starting the simulator again"
+    xcrun simctl shutdown "$device" || true
+    xcrun simctl bootstatus "$device" -b > /dev/null
+    xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+    result=0
+    take "$@" || result=$?
+  fi
+  return "$result"
 }
 
 failed=0

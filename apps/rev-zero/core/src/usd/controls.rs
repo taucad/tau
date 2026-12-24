@@ -2,7 +2,8 @@
 //!
 //! An assembly offers the values its own file sets on its parts, with the range and the choices
 //! the part's model gives them, and its variants. A value the file leaves to the part is not
-//! offered, so the author decides what matters by writing it down.
+//! offered, so the author decides what matters by writing it down. Joints are offered too, over
+//! the range of their limits.
 //!
 //! A control is named after its prim and its value: `Core.cell`, or `Top/Cap.port_height`. The
 //! prim that holds everything goes by its own name, as in `HeatExchanger.view`.
@@ -13,10 +14,13 @@ use openusd::usd::{Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{failed, source_of};
+use super::{failed, joints, source_of};
 use crate::engine::EngineError;
 use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
+
+/// What a joint's own control is called, after the joint: `Hinge.position`.
+const JOINT: &str = "position";
 
 fn top(stage: &Stage) -> Option<Path> {
     let name = stage.default_prim().or_else(|| stage.root_prims().ok()?.into_iter().next())?;
@@ -90,6 +94,17 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
             });
         }
     }
+    for joint in joints::list(stage)?.0 {
+        let (Some(called), Some((min, max))) = (called(&joint.path, &top), joint.range()) else { continue };
+        let position = joints::position(&stage.prim(joint.path.clone()).map_err(failed)?)?;
+        found.push(Parameter {
+            name: format!("{called}.{JOINT}"),
+            group: words(&called),
+            summary: None,
+            literal: literal(&ParamValue::Number(position)),
+            control: ParameterControl::Slider { min, max, step: joint.step() },
+        });
+    }
     Ok(found)
 }
 
@@ -120,6 +135,19 @@ fn set(stage: &Stage, top: &Path, entry: &ParameterOverride) -> Result<bool, Eng
             set.set_selection(choice).map_err(failed)?;
             return Ok(true);
         }
+    }
+    if let (JOINT, ParamValue::Number(position)) = (name, &value)
+        && joints::list(stage)?.0.iter().any(|joint| joint.path == *prim.path() && joint.range().is_some())
+    {
+        let attribute = prim.create_attribute(joints::POSITION, "double").map_err(failed)?;
+        // In whatever type the file gave it.
+        let value = match attribute.get::<Value>().map_err(failed)? {
+            Some(Value::Float(_)) => Value::Float(*position as f32),
+            Some(Value::Int(_)) => return Ok(false),
+            _ => Value::Double(*position),
+        };
+        attribute.set(value).map_err(failed)?;
+        return Ok(true);
     }
     let attribute = prim.attribute(format!("{PARAMETERS}{name}"));
     // In the type the attribute already has.

@@ -24,6 +24,14 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view == "library" { return try await showLibrary(in: app) }
+            if view.hasPrefix("arm"), let example = Example.all.last {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "arm-moved" { _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40", "Grip.position": "20"]) }
+                await app.document?.settled()
+                _ = await app.go(to: view == "arm-sliders" ? .sliders : .model)
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             if view == "check" { return try await check(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             try await app.create(named: name)
@@ -36,6 +44,9 @@ enum Demo {
             case "settings":
                 await app.close()
                 app.showsSettings = true
+            case "licences":
+                await app.close()
+                present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
@@ -58,6 +69,17 @@ enum Demo {
         let model = try await Entity(contentsOf: file.url)
         let bounds = model.visualBounds(relativeTo: nil)
         print("shared: \(data.count) bytes, \(bounds.extents.x) × \(bounds.extents.y) × \(bounds.extents.z) m") // lint: allow read by CI
+        var (bodies, mass, colliders) = (0, Float(0), 0)
+        func count(_ entity: Entity) {
+            if let body = entity.components[PhysicsBodyComponent.self] {
+                bodies += 1
+                mass += body.massProperties.mass
+            }
+            if let shape = entity.components[CollisionComponent.self] { colliders += shape.shapes.count }
+            entity.children.forEach(count)
+        }
+        count(model)
+        print("shared: \(bodies) bodies of \(mass) kg, \(colliders) colliders") // lint: allow read by CI
         let camera = PerspectiveCamera()
         camera.look(at: bounds.center, from: bounds.center + [-0.59, 0.45, 0.81] * bounds.boundingRadius * 4, relativeTo: nil)
         let light = DirectionalLight()
@@ -68,6 +90,10 @@ enum Demo {
             content.add(camera)
             content.add(light)
         }.background(.white))
+        present(screen)
+    }
+
+    private static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
     }

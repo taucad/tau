@@ -44,7 +44,10 @@ final class Account {
 
     var isSignedIn: Bool { state.signedIn }
 
-    private static let client = "tau-desktop"
+    private static let client = "rev0"
+    /// Only the sign-in sheet this app opened can receive an address with this scheme.
+    private static let scheme = "com.taucad.revzero"
+    private static let redirect = "\(scheme):/signed-in"
     private static let scopes = "openid profile email offline_access"
 
     init() {
@@ -111,15 +114,10 @@ final class Account {
         isSigningIn = true
         defer { isSigningIn = false }
 
-        // The API accepts only a loopback redirect, so a tiny listener on this phone turns that
-        // redirect into the app's own scheme, which closes the browser sheet.
-        let relay = try await LoopbackRelay.start()
-        defer { relay.stop() }
         let verifier = Self.random()
         let state = Self.random()
-        let redirect = "http://127.0.0.1:\(relay.port)/cb/\(Self.random())"
         let query = [
-            "response_type": "code", "client_id": Self.client, "redirect_uri": redirect, "scope": Self.scopes,
+            "response_type": "code", "client_id": Self.client, "redirect_uri": Self.redirect, "scope": Self.scopes,
             "state": state, "code_challenge_method": "S256", "prompt": "consent",
             "code_challenge": Data(SHA256.hash(data: Data(verifier.utf8))).base64URL,
         ]
@@ -129,12 +127,16 @@ final class Account {
         let callback = try await browse(to: page)
         let answer = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { answer.first { $0.name == name }?.value }
-        guard value("state") == state else { throw AccountError.refused("That sign-in answer was not for this app. Try again.") }
-        guard let code = value("code") else { throw AccountError.refused(value("error_description") ?? "Sign-in was not completed.") }
+        let code = value("code") ?? ""
+        switch signInAnswer(isOurs: value("state") == state, hasCode: !code.isEmpty, hasError: value("error") != nil) {
+        case .exchange: break
+        case .foreign: throw AccountError.refused("That sign-in answer was not for this app. Try again.")
+        case .declined: throw AccountError.refused(value("error_description") ?? "Sign-in was not completed.")
+        }
 
         let fresh = try await exchange([
             "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
-            "redirect_uri": redirect, "client_id": Self.client,
+            "redirect_uri": Self.redirect, "client_id": Self.client,
         ])
         step(.signedIn, arrived: fresh)
         await loadName()
@@ -155,7 +157,7 @@ final class Account {
         let presenter = PresentationWindow(window)
         defer { browser = nil }
         return try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: page, callback: .customScheme("revzero")) { @Sendable url, error in
+            let session = ASWebAuthenticationSession(url: page, callback: .customScheme(Self.scheme)) { @Sendable url, error in
                 if let url { continuation.resume(returning: url) } else { continuation.resume(throwing: error ?? AccountError.unreachable) }
             }
             session.presentationContextProvider = presenter

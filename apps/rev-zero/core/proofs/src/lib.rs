@@ -157,6 +157,16 @@ fn earlier_sign_in_cannot_disturb_this_one() {
     assert!(step.next == state && step.effect == SessionEffect::None);
 }
 
+/// A code is spent only when it answers this attempt and nothing went wrong, and a stranger's
+/// answer is never shown as the page's own.
+#[kani::proof]
+fn only_our_own_answer_signs_in() {
+    let (is_ours, has_code, has_error) = (kani::any(), kani::any(), kani::any());
+    let answer = sign_in_answer(is_ours, has_code, has_error);
+    assert!((answer == SignInAnswer::Exchange) == (is_ours && has_code && !has_error));
+    assert!((answer == SignInAnswer::Foreign) == !is_ours);
+}
+
 // ------------------------------------------------------------ agent turns ----
 
 fn any_verdict() -> Verdict {

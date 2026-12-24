@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compiles core/ for iPhone and the simulator, and writes the Swift package the app links.
+# Compiles core/ for iPhone and the simulator, and writes the Swift package the app links
+# and the list of licences it shows.
 #
 # Usage: scripts/build-core.sh [device|simulator|all]   (default: all)
 set -euo pipefail
@@ -12,6 +13,8 @@ case "$which" in
   all) targets=(aarch64-apple-ios aarch64-apple-ios-sim) ;;
   *) echo "usage: $0 [device|simulator|all]" >&2; exit 2 ;;
 esac
+
+scripts/licences.sh
 
 package=Packages/RevZeroCore
 generated="$(mktemp -d)"

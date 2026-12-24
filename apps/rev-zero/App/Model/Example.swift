@@ -12,5 +12,6 @@ nonisolated struct Example: Identifiable, Sendable {
 
     static let all = [
         Example(id: "heat-exchanger", name: "Heat exchanger", symbol: "thermometer.variable", entry: "heat-exchanger.usda"),
+        Example(id: "robot-arm", name: "Robot arm", symbol: "gearshape.2", entry: "robot-arm.usda"),
     ]
 }

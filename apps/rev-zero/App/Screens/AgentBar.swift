@@ -142,6 +142,16 @@ struct SignInButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            button
+            // App Review asks for this before anything is sent, and by name (5.1.2).
+            Text("When you ask the assistant, your words, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var button: some View {
         Button {
             Task {
                 do {

@@ -646,11 +646,9 @@ export function* guardBooleans({
       throw new TooManyPairs(tooManyPairs);
     }
     const body = bodyOf(leaf);
-    bodies.set(leaf, body);
     const source = leaf.source ?? leaf;
     if (!leaf.outline.simple && !checked.has(source)) {
       // A profile drawn by hand must not come to touch itself: a boolean would join or split it there.
-      checked.add(source);
       for (let i = 0; i < body.walls; i += 1) {
         yield;
         for (let j = i + 1; j < body.walls; j += 1) {
@@ -659,7 +657,10 @@ export function* guardBooleans({
           coincide(guardFaces(f, g, 'profile', f.neighbours.has(g)) ?? [], 'profile');
         }
       }
+      checked.add(source);
     }
+    // Noted last: a profile that is refused must be refused again by the next boolean, which marks its own operands.
+    bodies.set(leaf, body);
     return body;
   };
   for (const [index, { operation, cut, operands }] of booleans.entries()) {

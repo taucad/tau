@@ -405,6 +405,32 @@ describe('guardBooleans', () => {
     expect(model.failed({ t: 2.4 })).not.toEqual([]);
   });
 
+  it.each([
+    ['where it is', false],
+    ['moved', true],
+  ])('should refuse a profile that crosses itself in every boolean that uses it, %s', (_, isMoved) => {
+    // The bow tie is refused in the fuse; the cut that uses the result must not take it as checked.
+    const bowTie = [
+      op('draw', [-6, -4]),
+      op('pen.lineTo', [6, 4]),
+      op('pen.vLine', -8),
+      op('pen.lineTo', [-6, 4]),
+      op('pen.close'),
+    ];
+    const model = guard({ x: 3, h: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 60, 60), p['h']!),
+      ...solid(bowTie, 8),
+      ...solid(op('drawing.rectangle', 2, 2), 8, [20, 0, 0]),
+      fuse,
+      ...(isMoved ? [op('solid.translate', [p['x']!, 0, 5])] : []),
+      cut,
+    ]);
+    expect(model.marks.map(({ detail }) => detail)).toEqual([
+      expect.stringContaining('boolean:solid.fuse: two faces that cross'),
+      expect.stringContaining('boolean:solid.cut: two faces that cross'),
+    ]);
+  });
+
   it('should refuse a profile whose line runs back on the line before it', () => {
     const plate = (back: number) => (p: Scalars) => [
       ...solid(

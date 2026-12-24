@@ -40,10 +40,9 @@ for view in welcome projects model selection sliders parts conversation settings
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
-# The shared file, checked and drawn by the USD tools that come with macOS. For the eye: a runner without them is no failure.
+# The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
-{ usdchecker --arkit "$out/shared.usdz"; usdrecord --imageWidth 1024 "$out/shared.usdz" "$out/shared.png"; } > "$out/shared-tools.txt" 2>&1 || true
-cat "$out/shared-tools.txt"
+usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1

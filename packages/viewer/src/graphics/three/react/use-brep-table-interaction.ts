@@ -17,13 +17,16 @@ import { brepHostDrawWords } from '#graphics/three/materials/brep-table-wgsl.js'
 import type { ModelComponentEmphasis } from '#graphics/three/materials/model-component-appearance.js';
 import { emptyModelEmphasisSet, setModelEmphasisSet } from '#graphics/three/materials/model-emphasis-registry.js';
 import type { ModelEmphasisSet } from '#graphics/three/materials/model-emphasis-registry.js';
+import { subscribeToMatcapLoad } from '#graphics/three/materials/matcap-material.js';
 import { gltfEdgeColorDarkMode, gltfEdgeColorLightMode } from '#graphics/three/overlay-colors.constants.js';
+import { darkModeIntensityScale } from '#graphics/three/utils/lights.utils.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { useModelGpuPick } from '#graphics/three/react/use-model-gpu-pick.js';
 import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import {
   createPendingModelPick,
   isPendingModelPick,
+  resolveComponentVisualStateWithManifest,
   resolveModelComponentEmphasisWithManifest,
   resolveModelContextMenuAction,
   resolveModelPointerClickAction,
@@ -144,7 +147,8 @@ const noComponents: ReadonlySet<string> = new Set();
 /**
  * A table's components in the viewer's model interaction (blueprint work package W42), as a glTF scene's are: the GPU pick
  * answers the group's rays with the component, the face and the edge under the pointer; hover, click, context menu and a
- * miss drive the unit's state; the unit's emphasis, hidden and isolated components reach the faces and the edge lines.
+ * miss drive the unit's state; the unit's emphasis, hidden and isolated components reach the faces and the edge lines,
+ * and its opacities and focus the faces.
  *
  * Emphasis is meshes and materials that exist already, so a hover or a selection compiles no shader: what the passes need
  * is compiled in the frames after the first table is drawn.
@@ -156,6 +160,7 @@ export function useBrepTableInteraction({
   shown,
   groupRef,
   unitId,
+  enableMatcap,
   enableSurfaces,
   enableLines,
   onModelComponentSecondaryPointerCandidate,
@@ -164,6 +169,7 @@ export function useBrepTableInteraction({
   // oxlint-disable-next-line typescript/no-restricted-types -- React refs use null
   groupRef: Readonly<{ current: Group | null }>;
   unitId: string;
+  enableMatcap: boolean;
   enableSurfaces: boolean;
   enableLines: boolean;
   onModelComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
@@ -303,7 +309,8 @@ export function useBrepTableInteraction({
 
   const unitState = useModelInteractionSelector((state) => getModelInteractionUnitState(state.context, unitId));
   const isHoverSuppressed = useGraphicsSelector((state) => state.context.viewerHoverSuppressionReasons.length > 0);
-  const { hiddenComponentIds, isolatedComponentIds, focusedComponentId, selectedComponentIds } = unitState;
+  const { hiddenComponentIds, isolatedComponentIds, focusedComponentId, selectedComponentIds, opacityByComponentId } =
+    unitState;
   const hoveredComponentId = isHoverSuppressed ? undefined : unitState.hoveredComponentId;
 
   /** The instances out of view; a new table starts with none hidden. */
@@ -328,6 +335,41 @@ export function useBrepTableInteraction({
     );
     invalidate();
   }, [components, hiddenComponentIds, invalidate, isolatedComponentIds, pack, presenter]);
+
+  /** The faded instances; a new table starts with none. */
+  useLayoutEffect(() => {
+    if (presenter === undefined || components === undefined || pack === undefined) {
+      return;
+    }
+    const isolated = new Set(isolatedComponentIds);
+    const focused = focusedComponentId === undefined ? noComponents : new Set([focusedComponentId]);
+    presenter.setOpacities(
+      new Map(
+        [...components.componentIds].map(([instance, componentId]) => [
+          instance,
+          resolveComponentVisualStateWithManifest({
+            componentId,
+            manifest: components.manifest,
+            hiddenComponentIds: noComponents,
+            isolatedComponentIds: isolated,
+            focusedComponentIds: focused,
+            opacityByComponentId,
+          }).opacity,
+        ]),
+      ),
+    );
+    invalidate();
+  }, [components, focusedComponentId, invalidate, isolatedComponentIds, opacityByComponentId, pack, presenter]);
+
+  const matcapTint = colorScheme === 'dark' ? darkModeIntensityScale : 1;
+  useLayoutEffect(() => {
+    if (presenter === undefined) {
+      return undefined;
+    }
+    presenter.setMatcap(enableMatcap ? matcapTint : undefined);
+    invalidate();
+    return enableMatcap ? subscribeToMatcapLoad(invalidate) : undefined;
+  }, [enableMatcap, invalidate, matcapTint, presenter]);
 
   useLayoutEffect(() => {
     const [edges, componentMeshes] = [edgesRef.current, componentMeshesRef.current];

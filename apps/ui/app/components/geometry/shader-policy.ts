@@ -227,11 +227,14 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/materials/brep-table-trims.ts',
       // The steps of a parameter drag, written into the blocks on screen (W43).
       'packages/viewer/src/graphics/three/materials/brep-table-preview.ts',
+      // The meshes of the faces light passes through, and where each instance's draws are in the blocks (W42).
+      'packages/viewer/src/graphics/three/materials/brep-table-blend.ts',
+      'packages/viewer/src/graphics/three/materials/brep-table-instance-runs.ts',
     ],
     modules: ['packages/viewer/src/graphics/three/materials/brep-table-presenter.node.ts'],
     authoring: ['tsl', 'brep-table-static'],
     backends: ['webgpu'],
-    risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
+    risks: ['camera', 'depth', 'custom-position', 'transparency', 'lifecycle', 'upstream-drift'],
   },
   {
     id: 'metal-morph-loader',
@@ -315,6 +318,12 @@ export const shaderEvidence = {
       // The table view beside the mesh view (W42): ids and edge lines in both cameras, and the ids of a preview's step.
       'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should answer the same component and face as the mesh, and draw its edge lines, $model $camera (A4, A5)',
       'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should keep the ids and move the edges with the trims during a parameter preview',
+      // W42: what light passes through, authored (the row above) and given by a person, against the mesh view, hovered
+      // without a compile; the sides, layers and order of its meshes, and none for an opaque table.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should hover, select and hide the component the mesh view does, and compile nothing for it, %s (A3)',
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should show $name as the mesh view does (A18)',
+      'packages/viewer/src/graphics/three/materials/brep-table-blend.test.ts::should add no mesh to a table without one, and take the meshes away when the last fades back',
+      'packages/viewer/src/graphics/three/materials/brep-table-blend.test.ts::should draw both sides of a material that lets light through, and the farther layer of a torus before the nearer',
       // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
       // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',

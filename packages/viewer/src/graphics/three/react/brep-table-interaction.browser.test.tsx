@@ -25,9 +25,12 @@ import { commands } from 'vitest/browser';
 import { planPreview } from '@taucad/scalar-core';
 import {
   brepTableMediaType,
+  faceFlag,
+  faceKind,
   intersectRay,
   readFaceTable,
   readParametricArtifact,
+  structureSignature,
   writeParametricArtifact,
 } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
@@ -43,6 +46,7 @@ import { CadViewer } from '#cad/cad-viewer.jsx';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
+import { matcapMaterial } from '#graphics/three/materials/matcap-material.js';
 import type * as tableMeshModule from '#graphics/three/react/brep-table-mesh.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
 import { isPendingModelPick } from '#graphics/three/react/gltf-mesh.jsx';
@@ -151,22 +155,106 @@ const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 };
 
-/** A glTF with its authored transparency off: opacity is not in the table view yet, and lines show through glass. */
-const opaque = (glb: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> => {
-  const bytes = new Uint8Array(glb);
-  const length = new DataView(bytes.buffer).getUint32(12, true);
-  const chunk = bytes.subarray(20, 20 + length);
-  const json = new TextDecoder().decode(chunk).replaceAll(',"alphaMode":"BLEND"', (match) => ' '.repeat(match.length));
-  chunk.set(new TextEncoder().encode(json));
-  return bytes;
+/**
+ * A build whose glTF and table agree on what a part is made of, with some components made of a material that lets light
+ * through. The bench tables were written with a part's colour alone, and call most parts open, which a producer's glTF
+ * then draws two-sided. A plane whose kernel frame is left-handed, as a revolve's first cap, also has its outside on
+ * the wrong side in them, which decides whether it is drawn before or behind the part's other faces: the glTF's
+ * normals set it right.
+ */
+const agreed = (
+  { mesh, table }: Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>,
+  opacities: Readonly<Record<number, number>> = {},
+): { mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> } => {
+  const read = readFaceTable(new Uint8Array(table));
+  if (!read.ok) {
+    throw new Error(read.issues[0].code);
+  }
+  const { value } = read;
+  const length = new DataView(mesh.buffer).getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(mesh.subarray(20, 20 + length))) as {
+    meshes: Array<{
+      primitives: Array<{
+        mode?: number;
+        material: number;
+        indices: number;
+        attributes: { NORMAL: number };
+        extras: { faceGroups: Array<{ faceId: number; start: number }> };
+      }>;
+    }>;
+    accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number }>;
+    bufferViews: Array<{ byteOffset?: number }>;
+    materials: Array<{
+      alphaMode?: string;
+      doubleSided?: boolean;
+      pbrMetallicRoughness: { baseColorFactor?: number[]; roughnessFactor?: number; metallicFactor?: number };
+    }>;
+  };
+  const binary = new DataView(mesh.buffer, mesh.byteOffset + 28 + length);
+  const offsetOf = (accessor: number): number => {
+    const { bufferView, byteOffset = 0 } = json.accessors[accessor]!;
+    return (json.bufferViews[bufferView]!.byteOffset ?? 0) + byteOffset;
+  };
+  for (const [instance, { part }] of value.header.instances.entries()) {
+    const primitive = json.meshes[instance]!.primitives.find(({ mode }) => (mode ?? 4) === 4)!;
+    const [faces, surfaces] = [value.words(part, 'faces'), value.floats(part, 'surfaces')];
+    for (const { faceId, start } of primitive.extras.faceGroups) {
+      const face = faceId * 16;
+      if (faces[face] === faceKind.plane) {
+        const isWide = json.accessors[primitive.indices]!.componentType === 5125;
+        const index = offsetOf(primitive.indices) + start * (isWide ? 4 : 2);
+        const vertex = isWide ? binary.getUint32(index, true) : binary.getUint16(index, true);
+        const at = offsetOf(primitive.attributes.NORMAL) + vertex * 12;
+        // The glTF is y-up: its (x, y, z) is the table's (x, z, -y).
+        const [x, z, y] = [0, 4, 8].map((step) => binary.getFloat32(at + step, true)) as [number, number, number];
+        const axis = faces[face + 1]! + 9;
+        const outward = surfaces[axis]! * x - surfaces[axis + 1]! * y + surfaces[axis + 2]! * z;
+        // oxlint-disable-next-line no-bitwise -- Face flags are a bit field.
+        faces[face + 4] = (faces[face + 4]! & ~faceFlag.reversed) | (outward < 0 ? faceFlag.reversed : 0);
+      }
+    }
+    const material = structuredClone(json.materials[primitive.material]!);
+    primitive.material = json.materials.length;
+    json.materials.push(material);
+    const { pbrMetallicRoughness: pbr } = material;
+    const color = pbr.baseColorFactor ?? [1, 1, 1, 1];
+    pbr.baseColorFactor = color;
+    const opacity = opacities[instance] ?? (material.alphaMode === 'BLEND' ? color[3]! : 1);
+    material.doubleSided = opacity < 1 || !value.header.parts[part]!.closed;
+    if (opacity < 1) {
+      color[3] = opacity;
+      material.alphaMode = 'BLEND';
+    }
+    const record = [...color.slice(0, 3), opacity, pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1];
+    value.floats(-1, 'materials').set(record, value.words(part, 'faces')[6]! * 8);
+  }
+  // The header names the structure the faces' flags are part of: 64 digits, written over in place.
+  const header = new TextDecoder('latin1').decode(value.bytes);
+  value.bytes.set(new TextEncoder().encode(structureSignature(value)), header.indexOf(value.header.structure));
+  const text = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
+  padded.set(text);
+  const rest = mesh.subarray(20 + length);
+  const glb = new Uint8Array(20 + padded.length + rest.length);
+  glb.set(mesh.subarray(0, 20));
+  glb.set(padded, 20);
+  glb.set(rest, 20 + padded.length);
+  const view = new DataView(glb.buffer);
+  view.setUint32(8, glb.length, true);
+  view.setUint32(12, padded.length, true);
+  return { mesh: glb, table: value.bytes };
 };
 
 type Models = Readonly<{ mesh?: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
 
-const benchModel = async (model: string): Promise<Models> => ({
-  mesh: opaque(await readFixture(`${benchFixtures}${model}.glb.gz`)),
-  table: await readFixture(`${benchFixtures}${model}.table.bin.gz`),
-});
+const benchModel = async (model: string, opacities?: Readonly<Record<number, number>>): Promise<Required<Models>> =>
+  agreed(
+    {
+      mesh: await readFixture(`${benchFixtures}${model}.glb.gz`),
+      table: await readFixture(`${benchFixtures}${model}.table.bin.gz`),
+    },
+    opacities,
+  );
 
 const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
   const parametric = readParametricArtifact(bytes);
@@ -181,7 +269,7 @@ const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
 };
 
 type ViewKind = 'mesh' | 'table';
-type Shown = Readonly<{ kind: ViewKind; enableLines?: boolean }>;
+type Shown = Readonly<{ kind: ViewKind; enableLines?: boolean; enableMatcap?: boolean }>;
 
 const requireState = (): RootState => {
   if (!state) {
@@ -269,7 +357,7 @@ const mountViewer = async (
       ? { mimeType: 'model/gltf-binary', content: bytes.mesh! }
       : { mimeType: brepTableMediaType, content: bytes.table };
   const artifacts = { mesh: artifactOf('mesh'), table: artifactOf('table') };
-  const viewerOf = ({ kind, enableLines = true }: Shown): React.JSX.Element => (
+  const viewerOf = ({ kind, enableLines = true, enableMatcap = false }: Shown): React.JSX.Element => (
     <div style={{ width, height, position: 'relative' }}>
       <ViewerEnvironmentProvider value={{ ...defaultViewerEnvironment, colorScheme, graphicsBackend: 'webgpu' }}>
         <KeyboardProvider>
@@ -279,6 +367,7 @@ const mountViewer = async (
               enableAxes={false}
               enableGizmo={false}
               enableLines={enableLines}
+              enableMatcap={enableMatcap}
               artifact={artifacts[kind]}
               artifactHash={kind}
               sourceFile={sourceFile}
@@ -656,6 +745,50 @@ const compareEdges = async (table: FaceTable): Promise<{ edges: number; wrong: r
   return { edges, wrong };
 };
 
+type Difference = Readonly<{
+  pixels: number;
+  mean: number;
+  p99: number;
+  near: Readonly<{ mean: number; p99: number }>;
+}>;
+
+/**
+ * How far two pictures of the model are apart in 255ths, over the pixels where either differs from the page, by the
+ * channel furthest apart (A18). `near` lets a pixel match one beside it: a mesh's outlines and facets lie up to a pixel
+ * off the surface's own.
+ */
+const difference = (a: Uint8ClampedArray, b: Uint8ClampedArray, page: Uint8ClampedArray): Difference => {
+  const [stepX, stepY] = [4, width * 4];
+  const apart = (one: Uint8ClampedArray, other: Uint8ClampedArray, [at, to]: readonly [number, number]): number =>
+    Math.max(...[0, 1, 2].map((channel) => Math.abs(one[at + channel]! - other[to + channel]!)));
+  const beside = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dy * stepY + dx * stepX));
+  const nearest = (one: Uint8ClampedArray, other: Uint8ClampedArray, at: number): number =>
+    Math.min(
+      ...beside.map((step) => (at + step < 0 || at + step >= other.length ? 255 : apart(one, other, [at, at + step]))),
+    );
+  const [all, near]: [number[], number[]] = [[], []];
+  for (let at = 0; at < a.length; at += 4) {
+    if (apart(a, page, [at, at]) > 1 || apart(b, page, [at, at]) > 1) {
+      all.push(apart(a, b, [at, at]));
+      near.push(Math.max(nearest(a, b, at), nearest(b, a, at)));
+    }
+  }
+  const statistics = (values: number[]): Readonly<{ mean: number; p99: number }> => ({
+    mean: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(3)),
+    p99: values.toSorted((x, y) => x - y)[Math.floor(values.length * 0.99)]!,
+  });
+  return { pixels: all.length, ...statistics(all), near: statistics(near) };
+};
+
+/** The page behind the table view, without the model. */
+const capturePage = async (): Promise<Uint8ClampedArray> => {
+  const root = pickRootOf('table');
+  root.visible = false;
+  const page = await capture();
+  root.visible = true;
+  return page;
+};
+
 const models = ['gridfinity-box', 'drinking-glass', 'helical-gear', 'six-axis-arm'] as const;
 const cameras = [
   { camera: 'perspective', fov: 40 },
@@ -704,6 +837,7 @@ describe('the table view beside the mesh view', () => {
       const tableWith = await capture();
       await viewer.show({ kind: 'table', enableLines: false });
       const tableWithout = await capture();
+      const surfaces = difference(meshWithout, tableWithout, await capturePage());
 
       const meshLines = linePixels(meshWith, meshWithout, 40);
       const tableLines = linePixels(tableWith, tableWithout, 24);
@@ -712,6 +846,7 @@ describe('the table view beside the mesh view', () => {
         differing,
         mesh: covered(meshLines, tableLines),
         table: covered(tableLines, meshLines),
+        surfaces,
       };
       evidence[`${model} ${camera}`] = { ...results, wrong: wrong.slice(0, 20) };
       console.info(`W42 ${model} ${camera} ${JSON.stringify(results)} ${wrong.slice(0, 5).join(' | ')}`);
@@ -727,6 +862,11 @@ describe('the table view beside the mesh view', () => {
       expect(results.mesh.share).toBeGreaterThanOrEqual(0.99);
       // The other way is looser: the mesh view loses parts of the lines at the glass's thin rim.
       expect(results.table.share).toBeGreaterThanOrEqual(0.94);
+      expect(surfaces.mean).toBeLessThanOrEqual(2);
+      if (model === 'drinking-glass') {
+        // The others have facets and outlines enough that their opaque pictures differ by more at the 99th percentile.
+        expect(surfaces.p99).toBeLessThanOrEqual(8);
+      }
     },
     300_000,
   );
@@ -756,6 +896,9 @@ describe('the table view beside the mesh view', () => {
         await viewer.show({ kind });
         viewer.actor.send({ type: 'clearModelComponentSelection', unitId, source: 'viewer' });
         viewer.actor.send({ type: 'clearModelComponentFocus', unitId, source: 'viewer' });
+        for (const componentId of [hoveredId, otherId]) {
+          viewer.actor.send({ type: 'setModelComponentOpacity', unitId, componentId, opacity: 1, source: 'viewer' });
+        }
         const compiled = countDevice();
         const milliseconds: Record<string, number> = {};
         const keep = async (name: string): Promise<void> => {
@@ -811,6 +954,28 @@ describe('the table view beside the mesh view', () => {
           expect(behind === undefined ? undefined : getBrepTablePick(behind)?.componentId).not.toBe(hoveredId);
           await keep('hidden');
           expect(compiled).toEqual({ shaderModules: 0, pipelines: 0 });
+          viewer.actor.send({ type: 'showModelComponent', unitId, componentId: hoveredId, source: 'viewer' });
+        }
+
+        // Two components a person fades, one of them selected before: seen through alike, and hovered without a compile.
+        viewer.actor.send({ type: 'clearModelComponentSelection', unitId, source: 'viewer' });
+        viewer.actor.send({ type: 'clearModelComponentFocus', unitId, source: 'viewer' });
+        for (const componentId of [hoveredId, otherId]) {
+          viewer.actor.send({ type: 'setModelComponentOpacity', unitId, componentId, opacity: 0.4, source: 'viewer' });
+        }
+        await keep('faded');
+        if (kind === 'table') {
+          const compiledFaded = countDevice();
+          point('pointermove', hoveredAt);
+          await vi.waitFor(
+            () => {
+              expect(viewer.unit().hoveredComponentId).toBe(hoveredId);
+            },
+            { timeout: 20_000 },
+          );
+          await keep('faded-and-hovered');
+          expect(compiledFaded).toEqual({ shaderModules: 0, pipelines: 0 });
+          pictures['page'] = await capturePage();
         }
         costs[kind] = Object.fromEntries(
           Object.entries(milliseconds).map(([name, value]) => [name, value / milliseconds['idle']!]),
@@ -830,7 +995,19 @@ describe('the table view beside the mesh view', () => {
       evidence[`emphasis ${colorScheme}`] = emphasis;
       console.info(`W42 emphasis, ${colorScheme} ${JSON.stringify(emphasis)}`);
       console.info(`W42 cost over idle, ${colorScheme} ${JSON.stringify(costs)}`);
+      const apart = Object.fromEntries(
+        ['idle', 'faded'].map((name) => [
+          name,
+          difference(pictures[`${name}-mesh`]!, pictures[`${name}-table`]!, pictures['page']!),
+        ]),
+      ) as Record<'idle' | 'faded', Difference>;
+      const changed = difference(pictures['idle-table']!, pictures['faded-table']!, pictures['page']!);
+      evidence[`faded ${colorScheme}`] = { ...apart, changed };
+      console.info(`W42 faded, ${colorScheme} ${JSON.stringify({ ...apart, changed })}`);
       viewer.stop();
+      expect(changed.mean).toBeGreaterThan(5);
+      expect(apart.faded.mean).toBeLessThanOrEqual(2);
+      expect(apart.faded.p99).toBeLessThanOrEqual(apart.idle.p99);
       expect(emphasis['hovered']!.mesh.pixels).toBeGreaterThan(500);
       expect(emphasis['hovered']!.mesh.share).toBeGreaterThanOrEqual(0.97);
       expect(emphasis['selected']!.mesh.share).toBeGreaterThanOrEqual(0.97);
@@ -911,4 +1088,104 @@ describe('the table view beside the mesh view', () => {
     preview.clear();
     viewer.stop();
   }, 300_000);
+});
+
+type OpacityCase = Readonly<{
+  name: string;
+  model: string;
+  fov: number;
+  authored?: Readonly<Record<number, number>>;
+  given?: Readonly<Record<number, number>>;
+  focused?: number;
+  enableMatcap?: boolean;
+}>;
+const opacityCases: readonly OpacityCase[] = [
+  // Tori: a ray meets the glass's base up to four times.
+  { name: 'glass given', model: 'drinking-glass', fov: 40, given: { 0: 0.6 } },
+  { name: 'glass given orthographic', model: 'drinking-glass', fov: 0, given: { 0: 0.6 } },
+  { name: 'glass matcap', model: 'drinking-glass', fov: 40, enableMatcap: true },
+  { name: 'gearbox plain', model: 'spur-gearbox', fov: 40 },
+  { name: 'gearbox authored', model: 'spur-gearbox', fov: 40, authored: { 0: 0.3 } },
+  { name: 'gearbox authored nested', model: 'spur-gearbox', fov: 40, authored: { 0: 0.3, 1: 0.5, 2: 0.4 } },
+  { name: 'gear plain', model: 'helical-gear', fov: 40 },
+  { name: 'gear given', model: 'helical-gear', fov: 40, given: { 0: 0.5 } },
+  { name: 'gear authored', model: 'helical-gear', fov: 40, authored: { 0: 0.5 } },
+  { name: 'box given', model: 'gridfinity-box', fov: 40, given: { 0: 0.5 } },
+  { name: 'arm plain', model: 'six-axis-arm', fov: 40 },
+  { name: 'arm given', model: 'six-axis-arm', fov: 40, given: { 1: 0.5, 2: 0.25, 3: 0.6, 5: 0.5 } },
+  { name: 'arm focused', model: 'six-axis-arm', fov: 0, focused: 3 },
+  { name: 'arm matcap given', model: 'six-axis-arm', fov: 40, given: { 1: 0.5, 2: 0.25 }, enableMatcap: true },
+];
+
+/** A matcap with a colour of its own in every direction: the application's file is not served here. */
+const drawMatcap = (): void => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext('2d')!;
+  const picture = context.createImageData(256, 256);
+  for (let index = 0; index < 256 * 256; index++) {
+    picture.data.set([index % 256, Math.floor(index / 256), 160, 255], index * 4);
+  }
+  context.putImageData(picture, 0, 0);
+  const texture = matcapMaterial();
+  texture.image = canvas;
+  texture.needsUpdate = true;
+};
+
+// The evidence run's: the merge check compares the glass as authored and two faded components above.
+describe.runIf(isEvidenceKept)('opacity and appearance beside the mesh view', () => {
+  it.each(opacityCases)(
+    'should show $name as the mesh view does (A18)',
+    async ({ name, model, fov, authored = {}, given = {}, focused, enableMatcap = false }) => {
+      if (enableMatcap) {
+        drawMatcap();
+      }
+      const models = await benchModel(model, authored);
+      const viewer = await mountViewer(models, { fov });
+      const { componentIds } = createBrepTableComponents(tableOf(models.table), { sourceFile });
+      const pictures: Record<string, Uint8ClampedArray> = {};
+      for (const kind of ['mesh', 'table'] as const) {
+        // oxlint-disable no-await-in-loop -- One view after the other.
+        await viewer.show({ kind, enableMatcap });
+        for (const [instance, opacity] of Object.entries(given)) {
+          viewer.actor.send({
+            type: 'setModelComponentOpacity',
+            unitId,
+            componentId: componentIds.get(Number(instance))!,
+            opacity,
+            source: 'viewer',
+          });
+        }
+        if (focused !== undefined) {
+          viewer.actor.send({
+            type: 'focusModelComponent',
+            unitId,
+            componentId: componentIds.get(focused)!,
+            source: 'viewer',
+          });
+        }
+        await settle(true);
+        for (const enableLines of [true, false]) {
+          await viewer.show({ kind, enableLines, enableMatcap });
+          const picture = await capture();
+          pictures[`${kind}${enableLines ? '' : '-no-lines'}`] = picture;
+          await saveCapture(`opacity-${name.replaceAll(' ', '-')}-${kind}${enableLines ? '' : '-no-lines'}`, picture);
+        }
+        if (kind === 'table') {
+          pictures['page'] = await capturePage();
+        }
+        // oxlint-enable no-await-in-loop
+      }
+      const results = {
+        lines: difference(pictures['mesh']!, pictures['table']!, pictures['page']!),
+        surfaces: difference(pictures['mesh-no-lines']!, pictures['table-no-lines']!, pictures['page']!),
+      };
+      evidence[`opacity ${name}`] = results;
+      console.info(`W42-2 ${name} ${JSON.stringify(results)}`);
+      viewer.stop();
+      expect(results.surfaces.mean).toBeLessThanOrEqual(2);
+    },
+    300_000,
+  );
 });

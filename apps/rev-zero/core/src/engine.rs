@@ -429,7 +429,13 @@ impl Engine {
         Self {
             state: Mutex::default(),
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
-            planner: Planner::new(vec![Box::new(OpenRscad::default()), Box::new(Fields), Box::new(Usd)]),
+            planner: Planner::new(vec![
+                Box::new(OpenRscad::default()),
+                Box::new(Fields),
+                Box::new(Usd),
+                #[cfg(feature = "replicad")]
+                Box::new(crate::replicad::Replicad::default()),
+            ]),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
             store: folder.and_then(|folder| Store::new(PathBuf::from(folder)).ok()),

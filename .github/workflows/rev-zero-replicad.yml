@@ -1,0 +1,84 @@
+name: Rev0 Replicad
+
+# Builds the optional Replicad kernel (apps/rev-zero/core/replicad) for the iPhone, and runs models with it in the
+# simulator. It ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/core/replicad/**
+      - apps/rev-zero/core/src/replicad.rs
+      - apps/rev-zero/core/src/kernel.rs
+      - apps/rev-zero/core/Cargo.*
+      - apps/rev-zero/scripts/build-replicad.sh
+      - .github/workflows/rev-zero-replicad.yml
+
+concurrency:
+  group: rev-zero-replicad-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  kernel:
+    name: Kernel (${{ matrix.target }})
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: device
+            triple: aarch64-apple-ios
+          - target: simulator
+            triple: aarch64-apple-ios-sim
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: '26.0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: opencascade
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/${{ matrix.target }}/lib
+            apps/rev-zero/core/replicad/native/${{ matrix.target }}/include
+          key: rev-zero-opencascade-${{ matrix.target }}-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal --target ${{ matrix.triple }}
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+      - name: Prepare OpenCascade and Replicad
+        run: scripts/build-replicad.sh ${{ matrix.target }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.opencascade.outputs.cache-hit != 'true'
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/${{ matrix.target }}/lib
+            apps/rev-zero/core/replicad/native/${{ matrix.target }}/include
+          key: ${{ steps.opencascade.outputs.cache-primary-key }}
+      - name: Build the kernel
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} --workspace --features replicad --lib --examples
+      - name: Run models in the simulator
+        if: matrix.target == 'simulator'
+        run: |
+          device="$(xcrun simctl list devices available --json | python3 -c 'import json, sys; print([d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1])')"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          models=()
+          for name in birdhouse bottle cycloidal-gear gridfinity-box hex-screwdriver table vase; do
+            models+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
+          done
+          echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
+          run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
+          xcrun simctl spawn "$device" "$run" "${models[@]}"
+          # An iPhone runs an app's scripts without compiling them.
+          SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
+          xcrun simctl shutdown "$device"

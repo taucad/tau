@@ -1,0 +1,17 @@
+[package]
+name = "rev-zero-replicad"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+publish = false
+description = "Replicad's TypeScript over native OpenCascade, behind a small safe interface"
+links = "rev-zero-replicad"
+
+[dependencies]
+# Reads TypeScript, checks loops and functions, and removes the types.
+oxc = { version = "0.164.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"

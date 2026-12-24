@@ -30,7 +30,7 @@ The web version ran out of memory on phones. Treat growth as a defect.
 
 ## Code
 
-- Native only: no web view, JavaScript or WebAssembly. No third-party Swift package. A new Rust dependency needs a line in the charter.
+- Native only: no web view, JavaScript or WebAssembly. The one exception is `core/replicad`, which may run model scripts in JavaScriptCore; the app is built without it until the owner has tried it (charter D24). No third-party Swift package. A new Rust dependency needs a line in the charter.
 - The core knows nothing about iOS, so it can move to other platforms. Keep Apple types out of `core/` and geometry out of `App/`.
 - Swift 6 with complete concurrency checking and warnings as errors. Screens and state are on the main actor; the engine and the store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Fail with an error that `message(for:)` can turn into a sentence a non-technical person understands.

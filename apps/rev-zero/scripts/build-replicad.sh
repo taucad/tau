@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Prepares what core/replicad compiles against: OpenCascade as static libraries, and Replicad as one
+# script. OpenCascade takes a while the first time and is then kept in core/replicad/native.
+#
+# Usage: scripts/build-replicad.sh <linux|device|simulator>
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../core/replicad"
+target="${1:-}"
+version=V8_0_2
+commit=83f9abe9477af36e4ca218e1468068aed052779f
+work="$PWD/native"
+out="$work/$target"
+
+apple=()
+case "$target" in
+  linux) ;;
+  device) sdk=iphoneos ;;
+  simulator) sdk=iphonesimulator ;;
+  *) echo "usage: $0 <linux|device|simulator>" >&2; exit 2 ;;
+esac
+if [[ "$target" != linux ]]; then
+  apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
+fi
+mkdir -p "$work/packages"
+
+npm install --silent --no-save --prefix "$work/packages" --ignore-scripts \
+  replicad@npm:@taulabs/replicad@1.2.1-taulabs.3 culori@4.0.2 geist@1.7.2 esbuild@0.28.1
+modules="$work/packages/node_modules"
+NODE_PATH="$modules" "$modules"/@esbuild/*/bin/esbuild js/host.js --bundle --minify --keep-names --format=iife \
+  --platform=browser --alias:replicad="$modules/replicad" --log-level=warning --outfile="$work/replicad.js"
+base64 < "$modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf" | tr -d '\n' > "$work/font.txt"
+
+[[ -d "$out/lib" ]] && exit 0
+[[ -d "$work/source" ]] || git clone --quiet --depth 1 --branch "$version" https://github.com/Open-Cascade-SAS/OCCT.git "$work/source"
+[[ "$(git -C "$work/source" rev-parse HEAD)" == "$commit" ]]
+# Without this the same call can give another shape each time (see the patch's first lines).
+git -C "$work/source" checkout --quiet -- . && git -C "$work/source" apply "$PWD/occt/repeatable.patch"
+off=(-DBUILD_MODULE_DataExchange=OFF -DBUILD_MODULE_ApplicationFramework=OFF -DBUILD_MODULE_Visualization=OFF -DBUILD_MODULE_Draw=OFF)
+# `${a[@]+...}`: the shell on a Mac treats an empty list as unset.
+cmake -S "$work/source" -B "$out/objects" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRARY_TYPE=Static \
+  -DINSTALL_DIR="$out" -DUSE_FREETYPE=OFF -DUSE_TK=OFF -DUSE_OPENGL=OFF -DUSE_XLIB=OFF -DBUILD_DOC_Overview=OFF \
+  "${off[@]}" ${apple[@]+"${apple[@]}"} > "$out.log" 2>&1 || { tail -40 "$out.log"; exit 1; }
+ninja -C "$out/objects" install >> "$out.log" 2>&1 || { grep -A5 -E "error|FAILED" "$out.log" | head -60; exit 1; }
+rm -rf "$out/objects"

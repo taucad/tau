@@ -1,0 +1,38 @@
+// What Rust calls. Every function may be called from any thread; one runs at a time.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+extern "C" {
+struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh;
+struct RzStop { bool (*asked)(const void*); const void* who; };
+struct RzText { const char* at; size_t length; };
+struct RzModule { RzText path, code; };
+// Why a call gave no answer.
+enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2 };
+
+RzEngine* rz_open(RzText library);
+void rz_close(RzEngine*);
+// Bytes kept between runs, roughly. `rz_trim` lets go of the oldest until `bytes` are left.
+size_t rz_kept(RzEngine*);
+void rz_trim(RzEngine*, size_t bytes);
+
+// `font` is a TrueType file in base64, or empty for a model without text.
+RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop);
+RzError rz_plan_error(const RzPlan*, RzText* message);
+size_t rz_plan_parts(const RzPlan*);
+const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, RzText* title);
+size_t rz_plan_echoes(const RzPlan*);
+RzText rz_plan_echo(const RzPlan*, size_t);
+void rz_plan_free(RzPlan*);
+
+RzShape* rz_shape_share(const RzShape*);
+void rz_shape_free(RzShape*);
+
+// Triangles of one shape, or of several fused into one. They face outward.
+RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop);
+RzError rz_mesh_error(const RzMesh*, RzText* message);
+const double* rz_mesh_points(const RzMesh*, size_t* count);
+const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
+void rz_mesh_free(RzMesh*);
+}

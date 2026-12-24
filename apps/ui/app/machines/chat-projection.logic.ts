@@ -59,8 +59,8 @@ import type { AgentHostApproval, AgentHostLiveBlocks } from '@taucad/chat-ui/ser
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
-import type { StoredRunId } from '@taucad/agent-host/wire';
-import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { StoredRunId, Stored } from '@taucad/agent-host/wire';
+import type { TurnId, MessageId } from '@taucad/project-core/chat-history-id';
 
 /** One read's answer, as the host's `read` and `attach` return it (W3 CL-R13). @public */
 export type ChatProjectionReadAnswer = Parameters<typeof foldReadAnswer>[1];
@@ -156,7 +156,7 @@ type ProjectedMessageRange = Readonly<{
 export type TranscriptSegment = Readonly<{
   user?: MyUIMessage;
   chunks: ProjectedChunks;
-  providerIds?: readonly string[];
+  providerIds?: ReadonlyArray<Stored<MessageId>>;
   messages?: readonly ProjectedMessageRange[];
 }>;
 
@@ -176,7 +176,7 @@ export type RunView = Readonly<{
   steering?: MyUIMessage;
   segmentId?: string;
   /** Provider identities resolve rewind prefixes independently from context compaction. */
-  providerIds?: readonly string[];
+  providerIds?: ReadonlyArray<Stored<MessageId>>;
   retired?: true;
   /**
    * The run's cancelled row says the person took the request back before the turn was kept (`TURN_WITHDRAWN`), read

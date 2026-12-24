@@ -13,6 +13,7 @@ import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-wo
 import type { StoredRunId } from '@taucad/agent-host/wire';
 import type { TurnId } from '@taucad/project-core/chat-history-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * A turn that ended without recording a revision, as a surface reads it.
@@ -29,7 +30,7 @@ export type TurnOutcomeNotice = Readonly<{
   kind: 'conflicted' | 'failed';
   turnId: TurnId;
   /* The chat as the revision engine names it (its record's id): a notice for a chat the kind refuses is still shown. */
-  chatId: string;
+  chatId: ChatName;
   code: string | undefined;
 }>;
 

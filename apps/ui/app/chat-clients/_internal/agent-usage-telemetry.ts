@@ -40,7 +40,7 @@ import { reportAutoKernelTurn } from '#chat-clients/_internal/kernel-selection-t
 import type { AutoKernelTurn, SettledTurnFacts } from '#chat-clients/_internal/kernel-selection-telemetry.js';
 import type { StoredRunId } from '@taucad/agent-host/wire';
 import type { ToolCallId } from '@taucad/project-core/chat-history-id';
-import type { KernelId } from '@taucad/types';
+import type { KernelId } from '@taucad/types/constants';
 
 type AgentTurnDetail = Extract<ClientMetricEntry, { name: 'agent.turn' }>['detail'];
 type AgentSessionDetail = Extract<ClientMetricEntry, { name: 'agent.session' }>['detail'];

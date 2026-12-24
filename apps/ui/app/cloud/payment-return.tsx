@@ -16,6 +16,8 @@ import {
   recoverPaymentAction,
 } from '@taucad/billing-ui/lib/billing-payment-client';
 import { useCloudFinancialSession } from '#cloud/cloud-financial-session.js';
+import type { PaymentActionId } from '@taucad/billing/billing-ids';
+import { paymentActionIdSchema } from '@taucad/billing/billing-ids';
 
 /*
  * The payment and portal return (I7) and the desktop payment follow-up (D14): Cloud-only. The pinned `cloud` build's
@@ -40,7 +42,6 @@ const billingReturnParameter = stringParameter();
 // Stripe tells billing about a portal change by webhook, so the plan is re-read a few times after the return.
 const portalRefreshDelaysMilliseconds = [2000, 5000, 10_000, 20_000];
 const billingUpdatedMessage = 'Subscription updated.';
-const paymentActionIdPattern = /^[A-Za-z0-9._:-]{1,128}$/u;
 
 /** Whether billing has yet to hear how the payment ended, which settles the action without the customer. */
 const isAwaitingOutcome = (action: WirePaymentAction): boolean =>
@@ -100,7 +101,7 @@ export const useCloudPaymentActionReturn = (): void => {
    * re-check below outlives the URL it arrived on, and reading the live value
    * would tear it down the moment it removes itself. Checkout returns on a
    * fresh load, so the mount value is the returned action. */
-  const [actionId] = useState(returnedActionId);
+  const [actionId] = useState(() => paymentActionIdSchema.safeParse(returnedActionId).data);
   useAnnouncePaymentAction(actionId, () => {
     clearReturnedAction('');
   });
@@ -118,12 +119,12 @@ export const paymentActionEndStates: ReadonlySet<WirePaymentAction['state']> = n
  * Announce one payment action's outcome with the existing copy, and keep following it while it settles: the body of
  * the payment return, for the URL's action and for a desktop's stored ones (adaptive app deployment mode D14).
  *
- * @param actionId - The action, or `''` for none.
+ * @param actionId - The action, or `undefined` for none.
  * @param onAnnounced - Called with the action once its first outcome is announced, or with nothing when the check
  *   failed.
  */
 export const useAnnouncePaymentAction = (
-  actionId: string,
+  actionId: PaymentActionId | undefined,
   onAnnounced: (action: WirePaymentAction | undefined) => void,
 ): void => {
   const { apiBaseUrl, environment, userId } = useBillingSession();
@@ -141,7 +142,7 @@ export const useAnnouncePaymentAction = (
     if (apiBaseUrl === undefined || environment === undefined || userId === undefined) {
       return;
     }
-    if (inspected.current || !paymentActionIdPattern.test(actionId)) {
+    if (inspected.current || actionId === undefined) {
       return;
     }
     inspected.current = true;
@@ -377,7 +378,7 @@ const subscribeWindowFocus = (listener: () => void): (() => void) => {
 const readWindowFocusRound = (): number => windowFocusRound;
 
 /** One stored action, announced with the return's own copy and forgotten once it reaches an end state. */
-function PendingPaymentAnnouncer({ actionId }: { readonly actionId: string }): undefined {
+function PendingPaymentAnnouncer({ actionId }: { readonly actionId: PaymentActionId }): undefined {
   useAnnouncePaymentAction(actionId, (action) => {
     /* A failed check keeps the id: the next focus asks again, until the day is up. */
     if (action !== undefined && paymentActionEndStates.has(action.state)) {
@@ -410,7 +411,9 @@ export function DesktopPaymentFollowUp(): React.JSX.Element | undefined {
   if (!isDesktopTarget() || environment === undefined || userId === undefined) {
     return undefined;
   }
-  const actionIds = pendingPaymentActions({ environment, ownerId: userId }, lastFocusAt);
+  const actionIds = pendingPaymentActions({ environment, ownerId: userId }, lastFocusAt).flatMap(
+    (stored) => paymentActionIdSchema.safeParse(stored).data ?? [],
+  );
   return (
     <>
       {actionIds.map((actionId) => (

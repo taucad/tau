@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { ENV } from '#environment.config.js';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
-import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import { githubConnectionIdSchema, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 
 const connectionSchema = z.object({
   id: githubConnectionIdSchema,
@@ -233,20 +233,24 @@ export const githubConnections = Object.freeze({
   start: async (
     returnTo: string,
     completionMode: 'browser' | 'desktop-poll' = 'browser',
-  ): Promise<{ attemptId: string; authorizationUrl: string }> => {
-    const started = await request('/connections/start', z.object({ attemptId: z.uuid(), authorizationUrl: z.url() }), {
-      method: 'POST',
-      body: JSON.stringify({ returnTo, completionMode }),
-    });
+  ): Promise<{ attemptId: GithubAttemptId; authorizationUrl: string }> => {
+    const started = await request(
+      '/connections/start',
+      z.object({ attemptId: githubAttemptIdSchema, authorizationUrl: z.url() }),
+      {
+        method: 'POST',
+        body: JSON.stringify({ returnTo, completionMode }),
+      },
+    );
     if (completionMode === 'browser') {
       /* R24: an expired attempt's callback cannot say where this one was going. */
       githubConnectReturn.remember(returnTo);
     }
     return started;
   },
-  complete: async (attemptId: string): Promise<GithubConnection> =>
+  complete: async (attemptId: GithubAttemptId): Promise<GithubConnection> =>
     request('/connections/complete', connectionSchema, { method: 'POST', body: JSON.stringify({ attemptId }) }),
-  cancel: async (attemptId: string): Promise<void> => {
+  cancel: async (attemptId: GithubAttemptId): Promise<void> => {
     await request(`/connection-attempts/${encodeURIComponent(attemptId)}`, z.void(), { method: 'DELETE' });
   },
   remove: async (connectionId: GithubConnectionId): Promise<void> => {

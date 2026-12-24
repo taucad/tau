@@ -13,15 +13,16 @@ use std::hash::Hasher;
 use std::sync::Arc;
 
 use manifold_rust::cancel::CancelToken;
+use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
-use crate::mesh::PartMesh;
+use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
-use crate::source::ParameterOverride;
+use crate::source::{Parameter, ParameterOverride};
 
 /// Names one shape for good: the same on every launch and every device.
 ///
@@ -130,10 +131,9 @@ pub(crate) struct Input<'a> {
     pub path: &'a str,
     /// Writes down what is read, which decides when the plan can be used again. Read files
     /// through this and nothing else.
-    pub files: &'a Recorder<'a>,
+    pub files: &'a Recorder,
     pub overrides: &'a [ParameterOverride],
     /// Plans other files, so a model can be made of models.
-    #[expect(dead_code, reason = "assemblies plan their parts")]
     pub planner: &'a Planner,
 }
 
@@ -153,6 +153,14 @@ pub(crate) trait Kernel: Send + Sync {
 
     /// The file endings it reads, without the dot.
     fn extensions(&self) -> &'static [&'static str];
+
+    /// The values a person or an assembly may set, in order. Must not run the program.
+    fn parameters(&self, text: &str) -> Vec<Parameter>;
+
+    /// What a person can change in the model. For most languages, the values its text declares.
+    fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
+        Ok(self.parameters(&input.text()?))
+    }
 
     /// Run the program and say what the model is made of. Must stop by itself: a generated
     /// program can loop forever.
@@ -176,11 +184,16 @@ pub(crate) trait Kernel: Send + Sync {
 pub(crate) struct Plan {
     pub parts: Vec<Part>,
     pub warnings: Vec<String>,
+    /// Parts that could not be planned and are missing from the model.
+    pub errors: Vec<String>,
     pub echoes: Vec<String>,
 }
 
 /// One placed part.
+#[derive(Clone)]
 pub(crate) struct Part {
+    /// Where it is in an assembly, such as `/HeatExchanger/Core`.
+    pub name: Option<Arc<str>>,
     pub recipe: Arc<dyn Recipe>,
     pub transform: Matrix,
     pub color: Option<[f32; 4]>,
@@ -210,4 +223,22 @@ pub(crate) struct Region {
     pub mode: DisplayMode,
     /// The corners of the region's box.
     pub corners: Vec<[f64; 3]>,
+}
+
+/// The eight corners of a box.
+pub(crate) fn corners(lo: [f64; 3], hi: [f64; 3]) -> Vec<[f64; 3]> {
+    (0..8).map(|i| std::array::from_fn(|axis| if i >> axis & 1 == 0 { lo[axis] } else { hi[axis] })).collect()
+}
+
+impl Region {
+    /// `None` when there is nothing in the mesh.
+    pub fn new(mesh: &Mesh, color: Option<[f32; 4]>, mode: DisplayMode) -> Option<Self> {
+        Self::creased(mesh, color, mode, CREASE_COSINE)
+    }
+
+    /// With another angle than the usual between faces that shade as one.
+    pub fn creased(mesh: &Mesh, color: Option<[f32; 4]>, mode: DisplayMode, crease_cosine: f64) -> Option<Self> {
+        let (lo, hi) = mesh.bbox()?;
+        Some(Self { mesh: PartMesh::new(mesh, crease_cosine), color, mode, corners: corners(lo, hi) })
+    }
 }

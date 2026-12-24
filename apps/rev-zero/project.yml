@@ -30,6 +30,9 @@ targets:
       - path: App
       - path: content/pack.json
         buildPhase: resources
+      - path: content/examples
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RevZeroCore
     info:

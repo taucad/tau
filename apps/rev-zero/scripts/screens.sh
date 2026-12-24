@@ -39,6 +39,12 @@ failed=0
 for view in welcome projects model selection sliders parts conversation settings; do
   shoot "$view" light || failed=1
 done
+for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
+# The simulator may show only the shared file's name, so the Mac's own Quick Look draws it too. For the eye: no picture
+# is not a failure.
+cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
+qlmanage -t -s 1024 -o "$out" "$out/shared.usdz" > "$out/quicklook.txt" 2>&1 & drawing=$!
+(sleep 60; kill "$drawing" 2> /dev/null) & wait "$drawing" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1
@@ -47,7 +53,7 @@ cat "$out/check-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
-cat "$out"/*.log | grep -E "^demo" | sort -u || true
+cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"
   failed=1

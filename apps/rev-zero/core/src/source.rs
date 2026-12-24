@@ -92,6 +92,19 @@ fn parse_literal(text: &str) -> Option<Expr> {
     Parser::new(tokens, &canonical).parse_expr().ok()
 }
 
+/// A parameter known only by its name and a plain literal, or `None` when the literal is not one.
+#[cfg(feature = "replicad")]
+pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
+    let value = customizer::parse_value(text)?;
+    let control = match &value {
+        ParamValue::Number(_) => ParameterControl::Number,
+        ParamValue::Bool(_) => ParameterControl::Toggle,
+        ParamValue::Text(_) => ParameterControl::Text { max_length: None },
+        ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
+    };
+    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), control })
+}
+
 /// The same literal as JSON, for models that are not written in OpenSCAD.
 #[cfg(feature = "replicad")]
 pub(crate) fn json(text: &str) -> Option<String> {

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -21,6 +22,7 @@ use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
+use crate::usd::{self, Usd};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 const MAXIMUM_PARTS: usize = 20_000;
@@ -56,6 +58,8 @@ pub struct Bounds {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Instance {
     pub mesh_key: u64,
+    /// Where the part is in an assembly, such as `/HeatExchanger/Core`.
+    pub name: Option<String>,
     /// Column-major 4×4, sixteen values.
     pub transform: Vec<f32>,
     /// Red, green, blue, alpha from 0 to 1; `None` when the model sets no colour.
@@ -94,6 +98,8 @@ pub enum ExportFormat {
     Stl,
     ThreeMf,
     Obj,
+    /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
+    Usdz,
 }
 
 /// One coloured region of a built shape. Its mesh is in `State::meshes` or with the host.
@@ -292,7 +298,7 @@ impl State {
         self.generation += 1;
         let (mut rebuilt, mut seen, mut shapes) = (0u32, HashSet::new(), Vec::new());
         let mut warnings = plan.warnings.clone();
-        let mut degradations = Vec::new();
+        let mut degradations = plan.errors.clone();
         let mut instances = Vec::with_capacity(plan.parts.len());
         let mut bounds: Option<([f64; 3], [f64; 3])> = None;
         let mut triangles = 0u64;
@@ -316,6 +322,7 @@ impl State {
                 triangles += region.triangles;
                 instances.push(Instance {
                     mesh_key: region.mesh_key,
+                    name: part.name.as_deref().map(str::to_owned),
                     transform: part.transform.to_columns_f32(),
                     color: region.color.or(part.color).map(Vec::from),
                     mode,
@@ -424,6 +431,8 @@ impl Engine {
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
             planner: Planner::new(vec![
                 Box::new(OpenRscad::default()),
+                Box::new(Fields),
+                Box::new(Usd),
                 #[cfg(feature = "replicad")]
                 Box::new(crate::replicad::Replicad::default()),
             ]),
@@ -451,6 +460,17 @@ impl Engine {
         self.project().entry = path;
     }
 
+    /// What the person can change in the model, in order. Empty while it cannot be read.
+    pub fn controls(&self, source: String) -> Vec<Parameter> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input = Input { path: &project.entry, files: &files, overrides: &[], planner: &self.planner };
+            self.planner.kernel(&project.entry)?.controls(&input)
+        })
+        .unwrap_or_default()
+    }
+
     /// Build the model, reusing every part whose shape did not change. `held`
     /// lists the meshes the host still has, so they are never sent twice.
     pub fn build(
@@ -463,14 +483,15 @@ impl Engine {
         let held: HashSet<u64> = held.into_iter().collect();
         let project = self.snapshot(&source);
         on_deep_stack(|| {
-            let key = build_key(self.planner.kernels().map(Kernel::identity), &project.entry, &project.files, &overrides);
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let key = build_key(self.planner.kernels.iter().map(Kernel::identity), &project.entry, &*files, &overrides);
             let around = Around {
                 held: &held,
                 store: self.store.as_ref(),
                 stop: &self.stop,
                 unsaved_bytes: self.cache_bytes / 4,
             };
-            let recalled = self.lock().recall(key, &project.files, &around);
+            let recalled = self.lock().recall(key, &*files, &around);
             let result = match recalled {
                 Some(saved) => {
                     // It is on disk already, and whatever an earlier build left waiting is passed over.
@@ -479,7 +500,7 @@ impl Engine {
                 }
                 None => self
                     .planner
-                    .plan(&project.entry, &overrides, &project.files, &self.stop)
+                    .plan(&project.entry, &overrides, &files, &self.stop)
                     .and_then(|planned| self.lock().build(key, &planned.plan, &planned.reads, &around)),
             };
             let planned_files = self.planner.end_build();
@@ -569,7 +590,7 @@ impl Engine {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             self.stop.check()?;
-            let files = Recorder::new(&project.files);
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             let measured =
@@ -588,7 +609,11 @@ impl Engine {
     ) -> Result<Vec<u8>, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
-            let files = Recorder::new(&project.files);
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            if format == ExportFormat::Usdz {
+                return usd::package(&self.planner, &files, &project.entry, &overrides, &self.stop);
+            }
+            let files = Recorder::new(&files);
             let input =
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             self.planner.kernel(&project.entry)?.export(&input, format, &self.stop)

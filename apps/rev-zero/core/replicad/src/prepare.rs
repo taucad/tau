@@ -218,6 +218,51 @@ impl<'a> Visit<'a> for Late {
     }
 }
 
+/// The plain values in a module's `export const defaultParams = { … }`, by name, as JSON. A value that
+/// has to be worked out is left out, because nothing runs here.
+pub fn defaults(source: &str) -> Vec<(String, String)> {
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
+    let exported = parsed.program.body.iter().filter_map(|statement| match statement {
+        Statement::ExportDeclaration(it) => match &it.declaration {
+            Declaration::VariableDeclaration(it) => Some(&it.declarations),
+            _ => None,
+        },
+        Statement::VariableDeclaration(it) => Some(&it.declarations),
+        _ => None,
+    });
+    let named = |it: &&VariableDeclarator<'_>| it.id.get_identifier_name().is_some_and(|name| name == "defaultParams");
+    let Some(found) = exported.flatten().find(named).and_then(|it| it.init.as_ref()) else { return Vec::new() };
+    let Expression::ObjectExpression(object) = found.get_inner_expression() else { return Vec::new() };
+    let properties = object.properties.iter().filter_map(|it| match it {
+        ObjectPropertyKind::ObjectProperty(it) => {
+            Some((it.key.static_name()?.as_str()?.to_owned(), json(it.value.get_inner_expression())?))
+        }
+        _ => None,
+    });
+    properties.collect()
+}
+
+fn json(value: &Expression<'_>) -> Option<String> {
+    match value {
+        Expression::NumericLiteral(it) => Some(it.value.to_string()),
+        Expression::BooleanLiteral(it) => Some(it.value.to_string()),
+        Expression::StringLiteral(it) => {
+            let text = it.value.as_str().filter(|text| !text.contains(char::is_control))?;
+            Some(format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")))
+        }
+        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match &it.argument {
+            Expression::NumericLiteral(it) => Some((-it.value).to_string()),
+            _ => None,
+        },
+        Expression::ArrayExpression(it) => {
+            let items: Option<Vec<_>> = it.elements.iter().map(|it| json(it.as_expression()?)).collect();
+            Some(format!("[{}]", items?.join(", ")))
+        }
+        _ => None,
+    }
+}
+
 /// The body of `function (__import, __export, __all)` for one module.
 pub(crate) fn prepare(
     source: &str,

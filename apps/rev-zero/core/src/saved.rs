@@ -83,6 +83,7 @@ impl Saved {
         let build = &self.build;
         w.list(&build.instances, |w, instance| {
             w.u64(instance.mesh_key);
+            w.option(&instance.name, |w, name| w.bytes(name.as_bytes()));
             w.list(&instance.transform, |w, value| w.f32(*value));
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
             mode_out(w, instance.mode);
@@ -107,6 +108,7 @@ impl Saved {
         let instances = r.list(20, |r| {
             Some(Instance {
                 mesh_key: r.u64()?,
+                name: r.option(Reader::text)?,
                 transform: r.list(4, Reader::f32)?,
                 color: r.option(|r| r.list(4, Reader::f32))?,
                 mode: mode_in(r)?,

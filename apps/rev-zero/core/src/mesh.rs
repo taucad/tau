@@ -6,7 +6,7 @@ use openrscad_geom::Mesh;
 
 /// Faces meeting at less than this angle shade smoothly and draw no edge.
 /// Below 30°, so a 12-sided cylinder still reads as faceted.
-const CREASE_COSINE: f64 = 0.906_307_787; // 25°
+pub(crate) const CREASE_COSINE: f64 = 0.906_307_787; // 25°
 
 /// One part's GPU-ready geometry, in millimetres and the part's own space.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -52,7 +52,7 @@ fn push_f32(out: &mut Vec<u8>, values: [f64; 3]) {
 }
 
 impl PartMesh {
-    pub(crate) fn new(raw: &Mesh) -> Self {
+    pub(crate) fn new(raw: &Mesh, crease_cosine: f64) -> Self {
         // Seams come out of the kernel as duplicate vertices; without a weld every seam draws an edge.
         let mesh = raw.welded(1e-7);
         let corner = |index: u32| mesh.verts[index as usize];
@@ -90,7 +90,7 @@ impl PartMesh {
             for v in t {
                 let mut sum = [0.0; 3];
                 for other in &around[offsets[*v as usize]..offsets[*v as usize + 1]] {
-                    if dot(unit[face], unit[*other as usize]) >= CREASE_COSINE {
+                    if dot(unit[face], unit[*other as usize]) >= crease_cosine {
                         let n = weighted[*other as usize];
                         sum = [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]];
                     }
@@ -110,7 +110,7 @@ impl PartMesh {
         Self {
             vertices,
             indices,
-            edges: feature_edges(&mesh, &unit),
+            edges: feature_edges(&mesh, &unit, crease_cosine),
             triangle_count: mesh.tris.len() as u32,
         }
     }
@@ -122,7 +122,7 @@ impl PartMesh {
 }
 
 /// Creases and open boundaries, sorted so equal meshes give equal bytes.
-fn feature_edges(mesh: &Mesh, unit: &[[f64; 3]]) -> Vec<u8> {
+fn feature_edges(mesh: &Mesh, unit: &[[f64; 3]], crease_cosine: f64) -> Vec<u8> {
     let mut sides: Vec<(u32, u32, u32)> = Vec::with_capacity(mesh.tris.len() * 3);
     for (face, t) in mesh.tris.iter().enumerate() {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
@@ -135,7 +135,7 @@ fn feature_edges(mesh: &Mesh, unit: &[[f64; 3]]) -> Vec<u8> {
         let smooth = group.len() > 1
             && group
                 .windows(2)
-                .all(|w| dot(unit[w[0].2 as usize], unit[w[1].2 as usize]) >= CREASE_COSINE);
+                .all(|w| dot(unit[w[0].2 as usize], unit[w[1].2 as usize]) >= crease_cosine);
         if !smooth {
             push_f32(&mut out, mesh.verts[group[0].0 as usize]);
             push_f32(&mut out, mesh.verts[group[0].1 as usize]);

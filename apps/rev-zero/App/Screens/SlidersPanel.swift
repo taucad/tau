@@ -41,7 +41,7 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: Naming.words(parameter.name), detail: parameter.summary, control: parameter.control,
+            title: Naming.parameter(parameter.name), detail: parameter.summary, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
         )

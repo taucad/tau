@@ -10,7 +10,7 @@ mod prepare;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use ffi::{Mesh, Shape};
-pub use prepare::Fault;
+pub use prepare::{Fault, defaults};
 
 /// Replicad itself and the script side of this crate.
 const LIBRARY: &str = include_str!("../native/replicad.js");

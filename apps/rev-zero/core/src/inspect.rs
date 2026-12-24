@@ -9,6 +9,8 @@
 //! A kernel hands over plain triangles and names ([`Measured`]), so every kernel is checked the same way.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::ops::Range;
 
 use crate::protocol::Verdict;
 use crate::source::{self, ParameterControl, ParameterOverride};
@@ -74,14 +76,24 @@ pub(crate) struct Surface {
 #[derive(Clone)]
 pub(crate) struct Place {
     pub name: String,
+    /// 0 when it is in another file than the one the project starts in.
     pub line: u32,
     pub span: Option<(u32, u32)>,
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.name)?;
+        if self.line > 0 { write!(f, " (line {})", self.line) } else { Ok(()) }
+    }
 }
 
 /// One part, where it stands in the model.
 pub(crate) struct MeasuredPart {
     pub place: Place,
     pub points: Vec<Point>,
+    /// Its vertices in the whole, when the kernel set the parts side by side and fused nothing.
+    pub own: Option<Range<usize>>,
 }
 
 /// What a kernel knows about a finished model.
@@ -290,10 +302,10 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         .collect();
     number_repeats(&mut inspected);
 
-    for Place { name, line, .. } in &measured.empty {
+    for place in &measured.empty {
         note(
             Verdict::Doubtful,
-            format!("{name} (line {line}) makes nothing: a cut or an intersection removes all of it."),
+            format!("{place} makes nothing: a cut or an intersection removes all of it."),
             "One of its pieces is missing.",
         );
     }
@@ -336,10 +348,10 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         // Volumes and bodies of an open surface mean nothing.
         return Inspection::new(findings, inspected, 0, String::new());
     }
-    for Place { name, line, .. } in &measured.missed_cuts {
+    for place in &measured.missed_cuts {
         note(
             Verdict::Doubtful,
-            format!("The cut {name} (line {line}) removes nothing: it lies wholly outside what it should cut."),
+            format!("The cut {place} removes nothing: it lies wholly outside what it should cut."),
             "One of its holes or cuts is in the wrong place.",
         );
     }
@@ -352,7 +364,10 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         places.insert(cell(vertex), *id);
     }
     for (index, part) in measured.parts.iter().enumerate() {
-        let mut touched: Vec<usize> = part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect();
+        let mut touched: Vec<usize> = match part.own.clone().and_then(|own| owner.get(own)) {
+            Some(own) => own.iter().copied().filter(|id| *id != usize::MAX).collect(),
+            None => part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect(),
+        };
         touched.sort_unstable();
         touched.dedup();
         if touched.is_empty() {
@@ -467,7 +482,12 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         let place = if min[2] < 0.0 { "below" } else { "above" };
         note(Verdict::Sound, format!("The lowest point is {} mm {place} the ground (Z = 0).", number(min[2].abs())), "");
     }
-    for body in &solids {
+    // Parts set side by side hold each other up, which nothing here can see.
+    let is_assembly = measured.parts.iter().any(|part| part.own.is_some());
+    if is_assembly {
+        note(Verdict::Sound, "Pieces that touch without sharing a surface are counted as separate bodies.".to_owned(), "");
+    }
+    for body in solids.iter().filter(|_| !is_assembly) {
         if body.min[2] - min[2] > 0.05 {
             if solids.len() <= MAXIMUM_ROWS {
                 let height = number(body.min[2] - min[2]);

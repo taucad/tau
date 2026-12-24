@@ -13,10 +13,9 @@ use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
-use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
-use crate::source;
+use crate::source::{self, Parameter};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
 /// How far a triangle may stray from the true surface, in millimetres.
@@ -81,6 +80,10 @@ impl Kernel for Replicad {
         &["ts", "js"]
     }
 
+    fn parameters(&self, text: &str) -> Vec<Parameter> {
+        replicad::defaults(text).into_iter().filter_map(|(name, value)| source::plain(name, &value)).collect()
+    }
+
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let (model, warnings) = self.run(input, stop)?;
         let parts = model
@@ -90,6 +93,7 @@ impl Kernel for Replicad {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&part.name);
                 Part {
+                    name: None,
                     recipe: Arc::new(Solid { key: hasher.key(), shape: part.shape, engine: Arc::clone(&self.engine) }),
                     transform: Matrix::IDENTITY,
                     color: part.color.map(|color| color.map(|channel| channel as f32)),
@@ -98,7 +102,7 @@ impl Kernel for Replicad {
                 }
             })
             .collect();
-        Ok(Plan { parts, warnings, echoes: model.echoes })
+        Ok(Plan { parts, warnings, echoes: model.echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
@@ -112,6 +116,7 @@ impl Kernel for Replicad {
             ExportFormat::Stl => mesh.to_binary_stl(),
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
+            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
         })
     }
 
@@ -129,7 +134,7 @@ impl Kernel for Replicad {
                 continue;
             }
             triangles += mesh.tris.len();
-            measured.parts.push(MeasuredPart { place, points: mesh.verts });
+            measured.parts.push(MeasuredPart { place, points: mesh.verts, own: None });
         }
         if triangles <= most {
             let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
@@ -162,14 +167,7 @@ impl Recipe for Solid {
 
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
         let mesh = mesh(&self.engine, &[&self.shape], SHOWN, stop)?;
-        let regions = mesh.bbox().map(|(lo, hi)| Region {
-            corners: (0..8)
-                .map(|i| std::array::from_fn(|axis| if i >> axis & 1 == 0 { lo[axis] } else { hi[axis] }))
-                .collect(),
-            mesh: PartMesh::new(&mesh),
-            color: None,
-            mode: DisplayMode::Solid,
-        });
+        let regions = Region::new(&mesh, None, DisplayMode::Solid);
         Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
     }
 }

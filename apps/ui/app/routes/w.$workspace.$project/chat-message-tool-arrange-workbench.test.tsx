@@ -12,6 +12,8 @@ import type {
 } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import { contentDigestSchema } from '@taucad/cache-core';
+import type { ContentDigest } from '@taucad/cache-core';
 
 const controller = vi.hoisted(() => ({
   snapshot: vi.fn(),
@@ -24,8 +26,8 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useWorkbenchLayoutController: () => controller,
   useProjectWorkspace: () => ({ openPanel, layoutController: controller }),
 }));
-let appliedWorkbenchRevisions = new Map<string, `sha256:${string}`>();
-let appliedEntryRevisions = new Map<string, `sha256:${string}`>();
+let appliedWorkbenchRevisions = new Map<string, ContentDigest>();
+let appliedEntryRevisions = new Map<string, ContentDigest>();
 const editorRef = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({ appliedWorkbenchRevisions, appliedEntryRevisions, editorRef }),
@@ -34,9 +36,9 @@ let isMobile = false;
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => isMobile }));
 
 type Invocation = ToolInvocation<typeof toolName.arrangeWorkbench>;
-const digest = `sha256:${'a'.repeat(64)}` as const;
-const viewDigest = `sha256:${'b'.repeat(64)}` as const;
-const entriesDigest = `sha256:${'c'.repeat(64)}` as const;
+const digest = contentDigestSchema.parse(`sha256:${'a'.repeat(64)}`);
+const viewDigest = contentDigestSchema.parse(`sha256:${'b'.repeat(64)}`);
+const entriesDigest = contentDigestSchema.parse(`sha256:${'c'.repeat(64)}`);
 const output: Extract<Invocation, { state: 'output-available' }> = {
   toolCallId: 'arrange-1',
   state: 'output-available',
@@ -318,7 +320,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
   });
 
   it('waits for the matching acknowledged layout and a removed view to leave that layout', async () => {
-    const closedDigest = `sha256:${'d'.repeat(64)}` as const;
+    const closedDigest = contentDigestSchema.parse(`sha256:${'d'.repeat(64)}`);
     const closedLayout: WorkbenchLayoutSnapshot['layout'] = { ...layout, viewer: { kind: 'group', tabs: [] } };
     const part: Extract<Invocation, { state: 'output-available' }> = {
       ...output,

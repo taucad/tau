@@ -30,7 +30,10 @@ numbers; it never predicts topology.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
-  outline with no such direction, or a drag that needs another one, goes to the kernel too.
+  outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+- **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
+  outside points the other way after. The torus of an arc stops where it is no ring any more: there the kernel makes
+  another kind of surface of it. A fillet's torus may pass that point.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
   join: a corner of a shell whose sine times the wall is under 0.01 mm, a corner of a fillet that turns by less than
   0.1 radians. The guards stop before either, and before a corner turns the other way. A shell that did nothing at the

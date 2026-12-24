@@ -15,7 +15,8 @@
  * Anything else is not certified, and every number of both operands is `no-guard`.
  *
  * An outline drawn by hand must not come to touch itself, in an operand or in a solid of its own, whatever a shell or a
- * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. A
+ * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. So it
+ * never turns over either, but for a triangle, each two sides of which share a corner: its turn there keeps its sign. A
  * solid of its own is looked at as its outline alone (`loose`), whose lines and arc ends may turn: the ends of a line
  * and the tips an arc is inside of are still what a constant direction must separate.
  *
@@ -166,11 +167,11 @@ const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] =>
 
 /**
  * Pairs the guards of a build compare at most: of two extrusions, one from each operand, and of two faces where those
- * are not apart. The largest count measured under one second (rules alone, a fresh process, median of three): 18,725
- * pairs of a 96-sided tube 0.51 s, 23,700 of a plate with 200 holes 0.57 to 0.70 s, 27,300 with 200 slots 1.14 s. A
- * count, never a clock: the bytes of an artifact depend on the build alone.
+ * are not apart. Measured, rules alone: 18,725 pairs of a 96-sided tube 0.51 s, 23,700 of a plate with 200 holes 0.57
+ * to 0.70 s, 27,300 with 200 slots 1.14 s. The pairs of an outline cost more: with a gear of 72 teeth, 41,328 pairs,
+ * the first render takes 27 s instead of 20. A count, never a clock: the bytes of an artifact depend on the build alone.
  */
-const pairLimit = 24_576;
+const pairLimit = 49_152;
 
 /** An arc under this angle, in radians, has a middle that may separate it; one over half as much again is bounded by its circle. */
 const longArc = 2.8;
@@ -631,15 +632,19 @@ export function* guardBooleans({
   const crossing = 'an outline that crosses or touches itself';
   const asDrawn = 'profile: sides stay apart';
   /** Keep two sides of an outline from meeting anywhere but at the corner `q` they share. */
-  // oxlint-disable-next-line max-params -- two sides, their corner and the normal of their plane.
-  const guardCorner = (f: Wall, g: Wall, q: Vec, n: Vec3): void => {
+  // oxlint-disable-next-line max-params -- two sides, their corner, the normal of their plane and how many sides there are.
+  const guardCorner = (f: Wall, g: Wall, q: Vec, n: Vec3, count: number): void => {
     const [arc, other] = f.turn ? [f, g] : [g, f];
     // The other line's way, or the way across the line of centres of two arcs.
     const way = other.turn ? math.vcross(kv(n), vsub(other.p, arc.p)) : vsub(other.ends[1], other.ends[0]);
     if (!arc.turn) {
       const back = vsub(arc.ends[1], arc.ends[0]);
-      const isAlong = length3(cross3(valuesOf(way), valuesOf(back))) < contact;
-      demand(!isAlong || vdot(way, back).v > 0, 'an outline that runs back on itself');
+      const turn = along(math.vcross(way, back), n);
+      demand(Math.abs(turn.v) > contact || vdot(way, back).v > 0, 'an outline that runs back on itself');
+      if (count === 3) {
+        // Every two sides of a triangle share a corner: what keeps it from turning over is the way it turns there.
+        push(asDrawn, math.held(turn));
+      }
       return;
     }
     if (way.every((value) => vanishes(value, 'two arcs of one circle'))) {
@@ -682,7 +687,7 @@ export function* guardBooleans({
           if (!f.neighbours.has(g)) {
             demand(apart(f, g, asDrawn), crossing);
           } else if (sides.length > 2) {
-            guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf(leaf.plane.n));
+            guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf(leaf.plane.n), sides.length);
           }
         }
       }

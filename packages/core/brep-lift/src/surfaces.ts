@@ -32,7 +32,7 @@ export type RuleSurface = Readonly<{
   anchors: readonly Vec[];
   /** Candidate frame x directions. */
   xdirs: readonly Vec[];
-  /** Of a line turned about an axis: the way the outline runs along it, across the axis and along it. */
+  /** Of a line or an arc turned about an axis: the way from its start to its end, across the axis and along it. */
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;

@@ -185,10 +185,10 @@ describe('guardBooleans', () => {
   });
 
   it('should compare no more pairs than its count allows', () => {
-    // 230 solids apart are 26,335 pairs.
-    const model = row(230);
+    // 315 solids apart are 49,455 pairs.
+    const model = row(315);
     expect(model.marks).toContainEqual(
-      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 24576 pairs of faces' }),
+      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 49152 pairs of faces' }),
     );
   });
 
@@ -528,6 +528,28 @@ describe('guardBooleans', () => {
       expect(model.failed({ depth: 20.1 })).toContain('profile: sides stay apart');
     });
 
+    it.each(solids)('should keep the triangle of %s from turning over', (_, how) => {
+      const triangle = (p: Scalars) =>
+        made(
+          [
+            [10, 0],
+            [40, 0],
+            [22, p['y']!],
+          ],
+          how,
+        );
+      for (const [y, sign] of [
+        [20, 1],
+        [-20, -1],
+      ] as const) {
+        const model = guard({ y }, triangle);
+        expect(model.marks).toEqual([]);
+        expect(model.failed({ y: 40 * sign })).toEqual([]);
+        expect(model.failed({ y: 2 * sign })).toEqual([]);
+        expect(model.failed({ y: -5 * sign })).toContain('profile: sides stay apart');
+      }
+    });
+
     it('should guard the second crossing of an arc and the line it ends on', () => {
       // The arc bulges right from (20, 0) to (20, 20). The line from there to (`x`, 0) runs through it past x = 20.
       const lens = (x: number) =>
@@ -554,6 +576,28 @@ describe('guardBooleans', () => {
       ]);
       expect(through.marks).toHaveLength(1);
     });
+  });
+
+  it('should keep a sloped line of a turned solid from passing level', () => {
+    // Its cone turns over there: the outside points up while the line falls away from the axis, and down after.
+    const sloped = (y: number) =>
+      guard({ y }, (p) => [
+        op('draw', [10, 0]),
+        op('pen.hLine', 10),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, p['y']!]),
+        op('pen.close'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+      ]);
+    for (const [y, past] of [
+      [14, 9],
+      [6, 11],
+    ] as const) {
+      expect(sloped(y).marks).toEqual([]);
+      expect(sloped(y).failed({ y: (y + 10) / 2 })).toEqual([]);
+      expect(sloped(y).failed({ y: past })).toEqual(['revolve 2: keeps its rise']);
+    }
   });
 
   it('should hold a post inside a round plate on every side of it, wherever the plate is', () => {

@@ -397,7 +397,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       }
       const label = `part ${String(part.index)} face ${String(face.index)}`;
       const { record } = recordOf(best.surface, { guard, label });
-      const { turn } = best.surface;
+      const { turn, way } = best.surface;
+      if (way && record.kind === 'torus') {
+        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after.
+        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, record.minor!)), 'topology');
+      }
       if (turn) {
         guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
       }
@@ -601,22 +605,15 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const angleHigh = sweep.v >= 0 ? add(a0, sweep) : a0;
           const inner = Math.ceil(low / quarter - 1e-12);
           const outer = Math.floor(high / quarter + 1e-12);
-          // An end on a quarter point at the base: the box extreme is that end only while it stays there.
-          if (Math.abs(low - inner * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (low end)`, sub(inner * quarter, angleLow), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleLow, inner * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
-          }
-          if (Math.abs(high - outer * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (high end)`, sub(angleHigh, outer * quarter), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleHigh, outer * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
+          // How far each end is past the last quarter point of the arc. One on it at the base must stay there; any other
+          // stays before the next one too, whose extreme the box would lack.
+          for (const past of [sub(inner * quarter, angleLow), sub(angleHigh, outer * quarter)]) {
+            if (Math.abs(past.v) > 1e-9) {
+              const held = min(past, sub(quarter, past));
+              guard(`${label}: parameter-box extremes held`, held, 'topology', r.v);
+            } else {
+              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point` });
+            }
           }
           for (const [k, value] of [centre[0], centre[1], r, a0, sweep].entries()) {
             outputs.push({

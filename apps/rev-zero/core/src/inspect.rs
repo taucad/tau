@@ -64,7 +64,7 @@ pub struct Inspection {
     pub summary: String,
 }
 
-type Point = [f64; 3];
+pub(crate) type Point = [f64; 3];
 
 /// A closed surface, wound outwards.
 pub(crate) struct Surface {

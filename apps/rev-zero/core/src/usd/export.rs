@@ -2,7 +2,8 @@
 //!
 //! USDZ keeps what the author wrote: structure, names, materials in any language, physics and
 //! attributes all pass through composition untouched. What is added is geometry, under each prim
-//! that stood for a model, and for a rigid body the boxes it rests on and its mass. Every shape is stored once however often it is placed.
+//! that stood for a model, and for a rigid body the boxes it rests on and its mass. Every shape is
+//! stored once however often it is placed.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,17 +11,19 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use openrscad_geom::{Kernel as _, Mesh};
-use openusd::gf::{Mat4d, Vec3f, vec3f};
+use openusd::gf::{Mat4d, Vec3d, Vec3f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
+use openusd::usd::PrimPredicate;
 use openusd::usdc::CrateWriter;
 use openusd::usdz::ArchiveWriter;
 use openusd::vt::{Dictionary, Value};
+use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, controls, failed, joints, look, open};
 use crate::engine::{EngineError, ExportFormat};
-use crate::inspect::{Clash, Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Region, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
@@ -35,6 +38,8 @@ const WRAPPER: &str = "#export.usda";
 const SHAPES: &str = "GeneratedShapes";
 const LOOKS: &str = "GeneratedLooks";
 const COLLIDER: &str = "Collider_";
+/// The box that holds nothing yet.
+const NOWHERE: (Point, Point) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
 
 /// The project with one more file.
 struct With {
@@ -79,8 +84,17 @@ struct Writer<'a> {
     shapes: HashSet<Path>,
     looks: BTreeMap<[u8; 4], Path>,
     built: HashMap<ShapeKey, Arc<Vec<Region>>>,
-    /// The mass of each rigid body, `None` once something in it has no density.
-    masses: BTreeMap<Path, Option<f64>>,
+    /// Where each prim is, as the exported pose has it.
+    places: HashMap<Path, Mat4d>,
+    bodies: BTreeMap<Path, Body>,
+}
+
+/// What a rigid body is made of, in its own coordinates.
+struct Body {
+    /// `None` once something in it has no density.
+    mass: Option<f64>,
+    low: Point,
+    high: Point,
 }
 
 /// Any model of the project as one USDZ file.
@@ -105,6 +119,12 @@ pub(crate) fn package(
         joints::pose(&stage)?;
     }
     let from_ours = Space::of(&stage)?.from_ours;
+    let mut places = HashMap::new();
+    let mut known = XformCache::default();
+    for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        places.insert(prim.path().clone(), known.local_to_world_transform(&prim).map_err(failed)?);
+    }
     let flat = stage.flatten().map_err(failed)?;
     let data = Data::from_abstract(flat.data()).map_err(failed)?;
     let root = root_prim(&data).ok_or_else(|| failed("there is nothing in it"))?;
@@ -120,7 +140,8 @@ pub(crate) fn package(
         shapes: HashSet::new(),
         looks: BTreeMap::new(),
         built: HashMap::new(),
-        masses: BTreeMap::new(),
+        places,
+        bodies: BTreeMap::new(),
     };
     writer.fill()?;
     writer.weigh()?;
@@ -155,6 +176,13 @@ fn root_prim(data: &Data) -> Option<Path> {
 fn row_matrix(m: &Matrix) -> Value {
     let rows: [[f64; 4]; 4] = std::array::from_fn(|row| std::array::from_fn(|column| m.0[column][row]));
     Value::Matrix4d(Mat4d::from(rows))
+}
+
+fn widen((low, high): &mut (Point, Point), point: &Point) {
+    for axis in 0..3 {
+        low[axis] = low[axis].min(point[axis]);
+        high[axis] = high[axis].max(point[axis]);
+    }
 }
 
 fn token(text: &str) -> Value {
@@ -391,14 +419,15 @@ impl Writer<'_> {
                 let own: f64 = regions.iter().map(|region| solid(&region.mesh).signed_volume()).sum();
                 volume += own * self.from_ours.then_inside(&part.transform).determinant().abs();
             }
-            if bare {
-                self.collider(prim, index, &regions, &part.transform)?;
+            if let Some(body) = &body {
+                self.surround(body, prim, index, &regions, &part.transform, bare)?;
             }
         }
         if let Some(body) = body {
             let mass = self.density(prim).map(|density| density * volume);
-            let known = self.masses.entry(body).or_insert(Some(0.0));
-            *known = known.zip(mass).map(|(known, mass)| known + mass);
+            if let Some(known) = self.bodies.get_mut(&body) {
+                known.mass = known.mass.zip(mass).map(|(known, mass)| known + mass);
+            }
         }
         // Say where the geometry came from, without naming a file the package does not hold.
         let named = prim.append_property(SOURCE).map_err(failed)?;
@@ -481,44 +510,116 @@ impl Writer<'_> {
         None
     }
 
-    /// The box around one piece, for things to rest on. RealityKit reads simple shapes and no meshes.
-    fn collider(&mut self, prim: &Path, index: usize, regions: &[Region], at: &Matrix) -> Result<(), EngineError> {
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    /// Put one piece inside the box of its body, and give it a box of its own unless the author made colliders.
+    fn surround(
+        &mut self,
+        body: &Path,
+        prim: &Path,
+        index: usize,
+        regions: &[Region],
+        at: &Matrix,
+        bare: bool,
+    ) -> Result<(), EngineError> {
+        let mut own = NOWHERE;
         for corner in regions.iter().flat_map(|region| &region.corners) {
-            for axis in 0..3 {
-                lo[axis] = lo[axis].min(corner[axis]);
-                hi[axis] = hi[axis].max(corner[axis]);
-            }
+            widen(&mut own, corner);
         }
-        if !(0..3).all(|axis| hi[axis] > lo[axis]) {
+        let (low, high) = own;
+        if !(0..3).all(|axis| high[axis] > low[axis]) {
             return Ok(());
         }
+        let middle = std::array::from_fn(|axis| (low[axis] + high[axis]) / 2.0);
+        let size = std::array::from_fn(|axis| high[axis] - low[axis]);
+        let place = self.from_ours.then_inside(at).then_inside(&Matrix::translate(middle)).then_inside(&Matrix::scale(size));
+        if bare {
+            self.collider(prim, index, &place)?;
+        }
+        let (Some(here), Some(there)) = (self.places.get(prim), self.places.get(body).and_then(|place| place.inverse())) else {
+            return Ok(());
+        };
+        let known = self.bodies.entry(body.clone()).or_insert(Body { mass: Some(0.0), low: NOWHERE.0, high: NOWHERE.1 });
+        let mut all = (known.low, known.high);
+        for corner in 0..8 {
+            let corner = std::array::from_fn(|axis| if corner >> axis & 1 == 0 { -0.5 } else { 0.5 });
+            let world = here.transform_affine(Vec3d::from(place.apply(corner)));
+            widen(&mut all, &there.transform_affine(world).into());
+        }
+        (known.low, known.high) = all;
+        Ok(())
+    }
+
+    /// The box around one piece, in USD's own form, which simulators read.
+    fn collider(&mut self, prim: &Path, index: usize, place: &Matrix) -> Result<(), EngineError> {
         let path = self.prim(prim, &format!("{COLLIDER}{index}"), Specifier::Def, "Cube")?;
         self.apply(&path, "PhysicsCollisionAPI");
         self.attribute(&path, "size", "double", Value::Double(1.0))?;
         self.attribute(&path, "extent", "float3[]", Value::Vec3fVec(vec![vec3f(-0.5, -0.5, -0.5), vec3f(0.5, 0.5, 0.5)]))?;
         // Part of the model, but never drawn.
         let purpose = self.attribute(&path, "purpose", "token", token("guide"))?;
-        if let Some(spec) = self.data.spec_mut(&purpose) {
-            spec.add("variability", Value::Variability(sdf::Variability::Uniform));
-        }
-        let middle = std::array::from_fn(|axis| (lo[axis] + hi[axis]) / 2.0);
-        let size = std::array::from_fn(|axis| hi[axis] - lo[axis]);
-        let place = self.from_ours.then_inside(at).then_inside(&Matrix::translate(middle)).then_inside(&Matrix::scale(size));
-        self.attribute(&path, "xformOp:transform", "matrix4d", row_matrix(&place))?;
+        self.uniform(&purpose);
+        self.attribute(&path, "xformOp:transform", "matrix4d", row_matrix(place))?;
         self.order(&path, vec!["xformOp:transform".into()])
     }
 
     /// Give each body the mass of its real shape. The boxes alone would make a hollow part solid.
     fn weigh(&mut self) -> Result<(), EngineError> {
-        for (body, mass) in std::mem::take(&mut self.masses) {
-            let known = body.append_property("physics:mass").map_err(failed)?;
-            if let Some(mass) = mass.filter(|mass| *mass > 0.0 && self.data.spec(&known).is_none()) {
-                self.apply(&body, "PhysicsMassAPI");
-                self.attribute(&body, "physics:mass", "float", Value::Float(mass as f32))?;
+        for (path, body) in std::mem::take(&mut self.bodies) {
+            let known = path.append_property("physics:mass").map_err(failed)?;
+            let given = match self.data.spec(&known).and_then(|spec| spec.get("default")) {
+                Some(Value::Float(mass)) => Some(f64::from(*mass)),
+                _ => None,
+            };
+            let mass = given.or(body.mass).filter(|mass| *mass > 0.0);
+            if let (Some(mass), None) = (mass, given) {
+                self.apply(&path, "PhysicsMassAPI");
+                self.attribute(&path, "physics:mass", "float", Value::Float(mass as f32))?;
             }
+            self.settle(&path, &body, mass)?;
         }
         Ok(())
+    }
+
+    /// The body once more in RealityKit's form, because RealityKit passes over USD's.
+    ///
+    /// It takes one shape for a body, so that is the box around all of it. The body stays where it
+    /// is put: a viewer without a floor would let anything else drop out of sight.
+    fn settle(&mut self, path: &Path, body: &Body, mass: Option<f64>) -> Result<(), EngineError> {
+        let [middle, size] = [
+            std::array::from_fn(|axis| (body.low[axis] + body.high[axis]) / 2.0),
+            std::array::from_fn(|axis| body.high[axis] - body.low[axis]),
+        ];
+        let triple = |[x, y, z]: Point| Value::Vec3f(vec3f(x as f32, y as f32, z as f32));
+
+        let collider = self.component(path, "Collider")?;
+        self.attribute(&collider, "group", "uint", Value::Uint(1))?;
+        self.attribute(&collider, "mask", "uint", Value::Uint(u32::MAX))?;
+        self.attribute(&collider, "type", "token", token("Default"))?;
+        let shape = self.prim(&collider, "Shape", Specifier::Def, "RealityKitStruct")?;
+        self.attribute(&shape, "shapeType", "token", token("Box"))?;
+        self.attribute(&shape, "extent", "float3", triple(size))?;
+        let pose = self.prim(&shape, "pose", Specifier::Def, "RealityKitStruct")?;
+        self.attribute(&pose, "position", "float3", triple(middle))?;
+
+        let rigid = self.component(path, "RigidBody")?;
+        self.attribute(&rigid, "motionType", "token", token("Kinematic"))?;
+        if let Some(mass) = mass {
+            let frame = self.prim(&rigid, "massFrame", Specifier::Def, "RealityKitStruct")?;
+            self.attribute(&frame, "m_mass", "float", Value::Float(mass as f32))?;
+        }
+        Ok(())
+    }
+
+    fn component(&mut self, owner: &Path, name: &str) -> Result<Path, EngineError> {
+        let path = self.prim(owner, &format!("Generated{name}"), Specifier::Def, "RealityKitComponent")?;
+        let id = self.attribute(&path, "info:id", "token", token(&format!("RealityKit.{name}")))?;
+        self.uniform(&id);
+        Ok(path)
+    }
+
+    fn uniform(&mut self, attribute: &Path) {
+        if let Some(spec) = self.data.spec_mut(attribute) {
+            spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+        }
     }
 
     fn order(&mut self, prim: &Path, names: Vec<Token>) -> Result<(), EngineError> {

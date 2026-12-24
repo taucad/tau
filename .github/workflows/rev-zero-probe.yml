@@ -16,4 +16,4 @@ jobs:
           persist-credentials: false
       - name: Load each file with RealityKit
         working-directory: apps/rev-zero/probe
-        run: swiftc -swift-version 5 probe.swift -o /tmp/probe && /tmp/probe
+        run: swiftc -swift-version 5 probe.swift -o /tmp/probe && /tmp/probe; usdchecker --arkit k-chest.usdz

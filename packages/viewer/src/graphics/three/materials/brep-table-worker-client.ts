@@ -1,8 +1,8 @@
 /**
  * The BRep table worker's client (BRep WGSL blueprint, W41b): one lazy worker for the page validates, plans and packs
- * large tables, runs the host's check of a program against an arrived table and finds where a table's edges run, one
- * request at a time. The page copies
- * a table's bytes in slices and transfers the copy; the packed blocks are transferred back, and the page opens the
+ * large tables, runs the host's check of a program against an arrived table and finds where a table's edges run. Loads
+ * and checks go one at a time and ahead of a search, which waits between two of its slices. The page copies a table's
+ * bytes in slices and transfers the copy; the packed blocks are transferred back, and the page opens the
  * table over its own bytes without validating them again.
  */
 import { openValidatedFaceTable } from '@taucad/brep-table-core/validated';
@@ -31,7 +31,8 @@ export const brepTableWorkerIdleMilliseconds = 60_000;
 
 /**
  * Milliseconds without a word from a worker that owes one, its script's start included, after which it is given up.
- * Its longest silence is the validation of one table: under a second for 40 MB on a desktop.
+ * It says that it works every second; its longest silence is the validation of one table: under a second for 40 MB on a
+ * desktop.
  */
 export const brepTableWorkerSilentMilliseconds = 10_000;
 
@@ -61,6 +62,8 @@ export type BrepTableWorkerRequest =
 export type BrepTableWorkerMessage =
   /** Its script has run: it loads here. */
   | Readonly<{ type: 'ready' }>
+  /** It has work and goes on with it: what it owes takes longer, and it does not hang. */
+  | Readonly<{ type: 'working' }>
   /** The table has the size and bounds of the one on screen: only the page can compare their words. */
   | Readonly<{ type: 'like'; id: number; read: BrepTableReadMessage }>
   | Readonly<{ type: 'loaded'; id: number; read: BrepTableReadMessage; pack: Omit<BrepTablePack, 'table'> }>
@@ -78,8 +81,11 @@ export type BrepTableWorkerPort = {
   addEventListener(type: 'message' | 'error' | 'messageerror', listener: (event: Event) => void): void;
 };
 
+/** A word on one request. */
+type Answer = Exclude<BrepTableWorkerMessage, Readonly<{ type: 'ready' | 'working' }>>;
+
 type Handlers = Readonly<{
-  answer: (message: BrepTableWorkerMessage) => void;
+  answer: (message: Answer) => void;
   /** The worker is gone, or never came. */
   lost: () => void;
 }>;
@@ -172,7 +178,7 @@ const likenessOf = ({ surfaceBlock, header }: FaceTable): BrepTableLikeness => (
 });
 
 /**
- * Creates a client. The worker starts with the first request or `warm`, takes requests one at a time, and is terminated
+ * Creates a client. The worker starts with the first request or `warm`, and is terminated
  * after a minute without one. One that fails, or says nothing for {@link brepTableWorkerSilentMilliseconds} while the page
  * waits for it, is terminated and its requests are handed back. If its script had not run by then, none is started again.
  *
@@ -269,10 +275,13 @@ export const createBrepTableWorkerClient = (
       }
       const { data } = event as MessageEvent<BrepTableWorkerMessage>;
       hasRun = true;
-      owed.delete(data.type === 'ready' ? 'start' : data.id);
+      const answer = data.type === 'ready' || data.type === 'working' ? undefined : data;
+      if (data.type !== 'working') {
+        owed.delete(answer?.id ?? 'start');
+      }
       listen();
-      if (data.type !== 'ready') {
-        pending.get(data.id)?.answer(data);
+      if (answer !== undefined) {
+        pending.get(answer.id)?.answer(answer);
       }
     });
     const onFailure = (event: Event): void => {

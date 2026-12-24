@@ -62,6 +62,8 @@ const moved: Record<string, string> = {
     .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
   'fillet-slight-base.ts': `draw([10, 0]).hLine(8).lineTo([30, p.x + 0.5]).vLineTo(24).hLineTo(10).close()
     .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
+  'tray-twice.ts': `((tray) => [tray, tray.clone()])(drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10)
+    .shell(2, (f) => f.inPlane('XY', 10)))`,
   'slot.ts': `${slotted}.sketchOnPlane().extrude(8)`,
   'arc-shell.ts': `draw([16, -16]).line(-8, 28).tangentArc(-16, -24 - p.x).tangentArc(16, -4).close().sketchOnPlane()
     .extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
@@ -251,6 +253,7 @@ describe('boolean guards', () => {
   it.each([
     ['thin-shell.ts', 0.5],
     ['fillet-slight.ts', 2],
+    ['tray-twice.ts', 9],
     ['slot.ts', 9],
     ['arc-shell.ts', 1],
     ['slot-revolved.ts', 9],

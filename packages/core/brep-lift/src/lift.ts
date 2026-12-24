@@ -311,6 +311,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
   for (const part of base) {
+    /** The surfaces with a face of this part: a solid that is in the build twice has each of them twice. */
+    const own = new Set<RuleSurface>();
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
     const plain: Array<BaseRecord | undefined> = [];
@@ -383,9 +385,10 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
-      if (matched.has(best.surface)) {
+      if (own.has(best.surface)) {
         doubled.add(best.surface.offer);
       }
+      own.add(best.surface);
       matched.add(best.surface);
       if (hits.every(({ surface }) => surface.offer)) {
         for (const { surface } of hits) {

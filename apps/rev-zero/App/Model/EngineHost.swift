@@ -27,12 +27,22 @@ actor EngineHost {
     private var generation = 0
 
     init(device: any MTLDevice, project: Project, files: [ProjectFile]) {
-        let plan = memoryPlan(available: UInt64(os_proc_available_memory()))
+        let plan = memoryPlan(available: UInt64(Self.available))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: Self.folder()?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
+    }
+
+    /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,
+    /// so it counts as a phone with two gibibytes to spare.
+    nonisolated static var available: Int {
+        #if targetEnvironment(simulator)
+        2 * 1_024 * 1_048_576
+        #else
+        os_proc_available_memory()
+        #endif
     }
 
     func build(source: String, overrides: [ParameterOverride]) throws -> ModelScene {

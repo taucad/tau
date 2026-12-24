@@ -22,11 +22,11 @@ xcrun simctl install "$device" "$app"
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$1-$2.log"
+  local view="$1" look="$2" log="$out/$1-$2.log" patience="${3:-60}"
   xcrun simctl ui "$device" appearance "$look" || return 2
   xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
   # The app says when the view is ready; the wait after it is for the transition.
-  for _ in $(seq 60); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
@@ -66,6 +66,12 @@ shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
 cat "$out/check-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+# Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
+shoot stress light 480 || failed=1
+cat "$out/stress-light.log"
+xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1 }' | head -1 \
+  | xargs -I{} leaks {} > "$out/leaks.txt" 2>&1 || true
+grep -E "leaks for|^Physical" "$out/leaks.txt" || true
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true

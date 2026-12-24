@@ -24,6 +24,10 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view == "check" { return try await check(in: app) }
+            if view == "stress" {
+                let passed = try await Stress.run(in: app)
+                return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
+            }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
@@ -145,8 +149,8 @@ enum Demo {
     color("Tomato") grip();
     """
 
-    private static let name = "Desk tidy"
-    private static let source = """
+    static let name = "Desk tidy"
+    static let source = """
     /* [Cup] */
     // How tall the pen cup is
     cup_height = 80; // [40:1:140]

@@ -56,7 +56,7 @@ failed=0
 for view in welcome projects model selection sliders parts conversation settings; do
   shoot "$view" light || failed=1
 done
-for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
+for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders; do shoot "$view" light || failed=1; done
 # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true

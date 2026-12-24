@@ -96,6 +96,15 @@ pub(crate) struct MeasuredPart {
     pub own: Option<Range<usize>>,
 }
 
+/// Two parts that are in the same place.
+pub(crate) struct Clash {
+    pub parts: [String; 2],
+    /// What they share, in cubic millimetres, and the box around it.
+    pub volume: f64,
+    pub min: Point,
+    pub max: Point,
+}
+
 /// What a kernel knows about a finished model.
 #[derive(Default)]
 pub(crate) struct Measured {
@@ -106,6 +115,10 @@ pub(crate) struct Measured {
     pub empty: Vec<Place>,
     /// Cuts that remove nothing.
     pub missed_cuts: Vec<Place>,
+    /// Parts of an assembly that take up the same space.
+    pub clashes: Vec<Clash>,
+    /// Pairs of parts that were too many or too detailed to look for that.
+    pub passed_over: usize,
     /// Steps that failed and were replaced by something simpler.
     pub errors: Vec<String>,
     /// Some of the model has no thickness.
@@ -356,6 +369,26 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         );
     }
 
+    for clash in measured.clashes.iter().take(6) {
+        let [a, b] = &clash.parts;
+        note(
+            Verdict::Doubtful,
+            format!(
+                "{a} and {b} run into each other: they share {} mm³ between ({}) and ({}). Parts may touch, but not be in \
+                 the same place.",
+                number(clash.volume),
+                triple(clash.min),
+                triple(clash.max)
+            ),
+            "Two of its parts run into each other.",
+        );
+    }
+
+    if measured.passed_over > 0 {
+        let text = format!("NOT CHECKED: whether {} pairs of detailed parts run into each other.", measured.passed_over);
+        note(Verdict::Sound, text, "");
+    }
+
     // Bodies: what would come apart in the hand.
     let (mut bodies, owner) = pieces(&mesh);
     let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
@@ -484,9 +517,6 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     }
     // Parts set side by side hold each other up, which nothing here can see.
     let is_assembly = measured.parts.iter().any(|part| part.own.is_some());
-    if is_assembly {
-        note(Verdict::Sound, "Pieces that touch without sharing a surface are counted as separate bodies.".to_owned(), "");
-    }
     for body in solids.iter().filter(|_| !is_assembly) {
         if body.min[2] - min[2] > 0.05 {
             if solids.len() <= MAXIMUM_ROWS {

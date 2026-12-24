@@ -1,15 +1,15 @@
 //! Writes a model or an assembly for other programs.
 //!
 //! USDZ keeps what the author wrote: structure, names, materials in any language, physics and
-//! attributes all pass through composition untouched. The only thing added is geometry, under
-//! each prim that stood for a model. Every shape is stored once however often it is placed.
+//! attributes all pass through composition untouched. What is added is geometry, under each prim
+//! that stood for a model, and for a rigid body the boxes it rests on and its mass. Every shape is stored once however often it is placed.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Cursor;
 use std::sync::Arc;
 
-use openrscad_geom::Mesh;
+use openrscad_geom::{Kernel as _, Mesh};
 use openusd::gf::{Mat4d, Vec3f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
@@ -18,11 +18,12 @@ use openusd::usdz::ArchiveWriter;
 use openusd::vt::{Dictionary, Value};
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Space, controls, failed, look, open};
+use super::{Space, controls, failed, joints, look, open};
 use crate::engine::{EngineError, ExportFormat};
-use crate::inspect::{Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{Clash, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Part, Plan, Region, ShapeKey, Stop};
 use crate::matrix::Matrix;
+use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
@@ -33,6 +34,7 @@ const WRAPPER: &str = "#export.usda";
 /// Holds each shape once, below the default prim so that whoever refers to the file gets them.
 const SHAPES: &str = "GeneratedShapes";
 const LOOKS: &str = "GeneratedLooks";
+const COLLIDER: &str = "Collider_";
 
 /// The project with one more file.
 struct With {
@@ -77,6 +79,8 @@ struct Writer<'a> {
     shapes: HashSet<Path>,
     looks: BTreeMap<[u8; 4], Path>,
     built: HashMap<ShapeKey, Arc<Vec<Region>>>,
+    /// The mass of each rigid body, `None` once something in it has no density.
+    masses: BTreeMap<Path, Option<f64>>,
 }
 
 /// Any model of the project as one USDZ file.
@@ -97,6 +101,8 @@ pub(crate) fn package(
     let stage = open(entry, &files, &planner.kernels)?;
     if mapper::is_layer(entry) && entry != WRAPPER {
         controls::apply(&stage, overrides)?;
+        joints::complete(&stage)?;
+        joints::pose(&stage)?;
     }
     let from_ours = Space::of(&stage)?.from_ours;
     let flat = stage.flatten().map_err(failed)?;
@@ -114,8 +120,10 @@ pub(crate) fn package(
         shapes: HashSet::new(),
         looks: BTreeMap::new(),
         built: HashMap::new(),
+        masses: BTreeMap::new(),
     };
     writer.fill()?;
+    writer.weigh()?;
     writer.stand_up()?;
     let extra = writer.assets();
 
@@ -337,6 +345,10 @@ impl Writer<'_> {
         let (overrides, _) = mapper::overrides(&kernel.parameters(text), values);
         let plan = self.planner.plan_within(source, &overrides, &self.files, self.stop)?;
         let painted = self.painted(prim);
+        let body = self.body(prim);
+        // An author's own colliders are better than ours.
+        let bare = body.as_ref().is_some_and(|body| !self.collides(body));
+        let mut volume = 0.0;
         for (index, part) in plan.parts.iter().enumerate() {
             if part.mode == DisplayMode::Background {
                 continue;
@@ -375,12 +387,136 @@ impl Writer<'_> {
                 let look = self.look(color)?;
                 self.bind(&place, look)?;
             }
+            if body.is_some() {
+                let own: f64 = regions.iter().map(|region| solid(&region.mesh).signed_volume()).sum();
+                volume += own * self.from_ours.then_inside(&part.transform).determinant().abs();
+            }
+            if bare {
+                self.collider(prim, index, &regions, &part.transform)?;
+            }
+        }
+        if let Some(body) = body {
+            let mass = self.density(prim).map(|density| density * volume);
+            let known = self.masses.entry(body).or_insert(Some(0.0));
+            *known = known.zip(mass).map(|(known, mass)| known + mass);
         }
         // Say where the geometry came from, without naming a file the package does not hold.
         let named = prim.append_property(SOURCE).map_err(failed)?;
         if let Some(spec) = self.data.spec_mut(&named) {
             spec.add("typeName", token("string"));
             spec.add("default", Value::String(source.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn applies(&self, prim: &Path, schema: &str) -> bool {
+        match self.data.spec(prim).and_then(|spec| spec.get("apiSchemas")) {
+            Some(Value::TokenListOp(list)) => {
+                list.explicit_items()
+                    .iter()
+                    .chain(list.prepended_items())
+                    .chain(list.appended_items())
+                    .chain(list.added_items())
+                    .any(|name| name == schema)
+            }
+            _ => false,
+        }
+    }
+
+    /// Add an applied schema to those a prim has.
+    fn apply(&mut self, prim: &Path, schema: &str) {
+        if self.applies(prim, schema) {
+            return;
+        }
+        let Some(spec) = self.data.spec_mut(prim) else { return };
+        // The layer is flat, so what it lists is all there is.
+        let mut names: Vec<Token> = match spec.get("apiSchemas") {
+            Some(Value::TokenListOp(list)) => {
+                [list.explicit_items(), list.prepended_items(), list.added_items(), list.appended_items()].concat()
+            }
+            _ => Vec::new(),
+        };
+        names.push(schema.into());
+        spec.add("apiSchemas", Value::TokenListOp(ListOp::prepended(names)));
+    }
+
+    /// The rigid body a prim is part of.
+    fn body(&self, prim: &Path) -> Option<Path> {
+        let mut at = Some(prim.clone());
+        while let Some(path) = at {
+            if self.applies(&path, "PhysicsRigidBodyAPI") {
+                return Some(path);
+            }
+            at = path.parent();
+        }
+        None
+    }
+
+    /// Whether the author gave a body colliders. Ours are named, so they do not count.
+    fn collides(&self, body: &Path) -> bool {
+        self.data.iter().any(|(path, _)| {
+            path.has_prefix(body)
+                && !path.name().is_some_and(|name| name.starts_with(COLLIDER))
+                && self.applies(path, "PhysicsCollisionAPI")
+        })
+    }
+
+    /// What the material of a prim says it weighs, in the assembly's own units.
+    fn density(&self, prim: &Path) -> Option<f64> {
+        let mut at = Some(prim.clone());
+        while let Some(path) = at {
+            for name in ["material:binding:physics", "material:binding"] {
+                let binding = path.append_property(name).ok()?;
+                if let Some(Value::PathListOp(targets)) = self.data.spec(&binding).and_then(|spec| spec.get("targetPaths")) {
+                    let material = targets.explicit_items().first().or(targets.prepended_items().first())?;
+                    let density = material.append_property("physics:density").ok()?;
+                    return match self.data.spec(&density)?.get("default")? {
+                        Value::Float(density) if *density > 0.0 => Some(f64::from(*density)),
+                        _ => None,
+                    };
+                }
+            }
+            at = path.parent();
+        }
+        None
+    }
+
+    /// The box around one piece, for things to rest on. RealityKit reads simple shapes and no meshes.
+    fn collider(&mut self, prim: &Path, index: usize, regions: &[Region], at: &Matrix) -> Result<(), EngineError> {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for corner in regions.iter().flat_map(|region| &region.corners) {
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(corner[axis]);
+                hi[axis] = hi[axis].max(corner[axis]);
+            }
+        }
+        if !(0..3).all(|axis| hi[axis] > lo[axis]) {
+            return Ok(());
+        }
+        let path = self.prim(prim, &format!("{COLLIDER}{index}"), Specifier::Def, "Cube")?;
+        self.apply(&path, "PhysicsCollisionAPI");
+        self.attribute(&path, "size", "double", Value::Double(1.0))?;
+        self.attribute(&path, "extent", "float3[]", Value::Vec3fVec(vec![vec3f(-0.5, -0.5, -0.5), vec3f(0.5, 0.5, 0.5)]))?;
+        // Part of the model, but never drawn.
+        let purpose = self.attribute(&path, "purpose", "token", token("guide"))?;
+        if let Some(spec) = self.data.spec_mut(&purpose) {
+            spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+        }
+        let middle = std::array::from_fn(|axis| (lo[axis] + hi[axis]) / 2.0);
+        let size = std::array::from_fn(|axis| hi[axis] - lo[axis]);
+        let place = self.from_ours.then_inside(at).then_inside(&Matrix::translate(middle)).then_inside(&Matrix::scale(size));
+        self.attribute(&path, "xformOp:transform", "matrix4d", row_matrix(&place))?;
+        self.order(&path, vec!["xformOp:transform".into()])
+    }
+
+    /// Give each body the mass of its real shape. The boxes alone would make a hollow part solid.
+    fn weigh(&mut self) -> Result<(), EngineError> {
+        for (body, mass) in std::mem::take(&mut self.masses) {
+            let known = body.append_property("physics:mass").map_err(failed)?;
+            if let Some(mass) = mass.filter(|mass| *mass > 0.0 && self.data.spec(&known).is_none()) {
+                self.apply(&body, "PhysicsMassAPI");
+                self.attribute(&body, "physics:mass", "float", Value::Float(mass as f32))?;
+            }
         }
         Ok(())
     }
@@ -512,35 +648,84 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
 /// bodies, as they are in the hand.
 pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
     let mut measured = Measured { errors: plan.errors.clone(), ..Measured::default() };
-    let (mut whole, mut shapes, mut empty) = (Mesh::new(), Placed::default(), Vec::new());
-    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
-        let place = Place { name: part.name.as_deref().map_or("Model", within).to_owned(), line: 0, span: None };
-        let (mesh, errors) = shapes.part(part, stop)?;
-        measured.errors.extend(errors.iter().filter(|error| !measured.errors.contains(error)).cloned().collect::<Vec<_>>());
-        if mesh.is_empty() {
-            empty.push(place);
+    let (mut whole, mut shapes, steps) = (Mesh::new(), Placed::default(), Memo::default());
+    let steps = steps.until(stop);
+    let mut solids: Vec<Mesh> = Vec::new();
+    let drawn: Vec<&Part> = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).collect();
+    // A model of several statements is still one part of the assembly.
+    for pieces in drawn.chunk_by(|a, b| a.name == b.name) {
+        let Some(first) = pieces.first() else { continue };
+        let place = Place { name: first.name.as_deref().map_or("Model", within).to_owned(), line: 0, span: None };
+        let mut meshes = Vec::with_capacity(pieces.len());
+        for part in pieces {
+            let (mesh, errors) = shapes.part(part, stop)?;
+            measured.errors.extend(errors.iter().filter(|error| !measured.errors.contains(error)).cloned().collect::<Vec<_>>());
+            if !mesh.is_empty() {
+                meshes.push(mesh);
+            }
+        }
+        if meshes.is_empty() {
+            measured.empty.push(place);
             continue;
         }
-        // A model of several statements is still one part of the assembly.
-        match measured.parts.last_mut().filter(|last| last.place.name == place.name) {
-            Some(last) => {
-                last.points.extend(&mesh.verts);
-                last.own = last.own.take().map(|own| own.start..own.end + mesh.verts.len());
-            }
-            None => {
-                let start = whole.verts.len();
-                let own = Some(start..start + mesh.verts.len());
-                measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
-            }
-        }
-        append(&mut whole, mesh);
+        let small = meshes.iter().map(|mesh| mesh.tris.len()).sum::<usize>() <= COMBINED;
+        // Pieces of one part that touch are one body. If they cannot be united they are shown side by side.
+        let united = (small && meshes.len() > 1).then(|| steps.union(meshes.clone()).ok()).flatten();
+        stop.check()?;
+        let mesh = united.filter(|mesh| !mesh.is_empty()).unwrap_or_else(|| {
+            meshes.into_iter().fold(Mesh::new(), |mut all, mesh| {
+                append(&mut all, mesh);
+                all
+            })
+        });
+        let start = whole.verts.len();
+        let own = Some(start..start + mesh.verts.len());
+        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
+        append(&mut whole, mesh.clone());
+        solids.push(mesh);
     }
-    empty.retain(|place| measured.parts.iter().all(|part| part.place.name != place.name));
-    empty.dedup_by(|a, b| a.name == b.name);
-    measured.empty = empty;
+    (measured.clashes, measured.passed_over) = clashes(&measured.parts, &solids, &steps, stop)?;
     measured.fused = (whole.tris.len() <= most).then_some(Surface { verts: whole.verts, tris: whole.tris });
     Ok(measured)
 }
+
+/// Triangles of the solids that one boolean of a measurement may take. More is too slow on a phone.
+const COMBINED: usize = 60_000;
+/// Pairs of parts that are looked at, from the first.
+const MAXIMUM_PAIRS: usize = 200;
+
+/// Parts that are in the same place, which two real parts cannot be.
+fn clashes(parts: &[MeasuredPart], solids: &[Mesh], steps: &Steps<'_>, stop: &Stop) -> Result<(Vec<Clash>, usize), EngineError> {
+    let boxes: Vec<_> = solids.iter().map(|mesh| mesh.bbox()).collect();
+    let mut found = Vec::new();
+    let pairs = (0..parts.len()).flat_map(|a| (a + 1..parts.len()).map(move |b| (a, b)));
+    let near = pairs.filter(|(a, b)| match (boxes[*a], boxes[*b]) {
+        (Some((low, high)), Some((from, to))) => {
+            (0..3).all(|axis| low[axis].max(from[axis]) + CLEARANCE < high[axis].min(to[axis]))
+        }
+        _ => false,
+    });
+    let mut passed_over = 0;
+    for (index, (a, b)) in near.enumerate() {
+        stop.check()?;
+        if index >= MAXIMUM_PAIRS || solids[a].tris.len() + solids[b].tris.len() > COMBINED {
+            passed_over += 1;
+            continue;
+        }
+        // A surface that is not closed has no inside. It is reported as such elsewhere.
+        let Ok(shared) = steps.intersection(vec![solids[a].clone(), solids[b].clone()]) else { continue };
+        let volume = shared.volume();
+        let Some((min, max)) = shared.bbox() else { continue };
+        // Round parts in round holes graze each other by the flatness of their facets.
+        if volume > 0.5 && (0..3).all(|axis| max[axis] - min[axis] > CLEARANCE) {
+            found.push(Clash { parts: [&parts[a], &parts[b]].map(|part| part.place.name.clone()), volume, min, max });
+        }
+    }
+    Ok((found, passed_over))
+}
+
+/// How far two parts may be in each other and still count as touching, in millimetres.
+const CLEARANCE: f64 = 0.05;
 
 /// A part's path inside the assembly: `Top/Cap` for `/HeatExchanger/Top/Cap`.
 fn within(path: &str) -> &str {

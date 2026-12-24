@@ -1,0 +1,63 @@
+#usda 1.0
+(
+    defaultPrim = "Materials"
+)
+
+def Scope "Materials"
+{
+    def Material "Graphite"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.03, 0.032, 0.036)
+            float inputs:metallic = 0
+            float inputs:roughness = 0.55
+            token outputs:surface
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.8, 0.82, 0.84)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.38
+            token outputs:surface
+        }
+    }
+
+    def Material "Orange"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.86, 0.17, 0.02)
+            float inputs:metallic = 0
+            float inputs:roughness = 0.4
+            token outputs:surface
+        }
+    }
+
+    def Material "Steel"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.55, 0.55, 0.56)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.25
+            token outputs:surface
+        }
+    }
+}

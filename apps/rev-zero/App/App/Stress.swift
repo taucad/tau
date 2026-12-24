@@ -1,5 +1,6 @@
 #if DEBUG
 import Darwin
+import Metal
 import QuartzCore
 import RevZeroCore
 
@@ -16,6 +17,7 @@ enum Stress {
         report("start: \(megabytes()) MB, \(EngineHost.available / 1_048_576) MB to use")
         var passed = try await drags(in: app)
         passed = try await reopening(in: app) && passed
+        passed = try await rooms(in: app) && passed
         passed = try await large(in: app) && passed
         report("end: \(megabytes()) MB")
         return passed
@@ -64,16 +66,26 @@ enum Stress {
             app.panel = .parts
             // Long enough for the views to appear, which is what could be left behind.
             try await Task.sleep(for: .milliseconds(600))
-            if let document = app.document {
-                // The room without its camera, which the simulator does not have.
-                let room = Room()
-                room.show(document.scene, selection: nil)
-            }
             passed = await closes("reopening", app) && passed
             memory.append(megabytes())
         }
         report("reopening: \(summary(times))")
         return isSteady("reopening", memory) && passed
+    }
+
+    /// The room opened again and again, without its camera, which the simulator does not have.
+    private static func rooms(in app: AppModel) async throws -> Bool {
+        guard let example = Example.all.first else { return true }
+        try await app.open(example)
+        await app.document?.settled()
+        var memory: [Double] = []
+        for _ in 0..<16 {
+            Room().show(app.document?.scene, selection: nil)
+            try await Task.sleep(for: .milliseconds(200))
+            memory.append(megabytes())
+        }
+        let steady = isSteady("rooms", memory)
+        return await closes("rooms", app) && steady
     }
 
     /// Forty finely divided parts that all change at once, so nothing can be used again.
@@ -139,6 +151,7 @@ enum Stress {
         let growth = after[after.count / 2] - before[before.count / 2]
         let steady = growth <= allowance
         report("\(round): \(memory.map { "\($0)" }.joined(separator: " ")) MB\(steady ? "" : " KEEPS GROWING")")
+        report("\(round): \((MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0) / 1_048_576) MB of it for the GPU")
         return steady
     }
 

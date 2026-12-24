@@ -67,10 +67,21 @@ cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-
 cat "$out/check-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
 # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
+running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
+# Where the time goes while a slider is dragged.
+(
+  for _ in $(seq 240); do grep -q '^stress: start' "$out/stress-light.log" 2> /dev/null && break; sleep 0.5; done
+  sleep 3
+  sample "$(running)" 5 -file "$out/sample.txt" > /dev/null 2>&1
+) &
+sampling=$!
 shoot stress light 480 || failed=1
+wait "$sampling" || true
 cat "$out/stress-light.log"
-xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1 }' | head -1 \
-  | xargs -I{} leaks {} > "$out/leaks.txt" 2>&1 || true
+pid="$(running)" || true
+leaks "$pid" > "$out/leaks.txt" 2>&1 || true
+vmmap --summary "$pid" > "$out/memory.txt" 2>&1 || true
+heap "$pid" > "$out/objects.txt" 2>&1 || true
 grep -E "leaks for|^Physical" "$out/leaks.txt" || true
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1

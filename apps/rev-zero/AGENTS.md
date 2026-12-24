@@ -1,17 +1,17 @@
 # Rev0
 
-A native iPhone and iPad app that turns a spoken request into a 3D model. [The charter](docs/charter.md) says what was decided and why; [the README](README.md) has the commands.
+A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions and the assistant's feedback loop, and [the README](README.md) for commands.
 
 These rules apply here only and win over the repository's.
 
 ## How work is checked
 
-- **No unit tests, of any kind.** It would be a second copy of the implementation. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path.
-- Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption or delete a proof to make it pass.
+- **No unit tests, of any kind.** They are a second copy of the code that goes out of date. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
+- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path, so there is one source.
+- Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
 - Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
-- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before calling it finished.
+- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before you call a change done.
 
 ## Branches
 
@@ -19,7 +19,7 @@ These rules apply here only and win over the repository's.
 
 ## Performance and memory
 
-The web version ran out of memory on phones.
+The web version ran out of memory on phones. Treat growth as a defect.
 
 - One project is open at a time. Closing it frees its engine, meshes, textures and tasks.
 - Rebuild only what changed. The core caches geometry by structure and keeps no copy of a mesh. Every input of a build is in its key or its recorded reads.
@@ -30,15 +30,15 @@ The web version ran out of memory on phones.
 
 ## Code
 
-- Native only: no web view, JavaScript or WebAssembly. The one exception is `core/replicad`, which may run model scripts in JavaScriptCore; the app is built without it until the owner has tried it (charter D24). No third-party Swift package. A new Rust dependency needs a line in the charter.
+- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; the app is built without it until the owner has tried it (D24). No third-party Swift package. A new Rust dependency needs a line in the charter.
 - The core knows nothing about iOS, so it can move to other platforms. Keep Apple types out of `core/` and geometry out of `App/`.
 - Swift 6 with complete concurrency checking and warnings as errors. Screens and state are on the main actor; the engine and the store are actors. No `@unchecked Sendable`.
-- Never crash on purpose. Fail with an error that `message(for:)` can turn into a sentence a non-technical person understands.
+- Never crash on purpose. Fail with an error that `message(for:)` turns into a sentence anyone understands.
 - `scripts/lint.sh` enforces what a search can. An exception ends its line with `// lint: allow <reason>`.
 
 ## Interface
 
-- The name is written **Rev0**, with the digit and no space.
+- The name is written **Rev0**, with no space.
 - Minimal. No file viewer, no code, no OpenSCAD words. `Naming` holds the plain ones.
 - Every screen carries `AgentBar`. A new screen adds itself to `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool that uses the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark our own `// CUSTOM:` with the reason.

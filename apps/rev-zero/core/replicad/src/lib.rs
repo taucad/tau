@@ -10,7 +10,8 @@ mod prepare;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use ffi::{Mesh, Shape};
-pub use prepare::{Fault, defaults};
+use prepare::Script;
+pub use prepare::{Fault, Value, defaults};
 
 /// Replicad itself and the script side of this crate.
 const LIBRARY: &str = include_str!("../native/replicad.js");
@@ -47,7 +48,7 @@ pub struct Model {
 #[derive(Debug)]
 pub struct Program {
     entry: String,
-    modules: BTreeMap<String, String>,
+    modules: BTreeMap<String, Script>,
 }
 
 impl Program {
@@ -68,11 +69,28 @@ impl Program {
                 wanted.push(found.clone());
                 Ok(found)
             };
-            let code = prepare::prepare(&source, &path, &mut find).map_err(fail)?;
-            modules.insert(path, code);
+            let script = prepare::prepare(&source, &path, &mut find).map_err(fail)?;
+            modules.insert(path, script);
             waiting.extend(wanted.into_iter().filter(|path| !modules.contains_key(path)));
         }
         Ok(Self { entry: entry.to_owned(), modules })
+    }
+
+    /// Says where in the model a failure happened: the innermost call that is the model's own.
+    fn place(&self, error: Error, trace: &str) -> Error {
+        let Error::Failed(reason) = error else { return error };
+        let found = trace.lines().find_map(|call| {
+            let (name, at) = call.split_once("module:")?;
+            let mut numbers = at.split(':').map(str::parse::<usize>);
+            let (module, line) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
+            let (path, script) = self.modules.iter().nth(module)?;
+            (name.is_empty() || name.ends_with('@')).then_some(())?;
+            Some((path.clone(), *script.lines.get(line.checked_sub(1)?)?))
+        });
+        match found {
+            Some((path, offset)) => Error::Script { path, fault: Fault { offset: Some(offset), reason } },
+            None => Error::Failed(reason),
+        }
     }
 }
 
@@ -108,11 +126,9 @@ impl Default for Engine {
 impl Engine {
     /// `values` is a JSON object that replaces the model's own default values.
     pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
-        let modules: Vec<(&str, &str)> =
-            program.modules.iter().map(|(path, code)| (path.as_str(), code.as_str())).collect();
         // Every function of Replicad that writes text has the word in its name.
-        let writes = program.modules.values().any(|code| code.contains("text") || code.contains("Text"));
-        self.0.run(&modules, &program.entry, values, if writes { FONT } else { "" }, stop)
+        let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
+        self.0.run(program, values, if writes { FONT } else { "" }, stop)
     }
 
     /// The outer surface of some shapes, fused when there are several. No triangle strays from the

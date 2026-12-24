@@ -6,7 +6,7 @@ use std::path::Path;
 use oxc::allocator::Allocator;
 use oxc::ast::ast::*;
 use oxc::ast_visit::{Visit, walk};
-use oxc::codegen::Codegen;
+use oxc::codegen::{Codegen, CodegenOptions, CodegenReturn};
 use oxc::diagnostics::OxcDiagnostic;
 use oxc::parser::Parser;
 use oxc::semantic::SemanticBuilder;
@@ -36,7 +36,7 @@ impl Fault {
 const RESERVED: [&str; 2] = ["__fuel", "__spend"];
 const CHECK: &str = "if(--__fuel<0)__spend();";
 
-/// Text to put in at byte offsets, and ranges to take out.
+/// Text to put in at byte offsets, and ranges to take out. No line changes its number.
 #[derive(Default)]
 struct Edits(Vec<(u32, u32, String)>);
 
@@ -51,13 +51,14 @@ impl Edits {
 
     fn apply(self, source: &str) -> String {
         // Where several bodies end together, the innermost, added last, closes first.
-        let closes = |text: &str| text == ")" || text == "}";
+        let closes = |text: &str| text.starts_with([')', '}']);
         let mut order: Vec<_> = (0i64..).zip(self.0).collect();
         order.sort_by_key(|(n, (from, to, text))| if closes(text) { (*from, *to, 0, -n) } else { (*from, *to, 1, *n) });
         let (mut out, mut at) = (String::with_capacity(source.len() * 2), 0);
         for (from, to, text) in order.into_iter().map(|(_, edit)| edit) {
             out.push_str(&source[at.min(from as usize)..from as usize]);
             out.push_str(&text);
+            out.extend(source[from as usize..to as usize].matches('\n'));
             at = to as usize;
         }
         out.push_str(&source[at..]);
@@ -74,6 +75,24 @@ impl Checks {
         } else {
             self.0.add(body.span().start, format!("{{{CHECK}"));
             self.0.add(body.span().end, "}");
+        }
+    }
+
+    /// Keeps a function on the stack until what it gives back is worked out. A call in the last place
+    /// would otherwise replace it, and an error could not say which line it came from.
+    fn stay(&mut self, given: &Expression<'_>) {
+        let last = matches!(
+            given.get_inner_expression(),
+            Expression::CallExpression(_)
+                | Expression::ChainExpression(_)
+                | Expression::TaggedTemplateExpression(_)
+                | Expression::ConditionalExpression(_)
+                | Expression::LogicalExpression(_)
+                | Expression::SequenceExpression(_)
+        );
+        if last {
+            self.0.add(given.span().start, "[(");
+            self.0.add(given.span().end, ")][0]");
         }
     }
 }
@@ -104,7 +123,16 @@ impl<'a> Visit<'a> for Checks {
             self.0.add(it.span().start, "(--__fuel<0&&__spend(),");
             self.0.add(it.span().end, ")");
         }
+        if let Some(given) = it.as_expression() {
+            self.stay(given);
+        }
         walk::walk_arrow_function_body(self, it);
+    }
+    fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
+        if let Some(given) = &it.argument {
+            self.stay(given);
+        }
+        walk::walk_return_statement(self, it);
     }
     fn visit_function_body(&mut self, it: &FunctionBody<'a>) {
         self.0.add(it.directives.last().map_or(it.span.start + 1, |d| d.span.end), CHECK);
@@ -218,9 +246,19 @@ impl<'a> Visit<'a> for Late {
     }
 }
 
-/// The plain values in a module's `export const defaultParams = { … }`, by name, as JSON. A value that
-/// has to be worked out is left out, because nothing runs here.
-pub fn defaults(source: &str) -> Vec<(String, String)> {
+/// One value of a module's `defaultParams`.
+pub struct Value {
+    pub name: String,
+    /// As JSON.
+    pub value: String,
+    /// The `//` comment on the line above, and the one after it on its own line. Empty without one.
+    pub above: String,
+    pub beside: String,
+}
+
+/// The plain values in a module's `export const defaultParams = { … }`. A value that has to be worked
+/// out is left out, because nothing runs here.
+pub fn defaults(source: &str) -> Vec<Value> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
     let exported = parsed.program.body.iter().filter_map(|statement| match statement {
@@ -236,7 +274,15 @@ pub fn defaults(source: &str) -> Vec<(String, String)> {
     let Expression::ObjectExpression(object) = found.get_inner_expression() else { return Vec::new() };
     let properties = object.properties.iter().filter_map(|it| match it {
         ObjectPropertyKind::ObjectProperty(it) => {
-            Some((it.key.static_name()?.as_str()?.to_owned(), json(it.value.get_inner_expression())?))
+            let (name, value) = (it.key.static_name()?.as_str()?.to_owned(), json(it.value.get_inner_expression())?);
+            let (from, to) = (it.span.start as usize, it.span.end as usize);
+            let after = source[to..].lines().next().unwrap_or_default().trim_start_matches([',', ' ', '\t']);
+            let mut before = source[..from].lines().rev();
+            // What comes before the property on its own line, unless it starts the line.
+            let own = if source[..from].ends_with('\n') { "" } else { before.next().unwrap_or_default() };
+            let above = before.next().filter(|_| own.trim().is_empty()).unwrap_or_default().trim_start();
+            let comment = |text: &str| text.strip_prefix("//").unwrap_or_default().trim().to_owned();
+            Some(Value { name, value, above: comment(above), beside: comment(after) })
         }
         _ => None,
     });
@@ -263,12 +309,36 @@ fn json(value: &Expression<'_>) -> Option<String> {
     }
 }
 
-/// The body of `function (__import, __export, __all)` for one module.
+/// A module, ready to run.
+#[derive(Debug)]
+pub(crate) struct Script {
+    /// The body of `function (__import, __export, __all)`.
+    pub code: String,
+    /// For each line of `code`, the byte where the line it came from starts in the source.
+    pub lines: Vec<usize>,
+}
+
+fn lines(made: &CodegenReturn<'_>, source: &str) -> Vec<usize> {
+    let starts: Vec<usize> = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at + 1)).collect();
+    let mut lines = vec![None; made.code.lines().count()];
+    for token in made.map.iter().flat_map(|map| map.get_tokens()) {
+        if let Some(line) = lines.get_mut(token.get_dst_line() as usize) {
+            line.get_or_insert(starts.get(token.get_src_line() as usize).copied().unwrap_or_default());
+        }
+    }
+    // A line that was added belongs to the one before it.
+    let belong = |last: &mut usize, line: Option<usize>| {
+        *last = line.unwrap_or(*last);
+        Some(*last)
+    };
+    lines.into_iter().scan(0, belong).collect()
+}
+
 pub(crate) fn prepare(
     source: &str,
     path: &str,
     find: &mut dyn FnMut(&str) -> Result<String, String>,
-) -> Result<String, Fault> {
+) -> Result<Script, Fault> {
     if let Some(name) = RESERVED.into_iter().find(|name| source.contains(name)) {
         return Err(Fault { offset: source.find(name), reason: format!("“{name}” is a reserved name") });
     }
@@ -292,7 +362,11 @@ pub(crate) fn prepare(
     let done = Transformer::new(&allocator, Path::new(path), &options).build_with_scoping(scoping, &mut second.program);
     Fault::of(&done.diagnostics)?;
 
-    let plain = Codegen::new().build(&second.program).code;
+    let options = CodegenOptions { source_map_path: Some(path.into()), ..CodegenOptions::default() };
+    let made = Codegen::new().with_options(options).build(&second.program);
+    // The checks added no line, so a line of `checked` is a line of `source`.
+    let lines = lines(&made, source);
+    let plain = made.code;
     let third = Parser::new(&allocator, &plain, SourceType::mjs()).parse();
     Fault::of(&third.diagnostics)?;
     let mut links = Links { find, edits: Edits::default(), exports: Vec::new(), stars: String::new(), count: 0 };
@@ -302,5 +376,6 @@ pub(crate) fn prepare(
     let exports: Vec<_> =
         links.exports.iter().map(|(name, value)| format!("get {name:?}(){{return {value}}}")).collect();
     let body = links.edits.apply(&plain);
-    Ok(format!("\"use strict\";__export({{{}}});{}{body}", exports.join(","), links.stars))
+    let code = format!("\"use strict\";__export({{{}}});{}{body}", exports.join(","), links.stars);
+    Ok(Script { code, lines })
 }

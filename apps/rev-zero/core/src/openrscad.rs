@@ -31,9 +31,22 @@ pub(crate) struct OpenRscad {
 
 /// What earlier builds left behind: whole subtrees, and the steps inside their booleans.
 #[derive(Default)]
-struct Kept {
+pub(crate) struct Kept {
     subtrees: Mutex<GeomCache>,
     steps: Memo,
+}
+
+impl Kept {
+    pub fn trim(&self, bytes: usize) {
+        // The steps earn their place: without them one changed feature redoes the whole body.
+        let steps = self.steps.trim(bytes / 2);
+        lock(&self.subtrees).trim_to(CACHED_SUBTREES, bytes - steps);
+    }
+
+    pub fn clear(&self) {
+        *lock(&self.subtrees) = GeomCache::default();
+        self.steps.clear();
+    }
 }
 
 /// A panic can leave the cache half written, so a poisoned one starts again empty.
@@ -189,26 +202,23 @@ impl Kernel for OpenRscad {
     }
 
     fn trim(&self, bytes: usize) {
-        // The steps earn their place: without them one changed feature redoes the whole body.
-        let steps = self.kept.steps.trim(bytes / 2);
-        lock(&self.kept.subtrees).trim_to(CACHED_SUBTREES, bytes - steps);
+        self.kept.trim(bytes);
     }
 
     fn clear(&self) {
-        *lock(&self.kept.subtrees) = GeomCache::default();
-        self.kept.steps.clear();
+        self.kept.clear();
     }
 }
 
 /// One part of the evaluated tree.
-struct Subtree {
+pub(crate) struct Subtree {
     node: Node,
     key: ShapeKey,
     kept: Arc<Kept>,
 }
 
 impl Subtree {
-    fn new(node: Node, kept: Arc<Kept>) -> Self {
+    pub fn new(node: Node, kept: Arc<Kept>) -> Self {
         let mut hasher = KeyHasher::new(IDENTITY);
         parts::hash(&node, &mut hasher);
         Self { key: hasher.key(), node, kept }

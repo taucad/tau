@@ -670,6 +670,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     });
   }
 
+  const offered = interpretation.solids.some(({ surfaces }) => surfaces.some(({ definite }) => !definite));
+  if (offered && [...matched].every(({ definite }) => definite)) {
+    // The kernel's shell or fillet left the solid as it was, and no table word says from which amount on it does not.
+    marks.push({
+      values: interpretation.finders.flatMap(({ consumes }) => consumes),
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a shell or fillet with no face at the base',
+    });
+  }
+
   // ---- coincidences at the base: identities for every slot value, or `equality`
   const identities = new Map<number, { value: Term; detail: string }>();
   for (const { value, detail } of coincidences) {

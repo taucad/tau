@@ -1,6 +1,6 @@
 [
   {
-    "name": "brep-lift-core, the root and `/check` — measured 16.72 kB brotli on 2026-12-24, after the rule families left it; this and the next entry replace one of 22 kB, 28.5 kB in total approved by the owner",
+    "name": "brep-lift-core, the root and `/check` — measured 16.78 kB brotli on 2026-12-24, after the rule families left it; this and the next entry replace one of 22 kB, 28.5 kB in total approved by the owner",
     "path": ["dist/**/*.mjs", "!dist/rules/**"],
     "limit": "17 kB"
   },

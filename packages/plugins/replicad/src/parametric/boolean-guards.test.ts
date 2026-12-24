@@ -38,6 +38,9 @@ const moved: Record<string, string> = {
   'turning-revolved.ts': `${turning.replace('[0, 0]', '[5, 0]').replace('hLineTo(0)', 'hLineTo(5)')}
     .sketchOnPlane('XZ').revolve()`,
   'turning-shell.ts': `${turning}.sketchOnPlane().extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
+  // The kernel's shell leaves this one whole, outwards round a corner that turns in.
+  'unshelled.ts': `draw([0, 0]).hLine(40).vLine(5).hLine(-35).vLine(25).hLine(-5).close().sketchOnPlane().extrude(20)
+    .shell(p.x - 1, (f) => f.inPlane('XY', 20))`,
   'back-on-itself.ts': `draw([-20, -10]).hLine(40).vLine(20).hLine(-42).hLine(2).close().sketchOnPlane().extrude(10)
     .cut(drawRectangle(4, 4).sketchOnPlane().extrude(8).translate([p.x - 20, 0, 7]))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
@@ -198,6 +201,7 @@ describe('boolean guards', () => {
   it.each([
     ['turning-shell.ts', 'a corner of a shelled outline turns the other way', 12],
     ['back-on-itself.ts', 'the outline runs back on itself', 1],
+    ['unshelled.ts', 'the shell does nothing at the base', -1],
     ['nothing-left.ts', 'the base build has no face', 5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');

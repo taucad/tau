@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { faceFlag, faceKind } from '#constants.js';
 import { posedTransform } from '#corpus.test-support.js';
 import { identityTransform } from '#input.js';
-import { intersectRay } from '#intersect.js';
+import { crossSurface, intersectRay } from '#intersect.js';
+import type { RayHit } from '#intersect.js';
 import {
   booleansInput,
   cubeFaces,
@@ -17,6 +18,7 @@ import {
 } from '#synthetic.test-support.js';
 import type { CurveSpec } from '#synthetic.test-support.js';
 import { evaluateSurface, readSurface } from '#surface.js';
+import type { Vector3 } from '#surface.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 import { readFaceTable } from '#validate.js';
@@ -99,8 +101,8 @@ const quarterRing = (inner: number, outer: number): FaceTable =>
     ],
   );
 
-/** A cylinder of radius 10 from `z = 0` to `10`, in four quarter turns from the `x` axis, trimmed to its whole box. */
-const closedCylinder = (): FaceTable => {
+/** A cylinder of radius 10 from `z = 0` to `10`, in four quarter turns from the `x` axis, trimmed to a box. */
+const closedCylinder = (box: Parameters<typeof boxLoop>[0] = [0, 4, 0, 1]): FaceTable => {
   const corners = [
     [1, 0],
     [1, 1],
@@ -120,7 +122,7 @@ const closedCylinder = (): FaceTable => {
       }),
     ),
   );
-  return patchTable([2, 1], quarters, [boxLoop([0, 4, 0, 1])]);
+  return patchTable([2, 1], quarters, [boxLoop(box)]);
 };
 
 /** `S(u, v) = ((u − v)(u − ¼), (u − v)(v − ¾), u + v − 6(u − v))`: its diagonal is a straight line along `z`. */
@@ -328,6 +330,10 @@ describe('intersectRay', () => {
     expect(cast).toThrow(RangeError);
     expect(cast).toThrow(/undecided.*instance 0, part 0, face 0/);
     expect(intersectRay(table, [0, 0, -5], [0, 0, 1], { tMax: 4 })).toBeUndefined();
+    // A filter is told that this is no point, and can pass it by for its instance or its face alone.
+    const isPast = ({ t, isUndecided }: RayHit): boolean => isUndecided ?? t > 8;
+    expect(() => intersectRay(table, [0, 0, -5], [0, 0, 1], { accept: isPast })).toThrow(RangeError);
+    expect(() => intersectRay(table, [0, 0, -5], [0, 0, 1], { accept: (hit) => !hit.isUndecided })).not.toThrow();
     // Trimmed to a box around the separate crossing, the face does not hold the diagonal.
     const trimmed = patchHoldingAnAxis([boxLoop([0.2, 0.3, 0.7, 0.8])]);
     expect(intersectRay(trimmed, [0, 0, -5], [0, 0, 1])?.t).toBeCloseTo(9, 9);
@@ -377,5 +383,97 @@ describe('intersectRay', () => {
     expect(intersectRay(booleans, [12, 12, 50], down)).toBeUndefined();
     expect(intersectRay(booleans, [14, 10, 50], down)).toBeUndefined();
     expect(intersectRay(booleans, [12, 12, 50], down, { includeHidden: true })).toBeUndefined();
+  });
+});
+
+describe('intersectRay with an accept filter', () => {
+  it('passes any number of hits by and answers with the nearest one taken', () => {
+    const count = 100;
+    const table = tableOf(
+      tableInput([cubePart()], {
+        instances: Array.from({ length: count }, (_, index) => ({
+          part: 0,
+          transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20 * index],
+        })),
+      }),
+    );
+    const last = intersectRay(table, [5, 5, 50], down, { accept: ({ instance }) => instance >= count - 2 });
+    expect(last).toMatchObject({ instance: count - 2, face: 1 });
+    expect(last?.t).toBeCloseTo(40 + 20 * (count - 2), 3);
+    // The filter sees the point too, as a clip plane needs it: the far side of a cube whose near side is cut away.
+    expect(intersectRay(table, [5, 5, 50], down, { accept: ({ point }) => point[2] < 5 })?.t).toBeCloseTo(50, 5);
+    expect(intersectRay(table, [5, 5, 50], down, { accept: () => false })).toBeUndefined();
+  });
+});
+
+describe('crossSurface', () => {
+  it('gives every crossing with the surface, trimmed off or not', () => {
+    // Half a turn of the cylinder is trimmed off, and with it the crossing at x = -10.
+    const half = closedCylinder([0, 1, 0, 1]);
+    const ray = [
+      [30, 1, 5],
+      [-1, 0, 0],
+    ] as const;
+    expect(intersectRay(half, ...ray)?.t).toBeCloseTo(30 - Math.sqrt(99), 5);
+    const crossings = crossSurface(half, { part: 0, face: 0 }, ...ray);
+    expect(crossings?.map(({ t }) => t).toSorted((a, b) => a - b)).toEqual([
+      expect.closeTo(30 - Math.sqrt(99), 5),
+      expect.closeTo(30 + Math.sqrt(99), 5),
+    ]);
+  });
+
+  it('finds every crossing with a torus, however near each other', () => {
+    // Radii 5 and 1, about z.
+    const table = tableOf(
+      tableInput([
+        partOf(
+          'torus',
+          sectionsOf(
+            [
+              {
+                kind: faceKind.torus,
+                surface: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1],
+                flags: faceFlag.untrimmed,
+                box: [0, 2 * Math.PI, 0, 2 * Math.PI],
+                loops: [],
+              },
+            ],
+            [],
+          ),
+        ),
+      ]),
+    );
+    const crossingsOf = (...ray: readonly [Vector3, Vector3]) =>
+      crossSurface(table, { part: 0, face: 0 }, ...ray)
+        ?.map(({ t }) => t)
+        .toSorted((a, b) => a - b);
+    expect(crossingsOf([0, 0, 0], [1, 0, 0])).toEqual([expect.closeTo(4, 9), expect.closeTo(6, 9)]);
+    expect(crossingsOf([-10, 0, 0], [2, 0, 0])).toEqual([2, 3, 7, 8].map((t): unknown => expect.closeTo(t, 9)));
+    // A billionth under the top of the tube it goes in and out twice, each time within a ten-thousandth.
+    const apart = Math.sqrt(1 - (1 - 1e-9) ** 2);
+    expect(crossingsOf([-10, 0, 1 - 1e-9], [1, 0, 0])).toEqual(
+      [5 - apart, 5 + apart, 15 - apart, 15 + apart].map((t): unknown => expect.closeTo(t, 7)),
+    );
+    expect(crossingsOf([-10, 0, 1], [1, 0, 0])).toBeUndefined();
+    expect(crossingsOf([-10, 0, 1.001], [1, 0, 0])).toEqual([]);
+  });
+
+  it('finds the same crossings for a direction of any length', () => {
+    const cube = tableOf(tableInput([cubePart()]));
+    for (const table of [cube, quarterRing(5, 10)]) {
+      const [x, y] = table === cube ? [5, 5] : [5, 6];
+      const place = { part: 0, face: table === cube ? 1 : 0 };
+      const height = table === cube ? 11 : 1;
+      const [crossing] = crossSurface(table, place, [x, y, height], [0, 0, -1e10])!;
+      expect(crossing!.t * 1e10).toBeCloseTo(1, 9);
+    }
+  });
+
+  it('has no answer for a ray along the surface', () => {
+    expect(crossSurface(quarterRing(5, 10), { part: 0, face: 0 }, [-20, 5, 0], [1, 0.1, 0])).toBeUndefined();
+    expect(crossSurface(quarterRing(5, 10), { part: 0, face: 0 }, [5, 6, 3], down)).toHaveLength(1);
+    const cube = tableOf(tableInput([cubePart()]));
+    expect(crossSurface(cube, { part: 0, face: 1 }, [5, 5, 10], [1, 0, 0])).toBeUndefined();
+    expect(crossSurface(cube, { part: 0, face: 1 }, [5, 5, 11], [1, 0, 0])).toEqual([]);
   });
 });

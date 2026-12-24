@@ -82,13 +82,13 @@ const withOwnProgram = (program: Bytes, { table }: Content, w: number): Content 
 
 /** What the table worker said, by message type. A check made on the page would leave no `checked`. */
 const workerWords: string[] = [];
-const NativeWorker = globalThis.Worker;
+const nativeWorker = globalThis.Worker;
 
 beforeEach(() => {
   workerWords.length = 0;
   vi.stubGlobal(
     'Worker',
-    class extends NativeWorker {
+    class extends nativeWorker {
       public constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         this.addEventListener('message', ({ data }: MessageEvent<Readonly<{ type?: string }>>) => {

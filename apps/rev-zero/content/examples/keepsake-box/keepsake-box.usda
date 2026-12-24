@@ -97,6 +97,6 @@ def Xform "KeepsakeBox" (
         uniform token physics:axis = "X"
         float physics:lowerLimit = -105
         float physics:upperLimit = 0
-        double tau:joint:position = -50
+        double tau:joint:position = -15
     }
 }

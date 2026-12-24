@@ -16,10 +16,21 @@ nonisolated final class GPUPicture: Sendable {
             kCGImageSourceThumbnailMaxPixelSize: Self.longestSide,
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).flatMap(Self.plain),
               let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: true, .generateMipmaps: true])
         else { return nil }
         self.texture = texture
         byteCount = texture.allocatedSize
+    }
+
+    /// The picture as red, green, blue and alpha in sRGB. The loader keeps the bytes of others in the order it finds them,
+    /// and the decoder's own order turns oak blue.
+    private static func plain(_ image: CGImage) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
     }
 }

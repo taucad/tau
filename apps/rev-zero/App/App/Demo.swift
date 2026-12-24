@@ -129,8 +129,9 @@ enum Demo {
                 try await Task.sleep(for: .milliseconds(16))
             }
         }
-        // The far end, which moves the most.
-        guard let start = forearm.max(by: { $0.x < $1.x }) else { return print("hand: found no forearm") } // lint: allow read by CI
+        // Towards the far end, which moves the most, and in the middle of what is seen there.
+        let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
+        guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
         try await pull(from: start)
         canvas.letGo()
         let pulled = position()

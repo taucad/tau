@@ -23,6 +23,7 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "trial" { return await Trial.run(in: app) }
             if view == "check" { return try await check(in: app) }
             try await app.create(named: name)
             app.document?.write(source)
@@ -121,7 +122,7 @@ enum Demo {
     private static let expect: JSONValue = [
         "size": [106, 80, 90], "bodies": 1, "look": "A white mug with a red ring handle joined to its right side.",
     ]
-    private static let mug = """
+    static let mug = """
     // How tall it is
     height = 90; // [60:1:140]
     // Across the outside

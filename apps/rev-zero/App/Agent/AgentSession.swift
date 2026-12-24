@@ -75,6 +75,9 @@ final class AgentSession {
             if step.decision == .check {
                 progress = "Checking the model"
                 check = await app.check(&work)
+                #if DEBUG
+                Trial.checked(check)
+                #endif
                 step = turnChecked(state: step.next, verdict: check.verdict, stopped: Task.isCancelled)
             }
             state = step.next
@@ -99,6 +102,9 @@ final class AgentSession {
             for call in answer.calls {
                 try Task.checkCancellation()
                 progress = AgentTool(rawValue: call.name)?.progress ?? "Working"
+                #if DEBUG
+                Trial.called(call.name)
+                #endif
                 let before = app.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work)
                 let changed = app.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
@@ -116,6 +122,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
+        try Trial.asked(messages)
         #endif
         let body: JSONValue = [
             "model": .string(pack.model),
@@ -129,7 +136,11 @@ final class AgentSession {
         ]
         // One retry, for an access token that ended early.
         for attempt in 0... {
+            #if DEBUG
+            let token = if Trial.key == nil { try await app.account.accessToken() } else { "" }
+            #else
             let token = try await app.account.accessToken()
+            #endif
             // Only the newest reply is shown; what came before a tool call was a step, not the answer.
             reply = ""
             do {

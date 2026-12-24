@@ -200,9 +200,10 @@ describe('boolean guards', () => {
 
   it.each([
     ['turning-shell.ts', 'a corner of a shelled outline turns the other way', 12],
+    ['turning-shell.ts', 'the corner turns by less than the kernel tells from none', 7],
     ['back-on-itself.ts', 'the outline runs back on itself', 1],
     ['unshelled.ts', 'the shell does nothing at the base', -1],
-    ['nothing-left.ts', 'the base build has no face', 5],
+    ['nothing-left.ts', 'the base build has no face', 0.5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });

@@ -241,6 +241,51 @@ describe('graphics table unit', () => {
     },
   );
 
+  it.each([
+    { which: 'the next table, reported before its update', isOutrun: false },
+    { which: 'the table after one reported early and never updated to', isOutrun: true },
+  ])('should tell its observers of $which, when the one before was refused', ({ isOutrun }) => {
+    const actor = start();
+    const update = (hash: string): void => {
+      actor.send({ type: 'updateArtifact', artifact: table, hash, sourceFile: 'model.ts' });
+    };
+    update('refused');
+    actor.send({ type: 'brepTablePresented', key: 'refused' });
+    const presented: unknown[] = [];
+    actor.on('presentedUnitChanged', (event) => presented.push([event.unitId, event.mediaType]));
+    actor.send({ type: 'brepTablePresented', key: 'next', unitId, manifest: manifestOf('next') });
+    if (isOutrun) {
+      update('other');
+      actor.send({ type: 'brepTablePresented', key: 'other', unitId, manifest: manifestOf('other') });
+    } else {
+      update('next');
+    }
+    expect(presented).toEqual([[unitId, 'model/vnd.tau.brep-table']]);
+    expect(actor.getSnapshot().context.presentedManifest).toBeDefined();
+  });
+
+  it('should tell its observers once of a table of another file, before and after a refused one', () => {
+    const actor = start();
+    const presented: unknown[] = [];
+    actor.on('presentedUnitChanged', (event) => presented.push([event.unitId, event.mediaType]));
+    const show = (file: string, { isRefused = false } = {}): string => {
+      const shownUnit = deriveModelInteractionUnitId({ sourceFile: file });
+      actor.send({ type: 'updateArtifact', artifact: table, hash: file, sourceFile: file });
+      const model = isRefused ? {} : { unitId: shownUnit, manifest: manifestOf(file) };
+      actor.send({ type: 'brepTablePresented', key: file, ...model });
+      return shownUnit;
+    };
+    const [a, b, c, d] = [show('a.ts'), show('b.ts'), show('c.ts', { isRefused: true }), show('d.ts')];
+    const media = 'model/vnd.tau.brep-table';
+    expect(presented).toEqual([
+      [a, media],
+      [b, media],
+      [c, media],
+      [c, undefined],
+      [d, media],
+    ]);
+  });
+
   it('should let go of a table that another device refuses after it was drawn', () => {
     const actor = start();
     actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });

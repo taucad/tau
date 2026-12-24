@@ -405,6 +405,46 @@ describe('guardBooleans', () => {
     expect(model.failed({ t: 2.4 })).not.toEqual([]);
   });
 
+  it('should refuse a profile whose line runs back on the line before it', () => {
+    const plate = (back: number) => (p: Scalars) => [
+      ...solid(
+        [
+          op('draw', [-20, -10]),
+          op('pen.hLine', 40),
+          op('pen.vLine', 20),
+          op('pen.hLine', -40 - back),
+          op('pen.hLine', back),
+          op('pen.close'),
+        ],
+        10,
+      ),
+      ...solid(op('drawing.rectangle', 4, 4), 8, [p['x']!, 0, 7]),
+      cut,
+    ];
+    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('runs back on itself');
+    // Two lines on one plane that go on the same way are one wall.
+    expect(guard({ x: 3 }, plate(-2)).marks).toEqual([]);
+  });
+
+  it('should keep the corners of a shelled outline from turning the other way', () => {
+    // The arc ends straight up at (30, 10), so the wall after it goes from a left turn to a right one at x = 30.
+    const model = guard({ x: 22 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      op('pen.tangentArc', 10, 10),
+      op('pen.lineTo', [p['x']!, 25]),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 8),
+      op('solid.shell', 1),
+    ]);
+    const turns = (x: number) => model.failed({ x }).filter((name) => name.includes('keeps its turn'));
+    expect(turns(24)).toEqual([]);
+    expect(turns(29.5)).toHaveLength(1);
+    expect(turns(38)).toHaveLength(1);
+  });
+
   it('writes no guard beside an operation with no rule', () => {
     const model = guard({ w: 8 }, (p) => [
       ...solid(op('drawing.rectangle', 20, 20), 10),

@@ -311,6 +311,17 @@ export function* guardBooleans({
         'an outline that touches itself',
       );
       wall.neighbours.add(other!.wall);
+      // Two lines from one corner the same way: on one plane, so that what the pair rules say of neighbours hides it.
+      if (wall.r === undefined && other!.wall.r === undefined) {
+        const [u, v] = [wall, other!.wall].map(({ ends: [a, b] }) => {
+          const far = Math.hypot(a![0].v - q[0].v, a![1].v - q[1].v) < contact ? b! : a!;
+          return [far[0].v - q[0].v, far[1].v - q[1].v] as const;
+        });
+        demand(
+          Math.abs(u![0] * v![1] - u![1] * v![0]) > contact || u![0] * v![0] + u![1] * v![1] < 0,
+          'an outline that runs back on itself',
+        );
+      }
     }
     const hull = walls.flatMap((wall) => wall.hull);
     const caps = [origin, vadd(origin, step)].map(

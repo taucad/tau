@@ -118,10 +118,23 @@ export type Leaf = Readonly<{
 /** The set of points of a solid: an extrusion, or two sets fused or cut. */
 export type Region = Leaf | Readonly<{ cut: boolean; parts: readonly [Region, Region] }>;
 
+/** The line a corner of a profile sweeps, or passes through where the profile turns about an axis. */
+export type Corner = Readonly<{
+  p: Vec;
+  /** The unit normal of the sketch plane. */
+  d: Vec;
+  /** Whether an arc ends there. */
+  isArc: boolean;
+  /** The sine of the turn the outline makes there; asked for by the rules that rest on it. */
+  turn: () => Term;
+}>;
+
 /** A solid as the rules know it: the surfaces its faces can lie on. */
 export type RuleSolid = Readonly<{
   surfaces: readonly RuleSurface[];
   aux: readonly RuleSurface[];
+  /** The corners of its profiles: a vertex on one is that corner, and no other crossing of the same surfaces. */
+  corners: readonly Corner[];
   /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
   region?: Region | undefined;
   /** The boolean it comes from, when it is no leaf. */
@@ -268,6 +281,13 @@ const drawingNumbers = (drawing: Drawing): Term[] => [
   ...drawing.construction.flatMap(([a, b]) => [...pointNumbers(a), ...pointNumbers(b)]),
 ];
 
+/**
+ * The sine of a turn the kernel's shell may take for a smooth join: it then leaves the solid whole. Measured on walls
+ * 0.25 to 3 mm thick: 5 degrees fail and 6 hold where an arc ends, 1 fails and 3 hold between lines. At 0.05 mm turns
+ * up to 8 degrees fail.
+ */
+const smoothTurn = { arc: Math.sin((8 * Math.PI) / 180), line: Math.sin((3 * Math.PI) / 180) };
+
 /** Raised inside the interpreter for an operation it cannot carry. */
 class NoRule extends Error {}
 
@@ -396,6 +416,29 @@ export function* interpret(
 
   const lift2 = (plane: SketchPlane, q: P2): Vec => vadd(vadd(plane.origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
 
+  /** The unit direction a segment runs in at its start or its end. */
+  const directionAt = (segment: Segment, at: 'a' | 'b'): P2 => {
+    const arm = segment.kind === 'line' ? sub2(segment.b, segment.a) : sub2(segment[at], segment.c);
+    const along: P2 = segment.kind === 'line' ? arm : [mul(arm[1], -segment.turn), mul(arm[0], segment.turn)];
+    const length = math.hypot(...along);
+    return [div(along[0], length), div(along[1], length)];
+  };
+  const cornersOf = ({ drawing, plane }: Sketch): Corner[] =>
+    drawing.outlines.flatMap(({ segments }) => {
+      const drawn = segments.filter(
+        ({ kind, a, b }) => kind === 'arc' || Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v) > 1e-7,
+      );
+      return drawn.map((segment, index) => ({
+        p: lift2(plane, segment.a),
+        d: plane.n,
+        isArc: segment.kind === 'arc' || drawn.at(index - 1)!.kind === 'arc',
+        turn: () => {
+          const [u, v] = [directionAt(drawn.at(index - 1)!, 'b'), directionAt(segment, 'a')];
+          return sub(mul(u[0], v[1]), mul(u[1], v[0]));
+        },
+      }));
+    });
+
   // ---- solids
   const extrude = (sketch: Sketch, depth: Term): RuleSolid => {
     guard('extrude: depth keeps its sign', mul(depth, Math.sign(depth.v) || 1));
@@ -453,14 +496,20 @@ export function* interpret(
           operation: 'drawing.fuse',
           cut: false,
           operands: [
-            { surfaces, aux, region },
-            { surfaces, aux, region: leaf },
+            { surfaces, aux, corners: [], region },
+            { surfaces, aux, corners: [], region: leaf },
           ],
         });
       }
       region = region ? { cut: false, parts: [region, leaf] } : leaf;
     }
-    return { surfaces, aux, region, joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined };
+    return {
+      surfaces,
+      aux,
+      corners: cornersOf(sketch),
+      region,
+      joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined,
+    };
   };
 
   const revolve = (sketch: Sketch): RuleSolid => {
@@ -580,20 +629,36 @@ export function* interpret(
     }
     if (sketch.drawing.outlines.length > 1) {
       // No separation guard is written for outlines about an axis.
-      const whole = { surfaces, aux: [] };
+      const whole = { surfaces, aux: [], corners: [] };
       booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
     }
-    return { surfaces, aux: [] };
+    return { surfaces, aux: [], corners: cornersOf(sketch) };
   };
 
   const shell = (operand: RuleSolid, thickness: Term): RuleSolid => {
     guard('shell: thickness keeps its sign', mul(thickness, Math.sign(thickness.v) || 1));
+    for (const [index, { turn, isArc }] of operand.corners.entries()) {
+      const sine = turn();
+      const base = Math.abs(sine.v);
+      const least = isArc ? smoothTurn.arc : smoothTurn.line;
+      if (base > least) {
+        // Turned the other way, the offsets of a corner's walls meet at their other crossing, or not at all.
+        guard(`shell: corner ${String(index)} keeps its turn`, sub(mul(sine, Math.sign(sine.v)), least));
+      } else if (base > 1e-9) {
+        marks.push({
+          values: [sine, thickness],
+          pointers: [],
+          reason: 'no-guard',
+          detail: 'shell: a corner the kernel may take for a smooth join',
+        });
+      }
+    }
     const surfaces: RuleSurface[] = [...operand.surfaces];
     for (const surface of operand.surfaces) {
       surfaces.push(offsetSurface(math, surface, thickness, `${surface.label} offset +t`));
       surfaces.push(offsetSurface(math, surface, neg(thickness), `${surface.label} offset -t`));
     }
-    return { surfaces, aux: operand.aux };
+    return { surfaces, aux: operand.aux, corners: operand.corners };
   };
 
   const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
@@ -660,7 +725,7 @@ export function* interpret(
         }
       }
     }
-    return { surfaces: [...operand.surfaces, ...tori], aux: operand.aux };
+    return { surfaces: [...operand.surfaces, ...tori], aux: operand.aux, corners: operand.corners };
   };
 
   const translate = (operand: RuleSolid, d: Vec): RuleSolid => {
@@ -691,6 +756,7 @@ export function* interpret(
       ...operand,
       surfaces: [...surfaces.values()],
       aux: operand.aux.map(move),
+      corners: operand.corners.map((corner) => ({ ...corner, p: vadd(corner.p, d) })),
       region: operand.region && moved(operand.region),
     };
   };
@@ -997,6 +1063,7 @@ export function* interpret(
           solids.push({
             surfaces: [...receiver.surfaces, ...operand.surfaces],
             aux: [...receiver.aux, ...operand.aux],
+            corners: [...receiver.corners, ...operand.corners],
             region:
               receiver.region && operand.region
                 ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }

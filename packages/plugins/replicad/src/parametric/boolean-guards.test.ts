@@ -26,6 +26,23 @@ type Example = (typeof examples)[number];
 const roundEnd = `draw([0, -5]).hLine(10).vLine(10).hLine(-10).tangentArc(0, -10).close().sketchOnPlane().extrude(10)`;
 const notch = `draw([-12, -12]).hLine(24).vLine(7).hLine(-6).tangentArc(0, 10).hLine(6).vLine(7).hLine(-24).close()
   .sketchOnPlane().extrude(10)`;
+/** A leaf, whose outline has corners where two arcs meet, on a plate. */
+const leaf = `draw([0, 0]).line(10, -5).tangentArc(8, 8).closeWithMirror().sketchOnPlane().extrude(5)`;
+/** An outline whose arc ends straight up at (30, 10): the line after it turns left, or right past `x` = 30. */
+const turning = `draw([0, 0]).hLine(20).tangentArc(10, 10).lineTo([p.x + 22, 25]).hLineTo(0).close()`;
+const moved: Record<string, string> = {
+  'leaf-fuse.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).fuse(${leaf}.translate([p.x, 0, 10]))`,
+  'leaf-cut.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).cut(${leaf}.translate([p.x, 0, 6]))`,
+  'leaf-drawn.ts': leaf.replace('[0, 0]', '[p.x, 0]'),
+  'turning.ts': `${turning}.sketchOnPlane().extrude(5)`,
+  'turning-revolved.ts': `${turning.replace('[0, 0]', '[5, 0]').replace('hLineTo(0)', 'hLineTo(5)')}
+    .sketchOnPlane('XZ').revolve()`,
+  'turning-shell.ts': `${turning}.sketchOnPlane().extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
+  'back-on-itself.ts': `draw([-20, -10]).hLine(40).vLine(20).hLine(-42).hLine(2).close().sketchOnPlane().extrude(10)
+    .cut(drawRectangle(4, 4).sketchOnPlane().extrude(8).translate([p.x - 20, 0, 7]))`,
+  'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
+    .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
+};
 const sources: Record<string, string> = {
   ...Object.fromEntries(examples.map((name) => [`${name}.ts`, exampleFiles(name)['project/main.ts'] as string])),
   // The post stands on the plate while `w` is above 1.
@@ -45,6 +62,14 @@ const sources: Record<string, string> = {
       name,
       `import { draw, drawRectangle } from 'replicad';
        export const defaultParams = { z: 10 };
+       export default (p: typeof defaultParams) => ${model};`,
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(moved).map(([name, model]) => [
+      name,
+      `import { draw, drawRectangle } from 'replicad';
+       export const defaultParams = { x: 0 };
        export default (p: typeof defaultParams) => ${model};`,
     ]),
   ),
@@ -150,6 +175,32 @@ describe('boolean guards', () => {
     expect(planPreview(artifact, { '/z': 7 }).lane).toBe('program');
     const fresh = readFaceTable(await contentOf('round-end-fuse.ts', { z: 7 }, false));
     expect(fresh.ok && checkArrivedTable(artifact, { '/z': 7 }, fresh.value)).toMatchObject({ outcome: 'agrees' });
+  });
+
+  it.each([
+    ['leaf-fuse.ts', [2, 6, 30, 70, -80]],
+    ['leaf-cut.ts', [2, 6, 30, 70, -80]],
+    ['leaf-drawn.ts', [2, 6, 30, 300, -300]],
+    ['turning.ts', [4, 12, 30, -15]],
+    ['turning-revolved.ts', [4, 12, 30, -10]],
+  ] as const)('should keep every corner of %s at its own crossing, however far x goes', async (path, values) => {
+    const artifact = await artifactOf(path);
+    for (const x of values) {
+      expect(planPreview(artifact, { '/x': x }).lane, String(x)).toBe('program');
+      // oxlint-disable-next-line no-await-in-loop -- one kernel, one build at a time.
+      const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
+      expect(read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome, String(x)).toBe(
+        'agrees',
+      );
+    }
+  });
+
+  it.each([
+    ['turning-shell.ts', 'a corner of a shelled outline turns the other way', 12],
+    ['back-on-itself.ts', 'the outline runs back on itself', 1],
+    ['nothing-left.ts', 'the base build has no face', 5],
+  ])('should leave %s to the kernel: %s', async (path, _, x) => {
+    expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
 
   it('refuses a contact that holds on one piece of `Math.max` only', async () => {

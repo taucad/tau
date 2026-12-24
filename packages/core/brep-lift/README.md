@@ -24,6 +24,9 @@ numbers; it never predicts topology.
   that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
   marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
+  profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
+  not the crossing the base has.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or

@@ -230,6 +230,9 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
   ]);
 
+  /** Where the profiles turn: vertices on them need no choice between roots. */
+  const corners = interpretation.solids.flatMap((solid) => solid.corners);
+
   // Generic slot values for the program-only comparison of candidates that coincide at the base.
   const genericSlots = input.slots.map((slot, index) =>
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
@@ -420,6 +423,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       plain,
       auxPlanes,
       auxScalar,
+      corners,
+      identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
@@ -653,6 +658,16 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         }
       }
     }
+  }
+
+  if (base.length === 0 || base.some(({ faces }) => faces.length === 0)) {
+    // No table word says when a part that is empty at the base stops being so.
+    marks.push({
+      values: interpretation.reached,
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a part with no face at the base',
+    });
   }
 
   // ---- coincidences at the base: identities for every slot value, or `equality`

@@ -22,6 +22,7 @@ mod engine;
 mod field;
 mod inspect;
 mod kernel;
+mod libraries;
 mod matrix;
 mod memo;
 mod mesh;
@@ -40,6 +41,7 @@ mod usd;
 
 pub use engine::*;
 pub use inspect::*;
+pub use libraries::library_reference;
 pub use mesh::PartMesh;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;

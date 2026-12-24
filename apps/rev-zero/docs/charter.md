@@ -35,6 +35,8 @@ A phone app in which the main action is to say what you want. An assistant write
 | D25 | The assistant writes an assembly's files whole with `write_assembly` and changes them with `edit_model`; every change to any of them is one undo step | One request often changes several files, and half of such a change does not build. Undo and saving cover the files together, so they never disagree. A name it may write is a proved rule.                                                                                                                                                                                                                                                  |
 | D26 | How to use a tool may be in the content pack under `guides`, by the tool's name                                                                       | The pack reaches installed apps at once. An app leaves out what is about a tool it does not have, so a new tool can be explained without misleading an older app.                                                                                                                                                                                                                                                                           |
 | D27 | A lattice's loose crumbs, under a thousandth of its largest piece, are left out                                                                       | Cutting a lattice off leaves slivers that hold on to nothing. Nobody wants them, and each one looked like a fault to the assistant.                                                                                                                                                                                                                                                                                                         |
+| D25 | BOSL2 comes inside the app as text, in the core. A model includes it as it would on a desktop, and a project's own files win                          | It holds the screws, threads, gears and joints that an assistant gets wrong by hand, under a licence a closed store allows. Text in the binary costs no memory until it is read. A library file sees only libraries, and the libraries are part of the name of every stored shape, so an update never shows old geometry.                                                                                                                   |
+| D26 | The assistant looks a library up on the device instead of carrying its manual                                                                         | BOSL2's comments are 2 MB. One lookup returns the arguments of one module, from the version that is in the app.                                                                                                                                                                                                                                                                                                                             |
 
 ## What came from Tau
 
@@ -71,7 +73,7 @@ A phone app in which the main action is to say what you want. An assistant write
 
 ## Known limits
 
-- The assistant has built assemblies only from scripted replies so far, not with a live model. OpenSCAD libraries such as BOSL2 are not available.
+- The assistant has built assemblies only from scripted replies so far, not with a live model.
 - The app shows one colour, metalness and roughness for each part of an assembly, in a room that is worked out and not the person's own. The whole material, in UsdPreviewSurface and MaterialX, is kept in a USDZ. Textures are not shown.
 - USD does not convert between layers with different units. The app warns and does not correct it.
 - Newer edits wait for the build that is running and then skip straight to the last one, so a slider always shows progress. Closing a project stops the build, part-way through a boolean too.
@@ -81,11 +83,12 @@ A phone app in which the main action is to say what you want. An assistant write
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
 - The check does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
 - The check compares whole size and the number of separate bodies with what the assistant said it expected. It knows nothing of strength, wall thickness or whether the shape is what the person had in mind.
+- A model that includes BOSL2 reads the whole library on every change, which takes 0.1 to 0.2 seconds on a server and was not timed on a phone. A model without it takes about a thousandth of a second. Which libraries were left out and why is in [core/libraries](../core/libraries/README.md).
+- A file that is reached with `use` and needs BOSL2 works only if the model's own file includes BOSL2 as well.
 
 ## Next
 
 1. Git-based syncing between devices, specified in TLA+ before it is written.
-2. Libraries on the device.
-3. Exact solids, as another kernel (D14).
-4. Joints and colliders in assemblies, so that parts can move and meet.
-5. Android, on the same core.
+2. Exact solids, as another kernel (D14).
+3. Joints and colliders in assemblies, so that parts can move and meet.
+4. Android, on the same core.

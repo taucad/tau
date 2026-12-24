@@ -23,6 +23,7 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "library" { return try await showLibrary(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             try await app.create(named: name)
@@ -69,6 +70,17 @@ enum Demo {
         }.background(.white))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
+    }
+
+    /// A model that needs the library in the core, and what the assistant reads when it looks something up.
+    private static func showLibrary(in app: AppModel) async throws {
+        try await app.create(named: name)
+        app.document?.write(hardware)
+        await app.document?.settled()
+        var work = TurnWork(base: 0)
+        let found = await app.run(ToolCall(id: "demo", name: "look_up_library", input: ["query": "screw_hole"]), work: &work)
+        print("library: \(found.text.prefix(400))") // lint: allow read by CI
+        print("demo ready: library \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
     }
 
     // MARK: - The feedback loop
@@ -250,6 +262,27 @@ enum Demo {
     }
     color("White") body();
     color("Tomato") grip();
+    """
+
+    private static let hardware = """
+    include <BOSL2/std.scad>
+    include <BOSL2/gears.scad>
+    include <BOSL2/screws.scad>
+    // How many teeth the big wheel has
+    teeth = 28; // [16:1:40]
+    /* [Hidden] */
+    $fn = 48;
+    small = 12;
+    module plate() {
+        diff() cuboid([100, 60, 6], rounding = 8, edges = "Z", anchor = BOTTOM) {
+            grid_copies([80, 40]) attach(TOP) screw_hole("M5", length = 20, head = "flat", anchor = TOP);
+        }
+    }
+    module wheel(count) spur_gear(circ_pitch = 5, teeth = count, thickness = 8, shaft_diam = 8, anchor = BOTTOM);
+    color("Gainsboro") plate();
+    color("SteelBlue") translate([-12, 0, 7]) wheel(teeth);
+    color("Tomato") translate([gear_dist(circ_pitch = 5, teeth1 = teeth, teeth2 = small) - 12, 0, 7]) zrot(180 / small) wheel(small);
+    color("DimGray") translate([-12, 0, 6]) screw("M8", head = "hex", length = 12, anchor = BOTTOM);
     """
 
     private static let name = "Desk tidy"

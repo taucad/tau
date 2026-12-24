@@ -10,6 +10,7 @@ use openrscad_geom::{
 };
 use openrscad_ir::Node;
 
+use crate::inspect::{self, Expectation, Inspection};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::outline::{OutlineNode, outline};
@@ -349,6 +350,26 @@ impl Engine {
     /// a model's triangles exist once in memory.
     pub fn take_mesh(&self, key: u64) -> Option<PartMesh> {
         self.lock().meshes.remove(&key)
+    }
+
+    /// Measure the model as it would be exported and report what looks wrong. Never part of a
+    /// build: it fuses every part, which dragging a slider must not wait for.
+    pub fn inspect(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        expected: Option<Expectation>,
+    ) -> Result<Inspection, EngineError> {
+        let outline = model_outline(source.clone());
+        on_deep_stack(|| {
+            let (output, _) = evaluate(&source, &overrides)?;
+            let parts = parts::split(&output.node);
+            let mut state = self.lock();
+            let result = inspect::inspect(&source, &outline, &output.node, &parts, expected.as_ref(), &mut state.cache)
+                .map_err(|reason| EngineError::Geometry { reason });
+            state.trim(self.cache_bytes);
+            result
+        })
     }
 
     /// One watertight file of the whole model, fused.

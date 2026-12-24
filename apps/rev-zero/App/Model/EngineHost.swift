@@ -50,6 +50,11 @@ actor EngineHost {
         return ModelScene(build: build, meshes: scene)
     }
 
+    /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected)
+    }
+
     func export(source: String, overrides: [ParameterOverride], format: ExportFormat) throws -> Data {
         try engine.export(source: source, overrides: overrides, format: format)
     }

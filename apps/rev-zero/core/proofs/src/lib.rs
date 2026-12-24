@@ -155,10 +155,38 @@ fn earlier_sign_in_cannot_disturb_this_one() {
 
 // ------------------------------------------------------------ agent turns ----
 
+fn any_verdict() -> Verdict {
+    match kani::any::<u8>() % 4 {
+        0 => Verdict::Unchecked,
+        1 => Verdict::Sound,
+        2 => Verdict::Doubtful,
+        _ => Verdict::Broken,
+    }
+}
+
+fn any_turn() -> TurnState {
+    TurnState {
+        steps: kani::any(),
+        failures: kani::any(),
+        repairs: kani::any(),
+        verdict: any_verdict(),
+        told: kani::any(),
+    }
+}
+
+/// Every way the loop can move on: an answer from the model, or the end of a check.
+fn any_turn_move(state: TurnState) -> TurnStep {
+    if kani::any() {
+        turn_step(state, kani::any(), kani::any())
+    } else {
+        turn_checked(state, any_verdict(), kani::any())
+    }
+}
+
 /// Every turn ends: the step count rises each time and tools stop at the limit.
 #[kani::proof]
 fn turns_are_bounded() {
-    let state = TurnState { steps: kani::any(), failures: kani::any() };
+    let state = any_turn();
     let step = turn_step(state, kani::any(), kani::any());
     if step.decision == TurnDecision::RunTools {
         assert!(step.next.steps > state.steps && step.next.steps < MAXIMUM_TURN_STEPS);
@@ -166,10 +194,55 @@ fn turns_are_bounded() {
     }
 }
 
+/// Findings go back a limited number of times, and never past the step limit.
+#[kani::proof]
+fn repairs_are_bounded() {
+    let state = any_turn();
+    let step = any_turn_move(state);
+    assert!(step.next.repairs >= state.repairs);
+    if step.decision == TurnDecision::Repair {
+        assert!(step.next.repairs > state.repairs && step.next.repairs <= MAXIMUM_REPAIRS);
+        assert!(step.next.steps < MAXIMUM_TURN_STEPS && step.next.told);
+    }
+}
+
+/// A check is always followed by something else, so checking cannot loop.
+#[kani::proof]
+fn a_check_never_asks_for_another() {
+    let step = turn_checked(any_turn(), any_verdict(), kani::any());
+    assert!(step.decision != TurnDecision::Check && step.next.verdict != Verdict::Unchecked);
+}
+
+/// The turn never ends quietly on a model that was not measured, that is broken, or that
+/// differs from what was meant without the assistant having been told.
+#[kani::proof]
+fn a_quiet_finish_is_a_checked_model() {
+    let step = any_turn_move(any_turn());
+    if step.decision == TurnDecision::Finish {
+        assert!(step.next.verdict == Verdict::Sound || (step.next.verdict == Verdict::Doubtful && step.next.told));
+    }
+}
+
+/// Any change to the model, by a tool that worked or one that failed, needs a new check.
+#[kani::proof]
+fn every_change_is_checked() {
+    let changed = turn_tool_result(any_turn(), kani::any(), true);
+    let step = turn_step(changed, false, false);
+    assert!(step.decision == TurnDecision::Check);
+}
+
+/// Without a change, a tool result cannot hide what the last check found.
+#[kani::proof]
+fn looking_does_not_clear_a_finding() {
+    let state = any_turn();
+    let next = turn_tool_result(state, kani::any(), false);
+    assert!(next.verdict == state.verdict && next.told == state.told);
+}
+
 #[kani::proof]
 fn stop_always_wins() {
-    let state = TurnState { steps: kani::any(), failures: kani::any() };
-    assert!(turn_step(state, kani::any(), true).decision == TurnDecision::Stopped);
+    assert!(turn_step(any_turn(), kani::any(), true).decision == TurnDecision::Stopped);
+    assert!(turn_checked(any_turn(), any_verdict(), true).decision == TurnDecision::Stopped);
 }
 
 #[kani::proof]

@@ -14,6 +14,7 @@
 //! UniFFI from the same exports.
 
 mod engine;
+mod inspect;
 mod matrix;
 mod mesh;
 mod outline;
@@ -22,6 +23,7 @@ mod protocol;
 mod source;
 
 pub use engine::*;
+pub use inspect::*;
 pub use mesh::PartMesh;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;

@@ -473,32 +473,37 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
       return known;
     }
     const { at } = trim(index);
-    const ends = Array.from({ length: 9 }, (_, run) => run / 8);
-    const steps = Array.from({ length: 33 }, (_, step) => at(step / 32));
-    const boxes = smoothBoxes(face);
-    for (const [axis, cuts] of [
-      ['u', new Set(boxes.flatMap(([from, to]) => [from, to]))],
-      ['v', new Set(boxes.flatMap((box) => [box[2], box[3]]))],
-    ] as const) {
-      for (const cut of cuts) {
-        for (let step = 1; step < steps.length; step++) {
-          const isPast = steps[step - 1]![axis] > cut;
-          if (isPast === steps[step]![axis] > cut) {
-            continue;
-          }
-          let [low, high] = [(step - 1) / 32, step / 32];
-          for (let halving = 0; halving < 48; halving++) {
-            const middle = (low + high) / 2;
-            if (at(middle)[axis] > cut === isPast) {
-              low = middle;
-            } else {
-              high = middle;
-            }
-          }
-          ends.push(high);
+    const crossings = (places: readonly number[], isPast: (t: number) => boolean): readonly number[] =>
+      places.slice(1).flatMap((to, step) => {
+        let [low, high] = [places[step]!, to];
+        const isLowPast = isPast(low);
+        if (isLowPast === isPast(high)) {
+          return [];
         }
-      }
-    }
+        for (let halving = 0; halving < 48; halving++) {
+          const middle = (low + high) / 2;
+          if (isPast(middle) === isLowPast) {
+            low = middle;
+          } else {
+            high = middle;
+          }
+        }
+        return [high];
+      });
+    const steps = Array.from({ length: 33 }, (_, step) => step / 32);
+    // Between two turns of `u` a cut is crossed once at most, so a trim that only dips into a patch is seen too.
+    const turns = [...crossings(steps, (t) => at(t).du > 0), ...crossings(steps, (t) => at(t).dv > 0)];
+    const places = [...steps, ...turns].toSorted((a, b) => a - b);
+    const boxes = smoothBoxes(face);
+    const ends = [
+      ...Array.from({ length: 9 }, (_, run) => run / 8),
+      ...[...new Set(boxes.flatMap(([from, to]) => [from, to]))].flatMap((cut) =>
+        crossings(places, (t) => at(t).u > cut),
+      ),
+      ...[...new Set(boxes.flatMap((box) => [box[2], box[3]]))].flatMap((cut) =>
+        crossings(places, (t) => at(t).v > cut),
+      ),
+    ];
     const sorted = ends.toSorted((a, b) => a - b);
     patchEnds.set(index, sorted);
     return sorted;

@@ -602,8 +602,8 @@ describe('a trim across patches', () => {
   /** A straight trim of the bottle that runs along `u` over all four patches of its face. */
   const [face, index] = [28, 148];
   /** A fresh reading, whose patches a test can change. */
-  const bottle = () => {
-    const shape = readBrepPartShape(tableOf(`${bench}bottle.table.bin.gz`), 0);
+  const bottle = (table = tableOf(`${bench}bottle.table.bin.gz`)) => {
+    const shape = readBrepPartShape(table, 0);
     const { patches } = shape.surface(face) as unknown as {
       patches: ReadonlyArray<{ box: number[]; poles: Float64Array }>;
     };
@@ -625,6 +625,27 @@ describe('a trim across patches', () => {
     expect(Math.abs(shape.curveLength(face, index) - dense)).toBeLessThan(2e-3);
   });
 
+  it('has its length where it only dips into the next patch', () => {
+    const table = tableOf(`${bench}bottle.table.bin.gz`);
+    const [u0, u1, v0, v1] = bottle(table).patches[0]!.box as [number, number, number, number];
+    // An arc past the first cut for a four-hundredth of its way, between two of its samples.
+    const [radius, sweep, middle] = [Math.min(u1 - u0, v1 - v0) / 4, 6, 0.1027];
+    const over = radius * (1 - Math.cos(sweep * 0.0012));
+    table.words(0, 'curves')[index * 8] = 1;
+    table.floats(0, 'curves').set([u1 + over - radius, (v0 + v1) / 2, radius, -sweep * middle, sweep], index * 8 + 1);
+    const { shape, patches } = bottle(table);
+    const { poles } = patches[1]!;
+    poles.set(poles.map((value, at) => (at % 4 === 3 ? value : 10_000 * value)));
+    const { at } = shape.curve(face, index)!;
+    const samples = 200_000;
+    let dense = 0;
+    for (let sample = 0; sample < samples; sample++) {
+      dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
+    }
+    // Which patch holds the cut itself is settled to 1e-7 of `u`, which patches this far apart in size show.
+    expect(Math.abs(shape.curveLength(face, index) / dense - 1)).toBeLessThan(0.01);
+  });
+
   it('has its length where a patch is far narrower than the points of a run are apart', () => {
     const want = bottle().shape.curveLength(face, index);
     const { shape, patches } = bottle();
@@ -643,10 +664,18 @@ describe('while the features are not ready', () => {
   it('answers a wait with nothing when the table goes away', async () => {
     const table = tableOf(`${bench}gridfinity-box.table.bin.gz`);
     const { componentIds } = createBrepTableComponents(table, { sourceFile: 'main.ts' });
-    const measure = createBrepTableMeasure(table, componentIds, { now: () => 0, later: () => () => undefined });
+    // Every slice is over at once, and none is resumed.
+    let time = 0;
+    const now = (): number => {
+      time += 100;
+      return time;
+    };
+    const measure = createBrepTableMeasure(table, componentIds, { now, later: () => () => undefined });
     const waits = [...measure.carriers.values()].map(async (carrier) =>
       getMeasurementSource(carrier)!.prepare(carrier),
     );
+    const [carrier] = measure.carriers.values();
+    expect(getMeasurementSource(carrier!)!.graph(carrier!)).toBeUndefined();
     measure.dispose();
     expect(await Promise.all(waits)).toEqual(waits.map(() => undefined));
   });

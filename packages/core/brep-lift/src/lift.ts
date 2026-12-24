@@ -101,6 +101,11 @@ type Hit = Readonly<{ surface: RuleSurface; record: ScalarRecord; error: number;
 
 /** Candidate surfaces compared with a face between yields. */
 const matchChunk = 32;
+/**
+ * The shortest edge and the least radius of one that a drag may draw, in mm. From about 5 µm down the kernel leaves
+ * edges out, draws arcs as lines, or fails.
+ */
+const leastEdge = 0.01;
 
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
@@ -551,7 +556,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
               const [x, y, z] = direction;
               guard(
                 `${label}: edge keeps its direction`,
-                vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])),
+                sub(vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])), leastEdge),
                 'topology',
               );
             }
@@ -585,7 +590,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const a0 = wrap(atan2(sub(s0[1], centre[1]), sub(s0[0], centre[0])), a0base, label, r.v);
           const a1 = atan2(sub(s1[1], centre[1]), sub(s1[0], centre[0]));
           const sweep = wrap(sub(a1, a0), sweepBase, label, r.v);
-          guard(`${label}: arc radius > 0`, r, 'topology');
+          guard(`${label}: arc radius > 0`, sub(r, leastEdge), 'topology');
           radii.set(curve.index, r);
           // A full circle starts and ends on one vertex, so its sweep is ±2π by construction, within the table's
           // `|sweep| ≤ fround(2π)` (V10). A partial arc keeps its sign and stays within one turn (PA-2 § 6).

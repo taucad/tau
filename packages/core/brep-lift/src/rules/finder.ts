@@ -19,6 +19,8 @@ import type { LiftInput } from '#types.js';
  * The distance below which a finder clause holds, in mm (or in the sine of an angle for directions).
  */
 export const finderClauseTolerance = 1e-6;
+/** Replicad's `inBox` does not find an edge that is all inside the box, but nearer than this (mm) to a side of it. */
+export const insideDepth = 1e-3;
 
 type Atom = Readonly<{ value: Term; kind: 'eq' | 'le' }>;
 type Element =
@@ -328,7 +330,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
                 // At its limit (the cap at `height` in the plane at `height`): an identity, or a coincidence.
                 coincidences.push({ value, detail });
               } else {
-                pending.push({ name: detail, value: sub(finderClauseTolerance, value) });
+                // In a box, and not on its side.
+                pending.push({ name: detail, value: sub(-insideDepth, value) });
               }
             }
           } else {

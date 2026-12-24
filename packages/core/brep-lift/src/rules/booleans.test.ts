@@ -731,6 +731,7 @@ describe('finders of edges on extrusions', () => {
     ['the top', {}, block, (p) => [op('edges.inPlane', 'XY', p['h'])], { h: 1.01 }, { h: 0.99 }],
     ['the lower edge of a box', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 9.99 }, { q: 10.01 }],
     ['the lower edge of a box, downwards', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 0.01 }, { q: -0.01 }],
+    ['a box that has an edge all inside', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 9.998 }, { q: 9.9992 }],
     ['the upper edge of a box', { q: 16 }, block, (p) => [box(p, 5, p['q']!)], { q: 10.01 }, { q: 9.99 }],
     ['the side of a box', { m: 25 }, block, (p) => [box(p, 5, 50)], { m: 20.01 }, { m: 19.99 }],
     [

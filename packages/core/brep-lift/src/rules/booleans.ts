@@ -48,7 +48,7 @@ import { add3, arithmetic, cross3, dot3, length3, scale3, sub3, valuesOf } from 
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { clauseReader, Uncertified } from '#rules/finder.js';
+import { clauseReader, insideDepth, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
 import type { BooleanUse, FinderClause, FinderUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
@@ -202,7 +202,7 @@ export function* guardBooleans({
   identical,
 }: BooleanContext): Generator<undefined, BooleanGuards> {
   const math = arithmetic(tape);
-  const { add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv } = math;
+  const { add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv, term } = math;
   const guards = new Map<number, Finding>();
   /** The separations to keep, and the guards of other kinds between them, in the order they are met. */
   const separations: Separation[] = [];
@@ -755,8 +755,8 @@ export function* guardBooleans({
           }),
       ),
     );
-    /** The side of `b` that `a` keeps, 0 for on it. */
-    const sideOf = (a: Term, b: Term): number => {
+    /** The side of `b` that `a` keeps, with room if any, 0 for on it. */
+    const sideOf = (a: Term, b: Term, room?: Term): number => {
       const value = sub(a, b);
       if (Math.abs(value.v) < contact) {
         if (!vanishes(value, `${name}: an edge on the limit of a clause`)) {
@@ -764,8 +764,8 @@ export function* guardBooleans({
         }
         return 0;
       }
-      demand(Math.abs(value.v) > leastGap, 'an edge that nearly touches the limit of a clause');
-      keepOrder(`${name}: an edge keeps its side of a clause`, a, b);
+      demand(Math.abs(value.v) > leastGap + (room?.v ?? 0), 'an edge that nearly touches the limit of a clause');
+      keepOrder(`${name}: an edge keeps its side of a clause`, a, b, room);
       return Math.sign(value.v);
     };
     /** The constant direction an arc has in its middle, or a line all along; a circle, or arcs that are one, have none. */
@@ -856,9 +856,10 @@ export function* guardBooleans({
         const k = n.indexOf(1);
         demand(k !== -1, 'edges.inBox beside the axes has no clause rule');
         const box = [0, 1, 2].map((at) => [min(p[at]!, q[at]!), max(p[at]!, q[at]!)] as const);
+        const depth = term(insideDepth);
         const known = new Map<number, readonly [number, number]>();
         for (const height of heights.values()) {
-          known.set(height.r, [sideOf(height, box[k]![0]), sideOf(height, box[k]![1])]);
+          known.set(height.r, [sideOf(height, box[k]![0], depth), sideOf(height, box[k]![1], depth)]);
         }
         /** Whether some bounds are in the box across the axis, or clear of it; undefined for neither. */
         const isIn = (hull: readonly Bound[]): boolean | undefined => {
@@ -870,7 +871,8 @@ export function* guardBooleans({
             });
           for (const { low, high, first, last, box: limits } of spans) {
             if (low > limits[1].v + leastGap || high < limits[0].v - leastGap) {
-              sideOf(...(low > limits[1].v ? ([first(), limits[1]] as const) : ([last(), limits[0]] as const)));
+              const isOver = low > limits[1].v;
+              sideOf(isOver ? first() : last(), limits[isOver ? 1 : 0]);
               return false;
             }
           }
@@ -878,8 +880,8 @@ export function* guardBooleans({
             return undefined;
           }
           for (const { first, last, box: limits } of spans) {
-            sideOf(first(), limits[0]);
-            sideOf(last(), limits[1]);
+            sideOf(first(), limits[0], depth);
+            sideOf(last(), limits[1], depth);
           }
           return true;
         };

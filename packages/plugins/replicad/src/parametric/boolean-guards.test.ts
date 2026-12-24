@@ -85,6 +85,13 @@ const moved: Record<string, string> = {
   'fillet-box.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .cut(drawRectangle(8, 90).sketchOnPlane().extrude(30).translate([p.y, 0, p.x + 10]))
     .fillet(1, (e) => e.inBox([-90, -90, 15], [90, 90, 30]))`,
+  // The kernel does not find an edge that is in the box by less than a thousandth.
+  'box-depth.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
+    .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
+  'box-depth-revolved.ts': `draw([10, 0]).hLine(20).vLine(20).hLine(-20).close().sketchOnPlane('XZ').revolve()
+    .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
+  'slight-round.ts': `drawRoundedRectangle(40, 30, 4 - p.x).sketchOnPlane().extrude(10)`,
+  'slight-side.ts': `draw([0, 0]).hLine(40).vLine(20).hLine(p.x - 5).lineTo([0, 5]).close().sketchOnPlane().extrude(10)`,
   // The boss gets lower than its blend.
   'fillet-side.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .fuse(drawCircle(5).sketchOnPlane().extrude(p.x + 8).translate([p.y + 5, 0, 20]))
@@ -130,7 +137,7 @@ const sources: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(moved).map(([name, model]) => [
       name,
-      `import { draw, drawCircle, drawRectangle } from 'replicad';
+      `import { draw, drawCircle, drawRectangle, drawRoundedRectangle } from 'replicad';
        export const defaultParams = { x: 0, y: 0 };
        export default (p: typeof defaultParams) => ${model};`,
     ]),
@@ -289,6 +296,10 @@ describe('boolean guards', () => {
     ['level-parts.ts', 'the surface of two parts becomes two', -9.4],
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
     ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
+    ['box-depth.ts', 'an edge is in a box, but nearly on its side', 4.9995],
+    ['box-depth-revolved.ts', 'a circle is in a box, but nearly on its side', 4.9995],
+    ['slight-round.ts', 'an arc gets too small for the kernel', 3.999],
+    ['slight-side.ts', 'an edge gets too short for the kernel', 4.9995],
     ['fillet-side.ts', 'a blend comes to have no room', -7.51],
     ['fillet-twice.ts', 'no guard says what a second fillet does', 3],
     ['fillet-shell.ts', 'no guard says what a shell of a rounded solid does', 3],
@@ -309,9 +320,13 @@ describe('boolean guards', () => {
     ['level-parts.ts', -8.8],
     ['fillet-box.ts', 4.99],
     ['fillet-side.ts', 9],
+    ['box-depth.ts', 4.998],
+    ['box-depth-revolved.ts', 4.998],
+    ['slight-round.ts', 3.98],
+    ['slight-side.ts', 4.98],
     ['fillet-all.ts', -30],
     ['fillet-all.ts', 60],
-    ['fillet-side.ts', -7.49],
+    ['fillet-side.ts', -7.48],
     ['fillet-when.ts', 2.99],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);

@@ -12,3 +12,5 @@ A vertex on a corner of a profile is computed from that corner, so a long drag n
 A fillet on an extrusion, or on a boolean of extrusions along one axis, now has rules: its blends are matched to the kernel's cylinders, spheres and tori, its radius keeps room between the faces, and a finder of edges (`inPlane`, `inDirection`, `parallelTo`, `inBox`) keeps what it selects. A finder clause or a shared surface that holds on one piece of a maximum only is guarded to stay on that piece. The rule `edges.when` holds a callback of the script that tests the middles of the edges of circles (`AskedEdge`), each test on its side.
 
 The vertex where a blend meets the plane it rounds, or the wall of a cylinder, is a line cut by a circle and is no longer iterated from the base, so a drag of more than about one blend radius no longer goes to the kernel.
+
+A drag that makes an edge shorter than 0.01 mm, or an arc smaller than that, goes to the kernel, which leaves such edges out or fails from about 5 µm down. So does one that brings an edge all inside the box of `inBox` within a thousandth of a millimetre of its side: the kernel does not find it there.

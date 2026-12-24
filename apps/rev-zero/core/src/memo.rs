@@ -10,11 +10,14 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use manifold_rust::cancel::CancelToken;
+use manifold_rust::csg_tree::CsgNode;
 use manifold_rust::manifold::Manifold;
-use manifold_rust::types::{Error, MeshGL64};
+use manifold_rust::types::{Error, MeshGL64, OpType};
 use openrscad_geom::{GeomError, Kernel, Mesh, RustManifoldKernel};
 use sha2::{Digest, Sha256};
 
+use crate::kernel::Stop;
 use crate::protocol::joins_group;
 
 /// Names a solid by what it is made of. It never leaves memory.
@@ -26,27 +29,20 @@ const BYTES_PER_TRIANGLE: usize = 200;
 /// Builds a step stays after its last use.
 const LIFETIME: u64 = 8;
 
-#[derive(Clone, Copy)]
-enum Step {
-    Unite = 1,
-    Subtract,
-    Intersect,
-}
-
 struct Kept {
     solid: Manifold,
     last_used: u64,
 }
 
 #[derive(Default)]
-struct Steps {
+struct Memory {
     kept: HashMap<Name, Kept>,
     generation: u64,
 }
 
 #[derive(Default)]
 pub(crate) struct Memo {
-    steps: Mutex<Steps>,
+    steps: Mutex<Memory>,
 }
 
 fn name(parts: &[&[u8]]) -> Name {
@@ -73,6 +69,7 @@ fn name_of(mesh: &Mesh) -> Name {
 fn checked(solid: Manifold) -> Result<Manifold, GeomError> {
     match solid.status() {
         Error::NoError => Ok(solid),
+        Error::Cancelled => Err(GeomError::Cancelled),
         status => Err(GeomError::Kernel(status.to_string())),
     }
 }
@@ -93,16 +90,16 @@ fn to_mesh(solid: &Manifold) -> Mesh {
     let stride = (mesh.num_prop as usize).max(3);
     Mesh {
         verts: mesh.vert_properties.chunks_exact(stride).map(|p| [p[0], p[1], p[2]]).collect(),
-        tris: mesh.tri_verts.chunks_exact(3).map(|t| [t[0] as u32, t[1] as u32, t[2] as u32]).collect(),
+        tris: mesh.tri_verts.as_chunks::<3>().0.iter().map(|t| [t[0] as u32, t[1] as u32, t[2] as u32]).collect(),
     }
 }
 
 impl Memo {
     /// A panic can leave a step half written, so a poisoned memory starts again empty.
-    fn lock(&self) -> MutexGuard<'_, Steps> {
+    fn lock(&self) -> MutexGuard<'_, Memory> {
         self.steps.lock().unwrap_or_else(|poisoned: PoisonError<_>| {
             let mut steps = poisoned.into_inner();
-            *steps = Steps::default();
+            *steps = Memory::default();
             self.steps.clear_poison();
             steps
         })
@@ -129,44 +126,9 @@ impl Memo {
         Ok((name, self.recall(name, || to_solid(mesh))?))
     }
 
-    fn apply(&self, step: Step, a: &(Name, Manifold), b: &(Name, Manifold)) -> Result<(Name, Manifold), GeomError> {
-        let name = name(&[&[step as u8], &a.0, &b.0]);
-        let solid = self.recall(name, || {
-            checked(match step {
-                Step::Unite => a.1.union(&b.1),
-                Step::Subtract => a.1.difference(&b.1),
-                Step::Intersect => a.1.intersection(&b.1),
-            })
-        })?;
-        Ok((name, solid))
-    }
-
-    /// Fold the operands level by level. Every group but the last has at least two members, so
-    /// each level is at most half the one below, plus one.
-    fn fold(&self, step: Step, meshes: &[Mesh]) -> Result<Option<(Name, Manifold)>, GeomError> {
-        let mut level = Vec::with_capacity(meshes.len());
-        for mesh in meshes.iter().filter(|m| !m.is_empty()) {
-            level.push(self.leaf(mesh)?);
-        }
-        while level.len() > 1 {
-            let mut next = Vec::with_capacity(level.len().div_ceil(2));
-            let mut group: Option<((Name, Manifold), u32)> = None;
-            for item in level {
-                let last = item.0[0];
-                let (value, size) = match group.take() {
-                    None => (item, 1),
-                    Some((value, size)) => (self.apply(step, &value, &item)?, size + 1),
-                };
-                if joins_group(size, last) {
-                    group = Some((value, size));
-                } else {
-                    next.push(value);
-                }
-            }
-            next.extend(group.map(|(value, _)| value));
-            level = next;
-        }
-        Ok(level.pop())
+    /// The booleans, until `stop` says so. The steps that finished by then stay.
+    pub fn until(&self, stop: &Stop) -> Steps<'_> {
+        Steps { memo: self, token: stop.token() }
     }
 
     /// Mark the end of a build: drop steps no recent build used, then the oldest until the rest
@@ -192,28 +154,85 @@ impl Memo {
     }
 
     pub fn clear(&self) {
-        *self.lock() = Steps::default();
+        *self.lock() = Memory::default();
     }
 }
 
-impl Kernel for Memo {
+/// [`Memo`] as a kernel for one build.
+pub(crate) struct Steps<'a> {
+    memo: &'a Memo,
+    token: CancelToken,
+}
+
+impl Steps<'_> {
+    /// One operation over two or more solids. For `Subtract` the first is the base.
+    fn apply(&self, step: OpType, of: &[(Name, Manifold)]) -> Result<(Name, Manifold), GeomError> {
+        let code = [step as u8];
+        let mut parts: Vec<&[u8]> = vec![&code];
+        parts.extend(of.iter().map(|(name, _)| name.as_slice()));
+        let name = name(&parts);
+        let solid = self.memo.recall(name, || {
+            // The tree joins solids that are apart without a boolean.
+            let solids = of.iter().map(|(_, solid)| CsgNode::leaf(solid.as_impl().clone())).collect();
+            checked(Manifold::from_impl(CsgNode::op_n(step, solids).evaluate_with_token(Some(&self.token))))
+        })?;
+        Ok((name, solid))
+    }
+
+    fn join(&self, step: OpType, mut group: Vec<(Name, Manifold)>) -> Result<(Name, Manifold), GeomError> {
+        match group.pop() {
+            Some(only) if group.is_empty() => Ok(only),
+            last => {
+                group.extend(last);
+                self.apply(step, &group)
+            }
+        }
+    }
+
+    /// Fold the operands level by level. Every group but the last has at least two members, so
+    /// each level is at most half the one below, plus one.
+    fn fold(&self, step: OpType, meshes: &[Mesh]) -> Result<Option<(Name, Manifold)>, GeomError> {
+        let mut level = Vec::with_capacity(meshes.len());
+        for mesh in meshes.iter().filter(|m| !m.is_empty()) {
+            level.push(self.memo.leaf(mesh)?);
+        }
+        while level.len() > 1 {
+            let mut next = Vec::with_capacity(level.len().div_ceil(2));
+            let mut group = Vec::new();
+            for item in level {
+                let last = item.0[0];
+                group.push(item);
+                if !joins_group(group.len() as u32, last) {
+                    next.push(self.join(step, std::mem::take(&mut group))?);
+                }
+            }
+            if !group.is_empty() {
+                next.push(self.join(step, group)?);
+            }
+            level = next;
+        }
+        Ok(level.pop())
+    }
+}
+
+impl Kernel for Steps<'_> {
     fn id(&self) -> &'static str {
         "manifold-rust-steps"
     }
 
     fn union(&self, meshes: Vec<Mesh>) -> Result<Mesh, GeomError> {
-        Ok(self.fold(Step::Unite, &meshes)?.map(|(_, solid)| to_mesh(&solid)).unwrap_or_default())
+        Ok(self.fold(OpType::Add, &meshes)?.map(|(_, solid)| to_mesh(&solid)).unwrap_or_default())
     }
 
     fn difference(&self, base: Mesh, tools: Vec<Mesh>) -> Result<Mesh, GeomError> {
         if base.is_empty() {
             return Ok(base);
         }
-        let base = self.leaf(&base)?;
+        let base = self.memo.leaf(&base)?;
         // Subtracting the united tools once is far cheaper than going over the base for each.
-        let (_, solid) = match self.fold(Step::Unite, &tools)? {
+        let (_, solid) = match self.fold(OpType::Add, &tools)? {
             None => base,
-            Some(tools) => self.apply(Step::Subtract, &base, &tools)?,
+            Some(tools) => self.apply(OpType::Subtract, &[base, tools])?,
         };
         Ok(to_mesh(&solid))
     }
@@ -222,10 +241,14 @@ impl Kernel for Memo {
         if meshes.iter().any(Mesh::is_empty) {
             return Ok(Mesh::new());
         }
-        Ok(self.fold(Step::Intersect, &meshes)?.map(|(_, solid)| to_mesh(&solid)).unwrap_or_default())
+        Ok(self.fold(OpType::Intersect, &meshes)?.map(|(_, solid)| to_mesh(&solid)).unwrap_or_default())
     }
 
     fn hull(&self, meshes: Vec<Mesh>) -> Result<Mesh, GeomError> {
         RustManifoldKernel::new().hull(meshes)
+    }
+
+    fn cancel_token(&self) -> Option<&CancelToken> {
+        Some(&self.token)
     }
 }

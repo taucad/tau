@@ -10,8 +10,9 @@
 
 /// Which revision of the model is wanted, building, attempted and on screen.
 ///
-/// The engine cannot interrupt a boolean, so revisions that arrive during a build
-/// are collapsed into one: the newest. Dragging a slider never builds a queue.
+/// A build is not interrupted for a newer revision, or a slider that keeps moving would
+/// never show anything. Revisions that arrive during a build are collapsed into one: the
+/// newest. Dragging a slider never builds a queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct BuildSchedule {

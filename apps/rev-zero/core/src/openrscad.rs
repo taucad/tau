@@ -12,7 +12,7 @@ use openrscad_ir::Node;
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
-use crate::memo::Memo;
+use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
@@ -48,7 +48,10 @@ fn lock(cache: &Mutex<GeomCache>) -> MutexGuard<'_, GeomCache> {
 }
 
 fn failed(error: geom::GeomError) -> EngineError {
-    EngineError::Geometry { reason: error.to_string() }
+    match error {
+        geom::GeomError::Cancelled => EngineError::Cancelled,
+        error => EngineError::Geometry { reason: error.to_string() },
+    }
 }
 
 /// `include`, `use` and `import` through the project's own files.
@@ -133,7 +136,7 @@ impl Kernel for OpenRscad {
         stop.check()?;
         let node: &Node = &output.node;
         let (mesh, diagnostics) =
-            render_cached_diag(node, &self.kept.steps, &mut lock(&self.kept.subtrees)).map_err(failed)?;
+            render_cached_diag(node, &self.kept.steps.until(stop), &mut lock(&self.kept.subtrees)).map_err(failed)?;
         if let Some(reason) = diagnostics.errors.into_iter().next() {
             return Err(EngineError::Geometry { reason });
         }
@@ -154,7 +157,7 @@ impl Kernel for OpenRscad {
         let outline = crate::engine::model_outline(text.to_owned());
         let places = Places::new(text, &outline);
         let mut cache = lock(&self.kept.subtrees);
-        let kernel = &self.kept.steps;
+        let kernel = &self.kept.steps.until(stop);
         let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };
         let mut empty: Vec<Option<(u32, u32)>> = Vec::new();
         let mut triangles = 0;
@@ -189,6 +192,8 @@ impl Kernel for OpenRscad {
         measured.fused = Some(Surface { verts, tris });
         let mut cuts = Cuts { kernel, cache: &mut cache, missed: BTreeMap::new() };
         cuts.walk(&output.node);
+        // A stopped walk could call a good cut a miss.
+        stop.check()?;
         measured.missed_cuts =
             cuts.missed.into_iter().filter(|(_, missed)| *missed).map(|(span, _)| places.at(Some(span))).collect();
         Ok(measured)
@@ -238,8 +243,8 @@ impl Recipe for Subtree {
         self.key
     }
 
-    fn build(&self, _stop: &Stop) -> Result<Shape, EngineError> {
-        let kernel = &self.kept.steps;
+    fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
+        let kernel = &self.kept.steps.until(stop);
         let mut cache = lock(&self.kept.subtrees);
         let (fused, diagnostics) = render_cached_diag(&self.node, kernel, &mut cache).map_err(failed)?;
         // A colour inside a boolean splits the part into regions; otherwise the fused mesh is the part.
@@ -297,7 +302,7 @@ impl<'a> Places<'a> {
 /// Cuts that take nothing away. A statement counts only when all of its uses miss, so a grid of
 /// holes that runs past the edge is not reported.
 struct Cuts<'a> {
-    kernel: &'a Memo,
+    kernel: &'a Steps<'a>,
     cache: &'a mut GeomCache,
     missed: BTreeMap<(u32, u32), bool>,
 }

@@ -28,6 +28,7 @@ enum AgentTool: String, CaseIterable {
     case writeModel = "write_model"
     case writeAssembly = "write_assembly"
     case editModel = "edit_model"
+    case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
     case lookAtModel = "look_at_model"
@@ -44,6 +45,7 @@ enum AgentTool: String, CaseIterable {
         case .writeModel: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
+        case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
         case .lookAtModel: "Looking at the model"
@@ -61,6 +63,7 @@ enum AgentTool: String, CaseIterable {
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
+        case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
@@ -104,6 +107,8 @@ enum AgentTool: String, CaseIterable {
                 "remove": ["type": "array", "items": ["type": "string"], "description": "Paths of files to delete."],
                 "expect": expect,
             ], required: ["files", "expect"])
+        case .lookUpLibrary:
+            return object(["query": ["type": "string", "description": "An exact name, such as screw_hole, for its arguments, or one or two words to search for."]], required: ["query"])
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
@@ -136,6 +141,11 @@ enum AgentTool: String, CaseIterable {
     })
 }
 
+/// Searches a few megabytes of text, so away from the main actor.
+@concurrent private nonisolated func reference(for query: String) async -> String {
+    libraryReference(query: query)
+}
+
 extension AppModel {
     /// Run one tool. `work` remembers what the assistant last saw of the model.
     func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
@@ -166,6 +176,8 @@ extension AppModel {
             guard let choice = input["appearance"]?.string.flatMap(Appearance.init(rawValue:)) else { return .failure("Unknown appearance.") }
             appearance = choice
             return ToolResult(text: "Done.")
+        case .lookUpLibrary:
+            return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
         default: break
         }
 

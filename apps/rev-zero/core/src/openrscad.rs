@@ -12,6 +12,7 @@ use openrscad_ir::Node;
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::libraries;
 use crate::memo::{Memo, Steps};
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
@@ -66,21 +67,42 @@ fn failed(error: geom::GeomError) -> EngineError {
     }
 }
 
-/// `include`, `use` and `import` through the project's own files.
+/// `include`, `use` and `import`, from the project's own files first and then the libraries.
 struct Resolver<'a>(&'a dyn Files);
 
 impl FileResolver for Resolver<'_> {
     fn load(&self, path: &str, from_dir: &str) -> Option<LoadedFile> {
-        let key = resolve(path, from_dir)?;
-        let source = std::str::from_utf8(&self.0.read(&key)?).ok()?.to_owned();
-        // From the root: the evaluator joins a nested file's path to its folder itself, then asks
-        // again from that same folder. Without the slash `lib/a.scad` could not use its neighbour.
+        let asked = Self::path(path, from_dir)?;
+        let own = if libraries::owns(&asked) { None } else { self.0.read(&asked) };
+        let (key, source) = match own {
+            Some(bytes) => (asked, std::str::from_utf8(&bytes).ok()?.to_owned()),
+            None => libraries::find(&asked).map(|(key, text)| (key, text.to_owned()))?,
+        };
         let dir = format!("/{}", folder(&key));
         Some(LoadedFile { key, source, dir })
     }
 
     fn load_bytes(&self, path: &str, from_dir: &str) -> Option<Vec<u8>> {
-        self.0.read(&resolve(path, from_dir)?).map(|bytes| bytes.to_vec())
+        self.0.read(&Self::path(path, from_dir)?).map(|bytes| bytes.to_vec())
+    }
+}
+
+impl Resolver<'_> {
+    /// The evaluator joins a nested file's path to its folder itself, then asks again from that
+    /// same folder. Every folder it gets from us starts with a slash, so such a path does too, and
+    /// is not joined a second time.
+    fn path(path: &str, from_dir: &str) -> Option<String> {
+        resolve(path, if path.starts_with('/') { "" } else { from_dir })
+    }
+}
+
+/// An error at `span`. The evaluator gives a place outside the text for a statement of another file.
+fn error_at(text: &str, span: Option<std::ops::Range<usize>>, reason: String) -> EngineError {
+    match span {
+        Some(span) if span.start <= text.len() => {
+            EngineError::Source { line: source::line_of(text, span.start), reason }
+        }
+        _ => EngineError::Geometry { reason },
     }
 }
 
@@ -90,9 +112,8 @@ fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Vec<String>), EngineError>
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
     let dir = folder(input.path);
-    let output = eval_program_with_budget(&program, &Resolver(input.files), dir, EVALUATION_BUDGET).map_err(|e| {
-        EngineError::Source { line: source::line_of(text, e.span.map_or(0, |s| s.start)), reason: e.message }
-    })?;
+    let output = eval_program_with_budget(&program, &Resolver(input.files), dir, EVALUATION_BUDGET)
+        .map_err(|e| error_at(text, e.span, e.message))?;
     warnings.extend(output.warnings.iter().map(|w| match &w.span {
         Some(span) => format!("Line {}: {}", source::line_of(text, span.start), w.message),
         None => w.message.clone(),

@@ -1049,8 +1049,7 @@ dependencies = [
 [[package]]
 name = "manifold-rust"
 version = "0.19.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "384dd7f4b2a33567b9b33bf3e28ba157e78c1f767a7f8f363bd6e492f14b307f"
+source = "git+https://github.com/taucad/openrscad?rev=31b056db2cdb2c17f7b944c9016974860c7ce4ec#31b056db2cdb2c17f7b944c9016974860c7ce4ec"
 dependencies = [
  "clipper2-rust",
  "dashu-int",
@@ -1163,8 +1162,8 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openrscad-eval"
-version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
+version = "0.11.0-beta.6"
+source = "git+https://github.com/taucad/openrscad?rev=31b056db2cdb2c17f7b944c9016974860c7ce4ec#31b056db2cdb2c17f7b944c9016974860c7ce4ec"
 dependencies = [
  "fontdb",
  "libm",
@@ -1180,8 +1179,8 @@ dependencies = [
 
 [[package]]
 name = "openrscad-geom"
-version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
+version = "0.11.0-beta.6"
+source = "git+https://github.com/taucad/openrscad?rev=31b056db2cdb2c17f7b944c9016974860c7ce4ec#31b056db2cdb2c17f7b944c9016974860c7ce4ec"
 dependencies = [
  "earcutr",
  "geo",
@@ -1195,13 +1194,13 @@ dependencies = [
 
 [[package]]
 name = "openrscad-ir"
-version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
+version = "0.11.0-beta.6"
+source = "git+https://github.com/taucad/openrscad?rev=31b056db2cdb2c17f7b944c9016974860c7ce4ec#31b056db2cdb2c17f7b944c9016974860c7ce4ec"
 
 [[package]]
 name = "openrscad-syntax"
-version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
+version = "0.11.0-beta.6"
+source = "git+https://github.com/taucad/openrscad?rev=31b056db2cdb2c17f7b944c9016974860c7ce4ec#31b056db2cdb2c17f7b944c9016974860c7ce4ec"
 dependencies = [
  "logos 0.15.1",
  "serde_json",

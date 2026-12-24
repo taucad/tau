@@ -28,6 +28,9 @@ vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
   useBrepTableInteraction: () => ({ handlers: {}, follow }),
 }));
 
+const followMeasure = vi.hoisted(() => vi.fn<(moved: BrepTableMoved) => void>());
+vi.mock('#graphics/three/react/use-brep-table-measure.js', () => ({ useBrepTableMeasure: () => followMeasure }));
+
 const presenters = vi.hoisted((): { last: presenterModule.BrepTablePresenter | undefined; replaced: number } => ({
   last: undefined,
   replaced: 0,
@@ -246,6 +249,7 @@ describe('BrepTableMesh with a parameter preview', () => {
     stage.preview.clear();
     expect(drawnWords()).toEqual(committed);
     expect(follow.mock.lastCall![0].isCommitted).toBe(true);
+    expect(followMeasure.mock.calls).toEqual(follow.mock.calls);
     expect(stage.counts).toEqual({ renders, frames: frames + 2 });
     stage.preview.clear();
     expect(stage.counts.frames).toBe(frames + 2);

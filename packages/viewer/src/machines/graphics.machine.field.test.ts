@@ -4,7 +4,12 @@ import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor, InputFrom } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
-import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import {
+  graphicsMachine,
+  selectFieldPreview,
+  selectMeasuredGeometryKey,
+  selectPresentedGeometryKey,
+} from '#machines/graphics.machine.js';
 import {
   deriveModelInteractionUnitId,
   getModelInteractionUnitState,
@@ -107,6 +112,27 @@ describe('graphics presented BRep table key', () => {
     actor.send({ type: 'brepTablePresented', key: 'third' });
     actor.send({ type: 'clearArtifact' });
     expect(actor.getSnapshot().context.brepTablePresentedKey).toBeUndefined();
+  });
+
+  it('should measure a parameter preview under a key of its own, until the values are a build again', () => {
+    const actor = start();
+    const measured = (): string => selectMeasuredGeometryKey(actor.getSnapshot());
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'first', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'first' });
+    expect(measured()).toBe('first');
+    actor.send({ type: 'brepTablePreviewChanged', isPreviewing: true });
+    expect(measured()).toBe('first:preview');
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('first');
+    // The build that ends the drag is on its way: the preview is still what is on screen.
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'second', sourceFile: 'model.ts' });
+    expect(measured()).toBe('first:preview');
+    actor.send({ type: 'brepTablePreviewChanged', isPreviewing: false });
+    actor.send({ type: 'brepTablePresented', key: 'second' });
+    expect(measured()).toBe('second');
+
+    actor.send({ type: 'brepTablePreviewChanged', isPreviewing: true });
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    expect(measured()).toBe('drawing');
   });
 });
 

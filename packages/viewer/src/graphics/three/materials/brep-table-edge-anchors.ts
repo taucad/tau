@@ -165,8 +165,12 @@ const distanceToBox = (boxes: Float64Array, box: number, [x, y, z]: Point): numb
 const gapOf = (samples: readonly Point[]): number =>
   Math.max(...samples.slice(1).map((point, index) => distanceBetween(point, samples[index]!)));
 
-/** A trim curve of a face, sampled. */
-type SampledCurve = Readonly<{
+/**
+ * A trim curve of a face, sampled.
+ *
+ * @public
+ */
+export type SampledCurve = Readonly<{
   face: number;
   curve: number;
   samples: readonly Point[];
@@ -209,8 +213,33 @@ const nearestOn = (
   return best;
 };
 
-/** Finds the edges of one part: a step a trim curve, and a step an edge. */
-function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepTableEdgeAnchors, void> {
+/**
+ * Which trim curves run along the edges of a part.
+ *
+ * @public
+ */
+export type BrepTableEdgeTrims = Readonly<{
+  edgeCount: number;
+  /** The first point of an edge's polyline and their count. */
+  runOf: (edge: number) => readonly [number, number];
+  /** The faces beside an edge, each once. */
+  sidesOf: (edge: number) => readonly number[];
+  /** Finds the trim curves of a face by the edge they run along, once: a step a curve. */
+  curvesOf: (face: number) => Generator<void, ReadonlyMap<number, readonly SampledCurve[]>, void>;
+  evaluate: Evaluate;
+  /** How far, in millimetres, a point of an edge may lie from its trim curve. */
+  slack: number;
+}>;
+
+/**
+ * Prepares the search for the trim curves of a part's edges.
+ *
+ * @param table - The committed table.
+ * @param part - The part.
+ * @returns The search.
+ * @public
+ */
+export const brepTableEdgeTrims = (table: FaceTable, part: number): BrepTableEdgeTrims => {
   const words = partWordsOf(table, part);
   const edges = table.words(part, 'edges');
   const points = table.floats(part, 'edgePoints');
@@ -228,10 +257,8 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
       (face) => face !== none,
     );
 
-  const firsts = new Uint32Array(edgeCount + 1);
   const edgesByFace = new Map<number, number[]>();
   for (let edge = 0; edge < edgeCount; edge++) {
-    firsts[edge + 1] = firsts[edge]! + runOf(edge)[1];
     for (const face of sidesOf(edge)) {
       const beside = edgesByFace.get(face);
       if (beside === undefined) {
@@ -241,7 +268,6 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
       }
     }
   }
-  yield;
 
   /** The edge of a face a curve runs along: the nearest, over the curve's length. */
   const edgeAlong = (face: number, samples: readonly Point[]): number | undefined => {
@@ -296,6 +322,18 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
     curvesByFace.set(face, byEdge);
     return byEdge;
   }
+  return { edgeCount, runOf, sidesOf, curvesOf, evaluate, slack };
+};
+
+/** Finds the edges of one part: a step a trim curve, and a step an edge. */
+function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepTableEdgeAnchors, void> {
+  const { edgeCount, runOf, sidesOf, curvesOf, evaluate, slack } = brepTableEdgeTrims(table, part);
+  const points = table.floats(part, 'edgePoints');
+  const firsts = new Uint32Array(edgeCount + 1);
+  for (let edge = 0; edge < edgeCount; edge++) {
+    firsts[edge + 1] = firsts[edge]! + runOf(edge)[1];
+  }
+  yield;
 
   const faces = new Uint32Array(edgeCount).fill(none);
   const curves = new Uint32Array(firsts[edgeCount]!);

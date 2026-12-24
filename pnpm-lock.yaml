@@ -2449,6 +2449,9 @@ importers:
         specifier: workspace:*
         version: link:../../../libs/utils
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       vitest-mock-extended:
         specifier: 'catalog:'
         version: 6.0.1(typescript@5.9.3)(vitest@5.1.2)
@@ -3738,6 +3741,9 @@ importers:
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
+      '@taucad/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -4115,6 +4121,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../../packages/parameters
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
@@ -4573,6 +4582,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
@@ -4656,6 +4668,9 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -4815,6 +4830,9 @@ importers:
         specifier: ^3.10.1
         version: 3.10.2
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))

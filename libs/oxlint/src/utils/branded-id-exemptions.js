@@ -50,6 +50,128 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
+    names: ['questionId'],
+    paths: ['apps/libs/chat-surfaces/src/hooks/use-chat-questions.ts'],
+    reason:
+      'The asking agent names each question of its ask, and the answers file keeps the answers under those names. It ' +
+      'means nothing outside its ask, which has the kind: `AskId`.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/libs/chat-ui/src/services/agent-host-event-projection.ts'],
+    fields: true,
+    reason:
+      "An external agent's name for one of its own sign-in methods, handed back to that agent when the person picks it. " +
+      'The ids of the interrupt that carries it have their kinds.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['kernelId'],
+    paths: ['apps/libs/desktop-services-host/src/kernel-diagnostics.ts'],
+    reason:
+      "The kernel's author names it, and the runtime loads any kernel, so it is not the apps' closed `KernelId`. It is " +
+      'written to the log and read by no code.',
+  },
+  {
+    class: 'module-local',
+    names: ['viewId', 'groupId'],
+    paths: [
+      'apps/libs/editor-ui/src/components/code/code-editor.client.tsx',
+      'apps/libs/editor-ui/src/lib/editor-document.ts',
+    ],
+    reason:
+      'The surface that mounts a code editor names it, by its pane or by the side of a comparison it shows, and the ' +
+      "editor counts its typing groups under that name. The document's undo history compares them for as long as the " +
+      'page lives. A `WorkbenchViewId` names a stored view, which this is not.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['languageId'],
+    paths: [
+      'apps/libs/editor-ui/src/components/code/',
+      'apps/libs/editor-ui/src/lib/editor-language-runtime.ts',
+      'apps/libs/editor-ui/src/lib/editor-syntax.ts',
+    ],
+    reason:
+      "A source language's name, from the table of file types or from the fence of a documentation block, whose author " +
+      'may write any word. The grammar registry resolves the ones it knows, and any other is shown as plain text.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts'],
+    fields: true,
+    reason: "JSON-RPC's own `id`, text or a number, which the language server returns on the answer to one call.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['actorId'],
+    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts'],
+    reason:
+      "Whoever the project's revisions record as: a `UserId`, or this browser's `anon:` pseudonym when nobody is signed " +
+      'in. It is one part of the key the unsaved text is stored under, compared whole and never looked up as an account.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['activeKernelId', 'runtimeKernelId'],
+    paths: [
+      'apps/libs/files-ui/src/components/files/use-export-to-disk.ts',
+      'apps/libs/files-ui/src/filesystem/desktop-bridge.ts',
+      'apps/libs/files-ui/src/utils/export-formats.utils.ts',
+    ],
+    reason:
+      "The kernel's author names it. The runtime reports the one that ran and the desktop app the ones it ships, which " +
+      "can be kernels this page does not list, so it is not the apps' closed `KernelId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['initialSelectedId', 'rootId', 'itemId'],
+    paths: [
+      'apps/libs/files-ui/src/components/magicui/file-tree.tsx',
+      'apps/libs/files-ui/src/utils/file-tree.utils.ts',
+    ],
+    reason: "A row's key in a file tree: the file's path, or the name the tree gives its unseen root.",
+  },
+  {
+    class: 'module-local',
+    names: ['requestId'],
+    paths: ['apps/libs/project-library/src/machines/*.machine.ts'],
+    reason:
+      'The project library counts them out to its own machines, which hand each back with the outcome. Both run in one ' +
+      'page, and no worker message, stored row or other tab carries one.',
+  },
+  {
+    class: 'module-local',
+    names: ['parentId'],
+    paths: ['apps/libs/project-workspace/src/utils/chat-kernel-types.ts'],
+    reason: "The span a trace row hangs from, by the name the runtime's tracer gave it, valid within that one trace.",
+  },
+  {
+    class: 'module-local',
+    names: ['rootId'],
+    paths: ['apps/libs/project-workspace/src/utils/file-tree-targets.ts'],
+    reason: 'The name the file tree gives its unseen root, compared with the path of the row a drop landed on.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['apps/libs/publish-ui/src/components/share/github-gist-services.tsx', 'apps/libs/share/src/registry.ts'],
+    reason:
+      'A share provider names itself in its descriptor, and a link carries that name. The registry looks it up and ' +
+      'refuses one it does not hold.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['runId', 'journeyId', 'buildId', 'fixtureId', 'spanId', 'parentSpanId'],
+    paths: ['apps/libs/ui-core/src/lib/project-open-performance.ts'],
+    reason:
+      'The local measurement harness labels its own run, journey, build and fixture, and the page draws one for each ' +
+      "span it measures. They label entries of the page's performance timeline. `runId` here is a measurement, not a " +
+      "chat's `RunId`.",
+  },
+  {
+    class: 'author-chosen',
     names: ['id'],
     paths: ['libs/agent-observability/src/contract.ts'],
     fields: true,

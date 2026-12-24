@@ -234,6 +234,21 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
     ]);
   });
 
+  it('should still list a version and a hide marker whose version id is empty', async () => {
+    const { destination } = fakeClient(() => ({ status: 200, body: listing(version(key, ''), marker(key, '')) }));
+
+    const found = [];
+    for await (const entry of destination.listVersions('tenants/user_a/')) {
+      found.push(entry);
+    }
+
+    // A restore refuses an erased owner by any row under its marker prefix, so no row may be dropped.
+    expect(found).toMatchObject([
+      { key, versionId: 'null', isHideMarker: false },
+      { key, versionId: 'null', isHideMarker: true },
+    ]);
+  });
+
   it('should follow version-listing pages by key and version-id marker', async () => {
     const { destination, requests } = fakeClient((request) =>
       request.query['key-marker'] === undefined

@@ -140,8 +140,9 @@ export type DestinationAccount = {
 /** The canary the probe heads; under `tenants/` because the copy key reaches nothing else. */
 const canaryKey = 'tenants/.tau-mirror-canary';
 
-/** What S3 names the one version of a key written without versioning. A hide marker listed with no version gets it. */
-const unversionedId = objectVersionIdSchema.parse('null');
+/** The version a listing names. One it leaves out or empty is `null`, S3's name for a key's version without versioning. */
+const listedVersionId = (listed: string | undefined): ObjectVersionId =>
+  objectVersionIdSchema.parse(listed === undefined || listed === '' ? 'null' : listed);
 
 const isNotFound = (error: unknown): boolean => {
   const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } } | undefined;
@@ -278,10 +279,10 @@ export class S3MirrorDestination implements MirrorDestination {
         { abortSignal: signal },
       );
       for (const version of page.Versions ?? []) {
-        if (version.Key !== undefined && version.VersionId) {
+        if (version.Key !== undefined && version.VersionId !== undefined) {
           yield {
             key: version.Key,
-            versionId: objectVersionIdSchema.parse(version.VersionId),
+            versionId: listedVersionId(version.VersionId),
             bytes: Number(version.Size ?? 0),
             isHideMarker: false,
             modifiedAt: version.LastModified,
@@ -292,7 +293,7 @@ export class S3MirrorDestination implements MirrorDestination {
         if (marker.Key !== undefined) {
           yield {
             key: marker.Key,
-            versionId: marker.VersionId ? objectVersionIdSchema.parse(marker.VersionId) : unversionedId,
+            versionId: listedVersionId(marker.VersionId),
             bytes: 0,
             isHideMarker: true,
             modifiedAt: marker.LastModified,

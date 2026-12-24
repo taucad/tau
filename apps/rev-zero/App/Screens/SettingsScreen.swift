@@ -12,6 +12,8 @@ struct SettingsScreen: View {
                     if app.account.isSignedIn {
                         LabeledContent("Signed in", value: app.account.name ?? "Tau")
                         Button("Sign out", role: .destructive) { Task { await app.account.signOut() } }
+                        // Tau's own page confirms the deletion and says what goes with it.
+                        Link("Delete account", destination: Self.accountDeletion)
                     } else {
                         Text("The assistant needs a Tau account. Everything else works without one.")
                             .foregroundStyle(.secondary)
@@ -24,10 +26,15 @@ struct SettingsScreen: View {
                     }
                 }
                 Section {
+                    Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))
+                    Link("Terms of service", destination: Configuration.web.appending(path: "legal/terms"))
+                }
+                Section {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Assistant", value: "\(app.content.pack.version)")
+                    NavigationLink("Licences") { LicencesScreen() }
                 } footer: {
-                    Text("Projects stay on this device. The assistant updates by itself; new versions arrive through TestFlight.")
+                    Text("Projects stay on this device. The assistant updates by itself.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -38,6 +45,10 @@ struct SettingsScreen: View {
             .safeAreaBar(edge: .bottom) { AgentBar() }
         }
     }
+
+    private static let accountDeletion = Configuration.web.appending(queryItems: [
+        URLQueryItem(name: "settings", value: "data-controls"), URLQueryItem(name: "setting", value: "close-account"),
+    ])
 
     private static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]

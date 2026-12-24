@@ -1,0 +1,153 @@
+#usda 1.0
+(
+    defaultPrim = "RobotArm"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Every part is written where it is when all joints are at 0: the arm straight up, the fingers closed.
+# Each joint is a slider. A joint carries everything beyond it, and one finger follows the other.
+
+def Xform "RobotArm" (
+    kind = "assembly"
+)
+{
+    def "Materials" (
+        prepend references = @./materials.usda@
+    )
+    {
+    }
+
+    def Xform "Base" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </RobotArm/Materials/Graphite>
+    }
+
+    def Xform "Turret" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./turret.scad@
+    )
+    {
+        rel material:binding = </RobotArm/Materials/Aluminium>
+        double3 xformOp:translate = (0, 0, 14)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Upper"
+    {
+        double3 xformOp:translate = (0, 0, 60)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Link" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./upper.scad@
+        )
+        {
+            rel material:binding = </RobotArm/Materials/Orange>
+        }
+
+        def Xform "Pin" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./shoulder-pin.scad@
+        )
+        {
+            rel material:binding = </RobotArm/Materials/Steel>
+        }
+    }
+
+    def Xform "Forearm"
+    {
+        double3 xformOp:translate = (0, 0, 150)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Link" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./forearm.scad@
+        )
+        {
+            rel material:binding = </RobotArm/Materials/Orange>
+        }
+
+        def Xform "Pin" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./elbow-pin.scad@
+        )
+        {
+            rel material:binding = </RobotArm/Materials/Steel>
+        }
+    }
+
+    def Xform "Finger" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./finger.scad@
+    )
+    {
+        double tau:part:params:reach = 34
+        rel material:binding = </RobotArm/Materials/Graphite>
+        double3 xformOp:translate = (0, 0, 236)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def "Other_finger" (
+        prepend references = </RobotArm/Finger>
+    )
+    {
+        double3 xformOp:translate = (0, 0, 236)
+        double xformOp:rotateZ = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+    }
+
+    def PhysicsRevoluteJoint "Turn"
+    {
+        rel physics:body0 = </RobotArm/Base>
+        rel physics:body1 = </RobotArm/Turret>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -170
+        float physics:upperLimit = 170
+        double tau:joint:position = 20
+    }
+
+    def PhysicsRevoluteJoint "Shoulder"
+    {
+        rel physics:body0 = </RobotArm/Turret>
+        rel physics:body1 = </RobotArm/Upper>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -60
+        float physics:upperLimit = 60
+        double tau:joint:position = -25
+    }
+
+    def PhysicsRevoluteJoint "Elbow"
+    {
+        rel physics:body0 = </RobotArm/Upper>
+        rel physics:body1 = </RobotArm/Forearm>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -110
+        float physics:upperLimit = 110
+        double tau:joint:position = 95
+    }
+
+    def PhysicsPrismaticJoint "Grip"
+    {
+        rel physics:body0 = </RobotArm/Forearm>
+        rel physics:body1 = </RobotArm/Finger>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 20
+        double tau:joint:position = 8
+    }
+
+    # The axis is the finger's own, which is turned round, so the same way along it is outward too.
+    def PhysicsPrismaticJoint "Other_grip"
+    {
+        rel physics:body0 = </RobotArm/Forearm>
+        rel physics:body1 = </RobotArm/Other_finger>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 20
+        rel tau:joint:follows = </RobotArm/Grip>
+    }
+}

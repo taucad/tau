@@ -153,6 +153,28 @@ pub fn session_step(state: SessionState, event: SessionEvent) -> SessionStep {
     SessionStep { next, effect }
 }
 
+/// What to do with the address the sign-in page came back with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum SignInAnswer {
+    /// Exchange its code for tokens.
+    Exchange,
+    /// It answers some other request. Nothing in it is used, not even its message.
+    Foreign,
+    /// The page ended without a sign-in.
+    Declined,
+}
+
+/// `is_ours` means it carries the random state this attempt sent.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn sign_in_answer(is_ours: bool, has_code: bool, has_error: bool) -> SignInAnswer {
+    match (is_ours, has_code, has_error) {
+        (false, _, _) => SignInAnswer::Foreign,
+        (true, true, false) => SignInAnswer::Exchange,
+        (true, _, _) => SignInAnswer::Declined,
+    }
+}
+
 // ------------------------------------------------------------ agent turns ----
 
 /// What is known about the model the assistant is changing.

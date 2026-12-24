@@ -1,0 +1,263 @@
+#usda 1.0
+(
+    defaultPrim = "Materials"
+)
+
+# Ready materials for any assembly. Take one with
+# def Material "Oak" ( prepend references = @./surfaces/materials.usda@</Materials/Oak> ) {}
+# A picture covers 100 mm. Its grain runs across; Laid turns and scales it.
+
+def Scope "Materials"
+{
+    def Material "Aluminium"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.8, 0.82, 0.84)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Material "Steel"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.55, 0.55, 0.56)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Material "Brass"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.8, 0.55, 0.18)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.3
+            token outputs:surface
+        }
+    }
+
+    def Material "Copper"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.85, 0.42, 0.25)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Material "BlackOxide"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.05, 0.05, 0.06)
+            float inputs:metallic = 0.6
+            float inputs:roughness = 0.5
+            token outputs:surface
+        }
+    }
+
+    def Material "Rubber"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.02, 0.02, 0.022)
+            float inputs:metallic = 0
+            float inputs:roughness = 0.85
+            token outputs:surface
+        }
+    }
+
+    def Material "Oak"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = <../Picture.outputs:rgb>
+            float inputs:metallic = 0
+            float inputs:roughness = 0.6
+            token outputs:surface
+        }
+
+        def Shader "Picture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./oak.jpg@
+            float4 inputs:scale = (1, 1, 1, 1)
+            float2 inputs:st.connect = <../Laid.outputs:result>
+            token inputs:sourceColorSpace = "sRGB"
+            token inputs:wrapS = "repeat"
+            token inputs:wrapT = "repeat"
+            float3 outputs:rgb
+        }
+
+        def Shader "Laid"
+        {
+            uniform token info:id = "UsdTransform2d"
+            float2 inputs:in.connect = <../Place.outputs:result>
+            float inputs:rotation = 0
+            float2 inputs:scale = (1, 1)
+            float2 outputs:result
+        }
+
+        def Shader "Place"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+
+    def Material "Walnut"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = <../Picture.outputs:rgb>
+            float inputs:metallic = 0
+            float inputs:roughness = 0.5
+            token outputs:surface
+        }
+
+        def Shader "Picture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./oak.jpg@
+            float4 inputs:scale = (0.36, 0.22, 0.15, 1)
+            float2 inputs:st.connect = <../Laid.outputs:result>
+            token inputs:sourceColorSpace = "sRGB"
+            token inputs:wrapS = "repeat"
+            token inputs:wrapT = "repeat"
+            float3 outputs:rgb
+        }
+
+        def Shader "Laid"
+        {
+            uniform token info:id = "UsdTransform2d"
+            float2 inputs:in.connect = <../Place.outputs:result>
+            float inputs:rotation = 0
+            float2 inputs:scale = (1, 1)
+            float2 outputs:result
+        }
+
+        def Shader "Place"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+
+    def Material "CarbonFibre"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = <../Picture.outputs:rgb>
+            float inputs:metallic = 0
+            float inputs:roughness = 0.25
+            token outputs:surface
+        }
+
+        def Shader "Picture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./carbon.jpg@
+            float4 inputs:scale = (1, 1, 1, 1)
+            float2 inputs:st.connect = <../Laid.outputs:result>
+            token inputs:sourceColorSpace = "sRGB"
+            token inputs:wrapS = "repeat"
+            token inputs:wrapT = "repeat"
+            float3 outputs:rgb
+        }
+
+        def Shader "Laid"
+        {
+            uniform token info:id = "UsdTransform2d"
+            float2 inputs:in.connect = <../Place.outputs:result>
+            float inputs:rotation = 0
+            float2 inputs:scale = (1, 1)
+            float2 outputs:result
+        }
+
+        def Shader "Place"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+
+    def Material "Terrazzo"
+    {
+        token outputs:surface.connect = <Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = <../Picture.outputs:rgb>
+            float inputs:metallic = 0
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+
+        def Shader "Picture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./terrazzo.jpg@
+            float4 inputs:scale = (1, 1, 1, 1)
+            float2 inputs:st.connect = <../Laid.outputs:result>
+            token inputs:sourceColorSpace = "sRGB"
+            token inputs:wrapS = "repeat"
+            token inputs:wrapT = "repeat"
+            float3 outputs:rgb
+        }
+
+        def Shader "Laid"
+        {
+            uniform token info:id = "UsdTransform2d"
+            float2 inputs:in.connect = <../Place.outputs:result>
+            float inputs:rotation = 0
+            float2 inputs:scale = (1, 1)
+            float2 outputs:result
+        }
+
+        def Shader "Place"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+}

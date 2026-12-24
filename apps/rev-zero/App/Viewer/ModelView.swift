@@ -12,7 +12,15 @@ struct ModelView: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
 
     func makeUIView(context: Context) -> ModelCanvas {
-        ModelCanvas(renderer: renderer) { [document] in document.selection = $0 }
+        ModelCanvas(
+            renderer: renderer,
+            onSelect: { [document] in document.selection = $0 },
+            onWork: { [document] control, position in
+                guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
+                document.set(parameter, to: Literal.format(position), gesture: "hand on \(control)")
+            },
+            onLetGo: { [document] in document.endGesture() }
+        )
     }
 
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
@@ -27,6 +35,8 @@ struct ModelView: UIViewRepresentable {
 final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let renderer: Renderer
     private let onSelect: (Range<UInt32>?) -> Void
+    private let onWork: (String, Double) -> Void
+    private let onLetGo: () -> Void
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
     private var palette = Renderer.Palette.light
@@ -36,6 +46,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var goal = Camera()
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
+    /// The hand on a part that a joint moves.
+    private var grasp: Grasp?
     private var hasFramed = false
     /// Something changed that no presented frame shows yet.
     private var isStale = true
@@ -47,9 +59,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         didSet { if bottomInset != oldValue { redraw() } }
     }
 
-    init(renderer: Renderer, onSelect: @escaping (Range<UInt32>?) -> Void) {
+    init(
+        renderer: Renderer, onSelect: @escaping (Range<UInt32>?) -> Void,
+        onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
+    ) {
         self.renderer = renderer
         self.onSelect = onSelect
+        self.onWork = onWork
+        self.onLetGo = onLetGo
         super.init(frame: .zero, device: renderer.device)
         delegate = self
         colorPixelFormat = Renderer.pixelFormat
@@ -57,7 +74,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enableSetNeedsDisplay = false
         isAccessibilityElement = true
         accessibilityLabel = "Model"
-        accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it"
+        accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it, hold a jointed part to move it"
         accessibilityTraits = .allowsDirectInteraction
 
         let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
@@ -69,7 +86,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         fit.numberOfTapsRequired = 2
         let select = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
         select.require(toFail: fit)
-        for recognizer in [orbit, pan, pinch, fit, select] {
+        // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
+        let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
+        work.minimumPressDuration = 0.2
+        for recognizer in [orbit, pan, pinch, fit, select, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
@@ -97,10 +117,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         self.scene = scene
         self.selection = selection
         self.palette = palette
-        drawing = renderer.drawing(of: scene, selection: selection, palette: palette)
+        compose()
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
         redraw()
+    }
+
+    private func compose() {
+        drawing = renderer.drawing(of: scene, selection: selection, held: Set(grasp?.handle.parts ?? []), palette: palette)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
@@ -153,10 +177,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
         }
         guard let targets else { return }
-        var shown = shownCamera
-        shown.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
         let commands = renderer.draw(
-            drawing, camera: shown, palette: palette, scale: Float(contentScaleFactor), targets: targets,
+            drawing, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable, onFinish: { [weak self] in self?.isDrawing = false }
         )
         isDrawing = commands != nil
@@ -212,24 +234,89 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if !drawing.isEmpty { frameModel(animated: true) }
     }
 
+    /// The camera as drawn, with the model centred above the floating controls.
+    private var camera: Camera {
+        var camera = shownCamera
+        camera.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
+        return camera
+    }
+
+    private func ray(at point: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
+        camera.ray(through: SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2)), aspect: aspect)
+    }
+
     @objc private func pick(_ recognizer: UITapGestureRecognizer) {
-        let point = recognizer.location(in: self)
-        let place = SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2))
-        var shown = shownCamera
-        shown.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
-        let ray = shown.ray(through: place, aspect: aspect)
+        let ray = ray(at: recognizer.location(in: self))
         let hit = scene?.hit(origin: ray.origin, direction: ray.direction)
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
         onSelect(hit)
+    }
+
+    // MARK: - Joints
+
+    /// A hold begins only on something that moves. Anywhere else the finger turns the model as ever.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+        return takeHold(at: recognizer.location(in: self))
+    }
+
+    /// The parameter that the hand works.
+    var control: String? { grasp?.handle.control }
+
+    /// Take hold of whatever is under a point of the view. False when no joint moves it.
+    func takeHold(at point: CGPoint) -> Bool {
+        let ray = ray(at: point)
+        grasp = scene?.nearest(origin: ray.origin, direction: ray.direction).flatMap { hit in
+            guard let name = hit.instance.name, let handle = scene?.build.handles.first(where: { $0.parts.contains(name) }) else { return nil }
+            return Grasp(handle, at: ray.origin + ray.direction * hit.distance)
+        }
+        return grasp != nil
+    }
+
+    func drag(to point: CGPoint) {
+        guard var grasp else { return }
+        let wasAtLimit = grasp.isAtLimit
+        grasp.follow(SIMD2(Float(point.x), Float(point.y)), camera: camera, size: SIMD2(Float(bounds.width), Float(bounds.height)))
+        self.grasp = grasp
+        if grasp.isAtLimit, !wasAtLimit { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+        onWork(grasp.handle.control, grasp.rounded)
+    }
+
+    func letGo() {
+        guard grasp != nil else { return }
+        grasp = nil
+        onLetGo()
+        compose()
+        redraw()
+    }
+
+    @objc private func work(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            spin = .zero
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            compose()
+            redraw()
+        case .changed: drag(to: recognizer.location(in: self))
+        case .ended, .cancelled, .failed: letGo()
+        default: break
+        }
     }
 }
 
 nonisolated extension ModelScene {
     /// The statement behind the part a ray meets first.
     func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Range<UInt32>? {
-        var nearest: (distance: Float, range: Range<UInt32>)?
+        guard let instance = nearest(origin: origin, direction: direction)?.instance,
+              let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+        return start..<end
+    }
+
+    /// The part a ray meets first, and how far along.
+    func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, distance: Float)? {
+        var nearest: (instance: Instance, distance: Float)?
         for instance in build.instances where instance.mode != .background {
-            guard let mesh = meshes[instance.meshKey], let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { continue }
+            guard let mesh = meshes[instance.meshKey] else { continue }
             let inverse = simd_float4x4(columnMajor: instance.transform).inverse
             let localOrigin = inverse * SIMD4(origin, 1)
             // Not normalised, so distances of differently scaled parts compare.
@@ -237,9 +324,9 @@ nonisolated extension ModelScene {
             let from = SIMD3(localOrigin.x, localOrigin.y, localOrigin.z)
             let along = SIMD3(localDirection.x, localDirection.y, localDirection.z)
             if let distance = mesh.hit(origin: from, direction: along), distance < nearest?.distance ?? .infinity {
-                nearest = (distance, start..<end)
+                nearest = (instance, distance)
             }
         }
-        return nearest?.range
+        return nearest
     }
 }

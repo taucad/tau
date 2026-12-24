@@ -20,15 +20,15 @@ use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
 
 /// What a joint's own control is called, after the joint: `Hinge.position`.
-const JOINT: &str = "position";
+pub(super) const JOINT: &str = "position";
 
-fn top(stage: &Stage) -> Option<Path> {
+pub(super) fn top(stage: &Stage) -> Option<Path> {
     let name = stage.default_prim().or_else(|| stage.root_prims().ok()?.into_iter().next())?;
     Path::abs_root().append_path(name.as_str()).ok()
 }
 
 /// How a control calls a prim.
-fn called(prim: &Path, top: &Path) -> Option<String> {
+pub(super) fn called(prim: &Path, top: &Path) -> Option<String> {
     let inside = prim.as_str().strip_prefix(top.as_str())?;
     Some(if inside.is_empty() { top.name()? } else { inside.strip_prefix('/')? }.to_owned())
 }
@@ -100,7 +100,7 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
         found.push(Parameter {
             name: format!("{called}.{JOINT}"),
             group: words(&called),
-            summary: None,
+            summary: Some("You can also hold the part and move it".to_owned()),
             literal: literal(&ParamValue::Number(position)),
             control: ParameterControl::Slider { min, max, step: joint.step() },
         });

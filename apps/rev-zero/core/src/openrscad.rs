@@ -149,7 +149,7 @@ impl Kernel for OpenRscad {
                 span: piece.span,
             })
             .collect();
-        Ok(Plan { parts, warnings, errors: Vec::new(), echoes: output.echoes })
+        Ok(Plan { parts, warnings, errors: Vec::new(), echoes: output.echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {

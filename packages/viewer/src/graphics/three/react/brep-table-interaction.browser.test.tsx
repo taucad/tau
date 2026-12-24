@@ -25,12 +25,9 @@ import { commands } from 'vitest/browser';
 import { planPreview } from '@taucad/scalar-core';
 import {
   brepTableMediaType,
-  faceFlag,
-  faceKind,
   intersectRay,
   readFaceTable,
   readParametricArtifact,
-  structureSignature,
   writeParametricArtifact,
 } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
@@ -175,9 +172,7 @@ const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
 /**
  * A build whose glTF and table agree on what a part is made of, with some components made of a material that lets light
  * through. The bench tables were written with a part's colour alone, and call most parts open, which a producer's glTF
- * then draws two-sided. A plane whose kernel frame is left-handed, as a revolve's first cap, also has its outside on
- * the wrong side in them, which decides whether it is drawn before or behind the part's other faces: the glTF's
- * normals set it right.
+ * then draws two-sided.
  */
 const agreed = (
   { mesh, table }: Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>,
@@ -194,42 +189,16 @@ const agreed = (
       primitives: Array<{
         mode?: number;
         material: number;
-        indices: number;
-        attributes: { NORMAL: number };
-        extras: { faceGroups: Array<{ faceId: number; start: number }> };
       }>;
     }>;
-    accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number }>;
-    bufferViews: Array<{ byteOffset?: number }>;
     materials: Array<{
       alphaMode?: string;
       doubleSided?: boolean;
       pbrMetallicRoughness: { baseColorFactor?: number[]; roughnessFactor?: number; metallicFactor?: number };
     }>;
   };
-  const binary = new DataView(mesh.buffer, mesh.byteOffset + 28 + length);
-  const offsetOf = (accessor: number): number => {
-    const { bufferView, byteOffset = 0 } = json.accessors[accessor]!;
-    return (json.bufferViews[bufferView]!.byteOffset ?? 0) + byteOffset;
-  };
   for (const [instance, { part }] of value.header.instances.entries()) {
     const primitive = json.meshes[instance]!.primitives.find(({ mode }) => (mode ?? 4) === 4)!;
-    const [faces, surfaces] = [value.words(part, 'faces'), value.floats(part, 'surfaces')];
-    for (const { faceId, start } of primitive.extras.faceGroups) {
-      const face = faceId * 16;
-      if (faces[face] === faceKind.plane) {
-        const isWide = json.accessors[primitive.indices]!.componentType === 5125;
-        const index = offsetOf(primitive.indices) + start * (isWide ? 4 : 2);
-        const vertex = isWide ? binary.getUint32(index, true) : binary.getUint16(index, true);
-        const at = offsetOf(primitive.attributes.NORMAL) + vertex * 12;
-        // The glTF is y-up: its (x, y, z) is the table's (x, z, -y).
-        const [x, z, y] = [0, 4, 8].map((step) => binary.getFloat32(at + step, true)) as [number, number, number];
-        const axis = faces[face + 1]! + 9;
-        const outward = surfaces[axis]! * x - surfaces[axis + 1]! * y + surfaces[axis + 2]! * z;
-        // oxlint-disable-next-line no-bitwise -- Face flags are a bit field.
-        faces[face + 4] = (faces[face + 4]! & ~faceFlag.reversed) | (outward < 0 ? faceFlag.reversed : 0);
-      }
-    }
     const material = structuredClone(json.materials[primitive.material]!);
     primitive.material = json.materials.length;
     json.materials.push(material);
@@ -249,9 +218,6 @@ const agreed = (
     const record = [...color.slice(0, 3), opacity, pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1];
     value.floats(-1, 'materials').set(record, value.words(part, 'faces')[6]! * 8);
   }
-  // The header names the structure the faces' flags are part of: 64 digits, written over in place.
-  const header = new TextDecoder('latin1').decode(value.bytes);
-  value.bytes.set(new TextEncoder().encode(structureSignature(value)), header.indexOf(value.header.structure));
   const text = new TextEncoder().encode(JSON.stringify(json));
   const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
   padded.set(text);

@@ -859,7 +859,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
     });
     expect(runtime.view.rendering).toHaveBeenCalled();
     expect(onCaptured).not.toHaveBeenCalled();
-    const committed: Rendering = { ...mockRendering, evaluationId: 'committed', hash: 'committed' };
+    const committed: Rendering = {
+      ...mockRendering,
+      evaluationId: runtimeEvaluationIdSchema.parse('committed'),
+      hash: 'committed',
+    };
     built.resolve({ superseded: false, rendering: committed });
     await capture;
     expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);

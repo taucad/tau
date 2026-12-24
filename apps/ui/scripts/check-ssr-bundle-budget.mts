@@ -28,8 +28,11 @@ import { fileURLToPath } from 'node:url';
  * Before that: re-based in RR0 (React Router 8 migration) on the cleaned output, once no worker bundle, WASM file or
  * client asset is left in it (`check-server-output.mts`), and raised by 128 KiB for the shared close glyph
  * (`CloseIcon`, OP30).
+ *
+ * Since: raised by 8 KiB on 2026-12-24. Linux CI measured 34,070,186 bytes, 2,243 over, with the id kinds of the runtime
+ * and revisions packages and what `main` gained after 361181ce20. No dependency entered the output.
  */
-const ssrBundleByteBudget = 33_940_967 + 126_976;
+const ssrBundleByteBudget = 33_940_967 + 126_976 + 8192;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

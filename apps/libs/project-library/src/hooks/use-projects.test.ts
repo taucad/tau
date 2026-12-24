@@ -119,7 +119,7 @@ const commands = vi.hoisted(() => ({
 
 /* The headless half (W30): a log reading `running` holds a run that has not ended; the lease records its release. */
 const leases = vi.hoisted(() => ({
-  taken: [] as Array<Readonly<{ projectId: string; chatIds: readonly string[] }>>,
+  taken: [] as Array<Readonly<{ scopeId: string; chatIds: readonly string[] }>>,
   releasedAfter: undefined as readonly string[] | undefined,
 }));
 vi.mock('@taucad/agent-host', async (importOriginal) => ({

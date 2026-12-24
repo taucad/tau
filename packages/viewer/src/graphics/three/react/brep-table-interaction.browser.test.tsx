@@ -169,15 +169,15 @@ const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 };
 
+/** One build for both views. */
+type Build = Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
+
 /**
  * A build whose glTF and table agree on what a part is made of, with some components made of a material that lets light
  * through. The bench tables were written with a part's colour alone, and call most parts open, which a producer's glTF
  * then draws two-sided.
  */
-const agreed = (
-  { mesh, table }: Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>,
-  opacities: Readonly<Record<number, number>> | 'opaque' = {},
-): { mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> } => {
+const agreed = ({ mesh, table }: Build, opacities: Readonly<Record<number, number>> | 'opaque' = {}): Build => {
   const read = readFaceTable(new Uint8Array(table));
   if (!read.ok) {
     throw new Error(read.issues[0].code);
@@ -234,10 +234,7 @@ const agreed = (
 
 type Models = Readonly<{ mesh?: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
 
-const benchModel = async (
-  model: string,
-  opacities?: Readonly<Record<number, number>> | 'opaque',
-): Promise<Required<Models>> =>
+const benchModel = async (model: string, opacities?: Readonly<Record<number, number>> | 'opaque'): Promise<Build> =>
   agreed(
     {
       mesh: await readFixture(`${benchFixtures}${model}.glb.gz`),
@@ -1134,7 +1131,7 @@ type Appearance = Pick<OpacityCase, 'fov' | 'given' | 'focused' | 'enableMatcap'
  * the pictures.
  */
 const compareViews = async (
-  models: Required<Models>,
+  models: Build,
   { fov, given = {}, focused, enableMatcap = false }: Appearance,
   name?: string,
 ): Promise<Difference> => {

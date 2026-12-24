@@ -3,7 +3,6 @@ import type { FileTreeNode } from '@taucad/filesystem';
 import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
 import { isOrphanedProjectRoute } from '#filesystem/orphaned-project-route.js';
 import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
-import { exampleId } from '@taucad/ids/testing';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const directory = (id: string): FileTreeNode => ({ id, name: id.split('/').pop()!, size: 0, mtimeMs: 0, children: [] });
@@ -78,7 +77,7 @@ describe('isOrphanedProjectRoute', () => {
     await expect(isOrphanedProjectRoute(homeRoute, storageOf({}))).resolves.toBe(false);
   });
 
-  it.each([
+  it.each<ProjectFileSystemConfig>([
     {
       projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'webaccess',

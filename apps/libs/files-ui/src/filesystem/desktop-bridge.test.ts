@@ -14,6 +14,7 @@ import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
 import { exampleId } from '@taucad/ids/testing';
 import { runIdSchema } from '@taucad/project-core/chat-history-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 
 const projectWidget = exampleId(projectIdSchema, 'proj_widget');
 const projectWidgetId = exampleId(projectIdSchema, 'project-widget');
@@ -344,8 +345,8 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
     const agentHost = desktopBridge()?.agentHost;
 
-    await agentHost?.retain('/projects/widget', projectWidgetId, 'window-1');
-    await agentHost?.release('/projects/widget', projectWidgetId, 'window-1');
+    await agentHost?.retain('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
+    await agentHost?.release('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
 
     expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
     expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
@@ -359,7 +360,7 @@ describe('desktopBridge', () => {
       projectId: projectWidgetId,
       routeKey: 'wc_widget',
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: exampleId(runIdSchema, 'run-1'),
       value: 'positive',
       at: 1,
     } as const;

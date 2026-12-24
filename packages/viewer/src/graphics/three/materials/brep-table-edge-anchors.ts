@@ -134,44 +134,55 @@ const distanceToPolyline = (
   return Math.sqrt(nearest);
 };
 
-/** The box of each edge's points, minimums then maximums. */
-const edgeBoxesOf = (edges: Uint32Array, points: Float32Array): Float64Array => {
-  const boxes = new Float64Array((edges.length / recordWords.edge) * 6);
-  for (let edge = 0; edge * recordWords.edge < edges.length; edge++) {
-    const box = boxes
-      .subarray(edge * 6, edge * 6 + 6)
-      .fill(Infinity, 0, 3)
-      .fill(-Infinity, 3);
-    const first = edges[edge * recordWords.edge + 2]! * 3;
-    const end = first + edges[edge * recordWords.edge + 3]! * 3;
-    for (let at = first; at < end; at++) {
-      const axis = (at - first) % 3;
-      box[axis] = Math.min(box[axis]!, points[at]!);
-      box[axis + 3] = Math.max(box[axis + 3]!, points[at]!);
+/** What reads the box of an edge's points, minimums then maximums, once: a large part has many edges, read in steps. */
+const edgeBoxes = (edges: Uint32Array, points: Float32Array): ((edge: number) => Float64Array) => {
+  const known = new Map<number, Float64Array>();
+  return (edge) => {
+    let box = known.get(edge);
+    if (box === undefined) {
+      box = new Float64Array(6);
+      const first = edges[edge * recordWords.edge + 2]! * 3;
+      const end = first + edges[edge * recordWords.edge + 3]! * 3;
+      for (let axis = 0; axis < 3; axis++) {
+        let [low, high] = [Infinity, -Infinity];
+        for (let at = first + axis; at < end; at += 3) {
+          low = Math.min(low, points[at]!);
+          high = Math.max(high, points[at]!);
+        }
+        box[axis] = low;
+        box[axis + 3] = high;
+      }
+      known.set(edge, box);
     }
-  }
-  return boxes;
+    return box;
+  };
 };
 
-const distanceToBox = (boxes: Float64Array, box: number, [x, y, z]: Point): number => {
-  const at = box * 6;
-  return Math.hypot(
-    Math.max(boxes[at]! - x, 0, x - boxes[at + 3]!),
-    Math.max(boxes[at + 1]! - y, 0, y - boxes[at + 4]!),
-    Math.max(boxes[at + 2]! - z, 0, z - boxes[at + 5]!),
-  );
-};
+/** Whether a point is in a box made larger on all sides. */
+const isInBox = (box: Float64Array, [x, y, z]: Point, within: number): boolean =>
+  x > box[0]! - within &&
+  x < box[3]! + within &&
+  y > box[1]! - within &&
+  y < box[4]! + within &&
+  z > box[2]! - within &&
+  z < box[5]! + within;
 
 const gapOf = (samples: readonly Point[]): number =>
   Math.max(...samples.slice(1).map((point, index) => distanceBetween(point, samples[index]!)));
 
-/** A trim curve of a face, sampled. */
-type SampledCurve = Readonly<{
+/**
+ * A trim curve of a face, sampled.
+ *
+ * @public
+ */
+export type SampledCurve = Readonly<{
   face: number;
   curve: number;
   samples: readonly Point[];
   /** The longest way between two samples: no point of the curve is farther than this from both ends of its piece. */
   gap: number;
+  /** The trim after it in its loop, past those across a pole or an apex; itself when it is the only one. */
+  next: number;
 }>;
 
 type Evaluate = ReturnType<typeof curveEvaluator>;
@@ -209,8 +220,36 @@ const nearestOn = (
   return best;
 };
 
-/** Finds the edges of one part: a step a trim curve, and a step an edge. */
-function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepTableEdgeAnchors, void> {
+/**
+ * Which trim curves run along the edges of a part.
+ *
+ * @public
+ */
+export type BrepTableEdgeTrims = Readonly<{
+  edgeCount: number;
+  /** The first point of an edge's polyline and their count. */
+  runOf: (edge: number) => readonly [number, number];
+  /** The faces beside an edge, each once. */
+  sidesOf: (edge: number) => readonly number[];
+  /**
+   * Finds the trim curves of a face by the edge they run along, once: a step a curve. One as near to two edges as a
+   * polyline is to its curve is under both: which it belongs to is told by how the trims join.
+   */
+  curvesOf: (face: number) => Generator<void, ReadonlyMap<number, readonly SampledCurve[]>, void>;
+  evaluate: Evaluate;
+  /** How far, in millimetres, a point of an edge may lie from its trim curve. */
+  slack: number;
+}>;
+
+/**
+ * Prepares the search for the trim curves of a part's edges.
+ *
+ * @param table - The committed table.
+ * @param part - The part.
+ * @returns The search.
+ * @public
+ */
+export const brepTableEdgeTrims = (table: FaceTable, part: number): BrepTableEdgeTrims => {
   const words = partWordsOf(table, part);
   const edges = table.words(part, 'edges');
   const points = table.floats(part, 'edgePoints');
@@ -218,20 +257,18 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
   const slack = anchorSlack + surfaceFit + trimApproximation;
   const evaluate = curveEvaluator(words);
   const edgeCount = edges.length / recordWords.edge;
-  const boxes = edgeBoxesOf(edges, points);
+  const boxOf = edgeBoxes(edges, points);
   const runOf = (edge: number): readonly [number, number] => [
     edges[edge * recordWords.edge + 2]!,
     edges[edge * recordWords.edge + 3]!,
   ];
-  const sidesOf = (edge: number): readonly number[] =>
-    [...new Set([edges[edge * recordWords.edge]!, edges[edge * recordWords.edge + 1]!])].filter(
-      (face) => face !== none,
-    );
+  const sidesOf = (edge: number): readonly number[] => {
+    const [a, b] = [edges[edge * recordWords.edge]!, edges[edge * recordWords.edge + 1]!];
+    return (a === b ? [a] : [a, b]).filter((face) => face !== none);
+  };
 
-  const firsts = new Uint32Array(edgeCount + 1);
   const edgesByFace = new Map<number, number[]>();
   for (let edge = 0; edge < edgeCount; edge++) {
-    firsts[edge + 1] = firsts[edge]! + runOf(edge)[1];
     for (const face of sidesOf(edge)) {
       const beside = edgesByFace.get(face);
       if (beside === undefined) {
@@ -241,29 +278,17 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
       }
     }
   }
-  yield;
 
-  /** The edge of a face a curve runs along: the nearest, over the curve's length. */
-  const edgeAlong = (face: number, samples: readonly Point[]): number | undefined => {
+  /** The edges of a face a curve runs along, as far as their polylines can tell. */
+  const edgesAlong = (face: number, samples: readonly Point[]): readonly number[] => {
     const middle = samples.filter((_, index) => index % 4 === 2);
-    let nearest: number | undefined;
-    let least = slack + (deflection?.linear ?? 0);
-    for (const edge of edgesByFace.get(face) ?? []) {
-      let distance = 0;
-      for (const point of middle) {
-        // Most edges of a face are nowhere near the curve: their boxes say so.
-        distance = Math.max(distance, distanceToBox(boxes, edge, point));
-        if (distance >= least) {
-          break;
-        }
-        distance = Math.max(distance, distanceToPolyline(points, runOf(edge), point));
-      }
-      if (distance < least) {
-        least = distance;
-        nearest = edge;
-      }
-    }
-    return nearest;
+    const within = slack + (deflection?.linear ?? 0);
+    // Most edges of a face are nowhere near the curve: their boxes say so.
+    return (edgesByFace.get(face) ?? []).filter((edge) =>
+      middle.every(
+        (point) => isInBox(boxOf(edge), point, within) && distanceToPolyline(points, runOf(edge), point) < within,
+      ),
+    );
   };
 
   /** Each face's trim curves by the edge they run along. */
@@ -279,15 +304,25 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
     for (let loop = firstLoop; loop < firstLoop + loopCount; loop++) {
       const first = words.loops[loop * recordWords.loop]!;
       const count = words.loops[loop * recordWords.loop + 1]!;
+      const around: Array<Omit<SampledCurve, 'next'>> = [];
       for (let curve = first; curve < first + count; curve++) {
         const samples = Array.from({ length: samplePieces + 1 }, (_, index) =>
           evaluate(face, curve, index / samplePieces),
         ).filter((point) => point !== undefined);
         // A trim across a pole or an apex is no edge.
         if (samples.length > samplePieces && samples.some((point) => distanceBetween(point, samples[0]!) >= 1e-9)) {
-          const edge = edgeAlong(face, samples);
-          if (edge !== undefined) {
-            byEdge.set(edge, [...(byEdge.get(edge) ?? []), { face, curve, samples, gap: gapOf(samples) }]);
+          around.push({ face, curve, samples, gap: gapOf(samples) });
+        }
+        yield;
+      }
+      for (const [index, sampled] of around.entries()) {
+        const found = { ...sampled, next: around[(index + 1) % around.length]!.curve };
+        for (const edge of edgesAlong(face, sampled.samples)) {
+          const along = byEdge.get(edge);
+          if (along === undefined) {
+            byEdge.set(edge, [found]);
+          } else {
+            along.push(found);
           }
         }
         yield;
@@ -296,6 +331,18 @@ function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepT
     curvesByFace.set(face, byEdge);
     return byEdge;
   }
+  return { edgeCount, runOf, sidesOf, curvesOf, evaluate, slack };
+};
+
+/** Finds the edges of one part: a step a trim curve, and a step an edge. */
+function* partAnchorSteps(table: FaceTable, part: number): Generator<void, BrepTableEdgeAnchors, void> {
+  const { edgeCount, runOf, sidesOf, curvesOf, evaluate, slack } = brepTableEdgeTrims(table, part);
+  const points = table.floats(part, 'edgePoints');
+  const firsts = new Uint32Array(edgeCount + 1);
+  for (let edge = 0; edge < edgeCount; edge++) {
+    firsts[edge + 1] = firsts[edge]! + runOf(edge)[1];
+  }
+  yield;
 
   const faces = new Uint32Array(edgeCount).fill(none);
   const curves = new Uint32Array(firsts[edgeCount]!);

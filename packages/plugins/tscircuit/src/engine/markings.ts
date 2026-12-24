@@ -22,8 +22,9 @@
  *   Diodes get none: their polarity mark is the cathode band.
  * - **Chip resistors:** the value code ({@link resistorCode}) on the printed film of a KiCad chip resistor, 0603 and
  *   larger as they are sold; smaller ones are blank. No dot, as a resistor has no polarity.
- * - **Look:** thin slabs ({@link inkThickness}) of matte ink on the face, drawn with the silkscreen's stroke font: light
- *   grey on dark epoxy, dark grey on a light or metal top (a module's shield).
+ * - **Look:** one thin slab ({@link inkThickness}) of matte ink on the face, its strokes in the silkscreen's stroke font
+ *   merged into one region as the silkscreen's are: light grey on dark epoxy, dark grey on a light or metal top (a
+ *   module's shield).
  *
  * Frames: the board frame is millimetres with x and y as in circuit JSON and z up from the board's mid-plane; the
  * converter's scene is Y-up millimetres with scene X = -x and scene Z = y.
@@ -32,9 +33,12 @@
  */
 
 import type { Document, Material, Node as GltfNode } from '@gltf-transform/core';
+import type { CrossSection, ManifoldToplevel } from '@tscircuit/manifold-2d';
 
 import { lineAlphabet } from '#engine/alphabet.js';
+import { creaseCosine } from '#engine/shading.js';
 import { glyphSegments } from '#engine/stroke-font.js';
+import { createStrokes } from '#engine/strokes.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
@@ -1133,135 +1137,125 @@ const planFace = (
 // Geometry
 // =============================================================================
 
-const capSegments = 8;
-/** Walls meeting at less than about 40 degrees shade as one smooth surface. */
-const smoothWallCosine = Math.cos((40 * Math.PI) / 180);
-const dotSegments = 24;
+/** Sides of a stroke's round ends and of the pin-1 dot. */
+const roundSegments = 24;
 
-/** A convex outline (counter-clockwise in the board plane) of a round-capped stroke. */
-const strokeOutline = ([a, b]: readonly [Vec2, Vec2], width: number): Vec2[] => {
-  const radius = width / 2;
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const angle = length < 1e-9 ? 0 : Math.atan2(b[1] - a[1], b[0] - a[0]);
-  const outline: Vec2[] = [];
-  for (let step = 0; step <= capSegments; step++) {
-    const theta = angle - Math.PI / 2 + (step * Math.PI) / capSegments;
-    outline.push([b[0] + radius * Math.cos(theta), b[1] + radius * Math.sin(theta)]);
+/** Millimetres: outline detail finer than this, left where strokes cross at a shallow angle, is dropped. */
+const inkDetail = 1e-4;
+
+/**
+ * A marking's ink as one region: the union of its strokes and dot (`engine/strokes.ts`), which {@link inkSlab} stands
+ * on the face.
+ *
+ * @param m - The Manifold module.
+ * @param plan - The marking.
+ * @returns The region, in the board plane, which the caller deletes; `undefined` without ink.
+ */
+const inkRegion = (m: ManifoldToplevel, { text, dot }: MarkingPlan): CrossSection | undefined => {
+  const { strokeContours, fill } = createStrokes(m);
+  const contours: Array<Array<[number, number]>> = [];
+  const point = ([x, y]: Vec2) => ({ x, y });
+  for (const [a, b] of text?.segments ?? []) {
+    strokeContours(contours, [point(a), point(b)], { width: text!.strokeWidth, segments: roundSegments });
   }
-  for (let step = 0; step <= capSegments; step++) {
-    const theta = angle + Math.PI / 2 + (step * Math.PI) / capSegments;
-    outline.push([a[0] + radius * Math.cos(theta), a[1] + radius * Math.sin(theta)]);
+  if (dot) {
+    strokeContours(contours, [point(dot.centre)], { width: dot.diameter, segments: roundSegments });
   }
-  return outline;
+  const union = fill(contours);
+  if (!union) {
+    return undefined;
+  }
+  try {
+    return union.simplify(inkDetail);
+  } finally {
+    union.delete();
+  }
 };
 
-const circleOutline = (centre: Vec2, diameter: number): Vec2[] =>
-  Array.from({ length: dotSegments }, (_, step): Vec2 => {
-    const theta = (step * 2 * Math.PI) / dotSegments;
-    return [centre[0] + (diameter / 2) * Math.cos(theta), centre[1] + (diameter / 2) * Math.sin(theta)];
-  });
+type InkMesh = { readonly positions: number[]; readonly normals: number[]; readonly indices: number[] };
 
-/** Slabs over convex outlines, in the converter's scene frame: a cap and side walls, open at the face. */
-type Slabs = {
-  readonly positions: number[];
-  readonly normals: number[];
-  readonly indices: number[];
-  readonly add: (outline: readonly Vec2[]) => void;
-};
-
-const slabsOn = (base: number, up: 1 | -1): Slabs => {
+/**
+ * A region of ink standing {@link inkThickness} proud of a face, in the converter's scene frame: its surface and the
+ * walls round its outlines, open at the face.
+ *
+ * @param region - The ink ({@link inkRegion}).
+ * @param face - The face's height (board z) and which way is out of it.
+ * @returns The mesh.
+ */
+const inkSlab = (region: CrossSection, { height, up }: { readonly height: number; readonly up: 1 | -1 }): InkMesh => {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
-  const top = base + up * inkThickness;
-  // Scene = (-x, z, y): the board plane's counter-clockwise turns clockwise seen from scene +Y.
-  const scene = (point: Vec2, z: number): [number, number, number] => [-point[0], z, point[1]];
-  const at = (index: number) => positions.slice(index * 3, index * 3 + 3) as [number, number, number];
-  // A triangle wound counter-clockwise seen from the side its normal points to.
-  const triangle = (corners: readonly [number, number, number], normal: readonly [number, number, number]): void => {
-    const [a, b, c] = corners;
-    const [pa, pb, pc] = [at(a), at(b), at(c)];
-    const u = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]] as const;
-    const v = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]] as const;
-    const facing =
-      (u[1] * v[2] - u[2] * v[1]) * normal[0] +
-      (u[2] * v[0] - u[0] * v[2]) * normal[1] +
-      (u[0] * v[1] - u[1] * v[0]) * normal[2];
-    indices.push(...(facing >= 0 ? [a, b, c] : [a, c, b]));
+  const top = height + up * inkThickness;
+  // Scene = (-x, z, y), a proper rotation: a counter-clockwise turn in the board plane faces scene +Y.
+  const push = ([x, y]: Vec2, z: number, normal: readonly [number, number, number]): void => {
+    positions.push(-x, z, y);
+    normals.push(...normal);
   };
-  const add = (outline: readonly Vec2[]): void => {
-    const capStart = positions.length / 3;
-    for (const point of outline) {
-      positions.push(...scene(point, top));
-      normals.push(0, up, 0);
+  // On the bottom layer the slab is mirrored through the face, which turns every triangle over.
+  const triangle = (a: number, b: number, c: number): void => {
+    indices.push(...(up > 0 ? [a, b, c] : [a, c, b]));
+  };
+  // The surface is the top of the region's extrusion, whose triangles leave no gap at any point of the outline.
+  const solid = region.extrude(inkThickness);
+  const { numProp, vertProperties, triVerts } = solid.getMesh();
+  solid.delete();
+  const surface = new Map<number, number>();
+  for (let vertex = 0; vertex * numProp < vertProperties.length; vertex++) {
+    const [x, y, z] = vertProperties.subarray(vertex * numProp, vertex * numProp + 3);
+    if (z! > inkThickness / 2) {
+      surface.set(vertex, positions.length / 3);
+      push([x!, y!], top, [0, up, 0]);
     }
-    for (let index = 1; index + 1 < outline.length; index++) {
-      triangle([capStart, capStart + index, capStart + index + 1], [0, up, 0]);
+  }
+  for (let index = 0; index < triVerts.length; index += 3) {
+    const [a, b, c] = [...triVerts.subarray(index, index + 3)].map((vertex) => surface.get(vertex));
+    if (a !== undefined && b !== undefined && c !== undefined) {
+      triangle(a, b, c);
     }
-    // Outward in the board plane (the outline is counter-clockwise), then into the scene frame; none for a
-    // zero-length edge.
-    const outward = outline.map((a, index): [number, number, number] | undefined => {
+  }
+  for (const outline of region.toPolygons()) {
+    // Out of the ink is right of the direction of travel, round an outer outline and round a hole alike.
+    const outward = outline.map((a, index): Vec2 => {
       const b = outline[(index + 1) % outline.length]!;
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return length < 1e-9 ? undefined : [-(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[1] - a[1]) / length, -(b[0] - a[0]) / length];
     });
-    const edgeBefore = (index: number) => {
-      for (let step = 1; step < outline.length; step++) {
-        const normal = outward[(index - step + outline.length) % outline.length];
-        if (normal) {
-          return normal;
-        }
-      }
-      return undefined;
-    };
-    // A wall corner where the outline turns gently (round caps) shares the mean of its two walls' normals, so the
-    // curve shades smoothly; at a sharper turn each wall keeps its own.
-    const cornerNormal = (
-      own: readonly [number, number, number],
-      other: readonly [number, number, number] | undefined,
-    ): [number, number, number] => {
-      if (!other || own[0] * other[0] + own[2] * other[2] < smoothWallCosine) {
-        return [...own];
-      }
-      const [x, z] = [own[0] + other[0], own[2] + other[2]];
-      const length = Math.hypot(x, z);
-      return [x / length, 0, z / length];
+    // A wall corner where the outline turns gently (round caps, curves) shares the mean of its two walls' normals, so
+    // the curve shades smoothly; at a sharper turn each wall keeps its own.
+    const cornerNormal = (own: Vec2, other: Vec2): [number, number, number] => {
+      const [x, y] = dot2(own, other) < creaseCosine ? own : [own[0] + other[0], own[1] + other[1]];
+      const length = Math.hypot(x, y) || 1;
+      return [-x / length, 0, y / length];
     };
     for (const [index, a] of outline.entries()) {
-      const normal = outward[index];
-      if (!normal) {
-        continue;
-      }
-      const b = outline[(index + 1) % outline.length]!;
-      const atA = cornerNormal(normal, edgeBefore(index));
-      const atB = cornerNormal(normal, edgeBefore(index + 2));
+      const next = (index + 1) % outline.length;
+      const b = outline[next]!;
+      const own = outward[index]!;
+      const atA = cornerNormal(own, outward.at(index - 1)!);
+      const atB = cornerNormal(own, outward[next]!);
       const start = positions.length / 3;
-      for (const [corner, cornerNormalAt] of [
-        [scene(a, base), atA],
-        [scene(b, base), atB],
-        [scene(b, top), atB],
-        [scene(a, top), atA],
-      ] as const) {
-        positions.push(...corner);
-        normals.push(...cornerNormalAt);
-      }
-      triangle([start, start + 1, start + 2], normal);
-      triangle([start, start + 2, start + 3], normal);
+      push(a, height, atA);
+      push(b, height, atB);
+      push(b, top, atB);
+      push(a, top, atA);
+      triangle(start, start + 1, start + 2);
+      triangle(start, start + 2, start + 3);
     }
-  };
-  return { positions, normals, indices, add };
+  }
+  return { positions, normals, indices };
 };
 
 /**
  * Plans and draws the markings of a board's parts: one node per marked part, named `<part> marking`, holding its ink
- * slabs, with its text and its part's `pcb_component_id` in `extras.tscircuit.marking`. Nodes are added to `parent` in the converter's scene frame.
+ * slab, with its text and its part's `pcb_component_id` in `extras.tscircuit.marking`. Nodes are added to `parent` in the converter's scene frame.
  *
  * @param document - The converter's document, after the presentation materials.
  * @param parent - Where the marking nodes go (the scene's root node list is read through `nodes`).
  * @param context - The converter's input, its part nodes and the circuit JSON before model resolution.
  * @returns The decision for each part of a marked kind.
  */
-export const addPartMarkings = (
+export const addPartMarkings = async (
   document: Document,
   parent: { addChild: (node: GltfNode) => unknown },
   {
@@ -1273,8 +1267,13 @@ export const addPartMarkings = (
     readonly nodes: readonly GltfNode[];
     readonly authored: readonly Element[];
   },
-): MarkingDecision[] => {
+): Promise<MarkingDecision[]> => {
   const decisions = planPartMarkings(input, nodes, authored);
+  if (!decisions.some((decision) => 'marked' in decision)) {
+    return decisions;
+  }
+  const { getManifoldModule } = await import('@tscircuit/manifold-2d');
+  const m = await getManifoldModule();
   const materials = new Map<Ink, Material>();
   const inkMaterial = (ink: Ink): Material => {
     const existing = materials.get(ink);
@@ -1296,26 +1295,27 @@ export const addPartMarkings = (
       continue;
     }
     const { marked, component } = decision;
-    const slabs = slabsOn(marked.height, marked.up);
-    for (const segment of marked.text?.segments ?? []) {
-      slabs.add(strokeOutline(segment, marked.text!.strokeWidth));
+    const region = inkRegion(m, marked);
+    if (!region) {
+      continue;
     }
-    if (marked.dot) {
-      slabs.add(circleOutline(marked.dot.centre, marked.dot.diameter));
+    let slab: InkMesh;
+    try {
+      slab = inkSlab(region, marked);
+    } finally {
+      region.delete();
     }
     const primitive = document
       .createPrimitive()
       .setAttribute(
         'POSITION',
-        document.createAccessor().setType('VEC3').setArray(new Float32Array(slabs.positions)).setBuffer(buffer),
+        document.createAccessor().setType('VEC3').setArray(new Float32Array(slab.positions)).setBuffer(buffer),
       )
       .setAttribute(
         'NORMAL',
-        document.createAccessor().setType('VEC3').setArray(new Float32Array(slabs.normals)).setBuffer(buffer),
+        document.createAccessor().setType('VEC3').setArray(new Float32Array(slab.normals)).setBuffer(buffer),
       )
-      .setIndices(
-        document.createAccessor().setType('SCALAR').setArray(new Uint32Array(slabs.indices)).setBuffer(buffer),
-      )
+      .setIndices(document.createAccessor().setType('SCALAR').setArray(new Uint32Array(slab.indices)).setBuffer(buffer))
       .setMaterial(inkMaterial(marked.ink));
     const node = document
       .createNode(`${marked.part} marking`)

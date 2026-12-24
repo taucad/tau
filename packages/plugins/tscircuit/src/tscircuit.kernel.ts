@@ -103,7 +103,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.15+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.16+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1596,6 +1596,7 @@ export const tscircuitKernel = defineKernel({
   // routed has changed.
   // 1.24.14: bare laminate in a mask opening has the colour of the light the mask around it lets in, by the opening's
   // width; wider openings than a pad's clearance are laminate faces of their own.
+  // 1.24.16: a part marking is one slab over the union of its strokes, so its curves show no speckles.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

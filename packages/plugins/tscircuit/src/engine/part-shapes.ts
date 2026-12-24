@@ -563,7 +563,7 @@ const markingOf = async (
     } = await offline(async () => documentOfPiece({ key: shape.key, piece }));
     node.setTranslation([...translation]).setExtras(elements.nodeExtras);
     const drawn: Node[] = [];
-    const [decision] = addPartMarkings(
+    const [decision] = await addPartMarkings(
       document,
       { addChild: (marking) => drawn.push(marking) },
       { input: elements.input, nodes: [node], authored: elements.authored },

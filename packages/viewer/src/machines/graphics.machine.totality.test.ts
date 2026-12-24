@@ -274,6 +274,10 @@ const samples: Samples = {
     { type: 'brepTablePresented', key: 'k' },
     { type: 'brepTablePresented', key: 'h', unitId, manifest },
   ],
+  brepTablePreviewChanged: [
+    { type: 'brepTablePreviewChanged', isPreviewing: true },
+    { type: 'brepTablePreviewChanged', isPreviewing: false },
+  ],
   fieldPreviewSampled: [{ type: 'fieldPreviewSampled', preview: undefined }],
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
@@ -614,6 +618,7 @@ describe('graphics machine totality baseline', () => {
       'clearArtifact',
       'gltfPresentationCommitted',
       'fieldPresented',
+      'brepTablePreviewChanged',
       'fieldPreviewSampled',
     ];
     const withSelectSectionCut = [...everywhere.slice(0, 14), 'selectSectionCut', ...everywhere.slice(14)];

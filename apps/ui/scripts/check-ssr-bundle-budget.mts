@@ -5,20 +5,31 @@
  * Ratchet: lower `ssrBundleByteBudget` / `ssrIndexFileByteBudget` as the bundle
  * shrinks (see docs/research/ssr-bundle-audit.md).
  */
-import { execSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 /**
- * `du -sk build/server` total. Re-based in RR0 (React Router 8 migration) on the cleaned output: 33,928 KiB (33.1 MiB)
- * once no worker bundle, WASM file or client asset is left in it (`check-server-output.mts`), down from 82,080 KiB.
- * The old 11 MiB budget predated the server graph's growth and was not run in CI; this one is, with ~8% headroom.
- * Raised by 128 KiB once `main` (83534f1f85) reached exactly 36 MiB locally and the shared one-path close glyph
- * (`CloseIcon`, OP30) added a chunk and about 5 KB across the routes that draw a Close: 37,773,312 bytes in CI.
+ * The sum of the file sizes in `build/server` (`sumFileBytes`): what `main` measured, plus the room the last budget left.
+ *
+ * Until 2026-12-24 this was 37,879,808 bytes of `du -sk`, which gave different numbers for the same sources. Two CI
+ * builds of `main` (361181ce20) had the same 1,417 file sizes and differed only in the `assets` directory itself, which
+ * keeps the blocks its deleted source maps needed. Converted from those two builds:
+ *
+ * | Build | `du -sk`   | Room under 37,879,808 | Sum of file sizes |
+ * | ----- | ---------- | --------------------- | ----------------- |
+ * | 1     | 37,724,160 | 155,648               | 33,940,967        |
+ * | 2     | 37,752,832 | 126,976               | 33,940,967        |
+ *
+ * The smaller room is kept, so the lower number is a change of measure, not a raise. One difference remains: `du`
+ * rounded each file up to 4 KiB, so a change that adds many small files counts for less than it did.
+ *
+ * Before that: re-based in RR0 (React Router 8 migration) on the cleaned output, once no worker bundle, WASM file or
+ * client asset is left in it (`check-server-output.mts`), and raised by 128 KiB for the shared close glyph
+ * (`CloseIcon`, OP30).
  */
-const ssrBundleByteBudget = 36 * 1024 * 1024 + 128 * 1024;
+const ssrBundleByteBudget = 33_940_967 + 126_976;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;
@@ -51,6 +62,25 @@ const findJavaScriptFiles = (directory: string): string[] => {
   }
 
   return files;
+};
+
+/**
+ * The bytes of every file under a directory, each counted at its exact length.
+ *
+ * Not `du`: that counts disk blocks, and the blocks of the directories themselves, so it depends on the file system
+ * and on files that were deleted before it ran, not only on what the build wrote.
+ *
+ * @param directory - The directory to walk.
+ * @returns The sum of the file sizes; directories add nothing.
+ */
+export const sumFileBytes = (directory: string): number => {
+  let bytes = 0;
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      bytes += statSync(join(entry.parentPath, entry.name)).size;
+    }
+  }
+  return bytes;
 };
 
 export const findSsrFilesWithForbiddenDreiCoreImport = (directory: string): string[] => {
@@ -145,17 +175,10 @@ const checkSsrBundleBudget = (): void => {
     process.exit(1);
   }
 
-  const sizeStdout = execSync(`du -sk ${serverDirectory}`, { encoding: 'utf8' }).trim();
-  const sizeKib = Number(sizeStdout.split(/\s+/)[0]);
-  if (Number.isNaN(sizeKib)) {
-    console.error('check-ssr-bundle-budget: could not parse du output:', sizeStdout);
-    process.exit(1);
-  }
-
-  const directoryBytes = sizeKib * 1024;
+  const directoryBytes = sumFileBytes(serverDirectory);
   if (directoryBytes > ssrBundleByteBudget) {
     console.error(
-      `SSR bundle too large: ${directoryBytes} bytes (du -sk rounded) exceeds budget ${ssrBundleByteBudget} bytes`,
+      `SSR bundle too large: ${directoryBytes} bytes (sum of file sizes) exceeds budget ${ssrBundleByteBudget} bytes`,
     );
     process.exit(1);
   }
@@ -174,7 +197,7 @@ const checkSsrBundleBudget = (): void => {
   }
 
   console.info(
-    `SSR bundle budget OK: ~${directoryBytes} bytes (server dir) <= ${ssrBundleByteBudget}; index.js ${indexBytes} bytes <= ${ssrIndexFileByteBudget}`,
+    `SSR bundle budget OK: ${directoryBytes} bytes (sum of file sizes) <= ${ssrBundleByteBudget}; index.js ${indexBytes} bytes <= ${ssrIndexFileByteBudget}`,
   );
 };
 

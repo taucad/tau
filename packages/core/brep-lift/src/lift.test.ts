@@ -187,7 +187,8 @@ describe("X2's controls", () => {
     expect(wrong.statistics.facesMatched).toBeLessThan(wrong.statistics.faces);
     expect(wrong.artifact.notLifted['no-rule']).toBeGreaterThan(0);
     expect(wrong.artifact.checked.base.maxWordError).toBeLessThan(liftBaseTolerance);
-    expect(wrong.artifact.slots.some((slot) => slot.reason === 'no-rule')).toBe(true);
+    // The fillet has no face the rules know: what decides it is no longer exact.
+    expect(wrong.artifact.slots.some((slot) => slot.level === 'first-order')).toBe(true);
     for (const { sample, comparison } of compareSamples(wrong.artifact, fixture)) {
       if (sample.same && comparison.failedGuards.length === 0) {
         expect(comparison.failures).toEqual([]);

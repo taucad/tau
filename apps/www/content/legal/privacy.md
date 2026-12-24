@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Effective date: November 26, 2026*
+*Effective date: December 25, 2026*
 
 This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you use tau.new, the Tau web and desktop apps, the Tau command line and the Tau API, why we collect it, who sees it and what you can do about it. TAUCAD LIMITED, a New Zealand company, is the controller of your personal information.
 
@@ -14,7 +14,7 @@ This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you u
 
 ## 1. What we collect
 
-**Account.** Your email address, a name if you give one, your password (stored as a hash), and, if you sign in with GitHub or Google, the email, display name and profile picture they share with us. Also your plan, settings and privacy choices.
+**Account.** Your email address, a name if you give one, your password (stored as a hash), and, if you sign in with Apple, GitHub or Google, the email, display name and profile picture they share with us. Apple shares no picture and lets you hide your email, in which case we get a forwarding address instead. Also your plan, settings and privacy choices.
 
 **Your content.** The prompts, chats, designs, code and files you create in Tau.
 
@@ -71,7 +71,7 @@ Providing account and payment details is a condition of having an account or a p
 ## 4. Who we share it with
 
 - **Service providers** that host and run Tau for us, listed with their purpose and location on our [Sub-processors page](/legal/subprocessors). They may use your data only to provide their service to us. Under our agreements with them, our AI providers do not use your prompts to train their models; most keep requests for a short period, usually up to 30 days, to monitor abuse.
-- **Services you choose to connect**, such as GitHub or Google for sign-in, or GitHub for repositories and gists. They handle your data under their own terms.
+- **Services you choose to connect**, such as Apple, GitHub or Google for sign-in, or GitHub for repositories and gists. They handle your data under their own terms.
 - **People you share with**, when you share or publish a project.
 - **Authorities**, when the law requires it or to protect people, Tau or our users.
 - **A buyer or successor**, if Tau is acquired or restructured; we will tell you before your data is transferred.

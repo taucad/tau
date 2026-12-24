@@ -286,6 +286,29 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     coincidences.push(...separation.coincidences);
   }
   const recorder = createRecorder(math);
+  /** Values that are zero while two records of one kind, on one surface at the base, are on one surface. */
+  const apart = (a: ScalarRecord, b: ScalarRecord): Term[] => {
+    const offset = vsub(b.origin, a.origin);
+    const along = vdot(offset, a.z);
+    const out: Term[] = a.kind === 'sphere' ? [] : [...math.vcross(a.z, b.z)];
+    if (a.kind === 'plane') {
+      return [...out, along];
+    }
+    out.push(...(a.kind === 'torus' || a.kind === 'sphere' ? offset : vsub(offset, vmul(a.z, along))));
+    const grown = a.semiAngle ? add(a.radius!, mul(along, math.tan(a.semiAngle))) : a.radius;
+    for (const [x, y] of [
+      [grown, b.radius],
+      [a.semiAngle, b.semiAngle],
+      [a.major, b.major],
+      [a.minor, b.minor],
+    ]) {
+      if (x && y) {
+        // A cone's angle and a torus's radius may have either sign.
+        out.push(sub(x, mul(y, Math.sign(x.v * y.v))));
+      }
+    }
+    return out;
+  };
   yield;
 
   const base = yield* readBase(input.table, input.shadows);
@@ -343,39 +366,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
       if (best && hits.length > 1) {
-        // Candidates that coincide at the base must be the same surface at a generic point, or the face is ambiguous.
-        const registers = generic[0]!();
-        const at = (record: ScalarRecord): BaseRecord => {
-          const vec = (v: Vec): Vec3 => [registers[v[0].r]!, registers[v[1].r]!, registers[v[2].r]!];
-          const word = (value: Term | undefined): number => (value ? registers[value.r]! : 0);
-          return {
-            kind: record.kind,
-            origin: vec(record.origin),
-            x: vec(record.x),
-            y: vec(record.y),
-            z: vec(record.z),
-            radius: word(record.radius),
-            semiAngle: word(record.semiAngle),
-            major: word(record.major),
-            minor: word(record.minor),
-          };
-        };
-        // The same surface at the generic point: the best candidate's points there lie on every other candidate.
-        const reference = at(best.record);
-        const probes = gridPoints(reference, face.box);
-        const scale = 1 + Math.max(...probes.map((q) => Math.hypot(q[0], q[1], q[2])));
-        const differ = hits.some((hit) => {
-          const other = at(hit.record);
-          return (
-            probes.some((q) => Math.abs(implicitOf(other, q)) > 1e-9 * scale) ||
-            Math.abs(Math.abs(other.radius) - Math.abs(reference.radius)) > 1e-9 * scale ||
-            Math.abs(Math.abs(other.minor) - Math.abs(reference.minor)) > 1e-9 * scale ||
-            Math.abs(other.major - reference.major) > 1e-9 * scale
-          );
-        });
+        // Candidates that coincide at the base must be the same surface at the generic points, or the face is
+        // ambiguous.
+        const { record } = best;
+        const same = hits.flatMap((hit) => (hit.record === record ? [] : apart(record, hit.record)));
+        const differ = same.some((value) => tape.live(value) && !identical(value));
         if (differ) {
           statistics.ambiguous += 1;
           best = undefined;
+        } else {
+          const detail = `part ${String(part.index)} face ${String(face.index)}: two surfaces are one`;
+          coincidences.push(...same.map((value) => ({ value, detail })));
         }
       }
       if (!best) {
@@ -702,6 +703,22 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     }
   }
 
+  // ---- finder-clause guards (candidates are the operand's surfaces that exist)
+  const finderGuards = yield* input.interpreter.guardFinders({
+    tape,
+    input,
+    resolve,
+    finders: interpretation.finders,
+    exists: (surface) => !surface.offer || matched.has(surface),
+  });
+  for (const item of finderGuards.guards) {
+    guard(item.name, item.value, 'topology');
+  }
+  marks.push(...finderGuards.marks);
+  coincidences.push(...finderGuards.coincidences);
+
+  yield;
+
   // ---- coincidences at the base: identities for every slot value, or `equality`
   const identities = new Map<number, { value: Term; detail: string }>();
   for (const { value, detail } of coincidences) {
@@ -715,22 +732,6 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
     guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
   }
-  yield;
-
-  // ---- finder-clause guards (candidates are the operand's surfaces that exist)
-  const finderGuards = yield* input.interpreter.guardFinders({
-    tape,
-    input,
-    resolve,
-    finders: interpretation.finders,
-    exists: (surface) => !surface.offer || matched.has(surface),
-    identical,
-  });
-  for (const item of finderGuards.guards) {
-    guard(item.name, item.value, 'topology');
-  }
-  marks.push(...finderGuards.marks);
-
   yield;
 
   // ---- script guards

@@ -72,6 +72,15 @@ const moved: Record<string, string> = {
   'bow-tie-shell.ts': `${bowTie}.sketchOnPlane().extrude(8).shell(1, (f) => f.inPlane('XY', 8))`,
   'back-on-itself.ts': `draw([-20, -10]).hLine(40).vLine(20).hLine(-42).hLine(2).close().sketchOnPlane().extrude(10)
     .cut(drawRectangle(4, 4).sketchOnPlane().extrude(8).translate([p.x - 20, 0, 7]))`,
+  // The plane of the finder leaves the top at a height of 1.
+  'finder-max.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(p.x + 10)
+    .shell(0.2, (f) => f.inPlane('XY', Math.max(p.x + 10, 1)))`,
+  // The tops of two parts are one plane down to a height of 1.
+  'level-parts.ts': `[drawRectangle(10, 10).sketchOnPlane().extrude(Math.max(p.x + 10, 1)),
+    drawRectangle(40, 30).sketchOnPlane().extrude(p.x + 10)]`,
+  // The kernel finds a circle where its first point is in the plane.
+  'across-circle.ts': `draw([0, 0]).hLine(p.x + 12).vLine(10).hLineTo(8).vLine(10).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().fillet(0.7, (e) => e.inPlane('YZ', 12))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -246,6 +255,9 @@ describe('boolean guards', () => {
     ['back-on-itself.ts', 'the outline runs back on itself', 1],
     ['unshelled.ts', 'the shell does nothing at the base', -1],
     ['nothing-left.ts', 'the base build has no face', 0.5],
+    ['finder-max.ts', 'a finder loses the face it found', -9.4],
+    ['level-parts.ts', 'the surface of two parts becomes two', -9.4],
+    ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -257,6 +269,8 @@ describe('boolean guards', () => {
     ['slot.ts', 9],
     ['arc-shell.ts', 1],
     ['slot-revolved.ts', 9],
+    ['finder-max.ts', -8.8],
+    ['level-parts.ts', -8.8],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

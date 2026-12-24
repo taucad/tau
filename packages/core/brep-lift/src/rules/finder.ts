@@ -38,6 +38,8 @@ class Uncertified extends Error {}
 /** Guards and marks produced for the finders of a build. */
 export type FinderGuards = Readonly<{
   guards: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
+  /** Values a clause has at its limit at the base: identities, or coincidences a parameter breaks. */
+  coincidences: ReadonlyArray<Readonly<{ value: Term; detail: string }>>;
   marks: readonly LiftMark[];
   /** Finders certified by a complete guard set. */
   certified: number;
@@ -51,23 +53,22 @@ export type FinderContext = Readonly<{
   finders: readonly FinderUse[];
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
-  /** Whether a value is zero for every slot value, not only at the base. */
-  identical: (value: Term) => boolean;
 }>;
 
 /**
  * Guard every finder whose selection an operation consumed.
- * @param context - The tape, the input, the slot resolver, the finders and the existence and identity tests.
- * @returns The guards and the marks of uncertified finders.
+ * @param context - The tape, the input, the slot resolver, the finders and the existence test.
+ * @returns The guards, the coincidences and the marks of uncertified finders.
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists, identical } = context;
+  const { tape, input, resolve, finders, exists } = context;
   const math = arithmetic(tape);
   const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg, sub2, dot2, cross2, along2 } =
     math;
   const lower = createLowering(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
+  const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
@@ -241,15 +242,27 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     const flat = isFace ? element.surface.shape : ({ kind: 'plane', n: element.axis, p: element.centre } as const);
     const isDirection = name === 'inDirection';
     if (isDirection || name === 'inPlane' || name === 'parallelTo') {
-      if (flat.kind !== 'plane' || (isDirection && !isFace)) {
-        // A curved face is never in a plane, in a direction or parallel to a plane, and a circle has no single
-        // direction: false by their kind.
+      if (flat.kind !== 'plane') {
+        // A curved face is never in a plane, in a direction or parallel to a plane: false by its kind.
         return [{ value: term(1), kind: 'eq' }];
       }
       const other = isDirection ? vector(args[0]) : planeOf(args[0]);
-      const offset = scalar(name === 'inPlane' ? (args[1] ?? 0) : 0);
       const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
-      return name === 'inPlane' ? [turned, { value: sub(vdot(flat.p, other), offset), kind: 'eq' }] : [turned];
+      const off = sub(vdot(flat.p, other), scalar(name === 'inPlane' ? (args[1] ?? 0) : 0));
+      if (!isFace && (turned.value.v > finderClauseTolerance || (isDirection && tape.live(turned.value)))) {
+        // The kernel reads the tangent of a circle at one point and the place of another: a plane that is not the
+        // circle's own can hold both, unless it is clear of the whole circle.
+        const clear = sub(abs(off), abs(element.radius));
+        if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
+          throw new Uncertified(`${rule} across a circle has no clause rule`);
+        }
+        return [{ value: clear, kind: 'le' }];
+      }
+      if (!isFace && isDirection) {
+        // No tangent of a circle is along its axis.
+        return [{ value: term(1), kind: 'eq' }];
+      }
+      return name === 'inPlane' ? [turned, { value: off, kind: 'eq' }] : [turned];
     }
     if (!isFace && name === 'ofLength') {
       return [
@@ -267,7 +280,6 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
 
   for (const use of finders) {
     const label = `finder:${use.operation}`;
-    const consumed: Term[] = [...use.consumes];
     const pointers = new Set<string>();
     for (const clause of use.clauses) {
       pointersOf(clause.args, input, pointers);
@@ -286,20 +298,13 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             atom.kind === 'eq' ? sub(abs(atom.value), finderClauseTolerance) : sub(atom.value, finderClauseTolerance);
           const holds = list.every((atom) => violation(atom).v <= 0);
           if (holds) {
-            for (const atom of list) {
-              const v = violation(atom);
-              if (atom.kind === 'le') {
-                pending.push({ name: `${label}: ${elementLabel} keeps ${clause.rule}`, value: neg(v) });
-              } else if (tape.live(v) && !identical(atom.value)) {
-                // An equality that holds only at the base: a coincidence the parameter breaks. Zero for every slot
-                // value (the cap at `height` in the plane at `height`) needs no guard.
-                consumed.push(v);
-                marks.push({
-                  values: [v],
-                  pointers: [],
-                  reason: 'equality',
-                  detail: `${label}: ${elementLabel} ${clause.rule}`,
-                });
+            for (const { value } of list) {
+              const detail = `${label}: ${elementLabel} keeps ${clause.rule}`;
+              if (Math.abs(value.v) <= finderClauseTolerance) {
+                // At its limit (the cap at `height` in the plane at `height`): an identity, or a coincidence.
+                coincidences.push({ value, detail });
+              } else {
+                pending.push({ name: detail, value: sub(finderClauseTolerance, value) });
               }
             }
           } else {
@@ -324,12 +329,12 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       // The candidates' own numbers decide the selection as much as the clause arguments do (D27 as amended): every
       // slot that moves the operand is at most first-order.
       marks.push({
-        values: [...consumed, ...numbersOf(use.operand)],
+        values: [...use.consumes, ...numbersOf(use.operand)],
         pointers: [...pointers],
         reason: 'no-guard',
         detail: `${label}: ${error.message}`,
       });
     }
   }
-  return { guards, marks, certified };
+  return { guards, coincidences, marks, certified };
 }

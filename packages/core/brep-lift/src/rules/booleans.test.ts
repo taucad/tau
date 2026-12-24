@@ -185,10 +185,10 @@ describe('guardBooleans', () => {
   });
 
   it('should compare no more pairs than its count allows', () => {
-    // 230 solids apart are 26,335 pairs.
-    const model = row(230);
+    // 315 solids apart are 49,455 pairs.
+    const model = row(315);
     expect(model.marks).toContainEqual(
-      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 24576 pairs of faces' }),
+      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 49152 pairs of faces' }),
     );
   });
 
@@ -426,8 +426,8 @@ describe('guardBooleans', () => {
       cut,
     ]);
     expect(model.marks.map(({ detail }) => detail)).toEqual([
-      expect.stringContaining('boolean:solid.fuse: two faces that cross'),
-      expect.stringContaining('boolean:solid.cut: two faces that cross'),
+      'boolean:solid.fuse: an outline that crosses or touches itself',
+      'boolean:solid.cut: an outline that crosses or touches itself',
     ]);
   });
 
@@ -469,6 +469,185 @@ describe('guardBooleans', () => {
     expect(turns(24)).toEqual([]);
     expect(turns(29.5)).toHaveLength(1);
     expect(turns(38)).toHaveLength(1);
+  });
+
+  describe('outlines that cross themselves', () => {
+    /** An outline as it leaves the pen, and the solid that is made of it. */
+    const made = (points: ReadonlyArray<readonly LiftExpression[]>, how: readonly TracedOperation[]) => [
+      op('draw', points[0]),
+      ...points.slice(1).map((point) => op('pen.lineTo', point)),
+      op('pen.close'),
+      ...how,
+    ];
+    const extruded = [op('sketch.onPlane'), op('solid.extrude', 8)];
+    const solids = [
+      ['an extrusion', extruded],
+      ['a shell', [...extruded, op('solid.shell', 1)]],
+      ['a moved extrusion', [...extruded, op('solid.translate', [0, 0, 5])]],
+      ['a revolution', [op('sketch.onPlane', 'XZ'), op('solid.revolve')]],
+    ] as const;
+
+    it.each(solids)('should refuse one at the base of %s', (_, how) => {
+      const bowTie = (p: Scalars) =>
+        made(
+          [
+            [10, 0],
+            [p['w']!, 0],
+            [14, 20],
+            [36, 20],
+          ],
+          how,
+        );
+      expect(guard({ w: 40 }, bowTie).marks).toEqual([
+        expect.objectContaining({
+          reason: 'no-guard',
+          detail: 'boolean:outline: an outline that crosses or touches itself',
+        }),
+      ]);
+    });
+
+    it.each(solids)('should guard %s until a slot reaches through it', (_, how) => {
+      const model = guard({ depth: 8 }, (p) => {
+        const floor = sub(20, p['depth']!);
+        return made(
+          [
+            [20, 0],
+            [60, 0],
+            [60, 20],
+            [45, 20],
+            [45, floor],
+            [35, floor],
+            [35, 20],
+            [20, 20],
+          ],
+          how,
+        );
+      });
+      expect(model.marks).toEqual([]);
+      expect(model.failed({ depth: 19.9 })).toEqual([]);
+      expect(model.failed({ depth: 20.1 })).toContain('profile: sides stay apart');
+    });
+
+    it.each(solids)('should keep the triangle of %s from turning over', (_, how) => {
+      const triangle = (p: Scalars) =>
+        made(
+          [
+            [10, 0],
+            [40, 0],
+            [22, p['y']!],
+          ],
+          how,
+        );
+      for (const [y, sign] of [
+        [20, 1],
+        [-20, -1],
+      ] as const) {
+        const model = guard({ y }, triangle);
+        expect(model.marks).toEqual([]);
+        expect(model.failed({ y: 40 * sign })).toEqual([]);
+        expect(model.failed({ y: 2 * sign })).toEqual([]);
+        expect(model.failed({ y: -5 * sign })).toContain('profile: sides stay apart');
+      }
+    });
+
+    it('should guard the second crossing of an arc and the line it ends on', () => {
+      // The arc bulges right from (20, 0) to (20, 20). The line from there to (`x`, 0) runs through it past x = 20.
+      const lens = (x: number) =>
+        guard({ x }, (p) => [
+          op('draw', [p['x']!, 0]),
+          op('pen.lineTo', [20, 0]),
+          op('pen.tangentArc', 0, 20),
+          op('pen.close'),
+          ...extruded,
+        ]);
+      expect(lens(10).marks).toEqual([]);
+      expect(lens(10).failed({ x: -30 })).toEqual([]);
+      expect(lens(10).failed({ x: 19 })).toEqual([]);
+      expect(lens(10).failed({ x: 20.5 })).toContain('profile: sides stay apart');
+      // The line leaves the half circle through the arc it starts from, and no other side comes near.
+      const through = guard({ x: 20 }, (p) => [
+        op('draw', [-20, -10]),
+        op('pen.lineTo', [0, -10]),
+        op('pen.tangentArc', 0, 20),
+        op('pen.lineTo', [p['x']!, -12]),
+        op('pen.lineTo', [-20, -12]),
+        op('pen.close'),
+        ...extruded,
+      ]);
+      expect(through.marks).toHaveLength(1);
+    });
+  });
+
+  it('should keep a sloped line of a turned solid from passing level', () => {
+    // Its cone turns over there: the outside points up while the line falls away from the axis, and down after.
+    const sloped = (y: number) =>
+      guard({ y }, (p) => [
+        op('draw', [10, 0]),
+        op('pen.hLine', 10),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, p['y']!]),
+        op('pen.close'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+      ]);
+    for (const [y, past] of [
+      [14, 9],
+      [6, 11],
+    ] as const) {
+      expect(sloped(y).marks).toEqual([]);
+      expect(sloped(y).failed({ y: (y + 10) / 2 })).toEqual([]);
+      expect(sloped(y).failed({ y: past })).toEqual(['revolve 2: keeps its rise']);
+    }
+  });
+
+  it('should hold a post inside a round plate on every side of it, wherever the plate is', () => {
+    const model = guard({ at: 3, x: 0 }, (p) => [
+      ...solid(op('drawing.circle', 20), 10, [p['at']!, p['at']!, 0]),
+      ...solid(op('drawing.rectangle', 4, 4), 20, [add(p['at']!, p['x']!), p['at']!, 5]),
+      fuse,
+    ]);
+    expect(model.marks).toEqual([]);
+    for (const x of [-17, 17]) {
+      expect(model.failed({ x })).toEqual([]);
+    }
+    for (const x of [-19, 19]) {
+      expect(model.failed({ x })).toContainEqual(expect.stringContaining('faces stay apart'));
+    }
+  });
+
+  it('should take two arcs of one circle for one wall', () => {
+    // At this radius their two centres differ in the last digit.
+    const model = guard({ r: 10.3 }, (p) => [
+      op('draw', [0.1, 0.7]),
+      op('pen.hLine', 20),
+      op('pen.tangentArc', p['r']!, p['r']!),
+      op('pen.tangentArc', sub(0, p['r']!), p['r']!),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 8),
+    ]);
+    expect(model.marks).toEqual([]);
+    expect(model.failed({ r: 4 })).toEqual([]);
+    expect(model.failed({ r: 30 })).toEqual([]);
+  });
+
+  it('should keep the walls of a shell thick enough for its slightest corner', () => {
+    // The corner at (20, 0) turns by 3.5 degrees: the kernel's shell loses it where the sine times the wall is under 0.01.
+    const model = guard({ t: 1 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      op('pen.lineTo', [40, 1.2232524]),
+      op('pen.vLineTo', 30),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 8),
+      op('solid.shell', p['t']!),
+    ]);
+    expect(model.marks).toEqual([]);
+    expect(model.failed({ t: 0.18 })).toEqual([]);
+    expect(model.failed({ t: 0.16 })).toEqual(['shell: corner 1 keeps its turn']);
   });
 
   it('writes no guard beside an operation with no rule', () => {

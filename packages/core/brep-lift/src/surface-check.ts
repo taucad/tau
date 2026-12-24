@@ -44,8 +44,11 @@ export type TableCheck = Readonly<{
   /** What a host counts of a program that failed; present where the outcome is `differs`. */
   difference?: Readonly<{
     /**
-     * How far the values are from the nearest edge of the program's guards, in mm: the least that a `rule` or `topology`
-     * guard is over its margin. `Infinity` without such a guard. An end buried in another solid counts a thousandfold.
+     * How near the values are to an edge of the program's guards: the least that a `rule` or `topology` guard is over its
+     * margin, in the guard's own unit, or `Infinity` without such a guard. Most guards are lengths in mm. Others are
+     * radians, square millimetres, cosines or plain ratios, an end buried in another solid counts a thousandfold, and
+     * those that hold an identity give the same 0.0001 or 0.9999 whatever the values are. So it is a hint for a count
+     * of failures, and no distance to compare between programs.
      */
     guardDistance: number;
     /** Whether a face that differs has `approximatedTrims`, in either table. */
@@ -82,7 +85,7 @@ const causesOf = (
   return moved.filter((slot) => causes.has(slot));
 };
 
-/** The least that a guard of a length is over its margin. A script's value and a solve's residual are none. */
+/** The least that a guard of the rules or the topology is over its margin, whatever its unit. */
 const guardDistanceOf = ({ program, guards }: CheckedArtifact, slots: ArrayLike<number>): number => {
   const { registers } = createScalarEvaluator({ program, slots });
   let least = Number.POSITIVE_INFINITY;

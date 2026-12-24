@@ -47,6 +47,9 @@ export function* hiddenOf(terms: readonly Term[]): Generator<undefined, Set<numb
 const withHidden = (value: Term, hidden: Hidden | undefined): Term =>
   hidden === undefined || hidden === value.h ? value : { v: value.v, r: value.r, h: hidden };
 
+/** A 2-vector of numbers. */
+export type Vec2 = readonly [Term, Term];
+
 /** A 3-vector of numbers. */
 export type Vec = readonly [Term, Term, Term];
 
@@ -179,8 +182,20 @@ export function arithmetic(tape: Tape) {
   ];
   const vlen = (a: Vec): Term => sqrt(vdot(a, a));
   const vunit = (a: Vec): Vec => vmul(a, div(1, vlen(a)));
+  const sub2 = (a: Vec2, b: Vec2): Vec2 => [sub(a[0], b[0]), sub(a[1], b[1])];
+  const dot2 = (a: Vec2, b: Vec2): Term => add(mul(a[0], b[0]), mul(a[1], b[1]));
+  const cross2 = (a: Vec2, b: Vec2): Term => sub(mul(a[0], b[1]), mul(a[1], b[0]));
+  /** The point `t` times `d` from `p`. */
+  const along2 = (p: Vec2, d: Vec2, t: Term): Vec2 => [add(p[0], mul(d[0], t)), add(p[1], mul(d[1], t))];
+  /** A value with the sign it has at the base taken out: above zero while it keeps that sign. */
+  const held = (value: Term): Term => mul(value, Math.sign(value.v) || 1);
   return {
     tape,
+    held,
+    sub2,
+    dot2,
+    cross2,
+    along2,
     term,
     add,
     sub,

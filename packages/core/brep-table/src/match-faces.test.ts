@@ -263,4 +263,15 @@ describe('matchFaces', () => {
       approximatedTrims: false,
     });
   });
+
+  it('should agree where the writer came near to the trims of the same faces in one table alone', () => {
+    const flagged = (flags: number) => hole(0).with(2, { ...hole(0)[2]!, flags });
+    for (const [some, others] of [
+      [hole(0), flagged(faceFlag.approximatedTrims)],
+      [flagged(faceFlag.approximatedTrims), hole(0)],
+    ] as const) {
+      expect(compare(some, others)).toMatchObject({ differing: [], unattributed: false, approximatedTrims: false });
+    }
+    expect(compare(hole(0), flagged(faceFlag.approximatedTrims + faceFlag.reversed)).unattributed).toBe(true);
+  });
 });

@@ -19,6 +19,7 @@ import { sha256BytesSync } from '@taucad/utils/hash';
 import type { WatchEvent } from '@taucad/filesystem';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import { z } from 'zod';
 import { createMockRuntimeClient, createMockRuntimeDocument } from '@taucad/runtime-testing';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -198,7 +199,7 @@ async function tableUnit({
   const evaluate = (id: string, transient = false): void => {
     const evaluation: Evaluation = {
       success: true,
-      id,
+      id: runtimeEvaluationIdSchema.parse(id),
       transient,
       views: [
         { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
@@ -231,8 +232,8 @@ async function tableUnit({
     }> = {},
   ): Successful => ({
     success: true,
-    requestId: `request-${evaluationId}`,
-    evaluationId,
+    requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
+    evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
     transient,
     view: 'brep',
     hash: `table-${evaluationId}`,
@@ -288,7 +289,7 @@ async function tableUnit({
       type: 'tableShown',
       viewer,
       shown: {
-        documentId,
+        documentId: runtimeDocumentIdSchema.parse(documentId),
         rendering: renderingOf(evaluationId, content, {
           ...(transient === undefined ? {} : { transient }),
           ...(sources === undefined ? {} : { sources }),
@@ -844,7 +845,12 @@ describe('the program lane of a table view', () => {
     const artifact = await unit.settle();
     const level = () => selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/h'];
     unit.actor.send({ type: 'commitParameters', stage });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     unit.runtime.emitDocumentStatus('error');
     expect(unit.actor.getSnapshot().value).toBe('error');
     expect(level()).toEqual({ level: 'exact', reason: 'lifted', blocked: 'failed-build' });
@@ -885,7 +891,12 @@ describe('the program lane of a table view', () => {
     await unit.settle();
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 } });
     unit.actor.send({ type: 'commitParameters', stage });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
     unit.actor.stop();
   });
@@ -1072,7 +1083,12 @@ describe('the program lane of a table view', () => {
     await vi.waitFor(() => {
       expect(unit.update).toHaveBeenCalledOnce();
     });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: true, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: true,
+      issues: [],
+    });
     unit.runtime.emitDocumentStatus('error');
     expect(unit.actor.getSnapshot().value).toBe('error');
     unit.actor.send({ type: 'commitParameters', stage });

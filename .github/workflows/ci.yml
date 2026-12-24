@@ -457,7 +457,7 @@ jobs:
           cli_e2e=$(flag cli-e2e)
           # Browser rows (`browser`): a selected project with `verify-browser:shard-<n>` targets as one row per shard, and
           # every other selected project together in one row, since a row spends about two minutes on setup and these
-          # projects' tests take under five in all (2026-12-22). The viewer's 12 to 14 minutes run as its two shards,
+          # projects' tests take under five in all (2026-12-22). The viewer's 6 to 14 minutes run as its two shards,
           # which partition its files (packages/viewer/src/graphics/three/materials/field-shards.test.ts).
           browser_rows=$(jq -c --argjson projects "$(jq -c '.browser' <<< "$lanes")" '
             .graph.nodes as $nodes
@@ -1212,7 +1212,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # One job per row of the plan's `browser-rows`. As one job the lane took 13 to 18.5 minutes of its 20, and a slow
+  # One job per row of the plan's `browser-rows`. As one job the lane took up to 18.4 minutes of its 20, and a slow
   # apt mirror (474 s) cancelled it in the merge queue (run 51515394979, 2026-12-24).
   browser:
     name: Browser, accessibility and Lighthouse (${{ matrix.row.label }})

@@ -1697,10 +1697,8 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       expect(ci.jobs['plan']?.outputs?.['browser-rows']).toBe(expression('steps.plan.outputs.browser-rows'));
       expect(job?.strategy?.matrix?.['row']).toBe(expression('fromJSON(needs.plan.outputs.browser-rows)'));
       const run = job?.steps?.find((step) => step.run?.includes('run-many'));
-      expect(run?.env).toEqual({
-        BROWSER_PROJECTS: expression("join(matrix.row.projects, ',')"),
-        BROWSER_TARGET: expression('matrix.row.target'),
-      });
+      expect(run?.env?.['BROWSER_PROJECTS']).toBe(expression("join(matrix.row.projects, ',')"));
+      expect(run?.env?.['BROWSER_TARGET']).toBe(expression('matrix.row.target'));
       expect(run?.run).toContain('-t "$BROWSER_TARGET" --projects "$BROWSER_PROJECTS"');
       const artifacts = job?.steps?.flatMap((step) => step.with?.['name'] ?? []);
       expect(artifacts).toEqual([

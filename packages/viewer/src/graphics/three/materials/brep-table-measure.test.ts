@@ -415,6 +415,8 @@ describe('against the kernel, on the shapes a table can hold', () => {
     down.far = 0.5;
     expect(surface!.pick(down)).toBeUndefined();
     down.far = Infinity;
+    expect(surface!.pick(down, undefined, 0.97)).toBeUndefined();
+    expect(surface!.pick(down, undefined, 0.99)?.faceIndex).toBe(top.faceIndex);
     shown.measure.present((instance) => shown.measure.carriers.get(instance) !== carrier, true);
     expect(surface!.pick(down)).toBeUndefined();
     shown.measure.present(() => true, false);

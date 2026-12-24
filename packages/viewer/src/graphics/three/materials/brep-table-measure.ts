@@ -987,15 +987,14 @@ export const createBrepTableMeasure = (
 
   /** Casts a ray, and past each hit a test turns down, until one is accepted. */
   const cast = (
-    origin: Vector,
-    direction: Vector,
+    { origin, direction, farthest }: Readonly<{ origin: Vector; direction: Vector; farthest: number }>,
     accept: (hit: RayHit, t: number) => boolean,
   ): Readonly<{ hit: RayHit; t: number }> | undefined => {
     let from = 0;
     for (let count = 0; count < maximumCasts; count++) {
       let hit: RayHit | undefined;
       try {
-        hit = intersectRay(table, add(origin, direction, from), direction);
+        hit = intersectRay(table, add(origin, direction, from), direction, { tMax: farthest - from });
       } catch (error) {
         // The ray runs along a freeform face: it crosses it at no one place.
         if (error instanceof RangeError) {
@@ -1021,7 +1020,7 @@ export const createBrepTableMeasure = (
       return false;
     }
     let crossings = 0;
-    cast(point, [0.539142, 0.643217, 0.543718], (hit) => {
+    cast({ origin: point, direction: [0.539142, 0.643217, 0.543718], farthest: Infinity }, (hit) => {
       crossings += hit.instance === instance ? 1 : 0;
       return false;
     });
@@ -1030,7 +1029,7 @@ export const createBrepTableMeasure = (
 
   const carriers = new Map<number, MeasurementCarrier>();
   const surface: MeasurementSurface = {
-    pick(raycaster, isKept) {
+    pick(raycaster, isKept, farthest = Infinity) {
       const [any] = carriers.values();
       if (any === undefined || !areSurfacesDrawn) {
         return undefined;
@@ -1039,14 +1038,19 @@ export const createBrepTableMeasure = (
       const ray = raycaster.ray.clone().applyMatrix4(matrix.clone().invert());
       const [origin, direction] = [toVector(ray.origin), toVector(ray.direction)];
       const worldAt = (t: number): THREE.Vector3 => toVector3(add(origin, direction, t)).applyMatrix4(matrix);
-      const found = cast(origin, direction, ({ instance }, t) => {
+      const isAccepted = ({ instance }: RayHit, t: number): boolean => {
         const carrier = carriers.get(instance);
         if (carrier?.visible !== true) {
           return false;
         }
         const point = worldAt(t);
         return point.distanceTo(raycaster.ray.origin) >= raycaster.near && (isKept === undefined || isKept(point));
-      });
+      };
+      // The ray in the table is as long as the one in the world, in the table's units.
+      const found = cast(
+        { origin, direction, farthest: Math.min(raycaster.far, farthest) / worldOf(any).scale },
+        isAccepted,
+      );
       if (found === undefined) {
         return undefined;
       }

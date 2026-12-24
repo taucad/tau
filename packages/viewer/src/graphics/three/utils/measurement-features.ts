@@ -132,7 +132,12 @@ export type MeasurementSurfaceHit = Readonly<{
  * @public
  */
 export type MeasurementSurface = Readonly<{
-  pick: (raycaster: THREE.Raycaster, isKept?: (world: THREE.Vector3) => boolean) => MeasurementSurfaceHit | undefined;
+  /** The first face a ray meets no further than `farthest`, which spares it what lies behind. */
+  pick: (
+    raycaster: THREE.Raycaster,
+    isKept?: (world: THREE.Vector3) => boolean,
+    farthest?: number,
+  ) => MeasurementSurfaceHit | undefined;
   /** How far in front of an edge the faces it bounds can be, in world units. */
   tolerance: () => number;
   /** What a picked point may be off by, in world units. */

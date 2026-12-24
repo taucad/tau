@@ -121,12 +121,16 @@ type MeasurePick = Omit<MeshPick, 'hit'> &
     tolerance?: number;
   }>;
 
-/** The first thing a ray meets that clipping keeps: a mesh, or a face of a table among `features`. */
+/**
+ * The first thing a ray meets that clipping keeps: a mesh, or a face of a table among `features`. A table is asked for
+ * nothing past `farthest`.
+ */
 const pickFirst = ({
   features,
+  farthest,
   ...options
 }: Parameters<typeof raycastFirstVisibleMeshHit>[0] &
-  Readonly<{ features: readonly MeasurementCarrier[] }>): MeasurePick => {
+  Readonly<{ features: readonly MeasurementCarrier[]; farthest?: number }>): MeasurePick => {
   const { hit, ...pick } = raycastFirstVisibleMeshHit(options);
   let first: MeasurePick = {
     ...pick,
@@ -134,7 +138,7 @@ const pickFirst = ({
   };
   const isKept = createRaycastClipTest(options.clipping) ?? undefined;
   for (const surface of measurementSurfacesOf(features)) {
-    const found = surface.pick(options.raycaster, isKept);
+    const found = surface.pick(options.raycaster, isKept, farthest);
     if (found && !(first.hit && first.hit.distance <= found.distance)) {
       first = { ...pick, cap: undefined, hit: found, tolerance: surface.tolerance() };
     }
@@ -810,6 +814,7 @@ export function MeasureTool(): React.JSX.Element {
             setRaycasterFromCamera(raycasterRef.current, new THREE.Vector2(projected.x, projected.y), camera);
             const visiblePick = pickFirst({
               raycaster: raycasterRef.current,
+              farthest: raycasterRef.current.ray.origin.distanceTo(support),
               meshes: getCachedMeshes(),
               features: getCachedLines(),
               clipping,
@@ -1492,6 +1497,7 @@ export function MeasureTool(): React.JSX.Element {
             setRaycasterFromCamera(catalogRaycaster, new THREE.Vector2(projected.x, projected.y), camera);
             const pick = pickFirst({
               raycaster: catalogRaycaster,
+              farthest: catalogRaycaster.ray.origin.distanceTo(support),
               meshes: getCachedMeshes(),
               features: getCachedLines(),
               clipping,

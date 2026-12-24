@@ -9,7 +9,7 @@ use std::sync::Arc;
 use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
-use crate::engine::{EngineError, ExportFormat};
+use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -97,6 +97,7 @@ impl Kernel for Replicad {
                     recipe: Arc::new(Solid { key: hasher.key(), shape: part.shape, engine: Arc::clone(&self.engine) }),
                     transform: Matrix::IDENTITY,
                     color: part.color.map(|color| color.map(|channel| channel as f32)),
+                    finish: Finish::PLAIN,
                     mode: DisplayMode::Solid,
                     span: None,
                 }

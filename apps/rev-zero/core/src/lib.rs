@@ -44,6 +44,7 @@ pub use mesh::PartMesh;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use protocol::*;
+pub use reads::model_path;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 
 uniffi::setup_scaffolding!();

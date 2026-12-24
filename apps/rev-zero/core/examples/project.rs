@@ -1,12 +1,12 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--trials] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile};
+use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile, control_trials, trial_finding};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -32,6 +32,7 @@ fn main() -> Result<(), Error> {
         .collect();
     let watch = arguments.iter().any(|a| a == "--watch");
     let inspect = arguments.iter().any(|a| a == "--inspect");
+    let trials = arguments.iter().any(|a| a == "--trials");
     let mut plain = arguments.iter().filter(|a| !a.starts_with("--"));
     let folder = plain.next().ok_or("name a folder")?;
     let entry = plain.next().map_or("main.scad", String::as_str);
@@ -72,6 +73,23 @@ fn main() -> Result<(), Error> {
                 let found = engine.inspect(text.clone(), set.clone(), None)?;
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
+            }
+            if trials {
+                let controls = engine.controls(text.clone());
+                let before = engine.inspect(text.clone(), set.clone(), None)?;
+                for trial in control_trials(controls.clone(), set.clone()) {
+                    let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();
+                    values.push(trial.clone());
+                    let started = std::time::Instant::now();
+                    match engine.inspect(text.clone(), values, None) {
+                        Ok(after) => {
+                            let found = trial_finding(controls.clone(), trial.clone(), before.clone(), after);
+                            println!("  tried {} = {} in {:.0?}", trial.name, trial.literal, started.elapsed());
+                            found.iter().for_each(|f| println!("    {}", f.text));
+                        }
+                        Err(error) => println!("  {} = {}: {error}", trial.name, trial.literal),
+                    }
+                }
             }
             match engine.build(text, set.clone(), held.clone()) {
                 Ok(build) => {

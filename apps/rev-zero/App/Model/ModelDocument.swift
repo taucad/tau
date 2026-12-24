@@ -3,14 +3,15 @@ import Metal
 import Observation
 import RevZeroCore
 
-/// The open project: its text and values, and the newest geometry built from them.
+/// The open project: its files and values, and the newest geometry built from them.
 ///
 /// Every change goes through `change`, which records an undo step, saves and asks for a build. The order
 /// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
 @Observable
 final class ModelDocument: Identifiable {
     private(set) var project: Project
-    private(set) var source: String
+    /// The text of every file of the model, by path. Most models have one.
+    private(set) var files: [String: String]
     private(set) var parameters: [Parameter] = []
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
@@ -31,21 +32,33 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var savingGeometry: Task<Void, Never>?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
+    /// What the disk holds, so that only what changed is written.
+    @ObservationIgnored private var written: [String: String]
+
     private struct Snapshot {
-        var source: String
+        var files: [String: String]
+        var start: String
         var overrides: [String: String]
     }
 
     var id: UUID { project.id }
+    /// The text of the file the model starts in.
+    var source: String { files[project.start] ?? "" }
     var isBuilding: Bool { schedule.building != nil }
     var isEmpty: Bool { source.allSatisfy(\.isWhitespace) }
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, source: String, files: [ProjectFile], store: ProjectStore, device: any MTLDevice) {
+    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice) {
         self.project = project
-        self.source = source
         self.store = store
+        // Anything else in the folder is for the engine to read, and stays as it is.
+        let texts: [String: String] = files.reduce(into: [:]) { texts, file in
+            guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
+            texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
+        }
+        written = texts
+        self.files = texts.merging([project.start: ""]) { text, _ in text }
         engine = EngineHost(device: device, project: project, files: files)
         readSource()
     }
@@ -67,7 +80,7 @@ final class ModelDocument: Identifiable {
         guard literal != self.literal(of: parameter) else { return }
         var overrides = project.overrides
         overrides[parameter.name] = literal == parameter.literal ? nil : literal
-        change(source: source, overrides: overrides, gesture: gesture)
+        change(overrides: overrides, gesture: gesture)
     }
 
     /// Several values at once, from the assistant. Returns the names the model does not have.
@@ -81,7 +94,7 @@ final class ModelDocument: Identifiable {
                 unknown.append(name)
             }
         }
-        change(source: source, overrides: overrides)
+        change(overrides: overrides)
         return unknown
     }
 
@@ -93,13 +106,24 @@ final class ModelDocument: Identifiable {
         let changed = try replaceLiteral(
             source: source, start: argument.start, end: argument.end, expected: argument.text, replacement: literal
         )
-        change(source: changed, overrides: project.overrides, gesture: gesture)
+        var files = files
+        files[project.start] = changed
+        change(files: files, gesture: gesture)
     }
 
-    /// Replace the model's text. Values for parameters that no longer exist go with them.
+    /// Replace the text of the file the model starts in.
     func write(_ source: String) {
-        let names = Set(engine.controls(source: source).map(\.name))
-        change(source: source, overrides: project.overrides.filter { names.contains($0.key) })
+        var files = files
+        files[project.start] = source
+        write(files, start: project.start)
+    }
+
+    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them.
+    func write(_ files: [String: String], start: String) {
+        // An assembly's parameters depend on its other files, so the engine needs those first.
+        engine.setFiles(files, start: start, insteadOf: self.files)
+        let names = Set(engine.controls(source: files[start] ?? "").map(\.name))
+        change(files: files, start: start, overrides: project.overrides.filter { names.contains($0.key) })
     }
 
     func undo() { restore(from: \.undoSteps, to: \.redoSteps) }
@@ -120,30 +144,36 @@ final class ModelDocument: Identifiable {
     /// The end of a drag: the next change starts a new undo step.
     func endGesture() { gesture = nil }
 
-    private func change(source: String, overrides: [String: String], gesture: String? = nil) {
-        guard source != self.source || overrides != project.overrides else { return }
+    private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
+
+    /// What is left out stays as it is.
+    private func change(files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil) {
+        let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
+        guard step.files != self.files || step.start != project.start || step.overrides != project.overrides else { return }
         if gesture == nil || gesture != self.gesture {
-            undoSteps.append(Snapshot(source: self.source, overrides: project.overrides))
+            undoSteps.append(snapshot)
             // Text is small, but not without end.
             if undoSteps.count > 100 { undoSteps.removeFirst() }
             redoSteps.removeAll()
         }
         self.gesture = gesture
-        apply(Snapshot(source: source, overrides: overrides))
+        apply(step)
     }
 
     private func restore(
         from: ReferenceWritableKeyPath<ModelDocument, [Snapshot]>, to: ReferenceWritableKeyPath<ModelDocument, [Snapshot]>
     ) {
         guard let step = self[keyPath: from].popLast() else { return }
-        self[keyPath: to].append(Snapshot(source: source, overrides: project.overrides))
+        self[keyPath: to].append(snapshot)
         gesture = nil
         apply(step)
     }
 
     private func apply(_ snapshot: Snapshot) {
-        let textChanged = snapshot.source != source
-        source = snapshot.source
+        let textChanged = snapshot.files != files || snapshot.start != project.start
+        if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
+        files = snapshot.files
+        project.start = snapshot.start
         project.overrides = snapshot.overrides
         project.updatedAt = .now
         canUndo = !undoSteps.isEmpty
@@ -230,9 +260,13 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
+        let (before, now) = (written, files)
+        // Set before the wait, so that a save which starts meanwhile goes on from this one.
+        written = now
         do {
-            try await store.save(project, source: source)
+            try await store.save(project, writing: now.filter { before[$0.key] != $0.value }, removing: before.keys.filter { now[$0] == nil })
         } catch {
+            written = before
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
     }

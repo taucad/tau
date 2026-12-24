@@ -83,6 +83,12 @@ leaks "$pid" > "$out/leaks.txt" 2>&1 || true
 vmmap --summary "$pid" > "$out/memory.txt" 2>&1 || true
 heap "$pid" > "$out/objects.txt" 2>&1 || true
 grep -E "leaks for|^Physical" "$out/leaks.txt" || true
+# The assistant puts an assembly together from files. The app's own words say whether undo and saving kept up.
+shoot build light || failed=1
+cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-*.jpg "$out/" || failed=1
+cat "$out/build-light.log"
+grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
+grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true

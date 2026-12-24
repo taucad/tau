@@ -21,7 +21,11 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
         updatedAt = .now
     }
 
-    var start: String { entry ?? "main.scad" }
+    static let defaultEntry = "main.scad"
+    var start: String {
+        get { entry ?? Self.defaultEntry }
+        set { entry = newValue == Self.defaultEntry ? nil : newValue }
+    }
     /// Whether the model is put together from other models.
     var isAssembly: Bool { start.hasSuffix(".usda") }
 }

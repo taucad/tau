@@ -3,7 +3,7 @@ import RevZeroCore
 import os
 
 /// Projects on this device: one folder each, holding `project.json`, a thumbnail and the model's files.
-/// Most models are one file, `main.scad`. An assembly has more.
+/// Most models are one file, `main.scad`. An assembly starts in a `.usda` file and has one more for each kind of part.
 ///
 /// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
 actor ProjectStore {
@@ -31,22 +31,22 @@ actor ProjectStore {
         .sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    func source(of project: Project) throws -> String {
-        try String(contentsOf: folder(project.id).appending(path: project.start), encoding: .utf8)
-    }
-
-    /// The model's other files, which the one it starts in may use.
+    /// The model's files: the one it starts in and those it may use.
     func files(of project: Project) throws -> [ProjectFile] {
         let folder = folder(project.id)
         // The list comes back with links resolved, so the folder's own path must be too.
         let root = folder.resolvingSymlinksInPath().path(percentEncoded: false)
         let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
-        return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
+        let files: [ProjectFile] = try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard ![project.start, "project.json", "thumbnail.png"].contains(path) else { return nil }
+            guard !["project.json", "thumbnail.png"].contains(path) else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
+        // Opened without its text, the model would be saved as an empty one.
+        guard let start = files.first(where: { $0.path == project.start })?.bytes, String(data: start, encoding: .utf8) != nil
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return files
     }
 
     /// Start a project from a folder of files.
@@ -56,11 +56,23 @@ actor ProjectStore {
         try write(project)
     }
 
-    func save(_ project: Project, source: String) throws {
+    /// Write what changed. The paths come from `modelPath`, so they stay in the project's folder.
+    ///
+    /// Files go first, the project that names them next and deletions last, so stopping in between leaves a
+    /// file too many and never one too few.
+    func save(_ project: Project, writing files: [String: String], removing gone: [String]) throws {
         let folder = folder(project.id)
+        for (path, text) in files {
+            let file = folder.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(source.utf8).write(to: folder.appending(path: project.start), options: .atomic)
         try write(project)
+        for path in gone {
+            let file = folder.appending(path: path)
+            if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { try FileManager.default.removeItem(at: file) }
+        }
     }
 
     private func write(_ project: Project) throws {

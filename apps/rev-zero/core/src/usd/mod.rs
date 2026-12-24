@@ -133,11 +133,12 @@ impl Usd {
         plan.warnings.extend(child.warnings.iter().map(|warning| place(&format!("“{source}”: {warning}"))));
         plan.errors.extend(child.errors.iter().cloned());
         plan.echoes.extend(child.echoes.iter().cloned());
-        let painted = look::color(prim).map_err(failed)?;
+        let look = look::of(prim).map_err(failed)?;
         plan.parts.extend(child.parts.iter().map(|part| Part {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
-            color: painted.or(part.color),
+            color: look.color.or(part.color),
+            finish: look.finish,
             // Spans are of the entry file, and this part's statement is in another.
             span: None,
             ..part.clone()
@@ -191,14 +192,18 @@ impl Kernel for Usd {
                     Self::part(&prim, &source, &placed.then_inside(&space.from_ours), input, stop, &mut plan)?;
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {
-                    Some(recipe) => plan.parts.push(Part {
-                        name: Some(prim.path().to_string().into()),
-                        recipe: Arc::new(recipe),
-                        transform: placed,
-                        color: look::color(&prim).map_err(failed)?,
-                        mode: DisplayMode::Solid,
-                        span: None,
-                    }),
+                    Some(recipe) => {
+                        let look = look::of(&prim).map_err(failed)?;
+                        plan.parts.push(Part {
+                            name: Some(prim.path().to_string().into()),
+                            recipe: Arc::new(recipe),
+                            transform: placed,
+                            color: look.color,
+                            finish: look.finish,
+                            mode: DisplayMode::Solid,
+                            span: None,
+                        });
+                    }
                     None => plan.warnings.push(format!("{}: only meshes and models are shown", prim.path())),
                 },
             }

@@ -124,8 +124,40 @@ describe('quiet callbacks', () => {
     ['a conversion', 'const kept = { valueOf() { hit = true; return 1; } };'],
     ['a defined property', "Object.defineProperty(kept, 'x', { get: keep });"],
     ['a proxy', 'const kept = new Proxy({}, keep);'],
+    ['a member assigned by a pattern', '[kept.max] = [keep];'],
+    ['a member assigned by a pattern in one', '({ a: { b: [, ...kept.max] } } = other);'],
+    ['a member assigned by a pattern with a default', '({ a: kept.max = keep } = {});'],
+    ['a member assigned by a loop', 'for (kept.max of [keep]) {}'],
+    ['a member assigned by a loop over keys', 'for (kept[name] in other) {}'],
+    ['an object made of pairs', "const kept = Object.fromEntries([['max', keep]]);"],
+    ['an object made of pairs, by a written key', "const kept = Object['fromEntries']([['max', keep]]);"],
+    ['a member set by reflection', "Reflect.set(kept, 'max', keep);"],
+    ['code in a text', "(0, eval)('kept.max = keep');"],
+    ['a function made of a text', "new Function('kept', 'keep', 'kept.max = keep')(kept, keep);"],
+    // A module of the project may hand its names on as an object: `import * as util from './util'`.
+    ['an exported constant under such a name', 'export const max = (v) => { hit = v; };'],
+    ['an exported function under such a name', 'export function isInside(v) { hit = v; }'],
+    ['an exported class under such a name', 'export class find {}'],
+    ['an export renamed to such a name', 'const keep = (v) => { hit = v; };\nexport { keep as max };'],
+    ['an export renamed from another module', "export { keep as max } from './keep';"],
+    // The source of these is not read.
+    ['a package', "import * as util from 'some-package';"],
+    ['a package imported by its address', "import util from 'https://example.org/util.js';"],
+    ['a package handed on', "export * from 'some-package';"],
+    ['a package imported later', "const util = await import('some-package');"],
+    ['a module worked out later', 'const util = await import(name);'],
   ])('should trust no callback beside %s', (_, code) => {
     const { gaps } = rewrite(code);
     expect(gaps).toContainEqual(expect.objectContaining({ construct: redefinedBuiltIn, leaks: false }));
+  });
+
+  it.each([
+    ['the library', "import * as replicad from 'replicad';\nimport { draw } from '@taucad/replicad/model';"],
+    ['a module of the project', "import * as util from './util';\nexport * from '../shapes';"],
+    ['types', "import type { Shape } from 'some-package';"],
+    ['exports under other names', 'export const width = 3;\nexport default function main() {}\nexport { width as size };'],
+    ['a pattern that assigns names', '[a, b] = [b, a];'],
+  ])('should still trust callbacks beside %s', (_, code) => {
+    expect(rewrite(code).gaps.filter(({ construct }) => construct === redefinedBuiltIn)).toEqual([]);
   });
 });

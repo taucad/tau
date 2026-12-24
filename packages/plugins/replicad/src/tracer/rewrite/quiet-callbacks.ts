@@ -42,9 +42,11 @@ const transparent = words(`
   VariableDeclarator
 `);
 const functionNodes = words('ArrowFunctionExpression FunctionDeclaration FunctionExpression');
-/** Names whose definition by a script changes what plain syntax does. */
+/** Names whose definition by a script changes what plain syntax does, and built-ins that define what no syntax shows. */
 const hooks =
-  /^(?:toString|toLocaleString|valueOf|then|next|__define[GS]etter__|definePropert(?:y|ies)|setPrototypeOf|Proxy)$/u;
+  /^(?:toString|toLocaleString|valueOf|then|next|__define[GS]etter__|definePropert(?:y|ies)|setPrototypeOf|Proxy|Reflect|fromEntries|eval|Function|require)$/u;
+/** Modules whose source is read, and those of the library: any other may hold any object. */
+const known = /^(?:\.{0,2}\/|@taucad\/|replicad$|replicad-opencascadejs$)/u;
 
 const isNode = (value: unknown): value is Node =>
   value !== null && typeof value === 'object' && typeof (value as { type?: unknown }).type === 'string';
@@ -66,21 +68,24 @@ const nameOf = (node: Node, key: 'key' | 'property'): string | undefined => {
   return node['computed'] === true ? undefined : String(held['name'] ?? held['value']);
 };
 
-/** The names a pattern binds. */
-const boundBy = (raw: unknown): string[] => {
+/** What a pattern writes to: names and members. */
+const targetsOf = (raw: unknown): Node[] => {
   if (!isNode(raw)) {
     return [];
   }
-  return raw.type === 'Identifier'
-    ? [String(raw['name'])]
-    : raw.type === 'MemberExpression'
-      ? []
-      : raw.type === 'AssignmentPattern'
-        ? boundBy(raw['left'])
-        : raw.type === 'Property'
-          ? boundBy(raw['value'])
-          : partsOf(raw).flatMap((part) => boundBy(part));
+  const node = bare(raw);
+  return node.type === 'Identifier' || node.type === 'MemberExpression'
+    ? [node]
+    : node.type === 'AssignmentPattern'
+      ? targetsOf(node['left'])
+      : node.type === 'Property'
+        ? targetsOf(node['value'])
+        : partsOf(node).flatMap((part) => targetsOf(part));
 };
+
+/** The names a pattern binds. */
+const boundBy = (raw: unknown): string[] =>
+  targetsOf(raw).flatMap((node) => (node.type === 'Identifier' ? [String(node['name'])] : []));
 
 /** What `readQuietCallbacks` found. @internal */
 export type QuietCallbacks = Readonly<{
@@ -106,8 +111,25 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
   const isTrusted = (name: string | undefined): boolean =>
     name === undefined || hooks.test(name) || runners.has(name) || filters.has(name) || readers.has(name);
   const patternParts = new WeakSet<Node>();
+  /** The names a module gives out: another may hold them all as the members of one object. */
+  const exportedBy = (node: Node): string[] => {
+    if (node.type === 'ExportNamedDeclaration' && isNode(node['declaration'])) {
+      const { declarations, id } = node['declaration'] as Node & { declarations?: Node[] };
+      return (declarations ?? [{ id }]).flatMap(({ id: name }) => boundBy(name));
+    }
+    const { exported } = node;
+    return /^Export(?:Specifier|AllDeclaration)$/u.test(node.type) && isNode(exported)
+      ? [String(exported['name'] ?? exported['value'])]
+      : [];
+  };
+  const isUnread = ({ type, source, importKind }: Node): boolean =>
+    /^(?:Import|Export)/u.test(type) &&
+    isNode(source) &&
+    importKind !== 'type' &&
+    !(typeof source['value'] === 'string' && known.test(source['value']));
   const collect = (node: Node): void => {
     const value = isNode(node['value']) ? node['value'] : undefined;
+    const written = /^(?:AssignmentExpression|For(?:Of|In)Statement)$/u.test(node.type) ? targetsOf(node['left']) : [];
     if (functionNodes.has(node.type)) {
       for (const name of (node['params'] as unknown[]).flatMap((parameter) => boundBy(parameter))) {
         bind(name);
@@ -121,23 +143,26 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
       for (const name of boundBy(id)) {
         bind(name, id.type === 'Identifier' ? literal : undefined);
       }
-    } else if (node.type === 'AssignmentExpression' || node.type === 'ForOfStatement') {
-      for (const name of boundBy(node['left'])) {
-        bind(name);
-      }
     } else if (/^Import\w*Specifier$|^ClassDeclaration$/u.test(node.type)) {
       for (const name of boundBy(node['local'] ?? node['id'])) {
         bind(name);
       }
     }
+    for (const { type, name } of written) {
+      if (type === 'Identifier') {
+        bind(String(name));
+      }
+    }
     const isAccessor = node['kind'] === 'get' || node['kind'] === 'set';
     const isMember = /^(?:Property|PropertyDefinition|MethodDefinition)$/u.test(node.type);
-    const target = node.type === 'AssignmentExpression' ? bare(node['left'] as Node) : undefined;
+    const named = String(node['name'] ?? node['value']);
     if (
       isAccessor ||
       (isMember && value?.type !== 'Literal' && !patternParts.has(node) && isTrusted(nameOf(node, 'key'))) ||
-      (target?.type === 'MemberExpression' && isTrusted(nameOf(target, 'property'))) ||
-      (node.type === 'Identifier' && hooks.test(String(node['name'])) && String(node['name']) !== 'then')
+      written.some((target) => target.type === 'MemberExpression' && isTrusted(nameOf(target, 'property'))) ||
+      exportedBy(node).some((name) => isTrusted(name)) ||
+      isUnread(node) ||
+      (/^(?:Identifier|Literal)$/u.test(node.type) && hooks.test(named) && named !== 'then')
     ) {
       redefined.push(node);
     }

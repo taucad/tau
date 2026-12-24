@@ -340,20 +340,29 @@ export const executeTracedModule = async <T>(
 /** What a read of the middle of the edge a callback is asked about is named: a lift may know where that is. */
 const middle = 'middle';
 
-/** Whether a value comes from the middle of the edge a callback is asked about. */
-const isOfMiddle = (value: ScalarNode): boolean => {
+/**
+ * Whether a value comes from the middle of the edge a callback is asked about, and from that of no other: a script may
+ * keep one from an edge asked about before, and a lift would put this edge's in its place.
+ * @param value - The value.
+ * @param own - The numbers read from the middle of this edge.
+ */
+const isOfMiddle = (value: ScalarNode, own: ReadonlySet<unknown>): boolean => {
+  let isFound = false;
   const pending: Array<ScalarNode | number> = [value];
   const seen = new Set<unknown>();
   for (const item of pending) {
     if (typeof item === 'object' && !seen.has(item)) {
       seen.add(item);
       if (item.op === 'read' && String(item.label).startsWith(`${middle}.`)) {
-        return true;
+        if (!own.has(item)) {
+          return false;
+        }
+        isFound = true;
       }
       pending.push(...item.operands);
     }
   }
-  return false;
+  return isFound;
 };
 
 /** The edges a finder asks a callback about, while it does. */
@@ -366,6 +375,8 @@ type Asking = {
   readonly place: (receiver: unknown, point: unknown) => void;
   /** Whether an object is that middle. */
   readonly isMiddle: (value: unknown) => boolean;
+  /** Note a coordinate read from it. */
+  readonly own: (coordinate: unknown) => void;
   /** Hold a test of that middle for the lift. */
   readonly hold: (value: ScalarNode, record: () => void) => boolean;
   /** The edges asked about since, when the lift may answer for all of them; otherwise every test is recorded. */
@@ -378,6 +389,7 @@ const createAsking = (
 ): Asking => {
   let edges: AskedEdge[] = [];
   let records: Array<() => void> = [];
+  /** The edge asked about now; `middles` holds its middle, as the script got it, and the numbers read from that. */
   let current: { readonly element: unknown; readonly edge: AskedEdge; readonly middles: Set<unknown> } | undefined;
   return {
     ask(element) {
@@ -403,8 +415,11 @@ const createAsking = (
       current.middles.add(point);
     },
     isMiddle: (value) => current?.middles.has(value) === true,
+    own(coordinate) {
+      current?.middles.add(nodeOf(coordinate));
+    },
     hold(value, record) {
-      if (!current || !isOfMiddle(value)) {
+      if (!current || !isOfMiddle(value, current.middles)) {
         return false;
       }
       current.edge.tests.push(value);
@@ -434,7 +449,7 @@ const createTracerCache = (
   how: Pick<OriginLedger, 'recordOrigin'> & {
     /** Whether the call of the script that runs now hands over one callback, which keeps nothing. */
     readonly isQuiet: () => boolean;
-    readonly asking: () => Pick<Asking, 'place' | 'isMiddle'>;
+    readonly asking: () => Pick<Asking, 'place' | 'isMiddle' | 'own'>;
     /** Told when no operation runs any more. */
     readonly onSettled: (operation: TracedOperation) => void;
   },
@@ -552,7 +567,11 @@ const createTracerCache = (
       }
       position = undefined;
       const isMiddle = /^get:Vector\.[xyz]$/u.test(op) && how.asking().isMiddle(receiver);
-      return tracer.read(value, isMiddle ? `${middle}.${op.at(-1)!}` : op);
+      const answer = tracer.read(value, isMiddle ? `${middle}.${op.at(-1)!}` : op);
+      if (isMiddle) {
+        how.asking().own(answer);
+      }
+      return answer;
     },
   };
   return {

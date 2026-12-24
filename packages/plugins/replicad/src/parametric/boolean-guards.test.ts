@@ -103,6 +103,8 @@ const moved: Record<string, string> = {
   // The kernel does not find an edge that is in the box by less than a thousandth.
   'box-depth.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
+  'box-depth-across.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
+    .fillet(1, (e) => e.inBox([-90, -90, 15], [35 - p.x, 90, 30]))`,
   'box-depth-revolved.ts': `draw([10, 0]).hLine(20).vLine(20).hLine(-20).close().sketchOnPlane('XZ').revolve()
     .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
   'slight-round.ts': `drawRoundedRectangle(40, 30, 4 - p.x).sketchOnPlane().extrude(10)`,
@@ -129,6 +131,20 @@ const moved: Record<string, string> = {
       name,
       `drawCircle(p.y + 30).sketchOnPlane().extrude(p.x + 25).cut(drawCircle(10).sketchOnPlane().extrude(99))
         .fillet(1, (e) => e.when(({ element }) => ${test}))`,
+    ]),
+  ),
+  // What a test keeps from the edge asked about before: a number of that edge, never one of this.
+  ...Object.fromEntries(
+    Object.entries({
+      'when-low.ts': ['let low = 99;', 'low = Math.min(low, m.z); return m.z - low < 26;'],
+      'when-last.ts': ['let last = 0;', 'const ok = Math.abs(m.z - last) < 27; last = m.z; return ok && m.z > 1;'],
+      'when-kept.ts': ['let last;', 'const ok = !last || m.z - last.z < 26; last = m; return ok;'],
+      'when-limit.ts': ['let last = 0;', 'const ok = m.z - last < p.y + 26; last = m.z; return ok;'],
+      'when-length.ts': ['let last = 0;', 'const ok = m.z + element.length - last < 215; last = element.length; return ok;'],
+    }).map(([name, [state, body]]) => [
+      name,
+      `drawCircle(30).sketchOnPlane().extrude(p.x + 25).cut(drawCircle(10).sketchOnPlane().extrude(99).translate([0, 0, 5]))
+        .fillet(1, (e) => { ${state} return e.when(({ element }) => { const m = element.pointAt(0.5); ${body} }); })`,
     ]),
   ),
   // Cylinders along the edges, and a sphere at each corner.
@@ -174,6 +190,31 @@ const sources: Record<string, string> = {
     ]),
   ),
 };
+
+/** Ways for a callback to keep an answer under a name that a built-in has. */
+const keepers = {
+  module: `import * as kept from './keeper';`,
+  pattern: `import { keep } from './keeper';\nconst kept: Record<string, typeof keep> = {}; [kept['max']] = [keep];`,
+  pairs: `import { keep } from './keeper';\nconst kept = Object.fromEntries([['max', keep]]);`,
+};
+sources['keeper.ts'] = `
+  let hits = 0;
+  export const keep = (isHit: boolean) => { hits += isHit ? 1 : 0; return true; };
+  export { keep as max };
+  export const seen = () => hits;`;
+for (const [name, head] of Object.entries(keepers)) {
+  sources[`keep-${name}.ts`] = `
+    import { drawRectangle, makeBaseBox } from 'replicad';
+    import { seen } from './keeper';
+    ${head}
+    export const defaultParams = { w: 30 };
+    export default (p: typeof defaultParams) => {
+      const block = drawRectangle(p.w, 9).sketchOnPlane().extrude(25);
+      const box = makeBaseBox(2, 2, 99).translateX(14).boundingBox;
+      block.fillet(1, (e) => e.when(({ element }) => kept.max(!box.isOut(element.boundingBox))));
+      return seen() > 0 ? block : block.translate([5, 0, 0]);
+    };`;
+}
 
 const client = createRuntimeClient({
   transport: inProcessTransport({
@@ -333,6 +374,7 @@ describe('boolean guards', () => {
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
     ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
     ['box-depth.ts', 'an edge is in a box, but nearly on its side', 4.9995],
+    ['box-depth-across.ts', 'a wall is in a box, but nearly on its side', 4.9995],
     ['box-depth-revolved.ts', 'a circle is in a box, but nearly on its side', 4.9995],
     ['slight-round.ts', 'an arc gets too small for the kernel', 3.999],
     ['slight-hole.ts', 'a circle gets too small for the kernel', 3.995],
@@ -345,6 +387,11 @@ describe('boolean guards', () => {
     ['when-point.ts', 'a callback asks for another point of an edge too', 1],
     ['when-times.ts', 'a callback multiplies the last bits of a middle', 1],
     ['when-times-hypot.ts', 'a callback multiplies the last bits of a length', 1e-11],
+    ['when-low.ts', 'a callback compares a middle with the least so far', 1.5],
+    ['when-last.ts', 'a callback compares a middle with the one before', 3],
+    ['when-kept.ts', 'a callback keeps the point of the edge before', 1.5],
+    ['when-limit.ts', 'a parameter bounds the step from the edge before', 1.5],
+    ['when-length.ts', 'a callback keeps the length of the edge before', 5],
     ['when-rest.ts', 'a middle comes to where a remainder jumps', 5],
     ['when-angle.ts', 'a middle comes to where an angle jumps', -1],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
@@ -363,6 +410,7 @@ describe('boolean guards', () => {
     ['fillet-box.ts', 4.99],
     ['fillet-side.ts', 9],
     ['box-depth.ts', 4.998],
+    ['box-depth-across.ts', 4.998],
     ['box-depth-revolved.ts', 4.998],
     ['slight-round.ts', 3.98],
     ['slight-hole.ts', 3.98],
@@ -392,6 +440,11 @@ describe('boolean guards', () => {
   it('should say that a test of the geometry is behind a parameter when the lift has no rule for it', async () => {
     const { slots } = await artifactOf('fillet-when-box.ts');
     expect(slots.find(({ name }) => name === 'y')).toMatchObject({ level: 'structural', reason: 'geometry-read' });
+  });
+
+  it.each(Object.keys(keepers))('should follow no answer a callback may have kept by a %s', async (name) => {
+    const { slots } = await artifactOf(`keep-${name}.ts`);
+    expect(slots).toMatchObject([{ name: 'w', level: 'structural', reason: 'escape' }]);
   });
 
   it('refuses a contact that holds on one piece of `Math.max` only', async () => {

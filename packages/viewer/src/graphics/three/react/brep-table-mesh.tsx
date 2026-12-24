@@ -325,6 +325,7 @@ export function BrepTableMesh({
   // Its effects run after the load's, so the presenter already shows the table the edges are made for.
   const { handlers, follow } = useBrepTableInteraction({
     shown,
+    isReplaced: settled !== undefined && settled.content !== content,
     groupRef,
     unitId,
     enableSurfaces,

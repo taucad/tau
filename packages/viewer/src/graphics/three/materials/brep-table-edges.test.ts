@@ -412,6 +412,49 @@ describe('createBrepTableEdges', () => {
       edges.dispose();
     });
 
+    it('should end its search while the table is being replaced, and start it again once the table stays', () => {
+      const pack = packOf(bytesOf('../../../bench/brep-gh/fixtures/gridfinity-box.table.bin.gz'));
+      const step = { faces: [[0, 3] as const], instances: [], isCommitted: false };
+      const answers: Array<(anchors: readonly BrepTableEdgeAnchors[]) => void> = [];
+      const stop = vi.fn<() => void>();
+      const startAnchors = vi.fn<NonNullable<BrepTableEdgesOptions['startAnchors']>>((_, onAnchors) => {
+        answers.push(onAnchors);
+        return stop;
+      });
+      const edges = createBrepTableEdges(pack, 0, { startAnchors, clock: stopped });
+      const anchors = finishSteps(brepTableEdgeAnchorSteps(pack.table));
+      edges.prepare();
+      edges.abandon();
+      expect(stop).toHaveBeenCalledTimes(1);
+      answers[0]!(anchors);
+      // The drag goes on over the old table: its edges stay hidden, and it asks for no search.
+      edges.follow(step);
+      expect(edges.hiddenEdges()).toBeGreaterThan(0);
+      expect(startAnchors).toHaveBeenCalledTimes(1);
+
+      // Found within the call, as a small table's are.
+      startAnchors.mockImplementation((_, onAnchors) => {
+        onAnchors(anchors);
+        return stop;
+      });
+      edges.prepare();
+      expect(startAnchors).toHaveBeenCalledTimes(2);
+      expect(edges.hiddenEdges()).toBe(0);
+
+      // What was found is kept.
+      edges.abandon();
+      edges.follow({ ...step, faces: [], isCommitted: true });
+      edges.follow(step);
+      expect(edges.hiddenEdges()).toBe(0);
+      expect(startAnchors).toHaveBeenCalledTimes(2);
+
+      // Another table is searched again.
+      edges.show(pack);
+      edges.follow(step);
+      expect(startAnchors).toHaveBeenCalledTimes(3);
+      edges.dispose();
+    });
+
     it('should hide the lines of a step that moves many, and place them in slices once the drag rests', () => {
       const pack = packOf(bytesOf('../../../bench/brep-gh/fixtures/spur-gearbox.table.bin.gz'));
       const { table } = pack;

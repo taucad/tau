@@ -110,7 +110,7 @@ describe('createScalarTracer', () => {
       const values: number[] = [];
       const tracer = createScalarTracer(
         hold && {
-          sites: [{ context: 'loop-bound' }] as never,
+          sites: [{ path: 'main.ts', line: 1, column: 0, kind: 'less', context: 'loop-bound' }],
           onTest: ({ value }, record) => {
             values.push(value);
             return hold(record);

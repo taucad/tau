@@ -299,6 +299,13 @@ function saveOriginalMaterials(scene: Group): Map<number, Material | Material[]>
   scene.traverse((child) => {
     if ('isMesh' in child && child.isMesh && !isFatLineSegmentsMesh(child)) {
       const mesh = child as Mesh;
+      for (const material of getMaterials(mesh.material)) {
+        // A glTF material that neither blends nor masks ignores its alpha, but the loader keeps it as `opacity`, which
+        // the matcap would blend and the depth bias would read as see-through.
+        if (!material.transparent && material.alphaTest === 0) {
+          material.opacity = 1;
+        }
+      }
       saved.set(mesh.id, mesh.material);
       mesh.material = Array.isArray(mesh.material)
         ? mesh.material.map((material) => material.clone())

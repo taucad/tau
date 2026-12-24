@@ -33,7 +33,6 @@ import {
 import type {
   DeliveryHealthRecord,
   IngestReceipt,
-  PluginUsageId,
   RuntimeEntryRecord,
   RuntimeLateRecord,
   RuntimeOperationRecord,
@@ -45,6 +44,7 @@ import type {
 import type { Environment } from '@taucad/api-core';
 import type { HttpRequestId } from '@taucad/api-core/http-request-id';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
+import { isOneOf } from '@taucad/utils/one-of';
 import { RuntimeMetricsService } from '#api/telemetry/runtime-metrics.service.js';
 
 type Population = 'signed-in' | 'signed-out';
@@ -736,7 +736,7 @@ export class RuntimeIngestService implements OnModuleInit, OnModuleDestroy {
     const ran = worker?.middleware?.ran ?? (worker?.middleware === undefined ? [] : [worker.middleware.slowestId]);
     const usage = [worker?.plugin ?? detail.plugin, ...ran, worker?.bundler].filter((id) => id !== undefined);
     for (const id of new Set(usage)) {
-      const plugin = (pluginUsageIds as readonly string[]).includes(id) ? (id as PluginUsageId) : undefined;
+      const plugin = isOneOf(pluginUsageIds, id) ? id : undefined;
       this.runtimeMetrics.count('runtimePluginOperations', detail.count ?? 1, {
         'tau.runtime.capability': plugin === undefined ? otherValue : capabilityOf[plugin],
         'tau.runtime.plugin': plugin ?? otherValue,

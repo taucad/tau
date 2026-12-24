@@ -21,7 +21,7 @@ import { ViewerIdentityService } from '#publications/viewer-identity.service.js'
 import type { PublicationWireRow } from '#publications/publications.dto.js';
 import { PublishRequestDto } from '#publications/publications.dto.js';
 import { MetricsService } from '@taucad/api-observability/metrics';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -30,6 +30,7 @@ import {
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
@@ -172,8 +173,8 @@ describe('PublicationsController', () => {
       id: publicationIdOf('x'),
       projectId: projectIdOf('p'),
       tag: 'v1',
-      revisionId: 'a'.repeat(40),
-      ownerId: 'owner-1',
+      revisionId: exampleId(revisionIdSchema, 'a'.repeat(40)),
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       parentPublicationId: null,
       visibility: 'public',
       runtimePin: 'x',
@@ -226,8 +227,8 @@ describe('PublicationsController', () => {
         id: publicationIdOf('x'),
         projectId: projectIdOf('p'),
         tag: 'v1',
-        revisionId: 'a'.repeat(40),
-        ownerId: 'owner-1',
+        revisionId: exampleId(revisionIdSchema, 'a'.repeat(40)),
+        ownerId: exampleId(userIdSchema, 'owner-1'),
         parentPublicationId: null,
         visibility: 'public',
         runtimePin: 'x',
@@ -339,7 +340,7 @@ describe('PublicationsController', () => {
       currentVersion: {
         publicationId: publicationIdOf('x'),
         tag: 'v1',
-        revisionId: revisionIdSchema.parse('a'.repeat(40)),
+        revisionId: exampleId(revisionIdSchema, 'a'.repeat(40)),
       },
       access: { grants: [] },
     };

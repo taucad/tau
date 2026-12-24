@@ -23,6 +23,10 @@ import type { QualifiedAdmissionInput, TerminalEvidence, TerminalReceipt } from 
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 const apiServerLibraries = [
   'api-core',
@@ -39,16 +43,16 @@ const apiServerLibraries = [
 
 const qualification = (): QualifiedBillableInvocation => ({
   surface: 'gateway',
-  routeId: 'route',
+  routeId: exampleId(modelRouteIdSchema, 'route'),
   providerWire: 'openai-responses',
-  modelId: 'model',
+  modelId: exampleId(supplierModelIdSchema, 'model'),
   modelDisplayName: 'Model',
   providerId: 'openai',
   sku: 'model:route',
-  meterContractId: 'meter',
+  meterContractId: exampleId(meterContractIdSchema, 'meter'),
   maximumQuantities: [{ dimension: 'uncached_input', tier: null, quantity: 10n }],
   maximumResponseBytes: 128,
-  replica: { schemaVersion: 1, meterContractIds: ['meter'] },
+  replica: { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, 'meter')] },
   invocation: {
     contractVersion: 'v1',
     supplierRatesValidUntil: null,
@@ -2532,7 +2536,10 @@ describe('BillableModelInvocationService Together admission', () => {
 
   it('should answer an admission validation refusal as a typed 400 before dispatch', async () => {
     const { fetchOnce, service } = harness(async (input) =>
-      validatingLedger.admitOperation({ ...input, modelId: 'moonshotai/Kimi K3' }),
+      validatingLedger.admitOperation({
+        ...input,
+        modelId: recordedBillingId(supplierModelIdSchema, 'moonshotai/Kimi K3'),
+      }),
     );
 
     const refusal = await service.invoke(togetherIntent()).then(

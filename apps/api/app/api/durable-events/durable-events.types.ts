@@ -1,3 +1,4 @@
+import type { durableStream } from '@taucad/api-database/schema';
 import { z } from 'zod';
 import { durableStreamIdSchema, storedDurableEventIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
 import type { DurableStreamId, StoredDurableStreamId } from '@taucad/jobs';
@@ -26,7 +27,7 @@ export type DurableStreamEvent = z.infer<typeof durableStreamEventSchema>;
 export type DurableStreamSnapshot = {
   readonly streamId: StoredDurableStreamId;
   readonly kind: DurableStreamKind;
-  readonly subjectId: string;
+  readonly subjectId: (typeof durableStream.$inferSelect)['subjectId'];
   readonly sequence: number;
   readonly data: Record<string, unknown>;
 };

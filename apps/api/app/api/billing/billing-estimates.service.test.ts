@@ -28,6 +28,10 @@ import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import type { Environment } from '@taucad/api-core';
+import { exampleId } from '@taucad/ids/testing';
+import { billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const instant = new Date('2026-09-12T12:00:00.000Z');
 const owner = testAuthUser({
@@ -63,7 +67,13 @@ const developmentPolicy = () => {
   const { policy, contentHash } = composeTariff({
     overlay: parseCommercialOverlay(readFileSync(overlayPath, 'utf8'), 'development'),
   });
-  return { policyId: 'policy-a', activationId: 'activation-a', policy, contentHash, selectedAt: instant };
+  return {
+    policyId: exampleId(billingPolicyIdSchema, 'policy-a'),
+    activationId: exampleId(policyActivationIdSchema, 'activation-a'),
+    policy,
+    contentHash,
+    selectedAt: instant,
+  };
 };
 
 const harness = (environment = 'development') => {
@@ -119,7 +129,9 @@ describe('BillingEstimatesService', () => {
     expect(estimates.routes.every((route) => BigInt(route.minimumHoldAtoms) < BigInt(route.typicalHoldAtoms))).toBe(
       true,
     );
-    const astra = estimates.routes.find((route) => route.routeId === 'openai-gpt-6.2-astra');
+    const astra = estimates.routes.find(
+      (route) => route.routeId === exampleId(modelRouteIdSchema, 'openai-gpt-6.2-astra'),
+    );
     expect(BigInt(astra!.minimumHoldAtoms)).toBeLessThan(1_134_234n);
   });
 

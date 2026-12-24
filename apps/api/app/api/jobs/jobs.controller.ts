@@ -19,6 +19,7 @@ import {
 import { AuthGuard, AuthoritativeSession, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { HostsService } from '@taucad/api-hosts';
 import { jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
+import type { jobRun } from '@taucad/api-database/schema';
 import type { JobArtifactId, JobId, JobRunnerId } from '@taucad/jobs';
 import {
   CancelJobDto,
@@ -42,6 +43,9 @@ import { jobArtifactIdPipe, jobIdPipe } from '#api/jobs/job-id-pipes.js';
 import { JobsService } from '#api/jobs/jobs.service.js';
 import { jobActionRecordStorageKey, jobArtifactChecksum, jobArtifactStorageKey } from '#api/jobs/job-artifacts.js';
 import { ObjectStorageService } from '@taucad/api-object-storage';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
+import type { MultipartUploadId } from '@taucad/api-object-storage/storage-ids';
 
 const multipartArtifactThreshold = 32 * 1024 * 1024;
 const multipartArtifactPartSize = 16 * 1024 * 1024;
@@ -90,7 +94,7 @@ export class JobsController {
   @HttpCode(HttpStatus.ACCEPTED)
   public async submit(
     @Body() _body: SubmitJobDto,
-    @User('id') _ownerId: string,
+    @User('id') _ownerId: UserId,
   ): Promise<Awaited<ReturnType<JobsService['submit']>>> {
     throw new ServiceUnavailableException({
       code: 'JOB_DISPATCH_UNAVAILABLE',
@@ -101,8 +105,8 @@ export class JobsController {
   @Get()
   @UseAuth()
   public async list(
-    @User('id') ownerId: string,
-    @Query('projectId') projectId?: string,
+    @User('id') ownerId: UserId,
+    @Query('projectId') projectId?: (typeof jobRun.$inferSelect)['projectId'],
   ): Promise<Awaited<ReturnType<JobsService['list']>>> {
     return this.jobs.list({ ownerId, ...(projectId ? { projectId } : {}) });
   }
@@ -111,7 +115,7 @@ export class JobsController {
   @UseAuth()
   public async get(
     @Param('jobId', jobIdPipe) jobId: JobId,
-    @User('id') ownerId: string,
+    @User('id') ownerId: UserId,
   ): Promise<Record<string, unknown>> {
     const job = await this.jobs.get({ ownerId, jobId });
     if (!job) {
@@ -126,7 +130,7 @@ export class JobsController {
   public async cancel(
     @Param('jobId', jobIdPipe) jobId: JobId,
     @Body() body: CancelJobDto,
-    @User('id') ownerId: string,
+    @User('id') ownerId: UserId,
   ): Promise<{ readonly accepted: true }> {
     const outcome = await this.jobs.requestCancellation({ ownerId, jobId, reason: body.reason });
     if (outcome === 'not-found') {
@@ -154,7 +158,7 @@ export class JobsController {
     | {
         readonly mode: 'multipart';
         readonly storageKey: string;
-        readonly uploadId: string;
+        readonly uploadId: MultipartUploadId;
         readonly partSize: number;
       }
   > {
@@ -354,7 +358,7 @@ export class JobsController {
   public async getArtifact(
     @Param('jobId', jobIdPipe) jobId: JobId,
     @Param('artifactId', jobArtifactIdPipe) artifactId: JobArtifactId,
-    @User('id') ownerId: string,
+    @User('id') ownerId: UserId,
   ): Promise<{
     readonly digest: string;
     readonly mediaType: string;
@@ -502,7 +506,12 @@ export class JobsController {
     if (!runnerId.success) {
       throw new ForbiddenException({ code: 'JOB_RUNNER_NOT_ACTIVE' });
     }
-    return { ownerId: device.ownerId, runnerId: runnerId.data };
+    /* The owner column references `user.id`, so every stored owner is a user id; one that does not parse is refused alone. */
+    const ownerId = userIdSchema.safeParse(device.ownerId);
+    if (!ownerId.success) {
+      throw new UnauthorizedException({ code: 'AGENT_CREDENTIAL_REJECTED' });
+    }
+    return { ownerId: ownerId.data, runnerId: runnerId.data };
   }
 
   private async authenticateRunner(authorization: string | undefined) {
@@ -514,7 +523,7 @@ export class JobsController {
   }
 
   private async authorizeArtifactAttempt(
-    device: { readonly runnerId: JobRunnerId; readonly ownerId: string },
+    device: { readonly runnerId: JobRunnerId; readonly ownerId: UserId },
     attempt: Pick<WorkerArtifactUploadDto, 'jobId' | 'attemptId' | 'attempt'>,
   ): Promise<void> {
     const authorized = await this.jobs.isArtifactAttemptAuthorized({
@@ -530,7 +539,7 @@ export class JobsController {
   }
 
   private async assertActionReferences(
-    ownerId: string,
+    ownerId: UserId,
     jobId: JobId,
     record: WorkerActionPublishDto['record'],
   ): Promise<void> {

@@ -4,6 +4,10 @@ import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
 import { BillingPolicyReadiness, billingPolicyMigrateHint } from '#billing-policy.readiness.js';
 import { BillingPolicyMissingError } from '#billing-policy.service.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
@@ -15,8 +19,8 @@ const overlayDocument = readFileSync(resolve(workspaceRoot, 'infra/billing/devel
 const overlay = parseCommercialOverlay(overlayDocument, 'development');
 
 const effectiveOf = (policy: ReturnType<typeof composeTariff>) => ({
-  policyId: 'policy-a',
-  activationId: 'sync-abcdef012345-r1',
+  policyId: exampleId(billingPolicyIdSchema, 'policy-a'),
+  activationId: exampleId(policyActivationIdSchema, 'sync-abcdef012345-r1'),
   policy: policy.policy,
   contentHash: policy.contentHash,
   selectedAt: new Date('2026-09-21T00:00:00.000Z'),
@@ -90,7 +94,10 @@ describe('BillingPolicyReadiness', () => {
     // A policy published before the last route was retired: it enables a route this build cannot dispatch.
     effective.policy = {
       ...stale.policy,
-      routes: [...stale.policy.routes, { ...routes[0]!, routeId: 'google-gemini-3.7-flash' }],
+      routes: [
+        ...stale.policy.routes,
+        { ...routes[0]!, routeId: exampleId(modelRouteIdSchema, 'google-gemini-3.7-flash') },
+      ],
     };
     effective.contentHash = 'a'.repeat(64);
     const warn = spyOnLogger('warn');

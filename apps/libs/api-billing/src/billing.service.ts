@@ -21,6 +21,8 @@ import type { Lifecycle, LifecycleResult } from '#entitlement-lifecycle.js';
 import { assuranceOf, clientLifecycleOf, lifecycleOf, tierOf } from '#entitlement-lifecycle.js';
 import type { TierAssurance } from '#subscription-tier.js';
 import type { UserId } from '@taucad/types/user-id';
+import { stripeCustomerIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 type SubscriptionRow = typeof subscription.$inferSelect;
 
@@ -139,7 +141,7 @@ export class BillingService {
           });
     const defaultCard =
       customer?.stripeCustomerId && this.isStripeConfigured()
-        ? await resolveDefaultCard(this.stripe, customer.stripeCustomerId)
+        ? await resolveDefaultCard(this.stripe, recordedBillingId(stripeCustomerIdSchema, customer.stripeCustomerId))
         : undefined;
 
     return {

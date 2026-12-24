@@ -59,6 +59,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",
+    "@taucad/ids": "workspace:*",
     "@taucad/utils": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-kit": "^0.31.10",

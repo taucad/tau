@@ -43,6 +43,8 @@ import { databaseReachable } from '@taucad/api-database/testing/database-reachab
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const retireLfsObjects = async (...args: Parameters<typeof streamLfsObjects>) => {
   const batches = await Array.fromAsync(streamLfsObjects(...args));
@@ -332,7 +334,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       ...locator,
       projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
-      callerId: locator.ownerId,
+      callerId: exampleId(gitCallerIdSchema, locator.ownerId),
       remainingBytes: 2048,
       storageLimitBytes: 4096,
     };
@@ -564,7 +566,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       ...locator,
       projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
-      callerId: locator.ownerId,
+      callerId: exampleId(gitCallerIdSchema, locator.ownerId),
       remainingBytes: 1024,
       storageLimitBytes: 1024,
     };
@@ -615,7 +617,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
         ...locator,
         projectId: projectIdSchema.parse(locator.projectId),
         role: 'owner',
-        callerId: locator.ownerId,
+        callerId: exampleId(gitCallerIdSchema, locator.ownerId),
         remainingBytes: 1024,
         storageLimitBytes: 1024,
       };
@@ -717,7 +719,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       ...locator,
       projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
-      callerId: locator.ownerId,
+      callerId: exampleId(gitCallerIdSchema, locator.ownerId),
       remainingBytes: 1024,
       storageLimitBytes: 1024,
     };
@@ -755,7 +757,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       ...locator,
       projectId: projectIdSchema.parse(locator.projectId),
       role: 'owner',
-      callerId: locator.ownerId,
+      callerId: exampleId(gitCallerIdSchema, locator.ownerId),
       remainingBytes: 1024,
       storageLimitBytes: 1024,
     };
@@ -892,7 +894,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
       projectId: projectIdSchema.parse(locator.projectId),
       ownerId: locator.ownerId,
       role: 'owner',
-      callerId: locator.ownerId,
+      callerId: exampleId(gitCallerIdSchema, locator.ownerId),
       remainingBytes: 1024 * 1024,
       storageLimitBytes: 1024 * 1024,
     };

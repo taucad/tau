@@ -5,6 +5,8 @@ import type { BillingRecoveryNoticeTransport } from '#billing-payments.service.j
 import { billingOwnerBinding, user } from '@taucad/api-database/schema';
 import type { DatabaseService } from '@taucad/api-database';
 import type { EmailDeliverabilityService, EmailService } from '@taucad/api-email';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 
 /** The three senders this transport needs from `EmailService`; a test supplies exactly these. */
 export type RecoveryNoticeEmailSender = Pick<
@@ -43,7 +45,7 @@ export class BillingRecoveryNoticeEmailTransport implements BillingRecoveryNotic
 
   public async deliver(input: {
     readonly kind: string;
-    readonly accountId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
     readonly payload: Record<string, unknown>;
     readonly dedupeKey: string;
   }): Promise<{ readonly receipt: string }> {

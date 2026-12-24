@@ -1,6 +1,7 @@
 import type { TombstoneFence } from '#project-deletion.js';
 import type { GitExecutor } from '#forwarding/git-executor.js';
 import { defaultRoute } from '#routing/route.js';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The project-deletion fence tau-api uses (DC1): tau-storage commits the tombstone
@@ -18,7 +19,7 @@ export const executorTombstoneFence =
         owner: locator.ownerId,
         project: locator.projectId,
         ...(locator.accountId === undefined ? {} : { account: locator.accountId }),
-        callerId: committedBy,
+        callerId: gitCallerIdSchema.parse(committedBy),
         committedBy,
         remainingBytes: 0,
         storageLimitBytes: 0,

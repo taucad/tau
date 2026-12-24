@@ -9,7 +9,7 @@ import type {
   NearestPoints,
   SearchedCells,
 } from '#graphics/three/materials/brep-table-measure-solve.js';
-import { nearestSteps } from '#graphics/three/materials/brep-table-measure-solve.js';
+import { nearerSteps } from '#graphics/three/materials/brep-table-measure-solve.js';
 
 /** The least corner of a box, then its greatest. */
 type Box = readonly [number, number, number, number, number, number];
@@ -151,7 +151,7 @@ export function* nearestBodySteps(
       if (shapeA.length === 0 || shapeB.length === 0) {
         return undefined;
       }
-      best = yield* nearestSteps(shapeA, shapeB, { known: best, cells });
+      best = yield* nearerSteps(shapeA, shapeB, { known: best, cells });
     }
     yield;
   }

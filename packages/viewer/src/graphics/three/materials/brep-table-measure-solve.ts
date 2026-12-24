@@ -372,19 +372,18 @@ function* searchPair(
 }
 
 /**
- * Finds the nearest points of two shapes, in steps far shorter than a frame.
+ * Finds points of two shapes that are nearer than those already known, in steps far shorter than a frame.
  *
  * @param first - One shape.
  * @param second - The other, in the same frame.
- * @param search - The points already `known`, which are the answer when these shapes have none nearer, and the `cells` that a
- * search of many shapes shares between them.
- * @returns The points, after the steps; `undefined` for a shape of no pieces.
+ * @param search - The points already known, and the cells that the searches of many shapes share.
+ * @returns The nearest points, after the steps; what was known when these shapes have none nearer.
  * @public
  */
-export function* nearestSteps(
+export function* nearerSteps(
   first: MeasuredShape,
   second: MeasuredShape,
-  { known, cells }: Readonly<{ known?: NearestPoints; cells: SearchedCells }> = { cells: new Map() },
+  { known, cells }: Readonly<{ known: NearestPoints | undefined; cells: SearchedCells }>,
 ): Generator<void, NearestPoints | undefined, void> {
   const isLarge = first.length * second.length > pairsPerStep;
   // The shapes are no farther apart than the far sides of two balls that both hold some of them.
@@ -424,6 +423,20 @@ export function* nearestSteps(
   }
   return best;
 }
+
+/**
+ * Finds the nearest points of two shapes, in steps far shorter than a frame.
+ *
+ * @param first - One shape.
+ * @param second - The other, in the same frame.
+ * @returns The points, after the steps; `undefined` for a shape of no pieces.
+ * @public
+ */
+export const nearestSteps = (
+  first: MeasuredShape,
+  second: MeasuredShape,
+): Generator<void, NearestPoints | undefined, void> =>
+  nearerSteps(first, second, { known: undefined, cells: new Map() });
 
 /**
  * The point of a shape farthest along a direction.

@@ -23,7 +23,7 @@ enum Trial {
         var after = ""
         var dollars = 0.0
         var seconds = 0.0
-        var files: [String: String] = [:]
+        var source = ""
         var transcript: [JSONValue] = []
     }
     private struct Check: Encodable {
@@ -71,7 +71,7 @@ enum Trial {
         record.dollars = spent - before
         if let document = app.document {
             await document.settled()
-            record.files = document.files
+            record.source = document.source
             let last = try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil)
             record.after = document.failure ?? last?.report ?? "It could not be measured."
             if let picture = document.scene.flatMap({ app.renderer?.thumbnail(of: $0, size: 512) }) { save(picture, as: "\(name).png") }

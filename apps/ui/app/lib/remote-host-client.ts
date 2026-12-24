@@ -5,9 +5,11 @@ import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 
 import { ENV } from '#environment.config.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const hostDeviceSchema = z.object({
-  id: z.string(),
+  id: pairedDeviceIdSchema,
   label: z.string(),
   createdAt: z.coerce.date(),
   lastSeenAt: z.coerce.date().nullable(),
@@ -124,7 +126,7 @@ export const approveRemoteHostPairing = async (userCode: string): Promise<void> 
   });
 };
 
-export const revokeRemoteHost = async (deviceId: string): Promise<void> => {
+export const revokeRemoteHost = async (deviceId: PairedDeviceId): Promise<void> => {
   await request(`/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
 };
 
@@ -157,7 +159,10 @@ export const provisionCloudHost = async (projectId: ProjectId): Promise<CloudHos
   return cloudHostSchema.parse(await response.json());
 };
 
-export const createRemoteHostSession = async (deviceId: string, runtimeVersion: string): Promise<RemoteHostSession> => {
+export const createRemoteHostSession = async (
+  deviceId: PairedDeviceId,
+  runtimeVersion: string,
+): Promise<RemoteHostSession> => {
   const response = await request(`/${encodeURIComponent(deviceId)}/sessions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

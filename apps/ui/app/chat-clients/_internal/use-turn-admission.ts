@@ -29,6 +29,7 @@ import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-
 import { subscribeRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { isFailedOpen } from '#hooks/use-project-availability.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /**
  * This document's resident agent host, as a CAD turn's execution target names it. The host places the turn itself,
@@ -207,7 +208,8 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
         const catalog = await ensureModelCatalog();
         const resolved = resolveModel(turnExecution.model);
         if (!resolved.isResolved) {
-          const { model } = turnExecution;
+          /* An execution with no model chosen holds the empty text, which is no route. */
+          const model = modelRouteIdSchema.safeParse(turnExecution.model).data;
           const reason =
             tauModelRefusal(model, tauModelReadiness(model, catalog)) ?? tauModelRefusal(model, 'not-offered');
           throw Object.assign(new Error(reason), { code: 'CHAT_PLACEMENT_UNAVAILABLE' });

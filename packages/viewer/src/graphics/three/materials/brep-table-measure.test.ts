@@ -725,6 +725,15 @@ describe('two bodies, one in or around the other', () => {
     expect(step.value?.distance).toBe(1001);
     expect(read).toEqual([4999, 0]);
     expect(most).toBe(1);
+    // A face that cannot be read could be the nearest.
+    const unread: BodyFaces = {
+      boxes: row(6000).boxes,
+      *read() {
+        yield;
+        return placeShape([]);
+      },
+    };
+    expect(finishSteps(nearestBodySteps(row(0), unread, 0))).toBeUndefined();
   });
 
   it('does not take a patch the trims leave nothing of for the shape', () => {
@@ -878,6 +887,24 @@ describe('a trim across patches', () => {
     expect(want).toBeGreaterThan(1);
     expect(Math.abs(shape.curveLength(face, index).value - want)).toBeLessThan(1e-6);
   });
+});
+
+it('measures nothing of a face whose weights hide most of it between two samples', async () => {
+  // A single patch with every middle weight 1e12 times the others: nearly all of its way is in a millionth of its range.
+  const table = tableOf(`${bench}bottle.table.bin.gz`);
+  const read = () => readBrepPartShape(table, 0);
+  const [face, index] = [28, 148];
+  expect(read().curveLength(face, index).value).toBeGreaterThan(1);
+  const uneven = read();
+  const { patches } = uneven.surface(face) as unknown as { patches: ReadonlyArray<{ poles: Float64Array }> };
+  const { poles } = patches[0]!;
+  for (let axis = 4; axis < 8; axis++) {
+    poles[axis]! *= 1e12;
+  }
+  expect(uneven.curve(face, index)).toBeUndefined();
+  expect(uneven.curveLength(face, index).value).toBe(0);
+  expect(uneven.facePieces(face)).toEqual([]);
+  expect(finishSteps(uneven.centroidSteps(face, 0))).toBeUndefined();
 });
 
 describe('while the features are not ready', () => {

@@ -85,11 +85,14 @@ function* oddSteps(
       continue;
     }
     yield;
+    const surface = shape.facePieces(face)[0];
+    if (surface === undefined) {
+      return undefined;
+    }
     const crossings = crossSurface(table, { part, face }, origin, direction);
     if (crossings === undefined) {
       return undefined;
     }
-    const surface = shape.facePieces(face)[0];
     const counted: number[] = [];
     for (const { t, u, v } of crossings) {
       if (shape.isNearBorder(face, [u, v], within)) {
@@ -98,7 +101,7 @@ function* oddSteps(
       if (!shape.holds(face, u, v)) {
         continue;
       }
-      const [along, across] = surface!.at([u, v]).partials as readonly [Vector, Vector];
+      const [along, across] = surface.at([u, v]).partials as readonly [Vector, Vector];
       const normal = cross(along, across);
       // One place found twice, from the patches on both sides of it, is not to be told from two.
       const isUnclear =

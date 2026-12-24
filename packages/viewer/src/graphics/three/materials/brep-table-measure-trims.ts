@@ -32,6 +32,8 @@ export type Trim = Readonly<{
   turns: () => readonly number[];
   /** No smaller than `|du|` and `|dv|` anywhere on the curve. */
   fastest: readonly [number, number];
+  /** Its largest weight over its least. */
+  unevenness: number;
 }>;
 
 /** A straight trim from one place to another. */
@@ -45,6 +47,7 @@ export const straightTrim = ([ua, va, ub, vb]: readonly [number, number, number,
   },
   turns: () => [],
   fastest: [Math.abs(ub - ua), Math.abs(vb - va)],
+  unevenness: 1,
 });
 
 /** The middle of each number and the next. */
@@ -145,6 +148,7 @@ const arcTrim = ([cu, cv, radius, start, sweep]: readonly [number, number, numbe
     },
     turns: () => placesOf([0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]),
     fastest: [Math.abs(radius * sweep), Math.abs(radius * sweep)],
+    unevenness: 1,
   };
 };
 
@@ -187,6 +191,7 @@ const bezierTrim = (tops: readonly [readonly number[], readonly number[]], weigh
       ),
     turns: () => tops.flatMap((top) => rootsOf(slopeOf(top, weights), degree * noise)),
     fastest,
+    unevenness: most / least,
   };
 };
 

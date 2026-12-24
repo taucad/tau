@@ -230,6 +230,23 @@ const integrate = (
   }
 };
 
+/**
+ * How far the weights of a patch or a trim may differ. Past it a curve can do most of its way between two samples, so that
+ * neither a length nor a nearest point shows what it missed; such a face counts as one that cannot be read. Kernels write
+ * circles with weights that differ by 2 at most.
+ */
+const mostUneven = 16;
+
+/** The largest weight of homogeneous poles over the least. */
+const unevennessOf = (poles: ArrayLike<number>): number => {
+  let [least, most] = [Infinity, 0];
+  for (let at = 3; at < poles.length; at += 4) {
+    least = Math.min(least, poles[at]!);
+    most = Math.max(most, poles[at]!);
+  }
+  return most / least;
+};
+
 /** How far two ways to integrate a run of a length may differ, in millimetres: under the rounding of any table. */
 const lengthAgreement = 1e-8;
 
@@ -255,7 +272,7 @@ export type BrepPartShape = Readonly<{
   surface: (face: number) => Surface | undefined;
   /** The trim curves of a face, by their index in the part. */
   curvesOf: (face: number) => readonly number[];
-  /** A trim curve as a curve in space; `undefined` for a face whose surface cannot be read. */
+  /** A trim curve as a curve in space; `undefined` for a face that cannot be read. */
   curve: (face: number, curve: number) => ShapePiece | undefined;
   /** A face as its surface, a piece a patch, and the curves around it. */
   facePieces: (face: number) => readonly ShapePiece[];
@@ -304,10 +321,6 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     return [words.faceFloats[at]!, words.faceFloats[at + 1]!, words.faceFloats[at + 2]!, words.faceFloats[at + 3]!];
   };
   const surface = cached((face) => readSurface(words, face));
-  const evaluator = cached((face) => {
-    const read = surface(face);
-    return read === undefined ? undefined : surfaceEvaluator(read);
-  });
   const loopsOf = (face: number): ReadonlyArray<readonly number[]> => {
     const at = face * recordWords.face;
     return Array.from({ length: words.faces[at + 3]! }, (_, index) => {
@@ -317,6 +330,18 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
   };
   const curvesOf = cached((face): readonly number[] => loopsOf(face).flat());
   const trim = cached((curve): Trim => readTrim(words, curve));
+
+  const isEven = (face: number): boolean => {
+    const read = surface(face);
+    return (
+      curvesOf(face).every((index) => trim(index).unevenness <= mostUneven) &&
+      (read?.kind !== 'bezierSet' || read.patches.every(({ poles }) => unevennessOf(poles) <= mostUneven))
+    );
+  };
+  const evaluator = cached((face) => {
+    const read = surface(face);
+    return read === undefined || !isEven(face) ? undefined : surfaceEvaluator(read);
+  });
 
   /** The sides of a face's parameter box, which are the border of a face without trims. */
   const sidesOf = (face: number): readonly Trim[] => {

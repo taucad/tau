@@ -108,7 +108,6 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
   const patternParts = new WeakSet<Node>();
   const collect = (node: Node): void => {
     const value = isNode(node['value']) ? node['value'] : undefined;
-    const isFunction = value !== undefined && functionNodes.has(value.type);
     if (functionNodes.has(node.type)) {
       for (const name of (node['params'] as unknown[]).flatMap((parameter) => boundBy(parameter))) {
         bind(name);
@@ -136,11 +135,7 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
     const target = node.type === 'AssignmentExpression' ? bare(node['left'] as Node) : undefined;
     if (
       isAccessor ||
-      (isMember &&
-        value?.type !== 'Literal' &&
-        (isFunction || node['computed'] !== true) &&
-        !patternParts.has(node) &&
-        isTrusted(nameOf(node, 'key'))) ||
+      (isMember && value?.type !== 'Literal' && !patternParts.has(node) && isTrusted(nameOf(node, 'key'))) ||
       (target?.type === 'MemberExpression' && isTrusted(nameOf(target, 'property'))) ||
       (node.type === 'Identifier' && hooks.test(String(node['name'])) && String(node['name']) !== 'then')
     ) {
@@ -155,19 +150,11 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
   };
   collect(program as Node);
 
-  const verdicts = new Map<Node, boolean>();
-  /** Whether a function keeps nothing. `given` names what an operation gave it, for a callback of an operation. */
-  const keepsNothing = (written: Node, given: ReadonlySet<string>): boolean => {
-    const known = verdicts.get(written);
-    if (known !== undefined) {
-      return known;
-    }
-    // A function that calls itself keeps nothing unless something else in it does.
-    verdicts.set(written, true);
-    const verdict = written['async'] !== true && written['generator'] !== true && isPlain(written, new Set(), given);
-    verdicts.set(written, verdict);
-    return verdict;
-  };
+  /**
+   * The functions the callback calls that were read already, or are being read: one that keeps something settles the
+   * whole callback, so none is read twice, and none in a cycle stands for more than it was read for.
+   */
+  let seen = new Set<Node>();
   /** Whether a value that is run may be no function, or one that keeps nothing. */
   const isPlainFunction = (raw: unknown): boolean => {
     if (!isNode(raw)) {
@@ -177,7 +164,14 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
     if (node.type === 'Identifier') {
       const name = String(node['name']);
       const held = functions.get(name);
-      return held ? keepsNothing(held, new Set()) : !functions.has(name) && globals.has(name);
+      if (!held) {
+        return !functions.has(name) && globals.has(name);
+      }
+      if (seen.has(held)) {
+        return true;
+      }
+      seen.add(held);
+      return isPlain(held, new Set(), new Set());
     }
     // One written here is read with everything around it.
     return (
@@ -200,7 +194,23 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
     const isKnown = readers.has(name) || (runners.has(name) && !filters.has(name)) || (filters.has(name) && isOwn);
     return isKnown && (!runners.has(name) || isPlainFunction((node['arguments'] as unknown[])[0]));
   };
-  /** Whether a node keeps nothing beyond `names`, the names its function declared around it. */
+  /** Whether a function keeps nothing that is handed a finder of its own, as its first parameter. */
+  const isPlainCallback = (node: Node, names: ReadonlySet<string>, given: ReadonlySet<string>): boolean => {
+    const parameters = node['params'] as Node[];
+    const bound = parameters.flatMap((parameter) => boundBy(parameter));
+    const own = new Set([...given].filter((name) => !bound.includes(name)));
+    if (parameters[0]?.type === 'Identifier') {
+      own.add(String(parameters[0]['name']));
+    }
+    const inner = new Set([...names, ...bound]);
+    return (
+      node['async'] !== true && node['generator'] !== true && partsOf(node).every((part) => isPlain(part, inner, own))
+    );
+  };
+  /**
+   * Whether a node keeps nothing beyond `names`, the names its function declared around it. `given` are those of them
+   * that stand for a finder the operation gave.
+   */
   // oxlint-disable-next-line complexity -- one case per construct.
   const isPlain = (node: Node, names: ReadonlySet<string>, given: ReadonlySet<string>): boolean => {
     let inner = names;
@@ -217,10 +227,12 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
     ];
     if (declared.length > 0) {
       inner = new Set([...names, ...declared]);
+      own = new Set([...given].filter((name) => !declared.includes(name)));
     }
     if (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression') {
       const target = bare((node['left'] ?? node['argument']) as Node);
-      if (target.type !== 'Identifier' || !names.has(String(target['name']))) {
+      const name = String(target['name']);
+      if (target.type !== 'Identifier' || !names.has(name) || given.has(name)) {
         return false;
       }
     } else if (node.type === 'CallExpression') {
@@ -230,16 +242,20 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
       const callee = bare(node['callee'] as Node);
       if (callee.type === 'MemberExpression' && branches.has(nameOf(callee, 'property') ?? '')) {
         // These give each function a new finder.
-        const branch = [node['arguments']].flat().flatMap((item) => (isNode(item) ? [item, ...partsOf(item)] : []));
-        const literals = branch.filter((item) => functionNodes.has(item.type));
-        own = new Set([
-          ...given,
-          ...literals.flatMap((item) => (item['params'] as unknown[]).flatMap((parameter) => boundBy(parameter))),
-        ]);
+        const branch = (node['arguments'] as Node[]).flatMap((item) =>
+          item.type === 'ArrayExpression' ? (item['elements'] as Node[]) : [item],
+        );
+        return [callee, ...branch].every(
+          (part) =>
+            isNode(part) &&
+            (functionNodes.has(part.type) ? isPlainCallback(part, names, given) : isPlain(part, names, given)),
+        );
       }
     } else if (
       !transparent.has(node.type) ||
       node['operator'] === 'delete' ||
+      // One of these may stand for a name of the function around it.
+      node['kind'] === 'var' ||
       node['async'] === true ||
       node['generator'] === true
     ) {
@@ -260,8 +276,8 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
         return false;
       }
       const written = callback.type === 'Identifier' ? functions.get(String(callback['name']))! : callback;
-      const given = (written['params'] as unknown[]).flatMap((item) => boundBy(item));
-      return keepsNothing(written, new Set(given));
+      seen = new Set();
+      return isPlainCallback(written, new Set(), new Set());
     },
   };
 };

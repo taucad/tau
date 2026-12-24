@@ -45,6 +45,10 @@ describe('quiet callbacks', () => {
     ],
     ['a function by its name', 'function pick(e) { return e.inPlane("XY"); }\nshape.round(1, pick);'],
     ['a function that calls itself', when('deep(3)', 'const deep = (n) => n > 0 ? deep(n - 1) : false;')],
+    [
+      'clauses of clauses with one name',
+      "shape.round(1, (e) => e.either([(e) => e.inPlane('XY'), (e) => e.inPlane('XZ')]));",
+    ],
     ['a name of its own', when('{ let n = 0; n += 1; n++; return n > 1; }')],
   ])('should take %s for one that keeps nothing', (_, code) => {
     expect(isQuiet(code)).toBe(true);
@@ -70,6 +74,35 @@ describe('quiet callbacks', () => {
     ['a function that writes', when('keep(element)', 'const keep = (v) => { kept = v; };')],
     ['a function it gets', when('((f) => f(element))(keep)')],
     ['a computed method', when('kept[name](element)')],
+    [
+      'a list with a member of its own under a key',
+      when('fake.includes(element)', "const fake = { ['includes']: keep };"),
+    ],
+    ['a list with one under a key that is worked out', when('fake.includes(element)', 'const fake = { [key]: keep };')],
+    [
+      'a function that changes the finder it gets, read before as a callback',
+      "const pick = (f) => f.inPlane('XY');\nbox.round(1, pick);\nshape.round(1, (e) => { pick(other); return e; });",
+    ],
+    [
+      'a function in a cycle with one that writes, read before',
+      `const a = (n) => { b(n); hit = n; };\nconst b = (n) => n > 0 ? a(n - 1) : n;\nbox.round(1, (e) => { a(1); return e; });${when('b(1)')}`,
+    ],
+    [
+      'a callback that hands itself another finder',
+      "const pick = (f) => { pick(other); return f.inPlane('XY'); };\nshape.round(1, pick);",
+    ],
+    [
+      'a finder from outside under the name of its own',
+      "shape.round(1, (e) => { [other].some((e) => e.inPlane('XY')); return e; });",
+    ],
+    ['one in a block', "shape.round(1, (e) => { { const e = other; e.inPlane('XY'); } return e; });"],
+    ['one it is set to', "shape.round(1, (e) => { e = other; return e.inPlane('XY'); });"],
+    ['one it is declared to be', "shape.round(1, (e) => { { var e = other; } return e.inPlane('XY'); });"],
+    ['one that stands in for a missing one', "shape.round(1, (e, f = other) => f.inPlane('XY'));"],
+    [
+      'one with the name another branch gives its own',
+      "shape.round(1, (e) => e.either([(f) => f.inPlane('XY'), () => f.inPlane('XY')]));",
+    ],
     ['a throw', when('{ throw element; }')],
     ['a loop over what may be an iterator', when('{ for (const v of kept) return v; return true; }')],
     ['a pattern over what may be an iterator', when('{ const [v] = kept; return v; }')],

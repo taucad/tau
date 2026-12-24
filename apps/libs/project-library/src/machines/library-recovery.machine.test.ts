@@ -339,7 +339,7 @@ describe('libraryRecovery', () => {
       expect(selectRecoveries(harness.actor.getSnapshot())).toEqual(before);
       // The workspace returns: the check finds it and the row joins the loop.
       harness.send({ type: 'retryRequested' });
-      harness.check.calls[3]?.resolve(['o1']);
+      harness.check.calls[3]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
       await settleReplay(harness, recovered);
@@ -371,7 +371,7 @@ describe('libraryRecovery', () => {
       harness.check.calls[0]?.reject(new Error('picker gone'));
       await flush();
       expect(harness.check.calls).toHaveLength(2);
-      harness.check.calls[1]?.resolve(['o1']);
+      harness.check.calls[1]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
     });
@@ -385,7 +385,7 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'workspaceReturned' });
       await settleReplay(harness, workspaceGone);
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'failed', attempts: 2 }));
-      harness.check.calls[0]?.resolve(['o1']);
+      harness.check.calls[0]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'failed', attempts: 2 }));
@@ -621,7 +621,7 @@ describe('libraryRecovery', () => {
         settleFirst(harness);
         await flush();
         expect(harness.check.calls[1]?.input.rows.map((pending) => pending.operationId)).toEqual(['o1', 'o2']);
-        harness.check.calls[1]?.resolve(['o1', 'o2']);
+        harness.check.calls[1]?.resolve([operationNamed('o1'), operationNamed('o2')]);
         await flush();
         expect(harness.statusOf('o2')?.status).not.toBe('failed');
         expect(harness.replay.calls).toHaveLength(3);

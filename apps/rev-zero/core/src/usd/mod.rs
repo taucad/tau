@@ -6,6 +6,7 @@
 
 mod controls;
 mod export;
+mod joints;
 mod look;
 mod mapper;
 mod polygons;
@@ -170,6 +171,7 @@ impl Kernel for Usd {
         }
         let stage = open(input.path, input.files, &input.planner.kernels)?;
         let mut plan = Plan { warnings: controls::apply(&stage, input.overrides)?, ..Plan::default() };
+        plan.warnings.extend(joints::pose(&stage)?);
         let space = Space::of(&stage)?;
         let mut places = geom::XformCache::default();
         for prim in stage

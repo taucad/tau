@@ -36,6 +36,8 @@ A phone app in which the main action is to say what you want. An assistant write
 | D26 | How to use a tool may be in the content pack under `guides`, by the tool's name                                                                       | The pack reaches installed apps at once. An app leaves out what is about a tool it does not have, so a new tool can be explained without misleading an older app.                                                                                                                                                                                                                                                                           |
 | D27 | A lattice's loose crumbs, under a thousandth of its largest piece, are left out                                                                       | Cutting a lattice off leaves slivers that hold on to nothing. Nobody wants them, and each one looked like a fault to the assistant.                                                                                                                                                                                                                                                                                                         |
 | D28 | A circuit board arrives finished, as the Circuit JSON tscircuit writes, and is a kernel of its own                                                    | tscircuit needs a JavaScript engine and hundreds of megabytes, so it runs elsewhere and the phone reads only its list of parts. The board is built from OpenSCAD's operations in milliseconds and can sit in an assembly beside its case. It uses the `serde_json` crate, which OpenRSCAD already brings.                                                                                                                                   |
+| D29 | A joint is one of USD's own physics joints, and its position is a slider. The parts are written where they are at position 0                          | Simulators read the same joints. The position is worked out on the USD stage, so the viewer, the measurements and an export agree. Two attributes of ours go beyond USD: the position (`tau:joint:position`), and a joint that follows another (`tau:joint:follows`, `tau:joint:ratio`).                                                                                                                                                    |
+| D30 | An export adds boxes to rest on and the real shape's weight to a rigid body, in USD's form and again in RealityKit's own                              | RealityKit passes over USD's physics, whatever Apple's table says: it was tried in 16 forms. It reads the components Reality Composer Pro writes. They take one box for a whole body and hold it still, because a viewer without a floor would let it drop out of sight.                                                                                                                                                                    |
 
 ## What came from Tau
 
@@ -75,6 +77,8 @@ A phone app in which the main action is to say what you want. An assistant write
 
 - The assistant has built assemblies only from scripted replies so far, not with a live model. OpenSCAD libraries such as BOSL2 are not available.
 - The app shows one colour, metalness and roughness for each part of an assembly, in a room that is worked out and not the person's own. The whole material, in UsdPreviewSurface and MaterialX, is kept in a USDZ. Textures are not shown.
+- Joints turn, slide or hold. Loops of joints, such as a four-bar linkage, are not solved, and the app says so. Apple's viewers show the pose that was shared and do not move joints.
+- Parts are checked for running into each other in the pose shown and at both ends of every slider, not on the way between. Pairs with more than 60,000 triangles are not checked, and the assistant is told.
 - USD does not convert between layers with different units. The app warns and does not correct it.
 - Newer edits wait for the build that is running and then skip straight to the last one, so a slider always shows progress. Closing a project stops the build, part-way through a boolean too.
 - The last cut of a large body is one step and always runs again. The first change to a part after reopening builds that part whole.
@@ -90,5 +94,4 @@ A phone app in which the main action is to say what you want. An assistant write
 1. Git-based syncing between devices, specified in TLA+ before it is written.
 2. Libraries on the device.
 3. Exact solids, as another kernel (D14).
-4. Joints and colliders in assemblies, so that parts can move and meet.
-5. Android, on the same core.
+4. Android, on the same core.

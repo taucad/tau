@@ -1809,6 +1809,18 @@ const emitPresentedUnitChange = (
   }
 };
 
+/**
+ * {@link emitPresentedUnitChange} for a table on screen. After a refused one ({@link withdrawRefusedTable}) the observers
+ * think that the view shows no model, so they are told of the same unit and media type again.
+ */
+const emitPresentedTable: typeof emitPresentedUnitChange = (context, enq, next) => {
+  if (context.brepTablePresentedKey !== undefined && context.presentedManifest === undefined) {
+    enq.emit({ type: 'presentedUnitChanged', ...next });
+  } else {
+    emitPresentedUnitChange(context, enq, next);
+  }
+};
+
 const gltfRequestMatches = (context: GraphicsContext, event: Readonly<{ revision: number; key: string }>): boolean =>
   event.revision === context.gltfPresentation.requestedRevision && event.key === context.gltfPresentation.requestedKey;
 
@@ -2988,7 +3000,8 @@ const graphicsMachineDefinition = setup({
             event.artifact.mimeType === 'model/gltf-binary'
               ? context.modelInteractionUnitId
               : (drawnModel?.unitId ?? presentedUnitIdOf(event));
-          emitPresentedUnitChange(context, enq, {
+          const emitPresented = drawnModel === undefined ? emitPresentedUnitChange : emitPresentedTable;
+          emitPresented(context, enq, {
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,
           });
@@ -3129,14 +3142,7 @@ const graphicsMachineDefinition = setup({
           const model = unitId === undefined || manifest === undefined ? undefined : { unitId, manifest };
           if (isCurrent && model !== undefined) {
             forwardToModelInteraction(context, enq, { type: 'loadManifest', ...model, source: 'viewer' });
-            const isAfterRefusal =
-              context.brepTablePresentedKey !== undefined && context.brepTablePresentedModel === undefined;
-            const shown = { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' };
-            if (isAfterRefusal) {
-              enq.emit({ type: 'presentedUnitChanged', ...shown });
-            } else {
-              emitPresentedUnitChange(context, enq, shown);
-            }
+            emitPresentedTable(context, enq, { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' });
           } else if (isCurrent) {
             withdrawRefusedTable(context, enq, context.modelInteractionUnitId);
           }

@@ -241,6 +241,29 @@ describe('graphics table unit', () => {
     },
   );
 
+  it.each([
+    { which: 'the next table, reported before its update', isOutrun: false },
+    { which: 'the table after one reported early and never updated to', isOutrun: true },
+  ])('should tell its observers of $which, when the one before was refused', ({ isOutrun }) => {
+    const actor = start();
+    const update = (hash: string): void => {
+      actor.send({ type: 'updateArtifact', artifact: table, hash, sourceFile: 'model.ts' });
+    };
+    update('refused');
+    actor.send({ type: 'brepTablePresented', key: 'refused' });
+    const presented: unknown[] = [];
+    actor.on('presentedUnitChanged', (event) => presented.push([event.unitId, event.mediaType]));
+    actor.send({ type: 'brepTablePresented', key: 'next', unitId, manifest: manifestOf('next') });
+    if (isOutrun) {
+      update('other');
+      actor.send({ type: 'brepTablePresented', key: 'other', unitId, manifest: manifestOf('other') });
+    } else {
+      update('next');
+    }
+    expect(presented).toEqual([[unitId, 'model/vnd.tau.brep-table']]);
+    expect(actor.getSnapshot().context.presentedManifest).toBeDefined();
+  });
+
   it('should let go of a table that another device refuses after it was drawn', () => {
     const actor = start();
     actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });

@@ -1121,16 +1121,27 @@ describe('the program lane of a table view', () => {
     }
   });
 
-  it('should leave a drag with the kernel when the program of its own build does not come in the wait either', async () => {
+  it('should leave a drag with the kernel when the programs of its own builds do not come in their waits either', async () => {
     const unit = await releasedWide();
     await unit.compared();
-    await unit.answerByKernel('first', { h: 30 });
-    expect(unit.awaits({ h: 31 })).toBe(true);
-    await unit.answerByKernel('second', { h: 31 });
-    expect(unit.awaits({ h: 32 })).toBe(false);
+    await unit.answerByKernel('sample 0', { h: 30 });
+    // Each build of the drag is one more chance, up to the third.
+    for (const wait of [1, 2, 3]) {
+      expect(unit.awaits({ h: 30 + wait })).toBe(true);
+      // oxlint-disable-next-line no-await-in-loop -- the samples of one drag.
+      await unit.answerByKernel(`sample ${wait}`, { h: 30 + wait });
+    }
+    expect(unit.awaits({ h: 34 })).toBe(false);
     // One that comes after all changes nothing.
-    unit.showProgram('second');
-    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 32 }, record: wide })).toBe(false);
+    unit.showProgram('sample 3');
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 34 }, record: wide })).toBe(false);
+    // The next drag starts afresh.
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('next');
+    unit.show('next', { table: wideTable(), record: wide });
+    await unit.answerByKernel('next sample', { h: 31 });
+    expect(unit.awaits({ h: 32 })).toBe(true);
     unit.actor.stop();
   });
 

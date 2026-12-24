@@ -210,8 +210,8 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * when the drag began before the table had its program.
  *
  * A drag that began while the table is being checked against the last program, or before its own program is there, waits
- * for at most {@link liveDragRenderBudget}. The kernel then answers one sample, and the next waits once more, for the
- * program of that sample's build: the drag goes on with it, and with the kernel to its end when it does not come.
+ * for at most {@link liveDragRenderBudget}. The kernel then answers one sample, and the next waits as long for the program
+ * of that sample's build, which takes the drag over. The unit ends these waits after a few that bring no program.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,

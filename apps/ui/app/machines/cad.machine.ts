@@ -1344,25 +1344,35 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
   }
 };
 
-/**
- * Why the kernel answers a sample that nothing planned. A program or a check still on its way leaves the drag free to go
- * on with the program later; one that did not come in the wait after the drag's own build, or that nothing promises,
- * leaves it with the kernel.
- */
-const unplannedStep = (context: CadContext, sample: TableSample): ParameterLaneStep | undefined => {
-  if (context.parameterLane.tablePanes.length === 0) {
-    return undefined;
-  }
-  const awaited = awaitedByScrub(context, sample);
-  const isOpen = awaited === 'check' || (awaited === 'program' && context.parameterRender?.kind !== 'scrub');
-  return isOpen ? undefined : { lane: 'kernel', causes: [] };
-};
-
 /** Record the lane that answered a drag sample, where a program could have. */
 const withLaneStep = (context: CadContext, step: ParameterLaneStep | undefined): CadPatch =>
   step === undefined && context.parameterLane.step === undefined
     ? {}
     : { parameterLane: { ...context.parameterLane, step } };
+
+/**
+ * How many builds of its own a drag waits for the program of, before it stays with the kernel: a drag whose programs all
+ * take longer than the wait should not stop at every step.
+ */
+const vainWaitLimit = 3;
+
+/**
+ * What the lane keeps of a sample that nothing planned. While a program or a check is on its way the drag is free to go
+ * on with the program later; when nothing promises one, or its waits have run out, the kernel has it to its end.
+ */
+const unplannedPatch = (context: CadContext, sample: TableSample): CadPatch => {
+  const { parameterLane } = context;
+  if (parameterLane.tablePanes.length === 0) {
+    return withLaneStep(context, undefined);
+  }
+  const awaited = awaitedByScrub(context, sample);
+  const isFirst = context.parameterRender?.kind !== 'scrub';
+  const vainWaits = isFirst ? 0 : parameterLane.vainWaits + (awaited === 'program' ? 1 : 0);
+  const isOpen = awaited !== undefined && vainWaits < vainWaitLimit;
+  return {
+    parameterLane: { ...parameterLane, vainWaits, step: isOpen ? undefined : { lane: 'kernel', causes: [] } },
+  };
+};
 
 /** A render-triggering event: record it and go where the state sends it. */
 const renderRequest =
@@ -1411,9 +1421,11 @@ const scrubRequest =
       };
     }
     const requested = renderRequest(target, options)(args, enq);
-    const next = { ...context, ...requested.context };
-    const step = planned.step ?? unplannedStep(context, args.event);
-    return { ...requested, context: { ...requested.context, ...withLaneStep(next, step) } };
+    const patch =
+      planned.step === undefined
+        ? unplannedPatch(context, args.event)
+        : withLaneStep({ ...context, ...requested.context }, planned.step);
+    return { ...requested, context: { ...requested.context, ...patch } };
   };
 
 /** The step a pane refused, rendered by the kernel instead; dropped when only a kernel-free sample was allowed. */

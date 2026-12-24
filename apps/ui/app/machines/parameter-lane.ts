@@ -139,6 +139,8 @@ export type ParameterLane = Readonly<{
   /** The levels of the last program or untraced artifact on screen: they stay while the next build has none yet. */
   levels: ParameterLevels;
   step: ParameterLaneStep | undefined;
+  /** How often the drag in hand has waited in vain for the program of a build of its own. */
+  vainWaits: number;
   /** Comparisons still to be made, oldest first. They outlive their document, as what they find does. */
   comparisons: readonly TableComparison[];
   /** The last comparison asked for. */
@@ -161,6 +163,7 @@ export const emptyParameterLane: ParameterLane = {
   demotions: {},
   levels: {},
   step: undefined,
+  vainWaits: 0,
   comparisons: [],
   compared: undefined,
   check: undefined,

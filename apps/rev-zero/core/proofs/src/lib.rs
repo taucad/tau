@@ -10,6 +10,8 @@
 
 #[path = "../../src/protocol.rs"]
 mod protocol;
+#[path = "../../src/reuse.rs"]
+mod reuse;
 
 use protocol::*;
 
@@ -155,10 +157,38 @@ fn earlier_sign_in_cannot_disturb_this_one() {
 
 // ------------------------------------------------------------ agent turns ----
 
+fn any_verdict() -> Verdict {
+    match kani::any::<u8>() % 4 {
+        0 => Verdict::Unchecked,
+        1 => Verdict::Sound,
+        2 => Verdict::Doubtful,
+        _ => Verdict::Broken,
+    }
+}
+
+fn any_turn() -> TurnState {
+    TurnState {
+        steps: kani::any(),
+        failures: kani::any(),
+        repairs: kani::any(),
+        verdict: any_verdict(),
+        told: kani::any(),
+    }
+}
+
+/// Every way the loop can move on: an answer from the model, or the end of a check.
+fn any_turn_move(state: TurnState) -> TurnStep {
+    if kani::any() {
+        turn_step(state, kani::any(), kani::any())
+    } else {
+        turn_checked(state, any_verdict(), kani::any())
+    }
+}
+
 /// Every turn ends: the step count rises each time and tools stop at the limit.
 #[kani::proof]
 fn turns_are_bounded() {
-    let state = TurnState { steps: kani::any(), failures: kani::any() };
+    let state = any_turn();
     let step = turn_step(state, kani::any(), kani::any());
     if step.decision == TurnDecision::RunTools {
         assert!(step.next.steps > state.steps && step.next.steps < MAXIMUM_TURN_STEPS);
@@ -166,10 +196,55 @@ fn turns_are_bounded() {
     }
 }
 
+/// Findings go back a limited number of times, and never past the step limit.
+#[kani::proof]
+fn repairs_are_bounded() {
+    let state = any_turn();
+    let step = any_turn_move(state);
+    assert!(step.next.repairs >= state.repairs);
+    if step.decision == TurnDecision::Repair {
+        assert!(step.next.repairs > state.repairs && step.next.repairs <= MAXIMUM_REPAIRS);
+        assert!(step.next.steps < MAXIMUM_TURN_STEPS && step.next.told);
+    }
+}
+
+/// A check is always followed by something else, so checking cannot loop.
+#[kani::proof]
+fn a_check_never_asks_for_another() {
+    let step = turn_checked(any_turn(), any_verdict(), kani::any());
+    assert!(step.decision != TurnDecision::Check && step.next.verdict != Verdict::Unchecked);
+}
+
+/// The turn never ends quietly on a model that was not measured, that is broken, or that
+/// differs from what was meant without the assistant having been told.
+#[kani::proof]
+fn a_quiet_finish_is_a_checked_model() {
+    let step = any_turn_move(any_turn());
+    if step.decision == TurnDecision::Finish {
+        assert!(step.next.verdict == Verdict::Sound || (step.next.verdict == Verdict::Doubtful && step.next.told));
+    }
+}
+
+/// Any change to the model, by a tool that worked or one that failed, needs a new check.
+#[kani::proof]
+fn every_change_is_checked() {
+    let changed = turn_tool_result(any_turn(), kani::any(), true);
+    let step = turn_step(changed, false, false);
+    assert!(step.decision == TurnDecision::Check);
+}
+
+/// Without a change, a tool result cannot hide what the last check found.
+#[kani::proof]
+fn looking_does_not_clear_a_finding() {
+    let state = any_turn();
+    let next = turn_tool_result(state, kani::any(), false);
+    assert!(next.verdict == state.verdict && next.told == state.told);
+}
+
 #[kani::proof]
 fn stop_always_wins() {
-    let state = TurnState { steps: kani::any(), failures: kani::any() };
-    assert!(turn_step(state, kani::any(), true).decision == TurnDecision::Stopped);
+    assert!(turn_step(any_turn(), kani::any(), true).decision == TurnDecision::Stopped);
+    assert!(turn_checked(any_turn(), any_verdict(), true).decision == TurnDecision::Stopped);
 }
 
 #[kani::proof]
@@ -187,4 +262,172 @@ fn caches_leave_half_the_memory_free() {
     let plan = memory_plan(available);
     // Neither term can overflow: both are at most a quarter of a u64.
     assert!(plan.engine_cache_bytes + plan.gpu_bytes <= available / 2);
+}
+
+// --------------------------------------------------------------- storage ----
+
+#[path = "../../src/codec.rs"]
+mod codec;
+
+/// Every group but the last takes at least two operands and at most four. So each level of a
+/// long boolean is at most about half the one below it, and the folding ends.
+#[kani::proof]
+fn boolean_groups_have_two_to_four_operands() {
+    let (size, last): (u32, u8) = (kani::any(), kani::any());
+    if !joins_group(size, last) {
+        assert!(size >= 2);
+    }
+    if joins_group(size, last) {
+        assert!(size < 4);
+    }
+}
+
+fn any_save_event() -> SaveEvent {
+    match kani::any::<u8>() % 3 {
+        0 => SaveEvent::Built { shapes: kani::any() },
+        1 => SaveEvent::Quiet,
+        _ => SaveEvent::ShapeFailed,
+    }
+}
+
+/// A build reaches the disk only after every shape it names, and never after one failed.
+/// `outstanding` follows the shapes independently of the machine; `failed` is whether one was
+/// lost since the last build.
+#[kani::proof]
+fn a_saved_build_has_all_its_shapes() {
+    let state = SaveState { shapes: kani::any(), build: kani::any() };
+    let (mut outstanding, mut failed): (u32, bool) = (kani::any(), kani::any());
+    let holds = |s: &SaveState, outstanding: u32, failed: bool| s.shapes == outstanding && !(failed && s.build);
+    kani::assume(holds(&state, outstanding, failed));
+    let event = any_save_event();
+    let (next, effect) = save_step(state, event);
+    if effect == SaveEffect::WriteBuild {
+        assert!(outstanding == 0 && !failed);
+    }
+    match event {
+        SaveEvent::Built { shapes } => (outstanding, failed) = (shapes, false),
+        SaveEvent::ShapeFailed => failed = true,
+        SaveEvent::Quiet => {}
+    }
+    if effect == SaveEffect::WriteShape {
+        outstanding -= 1;
+    }
+    assert!(holds(&next, outstanding, failed));
+}
+
+/// Quiet moments finish the work: each one either writes something and leaves less to do, or
+/// there was nothing left.
+#[kani::proof]
+fn saving_ends() {
+    let state = SaveState { shapes: kani::any(), build: kani::any() };
+    let left = |s: &SaveState| u64::from(s.shapes) + u64::from(s.build);
+    let (next, effect) = save_step(state, SaveEvent::Quiet);
+    if effect == SaveEffect::None {
+        assert!(left(&state) == 0 && next == state);
+    } else {
+        assert!(left(&next) == left(&state) - 1);
+    }
+}
+
+/// What is kept never passes the budget, whatever the sizes, by induction over the files.
+#[kani::proof]
+fn stored_geometry_fits_its_budget() {
+    let (total, size, budget): (u64, u64, u64) = (kani::any(), kani::any(), kani::any());
+    kani::assume(total <= budget);
+    let next = keep_stored(total, size, budget).unwrap_or(total);
+    assert!(next <= budget);
+}
+
+#[kani::proof]
+fn stored_geometry_is_a_small_share_of_the_disk() {
+    let (free, ours): (u64, u64) = (kani::any(), kani::any());
+    let budget = storage_budget(free, ours);
+    assert!(budget <= 1 << 30);
+    assert!(u128::from(budget) * 10 <= u128::from(free) + u128::from(ours));
+}
+
+/// Any bytes at all can be read as a list, a text or an option without a panic, and a length
+/// never asks for more memory than the bytes that are there.
+#[kani::proof]
+#[kani::unwind(3)]
+fn damaged_files_are_refused_safely() {
+    let bytes: [u8; 20] = kani::any();
+    let length: usize = kani::any();
+    kani::assume(length <= bytes.len());
+    let mut reader = codec::Reader(&bytes[..length]);
+    let least: usize = kani::any();
+    kani::assume(least > 0);
+    if let Some(count) = reader.count(least) {
+        assert!(count <= reader.0.len());
+    }
+    let _ = reader.option(codec::Reader::u32);
+    let _ = reader.array::<32>();
+    if let Some(taken) = reader.bytes() {
+        assert!(taken.len() <= length);
+    }
+}
+
+// ----------------------------------------------------------------- reuse ----
+
+const FILES: usize = 3;
+const STATES: usize = 4;
+/// Questions one run may ask. More than there are files, so it asks about one twice.
+const STEPS: usize = 4;
+
+/// Any deterministic program: what it asks next, and what it does with the answer, depend on all
+/// it was told so far. An answer of `None` is a file that does not exist.
+struct AnyProgram {
+    asks: [usize; STATES],
+    then: [[u8; 3]; STATES],
+}
+
+fn any_program() -> AnyProgram {
+    let program = AnyProgram { asks: kani::any(), then: kani::any() };
+    kani::assume(program.asks.iter().all(|file| *file < FILES));
+    kani::assume(program.then.iter().flatten().all(|next| usize::from(*next) < STATES));
+    program
+}
+
+fn any_files() -> [Option<bool>; FILES] {
+    kani::any()
+}
+
+/// Run it, writing down every question. The answer is the state it ends in.
+fn run(program: &AnyProgram, files: &[Option<bool>; FILES], asked: &mut Vec<(usize, Option<bool>)>) -> u8 {
+    let mut state = 0u8;
+    for _ in 0..STEPS {
+        let file = program.asks[usize::from(state)];
+        let answer = files[file];
+        reuse::note(asked, file, answer);
+        state = program.then[usize::from(state)][answer.map_or(0, |content| 1 + usize::from(content))];
+    }
+    state
+}
+
+/// A plan that is used again is the plan that running the program would give, whichever files
+/// changed, appeared or went.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_reused_plan_is_the_plan_it_replaces() {
+    let program = any_program();
+    let mut asked = Vec::with_capacity(STEPS);
+    let before = run(&program, &any_files(), &mut asked);
+    let now = any_files();
+    kani::assume(reuse::unchanged(&asked, |file| now[*file]));
+    let mut again = Vec::with_capacity(STEPS);
+    assert!(run(&program, &now, &mut again) == before);
+}
+
+/// A change to a file the plan never asked for does not run it again.
+#[kani::proof]
+#[kani::unwind(6)]
+fn an_unread_file_changes_nothing() {
+    let program = any_program();
+    let mut files = any_files();
+    let mut asked = Vec::with_capacity(STEPS);
+    run(&program, &files, &mut asked);
+    let changed: usize = kani::any();
+    kani::assume(changed < FILES && !asked.iter().any(|(file, _)| *file == changed));
+    files[changed] = kani::any();
+    assert!(reuse::unchanged(&asked, |file| files[*file]));
 }

@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import RevZeroCore
+import os
 
 /// A finished build with every mesh it needs already on the GPU.
 nonisolated struct ModelScene: Sendable {
@@ -27,7 +28,7 @@ actor EngineHost {
 
     init(device: any MTLDevice) {
         let plan = memoryPlan(available: UInt64(os_proc_available_memory()))
-        engine = Engine(cacheBytes: plan.engineCacheBytes)
+        engine = Engine(cacheBytes: plan.engineCacheBytes, folder: Self.folder()?.path(percentEncoded: false))
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
     }
@@ -50,6 +51,11 @@ actor EngineHost {
         return ModelScene(build: build, meshes: scene)
     }
 
+    /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected)
+    }
+
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }
 
@@ -57,11 +63,41 @@ actor EngineHost {
         try engine.export(source: source, overrides: overrides, format: format)
     }
 
-    func exportCache() -> Data { engine.exportCache() }
-    func importCache(_ data: Data) { _ = engine.importCache(bytes: data) }
+    /// Finished geometry, shared by every project. It is kept outside Caches, which the system empties
+    /// while the app is away, because opening a large model at once depends on it. It stays out of
+    /// backups, because it can always be built again.
+    private static func folder() -> URL? {
+        var folder = URL.applicationSupportDirectory.appending(path: "Geometry", directoryHint: .isDirectory)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try folder.setResourceValues(values)
+            return folder
+        } catch {
+            Logger(subsystem: "com.taucad.revzero", category: "engine")
+                .error("Geometry will not be kept: \(error, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Put the last build on disk, a piece at a time, so a new edit never waits for more than one.
+    func save() async {
+        while !Task.isCancelled, engine.saveNext() { await Task.yield() }
+    }
+
+    /// Delete the geometry used longest ago once there is more than the disk can spare.
+    func tidy() {
+        let values = try? URL.applicationSupportDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Not knowing how much is free is no reason to delete anything.
+        guard let free = values?.volumeAvailableCapacityForImportantUsage else { return }
+        engine.tidy(free: UInt64(max(0, free)))
+    }
 
     /// Give back everything except what is on screen, which the scene itself holds.
     func releaseMemory() {
+        // What is waiting for the disk goes there now instead of being lost.
+        while engine.saveNext() {}
         engine.clear()
         meshes.removeAll()
         recent.removeAll()

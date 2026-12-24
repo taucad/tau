@@ -154,14 +154,33 @@ pub fn session_step(state: SessionState, event: SessionEvent) -> SessionStep {
 
 // ------------------------------------------------------------ agent turns ----
 
-/// Why the agent loop goes on or ends after a reply.
+/// What is known about the model the assistant is changing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Verdict {
+    /// Changed since it was last measured.
+    Unchecked,
+    Sound,
+    /// It differs from what was meant. Only the assistant can say whether that is a mistake.
+    Doubtful,
+    /// It does not build, or what is on screen is not what the model says.
+    Broken,
+}
+
+/// Why the agent loop goes on or ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum TurnDecision {
     /// Run the tools the model asked for and send their results.
     RunTools,
-    /// The model finished.
+    /// The model thinks it is done, but its last change was not measured. Measure it.
+    Check,
+    /// Send the findings back; the model gets to correct itself.
+    Repair,
+    /// Done, and nothing is wrong that the model was not told about.
     Finish,
+    /// Done, but a fault remains. The person must be told, whatever the model said.
+    FinishFlawed,
     /// The person pressed stop.
     Stopped,
     /// Too many steps, or the same failure again and again.
@@ -175,10 +194,16 @@ pub struct TurnState {
     pub steps: u32,
     /// Tool failures in a row.
     pub failures: u32,
+    /// Times the findings were sent back.
+    pub repairs: u32,
+    pub verdict: Verdict,
+    /// The findings behind `verdict` were sent back already.
+    pub told: bool,
 }
 
 pub const MAXIMUM_TURN_STEPS: u32 = 24;
 pub const MAXIMUM_FAILURES_IN_A_ROW: u32 = 5;
+pub const MAXIMUM_REPAIRS: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
@@ -187,25 +212,59 @@ pub struct TurnStep {
     pub decision: TurnDecision,
 }
 
+/// A turn begins with nothing changed, so there is nothing to check.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_initial() -> TurnState {
+    TurnState { steps: 0, failures: 0, repairs: 0, verdict: Verdict::Sound, told: false }
+}
+
+/// The model answered.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn turn_step(state: TurnState, wants_tools: bool, stopped: bool) -> TurnStep {
     let next = TurnState { steps: state.steps.saturating_add(1), ..state };
-    let decision = if stopped {
-        TurnDecision::Stopped
+    if stopped {
+        TurnStep { next, decision: TurnDecision::Stopped }
     } else if !wants_tools {
-        TurnDecision::Finish
+        settle(next)
     } else if next.steps >= MAXIMUM_TURN_STEPS || next.failures >= MAXIMUM_FAILURES_IN_A_ROW {
-        TurnDecision::GiveUp
+        TurnStep { next, decision: TurnDecision::GiveUp }
     } else {
-        TurnDecision::RunTools
-    };
-    TurnStep { next, decision }
+        TurnStep { next, decision: TurnDecision::RunTools }
+    }
 }
 
-/// Count one tool result.
+/// The check that `Check` asked for ended with `verdict`.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn turn_tool_result(state: TurnState, failed: bool) -> TurnState {
-    TurnState { failures: if failed { state.failures.saturating_add(1) } else { 0 }, ..state }
+pub fn turn_checked(state: TurnState, verdict: Verdict, stopped: bool) -> TurnStep {
+    // A check that reached no verdict must not ask for another one.
+    let verdict = if verdict == Verdict::Unchecked { Verdict::Broken } else { verdict };
+    let next = TurnState { verdict, told: false, ..state };
+    if stopped { TurnStep { next, decision: TurnDecision::Stopped } } else { settle(next) }
+}
+
+/// What to do when the model wants to end the turn.
+fn settle(state: TurnState) -> TurnStep {
+    let decision = match state.verdict {
+        Verdict::Unchecked => TurnDecision::Check,
+        Verdict::Sound => TurnDecision::Finish,
+        Verdict::Doubtful | Verdict::Broken
+            if !state.told && state.repairs < MAXIMUM_REPAIRS && state.steps < MAXIMUM_TURN_STEPS =>
+        {
+            let next = TurnState { repairs: state.repairs + 1, told: true, ..state };
+            return TurnStep { next, decision: TurnDecision::Repair };
+        }
+        // Told, and it stands by the model: a lid that sits apart may be what was wanted.
+        Verdict::Doubtful if state.told => TurnDecision::Finish,
+        Verdict::Doubtful | Verdict::Broken => TurnDecision::FinishFlawed,
+    };
+    TurnStep { next: state, decision }
+}
+
+/// Count one tool result. `changed` means the tool changed the model.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_tool_result(state: TurnState, failed: bool, changed: bool) -> TurnState {
+    let next = TurnState { failures: if failed { state.failures.saturating_add(1) } else { 0 }, ..state };
+    if changed { TurnState { verdict: Verdict::Unchecked, told: false, ..next } } else { next }
 }
 
 /// Whether an edit prepared against `base` may land on a document now at `current`.
@@ -236,4 +295,69 @@ const MEBIBYTE: u64 = 1 << 20;
 pub fn memory_plan(available: u64) -> MemoryPlan {
     let share = |divisor: u64, most: u64| (available / divisor).min(most * MEBIBYTE);
     MemoryPlan { engine_cache_bytes: share(8, 256), gpu_bytes: share(4, 768) }
+}
+
+// --------------------------------------------------------------- storage ----
+
+/// Whether a long boolean's current group takes another operand. `size` counts the operands in
+/// it and `last` is a byte of the newest one's name.
+///
+/// Groups end where the operands say so, not at fixed positions. A feature added at the front
+/// would shift every fixed group, and every step would run again.
+pub fn joins_group(size: u32, last: u8) -> bool {
+    size < 2 || (size < 4 && last & 1 == 1)
+}
+
+/// What the last build still has to put on disk.
+///
+/// Shapes go first and the build that names them last, so a crash in between leaves spare
+/// shapes and never a build without its shapes. A newer build replaces the list: the values a
+/// slider passed through are never written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SaveState {
+    /// Shapes not written yet.
+    pub shapes: u32,
+    /// The build itself is not written yet.
+    pub build: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveEvent {
+    /// A build finished, with this many shapes that are not on disk.
+    Built { shapes: u32 },
+    /// The host has a quiet moment.
+    Quiet,
+    /// A shape could not be written, so nothing may name it.
+    ShapeFailed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveEffect {
+    None,
+    WriteShape,
+    WriteBuild,
+}
+
+pub fn save_step(state: SaveState, event: SaveEvent) -> (SaveState, SaveEffect) {
+    match event {
+        SaveEvent::Built { shapes } => (SaveState { shapes, build: true }, SaveEffect::None),
+        SaveEvent::Quiet if state.shapes > 0 => {
+            (SaveState { shapes: state.shapes - 1, ..state }, SaveEffect::WriteShape)
+        }
+        SaveEvent::Quiet if state.build => (SaveState { build: false, ..state }, SaveEffect::WriteBuild),
+        SaveEvent::Quiet => (state, SaveEffect::None),
+        SaveEvent::ShapeFailed => (SaveState { build: false, ..state }, SaveEffect::None),
+    }
+}
+
+/// Bytes of geometry to keep on disk: a tenth of what is free or already ours, at most 1 GiB.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn storage_budget(free: u64, ours: u64) -> u64 {
+    (free.saturating_add(ours) / 10).min(1024 * MEBIBYTE)
+}
+
+/// Going over stored files from the newest to the oldest: the total with this one, or `None`
+/// when it has to go.
+pub fn keep_stored(total: u64, size: u64, budget: u64) -> Option<u64> {
+    total.checked_add(size).filter(|total| *total <= budget)
 }

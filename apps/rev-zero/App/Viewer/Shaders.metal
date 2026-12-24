@@ -12,7 +12,11 @@ struct Frame {
     float edgeWidth;   // pixels
     float gridStep;    // millimetres between fine lines
     float4 grid;       // centre xy, height z, radius w
+    float4 cut;        // plane normal xyz and offset w; what lies beyond is not drawn
 };
+
+// Clipping in the vertex stage keeps the GPU's hidden surface removal, which a discard would turn off.
+static float kept(float3 world, constant Frame &frame) { return frame.cut.w - dot(world, frame.cut.xyz); }
 
 struct Instance {
     float4x4 transform;
@@ -25,6 +29,15 @@ static float3 linear(float3 color) { return pow(max(color, 0), 2.2); }
 
 struct PackedVertex { packed_float3 position; packed_float3 normal; };
 
+struct SurfaceOut {
+    float4 position [[position]];
+    float kept [[clip_distance]] [1];
+    float3 world;
+    float3 normal;
+    float4 color [[flat]];
+    float selected [[flat]];
+};
+
 struct Surface {
     float4 position [[position]];
     float3 world;
@@ -33,7 +46,7 @@ struct Surface {
     float selected [[flat]];
 };
 
-vertex Surface surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
+vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
                               const device PackedVertex *vertices [[buffer(0)]],
                               const device Instance *instances [[buffer(1)]],
                               constant Frame &frame [[buffer(2)]]) {
@@ -43,10 +56,11 @@ vertex Surface surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[ins
     // Cofactors, so normals stay right under uneven scale and mirroring.
     float3 x = instance.transform[0].xyz, y = instance.transform[1].xyz, z = instance.transform[2].xyz;
     float3 normal = float3(in.normal);
-    Surface out;
+    SurfaceOut out;
     out.position = frame.viewProjection * world;
+    out.kept[0] = kept(world.xyz, frame);
     out.world = world.xyz;
-    out.normal = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
+    out.normal = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z) * sign(dot(cross(x, y), z));
     out.color = instance.color;
     out.selected = instance.flags.x;
     return out;
@@ -55,7 +69,9 @@ vertex Surface surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[ins
 fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame [[buffer(2)]]) {
     float3 view = normalize(frame.eye.xyz - in.world);
     float3 normal = normalize(in.normal);
-    // Both sides are lit: flat shapes have only one, and a mirrored part turns the other way.
+    // In a model cut open, the inside of a surface is where the cut went through material.
+    if (any(frame.cut.xyz != 0) && dot(normal, view) < -0.02 && in.color.a == 1) return float4(linear(float3(0.95, 0.52, 0.20)), 1);
+    // Both sides are lit: flat shapes have only one.
     if (dot(normal, view) < 0) normal = -normal;
     float3 key = normalize(view + float3(0, 0, 0.9));
     float sky = 0.5 + 0.5 * normal.z;
@@ -67,6 +83,13 @@ fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame 
     return float4(color * in.color.a, in.color.a);
 }
 
+struct LineOut {
+    float4 position [[position]];
+    float kept [[clip_distance]] [1];
+    float across;
+    float4 color [[flat]];
+};
+
 struct Line {
     float4 position [[position]];
     float across;
@@ -74,7 +97,7 @@ struct Line {
 };
 
 /// Each edge is a screen-space strip two triangles wide, a set number of pixels thick.
-vertex Line edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
+vertex LineOut edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
                         const device packed_float3 *points [[buffer(0)]],
                         const device Instance *instances [[buffer(1)]],
                         constant Frame &frame [[buffer(2)]]) {
@@ -82,8 +105,10 @@ vertex Line edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_
     uint corner = corners[vertexID % 6];
     uint edge = vertexID / 6;
     Instance instance = instances[instanceID];
-    float4 a = frame.viewProjection * instance.transform * float4(float3(points[edge * 2]), 1);
-    float4 b = frame.viewProjection * instance.transform * float4(float3(points[edge * 2 + 1]), 1);
+    float4 start = instance.transform * float4(float3(points[edge * 2]), 1);
+    float4 end = instance.transform * float4(float3(points[edge * 2 + 1]), 1);
+    float4 a = frame.viewProjection * start;
+    float4 b = frame.viewProjection * end;
     float4 here = corner < 2 ? a : b;
     float side = (corner & 1) ? 1 : -1;
     float2 direction = (b.xy / b.w - a.xy / a.w) * frame.viewport;
@@ -92,7 +117,8 @@ vertex Line edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_
     here.xy += across * side * (frame.edgeWidth + 1) / frame.viewport * here.w;
     // Slightly nearer than the surface it lies on. Depth is reversed, so nearer is larger.
     here.z *= 1.0015;
-    Line out;
+    LineOut out;
+    out.kept[0] = kept(corner < 2 ? start.xyz : end.xyz, frame);
     out.position = (a.w <= 0 || b.w <= 0) ? float4(0, 0, -1, 1) : here;
     out.across = side * (frame.edgeWidth + 1);
     out.color = instance.flags.x > 0.5 ? frame.accent : float4(frame.ink.rgb, frame.ink.a * instance.color.a);

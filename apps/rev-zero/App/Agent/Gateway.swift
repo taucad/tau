@@ -45,7 +45,10 @@ nonisolated enum Gateway {
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue("openscad", forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
-        request.httpBody = try JSONEncoder().encode(body)
+        // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try encoder.encode(body)
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

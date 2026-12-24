@@ -51,11 +51,17 @@ type Hit = { t: number; u: number; v: number; face: number; isUndecided?: boolea
 
 type ParameterBox = readonly [number, number, number, number];
 
+/** A face's segments `u0 v0 u1 v1`, and the least and the largest `v` of each run of {@link segmentRun} of them. */
+type TrimSegments = Readonly<{ segments: Float64Array; runs: Float64Array }>;
+
+/** Segments a run holds: a ray's test in a face of many thousand segments reads the few runs its `v` is in. */
+const segmentRun = 32;
+
 type PartCache = {
   words: PartWords;
   hierarchy: Hierarchy;
   surfaces: Map<number, Surface | undefined>;
-  trims: Map<number, Float64Array>;
+  trims: Map<number, TrimSegments>;
   grids: WeakMap<Record<string, unknown>, Float64Array>;
 };
 
@@ -190,13 +196,24 @@ const flattenTrims = (words: PartWords, face: number): Float64Array => {
   return Float64Array.from(out);
 };
 
-const trimSegments = (cache: PartCache, face: number): Float64Array => {
-  let segments = cache.trims.get(face);
-  if (!segments) {
-    segments = flattenTrims(cache.words, face);
-    cache.trims.set(face, segments);
+const trimSegments = (cache: PartCache, face: number): TrimSegments => {
+  let trims = cache.trims.get(face);
+  if (!trims) {
+    const segments = flattenTrims(cache.words, face);
+    const runs = new Float64Array(Math.ceil(segments.length / (segmentRun * 4)) * 2);
+    for (let run = 0; run * 2 < runs.length; run++) {
+      const [first, last] = [run * segmentRun * 4, Math.min((run + 1) * segmentRun * 4, segments.length)];
+      let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+      for (let at = first + 1; at < last; at += 2) {
+        low = Math.min(low, segments[at]!);
+        high = Math.max(high, segments[at]!);
+      }
+      runs.set([low, high], run * 2);
+    }
+    trims = { segments, runs };
+    cache.trims.set(face, trims);
   }
-  return segments;
+  return trims;
 };
 
 // oxlint-disable-next-line max-params -- A face and a parameter pair.
@@ -211,12 +228,24 @@ const insideTrim = (cache: PartCache, face: number, u: number, v: number): boole
   if ((words.faces[face * recordWords.face + 4]! & faceFlag.untrimmed) !== 0) {
     return true;
   }
-  const segments = trimSegments(cache, face);
+  const { segments, runs } = trimSegments(cache, face);
   let inside = false;
-  for (let index = 0; index < segments.length; index += 4) {
-    const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
-    if (av > v !== bv > v && au + ((v - av) * (bu - au)) / (bv - av) > u) {
-      inside = !inside;
+  for (let run = 0; run * 2 < runs.length; run++) {
+    // Every `v` of the run is on one side: none of its segments crosses.
+    if (runs[run * 2]! > v || runs[run * 2 + 1]! <= v) {
+      continue;
+    }
+    const last = Math.min((run + 1) * segmentRun * 4, segments.length);
+    for (let index = run * segmentRun * 4; index < last; index += 4) {
+      const av = segments[index + 1]!;
+      const bv = segments[index + 3]!;
+      if (av > v === bv > v) {
+        continue;
+      }
+      const au = segments[index]!;
+      if (au + ((v - av) * (segments[index + 2]! - au)) / (bv - av) > u) {
+        inside = !inside;
+      }
     }
   }
   return inside;
@@ -231,7 +260,7 @@ const isTrimmedAway = (cache: PartCache, face: number, [u0, u1, v0, v1]: Paramet
   if (u1 < faceU0 || u0 > faceU1 || v1 < faceV0 || v0 > faceV1) {
     return true;
   }
-  const segments = trimSegments(cache, face);
+  const { segments } = trimSegments(cache, face);
   for (let index = 0; index < segments.length; index += 4) {
     const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
     if (Math.max(au, bu) >= u0 && Math.min(au, bu) <= u1 && Math.max(av, bv) >= v0 && Math.min(av, bv) <= v1) {

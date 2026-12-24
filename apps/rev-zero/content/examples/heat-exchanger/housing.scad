@@ -28,5 +28,5 @@ difference() {
     translate([0, 0, 22]) port_hole();
     translate([0, 0, core_length - 22]) rotate([0, 0, 180]) port_hole();
     at_bolts() translate([0, 0, -1]) cylinder(h = core_length + 2, d = bolt_diameter + 0.5, $fn = 32);
-    if (cutaway) translate([0, -flange, -1]) cube([flange, flange, core_length + 2]);
+    if (cutaway) translate([-flange, -flange, -1]) cube([flange, flange, core_length + 2]);
 }

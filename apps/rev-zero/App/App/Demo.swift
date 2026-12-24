@@ -59,8 +59,9 @@ enum Demo {
         viewer.dataSource = shared
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(viewer, animated: false)
-        // It reads the file in a process of its own and does not say when it is done.
-        try await Task.sleep(for: .seconds(8))
+        // It reads the file in a process of its own and does not say when it is done. Covering the first screen
+        // cancels the work that screen started, which is this, so the wait is a task apart.
+        await Task { try? await Task.sleep(for: .seconds(15)) }.value
     }
 
     private static var shared: Shared?

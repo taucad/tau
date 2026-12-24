@@ -68,7 +68,7 @@ def Xform "HeatExchanger" (
             double3 xformOp:translate = (0, 0, 0.01)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
-            def Xform "A" (
+            def Xform "Bolt_1" (
                 prepend payload = @./bolt.scad@
             )
             {
@@ -76,7 +76,7 @@ def Xform "HeatExchanger" (
                 uniform token[] xformOpOrder = ["xformOp:translate"]
             }
 
-            def Xform "B" (
+            def Xform "Bolt_2" (
                 prepend payload = @./bolt.scad@
             )
             {
@@ -84,7 +84,7 @@ def Xform "HeatExchanger" (
                 uniform token[] xformOpOrder = ["xformOp:translate"]
             }
 
-            def Xform "C" (
+            def Xform "Bolt_3" (
                 prepend payload = @./bolt.scad@
             )
             {
@@ -92,7 +92,7 @@ def Xform "HeatExchanger" (
                 uniform token[] xformOpOrder = ["xformOp:translate"]
             }
 
-            def Xform "D" (
+            def Xform "Bolt_4" (
                 prepend payload = @./bolt.scad@
             )
             {

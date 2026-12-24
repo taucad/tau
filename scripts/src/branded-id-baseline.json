@@ -17,26 +17,7 @@
     "apps/libs/share": "GI6",
     "apps/libs/ui-core": "GI6",
     "apps/ui": "GI7",
-    "apps/ui-e2e": "GI7",
-    "libs/agent-observability": "GI4",
-    "libs/agent-tools": "GI4",
-    "libs/api-extractor": "GI4",
-    "libs/chat": "GI4",
-    "libs/file-links": "GI4",
-    "libs/fs-bridge": "GI4",
-    "libs/sandbox": "GI4",
-    "libs/shell-service": "GI4",
-    "libs/tau-examples": "GI4",
-    "libs/telemetry": "GI4",
-    "libs/types": "GI4",
-    "libs/vite": "GI4",
-    "libs/xstate-testing": "GI4",
-    "packages/agent-host": "GI3",
-    "packages/agent-plugin": "GI3",
-    "packages/cli": "GI3",
-    "packages/host": "GI3",
-    "packages/jobs": "GI3",
-    "packages/mcp": "GI3"
+    "apps/ui-e2e": "GI7"
   },
   "projects": {
     "apps/desktop": {

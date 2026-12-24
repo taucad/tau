@@ -28,8 +28,11 @@ import { fileURLToPath } from 'node:url';
  * Before that: re-based in RR0 (React Router 8 migration) on the cleaned output, once no worker bundle, WASM file or
  * client asset is left in it (`check-server-output.mts`), and raised by 128 KiB for the shared close glyph
  * (`CloseIcon`, OP30).
+ *
+ * Raised by 4,096 bytes on 2026-12-24, to 34,072,039: handing a BRep parameter drag from the kernel to its program adds
+ * about 4,100 bytes to the parameter lane and the CAD unit, and `main` had about 2,300 left (measured 34,069,750).
  */
-const ssrBundleByteBudget = 33_940_967 + 126_976;
+const ssrBundleByteBudget = 33_940_967 + 126_976 + 4096;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

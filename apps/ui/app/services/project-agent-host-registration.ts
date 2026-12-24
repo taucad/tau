@@ -7,6 +7,7 @@ import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-s
 import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
 import { chatIdSchema, generateCommandId } from '@taucad/agent-host/wire';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export type ProjectAgentHostRegistration = Readonly<{ release: () => Promise<void> }>;
 
@@ -23,7 +24,7 @@ const backendDurability: Readonly<Record<FileSystemBackend, StorageDurabilityCla
 };
 
 /* A project whose storage row cannot be read keeps the strictest probe. */
-const projectDurability = async (projectId: string): Promise<StorageDurabilityClass> => {
+const projectDurability = async (projectId: WorkingCopyId): Promise<StorageDurabilityClass> => {
   try {
     const config = await getProjectFileSystemConfig(projectId);
     return config === undefined ? 'exclusive-append' : backendDurability[config.backend];
@@ -63,7 +64,7 @@ const probeAttach = async (client: AgentChannelClient): Promise<void> => {
  * process, so the page retains nothing.
  */
 export const registerProjectAgentHost = async (
-  projectId: string,
+  projectId: WorkingCopyId,
   attachmentId: string,
 ): Promise<ProjectAgentHostRegistration> => {
   const localHost = localAgentHostId();

@@ -72,7 +72,7 @@ import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js'
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
@@ -81,6 +81,8 @@ import type { ForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
 import type { IdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { systemSkillsOverlay } from '@taucad/agent-host-ui/workers/system-skills-overlay';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { AgentPageId, ProjectHostId } from '#workers/agent-host-ids.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 type ProjectFileSystemBridge = Pick<
   FileSystemBridgeProxy,
@@ -111,12 +113,12 @@ type ProjectFileSystemBridge = Pick<
 /** What the worker as a whole gives each project host. */
 export type ResidentWorkerContext = Readonly<{
   /** This tab's id among the origin's tabs (RH-R5). */
-  tabId: string;
-  requestRebridge?: (projectId: string, hostId: string) => void;
+  tabId: AgentPageId;
+  requestRebridge?: (projectId: WorkingCopyId, hostId: ProjectHostId) => void;
   /** Runtime telemetry: one finished entry back to the page reporter (FR-14), fire-and-forget. */
   forwardTelemetry?: ForwardEntry;
   /** `arrange_workbench` set these leaves in a view: the page, which holds the device's storage, records them (BD7). */
-  viewFieldsSet?: (set: Readonly<{ projectId: string; viewId: string; fields: ViewFieldsSet }>) => void;
+  viewFieldsSet?: (set: Readonly<{ projectId: WorkingCopyId; viewId: WorkbenchViewId; fields: ViewFieldsSet }>) => void;
   visibility: NonNullable<BrowserChatStoreOptions['visibility']>;
   /** A composer took focus, a fact that precedes a send (C7); absent in tests that have no page. */
   composerFocus?: Readonly<{ subscribe: (listener: () => void) => () => void }>;
@@ -126,7 +128,7 @@ export type ResidentWorkerContext = Readonly<{
 
 /** One project host incarnation (RH-R4): its launcher serves every stream of the project. */
 export type BrowserProjectHost = Readonly<{
-  hostId: string;
+  hostId: ProjectHostId;
   needsRebridge: () => boolean;
   /** Read this host's current leadership actor without taking a lock. */
   stoppability: (chatId: ChatId) => ReturnType<AgentLauncher['stoppability']>;

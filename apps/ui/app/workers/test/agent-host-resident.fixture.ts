@@ -11,14 +11,11 @@ import { connectAgentWorkerChannel, serveTurnPlacementChannel } from '@taucad/ag
 import type { TurnPlacementFact } from '@taucad/agent-host';
 import type { createBrowserAgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
-import {
-  agentHostWorkerProtocolSchemas,
-  generateAgentHostSessionId,
-  parseAgentHostWorkerConnect,
-} from '#workers/agent-host.contract.js';
+import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { randomUuid } from '@taucad/utils/id';
 import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
+import { generateAgentHostSessionId } from '#workers/agent-host-ids.js';
 
 let provider: FileSystemProvider | undefined;
 

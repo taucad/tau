@@ -10,8 +10,6 @@ import type {
 } from '@taucad/agent-host';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
-import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
@@ -27,10 +25,15 @@ import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import type { PageTelemetryContext } from '#telemetry/page-telemetry.js';
 import { z } from 'zod';
-import { lengthUnits } from '@taucad/workbench';
+import { lengthUnits, workbenchViewIdSchema } from '@taucad/workbench';
 import type { ViewFieldsSet } from '@taucad/chat/rpc';
 import { skillMetadataSchema } from '@taucad/chat/schemas';
 import { readBuildIdentity } from '#lib/build-identity.js';
+import type { AgentPageId, ProjectHostId, AgentHostSessionId } from '#workers/agent-host-ids.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkbenchViewId } from '@taucad/workbench';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
 
 /** The worker's hello and leadership `build` (I32), compared for equality between workers (`#lib/build-identity`). */
 export const agentHostWorkerBuild = readBuildIdentity();
@@ -101,8 +104,8 @@ export type AgentHostAdmissionConfig = Omit<
  * (RH-R4, I31).
  */
 export type AgentHostProjectProvide = {
-  readonly projectId: string;
-  readonly hostId: string;
+  readonly projectId: WorkingCopyId;
+  readonly hostId: ProjectHostId;
   readonly fileSystemPort: MessagePort;
   readonly projectRootPort: MessagePort;
   /** Deployment-controlled machine tool admission, absent means disabled. */
@@ -114,7 +117,7 @@ export type AgentHostProjectProvide = {
   /** The project's placement session in the file-manager worker (W8 TS-S5); required, so no turn runs unplaced (D13). */
   readonly placementPort: MessagePort;
   readonly projectStorage: ProjectFileSystemConfig;
-  readonly authority: { readonly projectId: string; readonly workspaceId: string };
+  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: 'live' };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;
   /**
@@ -157,8 +160,8 @@ export type AgentHostProjectProvide = {
  * `hostId` swaps them in and keeps its launcher and runs; the page then disposes the ones it replaced.
  */
 export type AgentHostProjectRebridge = {
-  readonly projectId: string;
-  readonly hostId: string;
+  readonly projectId: WorkingCopyId;
+  readonly hostId: ProjectHostId;
   readonly fileSystemPort: MessagePort;
   readonly projectRootPort: MessagePort;
   /** Omitted for a retiring host with a successor, whose placement it must not fence. */
@@ -209,7 +212,7 @@ export type AgentHostExternalContext = {
 /** One project in the worker: the host incarnation that serves it, if any, and the worker's capability (LT14). */
 export type AgentHostProjectStatus = {
   readonly needsRebridge?: boolean | undefined;
-  readonly hostId?: string | undefined;
+  readonly hostId?: ProjectHostId | undefined;
   readonly capability: AgentHostCapabilityReport;
 };
 
@@ -227,7 +230,7 @@ export type AgentHostWorkerProtocol = {
   readonly calls: {
     /** This tab's identity among the origin's tabs (RH-R5); sent once per worker incarnation. */
     readonly init: {
-      readonly args: { readonly tabId: string };
+      readonly args: { readonly tabId: AgentPageId };
       readonly result: undefined;
       readonly wireResult: unknown;
     };
@@ -238,7 +241,7 @@ export type AgentHostWorkerProtocol = {
     /** Open a project host; answers the incarnation it replaced, whose bridges the page disposes. */
     readonly provide: {
       readonly args: AgentHostProjectProvide;
-      readonly result: { readonly replaced?: string | undefined };
+      readonly result: { readonly replaced?: ProjectHostId | undefined };
     };
     /** Swap fresh bridges into an open host; `needs` when no open host has that id, and the worker closes the ports. */
     readonly rebridge: {
@@ -247,27 +250,27 @@ export type AgentHostWorkerProtocol = {
     };
     /** The project's last client closed: close its host if it is still the one named (RH-R4, I31). */
     readonly release: {
-      readonly args: { readonly projectId: string; readonly hostId: string };
+      readonly args: { readonly projectId: WorkingCopyId; readonly hostId: ProjectHostId };
       readonly result: undefined;
       readonly wireResult: unknown;
     };
     /** Serve one stream on a project host; `needs` when this worker has no host with that id (a new incarnation). */
     readonly connect: {
-      readonly args: { readonly projectId: string; readonly hostId: string; readonly port: MessagePort };
+      readonly args: { readonly projectId: WorkingCopyId; readonly hostId: ProjectHostId; readonly port: MessagePort };
       readonly result: { readonly status: 'connected' | 'needs' };
     };
     readonly status: {
-      readonly args: { readonly projectId: string };
+      readonly args: { readonly projectId: WorkingCopyId };
       readonly result: AgentHostProjectStatus;
     };
     readonly runStoppability: {
-      readonly args: { readonly projectId: string; readonly chatId: ChatId };
+      readonly args: { readonly projectId: WorkingCopyId; readonly chatId: ChatId };
       readonly result: AgentHostRunStoppability;
     };
     /** The page showed a live run's model text at `at` (T10): the host reports it with the run's facts. */
     readonly runPresented: {
       readonly args: {
-        readonly projectId: string;
+        readonly projectId: WorkingCopyId;
         readonly chatId: ChatId;
         readonly runId: StoredRunId;
         readonly at: number;
@@ -281,7 +284,7 @@ export type AgentHostWorkerProtocol = {
      */
     readonly runRated: {
       readonly args: {
-        readonly projectId: string;
+        readonly projectId: WorkingCopyId;
         readonly chatId: ChatId;
         readonly runId: StoredRunId;
         readonly value: 'positive' | 'negative';
@@ -304,35 +307,22 @@ export type AgentHostWorkerProtocol = {
     };
   };
   readonly notifies: {
-    readonly rebridgeRequested: { readonly args: { readonly projectId: string; readonly hostId: string } };
+    readonly rebridgeRequested: {
+      readonly args: { readonly projectId: WorkingCopyId; readonly hostId: ProjectHostId };
+    };
     /** `arrange_workbench` wrote these inheritable leaves in a view; the page records them as set (BD7). */
     readonly viewFieldsSet: {
-      readonly args: { readonly projectId: string; readonly viewId: string; readonly fields: ViewFieldsSet };
+      readonly args: {
+        readonly projectId: WorkingCopyId;
+        readonly viewId: WorkbenchViewId;
+        readonly fields: ViewFieldsSet;
+      };
     };
     /** One finished runtime telemetry entry for the page reporter, fire-and-forget; the page validates it. */
     readonly telemetry: { readonly args: { readonly entry: unknown } };
   };
   readonly listens: Record<never, never>;
 };
-
-/**
- * One connection of the page to the agent-host worker: the page mints a fresh one each time it boots the worker, and
- * the worker's control channel is keyed by it. Both ends are one build, and the id is never stored.
- */
-export type AgentHostSessionId = Id<'AgentHostSessionId'>;
-
-/** An agent-host session id: `ahs_` and 21 letters or digits. */
-export const agentHostSessionIdSchema: IdSchema<AgentHostSessionId> = idSchema(
-  prefixedIdFormat({ prefix: idPrefix.agentHostSession, noun: 'agent-host session id' }),
-);
-
-/**
- * Mint an agent-host session id.
- *
- * @returns A fresh `ahs_` id.
- */
-export const generateAgentHostSessionId = (): AgentHostSessionId =>
-  agentHostSessionIdSchema.parse(generatePrefixedId(idPrefix.agentHostSession));
 
 export type AgentHostWorkerConnect = {
   readonly type: 'agent-host/connect';
@@ -445,8 +435,8 @@ const capabilityReportSchema = z.union([
   }),
 ]);
 const provideSchema = z.strictObject({
-  projectId: nonEmptyString,
-  hostId: nonEmptyString,
+  projectId: workingCopyIdSchema,
+  hostId: projectHostIdSchema,
   fileSystemPort: messagePortSchema,
   projectRootPort: messagePortSchema,
   machinesEnabled: z.boolean().optional(),
@@ -455,7 +445,7 @@ const provideSchema = z.strictObject({
   revisionsPort: messagePortSchema.optional(),
   placementPort: messagePortSchema,
   projectStorage: projectStorageSchema,
-  authority: z.strictObject({ projectId: nonEmptyString, workspaceId: nonEmptyString }),
+  authority: z.strictObject({ projectId: workingCopyIdSchema, workspaceId: z.literal('live') }),
   gatewayBaseUrl: z.url(),
   systemPrompt: z.string(),
   systemPromptBlocks: z.union([
@@ -493,13 +483,13 @@ const durabilitySchema = z.enum(['exclusive-append', 'stream-append', 'transacti
 export const agentHostWorkerProtocolSchemas = {
   hello: agentWireHelloSchema,
   calls: {
-    init: { args: z.strictObject({ tabId: nonEmptyString }), result: z.unknown() },
+    init: { args: z.strictObject({ tabId: agentPageIdSchema }), result: z.unknown() },
     capabilities: { args: z.strictObject({ durability: durabilitySchema }), result: capabilityReportSchema },
-    provide: { args: provideSchema, result: z.strictObject({ replaced: nonEmptyString.optional() }) },
+    provide: { args: provideSchema, result: z.strictObject({ replaced: projectHostIdSchema.optional() }) },
     rebridge: {
       args: z.strictObject({
-        projectId: nonEmptyString,
-        hostId: nonEmptyString,
+        projectId: workingCopyIdSchema,
+        hostId: projectHostIdSchema,
         fileSystemPort: messagePortSchema,
         projectRootPort: messagePortSchema,
         placementPort: messagePortSchema.optional(),
@@ -508,26 +498,29 @@ export const agentHostWorkerProtocolSchemas = {
       }),
       result: z.strictObject({ status: z.enum(['rebridged', 'needs']) }),
     },
-    release: { args: z.strictObject({ projectId: nonEmptyString, hostId: nonEmptyString }), result: z.unknown() },
+    release: {
+      args: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema }),
+      result: z.unknown(),
+    },
     connect: {
-      args: z.strictObject({ projectId: nonEmptyString, hostId: nonEmptyString, port: messagePortSchema }),
+      args: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema, port: messagePortSchema }),
       result: z.strictObject({ status: z.enum(['connected', 'needs']) }),
     },
     status: {
-      args: z.strictObject({ projectId: nonEmptyString }),
+      args: z.strictObject({ projectId: workingCopyIdSchema }),
       result: z.strictObject({
-        hostId: nonEmptyString.optional(),
+        hostId: projectHostIdSchema.optional(),
         needsRebridge: z.boolean().optional(),
         capability: capabilityReportSchema,
       }),
     },
     runStoppability: {
-      args: z.strictObject({ projectId: nonEmptyString, chatId: chatIdSchema }),
+      args: z.strictObject({ projectId: workingCopyIdSchema, chatId: chatIdSchema }),
       result: z.enum(['stoppable', 'other-build', 'background-window']),
     },
     runPresented: {
       args: z.strictObject({
-        projectId: nonEmptyString,
+        projectId: workingCopyIdSchema,
         chatId: chatIdSchema,
         runId: storedRunIdSchema,
         at: z.number().nonnegative(),
@@ -536,7 +529,7 @@ export const agentHostWorkerProtocolSchemas = {
     },
     runRated: {
       args: z.strictObject({
-        projectId: nonEmptyString,
+        projectId: workingCopyIdSchema,
         chatId: chatIdSchema,
         runId: storedRunIdSchema,
         value: z.enum(['positive', 'negative']),
@@ -548,8 +541,12 @@ export const agentHostWorkerProtocolSchemas = {
     composerFocus: { args: z.strictObject({}), result: z.unknown() },
   },
   notifies: {
-    rebridgeRequested: z.strictObject({ projectId: nonEmptyString, hostId: nonEmptyString }),
-    viewFieldsSet: z.strictObject({ projectId: nonEmptyString, viewId: nonEmptyString, fields: viewFieldsSetSchema }),
+    rebridgeRequested: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema }),
+    viewFieldsSet: z.strictObject({
+      projectId: workingCopyIdSchema,
+      viewId: workbenchViewIdSchema,
+      fields: viewFieldsSetSchema,
+    }),
     telemetry: z.strictObject({ entry: z.unknown() }),
   },
   listens: {},

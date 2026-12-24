@@ -51,8 +51,8 @@ const settle = async (): Promise<void> => {
  */
 const connectWorker = async (): Promise<PageChannel> => {
   const { connectAgentWorkerChannel } = await import('@taucad/agent-host/channel-client');
-  const { agentHostWorkerProtocolSchemas, generateAgentHostSessionId } =
-    await import('#workers/agent-host.contract.js');
+  const { agentHostWorkerProtocolSchemas } = await import('#workers/agent-host.contract.js');
+  const { generateAgentHostSessionId } = await import('#workers/agent-host-ids.js');
   await import('#workers/agent-host.worker.js');
   const { port1, port2 } = new MessageChannel();
   const sessionId = generateAgentHostSessionId();

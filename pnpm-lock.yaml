@@ -5357,6 +5357,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../packages/core/bundler
+      '@taucad/cache-core':
+        specifier: workspace:*
+        version: link:../../packages/core/cache
       '@taucad/cadmpeg':
         specifier: workspace:*
         version: link:../../packages/plugins/cadmpeg

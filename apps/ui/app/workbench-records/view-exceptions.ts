@@ -12,11 +12,12 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { viewFieldPaths } from '@taucad/workbench';
-import type { ViewFieldPath } from '@taucad/workbench';
+import type { ViewFieldPath, WorkbenchViewId } from '@taucad/workbench';
 import type { SectionDefinition } from '@taucad/preferences';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { createSectionStore } from '#preferences/section-store.js';
 import type { SectionStore, SectionWriteResult } from '#preferences/section-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The most views that may hold exceptions on one device. */
 export const maxExceptionViews = 200;
@@ -34,11 +35,11 @@ export type ViewExceptions = z.infer<typeof viewExceptionsSchema>;
 
 /** One change to the exceptions list. */
 export type ViewExceptionsWrite =
-  | Readonly<{ kind: 'add'; projectId: string; viewId: string; leaf: ViewFieldPath }>
-  | Readonly<{ kind: 'remove'; projectId: string; viewId: string; leaf: ViewFieldPath }>
-  | Readonly<{ kind: 'clearView'; projectId: string; viewId: string }>
-  | Readonly<{ kind: 'copy'; projectId: string; from: string; to: string }>
-  | Readonly<{ kind: 'dropProject'; projectId: string }>;
+  | Readonly<{ kind: 'add'; projectId: WorkingCopyId; viewId: WorkbenchViewId; leaf: ViewFieldPath }>
+  | Readonly<{ kind: 'remove'; projectId: WorkingCopyId; viewId: WorkbenchViewId; leaf: ViewFieldPath }>
+  | Readonly<{ kind: 'clearView'; projectId: WorkingCopyId; viewId: WorkbenchViewId }>
+  | Readonly<{ kind: 'copy'; projectId: WorkingCopyId; from: string; to: string }>
+  | Readonly<{ kind: 'dropProject'; projectId: WorkingCopyId }>;
 
 /** No exceptions. */
 export const emptyViewExceptions: ViewExceptions = Object.freeze({ version: 1, byProject: {} });
@@ -50,7 +51,11 @@ const own = <Value>(record: Readonly<Record<string, Value>>, key: string): Value
   Object.hasOwn(record, key) ? record[key] : undefined;
 
 /* The project's views moved to the end of the key order, so the first key is the project written longest ago. */
-const withProject = (byProject: ViewExceptions['byProject'], projectId: string, views: Views): ViewExceptions => {
+const withProject = (
+  byProject: ViewExceptions['byProject'],
+  projectId: WorkingCopyId,
+  views: Views,
+): ViewExceptions => {
   const { [projectId]: _previous, ...others } = byProject;
   const next: ViewExceptions['byProject'] =
     Object.keys(views).length === 0 ? others : { ...others, [projectId]: views };
@@ -82,7 +87,7 @@ const capped = (byProject: ViewExceptions['byProject'], keep: string): ViewExcep
   return { ...next, [keep]: Object.fromEntries(Object.entries(kept).slice(excess)) };
 };
 
-const withView = (views: Views, viewId: string, leaves: readonly ViewFieldPath[]): Views => {
+const withView = (views: Views, viewId: WorkbenchViewId, leaves: readonly ViewFieldPath[]): Views => {
   const { [viewId]: _previous, ...others } = views;
   return leaves.length === 0 ? others : { ...others, [viewId]: [...leaves] };
 };
@@ -168,8 +173,8 @@ const noLeaves: readonly ViewFieldPath[] = Object.freeze([]);
  */
 export const exceptionsForView = (
   exceptions: ViewExceptions,
-  projectId: string,
-  viewId: string,
+  projectId: WorkingCopyId,
+  viewId: WorkbenchViewId,
 ): readonly ViewFieldPath[] => {
   const views = own(exceptions.byProject, projectId);
   return (views === undefined ? undefined : own(views, viewId)) ?? noLeaves;
@@ -177,15 +182,16 @@ export const exceptionsForView = (
 
 /** Writers over {@link viewExceptionsStore}. Each returns what the section store did. */
 export const viewExceptions = {
-  add: (projectId: string, viewId: string, leaf: ViewFieldPath): SectionWriteResult =>
+  add: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'add', projectId, viewId, leaf }),
-  remove: (projectId: string, viewId: string, leaf: ViewFieldPath): SectionWriteResult =>
+  remove: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'remove', projectId, viewId, leaf }),
-  clearView: (projectId: string, viewId: string): SectionWriteResult =>
+  clearView: (projectId: WorkingCopyId, viewId: WorkbenchViewId): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'clearView', projectId, viewId }),
-  copy: (projectId: string, from: string, to: string): SectionWriteResult =>
+  copy: (projectId: WorkingCopyId, from: string, to: string): SectionWriteResult =>
     viewExceptionsStore.write({ kind: 'copy', projectId, from, to }),
-  dropProject: (projectId: string): SectionWriteResult => viewExceptionsStore.write({ kind: 'dropProject', projectId }),
+  dropProject: (projectId: WorkingCopyId): SectionWriteResult =>
+    viewExceptionsStore.write({ kind: 'dropProject', projectId }),
 } as const;
 
 /**

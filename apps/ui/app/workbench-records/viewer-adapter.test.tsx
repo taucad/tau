@@ -45,6 +45,8 @@ import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
 import { useEmptyDockCommitRef } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
 
 /* The page's admission context over a bare fold, as the project's provider gives it. */
 function FoldProvider({
@@ -69,7 +71,10 @@ const layoutOf = (viewer: ViewerNode): WorkbenchLayout => ({
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const digestOf = (layout: WorkbenchLayout): LayoutDigest =>
-  `sha256:${workbenchRecords.layout.serialize(layout).length.toString(16)}-${JSON.stringify(layout.viewer).length.toString(16)}`;
+  exampleId(
+    contentDigestSchema,
+    `${workbenchRecords.layout.serialize(layout).length.toString(16)}-${JSON.stringify(layout.viewer).length.toString(16)}`,
+  );
 
 const stops: Array<() => void> = [];
 afterEach(() => {
@@ -298,7 +303,7 @@ describe('viewer adapter (A8d)', () => {
       {
         type: 'recordPublished',
         layout: undefined,
-        digest: 'sha256:bad',
+        digest: exampleId(contentDigestSchema, 'bad'),
         origin: 'foreign',
         refusal: { code: 'INVALID_RECORD', message: 'Not a layout' },
         owed: false,

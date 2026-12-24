@@ -27,6 +27,8 @@ import type {
   WorkbenchDockOperations,
 } from '#workbench-records/workbench-adapter.js';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
 
 type Tab = Extract<WorkbenchLaneNode, { kind: 'group' }>['tabs'][number];
 type EditorEvent = Parameters<WorkbenchAdapterEditor['send']>[0];
@@ -235,7 +237,7 @@ function hosted(record: WorkbenchLayout, open: readonly string[], options: Reado
   publish!({
     type: 'recordPublished',
     layout: record,
-    digest: 'sha256:1',
+    digest: exampleId(contentDigestSchema, '1'),
     origin: 'foreign',
     refusal: undefined,
     owed: false,
@@ -305,7 +307,7 @@ describe('workbench adapter hosted by the layout (A8c)', () => {
         ...recordOf('a.ts'),
         workbench: { kind: 'group', tabs: [fileTab('a.ts'), { kind: 'pane', pane: 'model' }] },
       },
-      digest: 'sha256:2',
+      digest: exampleId(contentDigestSchema, '2'),
       origin: 'foreign',
       refusal: undefined,
       owed: false,

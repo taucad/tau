@@ -158,6 +158,7 @@ import type {
 } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 /*
  * Each Workbench pane's body is its own chunk, loaded when its pane first mounts (progressive loading PL5), as the
@@ -257,7 +258,7 @@ export type FilePaneState = {
 
 export type EditorPanelParameters = FilePaneState & {
   filePath: string;
-  paneId?: string;
+  paneId?: EditorPaneId;
   readOnly?: boolean;
 };
 
@@ -1302,7 +1303,7 @@ export function reconcileWorkbenchFiles({
 }: {
   readonly api: DockviewApi;
   readonly openFiles: OpenFile[];
-  readonly activePaneId: string | undefined;
+  readonly activePaneId: EditorPaneId | undefined;
   readonly isMobile: boolean;
   readonly pendingUserFilePath: string | undefined;
   readonly pendingFilePlacements: Map<string, PendingFilePlacement>;
@@ -1510,7 +1511,7 @@ function FileWorkbenchPane({
   waitSlot,
   children,
 }: {
-  readonly paneId: string;
+  readonly paneId: EditorPaneId;
   readonly filePath?: string;
   readonly title: string;
   readonly parameters: FilePaneState;
@@ -1680,7 +1681,7 @@ function isPaneReadOnly(fromDispatch: boolean | undefined, provenance: FileProve
 }
 
 /** The path the editor holds for a pane now: a rename moves it in place, so an edit is checked against it. */
-const selectPanePath = (editorRef: WorkbenchAdapterPorts['editor'], paneId: string): string | undefined =>
+const selectPanePath = (editorRef: WorkbenchAdapterPorts['editor'], paneId: EditorPaneId): string | undefined =>
   editorRef.getSnapshot().context.openFiles.find((file) => file.paneId === paneId)?.path;
 
 export const FileEditor = memo(function ({
@@ -1691,7 +1692,7 @@ export const FileEditor = memo(function ({
   panelApi,
   containerApi,
 }: {
-  readonly paneId: string;
+  readonly paneId: EditorPaneId;
   readonly filePath: string;
   readonly readOnly?: boolean;
   readonly parameters?: EditorPanelParameters;

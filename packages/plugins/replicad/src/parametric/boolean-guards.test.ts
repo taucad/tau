@@ -140,7 +140,10 @@ const moved: Record<string, string> = {
       'when-last.ts': ['let last = 0;', 'const ok = Math.abs(m.z - last) < 27; last = m.z; return ok && m.z > 1;'],
       'when-kept.ts': ['let last;', 'const ok = !last || m.z - last.z < 26; last = m; return ok;'],
       'when-limit.ts': ['let last = 0;', 'const ok = m.z - last < p.y + 26; last = m.z; return ok;'],
-      'when-length.ts': ['let last = 0;', 'const ok = m.z + element.length - last < 215; last = element.length; return ok;'],
+      'when-length.ts': [
+        'let last = 0;',
+        'const ok = m.z + element.length - last < 215; last = element.length; return ok;',
+      ],
     }).map(([name, [state, body]]) => [
       name,
       `drawCircle(30).sketchOnPlane().extrude(p.x + 25).cut(drawCircle(10).sketchOnPlane().extrude(99).translate([0, 0, 5]))

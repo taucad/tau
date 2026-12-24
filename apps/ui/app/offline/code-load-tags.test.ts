@@ -353,9 +353,10 @@ describe('the tags while an update waits (OW9, M5)', () => {
     'should read the tags from the version records and send no message, active %s whole %s',
     async (active, whole, tag) => {
       const postMessage = vi.fn();
+      const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
       const container: WorkerContainer = {
         controller: { postMessage },
-        getRegistration: async () => ({ waiting: {} as ServiceWorker }),
+        getRegistration: async () => waiting,
       };
 
       await expect(

@@ -48,6 +48,7 @@ describe('whenPageIdle without requestIdleCallback (OW9, L1)', () => {
     const busy = vi.fn();
     whenPageIdle(busy, { environment: page });
     for (let elapsed = 0; elapsed < quietLimit - 500; elapsed += 500) {
+      // oxlint-disable-next-line no-await-in-loop -- input arrives in turn, one event per half second.
       await vi.advanceTimersByTimeAsync(500);
       page.target.dispatchEvent(new Event(['pointerdown', 'keydown', 'scroll'][(elapsed / 500) % 3] ?? 'keydown'));
     }
@@ -76,11 +77,11 @@ describe('whenPageIdle without requestIdleCallback (OW9, L1)', () => {
   });
 
   it('should use requestIdleCallback with the timeout where it exists', () => {
-    const request = vi.fn((_callback: () => void, _options: Readonly<{ timeout: number }>) => 7);
+    const request = vi.fn((_callback: () => void, _options: IdleRequestOptions) => 7);
     const cancelIdle = vi.fn();
     const callback = vi.fn();
     const cancel = whenPageIdle(callback, {
-      timeout: 3000,
+      idleTimeout: 3000,
       environment: { ...environment(true), requestIdleCallback: request, cancelIdleCallback: cancelIdle },
     });
     expect(request).toHaveBeenCalledExactlyOnceWith(callback, { timeout: 3000 });

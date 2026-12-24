@@ -26,10 +26,10 @@ const createWriter = (options: Readonly<{ refuse?: boolean; throws?: boolean }> 
       throw new DOMException('Quota exceeded', 'QuotaExceededError');
     }
     if (options.refuse === true) {
-      return 'stopped' as const;
+      return 'stopped';
     }
     stored.set(key, response);
-    return 'stored' as const;
+    return 'stored';
   });
   const writer: OfflineReportWriter = {
     origin,
@@ -63,13 +63,13 @@ const createWriter = (options: Readonly<{ refuse?: boolean; throws?: boolean }> 
 describe('writeOfflineReport (OW9, Observability)', () => {
   it('should write the record through the gated write and post the message, with no payload, to the pages', async () => {
     const { stored, posted, writer, reportKeys } = createWriter();
-    await expect(writeOfflineReport(writer, { event: 'rebuild', props: { boot_entries: 3 } })).resolves.toBe(true);
+    await expect(writeOfflineReport(writer, { event: 'rebuild', props: { bootEntries: 3 } })).resolves.toBe(true);
 
     const [key] = reportKeys();
     expect(key).toBe(offlineReportKey(origin, 1_800_000_000_001, 'n1'));
     expect(parseOfflineReport(await stored.get(key ?? '')?.json())).toStrictEqual({
       event: 'rebuild',
-      props: { boot_entries: 3 },
+      props: { bootEntries: 3 },
       at: 1_800_000_000_001,
     });
     expect(posted).toStrictEqual([{ type: offlineReportMessageType }]);

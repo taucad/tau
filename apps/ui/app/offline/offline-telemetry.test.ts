@@ -27,8 +27,8 @@ const createDevice = () => {
   let present = false;
   const cache = {
     keys: async () => [...records.keys()].map((url) => new Request(url)),
-    match: async (key: RequestInfo | URL) => records.get(String(key))?.clone(),
-    delete: vi.fn(async (key: RequestInfo | URL) => records.delete(String(key))),
+    match: async (key: string) => records.get(key)?.clone(),
+    delete: vi.fn(async (key: string) => records.delete(key)),
     put: async (key: string, response: Response) => {
       records.set(key, response);
     },
@@ -41,12 +41,16 @@ const createDevice = () => {
   /** One exclusive lock per name, shared by the tabs, as `navigator.locks` is. */
   const tails = new Map<string, Promise<unknown>>();
   const lock: FleetLock = async <T>(name: string, callback: () => Promise<T>): Promise<T> => {
-    const previous = tails.get(name) ?? Promise.resolve();
-    const run = previous.then(callback, callback);
-    tails.set(
-      name,
-      run.catch(() => undefined),
-    );
+    const previous = tails.get(name);
+    const run = (async (): Promise<T> => {
+      try {
+        await previous;
+      } catch {
+        // The previous holder's failure releases the lock all the same.
+      }
+      return callback();
+    })();
+    tails.set(name, run);
     return run;
   };
   let clock = 1_000_000;
@@ -248,7 +252,7 @@ describe('offline telemetry events (OW9, Observability)', () => {
       batches: 2,
       settled: false,
     });
-    expect(events.filter(({ event }) => event === 'offline_state').at(-1)?.properties.state).toBe('whole');
+    expect(events.findLast(({ event }) => event === 'offline_state')?.properties.state).toBe('whole');
 
     // A second tab of the same device sends no second `offline_whole` for the build.
     const second = openTab(device, { reading: { whole: true, bytesLeft: 0, bytesTotal: 10 } });
@@ -324,9 +328,11 @@ describe('the worker’s report records (OW9, Observability)', () => {
     const second = openTab(device);
     await Promise.all([first.idle(), second.idle()]);
 
-    const reports = events.filter(({ event }) => event === 'offline_report');
-    expect(reports).toHaveLength(1);
-    expect(reports[0]?.properties).toMatchObject({ report: 'rebuild', boot_entries: 3 });
+    expect(events.filter(({ event }) => event === 'offline_report')).toHaveLength(1);
+    expect(events.find(({ event }) => event === 'offline_report')?.properties).toMatchObject({
+      report: 'rebuild',
+      boot_entries: 3,
+    });
     expect(device.reportKeys()).toStrictEqual([]);
 
     // A report written while the tabs are open is drained on the worker's message, once.

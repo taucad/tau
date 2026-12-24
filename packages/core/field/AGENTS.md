@@ -57,5 +57,3 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - `src/testing.ts` (`@taucad/field-core/testing`) holds the cross-renderer fixtures: the R6 thin-shell ear, drawn by the viewer's `field-trace.browser.test.ts` and the image plugin's `field-march.test.ts`.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.
-
-<!-- Browser lane proof run; reverted before merge. -->

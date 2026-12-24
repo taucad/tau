@@ -121,5 +121,3 @@ Tau Cloud backup and sync come from `apps/libs/billing`: 1 GB on Free, 100 GB on
 ## Lint
 
 Run `pnpm nx lint www` and `pnpm nx typecheck www`. Route type generation precedes both targets. Application, renderer, scripts and tests use strict TypeScript without JavaScript exclusions.
-
-<!-- Browser lane proof run; reverted before merge. -->

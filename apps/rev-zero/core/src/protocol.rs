@@ -1,0 +1,239 @@
+//! The app's ordering rules, as pure transitions.
+//!
+//! Everything here takes a state and an event and returns the next state and one
+//! effect. The app runs these functions as they are, and `proofs/` checks the same
+//! source with Kani, for every state and event rather than for examples. Put a rule
+//! here when getting its order wrong would show stale geometry, lose an edit or
+//! resurrect a session. The module has no dependencies so the prover can read it.
+
+// ---------------------------------------------------------------- builds ----
+
+/// Which revision of the model is wanted, building, attempted and on screen.
+///
+/// The engine cannot interrupt a boolean, so revisions that arrive during a build
+/// are collapsed into one: the newest. Dragging a slider never builds a queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct BuildSchedule {
+    pub wanted: u64,
+    pub building: Option<u64>,
+    /// The last revision that finished, whether it worked or not.
+    pub finished: u64,
+    /// The revision whose geometry is on screen.
+    pub shown: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum BuildEvent {
+    /// The source or a parameter changed.
+    Changed,
+    Finished { revision: u64, succeeded: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct BuildStep {
+    pub next: BuildSchedule,
+    /// Start building this revision now.
+    pub start: Option<u64>,
+    /// Put the finished build on screen.
+    pub show: bool,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn build_schedule_initial() -> BuildSchedule {
+    BuildSchedule { wanted: 0, building: None, finished: 0, shown: 0 }
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn build_schedule_step(state: BuildSchedule, event: BuildEvent) -> BuildStep {
+    let mut next = state;
+    let mut show = false;
+    match event {
+        BuildEvent::Changed => next.wanted = state.wanted.saturating_add(1),
+        BuildEvent::Finished { revision, succeeded } => {
+            // Only the build in flight can finish; anything else is a stray callback.
+            if state.building == Some(revision) {
+                next.building = None;
+                next.finished = revision;
+                if succeeded {
+                    next.shown = revision;
+                    show = true;
+                }
+            }
+        }
+    }
+    let start = (next.building.is_none() && next.finished != next.wanted).then_some(next.wanted);
+    if start.is_some() {
+        next.building = start;
+    }
+    BuildStep { next, start, show }
+}
+
+// --------------------------------------------------------------- sign-in ----
+
+/// Custody of the one rotating refresh token.
+///
+/// Refresh tokens are single use: sending one twice ends the sign-in at the API.
+/// `epoch` counts sign-ins, so an answer that belongs to an earlier one is ignored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct SessionState {
+    pub epoch: u64,
+    pub signed_in: bool,
+    pub refreshing: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum RefreshOutcome {
+    /// New tokens arrived.
+    Renewed,
+    /// The API said the sign-in is over.
+    Refused,
+    /// No answer; the same token may be tried again.
+    Unreachable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum SessionEvent {
+    SignedIn,
+    SignedOut,
+    /// A request needs a fresh access token.
+    TokenNeeded,
+    RefreshEnded { epoch: u64, outcome: RefreshOutcome },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum SessionEffect {
+    None,
+    /// Send the stored refresh token, labelled with this epoch.
+    Refresh { epoch: u64 },
+    /// Keep the tokens that just arrived.
+    Store,
+    /// Delete the stored tokens.
+    Erase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct SessionStep {
+    pub next: SessionState,
+    pub effect: SessionEffect,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_step(state: SessionState, event: SessionEvent) -> SessionStep {
+    let signed_out = SessionState { epoch: state.epoch, signed_in: false, refreshing: false };
+    let (next, effect) = match event {
+        SessionEvent::SignedIn => (
+            SessionState { epoch: state.epoch.saturating_add(1), signed_in: true, refreshing: false },
+            SessionEffect::Store,
+        ),
+        SessionEvent::SignedOut => (signed_out, SessionEffect::Erase),
+        SessionEvent::TokenNeeded if state.signed_in && !state.refreshing => (
+            SessionState { refreshing: true, ..state },
+            SessionEffect::Refresh { epoch: state.epoch },
+        ),
+        SessionEvent::RefreshEnded { epoch, outcome }
+            if epoch == state.epoch && state.signed_in && state.refreshing =>
+        {
+            match outcome {
+                RefreshOutcome::Renewed => (SessionState { refreshing: false, ..state }, SessionEffect::Store),
+                RefreshOutcome::Refused => (signed_out, SessionEffect::Erase),
+                RefreshOutcome::Unreachable => (SessionState { refreshing: false, ..state }, SessionEffect::None),
+            }
+        }
+        _ => (state, SessionEffect::None),
+    };
+    SessionStep { next, effect }
+}
+
+// ------------------------------------------------------------ agent turns ----
+
+/// Why the agent loop goes on or ends after a reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum TurnDecision {
+    /// Run the tools the model asked for and send their results.
+    RunTools,
+    /// The model finished.
+    Finish,
+    /// The person pressed stop.
+    Stopped,
+    /// Too many steps, or the same failure again and again.
+    GiveUp,
+}
+
+/// Progress of one agent turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TurnState {
+    pub steps: u32,
+    /// Tool failures in a row.
+    pub failures: u32,
+}
+
+pub const MAXIMUM_TURN_STEPS: u32 = 24;
+pub const MAXIMUM_FAILURES_IN_A_ROW: u32 = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct TurnStep {
+    pub next: TurnState,
+    pub decision: TurnDecision,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_step(state: TurnState, wants_tools: bool, stopped: bool) -> TurnStep {
+    let next = TurnState { steps: state.steps.saturating_add(1), ..state };
+    let decision = if stopped {
+        TurnDecision::Stopped
+    } else if !wants_tools {
+        TurnDecision::Finish
+    } else if next.steps >= MAXIMUM_TURN_STEPS || next.failures >= MAXIMUM_FAILURES_IN_A_ROW {
+        TurnDecision::GiveUp
+    } else {
+        TurnDecision::RunTools
+    };
+    TurnStep { next, decision }
+}
+
+/// Count one tool result.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_tool_result(state: TurnState, failed: bool) -> TurnState {
+    TurnState { failures: if failed { state.failures.saturating_add(1) } else { 0 }, ..state }
+}
+
+/// Whether an edit prepared against `base` may land on a document now at `current`.
+///
+/// The agent works from the source it last read. If the person moved a control
+/// since, its edit is refused with the new source instead of undoing theirs.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn edit_is_current(base: u64, current: u64) -> bool {
+    base == current
+}
+
+// ---------------------------------------------------------------- memory ----
+
+/// What to give back when the system reports memory pressure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct MemoryPlan {
+    pub engine_cache_bytes: u64,
+    pub gpu_bytes: u64,
+}
+
+const MEBIBYTE: u64 = 1 << 20;
+
+/// Split what the process may still use between the geometry cache and GPU
+/// buffers, leaving at least half for everything else. `available` is the
+/// system's own figure for this process, not the device's total.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn memory_plan(available: u64) -> MemoryPlan {
+    let share = |divisor: u64, most: u64| (available / divisor).min(most * MEBIBYTE);
+    MemoryPlan { engine_cache_bytes: share(8, 256), gpu_bytes: share(4, 768) }
+}

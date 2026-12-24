@@ -1,0 +1,6 @@
+/RevZero.xcodeproj
+/App/Resources/Info.plist
+/build
+/Packages/RevZeroCore/RevZeroCoreFFI.xcframework
+/Packages/RevZeroCore/Sources/RevZeroCore/*.swift
+.DS_Store

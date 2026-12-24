@@ -1,0 +1,140 @@
+//! Reading and editing OpenSCAD source: parameters, literals and line numbers.
+
+use openrscad_syntax::{
+    Expr, Program, Stmt,
+    customizer::{self, Control, ParamValue},
+    lexer,
+    parser::Parser,
+};
+
+/// What a parameter's control should be. Values are OpenSCAD literals.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq)]
+pub enum ParameterControl {
+    Number,
+    Slider { min: f64, max: f64, step: Option<f64> },
+    Toggle,
+    Text { max_length: Option<u32> },
+    Choice { options: Vec<ParameterChoice> },
+    Vector { length: u32 },
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct ParameterChoice {
+    pub literal: String,
+    pub label: String,
+}
+
+/// A top-level `name = literal;` the person can change.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct Parameter {
+    pub name: String,
+    pub group: String,
+    pub summary: Option<String>,
+    /// The value written in the source, as an OpenSCAD literal.
+    pub literal: String,
+    pub control: ParameterControl,
+}
+
+/// A value that replaces a parameter's own without touching the source.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct ParameterOverride {
+    pub name: String,
+    pub literal: String,
+}
+
+pub(crate) fn literal(value: &ParamValue) -> String {
+    match value {
+        ParamValue::Number(n) => n.to_string(),
+        ParamValue::Bool(b) => b.to_string(),
+        ParamValue::Text(s) => {
+            let escaped = s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+            format!("\"{escaped}\"")
+        }
+        ParamValue::Vector(v) => {
+            let parts: Vec<String> = v.iter().map(f64::to_string).collect();
+            format!("[{}]", parts.join(", "))
+        }
+    }
+}
+
+pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
+    customizer::extract(source)
+        .params
+        .into_iter()
+        .map(|p| Parameter {
+            literal: literal(&p.value),
+            control: match p.control {
+                Control::Number => ParameterControl::Number,
+                Control::Slider { min, step, max } => ParameterControl::Slider { min, max, step },
+                Control::Checkbox => ParameterControl::Toggle,
+                Control::Text { max_length } => ParameterControl::Text { max_length },
+                Control::Dropdown(choices) => ParameterControl::Choice {
+                    options: choices
+                        .into_iter()
+                        .map(|c| ParameterChoice { literal: literal(&c.value), label: c.label })
+                        .collect(),
+                },
+                Control::Vector { length } => ParameterControl::Vector { length: length as u32 },
+            },
+            name: p.name,
+            group: p.group,
+            summary: p.description,
+        })
+        .collect()
+}
+
+/// Parse a plain literal: a number, a boolean, a string or a vector of numbers.
+/// Anything that computes is refused, so a value can never carry code.
+fn parse_literal(text: &str) -> Option<Expr> {
+    let value = customizer::parse_value(text)?;
+    let canonical = literal(&value);
+    let tokens = lexer::lex(&canonical).ok()?;
+    Parser::new(tokens, &canonical).parse_expr().ok()
+}
+
+/// Put overrides into the parsed program. Working on the tree rather than the
+/// text keeps every source position valid. Unknown names and malformed values
+/// are reported and skipped.
+pub(crate) fn apply_overrides(program: &mut Program, overrides: &[ParameterOverride]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for entry in overrides {
+        let Some(replacement) = parse_literal(&entry.literal) else {
+            warnings.push(format!("{} has a value that is not a plain literal", entry.name));
+            continue;
+        };
+        for statement in program.iter_mut() {
+            if let Stmt::Assign { name, value } = &mut statement.node
+                && *name == entry.name
+            {
+                *value = replacement.clone();
+            }
+        }
+    }
+    warnings
+}
+
+/// Replace the literal at `start..end`, but only while it still reads
+/// `expected`. An outline can be older than the source; a stale edit is refused
+/// instead of landing on the wrong characters.
+pub(crate) fn replace_literal(
+    source: &str,
+    start: u32,
+    end: u32,
+    expected: &str,
+    replacement: &str,
+) -> Option<String> {
+    let range = start as usize..end as usize;
+    if source.get(range.clone())? != expected {
+        return None;
+    }
+    let value = customizer::parse_value(replacement)?;
+    let mut out = source.to_owned();
+    out.replace_range(range, &literal(&value));
+    Some(out)
+}
+
+/// One-based line of a byte offset.
+pub(crate) fn line_of(source: &str, offset: usize) -> u32 {
+    let end = offset.min(source.len());
+    source.as_bytes()[..end].iter().filter(|b| **b == b'\n').count() as u32 + 1
+}

@@ -1,0 +1,12 @@
+[package]
+name = "rev-zero-proofs"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "Kani proofs over the exact protocol source the app ships"
+
+[workspace]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

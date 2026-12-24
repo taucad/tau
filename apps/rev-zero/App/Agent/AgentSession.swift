@@ -1,0 +1,146 @@
+import Foundation
+import Observation
+import RevZeroCore
+
+/// One request at a time, from what the person said to a finished change.
+///
+/// Earlier turns are replayed as plain words and the model's current text is sent fresh with each request.
+/// Nothing stale can be edited, and a long conversation stays cheap.
+@Observable
+final class AgentSession {
+    private(set) var isWorking = false
+    /// What it is doing, in a few words.
+    private(set) var progress = ""
+    /// The reply as it arrives, and the last one until it is dismissed.
+    private(set) var reply = ""
+    private(set) var problem: String?
+    /// True when `problem` is that nobody is signed in.
+    private(set) var needsSignIn = false
+
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private unowned let app: AppModel
+
+    init(app: AppModel) { self.app = app }
+
+    func send(_ words: String) {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, !isWorking else { return }
+        isWorking = true
+        needsSignIn = false
+        progress = "Thinking"
+        reply = ""
+        problem = nil
+        task = Task {
+            let place = app.document?.id
+            // A request made on the project list belongs to the project it ends up in.
+            if place != nil { app.document?.say(ChatEntry(role: .person, text: words)) }
+            do {
+                try await turn(words)
+            } catch is CancellationError {
+            } catch let error as URLError where error.code == .cancelled {
+            } catch {
+                problem = message(for: error)
+                if case AccountError.signedOut = error { needsSignIn = true }
+            }
+            if place == nil { app.document?.say(ChatEntry(role: .person, text: words)) }
+            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
+            if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            isWorking = false
+            progress = ""
+        }
+    }
+
+    func stop() { task?.cancel() }
+
+    func dismiss() {
+        reply = ""
+        problem = nil
+        needsSignIn = false
+    }
+
+    private func turn(_ words: String) async throws {
+        let pack = app.content.pack
+        var messages = history()
+        messages.append(["role": "user", "content": [["type": "text", "text": .string(app.screenDescription + "\n\n" + words)]]])
+        var base = app.document?.revision ?? 0
+        var state = TurnState(steps: 0, failures: 0)
+
+        while true {
+            let answer = try await ask(pack, messages)
+            let step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
+            state = step.next
+            switch step.decision {
+            case .finish:
+                if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
+                if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
+                return
+            case .stopped: throw CancellationError()
+            case .giveUp: throw GatewayError.stream("The assistant could not get this right. Try describing it another way.")
+            case .runTools: break
+            }
+            messages.append(["role": "assistant", "content": .array(answer.content)])
+            var results: [JSONValue] = []
+            for call in answer.calls {
+                try Task.checkCancellation()
+                progress = AgentTool(rawValue: call.name)?.progress ?? "Working"
+                let result = await app.run(call, base: &base)
+                state = turnToolResult(state: state, failed: result.failed)
+                results.append(result.message(for: call))
+            }
+            messages.append(["role": "user", "content": .array(results)])
+            progress = "Thinking"
+        }
+    }
+
+    private func ask(_ pack: ContentPack, _ messages: [JSONValue]) async throws -> Reply {
+        let body: JSONValue = [
+            "model": .string(pack.model),
+            "max_tokens": .number(Double(pack.maximumTokens)),
+            "stream": true,
+            "thinking": ["type": "adaptive", "display": "omitted"],
+            "output_config": ["effort": .string(pack.effort)],
+            "system": [["type": "text", "text": .string(pack.instructions.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]],
+            "tools": AgentTool.definitions,
+            "messages": .array(Self.marked(messages)),
+        ]
+        // One retry, for an access token that ended early.
+        for attempt in 0... {
+            let token = try await app.account.accessToken()
+            // Only the newest reply is shown; what came before a tool call was a step, not the answer.
+            reply = ""
+            do {
+                return try await Gateway.reply(to: body, token: token, project: app.document?.id) { [weak self] text in
+                    self?.reply += text
+                }
+            } catch GatewayError.status(401, _) where attempt == 0 {
+                app.account.reject(token)
+            }
+        }
+        throw AccountError.signedOut
+    }
+
+    /// Mark the end of the newest message, so each step of a turn reads the one before from cache.
+    private static func marked(_ messages: [JSONValue]) -> [JSONValue] {
+        guard case .object(var last) = messages.last, case .array(var blocks) = last["content"], case .object(var block) = blocks.last
+        else { return messages }
+        block["cache_control"] = ["type": "ephemeral"]
+        blocks[blocks.count - 1] = .object(block)
+        last["content"] = .array(blocks)
+        return messages.dropLast() + [.object(last)]
+    }
+
+    /// Earlier turns in words. Neighbouring entries of one role are joined, because the roles must alternate.
+    private func history() -> [JSONValue] {
+        // The newest entry is the request itself, which is sent with the screen.
+        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem }.suffix(20)
+        var turns: [(role: String, text: String)] = []
+        for entry in entries {
+            let role = entry.role == .person ? "user" : "assistant"
+            if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + entry.text } else { turns.append((role, entry.text)) }
+        }
+        if turns.first?.role == "assistant" { turns.removeFirst() }
+        // The request that follows is the person's, so an unanswered one before it is dropped.
+        if turns.last?.role == "user" { turns.removeLast() }
+        return turns.map { ["role": .string($0.role), "content": [["type": "text", "text": .string($0.text)]]] }
+    }
+}

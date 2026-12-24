@@ -1,0 +1,13 @@
+[package]
+name = "rev-zero-bindgen"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Writes the core's Swift bindings. Apart from the core, so making them does not compile it twice."
+
+[workspace]
+
+[dependencies]
+# The same version as in ../Cargo.toml.
+uniffi = { version = "0.33", features = ["cli"] }

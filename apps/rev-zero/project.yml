@@ -1,0 +1,82 @@
+name: RevZero
+options:
+  deploymentTarget:
+    iOS: '26.0'
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1' # CI passes the run number.
+    SWIFT_VERSION: '6.0'
+    SWIFT_STRICT_CONCURRENCY: complete
+    # Screens and their state live on the main actor; everything else says `nonisolated` or is an actor.
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGN_STYLE: Automatic
+    # The core has no Intel simulator build.
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+
+packages:
+  RevZeroCore:
+    path: Packages/RevZeroCore
+
+targets:
+  RevZero:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: content/pack.json
+        buildPhase: resources
+    dependencies:
+      - package: RevZeroCore
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Rev Zero
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.taucad.revzero
+            CFBundleURLSchemes: [revzero]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: Rev Zero uses the camera to show your model in the room.
+        NSMicrophoneUsageDescription: Rev Zero listens while you describe a change.
+        NSSpeechRecognitionUsageDescription: Rev Zero turns what you say into text on this iPhone.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: Canvas
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [
+            UIInterfaceOrientationPortrait,
+            UIInterfaceOrientationPortraitUpsideDown,
+            UIInterfaceOrientationLandscapeLeft,
+            UIInterfaceOrientationLandscapeRight,
+          ]
+        # Where to find each service. The content pack is how the assistant's instructions, model choice and
+        # starters change without a new build; see docs/charter.md.
+        RevZeroAPI: https://api.tau.new
+        RevZeroContentPack: https://raw.githubusercontent.com/taucad/tau/rev-zero/apps/rev-zero/content/pack.json
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.taucad.revzero
+        TARGETED_DEVICE_FAMILY: '1,2'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+schemes:
+  RevZero:
+    build:
+      targets:
+        RevZero: all
+    run:
+      config: Debug
+    archive:
+      config: Release

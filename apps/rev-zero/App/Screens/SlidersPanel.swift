@@ -1,0 +1,188 @@
+import RevZeroCore
+import SwiftUI
+
+/// The sizes and choices the model offers, in its own groups.
+struct SlidersPanel: View {
+    let document: ModelDocument
+
+    var body: some View {
+        List { // NATIVE
+            ForEach(groups, id: \.name) { group in
+                Section(group.name) {
+                    ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
+                }
+            }
+        }
+        .overlay {
+            if document.parameters.isEmpty {
+                ContentUnavailableView("No sliders yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
+            }
+        }
+        .navigationTitle("Sliders")
+    }
+
+    /// In the order the model lists them, which a dictionary would lose.
+    private var groups: [(name: String, parameters: [Parameter])] {
+        var groups: [(name: String, parameters: [Parameter])] = []
+        for parameter in document.parameters {
+            if let index = groups.firstIndex(where: { $0.name == parameter.group }) {
+                groups[index].parameters.append(parameter)
+            } else {
+                groups.append((parameter.group, [parameter]))
+            }
+        }
+        return groups
+    }
+}
+
+struct ParameterRow: View {
+    let document: ModelDocument
+    let parameter: Parameter
+
+    var body: some View {
+        ValueControl(
+            title: Naming.words(parameter.name), detail: parameter.summary, control: parameter.control,
+            literal: document.literal(of: parameter), original: parameter.literal,
+            set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
+        )
+        .swipeActions(edge: .trailing) {
+            if document.isChanged(parameter) { Button("Reset", systemImage: "arrow.counterclockwise") { document.reset(parameter) } }
+        }
+        .contextMenu {
+            if document.isChanged(parameter) {
+                Button("Reset to \(parameter.literal)", systemImage: "arrow.counterclockwise") { document.reset(parameter) }
+            }
+        }
+    }
+}
+
+/// One value and the control that suits it. Used by the sliders and by every value in the tree.
+struct ValueControl: View {
+    let title: String
+    var detail: String?
+    let control: ParameterControl
+    let literal: String
+    /// What the model was written with; it anchors a slider that has no range of its own.
+    let original: String
+    let set: (String) -> Void
+    let end: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            row
+            if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var row: some View {
+        switch control {
+        case .toggle:
+            Toggle(title, isOn: Binding(get: { literal == "true" }, set: { commit($0 ? "true" : "false") }))
+        case .choice(let options):
+            Picker(title, selection: Binding(get: { literal }, set: commit)) {
+                ForEach(options, id: \.literal) { Text($0.label).tag($0.literal) }
+                // A value set by the assistant may be none of them.
+                if !options.contains(where: { $0.literal == literal }) { Text(literal).tag(literal) }
+            }
+        case .text:
+            LabeledContent(title) {
+                TextField(title, text: Binding(get: { Literal.text(literal) ?? literal }, set: { set(Literal.quoted($0)) }))
+                    .multilineTextAlignment(.trailing)
+                    .onSubmit(end)
+            }
+        case .slider(let min, let max, let step):
+            NumberRow(title: title, value: Literal.number(literal) ?? min, range: min...Swift.max(max, min + 0.001), step: step, set: { set(Literal.format($0)) }, end: end)
+        case .number: number(title: title, literal: literal, original: original) { set($0) }
+        case .vector: vector
+        }
+    }
+
+    @ViewBuilder private var vector: some View {
+        if let values = Literal.vector(literal), let originals = Literal.vector(original), values.count == originals.count {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                ForEach(values.indices, id: \.self) { index in
+                    number(
+                        title: values.count <= 3 ? ["Width", "Depth", "Height"][index] : "\(index + 1)",
+                        literal: Literal.format(values[index]), original: Literal.format(originals[index])
+                    ) { changed in
+                        var next = values
+                        next[index] = Literal.number(changed) ?? values[index]
+                        set(Literal.format(next))
+                    }
+                }
+            }
+        } else {
+            LabeledContent(title, value: "Set by the model")
+        }
+    }
+
+    @ViewBuilder private func number(title: String, literal: String, original: String, set: @escaping (String) -> Void) -> some View {
+        if let value = Literal.number(literal) {
+            NumberRow(
+                title: title, value: value, range: Self.range(around: Literal.number(original) ?? value, holding: value), step: nil,
+                set: { set(Literal.format($0)) }, end: end
+            )
+        } else {
+            LabeledContent(title, value: "Set by the model")
+        }
+    }
+
+    private func commit(_ literal: String) {
+        set(literal)
+        end()
+    }
+
+    /// From nothing to twice the written value. It must not move while the slider does, so it is tied to
+    /// the written value, and widened only when the value in force lies outside.
+    static func range(around written: Double, holding value: Double) -> ClosedRange<Double> {
+        let far = written == 0 ? 10 : abs(written) * 2
+        let low = written < 0 || written == 0 ? -far : 0
+        let high = written < 0 ? 0 : far
+        return Swift.min(low, value)...Swift.max(high, value)
+    }
+}
+
+/// A slider with its number beside it. The number can be typed, past the slider's ends if need be.
+struct NumberRow: View {
+    let title: String
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double?
+    let set: (Double) -> Void
+    let end: () -> Void
+    /// The range when a drag began. A tree value's own text changes under the finger; the scale must not.
+    @State private var held: ClosedRange<Double>?
+
+    var body: some View {
+        let range = held ?? range
+        VStack(spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                TextField(title, value: Binding(get: { value }, set: { set($0); end() }), format: .number.precision(.fractionLength(0...3)))
+                    .keyboardType(.numbersAndPunctuation)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(maxWidth: 96)
+                    .foregroundStyle(.secondary)
+            }
+            Slider( // NATIVE
+                value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { set(snapped($0, in: range)) }),
+                in: range
+            ) { Text(title) } onEditingChanged: { isEditing in
+                held = isEditing ? self.range : nil
+                if !isEditing { end() }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: step == nil ? 0 : value)
+    }
+
+    /// Whole steps of the model's own size, or about two hundred round ones.
+    private func snapped(_ value: Double, in range: ClosedRange<Double>) -> Double {
+        let step = step ?? pow(10, (log10((range.upperBound - range.lowerBound) / 200)).rounded(.up)) / 2
+        guard step > 0 else { return value }
+        return min(max(range.lowerBound + ((value - range.lowerBound) / step).rounded() * step, range.lowerBound), range.upperBound)
+    }
+}

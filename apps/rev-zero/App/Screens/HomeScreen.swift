@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// Every project as a picture, and one place to ask for the next.
+struct HomeScreen: View {
+    @Environment(AppModel.self) private var app
+    @Namespace private var zoom
+    @State private var doomed: Project?
+
+    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationStack {
+            ScrollView {
+                if app.isLoaded, app.projects.isEmpty { welcome } else { grid }
+            }
+            .background(Theme.canvas)
+            .navigationTitle("Rev Zero")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
+                }
+            }
+            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: "What do you want to make?") }
+            .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { Task { await app.close() } } })) {
+                if let document = app.document {
+                    ProjectScreen(document: document)
+                        .id(document.id)
+                        .navigationTransition(.zoom(sourceID: document.id, in: zoom)) // NATIVE
+                }
+            }
+        }
+        .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
+        .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
+        } message: {
+            Text(app.problem ?? "")
+        }
+        .confirmationDialog(
+            "Delete “\(doomed?.name ?? "")”?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
+            titleVisibility: .visible, presenting: doomed
+        ) { project in
+            Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
+        } message: { _ in
+            Text("It exists only on this device, so this cannot be undone.")
+        }
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            Text("Describe a thing. Get a model you can turn, resize and print.")
+                .font(.title2.weight(.semibold))
+                .padding(.bottom, Theme.gap)
+            starters
+        }
+        .padding(Theme.pad)
+        .frame(maxWidth: 560)
+    }
+
+    private var starters: some View {
+        ForEach(app.content.pack.starters) { starter in
+            Button { app.agent.send(starter.prompt) } label: {
+                Label(starter.title, systemImage: starter.symbol)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .padding(Theme.pad)
+                    .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+            }
+            .buttonStyle(.plain)
+            .disabled(app.agent.isWorking)
+        }
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, spacing: Theme.gap) {
+            ForEach(app.projects) { project in
+                Button {
+                    Task { do { try await app.open(project) } catch { app.problem = message(for: error) } }
+                } label: {
+                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id))
+                }
+                .buttonStyle(.plain)
+                .matchedTransitionSource(id: project.id, in: zoom)
+                .contextMenu {
+                    Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
+                }
+            }
+        }
+        .padding(Theme.pad)
+    }
+}
+
+private struct ProjectTile: View {
+    let project: Project
+    let picture: URL
+    @State private var image: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: Theme.cardRadius)
+                .fill(Theme.card)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: Theme.cardRadius))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(project.updatedAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 6)
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
+        .task(id: project.updatedAt) {
+            image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
+        }
+    }
+}

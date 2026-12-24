@@ -1,0 +1,76 @@
+import Foundation
+import Metal
+import RevZeroCore
+
+/// A finished build with every mesh it needs already on the GPU.
+nonisolated struct ModelScene: Sendable {
+    var build: Build
+    var meshes: [UInt64: GPUMesh]
+}
+
+/// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.
+///
+/// The engine hands each mesh over once and keeps none, so a model's triangles exist once in memory.
+actor EngineHost {
+    /// Engine calls block for as long as a boolean takes. They get a thread of their own, because
+    /// blocking one of Swift's shared threads would stall unrelated work.
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.engine", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private let engine: Engine
+    private let device: any MTLDevice
+    private let gpuBudget: Int
+    private var meshes: [UInt64: GPUMesh] = [:]
+    /// Mesh keys of recent builds, newest last: what to keep when over budget.
+    private var recent: [UInt64: Int] = [:]
+    private var generation = 0
+
+    init(device: any MTLDevice) {
+        let plan = memoryPlan(available: UInt64(os_proc_available_memory()))
+        engine = Engine(cacheBytes: plan.engineCacheBytes)
+        gpuBudget = Int(plan.gpuBytes)
+        self.device = device
+    }
+
+    func build(source: String, overrides: [ParameterOverride]) throws -> ModelScene {
+        let build = try engine.build(source: source, overrides: overrides, held: Array(meshes.keys))
+        generation += 1
+        var scene: [UInt64: GPUMesh] = [:]
+        for key in Set(build.instances.map(\.meshKey)) {
+            if meshes[key] == nil, let mesh = engine.takeMesh(key: key) {
+                guard let uploaded = GPUMesh(mesh, device: device) else {
+                    throw EngineError.Geometry(reason: "This model needs more memory than the app may use")
+                }
+                meshes[key] = uploaded
+            }
+            scene[key] = meshes[key]
+            recent[key] = generation
+        }
+        trim()
+        return ModelScene(build: build, meshes: scene)
+    }
+
+    func export(source: String, overrides: [ParameterOverride], format: ExportFormat) throws -> Data {
+        try engine.export(source: source, overrides: overrides, format: format)
+    }
+
+    func exportCache() -> Data { engine.exportCache() }
+    func importCache(_ data: Data) { _ = engine.importCache(bytes: data) }
+
+    /// Give back everything except what is on screen, which the scene itself holds.
+    func releaseMemory() {
+        engine.clear()
+        meshes.removeAll()
+        recent.removeAll()
+    }
+
+    /// Keep older meshes for instant undo and scrubbing, oldest out first once over budget.
+    private func trim() {
+        var held = meshes.values.reduce(0) { $0 + $1.byteCount }
+        for (key, used) in recent.sorted(by: { $0.value < $1.value }) {
+            guard held > gpuBudget || used + 16 < generation, used < generation else { continue }
+            held -= meshes.removeValue(forKey: key)?.byteCount ?? 0
+            recent[key] = nil
+        }
+    }
+}

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The rules in AGENTS.md that a search can check. A justified exception ends its line with
+# `// lint: allow <reason>`.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+failed=0
+
+forbid() {
+  local pattern="$1" reason="$2"
+  shift 2
+  local found
+  found="$(grep -rnE "$pattern" "$@" | grep -v 'lint: allow' || true)"
+  if [[ -n "$found" ]]; then
+    printf '%s\n%s\n\n' "$reason" "$found"
+    failed=1
+  fi
+}
+
+swift=(--include=*.swift App)
+rust=(--include=*.rs core/src)
+
+forbid 'fatalError|preconditionFailure|try!|as!|[A-Za-z_)\]]!([ .,)]|$)' 'Never crash on purpose: throw, or return.' "${swift[@]}"
+forbid '@unchecked Sendable|nonisolated\(unsafe\)' 'Shared state belongs to an actor or the main actor.' "${swift[@]}"
+forbid '(^|[^A-Za-z])print\(|NSLog' 'Use Logger.' "${swift[@]}"
+forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${swift[@]}"
+forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
+forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
+forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
+
+exit "$failed"

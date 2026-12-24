@@ -1,0 +1,56 @@
+# Rev Zero charter
+
+## What it is
+
+A phone app in which the main action is to say what you want. An assistant writes a parametric model, the phone builds it, and the person adjusts it with sliders, a tree of its parts, or another sentence. It is for people who have never opened a CAD program and for those who use one every day.
+
+## Decisions
+
+| #   | Decision                                                                        | Why                                                                                                                                                                              |
+| --- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Native Swift and SwiftUI, with a portable Rust core                             | The web app runs out of memory in mobile browsers. A native core has no WebAssembly heap, no worker copies and no tab limit.                                                     |
+| D2  | OpenSCAD first, through OpenRSCAD, compiled natively                            | It is Rust from parser to booleans, so it links straight into an app. Other languages and exact solids come later, behind the same core interface.                               |
+| D3  | The model is split into parts at its top-level unions                           | A change rebuilds only the parts it touches. Moving, recolouring or repeating a part needs no geometry at all.                                                                   |
+| D4  | Meshes are handed over, not copied                                              | Each triangle exists once, in a buffer the CPU and GPU share.                                                                                                                    |
+| D5  | Parameters are overrides on the model's text                                    | One map of names to values, with nothing to reconcile. The web app's separate parameter ledger caused races.                                                                     |
+| D6  | The assistant runs on the device and calls Tau's model gateway                  | No new server. Tools use the same code as the person's own taps, so undo covers both.                                                                                            |
+| D7  | Each request sends the current model and earlier turns as plain words           | The assistant cannot edit from a stale copy, and long conversations stay cheap. An edit prepared against an older revision is refused with the new text.                         |
+| D8  | Projects are folders on the device: `project.json`, `main.scad`, a thumbnail    | The same folder can become a Git repository when syncing arrives.                                                                                                                |
+| D9  | Sign-in is Tau's existing OAuth flow for native apps                            | The API accepts only a loopback redirect, so a listener on the phone passes the answer to the app's own scheme. It uses Tau Desktop's client until the API has one for this app. |
+| D10 | Speech is recognised on the device                                              | It is private, free and fast, and works through the same bar on every screen.                                                                                                    |
+| D11 | Metal for the viewer, RealityKit for the room                                   | SceneKit is deprecated. RealityKit has no crisp feature edges and always redraws.                                                                                                |
+| D12 | Content updates over the air, code updates through TestFlight and the App Store | Apple allows downloaded data and forbids downloaded native code.                                                                                                                 |
+| D13 | No unit tests; formal verification and the owner's own check                    | See [AGENTS.md](../AGENTS.md).                                                                                                                                                   |
+
+## What came from Tau
+
+|                 |                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Reused**      | OpenRSCAD's parser, evaluator, geometry cache and mesh kernel. The API: accounts, billing and the model gateway. The lessons in the assistant's instructions. The brand.                   |
+| **Built new**   | The part split and incremental host, the parameter tree, the renderer, the room, voice, the assistant's loop and tools, project storage.                                                   |
+| **Left behind** | The browser runtime, workers and WebAssembly. The file tree, editor and tabs. Multiple kernels and the bundler. The viewer's scene graph. The TypeScript agent host. The parameter ledger. |
+
+## Rules that are proved
+
+`core/src/protocol.rs` holds them and `core/proofs` proves them.
+
+- What is on screen never goes back to an older build, one build runs at a time, and it is always the newest one wanted.
+- When edits stop, at most two more builds settle the screen.
+- A refresh token is never sent twice, signing out is final, and an answer to an earlier sign-in cannot disturb a later one.
+- Every request to the assistant ends, and stop always wins.
+- An edit made against an older model never lands.
+- The caches leave at least half of the available memory free.
+
+## Known limits
+
+- A model cannot use `include` or `use`, so OpenSCAD libraries such as BOSL2 are not available.
+- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one.
+- Sign-in shows “Tau Desktop” as the app's name (D9).
+- The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
+
+## Next
+
+1. Git-based syncing between devices, specified in TLA+ before it is written.
+2. Libraries on the device.
+3. A second modelling language and exact solids behind the same core interface.
+4. Android, on the same core.

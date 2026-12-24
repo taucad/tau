@@ -1,0 +1,156 @@
+import RevZeroCore
+import SwiftUI
+
+/// The whole model as a tree: every operation, and every value in it, changeable in place.
+struct PartsPanel: View {
+    let document: ModelDocument
+    /// Rows whose children are hidden, and rows whose values are shown, by position in the outline.
+    @State private var folded: Set<Int> = []
+    @State private var opened: Int?
+
+    var body: some View {
+        ScrollViewReader { reader in
+            List { // NATIVE
+                ForEach(visible, id: \.self) { index in
+                    // The tree is rebuilt under a finger that is dragging a value; positions stay put.
+                    if document.outline.indices.contains(index) { row(index, document.outline[index]) }
+                }
+            }
+            .listStyle(.plain)
+            .onChange(of: document.selection, initial: true) {
+                guard let index = selected, index != opened else { return }
+                withAnimation(Theme.quick) {
+                    reveal(index)
+                    reader.scrollTo(index, anchor: .center)
+                }
+            }
+        }
+        .overlay {
+            if document.outline.isEmpty {
+                ContentUnavailableView("No parts yet", systemImage: "square.stack.3d.up", description: Text("Say what you want to make."))
+            }
+        }
+        .navigationTitle("Parts")
+    }
+
+    @ViewBuilder private func row(_ index: Int, _ node: OutlineNode) -> some View {
+        let naming = Naming.operation(node)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: Theme.gap) {
+                Image(systemName: naming.symbol).foregroundStyle(node.kind == .control ? .secondary : Theme.accent).frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(naming.title)
+                    if opened != index, let digest = digest(of: node) {
+                        Text(digest).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                    }
+                }
+                Spacer()
+                if hasChildren(index) {
+                    Button(folded.contains(index) ? "Show inside" : "Hide inside", systemImage: "chevron.right") {
+                        withAnimation(Theme.quick) { folded.formSymmetricDifference([index]) }
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(folded.contains(index) ? 0 : 90))
+                    .frame(width: 32, height: 32)
+                }
+            }
+            .contentShape(.rect)
+            .onTapGesture { withAnimation(Theme.quick) { tap(index, node) } }
+            .accessibilityAddTraits(.isButton)
+            if opened == index {
+                ForEach(node.arguments.indices, id: \.self) { value(node: index, argument: $0, node.arguments[$0]) }
+                    .padding(.leading, 36)
+            }
+        }
+        .padding(.leading, CGFloat(min(node.depth, 8)) * 14)
+        .listRowBackground(opened == index ? Theme.accent.opacity(0.08) : Color.clear)
+        .id(index)
+    }
+
+    @ViewBuilder private func value(node: Int, argument: Int, _ shown: OutlineArgument) -> some View {
+        let title = Naming.argument(shown.name)
+        if shown.editable {
+            ValueControl(
+                title: title, control: Self.control(for: shown.text), literal: shown.text, original: shown.text,
+                set: { literal in
+                    // Look the value up again: the text before it may have grown since this row was drawn.
+                    guard document.outline.indices.contains(node), document.outline[node].arguments.indices.contains(argument) else { return }
+                    try? document.set(document.outline[node].arguments[argument], to: literal, gesture: "tree \(node) \(argument)")
+                },
+                end: document.endGesture
+            )
+        } else if let parameter = document.parameters.first(where: { $0.name == shown.text }) {
+            // The value is one of the sliders, so it is that slider.
+            ParameterRow(document: document, parameter: parameter)
+        } else {
+            LabeledContent(title, value: "Follows other sizes").font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private static func control(for literal: String) -> ParameterControl {
+        if literal == "true" || literal == "false" { return .toggle }
+        if literal.hasPrefix("\"") { return .text(maxLength: nil) }
+        if let vector = Literal.vector(literal) { return .vector(length: UInt32(vector.count)) }
+        return .number
+    }
+
+    // MARK: - Tree
+
+    /// Rows not inside a folded one. The outline is flat, with depths.
+    private var visible: [Int] {
+        var rows: [Int] = []
+        var hiddenBelow: UInt32?
+        for (index, node) in document.outline.enumerated() {
+            if let depth = hiddenBelow, node.depth > depth { continue }
+            hiddenBelow = folded.contains(index) ? node.depth : nil
+            rows.append(index)
+        }
+        return rows
+    }
+
+    private func hasChildren(_ index: Int) -> Bool {
+        let next = index + 1
+        return next < document.outline.count && document.outline[next].depth > document.outline[index].depth
+    }
+
+    /// The innermost row that holds the selection.
+    private var selected: Int? {
+        guard let selection = document.selection else { return nil }
+        return document.outline.indices.last { index in
+            let node = document.outline[index]
+            return node.start <= selection.lowerBound && selection.upperBound <= node.end
+        }
+    }
+
+    private func reveal(_ index: Int) {
+        var depth = document.outline[index].depth
+        for above in stride(from: index - 1, through: 0, by: -1) where document.outline[above].depth < depth {
+            folded.remove(above)
+            depth = document.outline[above].depth
+        }
+        opened = index
+    }
+
+    private func tap(_ index: Int, _ node: OutlineNode) {
+        if opened == index {
+            opened = nil
+            document.selection = nil
+        } else {
+            opened = index
+            document.selection = node.start..<max(node.end, node.start)
+        }
+    }
+
+    /// Plain values only; a formula says nothing to someone who does not read code.
+    private func digest(of node: OutlineNode) -> String? {
+        let values = node.arguments.compactMap { argument -> String? in
+            let text = argument.editable ? argument.text : document.parameters.first { $0.name == argument.text }.map(document.literal(of:))
+            guard let text, !argument.name.hasPrefix("$"), text != "true", text != "false" else { return nil }
+            if let vector = Literal.vector(text) { return vector.map(Literal.format).joined(separator: " × ") }
+            if let number = Literal.number(text) { return "\(Naming.argument(argument.name)) \(Literal.format(number))" }
+            return Literal.text(text)
+        }
+        return values.isEmpty ? nil : values.joined(separator: ", ")
+    }
+}

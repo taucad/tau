@@ -380,7 +380,9 @@ export const createBrepTableMeasure = (
   const faceError = (shape: BrepPartShape, face: number): number =>
     roundingError + (shape.isFitted(face) ? surfaceFit : 0);
   const pathError = (shape: BrepPartShape, { path }: PartEdge): number =>
-    path === undefined ? roundingError + (deflection?.linear ?? 0) : faceError(shape, path.face) + trimApproximation;
+    path === undefined
+      ? roundingError + trimApproximation + (deflection?.linear ?? 0)
+      : faceError(shape, path.face) + trimApproximation;
 
   const occurrences = new Map<THREE.Object3D, Occurrence>();
 
@@ -592,9 +594,9 @@ export const createBrepTableMeasure = (
       return pathError(shape, exact.edge);
     }
     if (exact?.kind === 'face') {
-      return faceError(shape, exact.index) + (target.kind === 'centroid' ? trimApproximation : 0);
+      return faceError(shape, exact.index) + trimApproximation;
     }
-    return roundingError + surfaceFit;
+    return roundingError + surfaceFit + trimApproximation;
   };
 
   const nearestOf = (first: MeasuredShape, second: MeasuredShape): NearestPoints | undefined =>
@@ -663,7 +665,8 @@ export const createBrepTableMeasure = (
       center,
       toward: add([0, 0, 0], outward, 1 / (length(outward) || 1)),
       radius,
-      error: rounding * radius + (shape.isFitted(face) ? surfaceFit : 0),
+      // No trim is in it, but no length states less than the table does of any.
+      error: trimApproximation + rounding * radius + (shape.isFitted(face) ? surfaceFit : 0),
       name: read.kind === 'torus' ? 'Tube' : 'Face',
     });
   };
@@ -925,7 +928,7 @@ export const createBrepTableMeasure = (
             operation: 'plane-spacing',
             value: Math.abs(offset),
             // Planes a little out of parallel are spaced by where the second one's centroid is.
-            error: (2 * roundingError + 2 * trimApproximation * Math.sin(between)) * scale,
+            error: (2 * roundingError + trimApproximation * (1 + 2 * Math.sin(between))) * scale,
             evidence: 'cad',
             witnesses: [first, first.clone().addScaledVector(normalA, offset)],
             label: 'Plane spacing',

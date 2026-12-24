@@ -268,6 +268,9 @@ describe('against the kernel, on the shapes a table can hold', () => {
     }
     expect(uncovered(rows)).toEqual([]);
     expect(Math.max(...rows.map(({ apart }) => apart))).toBeLessThan(5e-5);
+    expect(
+      Math.min(...rows.filter(({ what }) => !what.endsWith('centroid')).map(({ stated }) => stated)),
+    ).toBeGreaterThanOrEqual(shown.table.header.tolerance.trimApproximation);
     expect([...kinds].toSorted()).toEqual([
       'ARC',
       'BEZIER_CURVE',
@@ -304,6 +307,10 @@ describe('against the kernel, on the shapes a table can hold', () => {
     expect(rows.length).toBeGreaterThan(350);
     expect(uncovered(rows)).toEqual([]);
     expect(Math.max(...rows.map(({ apart }) => apart))).toBeLessThan(5e-5);
+    // No length states less than the table does of any.
+    expect(Math.min(...rows.map(({ stated }) => stated))).toBeGreaterThanOrEqual(
+      shown.table.header.tolerance.trimApproximation,
+    );
   });
 
   it('measures two bodies from the records alone', async () => {

@@ -32,6 +32,8 @@ export type RayHit = Readonly<{
   /** The face parameters of the hit. */
   u: number;
   v: number;
+  /** Set for a part of a face the search could not settle: a hit there, if there is one, is at `t` or behind it. */
+  isUndecided?: true;
 }>;
 
 /**
@@ -46,7 +48,8 @@ export type IntersectOptions = Readonly<{
   includeHidden?: boolean;
   /**
    * Takes a hit or passes it by, so the nearest one taken is the answer. Called in no order, and also with hits that lie
-   * behind the nearest.
+   * behind the nearest. One with `isUndecided` set stands for a part of a face, not a point: pass it by only if no hit in
+   * it could be taken.
    */
   accept?: (hit: RayHit) => boolean;
 }>;
@@ -306,6 +309,9 @@ const quadratic = (a: number, b: number, c: number): number[] => {
   return [(-b - root) / (2 * a), (-b + root) / (2 * a)];
 };
 
+/** The slope and the distance in millimetres within which a ray is taken to run along a surface. */
+const [lineSlope, lineDistance] = [1e-9, 1e-9] as const;
+
 type Ray = Readonly<{ origin: Vector3; direction: Vector3; tMax: number; accept?: Accept }>;
 
 const toLocal = (
@@ -373,32 +379,40 @@ const onSurface = (
         const t = -origin[2] / direction[2];
         consider(t, origin[0] + t * direction[0], origin[1] + t * direction[1]);
       }
+      if (Math.abs(direction[2]) <= lineSlope * Math.hypot(...direction) && Math.abs(origin[2]) <= lineDistance) {
+        onAlong?.();
+      }
       return [];
     }
     case 'cylinder':
     case 'cone':
     case 'sphere': {
       const [o, d] = toLocal(surface.frame, ray);
-      let roots: number[];
+      let terms: readonly [number, number, number];
       if (surface.kind === 'cylinder') {
-        roots = quadratic(
-          d[0] ** 2 + d[1] ** 2,
-          2 * (o[0] * d[0] + o[1] * d[1]),
-          o[0] ** 2 + o[1] ** 2 - surface.radius ** 2,
-        );
+        terms = [d[0] ** 2 + d[1] ** 2, 2 * (o[0] * d[0] + o[1] * d[1]), o[0] ** 2 + o[1] ** 2 - surface.radius ** 2];
       } else if (surface.kind === 'sphere') {
-        roots = quadratic(dot(d, d), 2 * dot(o, d), dot(o, o) - surface.radius ** 2);
+        terms = [dot(d, d), 2 * dot(o, d), dot(o, o) - surface.radius ** 2];
       } else {
         // On the cone's nappe, x² + y² = (R + z·tan α)².
         const slope = Math.tan(surface.semiAngle);
         const { radius } = surface;
-        roots = quadratic(
+        terms = [
           d[0] ** 2 + d[1] ** 2 - (d[2] * slope) ** 2,
           2 * (o[0] * d[0] + o[1] * d[1]) - 2 * (radius + o[2] * slope) * d[2] * slope,
           o[0] ** 2 + o[1] ** 2 - (radius + o[2] * slope) ** 2,
-        );
+        ];
       }
-      for (const t of roots) {
+      // A straight line of the surface: how far the ray is off it neither changes nor is anything.
+      const [speed, size] = [Math.hypot(...d), surface.radius + Math.hypot(...o)];
+      if (
+        Math.abs(terms[0]) <= lineSlope * speed ** 2 &&
+        Math.abs(terms[1]) <= lineSlope * speed * size &&
+        Math.abs(terms[2]) <= lineDistance * size
+      ) {
+        onAlong?.();
+      }
+      for (const t of quadratic(...terms)) {
         const p = along(o, d, t);
         const u = wrap(Math.atan2(p[1], p[0]), u0, u1);
         if (surface.kind === 'cylinder') {
@@ -412,9 +426,12 @@ const onSurface = (
       return [];
     }
     case 'torus': {
-      intersectTorus(surface, ray, (t, p) => {
-        const rho = Math.hypot(p[0], p[1]);
-        consider(t, wrap(Math.atan2(p[1], p[0]), u0, u1), wrap(Math.atan2(p[2], rho - surface.major), v0, v1));
+      intersectTorus(surface, ray, {
+        onRoot(t, p) {
+          const rho = Math.hypot(p[0], p[1]);
+          consider(t, wrap(Math.atan2(p[1], p[0]), u0, u1), wrap(Math.atan2(p[2], rho - surface.major), v0, v1));
+        },
+        onAlong,
       });
       return [];
     }
@@ -440,46 +457,79 @@ const onSurface = (
   }
 };
 
+/** The real roots of `c[0] + c[1]·x + …` on an interval, where it changes sign; it goes one way between its turns. */
+const signChanges = (coefficients: readonly number[], low: number, high: number): number[] => {
+  const value = (x: number): number => {
+    let sum = 0;
+    for (let index = coefficients.length - 1; index >= 0; index--) {
+      sum = sum * x + coefficients[index]!;
+    }
+    return sum;
+  };
+  if (coefficients.length < 2) {
+    return [];
+  }
+  const slope = coefficients.slice(1).map((coefficient, index) => coefficient * (index + 1));
+  const ends = [low, ...signChanges(slope, low, high), high];
+  const roots: number[] = [];
+  for (const [index, to] of ends.slice(1).entries()) {
+    let [a, b] = [ends[index]!, to];
+    const isUp = value(a) < 0;
+    if (isUp === value(b) < 0) {
+      continue;
+    }
+    for (let iteration = 0; iteration < 100; iteration++) {
+      const middle = (a + b) / 2;
+      if (value(middle) < 0 === isUp) {
+        a = middle;
+      } else {
+        b = middle;
+      }
+    }
+    roots.push((a + b) / 2);
+  }
+  return roots;
+};
+
+/** Every place where a ray goes through a torus. `onAlong` is told when it comes too near to touching one to say. */
 const intersectTorus = (
   surface: Extract<Surface, { kind: 'torus' }>,
   ray: Ray,
-  onRoot: (t: number, local: Vector3) => void,
+  { onRoot, onAlong }: Readonly<{ onRoot: (t: number, local: Vector3) => void; onAlong?: () => void }>,
 ): void => {
   const [o, d] = toLocal(surface.frame, ray);
   const { major, minor } = surface;
-  const value = (t: number): number => {
-    const p = along(o, d, t);
-    const q = dot(p, p) + major * major - minor * minor;
-    return q * q - 4 * major * major * (p[0] ** 2 + p[1] ** 2);
-  };
-  const span = quadratic(dot(d, d), 2 * dot(o, d), dot(o, o) - (major + minor) ** 2);
-  if (span.length < 2) {
+  const speed = Math.hypot(...d);
+  // From the place nearest to the centre, by arc length: (|p|² + R² − r²)² = 4R²(x² + y²) is a quartic with no cube.
+  const nearest = -dot(o, d) / speed ** 2;
+  const p = along(o, d, nearest);
+  const [x, y] = [d[0] / speed, d[1] / speed];
+  const reach = major + minor;
+  const half = reach * reach - dot(p, p);
+  if (half <= 0) {
     return;
   }
-  const start = Math.max(span[0]!, 0);
-  const end = Math.min(span[1]!, ray.tMax);
-  const steps = 4000;
-  let previousT = start;
-  let previous = value(start);
-  for (let step = 1; step <= steps; step++) {
-    const t = start + ((end - start) * step) / steps;
-    const current = value(t);
-    if (previous === 0 || previous * current < 0) {
-      let [a, b, fa] = [previousT, t, previous];
-      for (let iteration = 0; iteration < 80; iteration++) {
-        const middle = (a + b) / 2;
-        const fm = value(middle);
-        if (fa * fm <= 0) {
-          b = middle;
-        } else {
-          [a, fa] = [middle, fm];
-        }
-      }
-      const root = (a + b) / 2;
-      onRoot(root, along(o, d, root));
+  const constant = dot(p, p) + major * major - minor * minor;
+  const four = 4 * major * major;
+  const quartic = [
+    constant * constant - four * (p[0] ** 2 + p[1] ** 2),
+    -2 * four * (p[0] * x + p[1] * y),
+    2 * constant - four * (x * x + y * y),
+    0,
+    1,
+  ];
+  // Past the sphere around the torus, so that a crossing on it is between the ends.
+  const end = Math.sqrt(half) + reach * 1e-6;
+  if (onAlong !== undefined) {
+    const turns = signChanges([quartic[1]!, 2 * quartic[2]!, 0, 4], -end, end);
+    const doubt = 1e-12 * reach ** 4;
+    if (turns.some((s) => Math.abs(quartic[0]! + s * (quartic[1]! + s * (quartic[2]! + s * s))) <= doubt)) {
+      onAlong();
     }
-    previousT = t;
-    previous = current;
+  }
+  for (const s of signChanges(quartic, -end, end)) {
+    const t = nearest + s / speed;
+    onRoot(t, along(o, d, t));
   }
 };
 
@@ -1074,7 +1124,7 @@ export function intersectRay(
     if (!local) {
       continue;
     }
-    const rayHitOf = ({ face, t, u, v }: Hit): RayHit => ({
+    const rayHitOf = ({ face, t, u, v, isUndecided: isUnsettled }: Hit): RayHit => ({
       instance,
       part: entry.part,
       face,
@@ -1082,6 +1132,7 @@ export function intersectRay(
       point: along(origin, direction, t),
       u,
       v,
+      ...(isUnsettled && { isUndecided: true }),
     });
     const hit = castPart(partCache(table, entry.part), {
       origin: local[0],
@@ -1136,19 +1187,21 @@ export function crossSurface(
   if (!surface || surface.kind === 'revgen') {
     return undefined;
   }
+  // Every limit of the search is a length, so the search goes by length.
+  const size = Math.hypot(...direction);
   const crossings: SurfaceCrossing[] = [];
   const state = { isAlong: false };
   const undecided = onSurface(
     cache,
     { face, surface },
-    { origin, direction, tMax: Infinity },
+    { origin, direction: [direction[0] / size, direction[1] / size, direction[2] / size], tMax: Infinity },
     (t, u, v) => {
-      crossings.push({ t, u, v });
+      crossings.push({ t: t / size, u, v });
       return false;
     },
     () => {
       state.isAlong = true;
     },
   );
-  return state.isAlong || undecided.length > 0 ? undefined : crossings.filter(({ t }) => t > minimumT);
+  return state.isAlong || undecided.length > 0 ? undefined : crossings.filter(({ t }) => t * size > minimumT);
 }

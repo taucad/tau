@@ -66,11 +66,11 @@ type MaterialBlendState = Pick<SourceMaterialRenderState, 'opacity' | 'transpare
  * How a source material's surface blends. The matcap has no alpha test, so a masked material's alpha is decided here, as
  * glTF does: opaque from the cutoff up, not there below it. An opacity the viewer gave has made it blend, and stays.
  */
-function resolveBlendState({ alphaTest }: Material, state: MaterialBlendState): MaterialBlendState {
-  if (alphaTest === 0 || state.transparent) {
+function resolveBlendState(state: MaterialBlendState & Pick<Material, 'alphaTest'>): MaterialBlendState {
+  if (state.alphaTest === 0 || state.transparent) {
     return state;
   }
-  const isCut = state.opacity < alphaTest;
+  const isCut = state.opacity < state.alphaTest;
   return { opacity: isCut ? 0 : 1, transparent: isCut, depthWrite: !isCut };
 }
 
@@ -80,7 +80,7 @@ function resolveSourceMaterialRenderState(material: Material | Material[]): Sour
     return { opacity: 1, transparent: false, depthWrite: true };
   }
 
-  const states = materials.map((sourceMaterial) => resolveBlendState(sourceMaterial, sourceMaterial));
+  const states = materials.map((sourceMaterial) => resolveBlendState(sourceMaterial));
   const opacity = Math.min(...states.map((state) => state.opacity));
   const colorMaterial = materials.find((sourceMaterial) => hasColor(sourceMaterial));
 
@@ -175,7 +175,7 @@ function applyMatcapMaterialToMesh({
   }
 
   const authoredStates = getSourceMaterials(current).map((material) =>
-    resolveBlendState(material, getCapturedModelMaterialAppearance(material) ?? material),
+    resolveBlendState(getCapturedModelMaterialAppearance(material) ?? material),
   );
   getOrCaptureModelMaterialAppearance(meshMatcap, {
     opacity: authoredStates.length > 0 ? Math.min(...authoredStates.map((state) => state.opacity)) : 1,

@@ -22,6 +22,10 @@ vi.setConfig({ testTimeout: 600_000 });
 
 const examples = ['table', 'lego', 'simple-tray', 'ibeam'] as const;
 type Example = (typeof examples)[number];
+/** A block with a round end, and a plate with a round notch: a corner of each tool lies on the chord of the arc. */
+const roundEnd = `draw([0, -5]).hLine(10).vLine(10).hLine(-10).tangentArc(0, -10).close().sketchOnPlane().extrude(10)`;
+const notch = `draw([-12, -12]).hLine(24).vLine(7).hLine(-6).tangentArc(0, 10).hLine(6).vLine(7).hLine(-24).close()
+  .sketchOnPlane().extrude(10)`;
 const sources: Record<string, string> = {
   ...Object.fromEntries(examples.map((name) => [`${name}.ts`, exampleFiles(name)['project/main.ts'] as string])),
   // The post stands on the plate while `w` is above 1.
@@ -32,6 +36,18 @@ const sources: Record<string, string> = {
       drawRectangle(20, 20).sketchOnPlane().extrude(Math.max(p.w, 1))
         .fuse(drawRectangle(8, 8).sketchOnPlane().extrude(5).translate([0, 0, p.w]));
   `,
+  ...Object.fromEntries(
+    Object.entries({
+      'round-end-cut.ts': `${roundEnd}.cut(drawRectangle(3, 4).sketchOnPlane().extrude(5).translate([1.5, 0, p.z]))`,
+      'round-end-fuse.ts': `${roundEnd}.fuse(drawRectangle(3, 4).sketchOnPlane().extrude(8).translate([1.5, 0, p.z]))`,
+      'notch-fuse.ts': `${notch}.fuse(drawRectangle(3, 3).sketchOnPlane().extrude(8).translate([7.5, 0, p.z]))`,
+    }).map(([name, model]) => [
+      name,
+      `import { draw, drawRectangle } from 'replicad';
+       export const defaultParams = { z: 10 };
+       export default (p: typeof defaultParams) => ${model};`,
+    ]),
+  ),
 };
 
 const client = createRuntimeClient({
@@ -117,6 +133,23 @@ describe('boolean guards', () => {
     expect(planPreview(artifact, changed).lane).toBe('program');
     const fresh = readFaceTable(await contentOf(`${name}.ts`, parameters, false));
     expect(fresh.ok && checkArrivedTable(artifact, changed, fresh.value)).toMatchObject({ outcome: 'agrees' });
+  });
+
+  it.each(['round-end-cut.ts', 'notch-fuse.ts'])(
+    'never draws %s from its program: a face appears as the tool sinks',
+    async (path) => {
+      const artifact = await artifactOf(path);
+      for (const z of [9.999, 9.5, 9, 7]) {
+        expect(planPreview(artifact, { '/z': z }).lane).not.toBe('program');
+      }
+    },
+  );
+
+  it('draws a boss that sinks into a round end as a fresh build does', async () => {
+    const artifact = (await artifactOf('round-end-fuse.ts')) as TracedArtifact;
+    expect(planPreview(artifact, { '/z': 7 }).lane).toBe('program');
+    const fresh = readFaceTable(await contentOf('round-end-fuse.ts', { z: 7 }, false));
+    expect(fresh.ok && checkArrivedTable(artifact, { '/z': 7 }, fresh.value)).toMatchObject({ outcome: 'agrees' });
   });
 
   it('refuses a contact that holds on one piece of `Math.max` only', async () => {

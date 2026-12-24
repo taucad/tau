@@ -522,12 +522,14 @@ export function* guardBooleans({
     for (const segment of outline.segments) {
       const [ax, ay] = [segment.a[0].v - x, segment.a[1].v - y];
       const [bx, by] = [segment.b[0].v - x, segment.b[1].v - y];
-      winding += Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+      // How far `b` is round the point from `a`. For a point on the chord it is half a turn, either way by rounding alone.
+      const angle = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+      winding += angle;
       if (segment.kind === 'arc') {
-        // Between the arc and its chord, the arc goes round the point the other way.
+        // From inside its circle an arc is seen to go its own way: where the chord goes the other, by a turn more.
         const isInside = Math.hypot(segment.c[0].v - x, segment.c[1].v - y) < segment.r.v;
         const isWhole = segment.a[0].r === segment.b[0].r && segment.a[1].r === segment.b[1].r;
-        if (isInside && (isWhole || (ax * by - ay * bx) * segment.turn < 0)) {
+        if (isInside && (isWhole || angle * segment.turn < 0)) {
           winding += segment.turn * 2 * Math.PI;
         }
       }

@@ -212,6 +212,99 @@ describe('guardBooleans', () => {
     expect(model.coincides({ z: 9 })).toBe(false);
   });
 
+  /** Whether a square tool with a corner at a point stands in a body, as a fuse and a cut at its top say. */
+  const standsIn = (body: readonly TracedOperation[], [x, y]: readonly [number, number]) => {
+    const [fused, removed] = [fuse, cut].map((operation) =>
+      guard({ z: 10 }, (p) => [
+        ...solid(body, 10),
+        // The first corner of a rectangle, where the rules look, is its least one.
+        ...solid(op('drawing.rectangle', 0.5, 0.5), 5, [x + 0.25, y + 0.25, p['z']!]),
+        operation,
+      ]),
+    ) as [Guarded, Guarded];
+    expect([...fused.marks, ...removed.marks]).toEqual([]);
+    // Sunk into what is full, a boss changes nothing and a pocket opens; in what is empty, the other way round.
+    expect(removed.buried.size).toBe(1 - fused.buried.size);
+    expect(removed.coincides({ z: 9 })).toBe(fused.buried.size === 0);
+    return fused.buried.size === 1;
+  };
+
+  describe.each([
+    ['an eighth', Math.PI / 4],
+    ['a quarter', Math.PI / 2],
+    ['a half', Math.PI],
+    ['three quarters', Math.PI * 1.5],
+  ])('with an arc of %s of a circle', (_, sweep) => {
+    it.each([
+      ['one way', 1, 1, false],
+      ['the other way', 1, -1, false],
+      ['one way, turned round', -1, -1, false],
+      ['the other way, turned round', -1, 1, false],
+      ['one way, mirrored', 1, 1, true],
+      ['the other way, mirrored', 1, -1, true],
+    ] as const)('should see a point on or by its chord inside, drawn %s', (...[, sx, sy, isMirrored]) => {
+      const [c, s] = [Math.cos(sweep / 2), Math.sin(sweep / 2)];
+      const at = (u: number, v: number): [number, number] => [sx * u, sy * v];
+      // The arc is about the origin; the lines at its ends are tangent to it, and long enough to clear its circle.
+      const l = sweep === Math.PI ? 15 : 5;
+      const body = [
+        op('draw', at(10 * c - l * s, -10 * s - l * c)),
+        op('pen.lineTo', at(10 * c, -10 * s)),
+        op('pen.tangentArc', 0, sy * 20 * s),
+        op('pen.lineTo', at(10 * c - l * s, 10 * s + l * c)),
+        op('pen.close'),
+        ...(isMirrored ? [op('drawing.mirror', [0, 0])] : []),
+      ];
+      const chord = (isMirrored ? -sx : sx) * 10 * c;
+      for (const by of [0, 1e-16, -1e-16, 1e-12, -1e-12, 1e-6, -1e-6]) {
+        for (const y of [-1, 0, 0.7]) {
+          expect(standsIn(body, [chord + by, y])).toBe(true);
+        }
+      }
+    });
+  });
+
+  it.each([
+    ['one way', 1],
+    ['the other way', -1],
+  ])('should see a point on the chord of a notch outside, drawn %s', (_, sy) => {
+    const body = [
+      op('draw', [-12, -12 * sy]),
+      op('pen.hLine', 24),
+      op('pen.vLine', 7 * sy),
+      op('pen.hLine', -6),
+      op('pen.tangentArc', 0, 10 * sy),
+      op('pen.hLine', 6),
+      op('pen.vLine', 7 * sy),
+      op('pen.hLine', -24),
+      op('pen.close'),
+    ];
+    for (const by of [0, 1e-12, -1e-12]) {
+      expect(standsIn(body, [6 + by, -1.5])).toBe(false);
+      expect(standsIn(body, [6 + by, 0])).toBe(false);
+    }
+  });
+
+  it('should look from the centre of a circle that lies on the chord of an arc', () => {
+    // The review's block with a round end: the pocket opens as its floor sinks.
+    const block = [
+      op('draw', [0, -5]),
+      op('pen.hLine', 10),
+      op('pen.vLine', 10),
+      op('pen.hLine', -10),
+      op('pen.tangentArc', 0, -10),
+      op('pen.close'),
+    ];
+    const model = guard({ z: 10 }, (p) => [
+      ...solid(block, 10),
+      ...solid(op('drawing.circle', 2), 5, [0, 0, p['z']!]),
+      cut,
+    ]);
+    expect(model.buried.size).toBe(0);
+    expect(model.coincides({ z: 9 })).toBe(false);
+    expect(standsIn(block, [0, -2])).toBe(true);
+  });
+
   it('takes a contact that is an identity, and none that holds at the base alone', () => {
     const stacked = (top: (p: Scalars) => LiftExpression) =>
       guard({ h: 10, z: 10, w: 8 }, (p) => [

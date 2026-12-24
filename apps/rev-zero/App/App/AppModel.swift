@@ -9,10 +9,11 @@ enum Destination: String, CaseIterable {
     case model, sliders, parts, conversation, room, projects
 }
 
-/// What can cover the lower half of the model.
+/// What can cover the lower half of the model, or stand beside it on a wide screen.
 enum Panel: String, Identifiable {
     case sliders, parts, conversation
     var id: String { rawValue }
+    var title: String { rawValue.capitalized }
 }
 
 enum Appearance: String, CaseIterable, Identifiable {

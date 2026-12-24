@@ -22,6 +22,7 @@ struct AgentBar: View {
         }
         .padding(.horizontal, Theme.pad)
         .padding(.bottom, 8)
+        .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }

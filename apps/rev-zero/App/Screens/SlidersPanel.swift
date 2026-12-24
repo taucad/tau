@@ -18,7 +18,6 @@ struct SlidersPanel: View {
                 ContentUnavailableView("No sliders yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
             }
         }
-        .navigationTitle("Sliders")
     }
 
     /// In the order the model lists them, which a dictionary would lose.
@@ -154,18 +153,20 @@ struct NumberRow: View {
     let end: () -> Void
     /// The range when a drag began. A tree value's own text changes under the finger; the scale must not.
     @State private var held: ClosedRange<Double>?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let range = held ?? range
         VStack(spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
+            // Side by side, the largest text sizes leave no room for either.
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            row {
+                Text(title).frame(maxWidth: .infinity, alignment: .leading)
                 TextField(title, value: Binding(get: { value }, set: { set($0); end() }), format: .number.precision(.fractionLength(0...3)))
                     .keyboardType(.numbersAndPunctuation)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .monospacedDigit()
-                    .frame(maxWidth: 96)
+                    .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 96)
                     .foregroundStyle(.secondary)
             }
             Slider( // NATIVE

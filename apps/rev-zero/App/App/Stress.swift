@@ -57,9 +57,8 @@ enum Stress {
         await app.document?.settled()
         guard let project = app.document?.project else { return false }
         var passed = await closes("reopening", app)
-        var memory: [Double] = []
         var times: [Duration] = []
-        for _ in 0..<16 {
+        let steady = try await staysSteady("reopening") {
             let clock = ContinuousClock()
             let start = clock.now
             try await app.open(project)
@@ -69,10 +68,9 @@ enum Stress {
             // Long enough for the views to appear, which is what could be left behind.
             try await Task.sleep(for: .milliseconds(600))
             passed = await closes("reopening", app) && passed
-            memory.append(megabytes())
         }
         report("reopening: \(summary(times))")
-        return isSteady("reopening", memory, within: whileRepeating) && passed
+        return steady && passed
     }
 
     /// The room opened again and again, without its camera, which the simulator does not have.
@@ -80,9 +78,8 @@ enum Stress {
         guard let example = Example.all.first else { return true }
         try await app.open(example)
         await app.document?.settled()
-        var memory: [Double] = []
         let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.rootViewController
-        for _ in 0..<16 {
+        let steady = try await staysSteady("rooms") {
             let room = Room()
             room.show(app.document?.scene, selection: nil)
             // RealityKit takes in and lets go of meshes only while it draws.
@@ -94,9 +91,7 @@ enum Stress {
             try await Task.sleep(for: .milliseconds(400))
             screen.dismiss(animated: false)
             try await Task.sleep(for: .milliseconds(200))
-            memory.append(megabytes())
         }
-        let steady = isSteady("rooms", memory, within: whileRepeating)
         return await closes("rooms", app) && steady
     }
 
@@ -154,6 +149,20 @@ enum Stress {
         return "\(rounded(sorted[sorted.count / 2])) ms, \(rounded(most)) ms at most"
     }
 
+    /// The same thing sixteen times over. When memory rose, sixteen more tell a leak, which rises again, from the
+    /// system taking something in once.
+    private static func staysSteady(_ round: String, during turn: () async throws -> Void) async throws -> Bool {
+        for _ in 0..<2 {
+            var memory: [Double] = []
+            for _ in 0..<16 {
+                try await turn()
+                memory.append(megabytes())
+            }
+            if isSteady(round, memory, within: whileRepeating) { return true }
+        }
+        return false
+    }
+
     /// The first half fills caches. Growth after that is judged on the middle of each quarter, not on one reading.
     private static func isSteady(_ round: String, _ memory: [Double], within allowance: Double) -> Bool {
         let later = memory.suffix(memory.count / 2)
@@ -162,7 +171,7 @@ enum Stress {
         guard !before.isEmpty, !after.isEmpty else { return true }
         let growth = after[after.count / 2] - before[before.count / 2]
         let steady = growth <= allowance
-        report("\(round): \(memory.map { "\($0)" }.joined(separator: " ")) MB\(steady ? "" : " KEEPS GROWING")")
+        report("\(round): \(memory.map { "\($0)" }.joined(separator: " ")) MB\(steady ? "" : " GREW")")
         return steady
     }
 

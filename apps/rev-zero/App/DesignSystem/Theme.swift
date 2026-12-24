@@ -13,6 +13,8 @@ enum Theme {
     /// Between neighbouring things.
     static let gap: CGFloat = 12
     static let cardRadius: CGFloat = 26
+    /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
+    static let barWidth: CGFloat = 640
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target: CGFloat = 44
 

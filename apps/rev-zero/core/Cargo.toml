@@ -15,15 +15,17 @@ name = "rev_zero_core"
 
 [dependencies]
 # One revision for all four crates. Bump it here and nowhere else.
-openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
-openrscad-ir = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
-openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
-openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
+openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "a44973af9bd85b17edd2b3721d608815d35ad084" }
+openrscad-ir = { git = "https://github.com/taucad/openrscad", rev = "a44973af9bd85b17edd2b3721d608815d35ad084" }
+openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "a44973af9bd85b17edd2b3721d608815d35ad084" }
+openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "a44973af9bd85b17edd2b3721d608815d35ad084", features = [
+  "parallel",
+] }
 # USD: reads and writes .usda, .usdc and .usdz and composes layers, without Pixar's C++ library.
 openusd = "0.9"
 openusd-schemas = { version = "0.9", default-features = false, features = ["geom", "shade"] }
 # The version OpenRSCAD's own kernel uses: `memo` keeps its solids between steps.
-manifold-rust = "0.9.2"
+manifold-rust = "0.19.10"
 # Shape keys that stay the same across launches and devices.
 sha2 = "0.10"
 thiserror = "2"

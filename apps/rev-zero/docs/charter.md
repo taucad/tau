@@ -70,12 +70,12 @@ A phone app in which the main action is to say what you want. An assistant write
 - A project can hold several files, but only the examples do so far. The assistant writes one file, so it cannot build an assembly yet, and OpenSCAD libraries such as BOSL2 are not available.
 - The app shows one flat colour for each part of an assembly. The whole material, in UsdPreviewSurface and MaterialX, is kept in a USDZ. Textures are not shown.
 - USD does not convert between layers with different units. The app warns and does not correct it.
-- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one. Closing a project stops the build at its next part.
+- Newer edits wait for the build that is running and then skip straight to the last one, so a slider always shows progress. Closing a project stops the build, part-way through a boolean too.
 - The last cut of a large body is one step and always runs again. The first change to a part after reopening builds that part whole.
 - Deleting a project leaves its stored geometry until the space is needed. It holds shapes and the model's own messages, and no name.
 - Sign-in shows “Tau Desktop” as the app's name (D9).
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
-- The check cannot interrupt a slow boolean, so it does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
+- The check does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
 - The check compares whole size and the number of separate bodies with what the assistant said it expected. It knows nothing of strength, wall thickness or whether the shape is what the person had in mind.
 
 ## Next

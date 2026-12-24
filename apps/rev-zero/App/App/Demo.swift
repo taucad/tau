@@ -53,7 +53,8 @@ enum Demo {
         let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
         let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
         let size = try await Entity(contentsOf: file.url).visualBounds(relativeTo: nil).extents
-        print("demo shared: \(data.count) bytes, \(size.x) × \(size.y) × \(size.z) m") // lint: allow read by CI
+        print("shared: \(data.count) bytes, \(size.x) × \(size.y) × \(size.z) m") // lint: allow read by CI
+        try data.write(to: .documentsDirectory.appending(path: "shared.usdz"))
         let viewer = QLPreviewController()
         shared = Shared(url: file.url)
         viewer.dataSource = shared
@@ -61,7 +62,7 @@ enum Demo {
         scene?.keyWindow?.rootViewController?.present(viewer, animated: false)
         // It reads the file in a process of its own and does not say when it is done. Covering the first screen
         // cancels the work that screen started, which is this, so the wait is a task apart.
-        await Task { try? await Task.sleep(for: .seconds(15)) }.value
+        await Task { try? await Task.sleep(for: .seconds(12)) }.value
     }
 
     private static var shared: Shared?

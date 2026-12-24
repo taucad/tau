@@ -11,8 +11,8 @@
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
+use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
@@ -109,15 +109,20 @@ pub(crate) struct Identity {
 /// Says that nobody wants the answer any more. A kernel looks between steps and returns
 /// [`EngineError::Cancelled`].
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Stop(Arc<AtomicBool>);
+pub(crate) struct Stop(CancelToken);
 
 impl Stop {
     pub fn now(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.cancel();
+    }
+
+    /// For a kernel whose booleans can stop part-way.
+    pub fn token(&self) -> CancelToken {
+        self.0.clone()
     }
 
     pub fn check(&self) -> Result<(), EngineError> {
-        if self.0.load(Ordering::Relaxed) { Err(EngineError::Cancelled) } else { Ok(()) }
+        if self.0.is_cancelled() { Err(EngineError::Cancelled) } else { Ok(()) }
     }
 }
 

@@ -101,6 +101,21 @@ const moved: Record<string, string> = {
   'fillet-when.ts': `drawCircle(30).sketchOnPlane().extrude(20)
     .cut(drawCircle(p.y + 12).sketchOnPlane().extrude(30).translate([0, 0, p.x + 9]))
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > 16))`,
+  // What a test asks of an edge, where the kernel's middle and the program's may differ in their last bits.
+  ...Object.fromEntries(
+    Object.entries({
+      'when-radius.ts': 'Math.hypot(element.pointAt(0.5).x, element.pointAt(0.5).y) > p.y + 29',
+      'when-point.ts': 'element.pointAt(0.5).z > 20 && element.pointAt(0.5).z + element.pointAt(0).z > 49 - p.x',
+      'when-times.ts': '(element.pointAt(0.5).z - p.x - 25) * 1e12 < 1',
+      'when-times-hypot.ts': 'element.pointAt(0.5).z + (Math.hypot(p.x + 3, 4) - 5) * 1e14 < 1e4',
+      'when-rest.ts': 'element.pointAt(0.5).z % 10 < 8',
+      'when-angle.ts': 'Math.atan2(element.pointAt(0.5).y + p.x + 1, element.pointAt(0.5).x - 90) > 0',
+    }).map(([name, test]) => [
+      name,
+      `drawCircle(p.y + 30).sketchOnPlane().extrude(p.x + 25).cut(drawCircle(10).sketchOnPlane().extrude(99))
+        .fillet(1, (e) => e.when(({ element }) => ${test}))`,
+    ]),
+  ),
   // Cylinders along the edges, and a sphere at each corner.
   'fillet-all.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(p.y + 20).fillet(2)`,
   'fillet-twice.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20).fillet(1, (e) => e.inPlane('XY', 20))
@@ -307,6 +322,11 @@ describe('boolean guards', () => {
     ['fillet-shell.ts', 'no guard says what a shell of a rounded solid does', 3],
     ['fillet-when-box.ts', 'the lift has no rule for what a callback asks', 3],
     ['fillet-when.ts', 'a callback comes to keep another edge', 3.01],
+    ['when-point.ts', 'a callback asks for another point of an edge too', 1],
+    ['when-times.ts', 'a callback multiplies the last bits of a middle', 1],
+    ['when-times-hypot.ts', 'a callback multiplies the last bits of a length', 1e-11],
+    ['when-rest.ts', 'a middle comes to where a remainder jumps', 5],
+    ['when-angle.ts', 'a middle comes to where an angle jumps', -1],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -331,6 +351,9 @@ describe('boolean guards', () => {
     ['fillet-all.ts', 60],
     ['fillet-side.ts', -7.48],
     ['fillet-when.ts', 2.99],
+    ['when-radius.ts', 5],
+    ['when-rest.ts', 2.9],
+    ['when-angle.ts', -0.9],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

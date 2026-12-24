@@ -123,6 +123,10 @@ export type BooleanGuards = Readonly<{
 const leastGap = 2e-4;
 /** Distances under this, in mm, are contact to the kernel. */
 const contact = 1e-7;
+/** How far around the middle of an edge, in mm, a test of the script must not change. */
+const near = 1e-6;
+/** What a trace calls the numbers of that middle; a test may read other points of the edge too. */
+const middle = ['middle.x', 'middle.y', 'middle.z'];
 
 /** Raised past the count of pairs. */
 class TooManyPairs extends Uncertified {}
@@ -836,11 +840,22 @@ export function* guardBooleans({
           }
         }
         demand(found !== undefined, 'a script asks about an edge that has no rule');
-        const lower = createLowering(math, resolve, false, (label) => found?.['xyz'.indexOf(label.at(-1)!)]);
-        for (const test of tests) {
-          const value = lower(test);
-          demand(value.v > leastGap, 'a test of the script that nearly changes');
-          separations.push({ name: `${name}: a test of the script`, gap: value.v, best: () => value, ways: [] });
+        // Each test keeps its side all around the middle: the kernel's own differs in its last bits, as `Math.hypot`
+        // does from the program's, and a script may multiply that, or ask for a remainder or an angle that jumps there.
+        for (let k = 0; k < 7; k += 1) {
+          const by = k % 2 ? near : -near;
+          const place = found!.map((value, i) => (i === k >> 1 ? add(value, by) : value));
+          const lower = createLowering(
+            { ...math, sqrt: (value) => mul(math.sqrt(value), 1 + by / 1000) },
+            resolve,
+            false,
+            (label) => place[middle.indexOf(label)],
+          );
+          for (const test of tests) {
+            const value = lower(test);
+            demand(value.v > leastGap, 'a test of the script that nearly changes');
+            separations.push({ name: `${name}: a test of the script`, gap: value.v, best: () => value, ways: [] });
+          }
         }
       }
       return {

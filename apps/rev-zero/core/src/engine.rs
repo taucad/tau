@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::field::Fields;
+use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
@@ -570,6 +571,27 @@ impl Engine {
     /// a model's triangles exist once in memory.
     pub fn take_mesh(&self, key: u64) -> Option<PartMesh> {
         self.lock().meshes.remove(&key)
+    }
+
+    /// Measure the model as it would be exported and report what looks wrong. Never part of a
+    /// build: it fuses every part, which dragging a slider must not wait for.
+    pub fn inspect(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        expected: Option<Expectation>,
+    ) -> Result<Inspection, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            self.stop.check()?;
+            let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
+            let input =
+                Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
+            let measured =
+                self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            Ok(inspect::inspect(measured?, expected.as_ref()))
+        })
     }
 
     /// One watertight file of the whole model, fused.

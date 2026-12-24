@@ -26,10 +26,11 @@ A phone app in which the main action is to say what you want. An assistant write
 | D16 | Finished geometry is kept on disk by the engine, one file for each shape, named by its key                         | A file can be unused but never out of date. An unchanged model opens without running its program or any geometry. It is outside Caches, which the system may empty, and outside backups. Written only when idle.                                                                |
 | D17 | A saved build lists what it read, and is used only while all of it is the same                                     | One comparison of digests replaces parsing, planning and building. Undo and reopening take the same path as an edit.                                                                                                                                                            |
 | D18 | Long booleans are folded in groups chosen by their operands, with the `manifold-rust` crate OpenRSCAD already uses | Changing one feature of a large body redoes only the steps it takes part in. The result never depends on earlier edits.                                                                                                                                                         |
-| D19 | An assembly is an OpenUSD file in its readable form, `.usda`, that points straight at model files                  | The assistant can write it, Apple's tools and other CAD programs know the format, and nothing has to be exported first. A file such as `core.scad` appears to USD as a small layer made on the spot, with its parameters as attributes, so variants and overrides work on them. |
-| D20 | USD is read and written with the `openusd` and `openusd-schemas` crates                                            | They compose USD in Rust on every platform. Pixar's library is a large C++ build, and Apple's USDKit needs iOS 27 and exists only there.                                                                                                                                        |
-| D21 | Lattices and other formula shapes are a kernel of their own, in `.field` files                                     | A gyroid is one line as a formula and thousands of booleans as solids. The language is OpenSCAD's expressions, so sizes are shared with `.scad` files.                                                                                                                          |
-| D22 | An assembly's sliders are the values its own file sets on its parts, and its variants                              | The author decides what matters by writing it down. Everything else stays with the part.                                                                                                                                                                                        |
+| D19 | The app measures every change, shows the assistant a picture and decides when a turn may end                       | Instructions alone do not make a model check its work, and it approves of its own pictures. See [Tau Brain: Rev0 assistant feedback loop](https://github.com/taucad/tau-brain/blob/main/research/rev0-agent-feedback-loop-blueprint.md).                                        |
+| D20 | An assembly is an OpenUSD file in its readable form, `.usda`, that points straight at model files                  | The assistant can write it, Apple's tools and other CAD programs know the format, and nothing has to be exported first. A file such as `core.scad` appears to USD as a small layer made on the spot, with its parameters as attributes, so variants and overrides work on them. |
+| D21 | USD is read and written with the `openusd` and `openusd-schemas` crates                                            | They compose USD in Rust on every platform. Pixar's library is a large C++ build, and Apple's USDKit needs iOS 27 and exists only there.                                                                                                                                        |
+| D22 | Lattices and other formula shapes are a kernel of their own, in `.field` files                                     | A gyroid is one line as a formula and thousands of booleans as solids. The language is OpenSCAD's expressions, so sizes are shared with `.scad` files.                                                                                                                          |
+| D23 | An assembly's sliders are the values its own file sets on its parts, and its variants                              | The author decides what matters by writing it down. Everything else stays with the part.                                                                                                                                                                                        |
 
 ## What came from Tau
 
@@ -47,6 +48,7 @@ A phone app in which the main action is to say what you want. An assistant write
 - When edits stop, at most two more builds settle the screen.
 - A refresh token is never sent twice, signing out is final, and an answer to an earlier sign-in cannot disturb a later one.
 - Every request to the assistant ends, and stop always wins.
+- A request never ends quietly on a model that changed since it was measured, that is broken, or that differs from what the assistant meant without it having been told. Findings go back at most three times; then the person is told.
 - An edit made against an older model never lands.
 - The caches leave at least half of the available memory free.
 - A saved build is written only after every shape it names, and saving always ends.
@@ -54,6 +56,14 @@ A phone app in which the main action is to say what you want. An assistant write
 - A damaged geometry file is refused without a crash.
 - A plan that is used again is the plan its program would give now, whichever files changed, appeared or went (`core/src/reuse.rs`).
 - The surface of a formula shape has no hole between any two cubes of the grid it is measured on (`core/src/cubes.rs`).
+
+## The assistant's feedback loop
+
+- A tool that changes the model returns measurements, findings and, for a change of shape, a picture. Keep it one round trip.
+- `core/src/inspect.rs` owns what counts as a finding. Each names the part, the place and the likely cause. `Broken` and `Doubtful` hold the turn open, so a new rule of that weight must be right nearly always; otherwise make it a note.
+- When a turn may end is decided by `turn_step` and `turn_checked`, not by the instructions.
+- Say when something was not checked. Never report it as sound.
+- `--demo check` plays the loop on a model with a planted fault. CI keeps what the assistant was told and shown.
 
 ## Known limits
 
@@ -65,6 +75,8 @@ A phone app in which the main action is to say what you want. An assistant write
 - Deleting a project leaves its stored geometry until the space is needed. It holds shapes and the model's own messages, and no name.
 - Sign-in shows “Tau Desktop” as the app's name (D9).
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
+- The check cannot interrupt a slow boolean, so it does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
+- The check compares whole size and the number of separate bodies with what the assistant said it expected. It knows nothing of strength, wall thickness or whether the shape is what the person had in mind.
 
 ## Next
 

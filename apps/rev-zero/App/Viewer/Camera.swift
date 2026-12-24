@@ -3,17 +3,47 @@ import simd
 /// Where to look from, in words the assistant can use too.
 nonisolated enum ViewDirection: String, CaseIterable, Sendable {
     case corner, front, back, left, right, top, bottom
+    /// Cut through the middle, with the near half taken away.
+    case insideFromFront = "inside_from_front"
+    case insideFromRight = "inside_from_right"
+    case insideFromTop = "inside_from_top"
 
     /// Turn around the vertical axis, then tilt up, in radians.
     var angles: (yaw: Float, pitch: Float) {
         switch self {
         case .corner: (-.pi / 5, .pi / 7)
-        case .front: (0, 0)
+        case .front, .insideFromFront: (0, 0)
         case .back: (.pi, 0)
         case .left: (-.pi / 2, 0)
-        case .right: (.pi / 2, 0)
-        case .top: (0, .pi / 2 - 0.001)
+        case .right, .insideFromRight: (.pi / 2, 0)
+        case .top, .insideFromTop: (0, .pi / 2 - 0.001)
         case .bottom: (0, -.pi / 2 + 0.001)
+        }
+    }
+
+    /// Towards the viewer, for the views that cut the model open.
+    var cut: SIMD3<Float>? {
+        switch self {
+        case .insideFromFront: [0, -1, 0]
+        case .insideFromRight: [1, 0, 0]
+        case .insideFromTop: [0, 0, 1]
+        case .corner, .front, .back, .left, .right, .top, .bottom: nil
+        }
+    }
+
+    /// Which way the axes run in the picture, after the subject of a sentence.
+    var caption: String {
+        switch self {
+        case .corner: "from above its front left corner: +X runs right, +Y away, +Z up"
+        case .front: "from the front: +X runs right, +Z up"
+        case .back: "from the back: -X runs right, +Z up"
+        case .left: "from the left: -Y runs right, +Z up"
+        case .right: "from the right: +Y runs right, +Z up"
+        case .top: "from above: +X runs right, +Y up"
+        case .bottom: "from below: +X runs right, -Y up"
+        case .insideFromFront: "cut open at its middle along Y, seen from the front: +X runs right, +Z up. Cut material is orange"
+        case .insideFromRight: "cut open at its middle along X, seen from the right: +Y runs right, +Z up. Cut material is orange"
+        case .insideFromTop: "cut open at its middle along Z, seen from above: +X runs right, +Y up. Cut material is orange"
         }
     }
 }

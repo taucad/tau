@@ -18,13 +18,14 @@ use openusd::vt::Value;
 use openusd_schemas::geom::{self, ImageableExt as _};
 
 use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::Parameter;
 
-pub(crate) use export::{fused, package};
+pub(crate) use export::{fused, measured, package};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "1" };
@@ -209,6 +210,10 @@ impl Kernel for Usd {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         export::fused(&self.plan(input, stop)?, format, stop)
+    }
+
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+        export::measured(&self.plan(input, stop)?, most, stop)
     }
 
     // Everything an assembly could keep is kept as plans.

@@ -6,7 +6,7 @@
 //!
 //! ```openscad
 //! bounds = [[0, 0, 0], [40, 40, 40]]; // where to look, and where the solid is cut off
-//! step = 0.8;                         // how finely
+//! step = 0.8;                         // how finely; below the thinnest wall, or it breaks up
 //! function field(p) = ...;            // negative inside the solid
 //! ```
 
@@ -17,6 +17,7 @@ use std::hash::Hash as _;
 use std::sync::Arc;
 
 use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -60,6 +61,10 @@ impl Kernel for Fields {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
+    }
+
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+        crate::usd::measured(&self.plan(input, stop)?, most, stop)
     }
 
     // Nothing is kept between builds.

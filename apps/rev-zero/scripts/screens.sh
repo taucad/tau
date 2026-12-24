@@ -41,6 +41,11 @@ for view in welcome projects model selection sliders parts conversation settings
 done
 for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
+# The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
+shoot check light || failed=1
+cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
+cat "$out/check-light.log"
+grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
 # Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
 cat "$out"/*.log | grep -E "^demo" | sort -u || true

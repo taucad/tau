@@ -1,6 +1,6 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,6 +31,7 @@ fn main() -> Result<(), Error> {
         .filter_map(|a| a.split_once('=').map(|(n, v)| ParameterOverride { name: n.to_owned(), literal: v.to_owned() }))
         .collect();
     let watch = arguments.iter().any(|a| a == "--watch");
+    let inspect = arguments.iter().any(|a| a == "--inspect");
     let mut plain = arguments.iter().filter(|a| !a.starts_with("--"));
     let folder = plain.next().ok_or("name a folder")?;
     let entry = plain.next().map_or("main.scad", String::as_str);
@@ -66,6 +67,11 @@ fn main() -> Result<(), Error> {
                     _ => ExportFormat::Stl,
                 };
                 std::fs::write(file, engine.export(text.clone(), set.clone(), format)?)?;
+            }
+            if inspect {
+                let found = engine.inspect(text.clone(), set.clone(), None)?;
+                println!("{}", found.summary);
+                found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
             }
             match engine.build(text, set.clone(), held.clone()) {
                 Ok(build) => {

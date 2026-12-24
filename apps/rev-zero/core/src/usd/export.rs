@@ -4,6 +4,7 @@
 //! attributes all pass through composition untouched. The only thing added is geometry, under
 //! each prim that stood for a model. Every shape is stored once however often it is placed.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Cursor;
 use std::sync::Arc;
@@ -19,7 +20,8 @@ use openusd::vt::{Dictionary, Value};
 use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, controls, failed, look, open};
 use crate::engine::{EngineError, ExportFormat};
-use crate::kernel::{Plan, Region, ShapeKey, Stop};
+use crate::inspect::{Measured, MeasuredPart, Place, Surface};
+use crate::kernel::{Part, Plan, Region, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
@@ -448,31 +450,52 @@ impl Writer<'_> {
     }
 }
 
+/// The surfaces of the parts, each shape built once.
+#[derive(Default)]
+struct Placed(HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>);
+
+impl Placed {
+    /// A part where it stands, and what went wrong in making it.
+    fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
+        let (meshes, errors) = match self.0.entry(part.recipe.key()) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(place) => {
+                stop.check()?;
+                let shape = part.recipe.build(stop)?;
+                place.insert((shape.regions.iter().map(|region| solid(&region.mesh)).collect(), shape.errors))
+            }
+        };
+        let mirrored = part.transform.determinant() < 0.0;
+        let mut placed = Mesh::new();
+        for mesh in meshes.iter() {
+            let base = placed.verts.len() as u32;
+            placed.verts.extend(mesh.verts.iter().map(|v| part.transform.apply(*v)));
+            placed.tris.extend(
+                mesh.tris.iter().map(|[a, b, c]| if mirrored { [*a, *c, *b] } else { [*a, *b, *c] }.map(|i| i + base)),
+            );
+        }
+        Ok((placed, errors))
+    }
+}
+
+fn append(whole: &mut Mesh, part: Mesh) {
+    let base = whole.verts.len() as u32;
+    whole.verts.extend(part.verts);
+    whole.tris.extend(part.tris.into_iter().map(|triangle| triangle.map(|i| i + base)));
+}
+
 /// The parts side by side in one file, for programs that know nothing of assemblies.
 pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
     if let Some(problem) = plan.errors.first() {
         return Err(EngineError::Geometry { reason: problem.clone() });
     }
-    let mut whole = Mesh::new();
-    let mut built: HashMap<ShapeKey, Vec<Mesh>> = HashMap::new();
+    let (mut whole, mut shapes) = (Mesh::new(), Placed::default());
     for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
-        let key = part.recipe.key();
-        if !built.contains_key(&key) {
-            stop.check()?;
-            let shape = part.recipe.build(stop)?;
-            if let Some(problem) = shape.errors.into_iter().next() {
-                return Err(EngineError::Geometry { reason: problem });
-            }
-            built.insert(key, shape.regions.iter().map(|region| solid(&region.mesh)).collect());
+        let (mesh, errors) = shapes.part(part, stop)?;
+        if let Some(problem) = errors.first() {
+            return Err(EngineError::Geometry { reason: problem.clone() });
         }
-        let mirrored = part.transform.determinant() < 0.0;
-        for mesh in built.get(&key).into_iter().flatten() {
-            let base = whole.verts.len() as u32;
-            whole.verts.extend(mesh.verts.iter().map(|v| part.transform.apply(*v)));
-            whole.tris.extend(
-                mesh.tris.iter().map(|[a, b, c]| if mirrored { [*a, *c, *b] } else { [*a, *b, *c] }.map(|i| i + base)),
-            );
-        }
+        append(&mut whole, mesh);
     }
     if whole.is_empty() {
         return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
@@ -483,6 +506,46 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
         ExportFormat::Obj => Ok(whole.to_obj().into_bytes()),
         ExportFormat::Usdz => Err(failed("it is packaged another way")),
     }
+}
+
+/// The parts side by side, for the check of a finished model. Parts that touch stay separate
+/// bodies, as they are in the hand.
+pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+    let mut measured = Measured { errors: plan.errors.clone(), ..Measured::default() };
+    let (mut whole, mut shapes, mut empty) = (Mesh::new(), Placed::default(), Vec::new());
+    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
+        let place = Place { name: part.name.as_deref().map_or("Model", within).to_owned(), line: 0, span: None };
+        let (mesh, errors) = shapes.part(part, stop)?;
+        measured.errors.extend(errors.iter().filter(|error| !measured.errors.contains(error)).cloned().collect::<Vec<_>>());
+        if mesh.is_empty() {
+            empty.push(place);
+            continue;
+        }
+        // A model of several statements is still one part of the assembly.
+        match measured.parts.last_mut().filter(|last| last.place.name == place.name) {
+            Some(last) => {
+                last.points.extend(&mesh.verts);
+                last.own = last.own.take().map(|own| own.start..own.end + mesh.verts.len());
+            }
+            None => {
+                let start = whole.verts.len();
+                let own = Some(start..start + mesh.verts.len());
+                measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
+            }
+        }
+        append(&mut whole, mesh);
+    }
+    empty.retain(|place| measured.parts.iter().all(|part| part.place.name != place.name));
+    empty.dedup_by(|a, b| a.name == b.name);
+    measured.empty = empty;
+    measured.fused = (whole.tris.len() <= most).then_some(Surface { verts: whole.verts, tris: whole.tris });
+    Ok(measured)
+}
+
+/// A part's path inside the assembly: `Top/Cap` for `/HeatExchanger/Top/Cap`.
+fn within(path: &str) -> &str {
+    let path = path.trim_start_matches('/');
+    path.split_once('/').map_or(path, |(_, rest)| rest)
 }
 
 /// The surface alone: vertices split for shading are one again.

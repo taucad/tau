@@ -13,7 +13,7 @@ struct ToolResult {
         var content: [JSONValue] = [["type": "text", "text": .string(text)]]
         if let image {
             content.append(["type": "image", "source": [
-                "type": "base64", "media_type": "image/png", "data": .string(image.base64EncodedString()),
+                "type": "base64", "media_type": "image/jpeg", "data": .string(image.base64EncodedString()),
             ]])
         }
         return ["type": "tool_result", "tool_use_id": .string(call.id), "content": .array(content), "is_error": .bool(failed)]
@@ -56,11 +56,11 @@ enum AgentTool: String, CaseIterable {
         case .createProject: "Create an empty project and open it. Follow it with write_model."
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
-        case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports the size, parts, problems and parameters."
-        case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text. Edits apply in order and all together, or not at all."
+        case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
+        case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result."
-        case .lookAtModel: "See a picture of the open model. Check any new shape once from the most telling side."
+        case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
         case .show: "Take the person to a view: the model, its sliders, its parts, the conversation, the room (augmented reality) or the project list."
         case .setAppearance: "Make the app light, dark, or follow the phone."
@@ -71,16 +71,22 @@ enum AgentTool: String, CaseIterable {
         func object(_ properties: JSONValue, required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
+        // Said before the result is seen, so the result is compared with an intention and not explained away.
+        let expect = object([
+            "size": ["type": "array", "items": ["type": "number"], "description": "Size of the whole model along X, Y and Z in millimetres, with the values now in force."],
+            "bodies": ["type": "integer", "description": "How many separate objects it is: what would come apart if picked up. A mug is 1, a box with its lid is 2."],
+            "look": ["type": "string", "description": "What a picture of a correct result must show, in one sentence, including where the main features are."],
+        ], required: ["size", "bodies", "look"])
         switch self {
         case .createProject, .renameProject:
             return object(["name": ["type": "string", "description": "A short name in sentence case."]], required: ["name"])
         case .openProject:
             return object(["id": ["type": "string", "description": "The id shown beside the project."]], required: ["id"])
         case .writeModel:
-            return object(["source": ["type": "string", "description": "The complete OpenSCAD text."]], required: ["source"])
+            return object(["source": ["type": "string", "description": "The complete OpenSCAD text."], "expect": expect], required: ["source", "expect"])
         case .editModel:
             let edit = object(["find": ["type": "string"], "replace": ["type": "string"]], required: ["find", "replace"])
-            return object(["edits": ["type": "array", "items": edit]], required: ["edits"])
+            return object(["edits": ["type": "array", "items": edit], "expect": expect], required: ["edits", "expect"])
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
@@ -89,7 +95,11 @@ enum AgentTool: String, CaseIterable {
             return object(["values": ["type": "array", "items": value]], required: ["values"])
         case .lookAtModel:
             let views = JSONValue.array(ViewDirection.allCases.map { .string($0.rawValue) })
-            return object(["from": ["type": "string", "enum": views]], required: ["from"])
+            return object([
+                "from": ["type": "string", "enum": views, "description": "The inside views cut the model, or the part, through its middle and take the near half away. Cut material shows in orange."],
+                "part": ["type": "string", "description": "A part's name from the last result, for a close-up with everything else faded. Leave out for the whole model."],
+                "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
+            ], required: ["from", "expecting"])
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object(["view": ["type": "string", "enum": views]], required: ["view"])
@@ -108,8 +118,8 @@ enum AgentTool: String, CaseIterable {
 }
 
 extension AppModel {
-    /// Run one tool. `base` is the revision of the model the assistant last saw.
-    func run(_ call: ToolCall, base: inout UInt64) async -> ToolResult {
+    /// Run one tool. `work` remembers what the assistant last saw of the model.
+    func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
 
@@ -120,14 +130,15 @@ extension AppModel {
             } catch {
                 return .failure(message(for: error))
             }
-            base = document?.revision ?? 0
+            work.base = document?.revision ?? 0
             return ToolResult(text: "Created and opened. The model is empty.")
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
             do { try await open(project) } catch { return .failure(message(for: error)) }
             guard let document else { return .failure("The project did not open.") }
-            return await report(on: document, base: &base, withSource: true)
+            work = TurnWork(base: 0)
+            return await report(on: document, work: &work, withSource: true)
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
             return await go(to: destination)
@@ -145,28 +156,34 @@ extension AppModel {
             document.rename(input["name"]?.string ?? "")
             return ToolResult(text: "The project is now called \(document.project.name).")
         case .readModel:
-            return await report(on: document, base: &base, withSource: true)
+            return await report(on: document, work: &work, withSource: true)
         case .lookAtModel:
             await document.settled()
             let direction = input["from"]?.string.flatMap(ViewDirection.init(rawValue:)) ?? .corner
-            guard let scene = document.scene, let picture = renderer?.picture(of: scene, from: direction, size: 768) else {
-                return .failure("There is nothing to look at yet.")
+            var part: InspectedPart?
+            if let name = input["part"]?.string, !name.isEmpty {
+                let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
+                part = parts.first { $0.name == name }
+                guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
             }
-            return ToolResult(text: "The model from \(direction.rawValue).", image: picture)
+            return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
+                ?? .failure("There is nothing to look at yet.")
         case .undo:
             guard document.canUndo else { return .failure("There is nothing to undo.") }
             document.undo()
-            return await report(on: document, base: &base, withSource: true)
+            work.expectation = nil
+            return await report(on: document, work: &work, withSource: true)
         default: break
         }
 
         // From here on the tool changes the model, so it must have seen the newest one.
-        guard editIsCurrent(base: base, current: document.revision) else {
-            var result = await report(on: document, base: &base, withSource: true)
+        guard editIsCurrent(base: work.base, current: document.revision) else {
+            var result = await report(on: document, work: &work, withSource: true)
             result.text = "Not applied: the person changed the model while you were working. This is the model now.\n" + result.text
             result.failed = true
             return result
         }
+        let before = document.scene?.build.instances
         switch tool {
         case .writeModel:
             guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
@@ -194,21 +211,61 @@ extension AppModel {
             }
             let unknown = document.set(values)
             guard unknown.isEmpty else {
-                var result = await report(on: document, base: &base, withSource: false)
+                var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
                 result.failed = true
                 return result
             }
         default: break
         }
-        return await report(on: document, base: &base, withSource: false)
+        if tool != .setParameters, let expect = input["expect"] {
+            work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
+            work.expectedAt = document.revision
+            work.look = expect["look"]?.string ?? ""
+        }
+        var result = await report(on: document, work: &work, withSource: false)
+        guard !result.failed else { return result }
+        if before == document.scene?.build.instances {
+            result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
+        } else if tool != .setParameters, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+            // Sent along at once: asking for it would cost another round.
+            result.text += "\n\n" + seen.text
+            result.image = seen.image
+        }
+        return result
     }
 
-    /// Wait for the build and describe it.
-    private func report(on document: ModelDocument, base: inout UInt64, withSource: Bool) async -> ToolResult {
+    /// Wait for the build, measure it and describe it.
+    private func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
-        base = document.revision
-        return ToolResult(text: document.summary(withSource: withSource), failed: document.failure != nil)
+        work.base = document.revision
+        var result = ToolResult(text: document.summary(withSource: withSource), failed: document.failure != nil)
+        guard !result.failed, !document.isEmpty else { return result }
+        do {
+            let expected = work.expected(at: document.revision)
+            result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
+            if document.project.isAssembly {
+                result.text += "\nNOT CHECKED: the sliders of an assembly are not tried at both ends."
+            } else if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {
+                result.text += "\nNOT CHECKED: it builds too slowly to try its sliders at both ends."
+            }
+        } catch {
+            result.text += "\nIt could not be measured. \(message(for: error))"
+        }
+        return result
+    }
+
+    /// A picture with what is needed to read it: which way is which, how wide it is and what was expected.
+    ///
+    /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
+    /// words beside the picture ask for the differences first.
+    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
+        guard let scene = document.scene, let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
+        let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
+        var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
+        if !expecting.isEmpty { text += " You expected: \(expecting)" }
+        text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
+        return ToolResult(text: text, image: picture.data)
     }
 }
 
@@ -221,7 +278,7 @@ extension ModelDocument {
         } else if let build = scene?.build, let bounds = build.bounds {
             let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
             let low = bounds.min.map(Literal.format).joined(separator: ", ")
-            lines.append("Built: \(size) mm, lowest corner at (\(low)), \(build.instances.count) separate parts.")
+            lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
             // A wrong boolean must never pass for a good one.
             lines += build.degradations.map { "PROBLEM, the shape on screen is wrong: \($0)" }
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }

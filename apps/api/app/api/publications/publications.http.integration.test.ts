@@ -247,13 +247,13 @@ describe('Publications HTTP integration', () => {
   });
 
   /*
-   * Red pin (a): the JSON pointer is the only shape this route accepts.
+   * Red pin (a): a pointer into the graph is the only publish this route accepts.
    *
-   * A multipart publish is not "the old path, refused politely" — there is no
-   * multipart parser, no `files` field and no decorator left, so Fastify
-   * answers the content type itself and the service is never reached (AC19).
+   * A publish that uploads its files is refused, and the service is never
+   * reached (AC19). The form below reads two parts and no others: `request`,
+   * the pointer, and `thumbnail`, the one file no revision holds.
    */
-  it('POST /v1/publications refuses a multipart upload and never reaches the service', async () => {
+  it('POST /v1/publications refuses an upload of the files themselves and never reaches the service', async () => {
     const form = new FormData();
     form.append(
       'manifest',
@@ -274,6 +274,86 @@ describe('Publications HTTP integration', () => {
 
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(publicationService.publishFromRevision).not.toHaveBeenCalled();
+  });
+
+  describe('POST /v1/publications with a thumbnail', () => {
+    const pointer = {
+      projectId: projectIdOf('integration'),
+      projectName: 'Integration',
+      tag: 'v1',
+      revisionId: 'a'.repeat(40),
+      entryPath: 'main.ts',
+    };
+    const post = async (body: FormData | string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(`${baseUrl}/v1/publications`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer owner-token', ...headers },
+        body,
+      });
+    const formOf = (request: string, thumbnail: Uint8Array<ArrayBuffer>): FormData => {
+      const form = new FormData();
+      form.append('request', request);
+      form.append('thumbnail', new Blob([thumbnail], { type: 'image/webp' }), 'thumbnail.webp');
+      return form;
+    };
+
+    beforeEach(() => {
+      publicationService.publishFromRevision.mockResolvedValue({
+        id: publicationIdOf('integration'),
+        urls: {
+          view: 'https://app.example/s',
+          share: 'https://app.example/s',
+          og: 'https://cdn.example/og.png',
+          thumbnail: 'https://cdn.example/thumb.webp',
+        },
+        share: { id: shareIdOf('integration'), url: 'https://app.example/s', visibility: 'public' },
+        version: { tag: 'v1' },
+      });
+    });
+
+    it('hands the service the picture byte for byte, up to its ceiling', async () => {
+      const picture = Uint8Array.from({ length: 1024 * 1024 }, (_, index) => index % 256);
+
+      const response = await post(formOf(JSON.stringify(pointer), picture));
+
+      expect(response.status).toBe(201);
+      const [[input]] = publicationService.publishFromRevision.mock.calls as [
+        [{ request: { thumbnail: Uint8Array<ArrayBuffer> } }],
+      ];
+      const { thumbnail, ...rest } = input.request;
+      expect(rest).toEqual(pointer);
+      expect(Buffer.from(thumbnail).equals(picture)).toBe(true);
+    });
+
+    /* An app from the days the picture was base64 in the JSON. */
+    it('publishes a JSON request without the picture it names', async () => {
+      const response = await post(JSON.stringify({ ...pointer, thumbnail: 'UklGRg==' }), {
+        'content-type': 'application/json',
+      });
+
+      expect(response.status).toBe(201);
+      expect(publicationService.publishFromRevision).toHaveBeenCalledWith({
+        ownerId: 'user-owner',
+        request: pointer,
+      });
+    });
+
+    it.each([
+      ['a request that is not JSON', async () => post(formOf('{', new Uint8Array(30))), 400],
+      ['a request that is not an object', async () => post(formOf('null', new Uint8Array(30))), 400],
+      ['a request that is not a pointer', async () => post(formOf('{}', new Uint8Array(30))), 400],
+      ['a body that is not a form', async () => post('x', { 'content-type': 'multipart/form-data' }), 400],
+      [
+        'a form past the ceiling',
+        async () => post(formOf(JSON.stringify(pointer), new Uint8Array(2 * 1024 * 1024))),
+        413,
+      ],
+    ])('refuses %s', async (_case, send, status) => {
+      const response = await send();
+
+      expect(response.status).toBe(status);
+      expect(publicationService.publishFromRevision).not.toHaveBeenCalled();
+    });
   });
 
   /*

@@ -139,7 +139,7 @@ recomputeDerived(table, [[part, face]]);
 | `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
-| `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |
+| `intersectRay`, `crossSurface`, `readSurface`, `evaluateSurface`           | CPU reference intersector and surface evaluation           |
 
 ## Environment
 

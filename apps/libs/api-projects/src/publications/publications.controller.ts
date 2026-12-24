@@ -16,11 +16,14 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import type { FastifyReply } from 'fastify';
+import type { OnModuleInit } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthGuard, OptionalAuth, OptionalUser, UseAuth, User } from '@taucad/api-auth';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { PublishRequestDto, PublishResponseDto } from '#publications/publications.dto.js';
+import { publishFormContentType, publishFormMaximumBytes, readPublishForm } from '#publications/publish-form.js';
 import { PublicationsService } from '#publications/publications.service.js';
 import { ViewerIdentity } from '#publications/viewer-identity.decorator.js';
 import { ViewerIdentityInterceptor } from '#publications/viewer-identity.interceptor.js';
@@ -60,10 +63,11 @@ export const fileRequestFailureOutcome = (error: unknown): 'denied' | 'not_found
 
 @Controller({ path: 'publications', version: '1' })
 @UseGuards(AuthGuard)
-export class PublicationsController {
+export class PublicationsController implements OnModuleInit {
   public constructor(
     private readonly publicationsService: PublicationsService,
     private readonly metrics: MetricsService,
+    private readonly adapterHost: HttpAdapterHost,
   ) {}
 
   @Post()
@@ -129,5 +133,18 @@ export class PublicationsController {
     @ViewerIdentity() identity: ResolvedViewerIdentity,
   ): Promise<void> {
     await this.publicationsService.recordView({ publicationId, identity });
+  }
+
+  /** A publish with a thumbnail arrives as a form, so the picture travels as its own bytes. */
+  public onModuleInit(): void {
+    const fastify = this.adapterHost.httpAdapter.getInstance<FastifyInstance>();
+    if (!fastify.hasContentTypeParser(publishFormContentType)) {
+      fastify.addContentTypeParser(
+        publishFormContentType,
+        { parseAs: 'buffer', bodyLimit: publishFormMaximumBytes },
+        async (request: FastifyRequest, body: string | ArrayLike<number>) =>
+          readPublishForm(body, request.headers['content-type'] ?? ''),
+      );
+    }
   }
 }

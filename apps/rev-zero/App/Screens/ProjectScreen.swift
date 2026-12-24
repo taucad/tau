@@ -38,6 +38,7 @@ struct ProjectScreen: View {
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }
+                Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }
             .disabled(document.scene == nil || isExporting)
@@ -107,6 +108,7 @@ struct ExportedFile: Identifiable {
         case .stl: "stl"
         case .threeMf: "3mf"
         case .obj: "obj"
+        case .usdz: "usdz"
         }
         let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)
         url = .temporaryDirectory.appending(path: "\(safe.isEmpty ? "Model" : safe).\(kind)")
@@ -134,6 +136,7 @@ private struct PanelSheet: View {
             Group {
                 switch panel {
                 case .sliders: SlidersPanel(document: document)
+                case .parts where document.project.isAssembly: AssemblyPanel(document: document)
                 case .parts: PartsPanel(document: document)
                 case .conversation: ConversationPanel(document: document)
                 }

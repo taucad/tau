@@ -2,7 +2,7 @@
 name = "rev-zero-core"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.96"
 license = "Apache-2.0"
 publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
@@ -21,6 +21,9 @@ openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "a44973af9
 openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "a44973af9bd85b17edd2b3721d608815d35ad084", features = [
   "parallel",
 ] }
+# USD: reads and writes .usda, .usdc and .usdz and composes layers, without Pixar's C++ library.
+openusd = "0.9"
+openusd-schemas = { version = "0.9", default-features = false, features = ["geom", "shade"] }
 # The version OpenRSCAD's own kernel uses: `memo` keeps its solids between steps.
 manifold-rust = "0.19.10"
 # Shape keys that stay the same across launches and devices.

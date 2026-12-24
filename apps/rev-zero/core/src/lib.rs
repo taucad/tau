@@ -17,7 +17,9 @@
 //! UniFFI from the same exports.
 
 mod codec;
+mod cubes;
 mod engine;
+mod field;
 mod inspect;
 mod kernel;
 mod matrix;
@@ -32,6 +34,7 @@ mod reuse;
 mod saved;
 mod source;
 mod store;
+mod usd;
 
 pub use engine::*;
 pub use inspect::*;

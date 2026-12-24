@@ -42,11 +42,11 @@ final class ModelDocument: Identifiable {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, source: String, store: ProjectStore, device: any MTLDevice) {
+    init(project: Project, source: String, files: [ProjectFile], store: ProjectStore, device: any MTLDevice) {
         self.project = project
         self.source = source
         self.store = store
-        engine = EngineHost(device: device)
+        engine = EngineHost(device: device, project: project, files: files)
         readSource()
     }
 
@@ -98,7 +98,7 @@ final class ModelDocument: Identifiable {
 
     /// Replace the model's text. Values for parameters that no longer exist go with them.
     func write(_ source: String) {
-        let names = Set(RevZeroCore.parameters(source: source).map(\.name))
+        let names = Set(engine.controls(source: source).map(\.name))
         change(source: source, overrides: project.overrides.filter { names.contains($0.key) })
     }
 
@@ -159,8 +159,8 @@ final class ModelDocument: Identifiable {
     }
 
     private func readSource() {
-        parameters = RevZeroCore.parameters(source: source)
-        outline = modelOutline(source: source)
+        parameters = engine.controls(source: source)
+        outline = project.isAssembly ? [] : modelOutline(source: source)
     }
 
     // MARK: - Builds

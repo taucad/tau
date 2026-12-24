@@ -17,6 +17,15 @@ struct HomeScreen: View {
             .background(Theme.canvas)
             .navigationTitle("Rev0")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Examples", systemImage: "books.vertical") { // NATIVE
+                        ForEach(Example.all) { example in
+                            Button(example.name, systemImage: example.symbol) {
+                                Task { do { try await app.open(example) } catch { app.problem = message(for: error) } }
+                            }
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
                 }

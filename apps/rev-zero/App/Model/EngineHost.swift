@@ -26,9 +26,11 @@ actor EngineHost {
     private var recent: [UInt64: Int] = [:]
     private var generation = 0
 
-    init(device: any MTLDevice) {
+    init(device: any MTLDevice, project: Project, files: [ProjectFile]) {
         let plan = memoryPlan(available: UInt64(os_proc_available_memory()))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: Self.folder()?.path(percentEncoded: false))
+        engine.setEntry(path: project.start)
+        engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
     }
@@ -50,6 +52,9 @@ actor EngineHost {
         trim()
         return ModelScene(build: build, meshes: scene)
     }
+
+    /// What the person can change. It reads text and makes no geometry, and does not wait for a build.
+    nonisolated func controls(source: String) -> [Parameter] { engine.controls(source: source) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {

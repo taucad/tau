@@ -298,7 +298,11 @@ final class Renderer {
 
 nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
-    func belongs(to part: InspectedPart) -> Bool { sourceStart == part.sourceStart && sourceEnd == part.sourceEnd }
+    func belongs(to part: InspectedPart) -> Bool {
+        // A part of an assembly has a name in place of a statement, without the assembly's own.
+        if let name { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
+        return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
+    }
 
     /// A tapped statement selects the parts it makes, and a part is selected from any row inside it.
     func isSelected(by selection: Range<UInt32>?) -> Bool {

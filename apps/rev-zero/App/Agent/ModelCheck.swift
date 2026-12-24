@@ -83,7 +83,7 @@ extension AppModel {
             return ModelCheck(verdict: .broken, text: "It could not be measured. \(message(for: error))", plain: "The shape could not be checked.")
         }
         var findings = now.findings.filter { $0.weight != .sound }
-        if now.verdict != .broken, work.triedSource != source, (document.scene?.build.milliseconds ?? 0) < Self.slowBuild {
+        if now.verdict != .broken, !document.project.isAssembly, work.triedSource != source, (document.scene?.build.milliseconds ?? 0) < Self.slowBuild {
             work.triedSource = source
             findings += await trials(of: source, values: values, against: now, on: engine)
         }

@@ -1,0 +1,138 @@
+//! What a person can change in an assembly without editing it.
+//!
+//! An assembly offers the values its own file sets on its parts, with the range and the choices
+//! the part's model gives them, and its variants. A value the file leaves to the part is not
+//! offered, so the author decides what matters by writing it down.
+//!
+//! A control is named after its prim and its value: `Core.cell`, or `Top/Cap.port_height`. The
+//! prim that holds everything goes by its own name, as in `HeatExchanger.view`.
+
+use openrscad_syntax::customizer::{self, ParamValue};
+use openusd::sdf::Path;
+use openusd::usd::{Prim, PrimPredicate, Stage};
+use openusd::vt::Value;
+
+use super::mapper::{self, PARAMETERS, SOURCE};
+use super::{failed, source_of};
+use crate::engine::EngineError;
+use crate::reads::{Files as _, Kernels, Recorder};
+use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
+
+fn top(stage: &Stage) -> Option<Path> {
+    let name = stage.default_prim().or_else(|| stage.root_prims().ok()?.into_iter().next())?;
+    Path::abs_root().append_path(name.as_str()).ok()
+}
+
+/// How a control calls a prim.
+fn called(prim: &Path, top: &Path) -> Option<String> {
+    let inside = prim.as_str().strip_prefix(top.as_str())?;
+    Some(if inside.is_empty() { top.name()? } else { inside.strip_prefix('/')? }.to_owned())
+}
+
+/// `HeatExchanger` as “Heat Exchanger”, `Top/Cap` as “Top Cap” and `cutaway` as “Cutaway”.
+fn words(name: &str) -> String {
+    let mut words = String::new();
+    for letter in name.chars() {
+        if letter.is_uppercase() && words.ends_with(char::is_lowercase) {
+            words.push(' ');
+        }
+        if words.is_empty() {
+            words.extend(letter.to_uppercase());
+        } else {
+            words.push(if matches!(letter, '/' | '_') { ' ' } else { letter });
+        }
+    }
+    words
+}
+
+fn written_here(stage: &Stage, path: &Path, field: &str) -> bool {
+    stage.root_layer().borrow().data().has_field(path, field)
+}
+
+pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result<Vec<Parameter>, EngineError> {
+    let Some(top) = top(stage) else { return Ok(Vec::new()) };
+    let mut found = Vec::new();
+    let root = stage.prim(top.clone()).map_err(failed)?;
+    for prim in root.filtered_subtree(PrimPredicate::DEFAULT).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        let Some(called) = called(prim.path(), &top) else { continue };
+        let group = words(&called);
+        if written_here(stage, prim.path(), "variantSetNames") {
+            for name in prim.variant_sets().names().map_err(failed)? {
+                let set = prim.variant_set(name.clone());
+                let options = set.names().map_err(failed)?;
+                let quoted = |text: &str| literal(&ParamValue::Text(text.to_owned()));
+                found.push(Parameter {
+                    name: format!("{called}.{name}"),
+                    group: group.clone(),
+                    summary: None,
+                    literal: quoted(&set.selection().map_err(failed)?.unwrap_or_default()),
+                    control: ParameterControl::Choice {
+                        options: options.iter().map(|o| ParameterChoice { literal: quoted(o), label: words(o) }).collect(),
+                    },
+                });
+            }
+        }
+        let Some(source) = source_of(&prim.attribute(SOURCE)) else { continue };
+        let (Some(kernel), Some(text)) = (kernels.reading(&source), files.read(&source)) else { continue };
+        let Ok(text) = std::str::from_utf8(&text) else { continue };
+        for parameter in kernel.parameters(text) {
+            let attribute = prim.attribute(format!("{PARAMETERS}{}", parameter.name));
+            if !written_here(stage, attribute.path(), "default") {
+                continue;
+            }
+            let value = attribute.get::<Value>().map_err(failed)?;
+            found.push(Parameter {
+                name: format!("{called}.{}", parameter.name),
+                group: group.clone(),
+                literal: value.and_then(|v| mapper::parameter_value(&v)).map_or(parameter.literal, |v| literal(&v)),
+                ..parameter
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Set controls by hand. The file on disk stays as it is. Returns what could not be set.
+pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
+    let Some(top) = top(stage) else { return Ok(Vec::new()) };
+    let mut problems = Vec::new();
+    for entry in overrides {
+        if !set(stage, &top, entry)? {
+            problems.push(format!("“{}” cannot be set to {}", entry.name, entry.literal));
+        }
+    }
+    Ok(problems)
+}
+
+fn set(stage: &Stage, top: &Path, entry: &ParameterOverride) -> Result<bool, EngineError> {
+    let Some((called, name)) = entry.name.rsplit_once('.') else { return Ok(false) };
+    let Some(value) = customizer::parse_value(&entry.literal) else { return Ok(false) };
+    let prim: Prim = if top.name() == Some(called) {
+        stage.prim(top.clone()).map_err(failed)?
+    } else {
+        let Ok(path) = top.append_path(called) else { return Ok(false) };
+        stage.prim(path).map_err(failed)?
+    };
+    if let ParamValue::Text(choice) = &value {
+        let set = prim.variant_set(name);
+        if set.names().map_err(failed)?.contains(choice) {
+            set.set_selection(choice).map_err(failed)?;
+            return Ok(true);
+        }
+    }
+    let attribute = prim.attribute(format!("{PARAMETERS}{name}"));
+    // In the type the attribute already has.
+    let value = match (attribute.get::<Value>().map_err(failed)?, value) {
+        (Some(Value::Double(_)), ParamValue::Number(n)) => Value::Double(n),
+        (Some(Value::Float(_)), ParamValue::Number(n)) => Value::Float(n as f32),
+        (Some(Value::Int(_)), ParamValue::Number(n)) if n.fract() == 0.0 => Value::Int(n as i32),
+        (Some(Value::Bool(_)), ParamValue::Bool(b)) => Value::Bool(b),
+        (Some(Value::String(_)), ParamValue::Text(text)) => Value::String(text),
+        (Some(Value::Token(_)), ParamValue::Text(text)) => Value::Token(text.as_str().into()),
+        (Some(Value::DoubleVec(_)), ParamValue::Vector(v)) => Value::DoubleVec(v),
+        _ => return Ok(false),
+    };
+    attribute.set(value).map_err(failed)?;
+    Ok(true)
+}

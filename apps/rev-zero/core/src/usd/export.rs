@@ -1,0 +1,570 @@
+//! Writes a model or an assembly for other programs.
+//!
+//! USDZ keeps what the author wrote: structure, names, materials in any language, physics and
+//! attributes all pass through composition untouched. The only thing added is geometry, under
+//! each prim that stood for a model. Every shape is stored once however often it is placed.
+
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Cursor;
+use std::sync::Arc;
+
+use openrscad_geom::Mesh;
+use openusd::gf::{Mat4d, Vec3f, vec3f};
+use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
+use openusd::tf::Token;
+use openusd::usdc::CrateWriter;
+use openusd::usdz::ArchiveWriter;
+use openusd::vt::{Dictionary, Value};
+
+use super::mapper::{self, PARAMETERS, SOURCE};
+use super::{Space, controls, failed, look, open};
+use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::{Measured, MeasuredPart, Place, Surface};
+use crate::kernel::{Part, Plan, Region, ShapeKey, Stop};
+use crate::matrix::Matrix;
+use crate::mesh::PartMesh;
+use crate::parts::DisplayMode;
+use crate::reads::{Digest, Files, Planner, Recorder};
+use crate::source::ParameterOverride;
+
+/// The assembly written around a model that is not one.
+const WRAPPER: &str = "#export.usda";
+/// Holds each shape once, below the default prim so that whoever refers to the file gets them.
+const SHAPES: &str = "GeneratedShapes";
+const LOOKS: &str = "GeneratedLooks";
+
+/// The project with one more file.
+struct With {
+    files: Arc<dyn Files>,
+    text: Arc<[u8]>,
+}
+
+impl Files for With {
+    fn read(&self, path: &str) -> Option<Arc<[u8]>> {
+        if path == WRAPPER { Some(Arc::clone(&self.text)) } else { self.files.read(path) }
+    }
+
+    fn digest(&self, path: &str) -> Option<Digest> {
+        // Used for one export and never compared.
+        if path == WRAPPER { Some([0; 32]) } else { self.files.digest(path) }
+    }
+}
+
+/// An assembly of one part: the model in `path`, with the values set by hand.
+fn wrapper(path: &str, overrides: &[ParameterOverride]) -> String {
+    let values: String = overrides
+        .iter()
+        .filter_map(|entry| mapper::declaration(&entry.name, &entry.literal))
+        .map(|line| format!("        {line}\n"))
+        .collect();
+    format!(
+        "#usda 1.0\n(\n    defaultPrim = \"Model\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\n\
+         def Xform \"Model\" (\n    kind = \"component\"\n)\n{{\n    def Xform \"Part\" (\n        \
+         prepend payload = @/{path}@\n    )\n    {{\n{values}    }}\n}}\n"
+    )
+}
+
+/// Everything about one export that its steps share.
+struct Writer<'a> {
+    data: Data,
+    root: Path,
+    planner: &'a Planner,
+    files: Recorder,
+    stop: &'a Stop,
+    from_ours: Matrix,
+    /// The regions of each shape, by the prim that holds it.
+    shapes: HashSet<Path>,
+    looks: BTreeMap<[u8; 4], Path>,
+    built: HashMap<ShapeKey, Arc<Vec<Region>>>,
+}
+
+/// Any model of the project as one USDZ file.
+pub(crate) fn package(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    stop: &Stop,
+) -> Result<Vec<u8>, EngineError> {
+    let (files, entry) = if mapper::is_layer(entry) {
+        (Arc::clone(files), entry)
+    } else {
+        let text = wrapper(entry, overrides).into_bytes().into();
+        (Arc::new(With { files: Arc::clone(files), text }) as Arc<dyn Files>, WRAPPER)
+    };
+    let files = Recorder::new(&files);
+    let stage = open(entry, &files, &planner.kernels)?;
+    if mapper::is_layer(entry) && entry != WRAPPER {
+        controls::apply(&stage, overrides)?;
+    }
+    let from_ours = Space::of(&stage)?.from_ours;
+    let flat = stage.flatten().map_err(failed)?;
+    let data = Data::from_abstract(flat.data()).map_err(failed)?;
+    let root = root_prim(&data).ok_or_else(|| failed("there is nothing in it"))?;
+    drop((flat, stage));
+
+    let mut writer = Writer {
+        data,
+        root,
+        planner,
+        files,
+        stop,
+        from_ours,
+        shapes: HashSet::new(),
+        looks: BTreeMap::new(),
+        built: HashMap::new(),
+    };
+    writer.fill()?;
+    writer.stand_up()?;
+    let extra = writer.assets();
+
+    let mut crate_file = Cursor::new(Vec::new());
+    CrateWriter::write(&writer.data, &mut crate_file).map_err(failed)?;
+    let mut archive = ArchiveWriter::new(Cursor::new(Vec::new()));
+    archive.add_layer("model.usdc", crate_file.get_ref()).map_err(failed)?;
+    for (name, bytes) in extra {
+        archive.add_layer(&name, &bytes).map_err(failed)?;
+    }
+    Ok(archive.finish().map_err(failed)?.into_inner())
+}
+
+/// The default prim, or the first one there is.
+fn root_prim(data: &Data) -> Option<Path> {
+    let top = data.spec(&Path::abs_root())?;
+    let first = || match top.get(ChildrenKey::PrimChildren.as_ref()) {
+        Some(Value::TokenVec(names)) => names.first().cloned(),
+        _ => None,
+    };
+    let name = match top.get("defaultPrim") {
+        Some(Value::Token(name)) => Some(name.clone()),
+        _ => first(),
+    }?;
+    Path::abs_root().append_path(name.as_str()).ok()
+}
+
+/// Our column matrix as USD's row matrix.
+fn row_matrix(m: &Matrix) -> Value {
+    let rows: [[f64; 4]; 4] = std::array::from_fn(|row| std::array::from_fn(|column| m.0[column][row]));
+    Value::Matrix4d(Mat4d::from(rows))
+}
+
+fn token(text: &str) -> Value {
+    Value::Token(Token::from(text))
+}
+
+fn vectors(bytes: &[u8], stride: usize, offset: usize) -> Vec<Vec3f> {
+    let number = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    bytes
+        .chunks_exact(stride)
+        .map(|v| &v[offset..])
+        .map(|v| vec3f(number(v), number(&v[4..]), number(&v[8..])))
+        .collect()
+}
+
+fn indices(mesh: &PartMesh) -> impl Iterator<Item = u32> {
+    mesh.indices.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+impl Writer<'_> {
+    fn list(&mut self, owner: &Path, field: &str, name: &str) {
+        let Some(spec) = self.data.spec_mut(owner) else { return };
+        let mut names = match spec.get(field) {
+            Some(Value::TokenVec(names)) => names.clone(),
+            _ => Vec::new(),
+        };
+        if !names.iter().any(|known| known == name) {
+            names.push(name.into());
+            spec.add(field, Value::TokenVec(names));
+        }
+    }
+
+    fn prim(&mut self, parent: &Path, name: &str, specifier: Specifier, kind: &str) -> Result<Path, EngineError> {
+        let path = parent.append_path(name).map_err(failed)?;
+        let spec = self.data.create_spec(path.clone(), SpecType::Prim);
+        spec.add("specifier", Value::Specifier(specifier));
+        spec.add("typeName", token(kind));
+        self.list(parent, ChildrenKey::PrimChildren.as_ref(), name);
+        Ok(path)
+    }
+
+    fn attribute(&mut self, prim: &Path, name: &str, kind: &str, value: Value) -> Result<Path, EngineError> {
+        let path = prim.append_property(name).map_err(failed)?;
+        let spec = self.data.create_spec(path.clone(), SpecType::Attribute);
+        spec.add("typeName", token(kind));
+        spec.add("default", value);
+        self.list(prim, ChildrenKey::PropertyChildren.as_ref(), name);
+        Ok(path)
+    }
+
+    fn bind(&mut self, prim: &Path, material: Path) -> Result<(), EngineError> {
+        if let Some(spec) = self.data.spec_mut(prim) {
+            spec.add("apiSchemas", Value::TokenListOp(ListOp::prepended(vec!["MaterialBindingAPI".into()])));
+        }
+        let path = prim.append_property("material:binding").map_err(failed)?;
+        let spec = self.data.create_spec(path, SpecType::Relationship);
+        spec.add("targetPaths", Value::PathListOp(ListOp::explicit(vec![material])));
+        spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+        self.list(prim, ChildrenKey::PropertyChildren.as_ref(), "material:binding");
+        Ok(())
+    }
+
+    fn material(&mut self, parent: &Path, name: &str, color: [f32; 4]) -> Result<Path, EngineError> {
+        let material = self.prim(parent, name, Specifier::Def, "Material")?;
+        let surface = self.prim(&material, "Surface", Specifier::Def, "Shader")?;
+        let [r, g, b] = look::light(color);
+        let id = self.attribute(&surface, "info:id", "token", token("UsdPreviewSurface"))?;
+        if let Some(spec) = self.data.spec_mut(&id) {
+            spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+        }
+        self.attribute(&surface, "inputs:diffuseColor", "color3f", Value::Vec3f(vec3f(r, g, b)))?;
+        self.attribute(&surface, "inputs:roughness", "float", Value::Float(0.45))?;
+        self.attribute(&surface, "inputs:metallic", "float", Value::Float(0.0))?;
+        self.attribute(&surface, "inputs:opacity", "float", Value::Float(color[3]))?;
+        for (prim, connected) in [(&surface, None), (&material, Some(surface.append_property("outputs:surface")))] {
+            let path = prim.append_property("outputs:surface").map_err(failed)?;
+            let spec = self.data.create_spec(path, SpecType::Attribute);
+            spec.add("typeName", token("token"));
+            if let Some(target) = connected {
+                spec.add("connectionPaths", Value::PathListOp(ListOp::explicit(vec![target.map_err(failed)?])));
+            }
+            self.list(prim, ChildrenKey::PropertyChildren.as_ref(), "outputs:surface");
+        }
+        Ok(material)
+    }
+
+    /// A look every part of this colour shares.
+    fn look(&mut self, color: [f32; 4]) -> Result<Path, EngineError> {
+        let bytes = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        if let Some(path) = self.looks.get(&bytes) {
+            return Ok(path.clone());
+        }
+        let holder = self.root.append_path(LOOKS).map_err(failed)?;
+        if self.data.spec(&holder).is_none() {
+            let root = self.root.clone();
+            self.prim(&root, LOOKS, Specifier::Def, "Scope")?;
+        }
+        let name = bytes.iter().fold("Look_".to_owned(), |name, byte| format!("{name}{byte:02x}"));
+        let path = self.material(&holder, &name, color)?;
+        self.looks.insert(bytes, path.clone());
+        Ok(path)
+    }
+
+    /// Whether the author gave this prim a material, or one above it.
+    fn painted(&self, prim: &Path) -> bool {
+        let mut at = Some(prim.clone());
+        while let Some(path) = at {
+            if path.append_property("material:binding").is_ok_and(|binding| self.data.spec(&binding).is_some()) {
+                return true;
+            }
+            at = path.parent();
+        }
+        false
+    }
+
+    /// The prim that holds a shape. `plain` leaves out the colours of its regions, because a
+    /// colour inside would win over the material the author bound outside.
+    fn shape(&mut self, key: ShapeKey, regions: &[Region], plain: bool) -> Result<Path, EngineError> {
+        let holder = self.root.append_path(SHAPES).map_err(failed)?;
+        let name = format!("Shape_{key:?}{}", if plain { "_plain" } else { "" });
+        let path = holder.append_path(name.as_str()).map_err(failed)?;
+        if !self.shapes.insert(path.clone()) {
+            return Ok(path);
+        }
+        if self.data.spec(&holder).is_none() {
+            let root = self.root.clone();
+            self.prim(&root, SHAPES, Specifier::Class, "Scope")?;
+        }
+        self.prim(&holder, &name, Specifier::Def, "Xform")?;
+        for (index, region) in regions.iter().enumerate() {
+            let mesh = self.prim(&path, &format!("Region_{index}"), Specifier::Def, "Mesh")?;
+            let points = vectors(&region.mesh.vertices, 24, 0);
+            let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+            for point in &points {
+                for (axis, v) in <[f32; 3]>::from(*point).into_iter().enumerate() {
+                    lo[axis] = lo[axis].min(v);
+                    hi[axis] = hi[axis].max(v);
+                }
+            }
+            let counts = vec![3; region.mesh.triangle_count as usize];
+            let corners = indices(&region.mesh).map(|i| i as i32).collect();
+            self.attribute(&mesh, "extent", "float3[]", Value::Vec3fVec(vec![lo.into(), hi.into()]))?;
+            self.attribute(&mesh, "faceVertexCounts", "int[]", Value::IntVec(counts))?;
+            self.attribute(&mesh, "faceVertexIndices", "int[]", Value::IntVec(corners))?;
+            self.attribute(&mesh, "points", "point3f[]", Value::Vec3fVec(points))?;
+            let normals = Value::Vec3fVec(vectors(&region.mesh.vertices, 24, 12));
+            let normals = self.attribute(&mesh, "normals", "normal3f[]", normals)?;
+            if let Some(spec) = self.data.spec_mut(&normals) {
+                spec.add("interpolation", token("vertex"));
+            }
+            let smooth = self.attribute(&mesh, "subdivisionScheme", "token", token("none"))?;
+            if let Some(spec) = self.data.spec_mut(&smooth) {
+                spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+            }
+            if let (Some(color), false) = (region.color, plain) {
+                let look = self.material(&path, &format!("Look_{index}"), color)?;
+                self.bind(&mesh, look)?;
+            }
+        }
+        Ok(path)
+    }
+
+    /// Put geometry under every prim that stands for a model.
+    fn fill(&mut self) -> Result<(), EngineError> {
+        // The file each prim stands for, and the values it sets.
+        let mut models: BTreeMap<Path, (Option<String>, Vec<(String, Value)>)> = BTreeMap::new();
+        for (path, spec) in self.data.iter() {
+            let (Some((prim, name)), Some(value)) = (path.split_property(), spec.get("default")) else { continue };
+            if let (SOURCE, Value::AssetPath(source)) = (name, value) {
+                models.entry(prim).or_default().0 = Some(mapper::project_path(&source.authored_path).to_owned());
+            } else if let Some(name) = name.strip_prefix(PARAMETERS) {
+                models.entry(prim).or_default().1.push((name.to_owned(), value.clone()));
+            }
+        }
+        for (prim, (source, values)) in models {
+            if let Some(source) = source {
+                self.model(&prim, &source, values)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn model(&mut self, prim: &Path, source: &str, values: Vec<(String, Value)>) -> Result<(), EngineError> {
+        self.stop.check()?;
+        let kernel = self.planner.kernel(source)?;
+        let text = self.files.read(source).ok_or_else(|| failed(format!("“{source}” is not there yet")))?;
+        let text = std::str::from_utf8(&text).map_err(failed)?;
+        let (overrides, _) = mapper::overrides(&kernel.parameters(text), values);
+        let plan = self.planner.plan_within(source, &overrides, &self.files, self.stop)?;
+        let painted = self.painted(prim);
+        for (index, part) in plan.parts.iter().enumerate() {
+            if part.mode == DisplayMode::Background {
+                continue;
+            }
+            let key = part.recipe.key();
+            let regions = match self.built.get(&key) {
+                Some(regions) => Arc::clone(regions),
+                None => {
+                    let shape = part.recipe.build(self.stop)?;
+                    if let Some(problem) = shape.errors.into_iter().next() {
+                        return Err(EngineError::Geometry { reason: format!("“{source}”: {problem}") });
+                    }
+                    let regions = Arc::new(shape.regions);
+                    self.built.insert(key, Arc::clone(&regions));
+                    regions
+                }
+            };
+            let shape = self.shape(key, &regions, painted)?;
+            let place = self.prim(prim, &format!("Part_{index}"), Specifier::Def, "Xform")?;
+            if let Some(spec) = self.data.spec_mut(&place) {
+                spec.add("instanceable", Value::Bool(true));
+                spec.add(
+                    "references",
+                    Value::ReferenceListOp(ListOp::prepended(vec![Reference {
+                        asset_path: "".into(),
+                        prim_path: shape,
+                        layer_offset: LayerOffset::IDENTITY,
+                        custom_data: Dictionary::new(),
+                    }])),
+                );
+            }
+            let transform = row_matrix(&self.from_ours.then_inside(&part.transform));
+            self.attribute(&place, "xformOp:transform", "matrix4d", transform)?;
+            self.order(&place, vec!["xformOp:transform".into()])?;
+            if let (Some(color), false) = (part.color, painted) {
+                let look = self.look(color)?;
+                self.bind(&place, look)?;
+            }
+        }
+        // Say where the geometry came from, without naming a file the package does not hold.
+        let named = prim.append_property(SOURCE).map_err(failed)?;
+        if let Some(spec) = self.data.spec_mut(&named) {
+            spec.add("typeName", token("string"));
+            spec.add("default", Value::String(source.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn order(&mut self, prim: &Path, names: Vec<Token>) -> Result<(), EngineError> {
+        let order = self.attribute(prim, "xformOpOrder", "token[]", Value::TokenVec(names))?;
+        if let Some(spec) = self.data.spec_mut(&order) {
+            spec.add("variability", Value::Variability(sdf::Variability::Uniform));
+        }
+        Ok(())
+    }
+
+    /// iPhones expect a USDZ with Y up. Turn the model instead of leaving it on its back.
+    fn stand_up(&mut self) -> Result<(), EngineError> {
+        let top = Path::abs_root();
+        let Some(spec) = self.data.spec_mut(&top) else { return Ok(()) };
+        if !matches!(spec.get("upAxis"), Some(Value::Token(axis)) if axis == "Z") {
+            return Ok(());
+        }
+        spec.add("upAxis", token("Y"));
+        let root = self.root.clone();
+        let order = root.append_property("xformOpOrder").map_err(failed)?;
+        let mut ops: Vec<Token> = match self.data.spec(&order).and_then(|spec| spec.get("default")) {
+            Some(Value::TokenVec(ops)) => ops.clone(),
+            _ => Vec::new(),
+        };
+        // First in the list is applied last, around everything the author placed.
+        ops.insert(0, "xformOp:rotateX:standing".into());
+        self.attribute(&root, "xformOp:rotateX:standing", "double", Value::Double(-90.0))?;
+        self.order(&root, ops)?;
+        let gravity: Vec<Path> = self
+            .data
+            .iter()
+            .filter(|(path, _)| path.split_property().is_some_and(|(_, name)| name == "physics:gravityDirection"))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in gravity {
+            if let Some(spec) = self.data.spec_mut(&path)
+                && let Some(Value::Vec3f(direction)) = spec.get("default")
+            {
+                let [x, y, z] = <[f32; 3]>::from(*direction);
+                spec.add("default", Value::Vec3f(vec3f(x, z, -y)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Textures and other files the layers name, renamed to where the package keeps them.
+    fn assets(&mut self) -> BTreeMap<String, Arc<[u8]>> {
+        let mut found = BTreeMap::new();
+        let named: Vec<Path> = self
+            .data
+            .iter()
+            .filter(|(_, spec)| matches!(spec.get("default"), Some(Value::AssetPath(_))))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in named {
+            let Some(spec) = self.data.spec_mut(&path) else { continue };
+            let Some(Value::AssetPath(asset)) = spec.get("default") else { continue };
+            let name = mapper::project_path(&asset.authored_path).to_owned();
+            if let Some(bytes) = self.files.read(&name) {
+                spec.add("default", Value::AssetPath(name.as_str().into()));
+                found.insert(name, bytes);
+            }
+        }
+        found
+    }
+}
+
+/// The surfaces of the parts, each shape built once.
+#[derive(Default)]
+struct Placed(HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>);
+
+impl Placed {
+    /// A part where it stands, and what went wrong in making it.
+    fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
+        let (meshes, errors) = match self.0.entry(part.recipe.key()) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(place) => {
+                stop.check()?;
+                let shape = part.recipe.build(stop)?;
+                place.insert((shape.regions.iter().map(|region| solid(&region.mesh)).collect(), shape.errors))
+            }
+        };
+        let mirrored = part.transform.determinant() < 0.0;
+        let mut placed = Mesh::new();
+        for mesh in meshes.iter() {
+            let base = placed.verts.len() as u32;
+            placed.verts.extend(mesh.verts.iter().map(|v| part.transform.apply(*v)));
+            placed.tris.extend(
+                mesh.tris.iter().map(|[a, b, c]| if mirrored { [*a, *c, *b] } else { [*a, *b, *c] }.map(|i| i + base)),
+            );
+        }
+        Ok((placed, errors))
+    }
+}
+
+fn append(whole: &mut Mesh, part: Mesh) {
+    let base = whole.verts.len() as u32;
+    whole.verts.extend(part.verts);
+    whole.tris.extend(part.tris.into_iter().map(|triangle| triangle.map(|i| i + base)));
+}
+
+/// The parts side by side in one file, for programs that know nothing of assemblies.
+pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
+    if let Some(problem) = plan.errors.first() {
+        return Err(EngineError::Geometry { reason: problem.clone() });
+    }
+    let (mut whole, mut shapes) = (Mesh::new(), Placed::default());
+    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
+        let (mesh, errors) = shapes.part(part, stop)?;
+        if let Some(problem) = errors.first() {
+            return Err(EngineError::Geometry { reason: problem.clone() });
+        }
+        append(&mut whole, mesh);
+    }
+    if whole.is_empty() {
+        return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
+    }
+    match format {
+        ExportFormat::Stl => Ok(whole.to_binary_stl()),
+        ExportFormat::ThreeMf => Ok(whole.to_3mf()),
+        ExportFormat::Obj => Ok(whole.to_obj().into_bytes()),
+        ExportFormat::Usdz => Err(failed("it is packaged another way")),
+    }
+}
+
+/// The parts side by side, for the check of a finished model. Parts that touch stay separate
+/// bodies, as they are in the hand.
+pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+    let mut measured = Measured { errors: plan.errors.clone(), ..Measured::default() };
+    let (mut whole, mut shapes, mut empty) = (Mesh::new(), Placed::default(), Vec::new());
+    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
+        let place = Place { name: part.name.as_deref().map_or("Model", within).to_owned(), line: 0, span: None };
+        let (mesh, errors) = shapes.part(part, stop)?;
+        measured.errors.extend(errors.iter().filter(|error| !measured.errors.contains(error)).cloned().collect::<Vec<_>>());
+        if mesh.is_empty() {
+            empty.push(place);
+            continue;
+        }
+        // A model of several statements is still one part of the assembly.
+        match measured.parts.last_mut().filter(|last| last.place.name == place.name) {
+            Some(last) => {
+                last.points.extend(&mesh.verts);
+                last.own = last.own.take().map(|own| own.start..own.end + mesh.verts.len());
+            }
+            None => {
+                let start = whole.verts.len();
+                let own = Some(start..start + mesh.verts.len());
+                measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
+            }
+        }
+        append(&mut whole, mesh);
+    }
+    empty.retain(|place| measured.parts.iter().all(|part| part.place.name != place.name));
+    empty.dedup_by(|a, b| a.name == b.name);
+    measured.empty = empty;
+    measured.fused = (whole.tris.len() <= most).then_some(Surface { verts: whole.verts, tris: whole.tris });
+    Ok(measured)
+}
+
+/// A part's path inside the assembly: `Top/Cap` for `/HeatExchanger/Top/Cap`.
+fn within(path: &str) -> &str {
+    let path = path.trim_start_matches('/');
+    path.split_once('/').map_or(path, |(_, rest)| rest)
+}
+
+/// The surface alone: vertices split for shading are one again.
+fn solid(mesh: &PartMesh) -> Mesh {
+    let mut verts = Vec::new();
+    let mut known: HashMap<[u32; 3], u32> = HashMap::new();
+    let same: Vec<u32> = vectors(&mesh.vertices, 24, 0)
+        .into_iter()
+        .map(|point| {
+            let point = <[f32; 3]>::from(point);
+            // Adding zero makes the two zeros one.
+            *known.entry(point.map(|v| (v + 0.0).to_bits())).or_insert_with(|| {
+                verts.push(point.map(f64::from));
+                verts.len() as u32 - 1
+            })
+        })
+        .collect();
+    let corners: Vec<u32> = indices(mesh).filter_map(|i| same.get(i as usize).copied()).collect();
+    let tris = corners.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).filter(|[a, b, c]| a != b && b != c && a != c);
+    let tris = tris.collect();
+    Mesh { verts, tris }
+}

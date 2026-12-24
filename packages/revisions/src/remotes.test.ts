@@ -1104,7 +1104,7 @@ describe('the Tau Cloud publish and register legs', () => {
       try {
         await expect(
           publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: new Uint8Array(30) }),
-        ).resolves.toMatchObject({ publicationId: 'pub-1' });
+        ).resolves.toMatchObject({ publicationId: 'pub_a00000000000000000000' });
 
         expect(older).toHaveBeenCalledTimes(2);
         expect(JSON.parse(older.mock.calls[1]?.[1]?.body as string)).toMatchObject(pointer);

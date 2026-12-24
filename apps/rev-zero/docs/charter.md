@@ -6,21 +6,23 @@ A phone app in which the main action is to say what you want. An assistant write
 
 ## Decisions
 
-| #   | Decision                                                                        | Why                                                                                                                                                                              |
-| --- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Native Swift and SwiftUI, with a portable Rust core                             | The web app runs out of memory in mobile browsers. A native core has no WebAssembly heap, no worker copies and no tab limit.                                                     |
-| D2  | OpenSCAD first, through OpenRSCAD, compiled natively                            | It is Rust from parser to booleans, so it links straight into an app. Other languages and exact solids come later, behind the same core interface.                               |
-| D3  | The model is split into parts at its top-level unions                           | A change rebuilds only the parts it touches. Moving, recolouring or repeating a part needs no geometry at all.                                                                   |
-| D4  | Meshes are handed over, not copied                                              | Each triangle exists once, in a buffer the CPU and GPU share.                                                                                                                    |
-| D5  | Parameters are overrides on the model's text                                    | One map of names to values, with nothing to reconcile. The web app's separate parameter ledger caused races.                                                                     |
-| D6  | The assistant runs on the device and calls Tau's model gateway                  | No new server. Tools use the same code as the person's own taps, so undo covers both.                                                                                            |
-| D7  | Each request sends the current model and earlier turns as plain words           | The assistant cannot edit from a stale copy, and long conversations stay cheap. An edit prepared against an older revision is refused with the new text.                         |
-| D8  | Projects are folders on the device: `project.json`, `main.scad`, a thumbnail    | The same folder can become a Git repository when syncing arrives.                                                                                                                |
-| D9  | Sign-in is Tau's existing OAuth flow for native apps                            | The API accepts only a loopback redirect, so a listener on the phone passes the answer to the app's own scheme. It uses Tau Desktop's client until the API has one for this app. |
-| D10 | Speech is recognised on the device                                              | It is private, free and fast, and works through the same bar on every screen.                                                                                                    |
-| D11 | Metal for the viewer, RealityKit for the room                                   | SceneKit is deprecated. RealityKit has no crisp feature edges and always redraws.                                                                                                |
-| D12 | Content updates over the air, code updates through TestFlight and the App Store | Apple allows downloaded data and forbids downloaded native code.                                                                                                                 |
-| D13 | No unit tests; formal verification and the owner's own check                    | See [AGENTS.md](../AGENTS.md).                                                                                                                                                   |
+| #   | Decision                                                                        | Why                                                                                                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Native Swift and SwiftUI, with a portable Rust core                             | The web app runs out of memory in mobile browsers. A native core has no WebAssembly heap, no worker copies and no tab limit.                                                                                                      |
+| D2  | OpenSCAD first, through OpenRSCAD, compiled natively                            | It is Rust from parser to booleans, so it links straight into an app. Other languages and exact solids come later, behind the same core interface.                                                                                |
+| D3  | The model is split into parts at its top-level unions                           | A change rebuilds only the parts it touches. Moving, recolouring or repeating a part needs no geometry at all.                                                                                                                    |
+| D4  | Meshes are handed over, not copied                                              | Each triangle exists once, in a buffer the CPU and GPU share.                                                                                                                                                                     |
+| D5  | Parameters are overrides on the model's text                                    | One map of names to values, with nothing to reconcile. The web app's separate parameter ledger caused races.                                                                                                                      |
+| D6  | The assistant runs on the device and calls Tau's model gateway                  | No new server. Tools use the same code as the person's own taps, so undo covers both.                                                                                                                                             |
+| D7  | Each request sends the current model and earlier turns as plain words           | The assistant cannot edit from a stale copy, and long conversations stay cheap. An edit prepared against an older revision is refused with the new text.                                                                          |
+| D8  | Projects are folders on the device: `project.json`, `main.scad`, a thumbnail    | The same folder can become a Git repository when syncing arrives.                                                                                                                                                                 |
+| D9  | Sign-in is Tau's existing OAuth flow for native apps                            | The API accepts only a loopback redirect, so a listener on the phone passes the answer to the app's own scheme. It uses Tau Desktop's client until the API has one for this app.                                                  |
+| D10 | Speech is recognised on the device                                              | It is private, free and fast, and works through the same bar on every screen.                                                                                                                                                     |
+| D11 | Metal for the viewer, RealityKit for the room                                   | SceneKit is deprecated. RealityKit has no crisp feature edges and always redraws.                                                                                                                                                 |
+| D12 | Content updates over the air, code updates through TestFlight and the App Store | Apple allows downloaded data and forbids downloaded native code.                                                                                                                                                                  |
+| D13 | No unit tests; formal verification and the owner's own check                    | See [AGENTS.md](../AGENTS.md).                                                                                                                                                                                                    |
+| D14 | One engine, many kernels: a kernel plans, the engine builds                     | A kernel runs the model's program and names each shape it would make. The engine makes only the shapes it does not have. Reuse, storage and stopping are written once for every modelling language, and one plan can mix kernels. |
+| D15 | Shapes are named by SHA-256, with the `sha2` crate                              | A name must be the same on every launch and device, and two shapes must never share one. Rust's own hasher promises neither.                                                                                                      |
 
 ## What came from Tau
 
@@ -44,7 +46,7 @@ A phone app in which the main action is to say what you want. An assistant write
 ## Known limits
 
 - A model cannot use `include` or `use`, so OpenSCAD libraries such as BOSL2 are not available.
-- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one.
+- The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one. Closing a project stops the build at its next part.
 - Sign-in shows “Tau Desktop” as the app's name (D9).
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.
 
@@ -52,5 +54,5 @@ A phone app in which the main action is to say what you want. An assistant write
 
 1. Git-based syncing between devices, specified in TLA+ before it is written.
 2. Libraries on the device.
-3. A second modelling language and exact solids behind the same core interface.
+3. A second modelling language and exact solids, as a second kernel (D14).
 4. Android, on the same core.

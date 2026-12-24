@@ -322,6 +322,7 @@ type GraphicsActorRef = ReturnType<typeof useGraphics>;
 type MeasureToolGraphicsContext = Pick<
   GraphicsContext,
   | 'isMeasureActive'
+  | 'isBrepTablePreviewing'
   | 'measureMessage'
   | 'measureActiveCandidateId'
   | 'measureCandidates'
@@ -346,6 +347,7 @@ type MeasureToolGraphicsContext = Pick<
 const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsContext => {
   const {
     isMeasureActive,
+    isBrepTablePreviewing,
     measureMessage,
     measureActiveCandidateId,
     measureCandidates,
@@ -364,6 +366,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
   } = graphics.getSnapshot().context;
   return {
     isMeasureActive,
+    isBrepTablePreviewing,
     measureMessage,
     measureActiveCandidateId,
     measureCandidates,
@@ -1320,8 +1323,7 @@ export function MeasureTool(): React.JSX.Element {
       selectedTargetRef.current = undefined;
       // Use target before the next hover must not place a target of what was on screen.
       candidateReferences.current.clear();
-      const { isMeasureActive: isActive, isBrepTablePreviewing } = graphicsActor.getSnapshot().context;
-      const { measureMessage } = selectGraphicsContext(graphicsActor);
+      const { isMeasureActive: isActive, isBrepTablePreviewing, measureMessage } = selectGraphicsContext(graphicsActor);
       if (isActive && isBrepTablePreviewing) {
         graphicsActor.send({ type: 'setMeasureMessage', message: previewMeasureMessage });
       } else if (measureMessage === previewMeasureMessage) {

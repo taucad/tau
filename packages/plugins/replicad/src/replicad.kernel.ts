@@ -340,7 +340,7 @@ type ReplicadLibrary = typeof ReplicadModule;
 const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.3' } as const;
 
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
-const replicadKernelVersion = '1.10.0';
+const replicadKernelVersion = '1.11.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -536,7 +536,7 @@ export const replicadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: {
     replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.6' },
+    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.7' },
   },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
@@ -547,6 +547,8 @@ export const replicadKernel = defineKernel({
   // evaluation, so entries without it stop matching and age out.
   // 1.9.0: the `brep` view takes `parametric`.
   // 1.10.0: a GLB's edge groups count XYZ scalars, as their unit says; entries that counted vertices age out.
+  // 1.11.0: in the face table a left-handed plane keeps its `reversed` flag and opacity follows `alphaMode`; tables and
+  // programs made before age out together, so an old program never meets a new table.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {

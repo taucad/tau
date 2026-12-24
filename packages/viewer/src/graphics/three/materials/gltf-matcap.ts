@@ -60,19 +60,34 @@ function hasColor(material: Material): material is MaterialWithColor {
   return typeof color.getHexString === 'function';
 }
 
+type MaterialBlendState = Pick<SourceMaterialRenderState, 'opacity' | 'transparent' | 'depthWrite'>;
+
+/**
+ * How a source material's surface blends. The matcap has no alpha test, so a masked material's alpha is decided here, as
+ * glTF does: opaque from the cutoff up, not there below it. An opacity the viewer gave has made it blend, and stays.
+ */
+function resolveBlendState({ alphaTest }: Material, state: MaterialBlendState): MaterialBlendState {
+  if (alphaTest === 0 || state.transparent) {
+    return state;
+  }
+  const isCut = state.opacity < alphaTest;
+  return { opacity: isCut ? 0 : 1, transparent: isCut, depthWrite: !isCut };
+}
+
 function resolveSourceMaterialRenderState(material: Material | Material[]): SourceMaterialRenderState {
   const materials = getSourceMaterials(material);
   if (materials.length === 0) {
     return { opacity: 1, transparent: false, depthWrite: true };
   }
 
-  const opacity = Math.min(...materials.map((sourceMaterial) => sourceMaterial.opacity));
+  const states = materials.map((sourceMaterial) => resolveBlendState(sourceMaterial, sourceMaterial));
+  const opacity = Math.min(...states.map((state) => state.opacity));
   const colorMaterial = materials.find((sourceMaterial) => hasColor(sourceMaterial));
 
   return {
     opacity,
-    transparent: materials.some((sourceMaterial) => sourceMaterial.transparent || sourceMaterial.opacity < 1),
-    depthWrite: materials.every((sourceMaterial) => sourceMaterial.depthWrite),
+    transparent: states.some((state) => state.transparent || state.opacity < 1),
+    depthWrite: states.every((state) => state.depthWrite),
     ...(colorMaterial ? { color: colorMaterial.color.clone() } : {}),
   };
 }
@@ -159,8 +174,8 @@ function applyMatcapMaterialToMesh({
     meshMatcap.color.multiplyScalar(tint);
   }
 
-  const authoredStates = getSourceMaterials(current).map(
-    (material) => getCapturedModelMaterialAppearance(material) ?? material,
+  const authoredStates = getSourceMaterials(current).map((material) =>
+    resolveBlendState(material, getCapturedModelMaterialAppearance(material) ?? material),
   );
   getOrCaptureModelMaterialAppearance(meshMatcap, {
     opacity: authoredStates.length > 0 ? Math.min(...authoredStates.map((state) => state.opacity)) : 1,

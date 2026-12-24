@@ -216,7 +216,14 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const coincidences: Array<{ value: Term; detail: string }> = [];
 
   // ---- 1. surfaces by rule
-  const interpretation = yield* input.interpreter.interpret(tape, input, resolve, controls);
+  const base = yield* readBase(input.table, input.shadows);
+  const interpretation = yield* input.interpreter.interpret(
+    tape,
+    input,
+    resolve,
+    base.flatMap(({ faces }) => faces.flatMap(({ record }) => record ?? [])),
+    controls,
+  );
   for (const item of interpretation.guards) {
     guard(item.name, item.value, 'rule');
   }
@@ -254,8 +261,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   // ---- booleans: what keeps their operands' faces apart, crossing or together
   const separation = yield* input.interpreter.guardBooleans({
     tape,
-    booleans: interpretation.booleans,
-    opaque: interpretation.opaque,
+    resolve,
+    ...interpretation,
     identical,
   });
   for (const item of separation.guards) {
@@ -311,7 +318,6 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   };
   yield;
 
-  const base = yield* readBase(input.table, input.shadows);
   const outputs: PendingOutput[] = [];
   const statistics = {
     faces: 0,
@@ -334,6 +340,19 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
   for (const part of base) {
+    const nameOf = (face: BaseFace): string => `part ${String(part.index)} face ${String(face.index)}`;
+    /** Write words of the part, one after another; `isAngle` says which are angles. */
+    // oxlint-disable-next-line max-params -- where the words are, what they hold and which are angles.
+    const put = (
+      section: LiftOutput['section'],
+      first: number,
+      values: readonly Term[],
+      isAngle: (k: number) => boolean,
+    ): void => {
+      for (const [k, value] of values.entries()) {
+        outputs.push({ value, part: part.index, section, word: first + k, angle: isAngle(k) });
+      }
+    };
     /** The surfaces with a face of this part: a solid that is in the build twice has each of them twice. */
     const own = new Set<RuleSurface>();
     // ---- 2 and 3. base-point match and frame convention
@@ -375,7 +394,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           statistics.ambiguous += 1;
           best = undefined;
         } else {
-          const detail = `part ${String(part.index)} face ${String(face.index)}: two surfaces are one`;
+          const detail = `${nameOf(face)}: two surfaces are one`;
           coincidences.push(...same.map((value) => ({ value, detail })));
         }
       }
@@ -386,7 +405,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
-      if (own.has(best.surface)) {
+      if (own.has(best.surface) && !best.surface.isPieced) {
         doubled.add(best.surface.offer);
       }
       own.add(best.surface);
@@ -396,7 +415,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           working.add(surface.offer);
         }
       }
-      const label = `part ${String(part.index)} face ${String(face.index)}`;
+      const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
       const { turn } = best.surface;
       if (turn) {
@@ -410,15 +429,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
-      for (const [index, value] of recordWords(record).entries()) {
-        outputs.push({
-          value,
-          part: part.index,
-          section: 'surfaces',
-          word: face.offset + index,
-          angle: false,
-        });
-      }
+      put('surfaces', face.offset, recordWords(record), () => false);
     }
 
     // ---- 4. topology
@@ -488,6 +499,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           ];
         }
         case 'sphere': {
+          if (Math.hypot(l[0].v, l[1].v) < 1e-7) {
+            // At a pole, where every meridian ends.
+            coincidences.push({ value: l[0], detail: label }, { value: l[1], detail: label });
+            return [term(reference[0]), term(reference[1])];
+          }
           return [
             wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
             atan2(l[2], hypot(l[0], l[1])),
@@ -513,7 +529,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         for (const [curveIndex, curve] of loop.entries()) {
           yield;
           const ref = topology.curves[face.index]![loopIndex]![curveIndex]!;
-          const label = `part ${String(part.index)} face ${String(face.index)} curve ${String(curve.index)}`;
+          const label = `${nameOf(face)} curve ${String(curve.index)}`;
           const p0 = ref.v0 >= 0 ? solved[ref.v0] : undefined;
           const p1 = ref.v1 >= 0 ? solved[ref.v1] : undefined;
           // A kept trim's words are not outputs: the check below demotes every slot that reaches the build (D27).
@@ -530,27 +546,23 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const direction: Vec3 = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
           const length = Math.hypot(...direction);
           const word = curve.index * 8;
-          if (curve.type === 'line') {
-            const a = uvOf(record, p0, curve.start, label);
-            const b = uvOf(record, p1, curve.end, label);
+          const keepDirection = (): void => {
             if (length > 1e-9) {
+              const [x, y, z] = direction;
               guard(
                 `${label}: edge keeps its direction`,
-                vdot(vsub(p1, p0), math.kv([direction[0] / length, direction[1] / length, direction[2] / length])),
+                vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])),
                 'topology',
               );
             }
+          };
+          if (curve.type === 'line') {
+            const a = uvOf(record, p0, curve.start, label);
+            const b = uvOf(record, p1, curve.end, label);
+            keepDirection();
             extents.push(a, b);
             const flags = [periodicU, periodicV, periodicU, periodicV];
-            for (const [k, value] of [a[0], a[1], b[0], b[1]].entries()) {
-              outputs.push({
-                value,
-                part: part.index,
-                section: 'curves',
-                word: word + 1 + k,
-                angle: flags[k]!,
-              });
-            }
+            put('curves', word + 1, [...a, ...b], (k) => flags[k]!);
             statistics.curvesLifted += 1;
             continue;
           }
@@ -580,13 +592,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           if (Math.abs(sweepBase) < tau - 1e-9) {
             guard(`${label}: arc sweep keeps its sign`, mul(sweep, Math.sign(sweepBase)), 'topology', r.v);
             guard(`${label}: arc sweep stays within a turn`, sub(tau, abs(sweep)), 'topology', r.v);
-            if (length > 1e-9) {
-              guard(
-                `${label}: edge keeps its direction`,
-                vdot(vsub(p1, p0), math.kv([direction[0] / length, direction[1] / length, direction[2] / length])),
-                'topology',
-              );
-            }
+            keepDirection();
           }
           extents.push(s0, s1);
           const low = Math.min(a0base, a0base + sweepBase);
@@ -619,15 +625,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
               detail: `${label}: arc end on a quarter point`,
             });
           }
-          for (const [k, value] of [centre[0], centre[1], r, a0, sweep].entries()) {
-            outputs.push({
-              value,
-              part: part.index,
-              section: 'curves',
-              word: word + 1 + k,
-              angle: k === 3,
-            });
-          }
+          put('curves', word + 1, [...centre, r, a0, sweep], (k) => k === 3);
           statistics.curvesLifted += 1;
         }
       }
@@ -651,11 +649,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           if (Math.hypot(au - bu, av - bv) > 1e-7 || Math.abs(ar - br) < 1e-9) {
             continue;
           }
-          guard(
-            `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
-            math.held(sub(a.radius, b.radius)),
-            'topology',
-          );
+          guard(`${nameOf(face)}: concentric loops keep their order`, math.held(sub(a.radius, b.radius)), 'topology');
         }
       }
       if (complete.all && extents.length > 0) {
@@ -667,15 +661,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           return out;
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
-        for (const [k, value] of words.entries()) {
-          outputs.push({
-            value,
-            part: part.index,
-            section: 'faces',
-            word: face.index * 16 + 7 + k,
-            angle: k < 2 ? periodicU : periodicV,
-          });
-        }
+        put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
       }
     }
   }
@@ -708,7 +694,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     tape,
     input,
     resolve,
-    finders: interpretation.finders,
+    finders: separation.finders,
     exists: (surface) => !surface.offer || matched.has(surface),
   });
   for (const item of finderGuards.guards) {

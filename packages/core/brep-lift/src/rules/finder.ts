@@ -8,7 +8,7 @@
 import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
-import type { Term, Tape, Vec, Vec2 } from '#tape.js';
+import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
 import { axisNamed, numbersOf, planeNormal } from '#rules/interpret.js';
 import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
@@ -33,7 +33,54 @@ type Element =
       exists?: Term;
     }>;
 
-class Uncertified extends Error {}
+/** Raised for what no guard describes. */
+export class Uncertified extends Error {}
+
+/** What the arguments of a clause say, as numbers of the program. */
+export type ClauseReader = Readonly<{
+  scalar: (value: unknown) => Term;
+  vector: (value: unknown) => Vec;
+  /** The unit normal of a named plane. */
+  planeOf: (value: unknown) => Vec;
+}>;
+
+/**
+ * Read the arguments of clauses.
+ * @param math - The arithmetic.
+ * @param resolve - The slot of a parameter node.
+ * @returns The readers; each raises `Uncertified` for what it cannot carry.
+ */
+export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseReader {
+  const lower = createLowering(math, resolve);
+  const scalar = (value: unknown): Term => {
+    if (!isLiftExpression(value)) {
+      throw new Uncertified('a clause argument that is not a number');
+    }
+    return lower(value);
+  };
+  return {
+    scalar,
+    vector(value) {
+      if (typeof value === 'string') {
+        const axis = axisNamed(value);
+        if (axis.some(Boolean)) {
+          return math.kv(axis);
+        }
+      }
+      if (!Array.isArray(value) || value.length < 3) {
+        throw new Uncertified('a direction or point that has no rule');
+      }
+      return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
+    },
+    planeOf(value) {
+      const normal = planeNormal(value);
+      if (!normal) {
+        throw new Uncertified(`plane ${String(value)} has no clause rule`);
+      }
+      return math.kv(normal);
+    },
+  };
+}
 
 /** Guards and marks produced for the finders of a build. */
 export type FinderGuards = Readonly<{
@@ -64,39 +111,13 @@ export type FinderContext = Readonly<{
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
   const { tape, input, resolve, finders, exists } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg, sub2, dot2, cross2, along2 } =
-    math;
-  const lower = createLowering(math, resolve);
+  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
+  const { scalar, vector, planeOf } = clauseReader(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
   const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
-  const scalar = (value: unknown): Term => {
-    if (!isLiftExpression(value)) {
-      throw new Uncertified('a clause argument that is not a number');
-    }
-    return lower(value);
-  };
-  const vector = (value: unknown): Vec => {
-    if (typeof value === 'string') {
-      const axis = axisNamed(value);
-      if (axis.some(Boolean)) {
-        return kv(axis);
-      }
-    }
-    if (!Array.isArray(value) || value.length < 3) {
-      throw new Uncertified('a direction or point that has no rule');
-    }
-    return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
-  };
-  const planeOf = (value: unknown): Vec => {
-    const normal = planeNormal(value);
-    if (!normal) {
-      throw new Uncertified(`plane ${String(value)} has no clause rule`);
-    }
-    return kv(normal);
-  };
   // 1 − |cos| between two unit vectors: 0 when parallel.
   const parallel = (a: Vec, b: Vec): Term => sub(1, abs(vdot(vunit(a), vunit(b))));
 
@@ -285,6 +306,9 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       pointersOf(clause.args, input, pointers);
     }
     try {
+      if (use.refused !== undefined) {
+        throw new Uncertified(use.refused);
+      }
       const candidates = use.operand.surfaces.filter((surface) => exists(surface));
       const elements: Element[] =
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);

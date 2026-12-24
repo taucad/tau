@@ -109,30 +109,18 @@ export function equations(math: Arithmetic) {
       if (p.kind === 'cylinder' && q.kind === 'cylinder') {
         return plane(vunit(vcross(p.z, vsub(q.origin, p.origin))), p.origin);
       }
+      if (p.kind === 'torus' && q.kind === 'cylinder' && Math.abs(vdot(p.z, q.z).v) < 1e-9) {
+        // A blend that goes round an upright edge and on along a level one.
+        return plane(q.z, p.origin);
+      }
       if (p.kind === 'torus') {
-        let t: [Term, Term] | undefined;
-        switch (q.kind) {
-          case 'plane': {
-            t = [term(1), term(0)];
-
-            break;
-          }
-          case 'cylinder': {
-            t = [term(0), vdot(q.z, p.z)];
-
-            break;
-          }
-          case 'cone': {
-            t = [sin(q.semiAngle!), mul(cos(q.semiAngle!), vdot(q.z, p.z))];
-
-            break;
-          }
-          // No default
-        }
-        if (!t) {
+        if (q.kind !== 'plane' && q.kind !== 'cylinder' && q.kind !== 'cone') {
           return undefined;
         }
-        const [t0, t1] = t;
+        // The meridian of a cylinder is that of a cone that opens by nothing.
+        const angle = q.semiAngle ?? term(0);
+        const t = q.kind === 'plane' ? [term(1), term(0)] : [sin(angle), mul(cos(angle), vdot(q.z, p.z))];
+        const [t0, t1] = t as [Term, Term];
         return {
           f: (x) => {
             const l = local(p, x);

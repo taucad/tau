@@ -37,11 +37,19 @@
  * one axis. Holes in a row, each before the next, are all apart by the guards of neighbours: `a < b` and `b < c` keep
  * `a < c`. A separation that the guards kept so far imply is left out (`order.ts`); it would refuse nothing they
  * admit, so the argument above still has every pair apart. The guards then grow with the faces and not their pairs.
+ *
+ * Finders of edges, and fillets, on extrusions along one axis and booleans of them (charter W34b). Every edge the
+ * solid can have lies on a wall at a height of an end (level), or where two walls meet (upright). A clause is decided
+ * for each wall and each height, those a boolean hides included, and guarded there, so the selection is the same in
+ * every drag the guards admit. A fillet also keeps room for its blends: what a chosen edge touches stays one radius
+ * from every other face, two where that one has a chosen edge too. A sharp corner is refused.
  */
 import { add3, arithmetic, cross3, dot3, length3, scale3, sub3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
+import type { SlotResolver } from '#expression.js';
+import { clauseReader, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
-import type { BooleanUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
+import type { BooleanUse, FinderClause, FinderUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
 import type { RuleSurface } from '#surfaces.js';
 
@@ -82,7 +90,9 @@ type Body = Readonly<{
 /** What `guardBooleans` reads. */
 export type BooleanContext = Readonly<{
   tape: Tape;
+  resolve: SlotResolver;
   booleans: readonly BooleanUse[];
+  finders: readonly FinderUse[];
   /** Whether an operation had no rule: no guard can make a parameter `exact` then, so none is written. */
   opaque: boolean;
   /** Whether a value that is zero at the base is zero for every slot value. */
@@ -103,6 +113,8 @@ export type BooleanGuards = Readonly<{
   identities: readonly Finding[];
   /** Values that are zero at the base only: two surfaces that coincide there. */
   coincidences: readonly Finding[];
+  /** The finders that no guard here holds. */
+  finders: readonly FinderUse[];
 }>;
 
 /** The least distance at the base, in mm, that counts as apart: twice the margin its guard must keep. */
@@ -110,8 +122,6 @@ const leastGap = 2e-4;
 /** Distances under this, in mm, are contact to the kernel. */
 const contact = 1e-7;
 
-/** Raised for a leaf or a pair no guard describes. */
-class Uncertified extends Error {}
 /** Raised past the count of pairs. */
 class TooManyPairs extends Uncertified {}
 
@@ -183,7 +193,9 @@ const longArc = 2.8;
 // oxlint-disable-next-line max-lines-per-function -- the pair rules in one place.
 export function* guardBooleans({
   tape,
+  resolve,
   booleans,
+  finders,
   opaque,
   identical,
 }: BooleanContext): Generator<undefined, BooleanGuards> {
@@ -402,15 +414,26 @@ export function* guardBooleans({
     return scale3(sum, 1 / hull.length);
   };
   /** Keep two numbers of the program in their order at the base. */
-  const keepOrder = (name: string, a: Term, b: Term): void => {
+  // oxlint-disable-next-line max-params -- a name, two numbers and the room between them.
+  const keepOrder = (name: string, a: Term, b: Term, room?: Term): void => {
     const [low, high] = a.v < b.v ? [a, b] : [b, a];
-    const best: Way = { low: () => low, high: () => high };
-    separations.push({ name, gap: high.v - low.v, best, ways: [best] });
+    const best: Way = { low: () => past(low, room), high: () => high };
+    separations.push({ name, gap: high.v - low.v - (room?.v ?? 0), best, ways: [best] });
   };
-  /** Keep two sets of bounds apart by the direction, or the cylinder around one, that does it best at the base. */
-  // oxlint-disable-next-line max-params -- two sides, a name and the axis a direction must be across.
-  const apart = (f: Sides, g: Sides, name: string, across?: Vec3): boolean => {
-    let gap = leastGap;
+  /** A number with room past it: with none, itself. */
+  const past = (last: Term, room?: Term): Term => {
+    const end = room ? add(last, room) : last;
+    order.note(last, end, false);
+    return end;
+  };
+  /**
+   * Keep two sets of bounds apart by the direction, or the cylinder around one, that does it best at the base; with
+   * `room`, by more than that.
+   */
+  // oxlint-disable-next-line max-params -- two sides, a name, the axis a direction must be across and the room.
+  const apart = (f: Sides, g: Sides, name: string, across?: Vec3, room?: Term): boolean => {
+    const least = leastGap + (room?.v ?? 0);
+    let gap = least;
     let best: Separation['best'] | undefined;
     const between = sub3(middleOf(g.hull), middleOf(f.hull));
     const straight = length3(between) > contact ? [oriented(between)] : [];
@@ -425,7 +448,7 @@ export function* guardBooleans({
       ] as const) {
         if (by > gap) {
           gap = by;
-          best = () => sub(support(over, n, -1), support(under, n, 1));
+          best = () => sub(support(over, n, -1), past(support(under, n, 1), room));
         }
       }
     }
@@ -438,16 +461,16 @@ export function* guardBooleans({
         continue;
       }
       // How far a point reaches into the arc's sector is a convex function of the point, and the radius on the arc.
-      const room = inner.hull.map((bound) => {
+      const inside = inner.hull.map((bound) => {
         const d = sub3(valuesOf(bound.p), valuesOf(p));
         const into = units.map(({ unit, oneSided }) => (oneSided ? Math.max(0, dot3(d, unit)) : dot3(d, unit)));
         return r.v - Math.hypot(...into) - (bound.circle?.r.v ?? 0);
       });
-      const least = Math.min(...room);
-      if (least > gap) {
-        gap = least;
-        best = () =>
-          extreme(
+      const nearest = Math.min(...inside);
+      if (nearest > gap) {
+        gap = nearest;
+        best = () => {
+          const kept = extreme(
             inner.hull.map((bound) => {
               const d = vsub(bound.p, p);
               const [u, v] = units.map(({ unit, oneSided }) =>
@@ -458,6 +481,8 @@ export function* guardBooleans({
             }),
             min,
           );
+          return room ? sub(kept, room) : kept;
+        };
       }
     }
     if (!best) {
@@ -473,8 +498,8 @@ export function* guardBooleans({
         [b, a],
       ] as const) {
         const by = over.low - under.high;
-        if (by > leastGap) {
-          const way = { low: under.last, high: over.first };
+        if (by > least) {
+          const way = { low: () => past(under.last(), room), high: over.first };
           ways.push(way);
           if (by > widest) {
             [widest, common] = [by, way];
@@ -490,7 +515,7 @@ export function* guardBooleans({
     if (common && (isFar || widest > gap - contact)) {
       best = common;
     }
-    separations.push({ name, gap, best, ways });
+    separations.push({ name, gap: gap - least, best, ways });
     return true;
   };
   /** The values that are zero while two faces lie on one surface; undefined for faces that cannot. */
@@ -581,8 +606,8 @@ export function* guardBooleans({
       }
     }
     // On the plane or past it, to the kernel's contact distance.
-    const past = side === 1 ? sub(along(g.p, n), along(f.p, n)) : sub(along(f.p, n), along(g.p, n));
-    const kept = add(mul(past, 1000), leastGap);
+    const beyond = side === 1 ? sub(along(g.p, n), along(f.p, n)) : sub(along(f.p, n), along(g.p, n));
+    const kept = add(mul(beyond, 1000), leastGap);
     separations.push({ name: `${name}: an end stays buried`, gap: 0, best: () => kept, ways: [] });
     buried.add(cap);
     return true;
@@ -692,6 +717,300 @@ export function* guardBooleans({
     bodies.set(leaf, body);
     return body;
   };
+
+  /** Whether a number made of constant directions is zero: one that is nearly so is left to the kernel. */
+  const isZero = (value: number): boolean => {
+    demand(!(Math.abs(value) > 1e-12 && Math.abs(value) < 1e-3), 'an edge that nearly has the direction of a clause');
+    return Math.abs(value) <= 1e-12;
+  };
+  const reader = clauseReader(math, resolve);
+  /** What a clause says of the level edges of a wall, at a height, and of the upright ones at its ends. */
+  type Choice = Readonly<{ level: (wall: Wall, height: Term) => boolean; upright: (wall: Wall) => boolean }>;
+  /**
+   * The edges of extrusions along one axis are level, where a wall meets the plane of an end, or upright, where two
+   * walls meet. A finder's choice among them stays as it is while each wall and each height keeps its side of what the
+   * finder's clauses name; an edge that one clause leaves out for good needs nothing of the others.
+   */
+  const guardEdges = function* (
+    use: FinderUse,
+    solids: readonly Body[],
+    touched: Finding[],
+  ): Generator<undefined, void> {
+    const name = `finder:${use.operation}`;
+    const { n } = solids[0]!.caps[0]!;
+    demand(
+      solids.every(({ caps }) => sameDirection(caps[0]!.n, n)),
+      'extrusions along different axes',
+    );
+    const walls = solids.flatMap(({ sides }) => sides);
+    const heights = new Map(
+      solids.flatMap(({ caps, leaf }) =>
+        caps
+          .filter((_, index) => !leaf.caps || !buried.has(leaf.caps[index]!))
+          .map((cap) => {
+            const height = along(cap.p, n);
+            return [height.r, height] as const;
+          }),
+      ),
+    );
+    /** The side of `b` that `a` keeps, 0 for on it. */
+    const sideOf = (a: Term, b: Term): number => {
+      const value = sub(a, b);
+      if (Math.abs(value.v) < contact) {
+        if (!vanishes(value, `${name}: an edge on the limit of a clause`)) {
+          touched.push({ value, detail: `${name}: an edge on the limit of a clause at the base` });
+        }
+        return 0;
+      }
+      demand(Math.abs(value.v) > leastGap, 'an edge that nearly touches the limit of a clause');
+      keepOrder(`${name}: an edge keeps its side of a clause`, a, b);
+      return Math.sign(value.v);
+    };
+    /** The constant direction an arc has in its middle, or a line all along; a circle, or arcs that are one, have none. */
+    const tangentOf = (wall: Wall): Vec3 => {
+      const { directions, turn } = wall;
+      const [across] = directions;
+      demand(
+        across &&
+          (!turn ||
+            !walls.some(
+              (other) =>
+                other !== wall && surfaceDifferences(wall, other)?.every((value) => Math.abs(value.v) < contact),
+            )),
+        'a direction across a circle has no clause rule',
+      );
+      return cross3(across!, n);
+    };
+    const choiceOf = ({ rule, args }: FinderClause): Choice => {
+      const clause = rule.slice(rule.indexOf('.') + 1);
+      if (clause === 'inBox') {
+        const [p, q] = [reader.vector(args[0]), reader.vector(args[1])];
+        const k = n.indexOf(1);
+        demand(k !== -1, 'edges.inBox beside the axes has no clause rule');
+        const box = [0, 1, 2].map((at) => [min(p[at]!, q[at]!), max(p[at]!, q[at]!)] as const);
+        const known = new Map<number, readonly [number, number]>();
+        for (const height of heights.values()) {
+          known.set(height.r, [sideOf(height, box[k]![0]), sideOf(height, box[k]![1])]);
+        }
+        /** Whether some bounds are in the box across the axis, or clear of it; undefined for neither. */
+        const isIn = (hull: readonly Bound[]): boolean | undefined => {
+          const spans = [0, 1, 2]
+            .filter((at) => at !== k)
+            .map((at) => {
+              const unit: Vec3 = [Number(at === 0), Number(at === 1), Number(at === 2)];
+              return { ...extentAlong(hull, axis(unit)), box: box[at]! };
+            });
+          for (const { low, high, first, last, box: limits } of spans) {
+            if (low > limits[1].v + leastGap || high < limits[0].v - leastGap) {
+              sideOf(...(low > limits[1].v ? ([first(), limits[1]] as const) : ([last(), limits[0]] as const)));
+              return false;
+            }
+          }
+          if (spans.some(({ low, high, box: limits }) => low < limits[0].v - contact || high > limits[1].v + contact)) {
+            return undefined;
+          }
+          for (const { first, last, box: limits } of spans) {
+            sideOf(first(), limits[0]);
+            sideOf(last(), limits[1]);
+          }
+          return true;
+        };
+        const bodyIn = new Map(
+          solids.flatMap(({ sides, hull }) => {
+            const whole = isIn(hull);
+            return sides.map((wall) => [wall, whole] as const);
+          }),
+        );
+        const wallIn = (wall: Wall): boolean => {
+          const inside = bodyIn.get(wall) ?? isIn(wall.hull);
+          demand(inside !== undefined, 'a wall that crosses the side of a box');
+          bodyIn.set(wall, inside);
+          return inside!;
+        };
+        return {
+          level: (wall, height) => {
+            const [low, high] = known.get(height.r)!;
+            return low >= 0 && high <= 0 && wallIn(wall);
+          },
+          upright: (wall) => {
+            const [low, high] = extentOf(wall.hull, n);
+            return low < box[k]![1].v + contact && high > box[k]![0].v - contact && wallIn(wall);
+          },
+        };
+      }
+      const isDirection = clause === 'inDirection';
+      demand(isDirection || clause === 'inPlane' || clause === 'parallelTo', `${rule} has no clause rule`);
+      const given = isDirection ? reader.vector(args[0]) : reader.planeOf(args[0]);
+      demand(!given.some((value) => tape.live(value)), 'a direction that turns has no clause rule');
+      const unit = snapped(valuesOf(given));
+      const across = dot3(unit, n);
+      if (isDirection) {
+        const isUp = isZero(length3(cross3(unit, n)));
+        const isFlat = isZero(across);
+        return { level: (wall) => isFlat && isZero(length3(cross3(tangentOf(wall), unit))), upright: () => isUp };
+      }
+      const at = clause === 'inPlane' ? reader.scalar(args[1] ?? 0) : undefined;
+      if (isZero(length3(cross3(unit, n)))) {
+        return {
+          level: (_, height) => !at || sideOf(height, mul(at, Math.sign(across))) === 0,
+          upright: () => false,
+        };
+      }
+      demand(isZero(across), 'a plane at an angle has no clause rule');
+      const normal = axis(unit);
+      const place = at && mul(at, dot3(normal, unit));
+      /** Whether a wall is clear of the plane; a circle that is not may have an edge in it. */
+      const isClear = (wall: Wall): boolean => {
+        const { low, high, first, last } = extentAlong(wall.hull, normal);
+        const isOver = low > place!.v + leastGap;
+        if (isOver || high < place!.v - leastGap) {
+          sideOf(isOver ? first() : last(), place!);
+          return true;
+        }
+        demand(wall.directions.length > 0, 'edges.inPlane across a circle has no clause rule');
+        return false;
+      };
+      const isOn = (end: Vec): boolean => sideOf(along(end, normal), place!) === 0;
+      return {
+        level: (wall) =>
+          !(place && isClear(wall)) && isZero(dot3(tangentOf(wall), unit)) && (!place || isOn(wall.ends[0])),
+        upright(wall) {
+          if (!place) {
+            return true;
+          }
+          const isSquare = Math.abs(dot3(wall.n, unit)) < 1e-12 || sameDirection(wall.n, unit);
+          demand(
+            solids.length === 1 || wall.turn !== undefined || isSquare,
+            'a wall at an angle to the plane of a clause',
+          );
+          return !isClear(wall) && wall.ends.map((end) => isOn(end)).includes(true);
+        },
+      };
+    };
+    const choices = use.clauses.map((clause) => choiceOf(clause));
+    /** The walls and the heights with a chosen edge. */
+    const chosen = new Set<Wall>();
+    const levels = new Set<Term>();
+    for (const wall of walls) {
+      yield;
+      const [low, high] = extentOf(wall.hull, n);
+      for (const height of heights.values()) {
+        if (
+          height.v > low - contact &&
+          height.v < high + contact &&
+          choices.every(({ level }) => level(wall, height))
+        ) {
+          chosen.add(wall);
+          levels.add(height);
+        }
+      }
+      if (choices.every(({ upright }) => upright(wall))) {
+        chosen.add(wall);
+      }
+    }
+    if (use.radius) {
+      yield* guardRoom({ name, n, radius: use.radius, solids, chosen, heights: [...heights.values()], levels });
+    }
+  };
+
+  /**
+   * Room for a fillet: a blend reaches one radius from its edge, so two faces keep a radius between them for each of
+   * them that has a chosen edge. Faces that meet do so squarely or smoothly, and what lies past their edge is another
+   * pair.
+   */
+  const guardRoom = function* ({
+    name,
+    n,
+    radius,
+    solids,
+    chosen,
+    heights,
+    levels,
+  }: Readonly<{
+    name: string;
+    n: Vec3;
+    radius: Term;
+    solids: readonly Body[];
+    chosen: Set<Wall>;
+    heights: readonly Term[];
+    levels: ReadonlySet<Term>;
+  }>): Generator<undefined, void> {
+    const label = `${name}: room for a fillet`;
+    const walls = solids.flatMap(({ sides }) => sides);
+    /** The way an outline runs along a side, at its first end or its second. */
+    const wayAt = ({ ends, turn, p }: Wall, end: 0 | 1): Vec3 => {
+      const way = turn
+        ? scale3(cross3(n, sub3(valuesOf(ends[end]), valuesOf(p))), turn)
+        : sub3(valuesOf(ends[1]), valuesOf(ends[0]));
+      return scale3(way, 1 / length3(way));
+    };
+    /** Whether two sides that follow one another do so with no corner; a corner is square at the sharpest. */
+    const isSmooth = (f: Wall, g: Wall): boolean => {
+      const [before, after] = length3(sub3(valuesOf(f.ends[1]), valuesOf(g.ends[0]))) < contact ? [f, g] : [g, f];
+      const [u, v] = [wayAt(before, 1), wayAt(after, 0)];
+      const smooth = length3(cross3(u, v)) < 1e-9 && dot3(u, v) > 0;
+      demand(smooth || (!f.turn && !g.turn && dot3(u, v) > -1e-9), 'a sharp corner under a fillet');
+      return smooth;
+    };
+    const spans = (f: Wall, g: Wall): boolean => {
+      const [low, high] = extentOf(f.hull, g.n);
+      const at = dot3(valuesOf(g.p), g.n);
+      return low < at + contact && high > at - contact;
+    };
+    // The kernel carries a fillet on along a smooth edge, and two walls on one surface may have one edge.
+    for (const wall of chosen) {
+      yield;
+      for (const other of walls) {
+        if (!chosen.has(other) && (wall.neighbours.has(other) ? isSmooth(wall, other) : share(wall, other))) {
+          chosen.add(other);
+        }
+      }
+    }
+    const roomOf = (...ends: readonly boolean[]): Term | undefined => {
+      const count = ends.filter(Boolean).length;
+      return count === 0 ? undefined : mul(radius, count);
+    };
+    for (const [i, a] of heights.entries()) {
+      for (const b of heights.slice(i + 1)) {
+        const room = roomOf(levels.has(a), levels.has(b));
+        if (room && Math.abs(a.v - b.v) > contact) {
+          demand(Math.abs(a.v - b.v) > room.v + leastGap, 'a fillet with no room');
+          keepOrder(label, a, b, room);
+        }
+      }
+    }
+    for (const [i, first] of solids.entries()) {
+      for (const [j, second] of solids.entries()) {
+        const all = roomOf(
+          first.sides.some((wall) => chosen.has(wall)),
+          second.sides.some((wall) => chosen.has(wall)),
+        );
+        if (j < i || !all || (i !== j && apart(first, second, label, undefined, all))) {
+          continue;
+        }
+        for (const [k, f] of first.sides.entries()) {
+          yield;
+          for (const g of i === j ? second.sides.slice(k + 1) : second.sides) {
+            const room = roomOf(chosen.has(f), chosen.has(g));
+            count();
+            if (!room || share(f, g)) {
+              continue;
+            }
+            if (f.neighbours.has(g)) {
+              isSmooth(f, g);
+              continue;
+            }
+            const isAcross = !f.turn && !g.turn && perpendicular(f.n, g.n);
+            if (isAcross && spans(f, g) && spans(g, f)) {
+              continue;
+            }
+            demand(apart(f, g, label, undefined, room), 'a fillet with no room');
+          }
+        }
+      }
+    }
+  };
+
   for (const [index, { operation, cut, operands, profiles }] of booleans.entries()) {
     const name = `${operation} ${String(index)}`;
     try {
@@ -754,6 +1073,34 @@ export function* guardBooleans({
       });
     }
   }
+  // ---- finders of edges on extrusions along one axis
+  const left: FinderUse[] = [];
+  for (const use of finders) {
+    const { region } = use.operand;
+    if (!region || use.elements !== 'edges') {
+      left.push(use);
+      continue;
+    }
+    const start = separations.length;
+    const touched: Finding[] = [];
+    try {
+      demand(!opaque, 'beside an operation with no rule');
+      const solids: Body[] = [];
+      for (const leaf of new Set(leavesOf(region))) {
+        solids.push(yield* keep(leaf));
+      }
+      yield* guardEdges(use, solids, touched);
+      for (const item of touched) {
+        coincidences.set(item.value.r, item);
+      }
+    } catch (error) {
+      if (!(error instanceof Uncertified)) {
+        throw error;
+      }
+      separations.length = start;
+      left.push({ ...use, refused: error.message });
+    }
+  }
   // ---- the guards: none for a separation that others keep
   // Nearest first, for what is far apart has others between it. Any way that holds will do, so no guard is lost that
   // refuses something: what stays keeps `low` under `high` of a way of each separation that has no guard.
@@ -782,5 +1129,6 @@ export function* guardBooleans({
     buried,
     identities: [...identities.values()],
     coincidences: [...coincidences.values()],
+    finders: left,
   };
 }

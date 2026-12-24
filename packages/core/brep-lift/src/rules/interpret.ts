@@ -6,7 +6,8 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { arithmetic, cross3, valuesOf } from '#tape.js';
+import type { BaseRecord } from '#base.js';
+import { arithmetic, cross3, dot3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
 import { axisOf, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
@@ -61,8 +62,8 @@ export const liftRuleFamilies: Readonly<
   // Every pair of extrusions across a fuse or a cut is guarded; for a pair no guard describes (a cylinder through a
   // wall, a turning side, a solid of revolution) every number of both operands is `no-guard`.
   boolean: { guards: 'complete', rules: ['solid.fuse', 'solid.cut'] },
-  // Guarded on faces, and on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate
-  // axis); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
+  // Guarded on faces, on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate axis),
+  // and on the edges of extrusions along one axis and of their booleans (all but `edges.ofLength`); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
   finder: {
     guards: 'complete',
     rules: [
@@ -185,6 +186,10 @@ export type FinderUse = Readonly<{
   operand: RuleSolid;
   /** The consuming operation's numeric arguments. */
   consumes: readonly Term[];
+  /** The radius of a fillet on extrusions, which needs room between their faces. */
+  radius?: Term | undefined;
+  /** Why no guard holds what a finder on extrusions chooses. */
+  refused?: string;
 }>;
 
 /**
@@ -277,15 +282,17 @@ class NoRule extends Error {}
  * @param tape - The tape.
  * @param input - The lift input.
  * @param resolve - The slot of a parameter node.
+ * @param faces - The kernel's surfaces at the base.
  * @param controls - Negative controls (tests only).
  * @returns The solids, finders, family guards and marks.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- one interpreter over the vocabulary.
-// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver and the controls.
+// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver, the kernel's faces and the controls.
 export function* interpret(
   tape: Tape,
   input: LiftInput,
   resolve: SlotResolver,
+  faces: readonly BaseRecord[],
   controls: LiftControls = {},
 ): Generator<undefined, Interpretation> {
   const math = arithmetic(tape);
@@ -580,6 +587,82 @@ export function* interpret(
     return { ...operand, surfaces, region: undefined };
   };
 
+  /**
+   * The blends between planes, each made for a face the kernel has: a cylinder along an edge, a sphere where three
+   * edges meet, and a torus about an upright edge, round its blend (two radii) or round the sharp edge (one).
+   */
+  const blends = (surfaces: readonly RuleSurface[], radius: Term): RuleSurface[] => {
+    const out: RuleSurface[] = [];
+    const planes = new Map(
+      surfaces.flatMap(({ shape }) => {
+        if (shape.kind !== 'plane') {
+          return [];
+        }
+        const n = math.vunit(shape.n);
+        const d = math.vdot(n, shape.p);
+        return [[[...n, d].map(({ r }) => r).join(' '), { n, d }] as const];
+      }),
+    );
+    for (const { kind, origin, z, radius: round, major, minor } of faces) {
+      const turns = kind === 'torus' ? Math.round(major / radius.v) : 0;
+      if (
+        kind === 'plane' ||
+        kind === 'cone' ||
+        turns > 2 ||
+        Math.abs(major - turns * radius.v) + Math.abs(round + minor - radius.v) > 1e-6
+      ) {
+        continue;
+      }
+      // The planes this face is tangent to, or whose crossing it turns about, moved to its centre.
+      const near: Array<Readonly<{ n: Vec; d: Term; isEnd: boolean }>> = [];
+      for (const { n, d } of planes.values()) {
+        const off = dot3(valuesOf(n), origin) - d.v;
+        const lean = Math.abs(dot3(valuesOf(n), z));
+        const isEnd = kind === 'torus' && lean > 1 - 1e-9;
+        const by = turns === 1 && !isEnd ? 0 : Math.sign(off);
+        if ((kind === 'sphere' || isEnd || lean < 1e-9) && Math.abs(off - by * radius.v) < 1e-6) {
+          near.push({ n, d: add(d, mul(radius, by)), isEnd });
+        }
+      }
+      for (const [i, f] of near.entries()) {
+        for (const [j, g] of near.entries()) {
+          const a = math.vcross(f.n, g.n);
+          if (j <= i || f.isEnd || g.isEnd || Math.hypot(...valuesOf(a)) < 1e-6) {
+            continue;
+          }
+          const others =
+            kind === 'cylinder'
+              ? [{ n: a, d: term(0) }]
+              : near.filter(({ isEnd }, k) => isEnd || (kind === 'sphere' && k > j));
+          for (const h of others) {
+            const across = math.vdot(a, h.n);
+            if (Math.abs(across.v) < 1e-6) {
+              continue;
+            }
+            const c = vmul(
+              vadd(vadd(vmul(math.vcross(g.n, h.n), f.d), vmul(math.vcross(h.n, f.n), g.d)), vmul(a, h.d)),
+              div(1, across),
+            );
+            out.push({
+              family: 'fillet-revolved',
+              label: 'fillet between planes',
+              isPieced: true,
+              shape:
+                kind === 'cylinder'
+                  ? { kind, p: c, a, r: radius }
+                  : kind === 'sphere'
+                    ? { kind, c, r: radius }
+                    : { kind, c, a: h.n, major: mul(radius, turns), minor: radius },
+              anchors: [],
+              xdirs: [f.n, g.n],
+            });
+          }
+        }
+      }
+    }
+    return out;
+  };
+
   const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
     guard('fillet: radius > 0', radius);
     for (const { turn } of operand.corners) {
@@ -639,6 +722,7 @@ export function* interpret(
                 family: 'fillet-revolved',
                 label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
                 turn,
+                ...(operand.region ? { isPieced: true } : {}),
                 shape: {
                   kind: 'torus',
                   c: vadd(axis.point, vmul(axis.direction, centre[1])),
@@ -654,7 +738,14 @@ export function* interpret(
         }
       }
     }
-    return { ...operand, surfaces: [...operand.surfaces, ...tori], region: undefined };
+    const flat = operand.region ? blends(operand.surfaces, radius) : [];
+    return {
+      ...operand,
+      surfaces: [...operand.surfaces, ...tori, ...flat],
+      region: undefined,
+      // No guard says what an offset or a blend of these does.
+      joined: flat.length > 0 ? 'fillet' : operand.joined,
+    };
   };
 
   const translate = (operand: RuleSolid, d: Vec): RuleSolid => {
@@ -930,21 +1021,26 @@ export function* interpret(
             clauses.push({ rule: next, args: operations[index + 1]!.args });
             index += 1;
           }
-          if (elements) {
+          const radius = rule === 'solid.fillet' && operand.region ? amount : undefined;
+          if (elements ?? radius) {
             finders.push({
               operation: operation.op,
-              elements,
+              elements: elements ?? 'edges',
               clauses,
               operand,
               consumes: [amount],
+              radius,
             });
           }
           const offer = [amount, ...numbersOf(operand)];
-          if (operand.joined !== undefined) {
+          if (operand.joined !== undefined && !radius) {
             // The rules offset and blend what one feature made; over a boolean their guards are not complete.
             mark(offer, 'no-guard', `boolean:${operand.joined}`);
           }
           const made = rule === 'solid.shell' ? shell(operand, amount) : yield* fillet(operand, amount);
+          if (made.surfaces.length === operand.surfaces.length) {
+            mark(offer, 'no-guard', 'a fillet that made no face');
+          }
           solids.push({
             ...made,
             surfaces: made.surfaces.map((surface, at) =>

@@ -81,6 +81,14 @@ const moved: Record<string, string> = {
   // The kernel finds a circle where its first point is in the plane.
   'across-circle.ts': `draw([0, 0]).hLine(p.x + 12).vLine(10).hLineTo(8).vLine(10).hLineTo(0).close()
     .sketchOnPlane('XZ').revolve().fillet(0.7, (e) => e.inPlane('YZ', 12))`,
+  // The slot's floor rises to the box of the finder, and its side comes to the blend of the block's.
+  'fillet-box.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
+    .cut(drawRectangle(8, 90).sketchOnPlane().extrude(30).translate([p.y, 0, p.x + 10]))
+    .fillet(1, (e) => e.inBox([-90, -90, 15], [90, 90, 30]))`,
+  // The boss gets lower than its blend.
+  'fillet-side.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
+    .fuse(drawCircle(5).sketchOnPlane().extrude(p.x + 8).translate([p.y + 5, 0, 20]))
+    .fillet(0.5, (e) => e.inPlane('XY', p.x + 28))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -109,8 +117,8 @@ const sources: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(moved).map(([name, model]) => [
       name,
-      `import { draw, drawRectangle } from 'replicad';
-       export const defaultParams = { x: 0 };
+      `import { draw, drawCircle, drawRectangle } from 'replicad';
+       export const defaultParams = { x: 0, y: 0 };
        export default (p: typeof defaultParams) => ${model};`,
     ]),
   ),
@@ -164,6 +172,7 @@ describe('boolean guards', () => {
   it.each([
     ['table', 9],
     ['lego', 9],
+    ['simple-tray', 7],
   ] as const)('%s is exact in every continuous parameter it reads', async (name, count) => {
     const { slots } = await artifactOf(`${name}.ts`);
     expect(slots.filter(({ level }) => level === 'exact')).toHaveLength(count);
@@ -182,6 +191,7 @@ describe('boolean guards', () => {
     ['lego', { tubeHeight: 6.7 }],
     ['simple-tray', { baseThickness: -0.45 }],
     ['ibeam', { webThickness: -14.8 }],
+    ['simple-tray', { filletRadius: 1.01 }],
   ])('%s never draws %o from its program: faces meet or part there', async (name, parameters) => {
     expect(planPreview(await artifactOf(`${name}.ts`), changedOf(parameters)).lane).not.toBe('program');
   });
@@ -193,6 +203,8 @@ describe('boolean guards', () => {
     ['lego', { tubeHeight: 7.4, tubeOuterDiameter: 6 }],
     ['lego', { height: 0.9, unit: 7.9 }],
     ['ibeam', { webThickness: 0.5, flangeThickness: 14 }],
+    ['simple-tray', { filletRadius: 0.9, width: 180, height: 30 }],
+    ['simple-tray', { wallThickness: 2.4, cornerRadius: 5 }],
   ])('%s draws %o as a fresh build does', async (name, parameters) => {
     const artifact = (await artifactOf(`${name}.ts`)) as TracedArtifact;
     const changed = changedOf(parameters);
@@ -258,6 +270,8 @@ describe('boolean guards', () => {
     ['finder-max.ts', 'a finder loses the face it found', -9.4],
     ['level-parts.ts', 'the surface of two parts becomes two', -9.4],
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
+    ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
+    ['fillet-side.ts', 'a blend comes to have no room', -7.51],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -271,6 +285,9 @@ describe('boolean guards', () => {
     ['slot-revolved.ts', 9],
     ['finder-max.ts', -8.8],
     ['level-parts.ts', -8.8],
+    ['fillet-box.ts', 4.99],
+    ['fillet-side.ts', 0.4],
+    ['fillet-side.ts', -7.49],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

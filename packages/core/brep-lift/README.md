@@ -44,6 +44,11 @@ numbers; it never predicts topology.
   drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
   A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
   fixed count of face pairs both operands are `program-too-large`.
+- **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
+  end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
+  clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
+  `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
+  does the point where the blends of two level edges meet at a sharp outer corner.
 - **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
   guarded too, for it may hold on one piece only.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary

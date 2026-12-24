@@ -81,8 +81,10 @@ const download = async (
   options: SetupOptions,
   url: string,
   delays: readonly number[] = retryDelays,
-): Promise<Uint8Array> => {
-  const attempt = async (): Promise<Uint8Array | { readonly problem: Error; readonly isFinal: boolean }> => {
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const attempt = async (): Promise<
+    Uint8Array<ArrayBuffer> | { readonly problem: Error; readonly isFinal: boolean }
+  > => {
     try {
       const response = await (options.fetch ?? fetch)(url);
       return response.ok

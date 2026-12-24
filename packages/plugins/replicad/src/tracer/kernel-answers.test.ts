@@ -23,9 +23,9 @@ ${moduleScope}
 export default (p) => {
   const plate = drawRectangle(p.w, 5), far = drawRectangle(4, 2).translate(16.5, 0);
   const common = plate.intersect(far);
-  let on, off;
+  let on, off, more = [];
   ${body}
-  return [makeBaseBox(4, on ? 12 : 5, 3), makeBaseBox(4, 4, 4).translateX(p.x)];
+  return [makeBaseBox(4, on ? 12 : 5, 3), makeBaseBox(4, 4, 4).translateX(p.x), ...more];
 };`;
   const vm = await createProjectVm({ 'project/main.ts': source });
   const tier = freshTier();
@@ -265,5 +265,43 @@ describe('answers of the library that hold no number', () => {
     const trace = await traceOf('const s = plate.clone().sketchOnPlane(); s.delete(); common.boundingBox.center;');
     expect(slotOf(trace, '/w')).not.toMatch(/escape/u);
     expect(slotOf(trace, '/x')).toBe('pose transform-only');
+  });
+
+  describe('the middle of an edge', () => {
+    // A boolean leaves each circle one edge.
+    const disc = `const round = (r) => replicad.drawCircle(r).sketchOnPlane().extrude(5), disc = round(p.w).cut(round(3));`;
+    const asks = (clause: string): string =>
+      `${disc} more = [disc.fillet(1, (e) => e.when(({ element }) => ${clause}))];`;
+
+    it('should leave the tests of it to the lift', async () => {
+      const { stream, slots } = await traceOf(asks('element.pointAt(0.5).x > p.w - 1'));
+      const fillet = stream!.operations.find(({ op }) => op === 'EdgeFinder.when');
+      expect(fillet?.args.length).toBeGreaterThan(1);
+      expect([...stream!.held]).toEqual(['/w']);
+      expect(stream!.guards).toEqual([]);
+      expect(slots.find(({ pointer }) => pointer === '/w')?.reason).not.toBe('geometry-read');
+    });
+
+    it.each([
+      ['asks for another point', asks('element.pointAt(0.25).y > 1 - p.w')],
+      [
+        'tests something else of the edge too',
+        asks("element.pointAt(0.5).x > p.w - 1 && element.geomType === 'CIRCLE'"),
+      ],
+      ['tests nothing of some edges', asks('p.x > 100 || (element.pointAt(0.5), true)')],
+      ['keeps the middle', asks('{ const at = element.pointAt(0.5); on = at.x > 27; return at.x > p.w - 1; }')],
+      [
+        'takes the middle of another edge',
+        `${disc} const [first] = disc.edges; more = [disc.fillet(1, (e) => e.when(() => first.pointAt(0.5).z > p.w - 99))];`,
+      ],
+      [
+        'is one of two',
+        `${disc} more = [disc.fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).x > p.w - 1).when(({ element }) => element.pointAt(0.5).z > 1))];`,
+      ],
+    ])('should leave nothing to the lift when a callback %s', async (_, body) => {
+      const trace = await traceOf(body);
+      expect([...trace.stream!.held]).toEqual([]);
+      expect(trace.stream!.operations.map(({ args }) => args[0])).toContain('no rule for this selection');
+    });
   });
 });

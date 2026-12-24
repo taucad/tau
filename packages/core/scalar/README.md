@@ -110,6 +110,10 @@ A test on a value the program would round otherwise than JavaScript does (`Math.
 functions with no instruction, see below) makes its parameters `structural`: near equality its guard could pass where the
 script takes the other branch. Such a value stays traced everywhere else.
 
+A caller that can hold a test better than a guard on it takes the test with `onTest`: the trace then records neither a
+guard nor a reason for it, and the levels of its parameters are the caller's to answer for. `@taucad/replicad` does so for
+what a finder's callback asks of the middle of an edge. The bound of a loop is never offered.
+
 A parameter alone becomes `structural` (it records an escape) where a value leaves in the open: into any other built-in,
 a template literal, a bitwise operator or a computed key. Such code may have primitives and plain data (objects, arrays,
 dates, regular expressions, buffers, with data properties only). The number takes the scalar's place in the script's own

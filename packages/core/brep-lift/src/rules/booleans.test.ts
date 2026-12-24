@@ -801,6 +801,65 @@ describe('finders of edges on extrusions', () => {
     expect(found.failed({ x: 14.9 })).toEqual([]);
     expect(found.failed({ x: 15.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
   });
+
+  describe('a callback', () => {
+    const cup: Model = (p) => [
+      ...solid(op('drawing.circle', p['w']), p['h']!),
+      ...solid(op('drawing.circle', p['q']), 50, [0, 0, p['g']!]),
+      cut,
+    ];
+    const at = (value: number): LiftNode => ({ ...node('read', value, []), label: 'middle.z' });
+    /** The answers of `z > m`, at the middles of the edges of a cup. */
+    const above = (p: Scalars, points: ReadonlyArray<readonly [number, number, number]>): TracedOperation =>
+      op(
+        'edges.when',
+        ...points.map((point) => {
+          const kept = point[2] > valueOf(p['m']!);
+          return { point, kept, tests: [kept ? sub(at(point[2]), p['m']!) : sub(p['m']!, at(point[2]))] };
+        }),
+      );
+    const middles = [
+      [w, 0, 0],
+      [w, 0, h],
+      [30, 0, 4],
+      [30, 0, h],
+    ] as const;
+    const more = { q: 30, g: 4, m: 7 };
+
+    it('should hold a test of each middle on its side', () => {
+      const found = rounded(more, cup, (p) => [above(p, middles)]);
+      expect(found.finders).toEqual([]);
+      expect(found.failed({ m: 9.99 })).toEqual([]);
+      expect(found.failed({ m: 10.01 })).toContainEqual(expect.stringContaining('a test of the script'));
+      expect(found.failed({ m: 4.01 })).toEqual([]);
+      expect(found.failed({ m: 3.99 })).toContainEqual(expect.stringContaining('a test of the script'));
+      expect(found.failed({ g: 6.99 })).toEqual([]);
+      expect(found.failed({ g: 7.01 })).toContainEqual(expect.stringContaining('a test of the script'));
+    });
+
+    it('should know the middle of an upright edge of a cylinder', () => {
+      const found = rounded(more, cup, (p) => [above(p, [...middles, [w, 0, h / 2]])]);
+      expect(found.finders).toEqual([]);
+      expect(found.failed({ h: 13.9 })).toEqual([]);
+      expect(found.failed({ h: 14.1 })).toContainEqual(expect.stringContaining('a test of the script'));
+    });
+
+    it('should not take the middle of a straight edge for that of a circle', () => {
+      const boss: Model = (p) => [...block(p), ...solid(op('drawing.circle', p['q']), 5, [0, 0, p['h']!]), fuse];
+      // The side of the block touches the circle of the boss at (20, 0, 10).
+      const { finders } = rounded({ q: w / 2, m: 7 }, boss, (p) => [above(p, [[w / 2, 0, h]])]);
+      expect(finders[0]?.refused).toMatch(/no circles/u);
+    });
+
+    it.each<[string, Values, readonly [number, number, number], RegExp]>([
+      ['is on no circle', {}, [20, 0, h], /has no rule/u],
+      ['may be of two edges', { g: 5 }, [w, 0, 5], /one of two/u],
+      ['is nearly on the limit of a test', { m: h - 1e-4 }, [w, 0, h], /nearly changes/u],
+    ])('should leave a middle that %s to the kernel', (...[, changed, point, why]) => {
+      const { finders } = rounded({ ...more, ...changed }, cup, (p) => [above(p, [point])]);
+      expect(finders[0]?.refused).toMatch(why);
+    });
+  });
 });
 
 /**

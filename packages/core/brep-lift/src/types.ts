@@ -86,7 +86,23 @@ export type LiftRuleName =
   | 'edges.inDirection'
   | 'edges.parallelTo'
   | 'edges.inBox'
-  | 'edges.ofLength';
+  | 'edges.ofLength'
+  /** A callback of the script: each edge it was asked about, as an {@link AskedEdge}. */
+  | 'edges.when';
+
+/**
+ * What a script's callback did with one edge at the base. A `read` node in a test whose label ends in `.x`, `.y` or
+ * `.z` is that coordinate of `point`.
+ * @public
+ */
+export type AskedEdge = Readonly<{
+  /** The middle of the edge. */
+  point: readonly [number, number, number];
+  /** Whether the callback kept the edge. */
+  kept: boolean;
+  /** Values that stay above zero while the tests that led there have their outcome. */
+  tests: readonly LiftExpression[];
+}>;
 
 /**
  * The rule families of `@taucad/brep-lift-core/rules`, opaque to a caller.

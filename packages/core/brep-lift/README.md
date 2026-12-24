@@ -49,6 +49,10 @@ numbers; it never predicts topology.
   clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
   `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
   does the point where the blends of two level edges meet at a sharp outer corner.
+- **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's
+  `edge.pointAt(0.5)`), the middle of a circle is written with the circle's own centre, radius and height, and every
+  test of every edge it was asked about keeps its outcome. A middle that may be of two edges, or a solid with a side that is no whole circle, leaves
+  the fillet to the kernel.
 - **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
   guarded too, for it may hold on one piece only.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary

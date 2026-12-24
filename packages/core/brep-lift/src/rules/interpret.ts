@@ -75,6 +75,7 @@ export const liftRuleFamilies: Readonly<
       'edges.parallelTo',
       'edges.inBox',
       'edges.ofLength',
+      'edges.when',
     ],
   },
   // No clause rule yet: a finder that uses one is not certified.

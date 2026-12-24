@@ -20,7 +20,7 @@ import { exampleFiles } from '#tracer/trace.test-utils.js';
 
 vi.setConfig({ testTimeout: 600_000 });
 
-const examples = ['table', 'lego', 'simple-tray', 'ibeam'] as const;
+const examples = ['table', 'lego', 'simple-tray', 'ibeam', 'pot-plant'] as const;
 type Example = (typeof examples)[number];
 /** A block with a round end, and a plate with a round notch: a corner of each tool lies on the chord of the arc. */
 const roundEnd = `draw([0, -5]).hLine(10).vLine(10).hLine(-10).tangentArc(0, -10).close().sketchOnPlane().extrude(10)`;
@@ -89,6 +89,10 @@ const moved: Record<string, string> = {
   'fillet-side.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
     .fuse(drawCircle(5).sketchOnPlane().extrude(p.x + 8).translate([p.y + 5, 0, 20]))
     .fillet(0.5, (e) => e.inPlane('XY', p.x + 28))`,
+  // The kernel's own edge up the hollow is asked about too, at its middle.
+  'fillet-when.ts': `drawCircle(30).sketchOnPlane().extrude(20)
+    .cut(drawCircle(p.y + 12).sketchOnPlane().extrude(30).translate([0, 0, p.x + 9]))
+    .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > 16))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -173,6 +177,7 @@ describe('boolean guards', () => {
     ['table', 9],
     ['lego', 9],
     ['simple-tray', 7],
+    ['pot-plant', 11],
   ] as const)('%s is exact in every continuous parameter it reads', async (name, count) => {
     const { slots } = await artifactOf(`${name}.ts`);
     expect(slots.filter(({ level }) => level === 'exact')).toHaveLength(count);
@@ -192,6 +197,8 @@ describe('boolean guards', () => {
     ['simple-tray', { baseThickness: -0.45 }],
     ['ibeam', { webThickness: -14.8 }],
     ['simple-tray', { filletRadius: 1.01 }],
+    ['pot-plant', { filletRadius: 1.51 }],
+    ['pot-plant', { drainageHoleOffset: 8 }],
   ])('%s never draws %o from its program: faces meet or part there', async (name, parameters) => {
     expect(planPreview(await artifactOf(`${name}.ts`), changedOf(parameters)).lane).not.toBe('program');
   });
@@ -205,6 +212,8 @@ describe('boolean guards', () => {
     ['ibeam', { webThickness: 0.5, flangeThickness: 14 }],
     ['simple-tray', { filletRadius: 0.9, width: 180, height: 30 }],
     ['simple-tray', { wallThickness: 2.4, cornerRadius: 5 }],
+    ['pot-plant', { filletRadius: 1.4, potInnerDiameter: 90, saucerGap: 2 }],
+    ['pot-plant', { drainageHoleOffset: 25, wallThickness: 3.1 }],
   ])('%s draws %o as a fresh build does', async (name, parameters) => {
     const artifact = (await artifactOf(`${name}.ts`)) as TracedArtifact;
     const changed = changedOf(parameters);
@@ -272,6 +281,7 @@ describe('boolean guards', () => {
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
     ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
     ['fillet-side.ts', 'a blend comes to have no room', -7.51],
+    ['fillet-when.ts', 'a callback comes to keep another edge', 3.01],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -288,6 +298,7 @@ describe('boolean guards', () => {
     ['fillet-box.ts', 4.99],
     ['fillet-side.ts', 0.4],
     ['fillet-side.ts', -7.49],
+    ['fillet-when.ts', 2.99],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

@@ -46,12 +46,14 @@
  */
 import { add3, arithmetic, cross3, dot3, length3, scale3, sub3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
+import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { clauseReader, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
 import type { BooleanUse, FinderClause, FinderUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
 import type { RuleSurface } from '#surfaces.js';
+import type { AskedEdge } from '#types.js';
 
 /** What a face is the hull of, at most: points, and circles about a constant axis. */
 type Bound = Readonly<{ p: Vec; circle?: Readonly<{ axis: Vec3; r: Term }> }>;
@@ -781,6 +783,72 @@ export function* guardBooleans({
       );
       return cross3(across!, n);
     };
+    /**
+     * What a callback of the script kept, by the middles of the edges it was asked about. Only the edges of whole
+     * circles have a middle here: that of a level one is always in one direction from its centre, and that of the
+     * kernel's own upright edge is halfway between two heights.
+     */
+    const askedChoice = (asked: readonly AskedEdge[]): Choice => {
+      // The middle of another edge may be where that of a circle is, and neither says which it is.
+      demand(
+        walls.every(({ directions }) => directions.length === 0),
+        'a script asks about edges that are no circles',
+      );
+      /** The heights of the level edges a circle may have, and of the middles of its upright one. */
+      const middlesOf = (wall: Wall): ReadonlyArray<Readonly<{ height: Term; isLevel: boolean }>> => {
+        const spans = walls
+          .filter((other) => surfaceDifferences(wall, other)?.every((value) => Math.abs(value.v) < contact))
+          .map(({ hull }) => extentOf(hull, n));
+        const own = [...heights.values()].filter(
+          ({ v }) =>
+            v > Math.min(...spans.map(([low]) => low)) - contact &&
+            v < Math.max(...spans.map(([, high]) => high)) + contact,
+        );
+        return own.flatMap((height, i) => [
+          { height, isLevel: true },
+          ...own.slice(i + 1).map((other) => ({ height: div(add(height, other), 2), isLevel: false })),
+        ]);
+      };
+      const middles = new Map(walls.map((wall) => [wall, middlesOf(wall)]));
+      const edges: Array<Readonly<{ wall: Wall; height: Term }>> = [];
+      for (const { point, kept, tests } of asked) {
+        let found: Vec | undefined;
+        for (const wall of walls) {
+          const from = sub3(point, valuesOf(wall.p));
+          const spoke = sub3(from, scale3(n, dot3(from, n)));
+          if (Math.abs(length3(spoke) - wall.r!.v) > contact) {
+            continue;
+          }
+          for (const { height, isLevel } of middles.get(wall)!) {
+            if (Math.abs(height.v - dot3(point, n)) > contact) {
+              continue;
+            }
+            const centre = vadd(wall.p, vmul(kv(n), sub(height, along(wall.p, n))));
+            const place = vadd(centre, vmul(kv(snapped(spoke)), wall.r!));
+            demand(
+              !found || vsub(place, found).every((value) => vanishes(value, 'two edges with one middle')),
+              'an edge that may be one of two',
+            );
+            found = place;
+            if (isLevel && kept) {
+              edges.push({ wall, height });
+            }
+          }
+        }
+        demand(found !== undefined, 'a script asks about an edge that has no rule');
+        const lower = createLowering(math, resolve, false, (label) => found?.['xyz'.indexOf(label.at(-1)!)]);
+        for (const test of tests) {
+          const value = lower(test);
+          demand(value.v > leastGap, 'a test of the script that nearly changes');
+          separations.push({ name: `${name}: a test of the script`, gap: value.v, best: () => value, ways: [] });
+        }
+      }
+      return {
+        level: (wall, height) =>
+          edges.some((edge) => edge.wall === wall && Math.abs(edge.height.v - height.v) < contact),
+        upright: () => false,
+      };
+    };
     const choiceOf = ({ rule, args }: FinderClause): Choice => {
       const clause = rule.slice(rule.indexOf('.') + 1);
       if (clause === 'inBox') {
@@ -838,6 +906,9 @@ export function* guardBooleans({
           },
         };
       }
+      if (clause === 'when') {
+        return askedChoice(args as readonly AskedEdge[]);
+      }
       const isDirection = clause === 'inDirection';
       demand(isDirection || clause === 'inPlane' || clause === 'parallelTo', `${rule} has no clause rule`);
       const given = isDirection ? reader.vector(args[0]) : reader.planeOf(args[0]);
@@ -887,7 +958,10 @@ export function* guardBooleans({
         },
       };
     };
-    const choices = use.clauses.map((clause) => choiceOf(clause));
+    // A callback comes last: it was not asked about the edges another clause leaves out.
+    const choices = use.clauses
+      .toSorted((a, b) => Number(a.rule === 'edges.when') - Number(b.rule === 'edges.when'))
+      .map((clause) => choiceOf(clause));
     /** The walls and the heights with a chosen edge. */
     const chosen = new Set<Wall>();
     const levels = new Set<Term>();
@@ -1094,7 +1168,7 @@ export function* guardBooleans({
         coincidences.set(item.value.r, item);
       }
     } catch (error) {
-      if (!(error instanceof Uncertified)) {
+      if (!(error instanceof Uncertified || error instanceof Unliftable)) {
         throw error;
       }
       separations.length = start;

@@ -1,0 +1,30 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 0.001
+    upAxis = "Y"
+)
+
+def Xform "Root" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    float physics:mass = 0.5
+
+    def Xform "Part"
+    {
+        def Cube "Box" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            double size = 1
+            matrix4d xformOp:transform = ( (100, 0, 0, 0), (0, 200, 0, 0), (0, 0, 100, 0), (0, 0, 0, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+
+def PhysicsScene "Scene"
+{
+}
+

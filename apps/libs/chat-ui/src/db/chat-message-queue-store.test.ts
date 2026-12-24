@@ -260,6 +260,20 @@ describe('durable chat message queue', () => {
     const duplicate = await f.open().read();
     expect(duplicate.items).toEqual([authorized]);
   });
+  it('should read and keep a queue whose runs and message an earlier build named by other text', async () => {
+    const f = fixture();
+    const message = { id: 'a message of 2025', role: 'user', parts: [{ type: 'text', text: 'Hello' }] };
+    const stored = {
+      version: 1,
+      items: [{ id: message.id, requestId: runIdOf('older'), afterTerminalRunId: 'the stopped run', message }],
+      afterRunId: 'r/1',
+    };
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify(stored)));
+
+    await expect(f.open().read()).resolves.toEqual(stored);
+    await f.open().enqueue(item('one'));
+    await expect(f.open().read()).resolves.toEqual({ ...stored, items: [...stored.items, item('one')] });
+  });
   it('should keep saved items when a write fails and allow retry', async () => {
     const f = fixture();
     const q = f.open();

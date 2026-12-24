@@ -8,6 +8,7 @@ import type { AuthProviderProps } from '@better-auth-ui/react';
 import '@taucad/ui-core/utils/auth-plugin';
 import { AuthProvider } from '#components/auth/auth-provider.js';
 import { authClient } from '#lib/auth-client.js';
+import { ENV } from '#environment.config.js';
 import { apiKeyPlugin } from '@taucad/ui-core/utils/api-key-plugin';
 import { magicLinkPlugin } from '#utils/magic-link-plugin.js';
 import { useCloudFinancialPurge } from '#cloud/financial-purge.js';
@@ -477,7 +478,7 @@ export function AuthConfigProvider({ children }: { readonly children: React.Reac
       Link={AuthConfigLink}
       localization={authLocalization}
       plugins={[magicLinkPlugin(), apiKeyPlugin()]}
-      socialProviders={['github', 'google']}
+      socialProviders={ENV.TAU_APPLE_SIGN_IN_ENABLED ? ['github', 'google', 'apple'] : ['github', 'google']}
       // Mirrors the API's `requireEmailVerification`: a sign-up answers with no session, so the form shows
       // "Check your email" instead of navigating home signed out.
       emailAndPassword={{ requireEmailVerification: true }}

@@ -88,6 +88,13 @@ const read = readParametricArtifact(artifact.value, { strict: true });
 // when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
+The table may also be given as `readFaceTable` returned it. Its records are checked either way. A producer that holds
+bytes `writeFaceTable` just returned in the same process can vouch for them instead, once for the read and once for the
+write: `readFaceTable(bytes, { trusted: true })` reads the header and the section directory alone, and
+`writeParametricArtifact(input, { trusted: true })` checks what it adds alone. Never use either for a table from a store
+or a wire, or one whose words a host edited. `writeParametricArtifactSteps` is
+the same writer as a generator, for a thread that must stay responsive.
+
 Each step of a parameter drag writes the plan into the table of the artifact that was read, in `f32`, and says what to upload:
 
 ```typescript
@@ -122,12 +129,14 @@ recomputeDerived(table, [[part, face]]);
 | `faceTableFormat`, `faceTableMagic`, `brepTableKind`, `brepTableMediaType` | Format tag, container magic, artifact kind and media type  |
 | `faceKind`, `curveType`, `faceFlag`, `faceTableLimits`, `none`             | Record constants and limits                                |
 | `readFaceTable`, `readFaceTableBody`, `validateFaceTable`, `readContainer` | Read and validate (V1 to V15)                              |
+| `/validated`: `openValidatedFaceTable`                                     | Opens a table another thread validated, without a check    |
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
+| `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
-| `compareOutputs`                                                           | What a program draws against a table a kernel built        |
+| `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

@@ -1,0 +1,266 @@
+/**
+ * Pairing the faces of large tables. The work is counted, never timed: every comparison of two numbers takes the size of
+ * their difference, so the calls of `Math.abs` are its measure.
+ */
+import { describe, expect, it, vi } from 'vitest';
+
+import { compareOutputs } from '#compare.js';
+import { faceFlag, faceKind } from '#constants.js';
+import { encode, partOf, sectionsOf, tableInput } from '#synthetic.test-support.js';
+import type { CurveSpec, FaceSpec } from '#synthetic.test-support.js';
+import type { FaceTable } from '#table.js';
+import { readFaceTable } from '#validate.js';
+
+const tableOf = (faces: readonly FaceSpec[]): FaceTable => {
+  const read = readFaceTable(encode(tableInput([partOf('part', sectionsOf(faces, undefined), { closed: false })])));
+  if (!read.ok) {
+    throw new Error(JSON.stringify(read.issues.slice(0, 3)));
+  }
+  return read.value;
+};
+const options = { length: 1e-4, angle: 1e-6, everyWord: true };
+const compare = (from: readonly FaceSpec[], to: readonly FaceSpec[]) =>
+  compareOutputs({ table: tableOf(from), outputs: [], values: [] }, tableOf(to), options);
+
+type Point = readonly [number, number, number];
+const flat = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
+const line = (from: readonly [number, number], to: readonly [number, number]): CurveSpec => ({
+  type: 'line',
+  from,
+  to,
+});
+const polygon = (points: ReadonlyArray<readonly [number, number]>): CurveSpec[] =>
+  points.map((point, index) => line(point, points[(index + 1) % points.length]!));
+const circle = ([u, v]: readonly [number, number], radius: number, start = 0): CurveSpec[] => [
+  { type: 'arc', centre: [u, v], radius, start, sweep: 2 * Math.PI },
+];
+const around = (index: number, count: number): number => (2 * Math.PI * index) / count;
+
+/** A triangle of three points, in a plane whose origin is the first. */
+const triangle = (a: Point, b: Point, c: Point): FaceSpec => {
+  const less = (p: Point): Point => [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const dot = (p: Point, q: Point): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const cross = (p: Point, q: Point): Point => [
+    p[1] * q[2] - p[2] * q[1],
+    p[2] * q[0] - p[0] * q[2],
+    p[0] * q[1] - p[1] * q[0],
+  ];
+  const unit = (p: Point): Point => [p[0] / Math.hypot(...p), p[1] / Math.hypot(...p), p[2] / Math.hypot(...p)];
+  const [p, q] = [less(b), less(c)];
+  const x = unit(p);
+  const z = unit(cross(p, q));
+  const y = cross(z, x);
+  const points = [
+    [0, 0],
+    [dot(p, x), 0],
+    [dot(q, x), dot(q, y)],
+  ] as const;
+  return {
+    kind: faceKind.plane,
+    surface: [...a, ...x, ...y, ...z],
+    flags: 0,
+    box: [Math.min(0, points[2][0]), Math.max(points[1][0], points[2][0]), 0, points[2][1]],
+    loops: [polygon(points)],
+  };
+};
+/** The sides of a pyramid: all meet at its top. */
+const pyramid = (count: number): FaceSpec[] =>
+  Array.from({ length: count }, (_, index) => {
+    const at = (corner: number): Point => [
+      50 * Math.cos(around(corner, count)),
+      50 * Math.sin(around(corner, count)),
+      0,
+    ];
+    return triangle([0, 0, 80], at(index), at(index + 1));
+  });
+/** One plane with round holes in rows. */
+const plate = (count: number, isReversed = false): FaceSpec[] => {
+  const holes = Array.from({ length: count }, (_, index) =>
+    circle([(index % 40) * 5 + 5, Math.floor(index / 40) * 5 + 5], 2),
+  );
+  const corners = [
+    [0, 0],
+    [210, 0],
+    [210, 1000],
+    [0, 1000],
+  ] as const;
+  return [
+    {
+      kind: faceKind.plane,
+      surface: flat,
+      flags: 0,
+      box: [0, 210, 0, 1000],
+      loops: [polygon(corners), ...(isReversed ? holes.toReversed() : holes)],
+    },
+  ];
+};
+/** One tube with round windows at one height. */
+const drum = (count: number, isReversed = false): FaceSpec[] => {
+  const windows = Array.from({ length: count }, (_, index) => {
+    const u = around(index, count) + 1e-3;
+    const w = 2e-3;
+    return polygon([
+      [u, 4],
+      [u + w, 4],
+      [u + w, 6],
+      [u, 6],
+    ]);
+  });
+  const rim = polygon([
+    [0, 0],
+    [2 * Math.PI, 0],
+    [2 * Math.PI, 10],
+    [0, 10],
+  ]);
+  return [
+    {
+      kind: faceKind.cylinder,
+      surface: [...flat, 300],
+      flags: 0,
+      box: [0, 2 * Math.PI, 0, 10],
+      loops: [rim, ...(isReversed ? windows.toReversed() : windows)],
+    },
+  ];
+};
+/** Tubes about one axis, one in another. */
+const tubes = (count: number): FaceSpec[] =>
+  Array.from({ length: count }, (_, index) => ({
+    kind: faceKind.cylinder,
+    surface: [...flat, 1 + index / 10],
+    flags: faceFlag.untrimmed,
+    box: [0, 2 * Math.PI, 0, 10],
+    loops: [],
+  }));
+/** Bilinear patches that start at one point. */
+const petals = (count: number): FaceSpec[] =>
+  Array.from({ length: count }, (_, index) => {
+    const at = (corner: number, radius: number): Point => [
+      radius * Math.cos(around(corner, count)),
+      radius * Math.sin(around(corner, count)),
+      radius / 10,
+    ];
+    const surface = new Uint32Array(
+      Float32Array.from([
+        ...flat,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        ...[[0, 0, 0] as const, at(index, 40), at(index + 0.8, 40), at(index + 0.4, 70)].flatMap((pole) => [
+          ...pole,
+          1,
+        ]),
+      ]).buffer,
+    );
+    surface.set([1, 1, 0, 1], 12);
+    return { kind: faceKind.bezierSet, surface, flags: faceFlag.untrimmed, box: [0, 1, 0, 1], loops: [] };
+  });
+
+describe('matchFaces', () => {
+  it.each<[string, (count: number) => [FaceSpec[], FaceSpec[]]]>([
+    ['many sides meet at one point', (count) => [pyramid(count), pyramid(count).toReversed()]],
+    ['one face has many holes', (count) => [plate(count), plate(count, true)]],
+    ['one tube has many windows', (count) => [drum(count), drum(count, true)]],
+    ['many tubes share an axis', (count) => [tubes(count), tubes(count).toReversed()]],
+    ['many patches start at one point', (count) => [petals(count), petals(count).toReversed()]],
+  ])('should take work that grows with the faces where %s', (_, listed) => {
+    const [few, many] = [400, 1600].map((count) => {
+      const [table, arrived] = listed(count).map((faces) => tableOf(faces)) as [FaceTable, FaceTable];
+      let numbers = 0;
+      const { abs } = Math;
+      const counting = {
+        abs: (x: number): number => {
+          numbers += 1;
+          return abs(x);
+        },
+      };
+      vi.stubGlobal('Math', Object.setPrototypeOf(counting, Math));
+      try {
+        const found = compareOutputs({ table, outputs: [], values: [] }, arrived, options);
+        expect(found).toMatchObject({ differing: [], unattributed: false, relisted: true });
+        return numbers;
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }) as [number, number];
+    // Four times the faces: 16 times the work, were every pair compared.
+    expect(many).toBeLessThan(6 * few);
+  });
+
+  it('should still find one side, hole or tube that is another', () => {
+    const sides = pyramid(100).toReversed();
+    sides[40] = triangle([0, 0, 80.001], [50, 0, 0], [49, 3, 0]);
+    expect(compare(pyramid(100), sides).unattributed).toBe(true);
+    const [{ loops, ...face }] = plate(100, true) as [FaceSpec];
+    const withHole = (hole: CurveSpec[]): FaceSpec[] => [{ ...face, loops: loops.with(50, hole) }];
+    expect(compare(plate(100), withHole([...loops[50]!])).unattributed).toBe(false);
+    const { centre } = loops[50]![0] as Extract<CurveSpec, { type: 'arc' }>;
+    expect(compare(plate(100), withHole(circle(centre, 2.001))).unattributed).toBe(true);
+    expect(compare(plate(100), withHole(circle([centre[0], centre[1] + 0.001], 2))).unattributed).toBe(true);
+    // One hole there twice, and another not at all.
+    expect(compare(plate(100), withHole([...loops[51]!])).unattributed).toBe(true);
+    const others = tubes(100).toReversed();
+    others[40] = others[41]!;
+    expect(compare(tubes(100), others).unattributed).toBe(true);
+  });
+
+  /** A blind hole: its wall, its floor and the plane it opens in, cut open at an angle. */
+  const hole = (seam: number, floor = 3): FaceSpec[] => {
+    const [c, s] = [Math.cos(seam), Math.sin(seam)];
+    const disc = (z: number, loops: CurveSpec[][]): FaceSpec => ({
+      kind: faceKind.plane,
+      surface: [0, 0, z, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      flags: 0,
+      box: loops.length > 1 ? [-9, 9, -9, 9] : [-2, 2, -2, 2],
+      loops,
+    });
+    const rim = polygon([
+      [-9, -9],
+      [9, -9],
+      [9, 9],
+      [-9, 9],
+    ]);
+    const wall = polygon([
+      [0, floor],
+      [2 * Math.PI, floor],
+      [2 * Math.PI, 10],
+      [0, 10],
+    ]);
+    return [
+      disc(10, [rim, circle([0, 0], 2, seam)]),
+      {
+        kind: faceKind.cylinder,
+        surface: [0, 0, 0, c, s, 0, -s, c, 0, 0, 0, 1, 2],
+        flags: 0,
+        box: [0, 2 * Math.PI, floor, 10],
+        loops: [wall],
+      },
+      disc(floor, [circle([0, 0], 2, seam)]),
+    ];
+  };
+
+  it('should agree where the kernel cut a hole open elsewhere and listed it as before', () => {
+    const [before, after] = [tableOf(hole(0)), tableOf(hole(Math.PI))];
+    expect(after.header.structure).toBe(before.header.structure);
+    expect(compare(hole(0), hole(Math.PI))).toMatchObject({ differing: [], unattributed: false, relisted: true });
+    expect(compare(hole(0), hole(Math.PI, 3.001)).unattributed).toBe(true);
+  });
+
+  it('should say whether a face that differs has trims the writer came near to, and no other', () => {
+    const marked = (faces: FaceSpec[], at: number): FaceSpec[] =>
+      faces.with(at, { ...faces[at]!, flags: faceFlag.approximatedTrims });
+    // The plane it opens in agrees; its wall and its floor do not.
+    expect(compare(hole(0), hole(0, 3.001))).toMatchObject({ unattributed: true, approximatedTrims: false });
+    expect(compare(marked(hole(0), 0), marked(hole(0, 3.001), 0)).approximatedTrims).toBe(false);
+    expect(compare(marked(hole(0), 2), marked(hole(0, 3.001), 2)).approximatedTrims).toBe(true);
+    expect(compare(hole(0), marked(hole(0, 3.001).slice(0, 2), 1)).approximatedTrims).toBe(true);
+    expect(compare(marked(hole(0), 2), marked(hole(0), 2))).toMatchObject({
+      unattributed: false,
+      approximatedTrims: false,
+    });
+  });
+});

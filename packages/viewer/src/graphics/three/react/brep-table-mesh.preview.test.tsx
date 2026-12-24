@@ -14,12 +14,19 @@ import { readParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
 import type { BrepTableArtifact } from '@taucad/runtime';
 import type * as presenterModule from '#graphics/three/materials/brep-table-presenter.node.js';
+import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
 import type { BrepTablePresented, BrepTablePreviewPlan } from '#graphics/three/materials/brep-table-preview-source.js';
 import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
 
 const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
+
+// Pointer, emphasis and edge lines are the hook's own; what a step tells them is checked here.
+const follow = vi.hoisted(() => vi.fn<(moved: BrepTableMoved) => void>());
+vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
+  useBrepTableInteraction: () => ({ handlers: {}, follow }),
+}));
 
 const presenters = vi.hoisted((): { last: presenterModule.BrepTablePresenter | undefined; replaced: number } => ({
   last: undefined,
@@ -88,7 +95,7 @@ const createStage = async ({ isStrict = false } = {}) => {
     preview,
     presented,
     counts,
-    async show(artifact: BrepTableArtifact, key: string, { isFramed = true } = {}): Promise<void> {
+    async show(artifact: BrepTableArtifact, key: string, { isFramed = true, isHeard = true } = {}): Promise<void> {
       const mesh = (
         <Profiler
           id='table'
@@ -100,9 +107,13 @@ const createStage = async ({ isStrict = false } = {}) => {
             artifact={artifact}
             artifactKey={key}
             preview={preview}
-            onPresented={(next) => {
-              presented.push(next);
-            }}
+            onPresented={
+              isHeard
+                ? (next) => {
+                    presented.push(next);
+                  }
+                : undefined
+            }
           />
         </Profiler>
       );
@@ -116,7 +127,11 @@ const createStage = async ({ isStrict = false } = {}) => {
             setTimeout(resolve, 0);
           });
         });
-        expect(presented.at(-1)?.content).toBe(artifact.content);
+        if (isHeard) {
+          expect(presented.at(-1)?.content).toBe(artifact.content);
+        } else {
+          expect(presenters.last).toBeDefined();
+        }
       });
       if (isFramed) {
         await act(async () => {
@@ -151,6 +166,7 @@ describe('BrepTableMesh with a parameter preview', () => {
   beforeEach(() => {
     presenters.replaced = 0;
     graphics.send.mockClear();
+    follow.mockClear();
   });
 
   it('should add the program of a second answer with the same table, with no upload, and tell the machine in one frame', async () => {
@@ -185,6 +201,19 @@ describe('BrepTableMesh with a parameter preview', () => {
     await stage.close();
   });
 
+  it('should report the table already on screen once a host starts to listen, and not again for a new callback', async () => {
+    presenters.last = undefined;
+    const stage = await createStage();
+    const plain = plainCube();
+    await stage.show(plain, 'plain', { isHeard: false });
+    expect(stage.presented).toEqual([]);
+    await stage.show(plain, 'plain');
+    expect(stage.presented.map(({ content }) => content)).toEqual([plain.content]);
+    await stage.show(plain, 'plain');
+    expect(stage.presented).toHaveLength(1);
+    await stage.close();
+  });
+
   it('should tell the machine of the second answer alone when it comes before the first was drawn', async () => {
     const stage = await createStage();
     await stage.show(plainCube(), 'plain', { isFramed: false });
@@ -206,6 +235,9 @@ describe('BrepTableMesh with a parameter preview', () => {
     expect(stage.preview.show({ content, plan: planAt(stage.presented[1], 12) })).toBe('drawn');
     expect(drawnWords()).not.toEqual(committed);
     expect(stage.counts).toEqual({ renders, frames: frames + 1 });
+    expect(follow.mock.calls.map(([{ isCommitted, faces }]) => [isCommitted, faces.length > 0])).toEqual([
+      [false, true],
+    ]);
     expect(stage.preview.show({ content: new Uint8Array(content), plan: planAt(stage.presented[1], 14) })).toBe(
       'waiting',
     );
@@ -213,6 +245,7 @@ describe('BrepTableMesh with a parameter preview', () => {
 
     stage.preview.clear();
     expect(drawnWords()).toEqual(committed);
+    expect(follow.mock.lastCall![0].isCommitted).toBe(true);
     expect(stage.counts).toEqual({ renders, frames: frames + 2 });
     stage.preview.clear();
     expect(stage.counts.frames).toBe(frames + 2);

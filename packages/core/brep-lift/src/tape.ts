@@ -8,36 +8,43 @@ import { applyScalarOp, createScalarProgramBuilder } from '@taucad/scalar-core';
 import type { ScalarProgramBuilder, ScalarRegisterOp } from '@taucad/scalar-core';
 
 /**
+ * Registers dropped from a computation: one, or two sets together. Joining two costs one pair, however many they hold.
+ */
+type Hidden = number | readonly [Hidden, Hidden];
+
+/**
  * A number and the register that computes it. `h` holds the registers of live operands that a folded `0 * x` dropped
  * from this number's computation: the program does not compute them, so their finiteness is guarded instead (I10).
  */
-export type Term = Readonly<{ v: number; r: number; h?: ReadonlySet<number> }>;
+export type Term = Readonly<{ v: number; r: number; h?: Hidden }>;
+
+const union = (a: Hidden | undefined, b: Hidden | undefined): Hidden | undefined =>
+  a === undefined ? b : b === undefined || a === b ? a : [a, b];
 
 /**
  * The union of the hidden operands of some terms.
  * @param terms - The terms.
- * @returns The registers, or `undefined` when there are none.
+ * @returns The registers.
  */
-export function hiddenOf(...terms: readonly Term[]): ReadonlySet<number> | undefined {
-  let out: Set<number> | undefined;
-  let only: ReadonlySet<number> | undefined;
-  for (const item of terms) {
-    if (!item.h || item.h.size === 0 || item.h === only) {
-      continue;
-    }
-    if (!only && !out) {
-      only = item.h;
-      continue;
-    }
-    out ??= new Set(only);
-    for (const register of item.h) {
-      out.add(register);
+export function* hiddenOf(terms: readonly Term[]): Generator<undefined, Set<number>> {
+  const registers = new Set<number>();
+  const seen = new Set<Hidden>();
+  const open = terms.map((item) => item.h);
+  for (let next = open.pop(); open.length > 0 || next !== undefined; next = open.pop()) {
+    if (typeof next === 'number') {
+      registers.add(next);
+    } else if (next && !seen.has(next)) {
+      seen.add(next);
+      open.push(...next);
+      if (seen.size % 4096 === 0) {
+        yield;
+      }
     }
   }
-  return out ?? only;
+  return registers;
 }
 
-const withHidden = (value: Term, hidden: ReadonlySet<number> | undefined): Term =>
+const withHidden = (value: Term, hidden: Hidden | undefined): Term =>
   hidden === undefined || hidden === value.h ? value : { v: value.v, r: value.r, h: hidden };
 
 /** A 3-vector of numbers. */
@@ -51,10 +58,27 @@ export type Tape = Readonly<{
   builder: ScalarProgramBuilder;
   k(value: number): Term;
   slot(index: number, value: number): Term;
-  op(op: ScalarRegisterOp, ...operands: Term[]): Term;
+  op(op: ScalarRegisterOp, a: Term, b?: Term): Term;
   /** Whether a number depends on a slot. */
   live(value: Term): boolean;
+  /** Whether a number was computed with a function of several pieces: what holds near the base may not hold far away. */
+  pieced(value: Term): boolean;
 }>;
+
+/** Functions of more than one analytic piece. */
+const piecedOps: ReadonlySet<ScalarRegisterOp> = new Set([
+  'abs',
+  'min',
+  'max',
+  'floor',
+  'sqrt',
+  'asin',
+  'acos',
+  'atan2',
+  'pow',
+  'mod',
+  'sel',
+]);
 
 /**
  * A new tape over an empty program builder.
@@ -62,25 +86,32 @@ export type Tape = Readonly<{
  */
 export function createTape(): Tape {
   const builder = createScalarProgramBuilder();
+  /** The number each register holds at the base. */
+  const terms: Term[] = [];
+  const pieced = new Set<number>();
   return {
     builder,
     k: (value) => ({ v: value, r: builder.constant(value) }),
-    slot: (index, value) => ({ v: value, r: builder.slot(index) }),
-    op: (op, ...operands) =>
-      withHidden(
-        {
-          v: applyScalarOp(
-            op,
-            operands.map((operand) => operand.v),
-          ),
-          r: builder.emit(
-            op,
-            operands.map((operand) => operand.r),
-          ),
-        },
-        hiddenOf(...operands),
-      ),
+    slot(index, value) {
+      const r = builder.slot(index);
+      terms[r] = { v: value, r };
+      return terms[r];
+    },
+    op(op, a, b) {
+      // Asking again gives the register the builder already has, and its number.
+      const r = builder.emit(op, b ? [a.r, b.r] : [a.r]);
+      let kept = terms[r];
+      if (!kept) {
+        kept = { v: applyScalarOp(op, b ? [a.v, b.v] : [a.v]), r };
+        terms[r] = kept;
+        if (piecedOps.has(op) || pieced.has(a.r) || (b && pieced.has(b.r))) {
+          pieced.add(r);
+        }
+      }
+      return withHidden(kept, union(a.h, b?.h));
+    },
     live: (value) => builder.constantOf(value.r) === undefined,
+    pieced: (value) => pieced.has(value.r),
   };
 }
 
@@ -104,9 +135,9 @@ export function arithmetic(tape: Tape) {
     const left = term(a);
     const right = term(b);
     if (constant(left) === 0) {
-      return withHidden(right, hiddenOf(left, right));
+      return withHidden(right, union(left.h, right.h));
     }
-    return constant(right) === 0 ? withHidden(left, hiddenOf(left, right)) : tape.op('add', left, right);
+    return constant(right) === 0 ? withHidden(left, union(left.h, right.h)) : tape.op('add', left, right);
   };
   const sub = (a: Term | number, b: Term | number): Term => tape.op('sub', term(a), term(b));
   const mul = (a: Term | number, b: Term | number): Term => {
@@ -114,31 +145,26 @@ export function arithmetic(tape: Tape) {
     const right = term(b);
     if (constant(left) === 0 || constant(right) === 0) {
       const dropped = constant(left) === 0 ? right : left;
-      const hidden = hiddenOf(left, right);
+      const hidden = union(left.h, right.h);
       if (!tape.live(dropped)) {
         return withHidden(tape.k(0), hidden);
       }
-      const out = new Set(hidden);
-      out.add(dropped.r);
-      return { ...tape.k(0), h: out };
+      return withHidden(tape.k(0), union(hidden, dropped.r));
     }
     if (constant(left) === 1) {
-      return withHidden(right, hiddenOf(left, right));
+      return withHidden(right, union(left.h, right.h));
     }
-    return constant(right) === 1 ? withHidden(left, hiddenOf(left, right)) : tape.op('mul', left, right);
+    return constant(right) === 1 ? withHidden(left, union(left.h, right.h)) : tape.op('mul', left, right);
   };
   const div = (a: Term | number, b: Term | number): Term => tape.op('div', term(a), term(b));
-  const neg = (a: Term): Term => tape.op('neg', a);
-  const sqrt = (a: Term): Term => tape.op('sqrt', a);
-  const abs = (a: Term): Term => tape.op('abs', a);
-  const sin = (a: Term): Term => tape.op('sin', a);
-  const cos = (a: Term): Term => tape.op('cos', a);
-  const tan = (a: Term): Term => tape.op('tan', a);
-  const atan = (a: Term): Term => tape.op('atan', a);
+  const unary =
+    (op: ScalarRegisterOp) =>
+    (a: Term): Term =>
+      tape.op(op, a);
+  const sqrt = unary('sqrt');
   const atan2 = (y: Term, x: Term | number): Term => tape.op('atan2', y, term(x));
   const min = (a: Term, b: Term): Term => tape.op('min', a, b);
   const max = (a: Term, b: Term): Term => tape.op('max', a, b);
-  const floor = (a: Term): Term => tape.op('floor', a);
   const hypot = (a: Term, b: Term): Term => sqrt(add(mul(a, a), mul(b, b)));
   const vec = (x: Term | number, y: Term | number, z: Term | number): Vec => [term(x), term(y), term(z)];
   const kv = (a: Vec3): Vec => [tape.k(a[0]), tape.k(a[1]), tape.k(a[2])];
@@ -160,17 +186,17 @@ export function arithmetic(tape: Tape) {
     sub,
     mul,
     div,
-    neg,
+    neg: unary('neg'),
     sqrt,
-    abs,
-    sin,
-    cos,
-    tan,
-    atan,
+    abs: unary('abs'),
+    sin: unary('sin'),
+    cos: unary('cos'),
+    tan: unary('tan'),
+    atan: unary('atan'),
     atan2,
     min,
     max,
-    floor,
+    floor: unary('floor'),
     hypot,
     vec,
     kv,
@@ -205,3 +231,6 @@ export const cross3 = (a: Vec3, b: Vec3): Vec3 => [
 export const length3 = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 export const unit3 = (a: Vec3): Vec3 => scale3(a, 1 / (length3(a) || 1));
 export const distance3 = (a: Vec3, b: Vec3): number => length3(sub3(a, b));
+/** Whether two points are closer than a distance: one coordinate answers for most that are not. */
+export const isNear = (a: Vec3, b: Vec3, within: number): boolean =>
+  Math.abs(a[0] - b[0]) < within && distance3(a, b) < within;

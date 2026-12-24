@@ -624,7 +624,7 @@ export interface GraphicsContext {
   /** Each model unit's focused component, folded from the model interaction (see the context notes). */
   componentFocus: ComponentFocus;
   /**
-   * The manifest of the presented GLB, kept from its commit: a focus frames this view on this view's own geometry,
+   * The manifest of the presented GLB, field or table, kept from its commit: a focus frames this view on this view's own geometry,
    * whichever view loaded the unit's manifest into a shared model interaction last.
    */
   presentedManifest: GeometryComponentManifest | undefined;
@@ -677,6 +677,13 @@ export interface GraphicsContext {
    * key is the presented geometry, not `artifactKey`.
    */
   brepTablePresentedKey?: string;
+  /**
+   * The unit and components of the table `brepTablePresentedKey` names, for an artifact the mesh drew before the host's
+   * update reached the machine; absent for a refused table.
+   */
+  brepTablePresentedModel?: Readonly<{ unitId: string; manifest: GeometryComponentManifest }>;
+  /** The observers were last told that this view shows no model: its table was refused, and none was drawn since. */
+  isBrepTableWithdrawn?: boolean;
   /**
    * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
    * kernel run, never persisted, ended by the next artifact or by the host.
@@ -979,8 +986,11 @@ export type GraphicsEvent =
       unitId?: string;
       manifest?: GeometryComponentManifest;
     }
-  /** The table mesh drew the table of the artifact with this key, or refused it and draws nothing. */
-  | { type: 'brepTablePresented'; key: string }
+  /**
+   * The table mesh drew the table of the artifact with this key, with its unit and components for model interaction, or
+   * refused it and draws nothing.
+   */
+  | { type: 'brepTablePresented'; key: string; unitId?: string; manifest?: GeometryComponentManifest }
   /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
   | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
@@ -1803,6 +1813,18 @@ const emitPresentedUnitChange = (
   }
 };
 
+/**
+ * {@link emitPresentedUnitChange} for a table on screen. After a refused one ({@link withdrawRefusedTable}) the observers
+ * think that the view shows no model, so they are told of the same unit and media type again.
+ */
+const emitPresentedTable: typeof emitPresentedUnitChange = (context, enq, next) => {
+  if (context.isBrepTableWithdrawn === true) {
+    enq.emit({ type: 'presentedUnitChanged', ...next });
+  } else {
+    emitPresentedUnitChange(context, enq, next);
+  }
+};
+
 const gltfRequestMatches = (context: GraphicsContext, event: Readonly<{ revision: number; key: string }>): boolean =>
   event.revision === context.gltfPresentation.requestedRevision && event.key === context.gltfPresentation.requestedKey;
 
@@ -1991,6 +2013,33 @@ export const sameComponentFocus = (previous: ComponentFocus, next: ComponentFocu
   return units.length === Object.keys(previous).length && units.every((unitId) => previous[unitId] === next[unitId]);
 };
 
+/** Whether the view shows a model with components: its GLB, or its table, is on screen. A refused table shows none. */
+const isModelPresented = ({
+  artifact,
+  artifactKey,
+  gltfPresentation,
+  brepTablePresentedKey,
+  brepTablePresentedModel,
+}: GraphicsContext): boolean =>
+  (artifact?.mimeType === 'model/gltf-binary' && gltfPresentation.presentedKey !== undefined) ||
+  (artifact?.mimeType === 'model/vnd.tau.brep-table' &&
+    brepTablePresentedModel !== undefined &&
+    brepTablePresentedKey === artifactKey);
+
+/**
+ * Lets go of the components of the table on screen: the one after it was refused, so nothing is. A shared model
+ * interaction is its host's, which hears that this view shows no model.
+ */
+const withdrawRefusedTable = (context: GraphicsContext, enq: GraphicsEnqueue, unitId: string | undefined): void => {
+  if (unitId === undefined) {
+    return;
+  }
+  if (context.ownsModelInteractionRef) {
+    forwardToModelInteraction(context, enq, { type: 'clearManifest', unitId, source: 'viewer' });
+  }
+  enq.emit({ type: 'presentedUnitChanged', unitId, mediaType: undefined });
+};
+
 /**
  * Frames the camera on the presented unit's focused component, once per focus: one change, with the source `focus`,
  * that keeps the scene bounds (D20). A cleared focus leaves the camera where it is.
@@ -2006,11 +2055,9 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
   if (!componentId) {
     return undefined;
   }
-  const isPresented =
-    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
   // This view's own geometry: the presented manifest, not the one a shared model interaction holds for the unit.
   const bounds = context.presentedManifest?.nodesById[componentId]?.bounds;
-  if (componentId === context.framedFocusComponentId || !bounds || !isPresented) {
+  if (componentId === context.framedFocusComponentId || !bounds || !isModelPresented(context)) {
     return context.framedFocusComponentId;
   }
   enq.sendTo(context.cameraRef, {
@@ -2023,7 +2070,7 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
 };
 
 /**
- * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB, the
+ * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB or a table, the
  * box around the selected parts (a selected pad's part when only a pad is); in a board drawing, the board box around
  * the selected parts and feature. With nothing it can frame it fits the view.
  *
@@ -2049,9 +2096,7 @@ const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): 
       : featureComponent === undefined
         ? []
         : [featureComponent];
-  const isGltfPresented =
-    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
-  if (isGltfPresented) {
+  if (isModelPresented(context)) {
     const boxes = componentIds.flatMap((id) => {
       const bounds = context.presentedManifest?.nodesById[id]?.bounds;
       return bounds === undefined ? [] : [bounds];
@@ -2088,6 +2133,12 @@ const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): 
   }
   return {};
 };
+
+/** Frames what a model that just came on screen was asked to show: a focus set before it, and a pending selection. */
+const frameModel = (context: GraphicsContext, enq: GraphicsEnqueue): Partial<GraphicsContext> => ({
+  framedFocusComponentId: frameComponentFocus(context, enq),
+  ...framePendingSelection(context, enq),
+});
 
 /** The centre of measured bounds, in metres. */
 const boundsCenter = ({ min, max }: CameraBounds): [number, number, number] => [
@@ -2888,6 +2939,8 @@ const graphicsMachineDefinition = setup({
               artifactSourceFile: undefined,
               fieldPresentedKey: undefined,
               brepTablePresentedKey: undefined,
+              brepTablePresentedModel: undefined,
+              isBrepTableWithdrawn: false,
               fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
@@ -2909,6 +2962,13 @@ const graphicsMachineDefinition = setup({
           // Two artifacts with no source file are not known to be one model.
           const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
           const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
+          // A table has the component ids of the same build's glTF, so a change of view keeps the selection as an edit
+          // does; its `brepTablePresented` loads the table's own manifest.
+          const isSameModel =
+            isTable &&
+            isSameSource &&
+            (context.artifact?.mimeType === 'model/vnd.tau.brep-table' ||
+              context.artifact?.mimeType === 'model/gltf-binary');
           // A new drawing of the file on screen keeps its selection too: the read of the new drawing reconciles it
           // against the new document, dropping only what that document no longer has (I11).
           const isSameDrawing =
@@ -2919,6 +2979,7 @@ const graphicsMachineDefinition = setup({
             context.ownsModelInteractionRef &&
             event.artifact.mimeType !== 'model/gltf-binary' &&
             !isSameField &&
+            !isSameModel &&
             !isSameDrawing
           ) {
             const incomingUnitId = presentedUnitIdOf(event);
@@ -2931,13 +2992,27 @@ const graphicsMachineDefinition = setup({
               forwardToModelInteraction(context, enq, { type: 'clearFocus', unitId, source: 'viewer' });
             }
           }
+          // The mesh already drew this table: its components load here, as `brepTablePresented` loads a later one's.
+          const drawnModel =
+            isTable && context.brepTablePresentedKey === event.hash ? context.brepTablePresentedModel : undefined;
+          if (drawnModel !== undefined) {
+            forwardToModelInteraction(context, enq, { type: 'loadManifest', ...drawnModel, source: 'viewer' });
+          }
+          // The mesh already refused this one: there is nothing to show.
+          const isRefused = isTable && context.brepTablePresentedKey === event.hash && drawnModel === undefined;
           const requestedRevision = context.gltfPresentation.requestedRevision + 1;
           const modelInteractionUnitId =
-            event.artifact.mimeType === 'model/gltf-binary' ? context.modelInteractionUnitId : presentedUnitIdOf(event);
-          emitPresentedUnitChange(context, enq, {
+            event.artifact.mimeType === 'model/gltf-binary'
+              ? context.modelInteractionUnitId
+              : (drawnModel?.unitId ?? presentedUnitIdOf(event));
+          const emitPresented = drawnModel === undefined ? emitPresentedUnitChange : emitPresentedTable;
+          emitPresented(context, enq, {
             unitId: modelInteractionUnitId,
             mediaType: event.artifact.mimeType,
           });
+          if (isRefused) {
+            withdrawRefusedTable(context, enq, modelInteractionUnitId);
+          }
           enq.sendTo(
             context.presentationRef,
             event.artifact.mimeType === 'model/gltf-binary'
@@ -2966,13 +3041,30 @@ const graphicsMachineDefinition = setup({
           if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
+          // The artifact a switched view waited for has come: its presentation frames the selection.
+          const pendingPatch =
+            context.pendingSelectionFrame?.afterArtifact === true
+              ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
+              : {};
+          const drawnPatch =
+            drawnModel === undefined
+              ? {}
+              : frameModel(
+                  {
+                    ...context,
+                    ...pendingPatch,
+                    artifact: event.artifact,
+                    artifactKey: event.hash,
+                    modelInteractionUnitId: drawnModel.unitId,
+                    presentedManifest: drawnModel.manifest,
+                  },
+                  enq,
+                );
           return {
             context: {
               ...drawingPatch,
-              // The artifact a switched view waited for has come: its presentation frames the selection.
-              ...(context.pendingSelectionFrame?.afterArtifact === true
-                ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
-                : {}),
+              ...pendingPatch,
+              ...drawnPatch,
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               // A board measurement is in board units: a redraw of the same file keeps it, another file's drops it.
               svgMeasurement: isSameDrawing ? context.svgMeasurement : undefined,
@@ -2982,6 +3074,14 @@ const graphicsMachineDefinition = setup({
               fieldPresentedKey:
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               brepTablePresentedKey: isTable ? context.brepTablePresentedKey : undefined,
+              brepTablePresentedModel: isTable ? context.brepTablePresentedModel : undefined,
+              // Until a table is drawn, or the observers hear of another unit.
+              isBrepTableWithdrawn:
+                isRefused ||
+                (isTable &&
+                  context.isBrepTableWithdrawn === true &&
+                  drawnModel === undefined &&
+                  modelInteractionUnitId === context.modelInteractionUnitId),
               // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
               fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
@@ -3004,7 +3104,10 @@ const graphicsMachineDefinition = setup({
                     ),
               modelInteractionUnitId,
               presentedManifest:
-                event.artifact.mimeType === 'model/gltf-binary' || isSameField ? context.presentedManifest : undefined,
+                drawnModel?.manifest ??
+                (event.artifact.mimeType === 'model/gltf-binary' || isSameField || (isSameModel && !isRefused)
+                  ? context.presentedManifest
+                  : undefined),
               pickableMeshesVersion:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? context.pickableMeshesVersion
@@ -3039,17 +3142,41 @@ const graphicsMachineDefinition = setup({
             },
           };
         },
-        brepTablePresented: ({ context, event }) => {
-          if (context.brepTablePresentedKey === event.key) {
+        brepTablePresented: ({ context, event }, enq) => {
+          // A report again says nothing, unless another device drew what this one refused, or refused what it drew.
+          const isAgain = context.brepTablePresentedKey === event.key;
+          if (isAgain && (context.brepTablePresentedModel === undefined) === (event.manifest === undefined)) {
             return {};
+          }
+          const isCurrent =
+            context.artifact?.mimeType === 'model/vnd.tau.brep-table' && context.artifactKey === event.key;
+          const { unitId, manifest } = event;
+          const model = unitId === undefined || manifest === undefined ? undefined : { unitId, manifest };
+          if (isCurrent && model !== undefined) {
+            forwardToModelInteraction(context, enq, { type: 'loadManifest', ...model, source: 'viewer' });
+            emitPresentedTable(context, enq, { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' });
+          } else if (isCurrent) {
+            withdrawRefusedTable(context, enq, context.modelInteractionUnitId);
           }
           // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
           // the presentation is this artifact's only when the keys agree.
           const { requestedRevision } = context.gltfPresentation;
+          const presented = {
+            brepTablePresentedKey: event.key,
+            brepTablePresentedModel: model,
+            ...(isCurrent
+              ? {
+                  modelInteractionUnitId: model?.unitId ?? context.modelInteractionUnitId,
+                  presentedManifest: model?.manifest,
+                  isBrepTableWithdrawn: model === undefined,
+                }
+              : {}),
+          };
           return {
             context: {
-              brepTablePresentedKey: event.key,
-              ...(context.artifact?.mimeType === 'model/vnd.tau.brep-table' && context.artifactKey === event.key
+              ...presented,
+              ...(isCurrent && model !== undefined ? frameModel({ ...context, ...presented }, enq) : {}),
+              ...(isCurrent
                 ? { gltfPresentation: { ...context.gltfPresentation, presentedRevision: requestedRevision } }
                 : {}),
             },
@@ -3156,9 +3283,8 @@ const graphicsMachineDefinition = setup({
             modelInteractionUnitId: event.unitId,
             presentedManifest: event.manifest,
           };
-          const framedFocusComponentId = frameComponentFocus(committed, enq);
           // A "Show in ‹view›" that switched this view to the unit frames its selection once the GLB is presented.
-          const selectionFrame = framePendingSelection(committed, enq);
+          const framed = frameModel(committed, enq);
           return {
             context: {
               kinematicsUnitId,
@@ -3166,9 +3292,8 @@ const graphicsMachineDefinition = setup({
               modelInteractionUnitId: event.unitId,
               pickableMeshesVersion: context.pickableMeshesVersion + 1,
               presentedManifest: event.manifest,
-              framedFocusComponentId,
               hasLightSources: event.hasLightSources ?? false,
-              ...selectionFrame,
+              ...framed,
             },
           };
         },

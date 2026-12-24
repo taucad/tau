@@ -4,6 +4,8 @@
  * so that the runtime needs no global trace state.
  */
 
+import { scalarOps } from '#instruction.js';
+
 /** Operations a traced expression node can carry. JavaScript names; `compile` lowers those outside the instruction set. */
 export type TraceOp =
   | 'parameter'
@@ -113,6 +115,8 @@ export type ScalarNode = Readonly<{
   parameters: ReadonlySet<number>;
   /** Indices of the parameters a geometry read it depends on may depend on (conservative). */
   reads: ReadonlySet<number>;
+  /** Whether a program computes it bit for bit as JavaScript does: every operation behind it is an instruction. */
+  exact: boolean;
   /** The tracer that owns it. */
   owner: ScalarOwner;
   /** For a parameter: its index. For a read: a label. */
@@ -196,6 +200,7 @@ export function node(value: number, op: TraceOp, values: readonly unknown[]): Sc
   let owner: ScalarOwner | undefined;
   let parameters = empty;
   let reads = empty;
+  let exact = (scalarOps as readonly string[]).includes(op);
   // A guard's arithmetic passes nodes, the runtime scalars; anything else is a number.
   const operands = values.map((item) => nodeOf(item) ?? (item as ScalarNode | number));
   for (const operand of operands) {
@@ -203,12 +208,13 @@ export function node(value: number, op: TraceOp, values: readonly unknown[]): Sc
       owner ??= operand.owner;
       parameters = unionOf(parameters, operand.parameters);
       reads = unionOf(reads, operand.reads);
+      exact &&= operand.exact;
     }
   }
   if (!owner) {
     throw new TypeError(`A traced "${op}" node needs at least one scalar operand.`);
   }
-  return new Scalar({ owner, value, op, operands, parameters, reads });
+  return new Scalar({ owner, value, op, operands, parameters, reads, exact });
 }
 
 export const emptySet = empty;

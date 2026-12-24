@@ -357,7 +357,7 @@ describe('loadBrepTable', () => {
     }
 
     // The scale is read from the instance's transform; the error is the scene's.
-    expect(drawnInstancesOf(table)).toEqual([{ part: 0, scale: Math.fround(scale) }]);
+    expect(drawnInstancesOf(table)).toEqual([{ instance: 0, part: 0, scale: Math.fround(scale) }]);
     const { counts } = packBrepTable(table);
     expect(counts.gridCappedFaces).toBe(0);
     expect(counts.gridError).toBeGreaterThan(0);

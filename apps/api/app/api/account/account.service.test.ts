@@ -78,6 +78,11 @@ describe('AccountService desktop sign-ins', () => {
       refreshRow({ userId: owner, familyId: 'family-capped', createdAt: new Date(now - 3_600_000) }),
       // Idle for longer than 30 days: expired.
       refreshRow({ userId: owner, familyId: 'family-idle', createdAt: new Date(now - 40 * day) }),
+      // The same account on its phone.
+      refreshRow(
+        { userId: owner, familyId: 'family-phone', createdAt: new Date(now - 2 * 3_600_000) },
+        { clientId: 'rev0' },
+      ),
       // Another account's sign-in.
       refreshRow({ userId: stranger, familyId: 'family-stranger', createdAt: new Date(now - day) }),
     ]);
@@ -101,7 +106,10 @@ describe('AccountService desktop sign-ins', () => {
   it('should list only live sign-ins inside their 90 days, newest activity first, with their end', async () => {
     const signIns = await service.listDesktopSignIns(owner);
 
-    expect(signIns.map((signIn) => signIn.id)).toEqual(['family-live']);
+    expect(signIns.map(({ id, client: app }) => [id, app])).toEqual([
+      ['family-live', 'Tau Desktop'],
+      ['family-phone', 'Rev0'],
+    ]);
     const [live] = signIns;
     const signedInAt = new Date(live!.signedInAt).getTime();
     expect(Date.now() - signedInAt).toBeGreaterThan(10 * day - 60_000);
@@ -128,6 +136,9 @@ describe('AccountService desktop sign-ins', () => {
       .where(eq(schema.oauthAccessToken.authorizationCodeId, 'family-live'));
     expect(refreshRows.every((row) => row.revoked !== null)).toBe(true);
     expect(accessRows).toEqual([]);
+    const remaining = await service.listDesktopSignIns(owner);
+    expect(remaining.map((signIn) => signIn.id)).toEqual(['family-phone']);
+    await expect(service.revokeDesktopSignIn(owner, 'family-phone')).resolves.toBe(true);
     expect(await service.listDesktopSignIns(owner)).toEqual([]);
   });
 

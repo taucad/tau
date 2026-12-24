@@ -5,12 +5,12 @@
  * cannot express is not certified, and the parameters that feed it or consume its selection are at most
  * `first-order` with `no-guard` (detail `finder:<operation>`).
  */
-import { createLowering, isLiftExpression } from '#expression.js';
+import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
 import type { Term, Tape, Vec, Vec3 } from '#tape.js';
-import { numbersOf, pointersOf, planeNormal } from '#rules.js';
-import type { FinderUse, LiftMark } from '#rules.js';
+import { numbersOf, planeNormal } from '#rules/interpret.js';
+import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';
@@ -67,7 +67,7 @@ export type FinderContext = Readonly<{
  * @returns The guards and the marks of uncertified finders.
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
-export function guardFinders(context: FinderContext): FinderGuards {
+export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
   const { tape, input, resolve, finders, exists, identical } = context;
   const math = arithmetic(tape);
   const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg } = math;
@@ -311,6 +311,7 @@ export function guardFinders(context: FinderContext): FinderGuards {
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);
       const pending: Array<{ name: string; value: Term }> = [];
       for (const element of elements) {
+        yield;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);

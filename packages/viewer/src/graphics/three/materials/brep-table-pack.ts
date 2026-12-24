@@ -370,10 +370,10 @@ const invertTransform = (c: Float32Array): number[] => {
 };
 
 /**
- * Every instance that is neither hidden nor an operand: its part, and the scale of its transform. The contract allows
+ * Every instance that is neither hidden nor an operand: its index, its part, and the scale of its transform. The contract allows
  * rigid and similarity transforms only (face-table-v1.md § 7.1), whose axes all have the length of the scale.
  */
-export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
+export const drawnInstancesOf = (table: FaceTable): Array<BrepDrawnInstance & Readonly<{ instance: number }>> => {
   const words = table.words(-1, 'instances');
   const floats = table.floats(-1, 'instances');
   return table.header.instances.flatMap((_, instance) => {
@@ -383,7 +383,7 @@ export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
     }
     const axis = (index: number): number =>
       Math.hypot(floats[at + 4 + index * 3]!, floats[at + 5 + index * 3]!, floats[at + 6 + index * 3]!);
-    return [{ part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
+    return [{ instance, part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
   });
 };
 
@@ -400,19 +400,42 @@ export const brepInstanceWords = (transform: Float32Array): Uint32Array<ArrayBuf
   return new Uint32Array(out.buffer);
 };
 
+/** The most words one step copies or compares: 1 MiB. */
+export const brepTableStepWords = 2 ** 18;
+
+/** What tells at once that two tables draw differently: how many words they hold, and their bounds. */
+export type BrepTableLikeness = Readonly<{
+  surfaceBlock: Readonly<{ length: number }>;
+  header: Readonly<Pick<FaceTable['header'], 'bounds'>>;
+}>;
+
+/** Whether two tables can draw the same: as many words, in the same bounds. */
+export const isLikeTable = (a: BrepTableLikeness, b: BrepTableLikeness): boolean =>
+  a.surfaceBlock.length === b.surfaceBlock.length &&
+  a.header.bounds.every((value, axis) => value === b.header.bounds[axis]);
+
 /** Whether two tables draw the same: every word the programs read is in the `surface` block. */
-const isSameTable = (a: FaceTable, b: FaceTable): boolean => {
-  const [one, other] = [a.surfaceBlock, b.surfaceBlock];
-  if (one.length !== other.length || a.header.bounds.some((value, axis) => value !== b.header.bounds[axis])) {
+export function* isSameTableSteps(a: FaceTable, b: FaceTable): Generator<void, boolean, void> {
+  if (!isLikeTable(a, b)) {
     return false;
   }
-  // A loop, not `every`: that takes ten times as long, and a table has hundreds of thousands of words.
-  let word = one.length - 1;
-  while (word >= 0 && one[word] === other[word]) {
-    word -= 1;
+  const [one, other] = [a.surfaceBlock, b.surfaceBlock];
+  for (let end = one.length; end > 0; end -= brepTableStepWords) {
+    const start = Math.max(0, end - brepTableStepWords);
+    // A loop, not `every`: that takes ten times as long, and a table has hundreds of thousands of words.
+    let word = end - 1;
+    while (word >= start && one[word] === other[word]) {
+      word -= 1;
+    }
+    if (word >= start) {
+      return false;
+    }
+    if (start > 0) {
+      yield;
+    }
   }
-  return word < 0;
-};
+  return true;
+}
 
 /** Words of the host block without its trim indices, from counts alone. */
 const hostWordsOf = (table: FaceTable, drawn: readonly BrepDrawnInstance[], plan: BrepGridPlan): number =>
@@ -562,9 +585,6 @@ export function* brepHostSteps(
   };
 }
 
-/** The most words one step of {@link wordsSteps} copies: 2 MiB. */
-const wordsPerStep = 2 ** 19;
-
 /** The `surface` block's words with room to grow, copied in steps. */
 function* wordsSteps(
   table: FaceTable,
@@ -572,8 +592,8 @@ function* wordsSteps(
   const { surfaceBlock } = table;
   const wordCount = surfaceBlock.length;
   const words = new Uint32Array(capacityFor(wordCount));
-  for (let start = 0; start < wordCount; start += wordsPerStep) {
-    words.set(surfaceBlock.subarray(start, start + wordsPerStep), start);
+  for (let start = 0; start < wordCount; start += brepTableStepWords) {
+    words.set(surfaceBlock.subarray(start, start + brepTableStepWords), start);
     yield;
   }
   return { words, wordCount };
@@ -609,97 +629,89 @@ export function packBrepTable(
   };
 }
 
-/** The steps of {@link loadBrepTable}: the read, the validation and the checks are one, the grids many. */
-function* loadSteps(
-  bytes: Uint8Array<ArrayBuffer>,
-  options: LoadBrepTableOptions,
-): Generator<void, BrepTableLoad, void> {
-  const started = performance.now();
-  let artifact: ParametricArtifact | undefined;
-  const done = (
-    result: Readonly<{ pack: BrepTablePack; table: FaceTable } | { refusal: BrepTableRefusal }>,
-  ): BrepTableLoad => {
-    const loadMilliseconds = performance.now() - started;
-    return 'pack' in result
-      ? {
-          ok: true,
-          pack: result.pack,
-          table: result.table,
-          ...(artifact === undefined ? {} : { artifact }),
-          loadMilliseconds,
-        }
-      : { ok: false, refusal: result.refusal, loadMilliseconds };
-  };
-  let table: FaceTable;
+/** What the bytes hold, once validated: the table, and the artifact when they are a parametric one. */
+export type BrepTableRead = Readonly<{ table: FaceTable; artifact?: ParametricArtifact }>;
+
+/** A part of a load that found the table is not to be presented. */
+type Refused = Readonly<{ refusal: BrepTableRefusal }>;
+
+/**
+ * Reads and validates an artifact's bytes: one step, whatever it takes.
+ *
+ * @param bytes - The artifact's content.
+ * @returns What they hold, or the refusal.
+ */
+export const readBrepTable = (bytes: Uint8Array<ArrayBuffer>): BrepTableRead | Refused => {
   if (
     bytes.byteLength >= 4 &&
     new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) === faceTableMagic.artifact
   ) {
     const read = readParametricArtifact(bytes);
-    if (!read.ok) {
-      return done({ refusal: refuse(read.issues) });
-    }
-    artifact = read.value;
-    table = artifact.table;
-  } else {
-    const read = readFaceTable(bytes);
-    if (!read.ok) {
-      return done({ refusal: refuse(read.issues) });
-    }
-    table = read.value;
+    return read.ok ? { table: read.value.table, artifact: read.value } : { refusal: refuse(read.issues) };
   }
-  const { shown } = options;
-  if (shown !== undefined && isSameTable(shown.table, table)) {
-    return done({ pack: shown, table });
-  }
-  const unsupported = unsupportedFace(table) ?? unsupportedCurve(table) ?? unsupportedDevice(options.limits ?? {});
+  const read = readFaceTable(bytes);
+  return read.ok ? { table: read.value } : { refusal: refuse(read.issues) };
+};
+
+/**
+ * Checks a validated table against what the host presents, and packs it: the checks are one step, the grids and the
+ * copies many.
+ *
+ * @param table - A validated table.
+ * @param options - The host's budget and the device's limits.
+ * @returns The pack, or the refusal, after its steps.
+ */
+export function* packBrepTableSteps(
+  table: FaceTable,
+  { budgetBytes = Number.POSITIVE_INFINITY, limits = {} }: Omit<LoadBrepTableOptions, 'shown'>,
+): Generator<void, Readonly<{ pack: BrepTablePack }> | Refused, void> {
+  const unsupported = unsupportedFace(table) ?? unsupportedCurve(table) ?? unsupportedDevice(limits);
   if (unsupported) {
-    return done({ refusal: refuse([unsupported]) });
+    return { refusal: refuse([unsupported]) };
   }
   const faces = table.header.parts.reduce((sum, part) => sum + part.counts.faces, 0);
   if (faces > brepTableMaxFaces) {
-    return done({
+    return {
       refusal: refuse([
         overBudget(`the table has ${faces} faces; the hit's face index is exact below ${brepTableMaxFaces}`),
       ]),
-    });
+    };
   }
-  const { limits = {} } = options;
   const budget = Math.min(
-    options.budgetBytes ?? Number.POSITIVE_INFINITY,
+    budgetBytes,
     limits.maxStorageBufferBindingSize ?? Number.POSITIVE_INFINITY,
     limits.maxBufferSize ?? Number.POSITIVE_INFINITY,
   );
   // The bound sizes, not the bytes in use: the word block binds a power of two of up to twice the block.
   const wordsBytes = capacityFor(table.surfaceBlock.length) * 4;
   if (wordsBytes > budget) {
-    return done({
+    return {
       refusal: refuse([
         overBudget(
           `the surface block of ${table.surfaceBlock.byteLength} bytes binds ${wordsBytes}; the host binds at most ${budget}`,
         ),
       ]),
-    });
+    };
   }
   // The grids are counted from the control nets before the host block that holds them is allocated.
   const drawn = drawnInstancesOf(table);
   yield;
   const plan = yield* brepGridPlanSteps(table, drawn);
   if (plan.triangles > brepGridMaxTriangles) {
-    return done({
+    return {
       refusal: refuse([
         overBudget(
           `the Bézier-set grids draw ${plan.triangles} triangles; the host draws at most ${brepGridMaxTriangles}`,
         ),
       ]),
-    });
+    };
   }
   const hostWords = hostWordsOf(table, drawn, plan);
   const hostBytes = brepHostCapacity(hostWords) * 4;
   if (hostBytes > budget) {
-    return done({
+    return {
       refusal: refuse([overBudget(`the host block binds ${hostBytes} bytes; the host binds at most ${budget}`)]),
-    });
+    };
   }
   const trims = yield* brepTrimPlanSteps(
     table.surfaceBlock,
@@ -709,7 +721,28 @@ function* loadSteps(
   const isIndexed = brepHostCapacity(hostWords + trims.words.length) * 4 <= budget;
   const hostBlock = yield* brepHostSteps(table, plan, isIndexed ? trims : withoutBrepTrimIndices(trims));
   const wordBlock = yield* wordsSteps(table);
-  return done({ pack: { table, ...wordBlock, ...hostBlock }, table });
+  return { pack: { table, ...wordBlock, ...hostBlock } };
+}
+
+/** The steps of {@link loadBrepTable}. */
+function* loadSteps(
+  bytes: Uint8Array<ArrayBuffer>,
+  options: LoadBrepTableOptions,
+): Generator<void, BrepTableLoad, void> {
+  const started = performance.now();
+  const read = readBrepTable(bytes);
+  if ('refusal' in read) {
+    return { ok: false, ...read, loadMilliseconds: performance.now() - started };
+  }
+  const { shown } = options;
+  const packed =
+    shown !== undefined && (yield* isSameTableSteps(shown.table, read.table))
+      ? { pack: shown }
+      : yield* packBrepTableSteps(read.table, options);
+  const loadMilliseconds = performance.now() - started;
+  return 'pack' in packed
+    ? { ok: true, ...packed, ...read, loadMilliseconds }
+    : { ok: false, ...packed, loadMilliseconds };
 }
 
 /**
@@ -724,11 +757,11 @@ function* loadSteps(
 export const loadBrepTable = (bytes: Uint8Array<ArrayBuffer>, options: LoadBrepTableOptions = {}): BrepTableLoad =>
   finishSteps(loadSteps(bytes, options));
 
-/** How long {@link loadBrepTableInSlices} builds before it lets a frame through, in milliseconds. */
+/** How long {@link runInSlices} runs before it lets a frame through, in milliseconds. */
 export const brepTableSliceMilliseconds = 8;
 
 /**
- * How {@link loadBrepTableInSlices} waits between slices, and what it tells the time by.
+ * How {@link runInSlices} waits between slices, and what it tells the time by.
  *
  * @public
  */
@@ -748,13 +781,61 @@ const browserClock: BrepTableSliceClock = {
   },
 };
 
+/** The refusal of a load that threw, which is logged. */
+export const loadFailure = (error: unknown): BrepTableRefusal => {
+  console.error('The BRep table could not be loaded', error);
+  const code = 'BREP_TABLE_LOAD_FAILED';
+  const message = error instanceof Error ? error.message : String(error);
+  return { code, detail: code, message: `loading it failed: ${message}`, issues: [] };
+};
+
 /**
- * {@link loadBrepTable}, cut into slices of about {@link brepTableSliceMilliseconds} between which the browser draws:
- * the grids of a table of many thousand patches take longer than a frame the first time, while the browser still
- * compiles the code that chooses them. A table that fits one slice is loaded before this returns.
+ * Runs steps in slices of about {@link brepTableSliceMilliseconds}, between which the browser draws. Steps that fit one
+ * slice are done before this returns.
  *
- * The read and the validation are one step, whatever they take. A load that throws reports a refusal: a later slice runs
- * on a timer, where no error boundary would see it.
+ * @param steps - The steps.
+ * @param on - `done` is called once with their result, or `failed` with what they threw, unless cancelled first.
+ * @param clock - The clock; the browser's by default.
+ * @returns Cancels what is left.
+ */
+export function runInSlices<Result>(
+  steps: Generator<void, Result, void>,
+  on: Readonly<{ done: (result: Result) => void; failed: (error: unknown) => void }>,
+  clock: BrepTableSliceClock = browserClock,
+): () => void {
+  let cancel = (): void => undefined;
+  const slice = (): void => {
+    const end = clock.now() + brepTableSliceMilliseconds;
+    let step: IteratorResult<void, Result>;
+    try {
+      step = steps.next();
+      while (step.done !== true && clock.now() < end) {
+        step = steps.next();
+      }
+    } catch (error) {
+      on.failed(error);
+      return;
+    }
+    if (step.done === true) {
+      on.done(step.value);
+    } else {
+      cancel = clock.later(slice);
+    }
+  };
+  slice();
+  return () => {
+    cancel();
+  };
+}
+
+/**
+ * {@link loadBrepTable}, cut into slices ({@link runInSlices}): the grids of a table of many thousand patches take longer
+ * than a frame the first time, while the browser still compiles the code that chooses them. A table that fits one slice
+ * is loaded before this returns.
+ *
+ * The read and the validation are one step, whatever they take: `brep-table-loader.ts` gives a large table to a worker,
+ * and this is what it falls back on. A load that throws reports a refusal: a later slice runs on a timer, where no error
+ * boundary would see it.
  *
  * @param bytes - The artifact's content.
  * @param options - The host's budget.
@@ -770,38 +851,15 @@ export function loadBrepTableInSlices(
   onLoad: (load: BrepTableLoad) => void,
   clock: BrepTableSliceClock = browserClock,
 ): () => void {
-  const steps = loadSteps(bytes, options);
   const started = clock.now();
-  let cancel = (): void => undefined;
-  const slice = (): void => {
-    const end = clock.now() + brepTableSliceMilliseconds;
-    let step: IteratorResult<void, BrepTableLoad>;
-    try {
-      step = steps.next();
-      while (step.done !== true && clock.now() < end) {
-        step = steps.next();
-      }
-    } catch (error) {
-      console.error('The BRep table could not be loaded', error);
-      const message = error instanceof Error ? error.message : String(error);
-      const code = 'BREP_TABLE_LOAD_FAILED';
-      step = {
-        done: true,
-        value: {
-          ok: false,
-          refusal: { code, detail: code, message: `loading it failed: ${message}`, issues: [] },
-          loadMilliseconds: clock.now() - started,
-        },
-      };
-    }
-    if (step.done === true) {
-      onLoad(step.value);
-    } else {
-      cancel = clock.later(slice);
-    }
-  };
-  slice();
-  return () => {
-    cancel();
-  };
+  return runInSlices(
+    loadSteps(bytes, options),
+    {
+      done: onLoad,
+      failed(error) {
+        onLoad({ ok: false, refusal: loadFailure(error), loadMilliseconds: clock.now() - started });
+      },
+    },
+    clock,
+  );
 }

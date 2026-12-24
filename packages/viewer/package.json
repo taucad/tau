@@ -78,6 +78,7 @@
     "./graphics/world-conventions": "./src/graphics/world-conventions.ts",
     "./graphics/three/materials/infinite-grid-material": "./src/graphics/three/materials/infinite-grid-material.ts",
     "./graphics/three/materials/infinite-grid-material.node": "./src/graphics/three/materials/infinite-grid-material.node.ts",
+    "./graphics/three/materials/brep-table-check": "./src/graphics/three/materials/brep-table-check.ts",
     "./graphics/three/materials/brep-table-preview-source": "./src/graphics/three/materials/brep-table-preview-source.ts",
     "./graphics/three/post-processing-settings": "./src/graphics/three/post-processing-settings.ts",
     "./graphics/three/react/calibration-room-environment": "./src/graphics/three/react/calibration-room-environment.tsx",
@@ -126,6 +127,7 @@
     "./panels/structure-section": "./src/panels/structure-section.tsx",
     "./parameters/parameter-edit": "./src/parameters/parameter-edit.ts",
     "./parameters/parameter-group-card": "./src/parameters/parameter-group-card.tsx",
+    "./parameters/parameter-preview-mark": "./src/parameters/parameter-preview-mark.tsx",
     "./parameters/parameter-select": "./src/parameters/parameter-select.tsx",
     "./parameters/parameters": "./src/parameters/parameters.tsx",
     "./parameters/parameters-boolean": "./src/parameters/parameters-boolean.tsx",
@@ -356,6 +358,11 @@
         "types": "./dist/graphics/three/materials/infinite-grid-material.node.d.mts",
         "import": "./dist/graphics/three/materials/infinite-grid-material.node.mjs",
         "default": "./dist/graphics/three/materials/infinite-grid-material.node.mjs"
+      },
+      "./graphics/three/materials/brep-table-check": {
+        "types": "./dist/graphics/three/materials/brep-table-check.d.mts",
+        "import": "./dist/graphics/three/materials/brep-table-check.mjs",
+        "default": "./dist/graphics/three/materials/brep-table-check.mjs"
       },
       "./graphics/three/materials/brep-table-preview-source": {
         "types": "./dist/graphics/three/materials/brep-table-preview-source.d.mts",
@@ -597,6 +604,11 @@
         "import": "./dist/parameters/parameter-group-card.mjs",
         "default": "./dist/parameters/parameter-group-card.mjs"
       },
+      "./parameters/parameter-preview-mark": {
+        "types": "./dist/parameters/parameter-preview-mark.d.mts",
+        "import": "./dist/parameters/parameter-preview-mark.mjs",
+        "default": "./dist/parameters/parameter-preview-mark.mjs"
+      },
       "./parameters/parameter-select": {
         "types": "./dist/parameters/parameter-select.d.mts",
         "import": "./dist/parameters/parameter-select.mjs",
@@ -669,6 +681,7 @@
     "@rjsf/core": "6.11.0",
     "@rjsf/utils": "6.11.0",
     "@rjsf/validator-ajv8": "6.11.0",
+    "@taucad/brep-lift-core": "workspace:*",
     "@taucad/brep-table-core": "workspace:*",
     "@taucad/camera": "workspace:*",
     "@taucad/electrical": "workspace:*",

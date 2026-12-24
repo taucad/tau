@@ -15,8 +15,13 @@ import { instanceTransform, intersectRay } from '@taucad/brep-table-core';
 import type { FaceTable, RayHit } from '@taucad/brep-table-core';
 import type { BrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { brepTableEdgeTrims } from '#graphics/three/materials/brep-table-edge-anchors.js';
-import type { BrepTableEdgeTrims, SampledCurve } from '#graphics/three/materials/brep-table-edge-anchors.js';
+import type { BrepTableEdgeTrims } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
+import { nearestBodySteps } from '#graphics/three/materials/brep-table-measure-bodies.js';
+import type { BodyFaces } from '#graphics/three/materials/brep-table-measure-bodies.js';
+import { edgePathSteps } from '#graphics/three/materials/brep-table-measure-edges.js';
+import type { EdgePath } from '#graphics/three/materials/brep-table-measure-edges.js';
+import { holdsSteps, shellPoints } from '#graphics/three/materials/brep-table-measure-inside.js';
 import {
   add,
   cross,
@@ -28,13 +33,19 @@ import {
 } from '#graphics/three/materials/brep-table-measure-shape.js';
 import type {
   BrepPartShape,
+  Calculated,
   ShapeCircle,
   ShapePiece,
   Vector,
 } from '#graphics/three/materials/brep-table-measure-shape.js';
-import { farthestAlong, nearestSteps, placeShape } from '#graphics/three/materials/brep-table-measure-solve.js';
+import {
+  farthestAlong,
+  nearestSteps,
+  placeShape,
+  placeSteps,
+} from '#graphics/three/materials/brep-table-measure-solve.js';
 import type { MeasuredShape, NearestPoints } from '#graphics/three/materials/brep-table-measure-solve.js';
-import { runInSlices } from '#graphics/three/materials/brep-table-pack.js';
+import { browserClock, runInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableSliceClock } from '#graphics/three/materials/brep-table-pack.js';
 import { setMeasurementSource } from '#graphics/three/utils/measurement-features.js';
 import type {
@@ -53,119 +64,47 @@ import type {
 /** What a 32-bit float can be off by, as a part of its value; a point sums a few of them. */
 const rounding = 4 * 2 ** -24;
 
-/** How many times a ray is cast on past what is hidden or cut away before it counts as a miss. */
-const maximumCasts = 64;
+/** How far, in radians, two planes can be from parallel and still be spaced: what the rounding of a normal leaves open. */
+const parallelWithin = 1e-5;
 
-/** How far past a hit, in millimetres, the next cast starts. */
-const castStep = 1e-6;
+/** Edges or faces made into features between two yields. */
+const featuresPerStep = 256;
 
-/** Normals this near parallel make two planes spaced, as for the planar faces of a mesh. */
-const parallelAgreement = 0.9995;
-
-/** An edge as the trim curves of one face that run along it, in the order of its polyline. */
-type EdgePath = Readonly<{
-  face: number;
-  pieces: ReadonlyArray<Readonly<{ curve: number; isReversed: boolean; length: number }>>;
-  length: number;
-}>;
+/** How far, in millimetres, a kernel's own tolerance can put a border beside the table's: a ray this near to one is unclear. */
+const borderDoubt = 1e-2;
 
 type PartEdge = Readonly<{
   points: readonly THREE.Vector3[];
   isClosed: boolean;
-  /** `undefined` for an edge no trim curve was found for: its polyline is all there is. */
-  path: EdgePath | undefined;
+  path: EdgePath;
   circle: (ShapeCircle & Readonly<{ isClosed: boolean; sweep: number }>) | undefined;
+  /** What a place on the edge, and its length, may be off by, in the part's frame. */
+  error: number;
+  lengthError: number;
 }>;
 
 /** What the instances of a part share. */
 type PartFeatures = Readonly<{
   shape: BrepPartShape;
-  edges: readonly PartEdge[];
+  /** `undefined` for an edge that no trim of a face is: a table says too little of it to measure it. */
+  edges: ReadonlyArray<PartEdge | undefined>;
   /** The edges around each face. */
   edgesOfFace: ReadonlyMap<number, readonly number[]>;
-  centroids: ReadonlyArray<Vector | undefined>;
+  centroids: ReadonlyArray<Calculated<Vector> | undefined>;
 }>;
 
 const toVector3 = ([x, y, z]: Vector): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const toVector = ({ x, y, z }: THREE.Vector3): Vector => [x, y, z];
 
-/** The length along a polyline of the place nearest a point. */
-const placeOn = (points: readonly THREE.Vector3[], point: Vector): number => {
-  const at = toVector3(point);
-  let [least, place, before] = [Infinity, 0, 0];
-  for (let index = 1; index < points.length; index++) {
-    const [from, to] = [points[index - 1]!, points[index]!];
-    const run = to.clone().sub(from);
-    const long = run.length();
-    const t = long === 0 ? 0 : THREE.MathUtils.clamp(at.clone().sub(from).dot(run) / (long * long), 0, 1);
-    const apart = from.clone().addScaledVector(run, t).distanceTo(at);
-    if (apart < least) {
-      [least, place] = [apart, before + t * long];
-    }
-    before += long;
-  }
-  return place;
-};
-
-/** How much longer lengths are under a transform; `undefined` when that depends on their direction. */
-const uniformScaleOf = (matrix: THREE.Matrix4): number | undefined => {
+/** How much longer lengths are under a transform, at least and at most; `undefined` when that depends on their direction. */
+const uniformScaleOf = (matrix: THREE.Matrix4): Readonly<{ scale: number; spread: number }> | undefined => {
   const [x, y, z] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(matrix, axis).length()) as [
     number,
     number,
     number,
   ];
-  return Math.max(x, y, z) - Math.min(x, y, z) > 1e-6 * x ? undefined : x;
-};
-
-const polylineLength = (points: readonly THREE.Vector3[]): number =>
-  points.slice(1).reduce((total, point, index) => total + point.distanceTo(points[index]!), 0);
-
-/** Puts the trim curves found along an edge in its polyline's order; `undefined` when they do not cover it once. */
-const pathOf = (
-  shape: BrepPartShape,
-  face: number,
-  {
-    points,
-    isClosed,
-    found,
-    slack,
-    nothing,
-  }: Readonly<{
-    points: readonly THREE.Vector3[];
-    isClosed: boolean;
-    found: readonly SampledCurve[];
-    slack: number;
-    /** Lengths no longer than this are none. */
-    nothing: number;
-  }>,
-): EdgePath | undefined => {
-  const total = polylineLength(points);
-  const wrap = (span: number): number => (isClosed ? span - Math.round(span / total) * total : span);
-  const pieces = found
-    // A trim along the pole of a sphere is a point of the edges that meet there.
-    .filter(({ curve }) => shape.curveLength(face, curve) > nothing)
-    .map(({ curve, samples }) => {
-      const middle = placeOn(points, samples[8]!);
-      return {
-        curve,
-        length: shape.curveLength(face, curve),
-        middle,
-        isReversed: wrap(middle - placeOn(points, samples[4]!)) < 0,
-      };
-    })
-    .sort((a, b) => b.length - a.length);
-  // Both sides of a seam run along its edge: one of them is the edge.
-  const kept: typeof pieces = [];
-  for (const piece of pieces) {
-    if (kept.every(({ middle, length: long }) => Math.abs(wrap(middle - piece.middle)) >= 0.49 * long)) {
-      kept.push(piece);
-    }
-  }
-  const covered = kept.reduce((sum, piece) => sum + piece.length, 0);
-  if (kept.length === 0 || Math.abs(covered - total) > 0.02 * total + 4 * slack) {
-    return undefined;
-  }
-  return { face, pieces: kept.sort((a, b) => a.middle - b.middle), length: covered };
+  const spread = Math.max(x, y, z) - Math.min(x, y, z);
+  return spread > 1e-6 * x ? undefined : { scale: x, spread };
 };
 
 /** The circle all of a path's pieces lie on. */
@@ -199,21 +138,23 @@ function* partSteps(table: FaceTable, part: number, reach: number): Generator<vo
   const trims: BrepTableEdgeTrims = brepTableEdgeTrims(table, part);
   const floats = table.floats(part, 'edgePoints');
   const { trimApproximation, surfaceFit } = table.header.tolerance;
-  const within = trimApproximation + surfaceFit + rounding * reach;
+  const nothing = rounding * reach;
+  const within = trimApproximation + surfaceFit + nothing;
   yield;
-  const edges: PartEdge[] = [];
+  const edges: Array<PartEdge | undefined> = [];
   const edgesOfFace = new Map<number, number[]>();
   for (let edge = 0; edge < trims.edgeCount; edge++) {
     const [first, count] = trims.runOf(edge);
-    const points = Array.from({ length: count }, (_, index) =>
-      new THREE.Vector3().fromArray(floats, (first + index) * 3),
-    );
-    const isClosed = count > 2 && points[0]!.distanceTo(points.at(-1)!) <= within;
+    const points = Array.from({ length: count }, (_, index): Vector => {
+      const at = (first + index) * 3;
+      return [floats[at]!, floats[at + 1]!, floats[at + 2]!];
+    });
+    const isClosed = count > 2 && distance(points[0]!, points.at(-1)!) <= within;
     /** How well a face states the edge: best one whose surface is no net and whose trims are the kernel's own. */
     const worth = (face: number): number =>
       (shape.hasApproximatedTrims(face) ? 1 : 0) + (shape.surface(face)?.kind === 'bezierSet' ? 2 : 0);
-    let circle: PartEdge['circle'];
-    let path: EdgePath | undefined;
+    const paths: EdgePath[] = [];
+    let round: Readonly<{ path: EdgePath; circle: PartEdge['circle'] }> | undefined;
     for (const face of [...trims.sidesOf(edge)].sort((a, b) => worth(a) - worth(b))) {
       const around = edgesOfFace.get(face);
       if (around === undefined) {
@@ -221,25 +162,40 @@ function* partSteps(table: FaceTable, part: number, reach: number): Generator<vo
       } else {
         around.push(edge);
       }
-      // Only a face that is no net can still say that the edge is a circle.
-      if (circle !== undefined || (path !== undefined && shape.surface(face)?.kind === 'bezierSet')) {
-        continue;
-      }
       const found = (yield* trims.curvesOf(face)).get(edge);
-      const candidate =
-        found && pathOf(shape, face, { points, isClosed, found, slack: trims.slack, nothing: rounding * reach });
-      const round = candidate && circleOf(shape, candidate, within);
-      if (candidate !== undefined && (path === undefined || round !== undefined)) {
-        path = candidate;
-        circle = round && { ...round, isClosed };
+      const path =
+        found && (yield* edgePathSteps(shape, face, { points, isClosed, found, slack: trims.slack, nothing }));
+      if (path !== undefined) {
+        paths.push(path);
+        const circle = round === undefined ? circleOf(shape, path, within) : undefined;
+        round ??= circle && { path, circle: { ...circle, isClosed } };
       }
+      yield;
     }
-    edges.push({ points, isClosed, path, circle });
-    yield;
+    // Only a face that is no net can say that the edge is a circle.
+    const path = round?.path ?? paths[0];
+    if (path === undefined) {
+      edges.push(undefined);
+      continue;
+    }
+    const error =
+      nothing +
+      trimApproximation +
+      Math.max(shape.isFitted(path.face) ? surfaceFit : 0, path.deviation - trimApproximation);
+    const lengths = paths.map(({ length: long }) => long);
+    edges.push({
+      points: points.map((point) => toVector3(point)),
+      isClosed,
+      path,
+      circle: round?.circle,
+      error,
+      // Each joint between two trims, and each end, may be off by the error; and the two faces have the edge each their way.
+      lengthError: error * (path.pieces.length + 1) + path.lengthError + Math.max(...lengths) - Math.min(...lengths),
+    });
   }
-  const centroids: Array<Vector | undefined> = [];
+  const centroids: Array<PartFeatures['centroids'][number]> = [];
   for (let face = 0; face < shape.faceCount; face++) {
-    centroids.push(yield* shape.centroidSteps(face));
+    centroids.push(yield* shape.centroidSteps(face, within));
     yield;
   }
   return { shape, edges, edgesOfFace, centroids };
@@ -260,6 +216,10 @@ const movedPiece = (piece: ShapePiece, matrix: THREE.Matrix4): ShapePiece => {
       const { point, partials } = piece.at(parameters);
       return { point: add(origin, turn(point)), partials: partials.map((partial) => turn(partial)) };
     },
+    ball() {
+      const { center, radius } = piece.ball();
+      return { center: add(origin, turn(center)), radius: radius * matrix.getMaxScaleOnAxis() };
+    },
   };
 };
 
@@ -269,6 +229,7 @@ const pointPiece = (point: Vector): ShapePiece => ({
   at: () => ({ point, partials: [] }),
   holds: () => true,
   seeds: () => [[]],
+  ball: () => ({ center: point, radius: 0 }),
 });
 
 /** The exact feature a target names. */
@@ -313,10 +274,10 @@ const emptyGeometry = new THREE.BufferGeometry();
 export const createBrepTableMeasure = (
   table: FaceTable,
   componentIds: BrepTableComponents['componentIds'],
-  clock?: BrepTableSliceClock,
+  clock: BrepTableSliceClock = browserClock,
 ): BrepTableMeasure => {
   const { header } = table;
-  const { trimApproximation, surfaceFit, edge: deflection } = header.tolerance;
+  const { trimApproximation, surfaceFit } = header.tolerance;
   /** The largest coordinate a point of the table has, which its rounding grows with. */
   const reach = Math.max(
     1,
@@ -327,94 +288,139 @@ export const createBrepTableMeasure = (
   /** What any place on a part may be off by, whichever face or edge it is on. */
   const largestError = roundingError + surfaceFit + trimApproximation;
   const parts = new Map<number, PartFeatures>();
-  const preparing = new Map<number, Promise<PartFeatures | undefined>>();
+  const graphs = new Map<THREE.Object3D, MeshFeatureGraph>();
+  const preparing = new Map<Occurrence, Promise<MeshFeatureGraph | undefined>>();
   /** What ends the work under way when another table is shown, each wait on it answered with nothing. */
   const stops = new Set<() => void>();
+  /**
+   * Runs steps in slices until they end or are stopped, and lets go of them then. The first slice is a task of its own
+   * too: a tool that asks for many things at once would run one of each in the same.
+   */
+  const startJob = <Result>(
+    steps: Generator<void, Result, void>,
+    on: Readonly<{ done: (result: Result) => void; failed: (error: Error) => void; stopped: () => void }>,
+    signal?: AbortSignal,
+  ): void => {
+    const end = (): void => {
+      stops.delete(stop);
+      signal?.removeEventListener('abort', stop);
+    };
+    let cancel = clock.later(() => {
+      cancel = runInSlices(
+        steps,
+        {
+          done(result) {
+            end();
+            on.done(result);
+          },
+          failed(error) {
+            end();
+            on.failed(error instanceof Error ? error : new Error(String(error)));
+          },
+        },
+        clock,
+      );
+    });
+    const stop = (): void => {
+      end();
+      cancel();
+      on.stopped();
+    };
+    if (signal?.aborted === true) {
+      stop();
+      return;
+    }
+    stops.add(stop);
+    signal?.addEventListener('abort', stop);
+  };
   let isDisposed = false;
   const isShown = (): boolean => !isDisposed;
   let areSurfacesDrawn = true;
 
-  /** The parts still to read, one at a time: many at once would each take a slice of every frame. */
-  const waiting: Array<Readonly<{ part: number; read: (settled: () => void) => void }>> = [];
+  /** The instances still to prepare, one after the other in one job: many at once would each take a slice of every frame. */
+  const waiting: Array<
+    Readonly<{
+      occurrence: Occurrence;
+      settle: (graph: MeshFeatureGraph | undefined) => void;
+      fail: (error: unknown) => void;
+    }>
+  > = [];
   let isReading = false;
-  const readNext = (): void => {
-    const next = isReading || isDisposed ? undefined : waiting.shift();
-    if (next !== undefined) {
-      isReading = true;
-      next.read(() => {
-        isReading = false;
-        readNext();
-      });
+  const prepareWaiting = function* (): Generator<void, void, void> {
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      const { occurrence, settle, fail } = next;
+      const abandon = (): void => {
+        settle(undefined);
+      };
+      stops.add(abandon);
+      try {
+        const features = parts.get(occurrence.part) ?? (yield* partSteps(table, occurrence.part, reach));
+        parts.set(occurrence.part, features);
+        const graph = yield* graphSteps(occurrence, features);
+        graphs.set(occurrence.carrier, graph);
+        settle(graph);
+      } catch (error) {
+        // Asked again, it is prepared again.
+        preparing.delete(occurrence);
+        fail(error);
+      }
+      stops.delete(abandon);
+      yield;
     }
   };
-  const preparePart = async (part: number): Promise<PartFeatures | undefined> => {
+  /** The features of an instance; nothing when the table goes before they are ready. */
+  const prepareOccurrence = async (occurrence: Occurrence): Promise<MeshFeatureGraph | undefined> => {
     if (isDisposed) {
       return undefined;
     }
-    const running = preparing.get(part);
+    const running = preparing.get(occurrence);
     if (running !== undefined) {
       return running;
     }
-    const next = new Promise<PartFeatures | undefined>((resolve, reject) => {
-      const abandon = (): void => {
-        resolve(undefined);
-      };
-      stops.add(abandon);
-      const read = (settled: () => void): void => {
-        const stop = runInSlices(
-          partSteps(table, part, reach),
-          {
-            done(features) {
-              parts.set(part, features);
-              stops.delete(abandon);
-              resolve(features);
-              settled();
-            },
-            failed(error) {
-              // Asked again, it is read again.
-              preparing.delete(part);
-              stops.delete(abandon);
-              reject(error instanceof Error ? error : new Error(String(error)));
-              settled();
-            },
-          },
-          clock,
-        );
-        stops.add(stop);
-      };
-      waiting.push({ part, read });
+    const next = new Promise<MeshFeatureGraph | undefined>((resolve, reject) => {
+      waiting.push({ occurrence, settle: resolve, fail: reject });
     });
-    preparing.set(part, next);
-    readNext();
+    preparing.set(occurrence, next);
+    if (!isReading) {
+      isReading = true;
+      const ended = (): void => {
+        isReading = false;
+        for (const { settle } of waiting.splice(0)) {
+          settle(undefined);
+        }
+      };
+      startJob(prepareWaiting(), { done: ended, failed: ended, stopped: ended });
+    }
     return next;
   };
 
   const faceError = (shape: BrepPartShape, face: number): number =>
     roundingError + (shape.isFitted(face) ? surfaceFit : 0);
-  const pathError = (shape: BrepPartShape, { path }: PartEdge): number =>
-    path === undefined
-      ? roundingError + trimApproximation + (deflection?.linear ?? 0)
-      : faceError(shape, path.face) + trimApproximation;
 
   const occurrences = new Map<THREE.Object3D, Occurrence>();
 
   const topologyId = (part: number, index: number, kind: 'face' | 'edge'): number =>
     header.ids.complete ? index : table.words(part, `${kind}Ids`)[index]!;
 
-  /** The features of an instance: its part's, under its component's ids, which are the mesh view's. */
-  const graphOf = ({ part, instance, exact }: Occurrence, features: PartFeatures): MeshFeatureGraph => {
+  /** The features of an instance, in steps: its part's, under its component's ids, which are the mesh view's. */
+  function* graphSteps(
+    { part, instance, exact }: Occurrence,
+    features: PartFeatures,
+  ): Generator<void, MeshFeatureGraph, void> {
     const owner = `topology:${componentIds.get(instance)!}`;
     const { shape } = features;
     const list: MeshFeature[] = [];
     const edgeIds = features.edges.map((_, index) => `${owner}:edge:${topologyId(part, index, 'edge')}:0`);
     const points: THREE.Vector3[] = [];
     for (const [index, edge] of features.edges.entries()) {
-      const id = edgeIds[index]!;
-      const long = edge.path?.length ?? polylineLength(edge.points);
-      if (long === 0) {
-        // The pole of a sphere or the apex of a cone: a point, for which a table has no polyline.
+      if (index % featuresPerStep === 0) {
+        yield;
+      }
+      if (edge === undefined) {
+        // Among them the pole of a sphere and the apex of a cone: a point, for which a table has no polyline.
         continue;
       }
+      const id = edgeIds[index]!;
       const polyline = edge.isClosed ? edge.points.slice(0, -1) : [...edge.points];
       for (const point of polyline) {
         points.push(point);
@@ -430,7 +436,7 @@ export const createBrepTableMeasure = (
         id,
         kind: 'edge',
         closed: edge.isClosed,
-        length: long,
+        length: edge.path.length,
         loopRole: edge.isClosed ? 'outer' : 'open',
       } satisfies EdgeFeature);
       if (edge.circle !== undefined) {
@@ -453,6 +459,9 @@ export const createBrepTableMeasure = (
     }
     const faceIds: string[] = [];
     for (let face = 0; face < shape.faceCount; face++) {
+      if (face % featuresPerStep === 0) {
+        yield;
+      }
       const id = `${owner}:face:${topologyId(part, face, 'face')}`;
       faceIds.push(id);
       const read = shape.surface(face);
@@ -467,7 +476,7 @@ export const createBrepTableMeasure = (
         evidence: 'cad',
         planar: read.kind === 'plane',
         normal: read.kind === 'plane' ? toVector3(read.frame.z) : new THREE.Vector3(0, 0, 1),
-        centroid: toVector3(centroid),
+        centroid: toVector3(centroid.value),
         centroidOnSurface: false,
         area: 0,
         triangleIndices: [],
@@ -493,7 +502,7 @@ export const createBrepTableMeasure = (
       triangleFeatureId: faceIds,
       wholeBody: bodyId,
     };
-  };
+  }
 
   /** Points of a face, to tell whether any of it is in view. */
   const facePoints = (shape: BrepPartShape, face: number): THREE.Vector3[] =>
@@ -538,8 +547,29 @@ export const createBrepTableMeasure = (
   };
 
   /** How much longer a part's lengths, and so what they may be off by, are in the table's frame. */
-  const partScaleOf = ({ instance }: Occurrence): number =>
-    Math.max(1, new THREE.Vector3().setFromMatrixColumn(matrixOf(instance), 0).length());
+  const partScaleOf = ({ instance }: Occurrence): number => Math.max(1, matrixOf(instance).getMaxScaleOnAxis());
+
+  /** The boxes of an instance's faces in the table's frame. */
+  const faceBoxesOf = ({ part, instance }: Occurrence): BodyFaces['boxes'] => {
+    const matrix = matrixOf(instance);
+    const boxes = table.floats(part, 'faceBoxes');
+    const m = matrix.elements;
+    return Array.from({ length: boxes.length / 6 }, (_, face) => {
+      const [low, high] = [
+        [m[12], m[13], m[14]],
+        [m[12], m[13], m[14]],
+      ] as [[number, number, number], [number, number, number]];
+      for (let column = 0; column < 3; column++) {
+        const [from, to] = [boxes[face * 6 + column]!, boxes[face * 6 + column + 3]!];
+        for (let axis = 0; axis < 3; axis++) {
+          const by = m[column * 4 + axis]!;
+          low[axis]! += Math.min(by * from, by * to);
+          high[axis]! += Math.max(by * from, by * to);
+        }
+      }
+      return [...low, ...high];
+    });
+  };
 
   /** Shapes already sampled, in the table's frame. */
   const placed = new Map<string, MeasuredShape>();
@@ -554,23 +584,24 @@ export const createBrepTableMeasure = (
     placed.set(name, shape);
     return shape;
   };
-  const edgePieces = ({ shape }: PartFeatures, { path, points }: PartEdge): readonly ShapePiece[] =>
-    path === undefined
-      ? points.slice(1).map((to, index): ShapePiece => {
-          const [start, run] = [toVector(points[index]!), subtract(toVector(to), toVector(points[index]!))];
-          return {
-            low: [0],
-            high: [1],
-            at: ([t]) => ({ point: add(start, run, t), partials: [run] }),
-            holds: () => true,
-            seeds: () => [[0], [0.5], [1]],
-          };
-        })
-      : path.pieces.map(({ curve }) => shape.curve(path.face, curve)!);
-  const bodyShape = (occurrence: Occurrence, { shape }: PartFeatures): MeasuredShape =>
-    shapeOf(occurrence, 'body', () =>
-      Array.from({ length: shape.faceCount }, (_, face) => shape.facePieces(face)).flat(),
-    );
+  const edgePieces = ({ shape }: PartFeatures, { path }: PartEdge): readonly ShapePiece[] =>
+    path.pieces.map(({ curve }) => shape.curve(path.face, curve)!);
+  /** The faces of a body in the table's frame, each read when it is asked for. */
+  const bodyOf = (occurrence: Occurrence): BodyFaces => {
+    const { shape } = parts.get(occurrence.part)!;
+    const matrix = matrixOf(occurrence.instance);
+    return {
+      boxes: faceBoxesOf(occurrence),
+      *read(face) {
+        const name = `${occurrence.instance}:face:${face}`;
+        const pieces = placed.has(name) ? [] : shape.facePieces(face).map((piece) => movedPiece(piece, matrix));
+        yield;
+        const known = placed.get(name) ?? (yield* placeSteps(pieces));
+        placed.set(name, known);
+        return known;
+      },
+    };
+  };
 
   /** What two targets are nearest between, and what its place may be off by. */
   const supportOf = (
@@ -584,7 +615,7 @@ export const createBrepTableMeasure = (
       const { index, edge } = exact;
       return {
         shape: shapeOf(occurrence, `edge:${index}`, () => edgePieces(features, edge)),
-        error: pathError(features.shape, edge) * partScaleOf(occurrence),
+        error: edge.error * partScaleOf(occurrence),
       };
     }
     if (target.kind === 'face' && exact?.kind === 'face') {
@@ -604,11 +635,15 @@ export const createBrepTableMeasure = (
   /** What a picked point may be off by, in table millimetres. */
   const pointError = (target: MeasurementTarget): number => {
     const occurrence = occurrenceOf(target.sourceMesh);
-    const { shape } = parts.get(occurrence.part)!;
+    const { shape, centroids } = parts.get(occurrence.part)!;
     const exact = occurrence.exact.get(target.feature.id);
     const partScale = partScaleOf(occurrence);
     if (exact?.kind === 'edge') {
-      return pathError(shape, exact.edge) * partScale;
+      // Halfway along is off by half of what the length is, too.
+      return (exact.edge.error + (target.kind === 'midpoint' ? exact.edge.lengthError / 2 : 0)) * partScale;
+    }
+    if (exact?.kind === 'face' && target.kind === 'centroid') {
+      return (faceError(shape, exact.index) + centroids[exact.index]!.error) * partScale;
     }
     if (exact?.kind === 'face') {
       return (faceError(shape, exact.index) + trimApproximation) * partScale;
@@ -620,10 +655,7 @@ export const createBrepTableMeasure = (
     finishSteps(nearestSteps(first, second));
 
   /** The place on an edge a length along it. */
-  const pointAlong = (shape: BrepPartShape, { path, points }: PartEdge, place: number): Vector | undefined => {
-    if (path === undefined) {
-      return undefined;
-    }
+  const pointAlong = (shape: BrepPartShape, { path, points }: PartEdge, place: number): Vector => {
     let left = place;
     for (const { curve, isReversed, length: long } of path.pieces) {
       if (left > long) {
@@ -634,7 +666,7 @@ export const createBrepTableMeasure = (
       let [low, high] = [0, 1];
       for (let step = 0; step < 40; step++) {
         const middle = (low + high) / 2;
-        if (shape.curveLength(path.face, curve, middle) < goal) {
+        if (shape.curveLength(path.face, curve, middle).value < goal) {
           low = middle;
         } else {
           high = middle;
@@ -655,10 +687,8 @@ export const createBrepTableMeasure = (
     const { shape } = parts.get(part)!;
     const { edge } = exact;
     const [from, to] = [edge.points[0]!, edge.points[1]!];
-    const middle = pointAlong(shape, edge, (edge.path?.length ?? 0) / 2);
-    const isStraight =
-      middle === undefined ||
-      from.clone().lerp(to, 0.5).distanceTo(toVector3(middle)) <= pathError(shape, edge) + roundingError;
+    const middle = pointAlong(shape, edge, edge.path.length / 2);
+    const isStraight = from.clone().lerp(to, 0.5).distanceTo(toVector3(middle)) <= edge.error + roundingError;
     return isStraight ? to.clone().sub(from).transformDirection(sourceMesh.matrixWorld) : undefined;
   };
 
@@ -693,17 +723,19 @@ export const createBrepTableMeasure = (
     circle: Readonly<{ center: Vector; toward: Vector; radius: number; error: number; name: string }>,
   ): FeatureMeasurement[] => {
     const { center, toward, radius, error, name } = circle;
-    const scale = uniformScaleOf(carrier.matrixWorld);
-    if (scale === undefined) {
+    const uniform = uniformScaleOf(carrier.matrixWorld);
+    if (uniform === undefined) {
       return [];
     }
+    const { scale, spread } = uniform;
+    const worldError = error * scale + radius * spread;
     const world = (reach_: number): THREE.Vector3 =>
       toVector3(add(center, toward, reach_)).applyMatrix4(carrier.matrixWorld);
     return [
       {
         operation: 'radius',
         value: radius * scale,
-        error: error * scale,
+        error: worldError,
         evidence: 'cad',
         witnesses: [world(0), world(radius)],
         label: `${name} radius`,
@@ -711,7 +743,7 @@ export const createBrepTableMeasure = (
       {
         operation: 'diameter',
         value: 2 * radius * scale,
-        error: 2 * error * scale,
+        error: 2 * worldError,
         evidence: 'cad',
         witnesses: [world(-radius), world(radius)],
         label: `${name} diameter`,
@@ -719,21 +751,18 @@ export const createBrepTableMeasure = (
     ];
   };
 
-  const measureEdge = (target: MeasurementTarget, occurrence: Occurrence, edge: PartEdge): FeatureMeasurement[] => {
-    const { shape } = parts.get(occurrence.part)!;
+  const measureEdge = (target: MeasurementTarget, edge: PartEdge): FeatureMeasurement[] => {
     const { sourceMesh, feature } = target;
-    const scale = uniformScaleOf(sourceMesh.matrixWorld);
-    if (scale === undefined) {
+    const uniform = uniformScaleOf(sourceMesh.matrixWorld);
+    if (uniform === undefined) {
       return [];
     }
     const results: FeatureMeasurement[] = [];
     if (target.kind === 'edge' && feature.kind === 'edge') {
-      // Each joint between two trims, and each end, may be off by the error.
-      const joints = (edge.path?.pieces.length ?? edge.points.length) + 1;
       results.push({
         operation: 'length',
-        value: feature.length * scale,
-        error: pathError(shape, edge) * joints * scale,
+        value: feature.length * uniform.scale,
+        error: edge.lengthError * uniform.scale + feature.length * uniform.spread,
         evidence: 'cad',
         witnesses: edge.points.map((point) => point.clone().applyMatrix4(sourceMesh.matrixWorld)),
         label: 'Edge length',
@@ -747,7 +776,7 @@ export const createBrepTableMeasure = (
           center,
           toward: add([0, 0, 0], outward, 1 / (length(outward) || 1)),
           radius,
-          error: pathError(shape, edge),
+          error: edge.error,
           name: edge.isClosed ? 'Circle' : 'Arc',
         }),
       );
@@ -758,25 +787,22 @@ export const createBrepTableMeasure = (
   /** The point of an instance farthest along a direction, from the faces whose boxes reach that far. */
   const farthestOf = (occurrence: Occurrence, direction: Vector): Vector | undefined => {
     const { shape } = parts.get(occurrence.part)!;
-    const matrix = matrixOf(occurrence.instance);
-    const boxes = table.floats(occurrence.part, 'faceBoxes');
-    const box = new THREE.Box3();
-    const [middle, half, axis] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    const faces = Array.from({ length: shape.faceCount }, (_, face) => {
-      box.setFromArray(boxes.subarray(face * 6, face * 6 + 6)).applyMatrix4(matrix);
-      box.getCenter(middle);
-      box.getSize(half);
-      axis.fromArray(direction);
-      const reachAlong =
-        middle.dot(axis) + (half.x * Math.abs(axis.x) + half.y * Math.abs(axis.y) + half.z * Math.abs(axis.z)) / 2;
-      return { face, reachAlong };
-    }).toSorted((a, b) => b.reachAlong - a.reachAlong);
+    const faces = faceBoxesOf(occurrence)
+      .map((box, face) => ({
+        face,
+        reachAlong: direction.reduce((sum, along, axis) => sum + along * box[along > 0 ? axis + 3 : axis]!, 0),
+      }))
+      .toSorted((a, b) => b.reachAlong - a.reachAlong);
     let best: Vector | undefined;
     for (const { face, reachAlong } of faces) {
       if (best !== undefined && reachAlong <= dot(best, direction)) {
         break;
       }
       const placedFace = shapeOf(occurrence, `face:${face}`, () => shape.facePieces(face));
+      if (placedFace.length === 0) {
+        // A face that cannot be read could reach further.
+        return undefined;
+      }
       const found = farthestAlong(placedFace, direction);
       if (found !== undefined && (best === undefined || dot(found, direction) > dot(best, direction))) {
         best = found;
@@ -820,33 +846,35 @@ export const createBrepTableMeasure = (
     });
   };
 
+  /** A point of a body inside another, `none` when each of its shells is outside, or `undefined` when it cannot be told. */
+  function* heldSteps(inner: Occurrence, outer: Occurrence): Generator<void, Vector | 'none' | undefined, void> {
+    const { shape } = parts.get(outer.part)!;
+    const [from, to] = [matrixOf(inner.instance), matrixOf(outer.instance).clone().invert()];
+    const within = borderDoubt + largestError;
+    for (const local of shellPoints(table, inner.part, parts.get(inner.part)!.shape)) {
+      const point = toVector3(local).applyMatrix4(from);
+      const isHeld = yield* holdsSteps(
+        { table, part: outer.part, shape },
+        toVector(point.clone().applyMatrix4(to)),
+        within,
+      );
+      if (isHeld !== false) {
+        return isHeld ? toVector(point) : undefined;
+      }
+    }
+    return 'none';
+  }
+
   const source: MeasurementSource = {
-    graph: (carrier) => {
-      const occurrence = occurrences.get(carrier);
-      const features = occurrence && parts.get(occurrence.part);
-      if (occurrence === undefined || features === undefined) {
-        return undefined;
-      }
-      const known = graphs.get(carrier);
-      if (known !== undefined) {
-        return known;
-      }
-      const graph = graphOf(occurrence, features);
-      graphs.set(carrier, graph);
-      return graph;
-    },
+    graph: (carrier) => graphs.get(carrier),
     async prepare(carrier) {
       const occurrence = occurrences.get(carrier);
-      if (occurrence === undefined || isDisposed) {
-        return undefined;
-      }
-      await preparePart(occurrence.part);
+      const graph = occurrence && (await prepareOccurrence(occurrence));
       // Another table can be on screen by now.
-      return isShown() ? source.graph(carrier) : undefined;
+      return isShown() ? graph : undefined;
     },
     prioritize(carrier) {
-      const part = occurrences.get(carrier)?.part;
-      const place = waiting.findIndex((entry) => entry.part === part);
+      const place = waiting.findIndex(({ occurrence }) => occurrence.carrier === carrier);
       if (place > 0) {
         waiting.unshift(...waiting.splice(place, 1));
       }
@@ -860,7 +888,7 @@ export const createBrepTableMeasure = (
       const occurrence = occurrenceOf(target.sourceMesh);
       const features = parts.get(occurrence.part)!;
       const exact = occurrence.exact.get(target.feature.id);
-      if (exact?.kind !== 'edge' || exact.edge.path === undefined) {
+      if (exact?.kind !== 'edge') {
         return target;
       }
       let point: Vector | undefined;
@@ -885,7 +913,7 @@ export const createBrepTableMeasure = (
       const exact = occurrence.exact.get(target.feature.id);
       switch (exact?.kind) {
         case 'edge': {
-          return measureEdge(target, occurrence, exact.edge);
+          return measureEdge(target, exact.edge);
         }
         case 'face': {
           return target.kind === 'face' ? measureFace(target, occurrence, exact.index) : [];
@@ -933,9 +961,8 @@ export const createBrepTableMeasure = (
       const [alongA, alongB] = [directionOf(a), directionOf(b)];
       if (alongA !== undefined && alongB !== undefined) {
         const slope = ({ feature, sourceMesh }: MeasurementTarget): number => {
-          const { part, exact } = occurrenceOf(sourceMesh);
-          const { edge } = exact.get(feature.id) as Extract<Exact, { kind: 'edge' }>;
-          return (2 * pathError(parts.get(part)!.shape, edge)) / Math.max(polylineLength(edge.points), 1e-9);
+          const { edge } = occurrenceOf(sourceMesh).exact.get(feature.id) as Extract<Exact, { kind: 'edge' }>;
+          return (2 * edge.error) / Math.max(edge.path.length, 1e-9);
         };
         results.push({
           operation: 'angle',
@@ -965,18 +992,19 @@ export const createBrepTableMeasure = (
           witnesses: [],
           label: 'Angle between the planes',
         });
-        if (Math.abs(normalA.dot(normalB)) > parallelAgreement) {
+        if (Math.min(between, Math.PI - between) <= parallelWithin) {
           const first = a.feature.centroid.clone().applyMatrix4(a.sourceMesh.matrixWorld);
           const second = b.feature.centroid.clone().applyMatrix4(b.sourceMesh.matrixWorld);
           const offset = second.clone().sub(first).dot(normalA);
           results.push({
             operation: 'plane-spacing',
             value: Math.abs(offset),
-            // Planes a little out of parallel are spaced by where the second one's centroid is.
+            // Planes a little out of parallel are spaced a little otherwise elsewhere on them.
             error:
-              (2 * roundingError + trimApproximation * (1 + 2 * Math.sin(between))) *
-              Math.max(...[a, b].map(({ sourceMesh }) => partScaleOf(occurrenceOf(sourceMesh)))) *
-              scale,
+              (2 * roundingError + trimApproximation) *
+                Math.max(...[a, b].map(({ sourceMesh }) => partScaleOf(occurrenceOf(sourceMesh)))) *
+                scale +
+              Math.sin(between) * 2 * reach * scale,
             evidence: 'cad',
             witnesses: [first, first.clone().addScaledVector(normalA, offset)],
             label: 'Plane spacing',
@@ -987,39 +1015,45 @@ export const createBrepTableMeasure = (
     },
     async measureBodies(a, b, signal) {
       const [first, second] = [occurrenceOf(a), occurrenceOf(b)];
-      const [featuresA, featuresB] = await Promise.all([preparePart(first.part), preparePart(second.part)]);
-      if (featuresA === undefined || featuresB === undefined || !isShown()) {
+      const ready = await Promise.all([prepareOccurrence(first), prepareOccurrence(second)]);
+      if (ready.includes(undefined) || !isShown()) {
         return undefined;
       }
+      const error = largestError * (partScaleOf(first) + partScaleOf(second));
       const steps = function* (): Generator<void, NearestPoints | undefined, void> {
-        const shapeA = bodyShape(first, featuresA);
+        const bodyA = bodyOf(first);
         yield;
-        const shapeB = bodyShape(second, featuresB);
+        const bodyB = bodyOf(second);
         yield;
-        const nearest = yield* nearestSteps(shapeA, shapeB);
+        const nearest = yield* nearestBodySteps(bodyA, bodyB, roundingError);
+        // Where they touch it is one answer inside or out, to within what is stated.
+        if (nearest === undefined || nearest.distance <= error) {
+          return nearest;
+        }
         // One solid inside the other touches it everywhere: its distance is none, as the CAD kernel's is.
-        if (nearest !== undefined && nearest.distance > 0) {
-          for (const [inner, outer] of [
-            [shapeA, second],
-            [shapeB, first],
-          ] as const) {
-            const { piece } = inner[0]!;
-            const { point } = piece.at(piece.low);
-            if (isInside(outer.instance, point)) {
-              return { distance: 0, points: [point, point] };
-            }
+        for (const [inner, outer] of [
+          [first, second],
+          [second, first],
+        ] as const) {
+          const inside = yield* heldSteps(inner, outer);
+          if (inside !== 'none') {
+            return inside && { distance: 0, points: [inside, inside] };
           }
         }
         return nearest;
       };
       const nearest = await new Promise<NearestPoints | undefined>((resolve, reject) => {
-        const cancel = runInSlices(steps(), { done: resolve, failed: reject }, clock);
-        const stop = (): void => {
-          cancel();
-          resolve(undefined);
-        };
-        stops.add(stop);
-        signal?.addEventListener('abort', stop);
+        startJob(
+          steps(),
+          {
+            done: resolve,
+            failed: reject,
+            stopped() {
+              resolve(undefined);
+            },
+          },
+          signal,
+        );
       });
       if (nearest === undefined || !isShown()) {
         return undefined;
@@ -1027,56 +1061,13 @@ export const createBrepTableMeasure = (
       const { matrix, scale } = worldOf(a);
       return {
         value: nearest.distance * scale,
-        error: largestError * (partScaleOf(first) + partScaleOf(second)) * scale,
+        error: error * scale,
         witnesses: [
           toVector3(nearest.points[0]).applyMatrix4(matrix),
           toVector3(nearest.points[1]).applyMatrix4(matrix),
         ],
       };
     },
-  };
-  const graphs = new Map<THREE.Object3D, MeshFeatureGraph>();
-
-  /** Casts a ray, and past each hit a test turns down, until one is accepted. */
-  const cast = (
-    { origin, direction, farthest }: Readonly<{ origin: Vector; direction: Vector; farthest: number }>,
-    accept: (hit: RayHit, t: number) => boolean,
-  ): Readonly<{ hit: RayHit; t: number }> | undefined => {
-    let from = 0;
-    for (let count = 0; count < maximumCasts; count++) {
-      let hit: RayHit | undefined;
-      try {
-        hit = intersectRay(table, add(origin, direction, from), direction, { tMax: farthest - from });
-      } catch (error) {
-        // The ray runs along a freeform face: it crosses it at no one place.
-        if (error instanceof RangeError) {
-          return undefined;
-        }
-        throw error;
-      }
-      if (hit === undefined) {
-        return undefined;
-      }
-      const t = from + hit.t;
-      if (accept(hit, t)) {
-        return { hit, t };
-      }
-      from = t + castStep;
-    }
-    return undefined;
-  };
-
-  /** Whether a closed part holds a point: a ray from it leaves the part once more than it enters. */
-  const isInside = (instance: number, point: Vector): boolean => {
-    if (!header.parts[header.instances[instance]!.part]!.closed) {
-      return false;
-    }
-    let crossings = 0;
-    cast({ origin: point, direction: [0.539142, 0.643217, 0.543718], farthest: Infinity }, (hit) => {
-      crossings += hit.instance === instance ? 1 : 0;
-      return false;
-    });
-    return crossings % 2 === 1;
   };
 
   const carriers = new Map<number, MeasurementCarrier>();
@@ -1091,19 +1082,25 @@ export const createBrepTableMeasure = (
       const ray = raycaster.ray.clone().applyMatrix4(matrix.clone().invert());
       const [origin, direction] = [toVector(ray.origin), toVector(ray.direction)];
       const worldAt = (t: number): THREE.Vector3 => toVector3(add(origin, direction, t)).applyMatrix4(matrix);
-      const isAccepted = ({ instance }: RayHit, t: number): boolean => {
-        const carrier = carriers.get(instance);
-        if (carrier?.visible !== true) {
-          return false;
+      let found: RayHit | undefined;
+      try {
+        found = intersectRay(table, origin, direction, {
+          // The ray in the table is as long as the one in the world, in the table's units.
+          tMax: Math.min(raycaster.far, farthest) / worldOf(any).scale,
+          accept({ instance, t }) {
+            if (carriers.get(instance)?.visible !== true) {
+              return false;
+            }
+            const point = worldAt(t);
+            return point.distanceTo(raycaster.ray.origin) >= raycaster.near && (isKept === undefined || isKept(point));
+          },
+        });
+      } catch (error) {
+        // The ray runs along a freeform face: it crosses it at no one place.
+        if (!(error instanceof RangeError)) {
+          throw error;
         }
-        const point = worldAt(t);
-        return point.distanceTo(raycaster.ray.origin) >= raycaster.near && (isKept === undefined || isKept(point));
-      };
-      // The ray in the table is as long as the one in the world, in the table's units.
-      const found = cast(
-        { origin, direction, farthest: Math.min(raycaster.far, farthest) / worldOf(any).scale },
-        isAccepted,
-      );
+      }
       if (found === undefined) {
         return undefined;
       }
@@ -1111,7 +1108,7 @@ export const createBrepTableMeasure = (
       const apart = point.distanceTo(raycaster.ray.origin);
       return apart > raycaster.far
         ? undefined
-        : { object: carriers.get(found.hit.instance)!, point, distance: apart, faceIndex: found.hit.face };
+        : { object: carriers.get(found.instance)!, point, distance: apart, faceIndex: found.face };
     },
     // An edge is on two faces, each off by its own error, and a ray meets a face at a slant.
     tolerance() {

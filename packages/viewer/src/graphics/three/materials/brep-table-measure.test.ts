@@ -1,17 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
-import type { FaceTable } from '@taucad/brep-table-core';
+import type { FaceTable, Transform } from '@taucad/brep-table-core';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import {
   buildGltfComponentManifest,
   buildGltfMeasurementFeatures,
   parseGltfBytes,
 } from '#graphics/metadata/gltf-component-manifest.js';
+import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
 import { readBrepPartShape } from '#graphics/three/materials/brep-table-measure-shape.js';
+import type { ShapePiece } from '#graphics/three/materials/brep-table-measure-shape.js';
+import { nearestBodySteps } from '#graphics/three/materials/brep-table-measure-bodies.js';
+import type { BodyFaces } from '#graphics/three/materials/brep-table-measure-bodies.js';
+import { nearestSteps, placeShape } from '#graphics/three/materials/brep-table-measure-solve.js';
+import type { MeasuredShape } from '#graphics/three/materials/brep-table-measure-solve.js';
 import { createBrepTableMeasure } from '#graphics/three/materials/brep-table-measure.js';
 import type { BrepTableMeasure } from '#graphics/three/materials/brep-table-measure.js';
 import {
@@ -38,6 +44,50 @@ const bench = '../../../bench/brep-gh/fixtures/';
 
 const tableOf = (path: string): FaceTable => {
   const read = readFaceTable(bytesOf(path));
+  if (!read.ok) {
+    throw new Error(read.issues[0].message);
+  }
+  return read.value;
+};
+
+type Placement = Readonly<{ part: number; transform: Transform }>;
+/** The transform that moves a part. */
+const at = (x: number, y: number, z: number): Transform => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, y, z];
+
+/** A table of the same parts, put somewhere else, those named in `open` no solids to the kernel. */
+const rewritten = (table: FaceTable, instances: readonly Placement[], open: readonly string[] = []): FaceTable => {
+  // A record is several words, so there are at least as many as before.
+  const materialCount = table.words(-1, 'materials').length;
+  const written = writeFaceTable({
+    build: { kernel: 'test', kernelVersion: '1', extractor: 'test', extractorVersion: '1' },
+    parts: table.header.parts.map(({ name, componentId, selector }, part) => ({
+      name,
+      componentId,
+      selector,
+      closed: !open.includes(name),
+      material: 0,
+      sections: {
+        faces: table.words(part, 'faces'),
+        surfaces: table.words(part, 'surfaces'),
+        loops: table.words(part, 'loops'),
+        curves: table.words(part, 'curves'),
+        trimPoles: table.floats(part, 'trimPoles'),
+        edges: table.words(part, 'edges'),
+        edgePoints: table.floats(part, 'edgePoints'),
+      },
+      tolerance: { surfaceFit: 0, trimApproximation: 0 },
+    })),
+    edgeTolerance: table.header.tolerance.edge ?? undefined,
+    instances,
+    materials: Array.from({ length: materialCount }, () => ({
+      authored: true,
+      colour: [0.7, 0.7, 0.7],
+      opacity: 1,
+      roughness: 0.5,
+      metallic: 0,
+    })),
+  });
+  const read = written.ok ? readFaceTable(written.value) : written;
   if (!read.ok) {
     throw new Error(read.issues[0].message);
   }
@@ -225,13 +275,15 @@ describe('against the kernel, on the shapes a table can hold', () => {
         const target = tableTarget(shown, part, ['face', index]);
         kinds.add(kind);
         const what = `${name} face ${index} (${kind})`;
+        const middle: MeasurementTarget = { ...target, kind: 'centroid' };
         rows.push({
           what: `${what} centroid`,
           apart: target.position
             .clone()
             .divideScalar(millimetre)
             .distanceTo(new THREE.Vector3(...centroid)),
-          stated: 1e-4,
+          // The distance between two of it states its error twice.
+          stated: find(measureTargetPair(middle, middle), 'distance').error! / millimetre / 2,
         });
         if (radius === undefined) {
           expect(measureFeature(target, target.sourceMesh)).toEqual([]);
@@ -545,35 +597,13 @@ describe('on the bench models', () => {
 
   it('measures repeated parts where their instances are', async () => {
     const glass = tableOf(`${bench}drinking-glass.table.bin.gz`);
-    const { name, componentId, selector } = glass.header.parts[0]!;
-    const sections = {
-      faces: glass.words(0, 'faces'),
-      surfaces: glass.words(0, 'surfaces'),
-      loops: glass.words(0, 'loops'),
-      curves: glass.words(0, 'curves'),
-      trimPoles: glass.floats(0, 'trimPoles'),
-      edges: glass.words(0, 'edges'),
-      edgePoints: glass.floats(0, 'edgePoints'),
-    };
-    const tolerance = { surfaceFit: 0, trimApproximation: 0 };
-    const written = writeFaceTable({
-      build: { kernel: 'test', kernelVersion: '1', extractor: 'test', extractorVersion: '1' },
-      parts: [{ name, componentId, selector, closed: true, material: 0, sections, tolerance }],
-      edgeTolerance: glass.header.tolerance.edge ?? undefined,
-      // The second is turned a quarter about x and moved: its columns, then its origin.
-      instances: [
-        { part: 0, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },
-        { part: 0, transform: [1, 0, 0, 0, 0, 1, 0, -1, 0, 300, 0, 0] },
-        // And one ten times as large.
-        { part: 0, transform: [10, 0, 0, 0, 10, 0, 0, 0, 10, 0, 3000, 0] },
-      ],
-      materials: [{ authored: true, colour: [0.7, 0.7, 0.7], opacity: 1, roughness: 0.5, metallic: 0 }],
-    });
-    const table = written.ok ? readFaceTable(written.value) : written;
-    if (!table.ok) {
-      throw new Error(table.issues[0].message);
-    }
-    const shown = await show(table.value);
+    // The second is turned a quarter about x and moved: its columns, then its origin. The third is ten times as large.
+    const table = rewritten(glass, [
+      { part: 0, transform: at(0, 0, 0) },
+      { part: 0, transform: [1, 0, 0, 0, 0, 1, 0, -1, 0, 300, 0, 0] },
+      { part: 0, transform: [10, 0, 0, 0, 10, 0, 0, 0, 10, 0, 3000, 0] },
+    ]);
+    const shown = await show(table);
     const [first, second, large] = [...shown.measure.carriers.values()].map((carrier) =>
       targetOf(carrier, featureOf(graphOf(carrier), 'edge', 0), 'edge'),
     );
@@ -596,6 +626,196 @@ describe('on the bench models', () => {
       expect(far! / near!).toBeCloseTo(11 / 2, 9);
     }
   });
+});
+
+describe('two bodies, one in or around the other', () => {
+  const nested = tableOf('fixtures/nested-bodies.table.bin.gz');
+  const { pairs } = JSON.parse(readFileSync(pathOf('fixtures/nested-bodies.kernel.json'), 'utf8')) as Readonly<{
+    pairs: ReadonlyArray<readonly [string, string, number]>;
+  }>;
+  const partOf = (name: string): number => nested.header.parts.findIndex((part) => part.name === name);
+  const between = async (shown: Shown, [a, b]: readonly [string, string], signal?: AbortSignal) => {
+    const [first, second] = [shown.carrierOf(partOf(a)), shown.carrierOf(partOf(b))];
+    return getMeasurementSource(first)!.measureBodies(first, second, signal);
+  };
+  let shown: Shown;
+  beforeAll(async () => {
+    shown = await show(nested);
+  });
+
+  it.each(pairs)('%s and %s are apart as the kernel has them', async (a, b, want) => {
+    const orders = [between(shown, [a, b]), between(shown, [b, a])];
+    for (const measured of await Promise.all(orders)) {
+      const { value, error } = measured!;
+      expect(Math.abs(value - want * millimetre)).toBeLessThanOrEqual(error);
+      expect(error / millimetre).toBeLessThan(1e-4);
+    }
+  });
+
+  it('counts every crossing on the way, however many bodies lie there', async () => {
+    const [cube, crate] = [partOf('core'), partOf('crate')];
+    const line = Array.from(
+      { length: 70 },
+      (_, index): Placement => ({
+        part: cube,
+        transform: at(0, 0, 100 + 21 * index),
+      }),
+    );
+    const [first, last] = [
+      { part: cube, transform: at(0, 0, 0) },
+      { part: crate, transform: at(-60, 60, 3000) },
+    ];
+    const { measure } = await show(rewritten(nested, [first, last, ...line]));
+    const [a, b] = [...measure.carriers.values()];
+    const { value, error } = (await getMeasurementSource(a!)!.measureBodies(a!, b!))!;
+    expect(Math.abs(value / millimetre - 2980)).toBeLessThanOrEqual(error / millimetre);
+    // A ray through all of them, with all but the last hidden, then cut away.
+    const [surface] = measurementSurfacesOf([...measure.carriers.values()]);
+    const up = new THREE.Raycaster(new THREE.Vector3(0.001, 0.061, -1), new THREE.Vector3(0, 0, 1));
+    measure.present((instance) => instance === 1, true);
+    expect(surface!.pick(up)?.object).toBe(b);
+    measure.present(() => true, true);
+    expect(surface!.pick(up, ({ z }) => z > 2.9)?.object).toBe(b);
+  });
+
+  it('has no answer where an open part may hold the other, and one where it cannot', async () => {
+    const placed = nested.header.instances.map(({ part }): Placement => ({ part, transform: at(0, 0, 0) }));
+    const open = await show(rewritten(nested, placed, ['core', 'plate']));
+    expect(await between(open, ['core', 'inCore'])).toBeUndefined();
+    expect((await between(open, ['plate', 'pin']))!.value / millimetre).toBeCloseTo(1, 4);
+  });
+
+  it('lets go of a finished job', async () => {
+    const { signal } = new AbortController();
+    const [added, removed] = [vi.spyOn(signal, 'addEventListener'), vi.spyOn(signal, 'removeEventListener')];
+    expect(await between(shown, ['plate', 'pin'], signal)).toBeDefined();
+    expect(added).toHaveBeenCalledOnce();
+    expect(removed).toHaveBeenCalledWith('abort', added.mock.calls[0]![1]);
+    expect(await between(shown, ['plate', 'pin'], AbortSignal.abort())).toBeUndefined();
+  });
+
+  it('reads the few faces that can be nearest, one a step', () => {
+    const point = (x: number): MeasuredShape =>
+      placeShape([
+        {
+          low: [],
+          high: [],
+          at: () => ({ point: [x, 0, 0], partials: [] }),
+          holds: () => true,
+          seeds: () => [[]],
+          ball: () => ({ center: [x, 0, 0], radius: 0 }),
+        },
+      ]);
+    const read: number[] = [];
+    const row = (from: number): BodyFaces => ({
+      boxes: Array.from({ length: 5000 }, (_, face) => [from + face, 0, 0, from + face, 0, 0] as const),
+      *read(face) {
+        read.push(face);
+        yield;
+        return point(from + face);
+      },
+    });
+    const steps = nearestBodySteps(row(0), row(6000), 0);
+    let [step, most] = [steps.next(), 0];
+    while (step.done !== true) {
+      const before = read.length;
+      step = steps.next();
+      most = Math.max(most, read.length - before);
+    }
+    expect(step.value?.distance).toBe(1001);
+    expect(read).toEqual([4999, 0]);
+    expect(most).toBe(1);
+  });
+
+  it('does not take a patch the trims leave nothing of for the shape', () => {
+    const patch = (x: number, isHeld: boolean): ShapePiece => ({
+      low: [0, 0],
+      high: [1, 1],
+      at: ([u, v]) => ({
+        point: [x, u!, v!],
+        partials: [
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+      }),
+      holds: () => isHeld,
+      seeds: () => [[0.5, 0.5]],
+      ball: () => ({ center: [x, 0.5, 0.5], radius: Math.SQRT1_2 }),
+    });
+    const [near, far] = [placeShape([patch(0, true)]), placeShape([patch(1, false), patch(50, true)])];
+    expect(finishSteps(nearestSteps(near, far))?.distance).toBe(50);
+  });
+});
+
+describe('an edge of the table', () => {
+  let arm: Shown;
+  beforeAll(async () => {
+    arm = await show(tableOf(`${bench}six-axis-arm.table.bin.gz`));
+  });
+
+  it('has every trim it runs along, also one a neighbour is as near to', () => {
+    // A trim of 1.76 mm at the end of this edge is within the polyline's deflection of the next edge too.
+    const target = tableTarget(arm, 5, ['edge', 5]);
+    const { value, error } = find(measureFeature(target, target.sourceMesh), 'length');
+    expect(value / millimetre).toBeCloseTo(91.525, 2);
+    expect(error! / millimetre).toBeLessThan(0.02);
+  });
+
+  it('is no shorter than the polyline through its points', () => {
+    const short = [...arm.measure.carriers.values()].flatMap((carrier) =>
+      graphOf(carrier).features.flatMap((feature) => {
+        if (feature.kind !== 'edge') {
+          return [];
+        }
+        const { value, error } = find(measureFeature(targetOf(carrier, feature, 'edge'), carrier), 'length');
+        const points = feature.closed ? [...feature.points, feature.points[0]!] : feature.points;
+        const polyline = points.slice(1).reduce((sum, point, index) => sum + point.distanceTo(points[index]!), 0);
+        return value + error! < polyline * millimetre ? [feature.id] : [];
+      }),
+    );
+    expect(short).toEqual([]);
+  });
+
+  it('is nothing to measure when no trim says where it runs', () => {
+    // Two lines in the middle of a plane face, beside no other.
+    const graph = graphOf(arm.carrierOf(7));
+    expect(featureOf(graph, 'edge', 16)).toBeDefined();
+    expect(featureOf(graph, 'edge', 17)).toBeUndefined();
+    expect(featureOf(graph, 'edge', 18)).toBeUndefined();
+  });
+
+  it('has its middle where both halves are as long', () => {
+    const edge = tableTarget(arm, 5, ['edge', 5]);
+    const { points, length } = edge.feature as EdgeFeature;
+    const middle = getMeasurementSource(edge.sourceMesh)!.refine({ ...edge, kind: 'midpoint' }).localPosition;
+    const aparts = points.map((point) => point.distanceTo(middle));
+    const nearest = aparts.indexOf(Math.min(...aparts));
+    const alongTo = (end: number): number =>
+      points.slice(1, end + 1).reduce((sum, point, index) => sum + point.distanceTo(points[index]!), 0);
+    const apart = points[nearest]!.distanceTo(middle);
+    expect(Math.abs(alongTo(nearest) - length / 2)).toBeLessThan(apart + 0.1);
+  });
+});
+
+it('spaces no planes that are out of parallel', async () => {
+  const nested = tableOf('fixtures/nested-bodies.table.bin.gz');
+  const cube = nested.header.parts.findIndex(({ name }) => name === 'core');
+  const [cos, sin] = [Math.cos(0.01), Math.sin(0.01)];
+  const { measure } = await show(
+    rewritten(nested, [
+      { part: cube, transform: at(0, 0, 0) },
+      { part: cube, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 40] },
+      { part: cube, transform: [1, 0, 0, 0, cos, sin, 0, -sin, cos, 0, 0, 40] },
+    ]),
+  );
+  const [first, level, tilted] = [...measure.carriers.values()].map((carrier) => {
+    const top = graphOf(carrier).features.find(
+      (feature) => feature.kind === 'face' && Math.abs(feature.normal.z) > 0.9,
+    );
+    return targetOf(carrier, top, 'face');
+  });
+  expect(find(measureTargetPair(first!, level!), 'plane-spacing').value / millimetre).toBeCloseTo(40, 9);
+  expect(measureTargetPair(first!, tilted!).map(({ operation }) => operation)).not.toContain('plane-spacing');
 });
 
 describe('a trim across patches', () => {
@@ -622,7 +842,7 @@ describe('a trim across patches', () => {
     for (let sample = 0; sample < samples; sample++) {
       dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
     }
-    expect(Math.abs(shape.curveLength(face, index) - dense)).toBeLessThan(2e-3);
+    expect(Math.abs(shape.curveLength(face, index).value - dense)).toBeLessThan(2e-3);
   });
 
   it('has its length where it only dips into the next patch', () => {
@@ -643,11 +863,11 @@ describe('a trim across patches', () => {
       dense += Math.hypot(...at([(sample + 0.5) / samples]).partials[0]!) / samples;
     }
     // Which patch holds the cut itself is settled to 1e-7 of `u`, which patches this far apart in size show.
-    expect(Math.abs(shape.curveLength(face, index) / dense - 1)).toBeLessThan(0.01);
+    expect(Math.abs(shape.curveLength(face, index).value / dense - 1)).toBeLessThan(0.01);
   });
 
   it('has its length where a patch is far narrower than the points of a run are apart', () => {
-    const want = bottle().shape.curveLength(face, index);
+    const want = bottle().shape.curveLength(face, index).value;
     const { shape, patches } = bottle();
     const cuts = [...new Set(patches.flatMap(({ box }) => [box[0]!, box[1]!]))].toSorted((a, b) => a - b);
     // The second patch keeps its shape over a ten-thousandth of its parameters.
@@ -656,7 +876,7 @@ describe('a trim across patches', () => {
       box.splice(0, 2, ...box.slice(0, 2).map((side) => (side === cuts[1] ? moved : side)));
     }
     expect(want).toBeGreaterThan(1);
-    expect(Math.abs(shape.curveLength(face, index) - want)).toBeLessThan(1e-6);
+    expect(Math.abs(shape.curveLength(face, index).value - want)).toBeLessThan(1e-6);
   });
 });
 

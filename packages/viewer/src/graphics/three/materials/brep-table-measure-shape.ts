@@ -7,6 +7,8 @@
 
 import { curveType, faceFlag, faceTableLimits, partWordsOf, readSurface } from '@taucad/brep-table-core';
 import type { BezierPatch, FaceTable, Frame, Surface } from '@taucad/brep-table-core';
+import { readTrim, straightTrim, trimRegion } from '#graphics/three/materials/brep-table-measure-trims.js';
+import type { Trim, TrimRegion } from '#graphics/three/materials/brep-table-measure-trims.js';
 
 /** A point or a direction. */
 export type Vector = readonly [number, number, number];
@@ -27,6 +29,8 @@ export type ShapePiece = Readonly<{
   holds: (parameters: readonly number[]) => boolean;
   /** Parameters to start a search from, over the whole of the piece's range: a face's trims may cut some off. */
   seeds: () => ReadonlyArray<readonly number[]>;
+  /** A ball around the whole piece: a centre and a radius, neither of which rests on samples. */
+  ball: () => Readonly<{ center: Vector; radius: number }>;
 }>;
 
 /**
@@ -36,13 +40,10 @@ export type ShapePiece = Readonly<{
  */
 export type ShapeCircle = Readonly<{ center: Vector; normal: Vector; radius: number }>;
 
-/** Words of a face, a loop and a curve record (face-table-v1.md §§ 5.1, 5.4, 5.5), and floats of a trim pole. */
-const recordWords = { face: 16, loop: 4, curve: 8, pole: 3 } as const;
+/** Words of a face, a loop and a curve record (face-table-v1.md §§ 5.1, 5.4, 5.5). */
+const recordWords = { face: 16, loop: 4, curve: 8 } as const;
 
 const tau = Math.PI * 2;
-
-/** Pieces a curved trim is cut into, for the inside test and for a search's seeds. */
-const trimPieces = { arc: 256, bezier: 64 } as const;
 
 export const add = (a: Vector, b: Vector, scale = 1): Vector => [
   a[0] + b[0] * scale,
@@ -115,8 +116,8 @@ const basisRoom = (): Readonly<{ values: Float64Array; slopes: Float64Array }> =
   values: new Float64Array(maximumDegree + 1),
   slopes: new Float64Array(maximumDegree + 1),
 });
-/** Scratch of {@link patchAt} and of the trim curves: no evaluation runs inside another. */
-const [basisU, basisV, basisT] = [basisRoom(), basisRoom(), basisRoom()];
+/** Scratch of {@link patchAt}: no evaluation runs inside another. */
+const [basisU, basisV] = [basisRoom(), basisRoom()];
 /** The homogeneous point, then its derivatives along `u` and `v`. */
 const sums = new Float64Array(12);
 
@@ -159,8 +160,8 @@ const isWithin = (value: number, low: number, high: number): boolean => {
   return value >= low - slack && value <= high + slack;
 };
 
-const patchHolding = (patches: readonly BezierPatch[], u: number, v: number): BezierPatch =>
-  patches.find(({ box: [u0, u1, v0, v1] }) => isWithin(u, u0, u1) && isWithin(v, v0, v1)) ?? patches[0]!;
+const holdsPlace = ({ box: [u0, u1, v0, v1] }: BezierPatch, u: number, v: number): boolean =>
+  isWithin(u, u0, u1) && isWithin(v, v0, v1);
 
 /** A surface at its parameters, with its derivatives; `undefined` for a kind no table on screen holds. */
 const surfaceEvaluator = (surface: Surface): ((u: number, v: number) => ShapeSample) | undefined => {
@@ -185,7 +186,14 @@ const surfaceEvaluator = (surface: Surface): ((u: number, v: number) => ShapeSam
       };
     }
     case 'bezierSet': {
-      return (u, v) => patchAt(surface, patchHolding(surface.patches, u, v), [u, v]);
+      // One place is mostly near the last.
+      let last = surface.patches[0]!;
+      return (u, v) => {
+        if (!holdsPlace(last, u, v)) {
+          last = surface.patches.find((patch) => holdsPlace(patch, u, v)) ?? surface.patches[0]!;
+        }
+        return patchAt(surface, last, [u, v]);
+      };
     }
     case 'revgen': {
       return undefined;
@@ -225,11 +233,17 @@ const integrate = (
 /** How far two ways to integrate a run of a length may differ, in millimetres: under the rounding of any table. */
 const lengthAgreement = 1e-8;
 
-/** A trim curve of a face: a line, an arc or a rational Bézier in the face's `(u, v)`, over `t` in [0, 1]. */
-type Trim = Readonly<{
-  type: number;
-  at: (t: number) => Readonly<{ u: number; v: number; du: number; dv: number }>;
-}>;
+/** A value and what it may be off by for how it was calculated, the table's own tolerances aside. */
+export type Calculated<Value> = Readonly<{ value: Value; error: number }>;
+
+/** The length of a curve over a run of its parameter, by a number of runs of 8 points. */
+const lengthOver = (piece: ShapePiece, ends: readonly [number, number], runs: number): number => {
+  let total = 0;
+  integrate(ends, runs, (at, weight) => {
+    total += weight * length(piece.at([at]).partials[0]!);
+  });
+  return total;
+};
 
 /**
  * The exact shape of one part.
@@ -246,11 +260,18 @@ export type BrepPartShape = Readonly<{
   /** A face as its surface, a piece a patch, and the curves around it. */
   facePieces: (face: number) => readonly ShapePiece[];
   /** The length of a trim curve in space, up to `t`. */
-  curveLength: (face: number, curve: number, t?: number) => number;
+  curveLength: (face: number, curve: number, t?: number) => Calculated<number>;
   /** The circle a trim curve is, when the records of the face and the curve say so, and how far around it goes. */
   circleOf: (face: number, curve: number) => (ShapeCircle & Readonly<{ sweep: number }>) | undefined;
-  /** The centroid of a face's area, in steps shorter than a frame; `undefined` for a face of no area. */
-  centroidSteps: (face: number) => Generator<void, Vector | undefined, void>;
+  /**
+   * The centroid of a face's area, in steps shorter than a frame; `undefined` for a face of no area. Its error counts how
+   * far a border `borderError` out of place moves it: far, for a sliver.
+   */
+  centroidSteps: (face: number, borderError: number) => Generator<void, Calculated<Vector> | undefined, void>;
+  /** Whether a face has the point of its surface at `(u, v)`. */
+  holds: (face: number, u: number, v: number) => boolean;
+  /** Whether the border of a face comes as near to the point at `(u, v)` as a distance; so it is told where in doubt. */
+  isNearBorder: (face: number, place: readonly [number, number], within: number) => boolean;
   /** Whether a face's surface is a fit, and whether some of its trims stand in for the kernel's. */
   isFitted: (face: number) => boolean;
   hasApproximatedTrims: (face: number) => boolean;
@@ -287,103 +308,90 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     const read = surface(face);
     return read === undefined ? undefined : surfaceEvaluator(read);
   });
-  const curvesOf = cached((face): readonly number[] => {
+  const loopsOf = (face: number): ReadonlyArray<readonly number[]> => {
     const at = face * recordWords.face;
-    const [firstLoop, loopCount] = [words.faces[at + 2]!, words.faces[at + 3]!];
-    const curves: number[] = [];
-    for (let loop = firstLoop; loop < firstLoop + loopCount; loop++) {
-      const first = words.loops[loop * recordWords.loop]!;
-      const count = words.loops[loop * recordWords.loop + 1]!;
-      for (let curve = first; curve < first + count; curve++) {
-        curves.push(curve);
-      }
-    }
-    return curves;
-  });
+    return Array.from({ length: words.faces[at + 3]! }, (_, index) => {
+      const loop = (words.faces[at + 2]! + index) * recordWords.loop;
+      return Array.from({ length: words.loops[loop + 1]! }, (_curve, place) => words.loops[loop]! + place);
+    });
+  };
+  const curvesOf = cached((face): readonly number[] => loopsOf(face).flat());
+  const trim = cached((curve): Trim => readTrim(words, curve));
 
-  const trim = cached((curve): Trim => {
-    const at = curve * recordWords.curve;
-    const type = words.curves[at]! & 0xff;
-    const float = (word: number): number => words.curveFloats[at + word]!;
-    if (type === curveType.arc) {
-      const [cu, cv, radius, start, sweep] = [float(1), float(2), float(3), float(4), float(5)];
-      return {
-        type,
-        at(t) {
-          const angle = start + sweep * t;
-          const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-          return { u: cu + radius * cos, v: cv + radius * sin, du: -radius * sin * sweep, dv: radius * cos * sweep };
-        },
-      };
-    }
-    if (type === curveType.bezier) {
-      const degree = (words.curves[at]! >>> 8) & 0xf;
-      const first = words.curves[at + 1]! * recordWords.pole;
-      const poles = words.trimPoles.subarray(first, first + (degree + 1) * recordWords.pole);
-      return {
-        type,
-        at(t) {
-          bernsteinInto(basisT, degree, t);
-          const sum = (weights: Float64Array, axis: number): number => {
-            let total = 0;
-            for (let index = 0; index <= degree; index++) {
-              total += weights[index]! * poles[index * recordWords.pole + axis]!;
-            }
-            return total;
-          };
-          const { values, slopes } = basisT;
-          const w = sum(values, 2);
-          const [u, v] = [sum(values, 0) / w, sum(values, 1) / w];
-          const dw = sum(slopes, 2);
-          return { u, v, du: (sum(slopes, 0) - u * dw) / w, dv: (sum(slopes, 1) - v * dw) / w };
-        },
-      };
-    }
-    // An intersection trim never reaches a table on screen; its chord stands in, as in the reference intersector.
-    const first = type === curveType.intersection ? 2 : 1;
-    const [ua, va, ub, vb] = [float(first), float(first + 1), float(first + 2), float(first + 3)];
-    return { type, at: (t) => ({ u: ua + (ub - ua) * t, v: va + (vb - va) * t, du: ub - ua, dv: vb - va }) };
-  });
-
-  /** A face's trims cut into segments `u0 v0 u1 v1`, for the even-odd test. */
-  const segments = cached((face): Float64Array => {
-    const out: number[] = [];
-    for (const curve of curvesOf(face)) {
-      const { type, at } = trim(curve);
-      const pieces = type === curveType.arc ? trimPieces.arc : type === curveType.bezier ? trimPieces.bezier : 1;
-      let from = at(0);
-      for (let piece = 1; piece <= pieces; piece++) {
-        const to = at(piece / pieces);
-        out.push(from.u, from.v, to.u, to.v);
-        from = to;
-      }
-    }
-    return Float64Array.from(out);
+  /** The sides of a face's parameter box, which are the border of a face without trims. */
+  const sidesOf = (face: number): readonly Trim[] => {
+    const [u0, u1, v0, v1] = boxOf(face);
+    return (
+      [
+        [u0, v0, u1, v0],
+        [u1, v0, u1, v1],
+        [u1, v1, u0, v1],
+        [u0, v1, u0, v0],
+      ] as const
+    ).map((side) => straightTrim(side));
+  };
+  const isUntrimmed = (face: number): boolean =>
+    (flags(face) & faceFlag.untrimmed) !== 0 || curvesOf(face).length === 0;
+  const region = cached((face): TrimRegion => {
+    const loops = loopsOf(face).filter((loop) => loop.length > 0);
+    return trimRegion(isUntrimmed(face) ? [sidesOf(face)] : loops.map((loop) => loop.map((index) => trim(index))));
   });
   const isInside = (face: number, u: number, v: number): boolean => {
     const [u0, u1, v0, v1] = boxOf(face);
-    if (!isWithin(u, u0, u1) || !isWithin(v, v0, v1)) {
-      return false;
-    }
-    if ((flags(face) & faceFlag.untrimmed) !== 0) {
-      return true;
-    }
-    const cuts = segments(face);
-    let inside = false;
-    for (let at = 0; at < cuts.length; at += 4) {
-      const [av, bv] = [cuts[at + 1]!, cuts[at + 3]!];
-      if (av > v !== bv > v && cuts[at]! + ((v - av) * (cuts[at + 2]! - cuts[at]!)) / (bv - av) > u) {
-        inside = !inside;
+    return isWithin(u, u0, u1) && isWithin(v, v0, v1) && (isUntrimmed(face) || region(face).holds(u, v));
+  };
+  const isNearBorder: BrepPartShape['isNearBorder'] = (face, [u, v], within) => {
+    const [along, across] = evaluator(face)!(u, v).partials as readonly [Vector, Vector];
+    const area = length(cross(along, across));
+    // A step of `(du, dv)` is no shorter than either part of it, less what they have in common.
+    const reach = [(within * length(across)) / area, (within * length(along)) / area] as const;
+    return !(area > 1e-9 * length(along) * length(across)) || region(face).isNear([u, v], reach);
+  };
+
+  /** No smaller than the length of a face's partial derivatives anywhere in a box; a Bézier set's is not known. */
+  const fastestIn = (read: Surface, [v0, v1]: readonly [number, number]): readonly [number, number] | undefined => {
+    switch (read.kind) {
+      case 'plane': {
+        return [1, 1];
+      }
+      case 'cylinder': {
+        return [read.radius, 1];
+      }
+      case 'cone': {
+        const sin = Math.sin(read.semiAngle);
+        return [Math.max(Math.abs(read.radius + v0 * sin), Math.abs(read.radius + v1 * sin)), 1];
+      }
+      case 'sphere': {
+        return [read.radius, read.radius];
+      }
+      case 'torus': {
+        return [read.major + read.minor, read.minor];
+      }
+      default: {
+        return undefined;
       }
     }
-    return inside;
+  };
+  /** The ball around points no farther than `beyond` from all of a piece. */
+  const ballAround = (points: readonly Vector[], beyond: number): Readonly<{ center: Vector; radius: number }> => {
+    let center: Vector = [0, 0, 0];
+    for (const point of points) {
+      center = add(center, point, 1 / points.length);
+    }
+    let radius = 0;
+    for (const point of points) {
+      radius = Math.max(radius, distance(point, center));
+    }
+    return { center, radius: beyond + radius };
   };
 
   /** A curve of the `(u, v)` plane of a face, on its surface. */
-  const onSurface = (face: number, evaluate: (u: number, v: number) => ShapeSample, { type, at }: Trim): ShapePiece => {
+  const onSurface = (face: number, evaluate: (u: number, v: number) => ShapeSample, border: Trim): ShapePiece => {
+    const { type, at, fastest } = border;
     const isStraight = type === curveType.line && surface(face)?.kind === 'plane';
     const seedCount = isStraight ? 2 : type === curveType.bezier ? 8 : 16;
-    return {
+    const seeds = Array.from({ length: seedCount + 1 }, (_, index) => [index / seedCount]);
+    const piece: ShapePiece = {
       low: [0],
       high: [1],
       at([t]) {
@@ -396,34 +404,60 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
         };
       },
       holds: () => true,
-      seeds: () => Array.from({ length: seedCount + 1 }, (_, index) => [index / seedCount]),
+      seeds: () => seeds,
+      ball() {
+        const [v0, v1] = boxOf(face).slice(2) as [number, number];
+        const speed = fastestIn(surface(face)!, [v0, v1]);
+        // Between two places a curve is no farther from both than half its way from one to the other.
+        const longest =
+          speed === undefined
+            ? Math.max(...seeds.slice(1).map(([to], index) => lengthOver(piece, [seeds[index]![0]!, to!], 1)))
+            : (fastest[0] * speed[0] + fastest[1] * speed[1]) / seedCount;
+        return ballAround(
+          seeds.map((seed) => piece.at(seed).point),
+          longest / 2,
+        );
+      },
     };
+    return piece;
   };
   const curve = (face: number, index: number): ShapePiece | undefined => {
     const evaluate = evaluator(face);
     return evaluate === undefined ? undefined : onSurface(face, evaluate, trim(index));
   };
 
-  /** The boxes of a face's parameters on each of which its surface is smooth. */
-  const smoothBoxes = (face: number): ReadonlyArray<readonly [number, number, number, number]> => {
-    const box = boxOf(face);
-    const read = surface(face);
-    if (read?.kind !== 'bezierSet') {
-      return [box];
-    }
-    return read.patches.flatMap(({ box: patch }) => {
-      const [u0, u1] = [Math.max(patch[0], box[0]), Math.min(patch[1], box[1])];
-      const [v0, v1] = [Math.max(patch[2], box[2]), Math.min(patch[3], box[3])];
-      return u1 > u0 && v1 > v0 ? [[u0, u1, v0, v1] as const] : [];
-    });
-  };
+  /** The boxes of a face's parameters on each of which its surface is smooth, with the patch of a Bézier set there. */
+  const smoothPatches = cached(
+    (face): ReadonlyArray<Readonly<{ box: readonly [number, number, number, number]; patch?: BezierPatch }>> => {
+      const box = boxOf(face);
+      const read = surface(face);
+      if (read?.kind !== 'bezierSet') {
+        return [{ box }];
+      }
+      return read.patches.flatMap((patch) => {
+        const [u0, u1] = [Math.max(patch.box[0], box[0]), Math.min(patch.box[1], box[1])];
+        const [v0, v1] = [Math.max(patch.box[2], box[2]), Math.min(patch.box[3], box[3])];
+        return u1 > u0 && v1 > v0 ? [{ box: [u0, u1, v0, v1] as const, patch }] : [];
+      });
+    },
+  );
+  /** Where the patches of a face meet, along `u` and along `v`. */
+  const cutsOf = cached((face): Readonly<Record<'u' | 'v', readonly number[]>> => {
+    const boxes = smoothPatches(face).map(({ box }) => box);
+    const sorted = (values: readonly number[]): readonly number[] => [...new Set(values)].toSorted((a, b) => a - b);
+    return {
+      u: sorted(boxes.flatMap(([from, to]) => [from, to])),
+      v: sorted(boxes.flatMap((box) => box.slice(2))),
+    };
+  });
   const facePieces = cached((face): readonly ShapePiece[] => {
     const evaluate = evaluator(face);
     const read = surface(face);
     if (evaluate === undefined || read === undefined) {
       return [];
     }
-    const boxes = smoothBoxes(face);
+    const patches = smoothPatches(face);
+    const boxes = patches.map(({ box }) => box);
     /** Seeds along a side: one an eighth of a turn, or a few where the surface is straight or a patch is one of many. */
     const countAlong = (from: number, to: number, isAngle: boolean): number =>
       isAngle
@@ -432,7 +466,7 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
           ? 3
           : 7;
     const isAngleV = read.kind === 'sphere' || read.kind === 'torus';
-    const surfaces = boxes.map(([u0, u1, v0, v1]): ShapePiece => {
+    const surfaces = patches.map(({ box: [u0, u1, v0, v1], patch }): ShapePiece => {
       const [countU, countV] = [
         countAlong(u0, u1, read.kind !== 'plane' && read.kind !== 'bezierSet'),
         countAlong(v0, v1, isAngleV),
@@ -440,7 +474,8 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
       return {
         low: [u0, v0],
         high: [u1, v1],
-        at: ([u, v]) => evaluate(u!, v!),
+        at: ([u, v]) =>
+          patch !== undefined && read.kind === 'bezierSet' ? patchAt(read, patch, [u!, v!]) : evaluate(u!, v!),
         holds: ([u, v]) => isInside(face, u!, v!),
         seeds() {
           const seeds: Array<readonly number[]> = [];
@@ -451,96 +486,71 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
           }
           return seeds;
         },
+        ball() {
+          if (patch !== undefined) {
+            // A patch lies in the hull of its poles.
+            const { poles } = patch;
+            const hull = Array.from({ length: poles.length / 4 }, (_, pole): Vector => {
+              const w = poles[pole * 4 + 3]!;
+              return [poles[pole * 4]! / w, poles[pole * 4 + 1]! / w, poles[pole * 4 + 2]! / w];
+            });
+            return ballAround(hull, 0);
+          }
+          const [fastU, fastV] = fastestIn(read, [v0, v1]) ?? [Infinity, Infinity];
+          // Each seed is in the middle of its part of the box.
+          return ballAround(
+            this.seeds().map((seed) => this.at(seed).point),
+            (fastU * (u1 - u0)) / countU / 2 + (fastV * (v1 - v0)) / countV / 2,
+          );
+        },
       };
     });
-    const [u0, u1, v0, v1] = boxOf(face);
-    const side = ([ua, va, ub, vb]: readonly [number, number, number, number]): Trim => ({
-      type: curveType.line,
-      at: (t) => ({ u: ua + (ub - ua) * t, v: va + (vb - va) * t, du: ub - ua, dv: vb - va }),
-    });
-    const around =
-      curvesOf(face).length > 0
-        ? curvesOf(face).map((index) => trim(index))
-        : [side([u0, v0, u1, v0]), side([u1, v0, u1, v1]), side([u1, v1, u0, v1]), side([u0, v1, u0, v0])];
+    const around = curvesOf(face).length > 0 ? curvesOf(face).map((index) => trim(index)) : sidesOf(face);
     return [...surfaces, ...around.map((boundary) => onSurface(face, evaluate, boundary))];
   });
 
-  /** Where a trim crosses from one patch to another, and the ends of eight runs: between two of them it is smooth. */
-  const patchEnds = new Map<number, readonly number[]>();
-  const patchEndsOf = (face: number, index: number): readonly number[] => {
-    const known = patchEnds.get(index);
-    if (known !== undefined) {
-      return known;
-    }
-    const { at } = trim(index);
-    const crossings = (places: readonly number[], isPast: (t: number) => boolean): readonly number[] =>
-      places.slice(1).flatMap((to, step) => {
-        let [low, high] = [places[step]!, to];
-        const isLowPast = isPast(low);
-        if (isLowPast === isPast(high)) {
-          return [];
-        }
-        for (let halving = 0; halving < 48; halving++) {
-          const middle = (low + high) / 2;
-          if (isPast(middle) === isLowPast) {
-            low = middle;
-          } else {
-            high = middle;
-          }
-        }
-        return [high];
-      });
-    const steps = Array.from({ length: 33 }, (_, step) => step / 32);
-    // Between two turns of `u` a cut is crossed once at most, so a trim that only dips into a patch is seen too.
-    const turns = [...crossings(steps, (t) => at(t).du > 0), ...crossings(steps, (t) => at(t).dv > 0)];
-    const places = [...steps, ...turns].toSorted((a, b) => a - b);
-    const boxes = smoothBoxes(face);
-    const ends = [
-      ...Array.from({ length: 9 }, (_, run) => run / 8),
-      ...[...new Set(boxes.flatMap(([from, to]) => [from, to]))].flatMap((cut) =>
-        crossings(places, (t) => at(t).u > cut),
-      ),
-      ...[...new Set(boxes.flatMap((box) => [box[2], box[3]]))].flatMap((cut) =>
-        crossings(places, (t) => at(t).v > cut),
-      ),
-    ];
-    const sorted = ends.toSorted((a, b) => a - b);
-    patchEnds.set(index, sorted);
-    return sorted;
-  };
+  /** The ends of the runs along a trim on each of which its surface is smooth: a patch it only dips into is one too. */
+  const runsOf = cached((index: number) => {
+    const { meets } = trim(index);
+    return cached((face): readonly number[] => {
+      const cuts = cutsOf(face);
+      const ends = (['u', 'v'] as const).flatMap((axis) =>
+        surface(face)?.kind === 'bezierSet' ? cuts[axis].flatMap((cut) => meets(axis, cut)) : [],
+      );
+      return [0, ...ends.toSorted((a, b) => a - b), 1];
+    });
+  });
 
-  const curveLength = (face: number, index: number, t = 1): number => {
+  const curveLength: BrepPartShape['curveLength'] = (face, index, t = 1) => {
     const piece = curve(face, index);
     if (piece === undefined || t <= 0) {
-      return 0;
+      return { value: 0, error: 0 };
     }
-    const over = (ends: readonly [number, number], runs: number): number => {
-      let total = 0;
-      integrate(ends, runs, (at, weight) => {
-        total += weight * length(piece.at([at]).partials[0]!);
-      });
-      return total;
-    };
-    if (surface(face)?.kind !== 'bezierSet') {
-      return over([0, t], trim(index).type === curveType.line ? 2 : 8);
-    }
-    // The speed can jump from patch to patch, so each is a run of its own, halved until its halves agree.
+    // Each smooth run is halved until its halves agree; what they still differ by is the error.
+    let error = 0;
     const settled = ([from, to]: readonly [number, number], whole: number, halvings: number): number => {
       const middle = (from + to) / 2;
-      const [low, high] = [over([from, middle], 1), over([middle, to], 1)];
-      return halvings === 0 || Math.abs(low + high - whole) <= lengthAgreement
-        ? low + high
-        : settled([from, middle], low, halvings - 1) + settled([middle, to], high, halvings - 1);
+      const [low, high] = [lengthOver(piece, [from, middle], 1), lengthOver(piece, [middle, to], 1)];
+      const apart = Math.abs(low + high - whole);
+      if (halvings === 0 || apart <= lengthAgreement) {
+        error += apart;
+        return low + high;
+      }
+      return settled([from, middle], low, halvings - 1) + settled([middle, to], high, halvings - 1);
     };
-    const ends = [...patchEndsOf(face, index).filter((end) => end < t), t];
-    let total = 0;
+    const ends = [...runsOf(index)(face).filter((end) => end < t), t];
+    const steps = trim(index).type === curveType.line && surface(face)?.kind !== 'bezierSet' ? 1 : 4;
+    let value = 0;
     for (const [run, to] of ends.entries()) {
-      if (run > 0) {
-        const from = ends[run - 1]!;
-        total += settled([from, to], over([from, to], 1), 32);
+      const from = ends[run - 1];
+      if (from !== undefined) {
+        for (let step = 0; step < steps; step++) {
+          const part = [from + ((to - from) * step) / steps, from + ((to - from) * (step + 1)) / steps] as const;
+          value += settled(part, lengthOver(piece, part, 1), 32);
+        }
       }
     }
-    return total;
+    return { value, error };
   };
 
   // oxlint-disable-next-line complexity -- One case a surface kind.
@@ -590,60 +600,121 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     return undefined;
   };
 
-  const centroidSteps = function* (face: number): Generator<void, Vector | undefined, void> {
+  const centroidSteps: BrepPartShape['centroidSteps'] = function* (face, borderError) {
     const evaluate = evaluator(face);
     const read = surface(face);
     if (evaluate === undefined || read === undefined) {
       return undefined;
     }
-    const moments = [0, 0, 0, 0];
-    const visit = (u: number, v: number, weight: number): void => {
-      const { point, partials } = evaluate(u, v);
-      const area = weight * length(cross(partials[0]!, partials[1]!));
-      moments[0]! += area * point[0];
-      moments[1]! += area * point[1];
-      moments[2]! += area * point[2];
-      moments[3]! += area;
-    };
-    const boxes = smoothBoxes(face);
+    /** The moments and the area, by a fine rule and by one half as fine. */
+    const [fine, rough] = [
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ];
+    const visitor =
+      (moments: number[]) =>
+      (u: number, v: number, weight: number): void => {
+        const { point, partials } = evaluate(u, v);
+        const area = weight * length(cross(partials[0]!, partials[1]!));
+        moments[0]! += area * point[0];
+        moments[1]! += area * point[1];
+        moments[2]! += area * point[2];
+        moments[3]! += area;
+      };
+    const rules = [
+      [fine, 2],
+      [rough, 1],
+    ] as const;
     const [u0, , v0] = boxOf(face);
+    /** How long the border is, and how far its places are from the first of them, at most. */
+    const border: { length: number; first: Vector | undefined; spread: number } = {
+      length: 0,
+      first: undefined,
+      spread: 0,
+    };
     if (curvesOf(face).length === 0) {
-      for (const [from, to, below, above] of boxes) {
-        yield;
-        integrate([below, above], 4, (v, weightV) => {
-          integrate([from, to], 4, (u, weightU) => {
-            visit(u, v, weightU * weightV);
+      for (const {
+        box: [from, to, below, above],
+      } of smoothPatches(face)) {
+        for (const [moments, runs] of rules) {
+          yield;
+          const visit = visitor(moments);
+          integrate([below, above], 2 * runs, (v, weightV) => {
+            integrate([from, to], 2 * runs, (u, weightU) => {
+              visit(u, v, weightU * weightV);
+            });
           });
-        });
+        }
       }
     } else {
       // Green's theorem: the area right of `u0` and left of each trim, signed by which way the trim runs.
-      const cutsU = [...new Set(boxes.flatMap(([from, to]) => [from, to]))].toSorted((a, b) => a - b);
+      const cuts = cutsOf(face).u;
+      /** Adds a level run of an analytic surface from `u0`, of which the integral is known. */
+      const visitRun = (moments: number[], [u, v]: readonly [number, number], weight: number): void => {
+        const [from, to] = [evaluate(u0, v), evaluate(u, v)];
+        const [along, across] = to.partials as readonly [Vector, Vector];
+        const share = weight * length(cross(along, across));
+        const span = u - u0;
+        let sum: Vector;
+        if (read.kind === 'bezierSet' || read.kind === 'revgen' || read.kind === 'plane') {
+          sum = add(add([0, 0, 0], from.point, span / 2), to.point, span / 2);
+        } else {
+          // Around the axis: the middle of the circle, and what turns, whose derivative is the partial's.
+          const { origin, z } = read.frame;
+          const middle = add(origin, z, dot(subtract(to.point, origin), z));
+          sum = subtract(add([0, 0, 0], middle, span), subtract(along, from.partials[0]!));
+        }
+        moments[0]! += share * sum[0];
+        moments[1]! += share * sum[1];
+        moments[2]! += share * sum[2];
+        moments[3]! += share * span;
+      };
       for (const index of curvesOf(face)) {
-        yield;
         const { type, at } = trim(index);
-        const runs = type === curveType.line && read.kind !== 'bezierSet' ? 1 : 4;
-        integrate([0, 1], runs, (t, weight) => {
-          const { u, v, dv } = at(t);
-          if (dv === 0) {
-            return;
+        const ends = runsOf(index)(face);
+        const steps = type === curveType.line && read.kind !== 'bezierSet' ? 1 : Math.ceil(2 / (ends.length - 1));
+        for (const [run, end] of ends.slice(1).entries()) {
+          for (const [moments, runs] of rules) {
+            yield;
+            const visit = visitor(moments);
+            integrate([ends[run]!, end], steps * runs, (t, weight) => {
+              const { u, v, du, dv } = at(t);
+              const clampedV = Math.max(v, v0);
+              if (runs === 2) {
+                const { point, partials } = evaluate(u, clampedV);
+                border.first ??= point;
+                border.length += weight * length(add(add([0, 0, 0], partials[0]!, du), partials[1]!, dv));
+                border.spread = Math.max(border.spread, distance(point, border.first));
+              }
+              if (dv === 0) {
+                return;
+              }
+              if (read.kind !== 'bezierSet') {
+                visitRun(moments, [u, clampedV], weight * dv);
+                return;
+              }
+              const places = [u0, ...cuts.filter((cut) => cut > u0 && cut < u), u];
+              for (const [place, to] of places.slice(1).entries()) {
+                integrate([places[place]!, to], 1, (along, inner) => {
+                  visit(along, clampedV, inner * weight * dv);
+                });
+              }
+            });
           }
-          const ends = [u0, ...cutsU.filter((cut) => cut > u0 && cut < u), u];
-          const clampedV = Math.max(v, v0);
-          for (const [place, end] of ends.slice(1).entries()) {
-            integrate(
-              [ends[place]!, end],
-              read.kind === 'plane' || read.kind === 'bezierSet' ? 1 : 2,
-              (along, inner) => {
-                visit(along, clampedV, inner * weight * dv);
-              },
-            );
-          }
-        });
+        }
       }
     }
-    const area = moments[3]!;
-    return Math.abs(area) < 1e-12 ? undefined : [moments[0]! / area, moments[1]! / area, moments[2]! / area];
+    const centroidOf = ([x, y, z, area]: readonly number[]): Vector => [x! / area!, y! / area!, z! / area!];
+    const area = Math.abs(fine[3]!);
+    if (!(area >= 1e-12)) {
+      return undefined;
+    }
+    const value = centroidOf(fine);
+    // Each bit of border out of place moves the centroid by its share of the area, times how far it is from it.
+    return {
+      value,
+      error: distance(value, centroidOf(rough)) + (2 * borderError * border.length * border.spread) / area,
+    };
   };
 
   return {
@@ -655,6 +726,8 @@ export const readBrepPartShape = (table: FaceTable, part: number): BrepPartShape
     curveLength,
     circleOf,
     centroidSteps,
+    holds: isInside,
+    isNearBorder,
     isFitted: (face) => (flags(face) & faceFlag.fitted) !== 0,
     hasApproximatedTrims: (face) => (flags(face) & faceFlag.approximatedTrims) !== 0,
   };

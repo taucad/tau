@@ -5,7 +5,8 @@
  * the rounding of 64-bit floats. A search from samples is no proof: a dip narrower than the samples are apart can be missed.
  */
 
-import { add, distance, dot, subtract } from '#graphics/three/materials/brep-table-measure-shape.js';
+import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
+import { distance, dot, subtract } from '#graphics/three/materials/brep-table-measure-shape.js';
 import type { ShapePiece, Vector } from '#graphics/three/materials/brep-table-measure-shape.js';
 
 /** Samples each pair of pieces is refined from, and as many again of those on the trimmed face. */
@@ -16,6 +17,9 @@ const maximumSteps = 40;
 
 /** How many pairs of pieces are looked at between two yields. */
 const pairsPerStep = 20_000;
+
+/** Rows the pairs of two large shapes are put in, by distance. */
+const pairRows = 1024;
 
 type Objective = (x: readonly number[]) => Readonly<{ value: number; gradient: readonly number[] }>;
 
@@ -141,12 +145,14 @@ const minimize = (objective: Objective, range: Range, start: readonly number[]):
   return { x: at.x, value: at.now.value };
 };
 
-/** A piece in the frame two shapes share, with its samples and a ball around it. */
+/** A piece in the frame two shapes share, with its samples and a ball that holds all of it. */
 type Placed = Readonly<{
   piece: ShapePiece;
   samples: ReadonlyArray<Readonly<{ at: readonly number[]; point: Vector; isHeld: boolean }>>;
   center: Vector;
   radius: number;
+  /** Whether a sample is on the shape: the trims can leave nothing of a patch, and then its ball bounds no distance. */
+  isPresent: boolean;
 }>;
 
 /**
@@ -157,43 +163,24 @@ type Placed = Readonly<{
 export type MeasuredShape = readonly Placed[];
 
 /**
- * Samples the pieces of a shape.
+ * Samples the pieces of a shape, a step a piece.
  *
  * @param pieces - The pieces, in one frame.
- * @returns The shape, for {@link nearestSteps} and {@link extentOf}; keep it for the next search.
+ * @returns The shape, for {@link nearestSteps} and {@link farthestAlong}; keep it for the next search.
  * @public
  */
-export const placeShape = (pieces: readonly ShapePiece[]): MeasuredShape =>
-  pieces.map((piece) => {
+export function* placeSteps(pieces: readonly ShapePiece[]): Generator<void, MeasuredShape, void> {
+  const placed: Placed[] = [];
+  for (const piece of pieces) {
     const samples = piece.seeds().map((at) => ({ at, point: piece.at(at).point, isHeld: piece.holds(at) }));
-    // The ends of the range too: the ball holds the whole piece.
-    const corners =
-      piece.low.length === 0
-        ? []
-        : piece.low.length === 1
-          ? [piece.low, piece.high]
-          : [
-              [piece.low[0]!, piece.low[1]!],
-              [piece.low[0]!, piece.high[1]!],
-              [piece.high[0]!, piece.low[1]!],
-              [piece.high[0]!, piece.high[1]!],
-            ];
-    const points = [...samples.map(({ point }) => point), ...corners.map((corner) => piece.at(corner).point)];
-    let center: Vector = [0, 0, 0];
-    for (const point of points) {
-      center = add(center, point, 1 / points.length);
-    }
-    let radius = 0;
-    for (const point of points) {
-      radius = Math.max(radius, distance(point, center));
-    }
-    // Between two samples a piece can bulge, by less than they are apart.
-    let gap = 0;
-    for (const [index, { point }] of samples.entries()) {
-      gap = index === 0 ? 0 : Math.max(gap, Math.min(distance(point, samples[index - 1]!.point), radius));
-    }
-    return { piece, samples, center, radius: radius + (piece.low.length === 0 ? 0 : gap / 2) };
-  });
+    placed.push({ piece, samples, ...piece.ball(), isPresent: samples.some(({ isHeld }) => isHeld) });
+    yield;
+  }
+  return placed;
+}
+
+/** {@link placeSteps} at once, for a face or an edge. */
+export const placeShape = (pieces: readonly ShapePiece[]): MeasuredShape => finishSteps(placeSteps(pieces));
 
 /**
  * The nearest points of two shapes.
@@ -223,8 +210,12 @@ const startsOf = <Start extends Readonly<{ x: readonly number[]; score: number }
   return starts;
 };
 
-/** Searches one pair of pieces; answers `best` when nothing nearer is on both. */
-const searchPair = (a: Placed, b: Placed, best: NearestPoints | undefined): NearestPoints | undefined => {
+/** Searches one pair of pieces, a step a start; answers `best` when nothing nearer is on both. */
+function* searchPair(
+  a: Placed,
+  b: Placed,
+  best: NearestPoints | undefined,
+): Generator<void, NearestPoints | undefined, void> {
   const split = a.piece.low.length;
   const box = { low: [...a.piece.low, ...b.piece.low], high: [...a.piece.high, ...b.piece.high] };
   const spans = box.low.map((from, index) => box.high[index]! - from);
@@ -283,52 +274,59 @@ const searchPair = (a: Placed, b: Placed, best: NearestPoints | undefined): Near
   ]);
   for (const { x } of starts) {
     accept(minimize(objective, box, x).x);
+    yield;
   }
   return found;
-};
+}
 
 /**
  * Finds the nearest points of two shapes, in steps far shorter than a frame.
  *
  * @param first - One shape.
  * @param second - The other, in the same frame.
+ * @param known - Points already found, which are the answer when these shapes have none nearer.
  * @returns The points, after the steps; `undefined` for a shape of no pieces.
  * @public
  */
 export function* nearestSteps(
   first: MeasuredShape,
   second: MeasuredShape,
+  known?: NearestPoints,
 ): Generator<void, NearestPoints | undefined, void> {
-  // No pair is farther apart than the first samples of two pieces.
-  let atMost = Infinity;
+  const isLarge = first.length * second.length > pairsPerStep;
+  // The shapes are no farther apart than the far sides of two balls that both hold some of them.
+  let atMost = known?.distance ?? Infinity;
+  const present = second.filter(({ isPresent }) => isPresent);
   for (const a of first) {
-    for (const b of second) {
+    for (const b of a.isPresent ? present : []) {
       atMost = Math.min(atMost, distance(a.center, b.center) + a.radius + b.radius);
     }
-    if (second.length * first.length > pairsPerStep) {
+    if (isLarge) {
       yield;
     }
   }
-  const pairs: Array<readonly [number, Placed, Placed]> = [];
+  // By how near they can be, in rows, so that only the rows looked at are sorted.
+  const rows = Array.from({ length: isLarge ? pairRows : 1 }, (): Array<readonly [number, Placed, Placed]> => []);
+  const rowsPerLength = atMost > 0 && atMost < Infinity ? (rows.length - 1) / atMost : 0;
   for (const a of first) {
     for (const b of second) {
       const least = Math.max(0, distance(a.center, b.center) - a.radius - b.radius);
       if (least <= atMost) {
-        pairs.push([least, a, b]);
+        rows[Math.floor(least * rowsPerLength)]!.push([least, a, b]);
       }
     }
-    if (second.length * first.length > pairsPerStep) {
+    if (isLarge) {
       yield;
     }
   }
-  pairs.sort(([a], [b]) => a - b);
-  let best: NearestPoints | undefined;
-  for (const [least, a, b] of pairs) {
-    if (best !== undefined && (least >= best.distance || best.distance === 0)) {
-      break;
+  let best = known;
+  for (const row of rows) {
+    for (const [least, a, b] of row.sort(([one], [other]) => one - other)) {
+      if (best !== undefined && (least >= best.distance || best.distance === 0)) {
+        return best;
+      }
+      best = yield* searchPair(a, b, best);
     }
-    best = searchPair(a, b, best);
-    yield;
   }
   return best;
 }

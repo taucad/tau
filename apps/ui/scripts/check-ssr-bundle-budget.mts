@@ -193,6 +193,11 @@ const checkSsrBundleBudget = (): void => {
     console.error(
       `MEASURE du-before-sync=${before}KiB du-after-sync=${after}KiB files=${count} sum=${sumFileBytes(serverDirectory)} rounded=${rounded} fileBlocks=${fileBlocks} directoryBlocks=${directoryBlocks}`,
     );
+    // A second copy without the deleted source maps, as a restore from the build cache is.
+    const copy = `${serverDirectory}-copy`;
+    execSync(`rm -rf ${copy} && cp -r ${serverDirectory} ${copy}`);
+    console.error(`COPY du=${execSync(`du -sk ${copy}`, { encoding: 'utf8' }).trim()} sum=${sumFileBytes(copy)}`);
+    console.error(execSync(`ls -ld ${copy}/assets ${serverDirectory}/assets && rm -rf ${copy}`, { encoding: 'utf8' }));
     console.error(execSync(`df -T ${serverDirectory}`, { encoding: 'utf8' }));
     console.error(lines.join('\n'));
     process.exitCode = 1;

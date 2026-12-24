@@ -20,6 +20,7 @@ use crate::inspect::Measured;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
+use crate::reads::{Files, Planner, Recorder};
 use crate::source::ParameterOverride;
 
 /// Names one shape for good: the same on every launch and every device.
@@ -119,18 +120,27 @@ impl Stop {
     }
 }
 
-/// The project's files, by path from its root with `/` between names. The only files a model
-/// can reach.
-pub(crate) trait Files {
-    fn read(&self, path: &str) -> Option<Vec<u8>>;
-}
-
-/// A model: the file it starts in, what else it may read, and the values set by hand.
+/// A model: the file it starts in, what it may read, and the values set by hand.
 pub(crate) struct Input<'a> {
     pub path: &'a str,
-    pub source: &'a str,
-    pub files: &'a dyn Files,
+    /// Writes down what is read, which decides when the plan can be used again. Read files
+    /// through this and nothing else.
+    pub files: &'a Recorder<'a>,
     pub overrides: &'a [ParameterOverride],
+    /// Plans other files, so a model can be made of models.
+    #[expect(dead_code, reason = "assemblies plan their parts")]
+    pub planner: &'a Planner,
+}
+
+impl Input<'_> {
+    /// The text of the file the model starts in.
+    pub fn text(&self) -> Result<String, EngineError> {
+        let missing = || EngineError::Geometry { reason: format!("There is no file “{}”", self.path) };
+        let bytes = self.files.read(self.path).ok_or_else(missing)?;
+        std::str::from_utf8(&bytes)
+            .map(str::to_owned)
+            .map_err(|_| EngineError::Geometry { reason: format!("“{}” is not text", self.path) })
+    }
 }
 
 pub(crate) trait Kernel: Send + Sync {

@@ -44,6 +44,7 @@ A phone app in which the main action is to say what you want. An assistant write
 - A request never ends quietly on a model that changed since it was measured, that is broken, or that differs from what the assistant meant without it having been told. Findings go back at most three times; then the person is told.
 - An edit made against an older model never lands.
 - The caches leave at least half of the available memory free.
+- A plan that is used again is the plan its program would give now, whichever files changed, appeared or went (`core/src/reuse.rs`).
 
 ## The assistant's feedback loop
 
@@ -55,7 +56,7 @@ A phone app in which the main action is to say what you want. An assistant write
 
 ## Known limits
 
-- A model cannot use `include` or `use`, so OpenSCAD libraries such as BOSL2 are not available.
+- The engine follows `include` and `use` between a project's files, but the app does not give it more than one file yet, so OpenSCAD libraries such as BOSL2 are not available.
 - The core cannot interrupt a single slow boolean. Newer edits wait for it and then skip straight to the last one. Closing a project stops the build at its next part.
 - Sign-in shows “Tau Desktop” as the app's name (D9).
 - The App Store asks apps that offer Google or GitHub sign-in to offer Sign in with Apple as well. TestFlight's internal group does not need it.

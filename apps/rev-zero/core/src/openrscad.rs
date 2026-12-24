@@ -12,10 +12,11 @@ use openrscad_ir::Node;
 
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
-use crate::kernel::{BUILD, Files, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::kernel::{BUILD, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::mesh::PartMesh;
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
+use crate::reads::Files;
 use crate::source;
 
 /// Evaluation steps before a model is refused. The evaluator cannot be interrupted.
@@ -68,18 +69,18 @@ fn resolve(path: &str, from: &str) -> Option<String> {
 impl FileResolver for Resolver<'_> {
     fn load(&self, path: &str, from_dir: &str) -> Option<LoadedFile> {
         let key = resolve(path, from_dir)?;
-        let source = String::from_utf8(self.0.read(&key)?).ok()?;
+        let source = std::str::from_utf8(&self.0.read(&key)?).ok()?.to_owned();
         let dir = key.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
         Some(LoadedFile { key, source, dir })
     }
 
     fn load_bytes(&self, path: &str, from_dir: &str) -> Option<Vec<u8>> {
-        self.0.read(&resolve(path, from_dir)?)
+        self.0.read(&resolve(path, from_dir)?).map(|bytes| bytes.to_vec())
     }
 }
 
 fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Vec<String>), EngineError> {
-    let text = input.source;
+    let text = &*input.text()?;
     let mut program = openrscad_syntax::parse(text)
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
@@ -137,8 +138,9 @@ impl Kernel for OpenRscad {
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
         let (output, _) = evaluate(input)?;
         stop.check()?;
-        let outline = crate::engine::model_outline(input.source.to_owned());
-        let places = Places::new(input.source, &outline);
+        let text = &*input.text()?;
+        let outline = crate::engine::model_outline(text.to_owned());
+        let places = Places::new(text, &outline);
         let mut cache = lock(&self.cache);
         let kernel = RustManifoldKernel::new();
         let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };

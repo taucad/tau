@@ -46,6 +46,7 @@ import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#paramet
 import { judgeAnswer } from '#tracer/library-answers.js';
 import { createOriginLedger, libraryObjectsIn, partsOf } from '#tracer/object-origins.js';
 import type { OriginLedger, Origins } from '#tracer/object-origins.js';
+import { redefinedBuiltIn } from '#tracer/rewrite/scalar-rewrite.js';
 import type { TraceRewriteGap } from '#tracer/source-transform.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
@@ -188,6 +189,14 @@ const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number>
   return into;
 };
 
+/** How many functions a value holds, as the seam looks for them. */
+const functionsIn = (value: unknown, depth = 0): number =>
+  typeof value === 'function'
+    ? 1
+    : depth > 6 || typeof value !== 'object' || value === null || !(Array.isArray(value) || isPlainObject(value))
+      ? 0
+      : Object.values(value).reduce((sum: number, item) => sum + functionsIn(item, depth + 1), 0);
+
 /** A value as it is now: a script may change an array or a plain object after it gave it to an operation. */
 const snapshotOf = (value: unknown, depth = 0): unknown => {
   if (typeof value !== 'object' || value === null || isScalar(value) || depth > 6) {
@@ -205,7 +214,18 @@ const snapshotOf = (value: unknown, depth = 0): unknown => {
  * The scalar runtime with its tests observed, so a structural reason can name the site that caused it. Every helper
  * behaves exactly as the runtime's.
  */
-const observedRuntime = (uses: TestUse[]): typeof scalarRuntime => {
+const observedRuntime = (uses: TestUse[], calls: { site: number }): typeof scalarRuntime => {
+  /** The same helper, with the call that runs now noted. */
+  const during = <F extends (...values: never[]) => unknown>(helper: F): F =>
+    ((...values: never[]) => {
+      const outer = calls.site;
+      calls.site = Number((values as readonly unknown[])[2] ?? -1);
+      try {
+        return helper(...values);
+      } finally {
+        calls.site = outer;
+      }
+    }) as F;
   const observe = <F extends (...values: never[]) => unknown>(kind: string, helper: F, siteIndex: number): F =>
     ((...values: never[]) => {
       const list: readonly unknown[] = values;
@@ -237,6 +257,8 @@ const observedRuntime = (uses: TestUse[]): typeof scalarRuntime => {
     str: observe('escape', runtime.str, 1),
     key: observe('escape', runtime.key, 1),
     bit: observe('escape', runtime.bit, 3),
+    call: during(runtime.call),
+    method: during(runtime.method),
   };
 };
 
@@ -319,7 +341,12 @@ export const executeTracedModule = async <T>(
 const createTracerCache = (
   tier: OperationTier,
   tracer: ScalarTracer,
-  { recordOrigin }: OriginLedger,
+  how: Pick<OriginLedger, 'recordOrigin'> & {
+    /** Whether the call of the script that runs now hands over one callback, which keeps nothing. */
+    readonly isQuiet: () => boolean;
+    /** Told when no operation runs any more. */
+    readonly onSettled: (operation: TracedOperation) => void;
+  },
 ): {
   readonly cache: OperationCache;
   /** The operations that run now, outermost first. */
@@ -363,6 +390,7 @@ const createTracerCache = (
         clauses: [],
         returned: new Set(),
         handed: [],
+        isQuiet: running.length === 0 && how.isQuiet() && functionsIn(request.resolved) === 1,
       };
       operations.push(record);
       // The library and the tier share this array, so the counting callback replaces the argument in place.
@@ -384,13 +412,16 @@ const createTracerCache = (
         recorded.set(result, record);
         const isInPlace = result === record.receiver || record.op.startsWith('set:');
         if (isInPlace && isKernelObject(record.receiver)) {
-          recordOrigin(record.receiver, 'used', record.args);
+          how.recordOrigin(record.receiver, 'used', record.args);
         } else if (isKernelObject(result)) {
-          recordOrigin(result, 'given', [record.receiver, record.args]);
+          how.recordOrigin(result, 'given', [record.receiver, record.args]);
         }
         return result;
       } finally {
         running.pop();
+        if (running.length === 0) {
+          how.onSettled(record);
+        }
       }
     },
     step: (request) => tier.cache.step(request),
@@ -439,6 +470,10 @@ const createTracerCache = (
 type AnswerRecord = {
   readonly observe: (event: KernelAnswer) => void;
   readonly origins: Origins;
+  /** Record what a callback of the operations that run now learned from the library. */
+  readonly learn: (member: string, roots: readonly unknown[]) => void;
+  /** Say whether what the callbacks of an operation learned only chose in them, or may have reached the script. */
+  readonly settle: (operation: TracedOperation) => void;
   /** Answers a parameter may change, with the values they were asked of. */
   readonly escapes: ReadonlyArray<Readonly<{ member: string; roots: readonly unknown[] }>>;
   /** Values of calls the library may refuse at other parameters. */
@@ -472,7 +507,26 @@ export const recordAnswers = (
 ): AnswerRecord => {
   const escapes: Array<{ member: string; roots: readonly unknown[] }> = [];
   const asked: unknown[] = [];
+  /** What callbacks of the operations that run now learned. */
+  const learned: Array<{ member: string; roots: readonly unknown[] }> = [];
+  const learn = (member: string, roots: readonly unknown[]): void => {
+    learned.push({
+      member,
+      roots: [...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args]))],
+    });
+  };
   return {
+    learn,
+    settle({ isQuiet, result }) {
+      const found = learned.splice(0);
+      if (isQuiet === true && result !== undefined) {
+        // It stays in the operation: no better than what the operation, which has no rule for it, leaves its parameters.
+        asked.push(...found.flatMap(({ roots }) => roots));
+      } else {
+        // The callback may have kept it, or thrown for it.
+        escapes.push(...found);
+      }
+    },
     origins,
     escapes,
     asked,
@@ -495,9 +549,7 @@ export const recordAnswers = (
         if (running.length === 0) {
           escapes.push({ member, roots });
         } else {
-          // What a callback decides stays in the operation that called it, or in the values of its script: no better
-          // than what the operation, which has no rule for it, leaves its parameters.
-          asked.push(...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args])));
+          learn(member, roots);
         }
       }
       const isSetter = ({ op, receiver: target }: TracedOperation): boolean =>
@@ -1027,6 +1079,11 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
         for (const object of libraryObjectsIn(values)) {
           ledger.recordOrigin(object, 'given', [operation.receiver, operation.args]);
         }
+        const [first] = values;
+        if (typeof first === 'object' && first !== null && 'element' in first) {
+          // How often a finder asks is an answer too: a shape has as many edges or faces.
+          answers.learn('when', []);
+        }
       }
     },
     onReturn: (returned, value) => {
@@ -1038,11 +1095,19 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     },
   });
   const traced = tracer.parameters({ ...parameters });
+  const calls = { site: -1 };
+  const isRead = !(input.gaps ?? []).some(({ construct }) => construct === redefinedBuiltIn);
   const ledger = createOriginLedger();
   const { cache, operations, uses, looseClauses, elementOwners, running, isListed, takeRecorded } = createTracerCache(
     tier,
     tracer,
-    ledger,
+    {
+      ...ledger,
+      isQuiet: () => isRead && sites[calls.site]?.kind === 'quiet call',
+      onSettled: (operation) => {
+        answers.settle(operation);
+      },
+    },
   );
   const answers = recordAnswers(tracer, ledger, { operations, running, isListed, takeRecorded });
   const tests: TestUse[] = [];
@@ -1063,7 +1128,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   let value: unknown;
   let thrown: unknown;
   try {
-    value = await withRuntime(observedRuntime(tests), async () => {
+    value = await withRuntime(observedRuntime(tests, calls), async () => {
       if (typeof main !== 'function') {
         return undefined;
       }

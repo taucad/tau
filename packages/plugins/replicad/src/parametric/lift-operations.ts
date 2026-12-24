@@ -29,6 +29,8 @@ export type TracedOperation = {
   readonly returned?: Set<number>;
   /** Library objects its callbacks returned. */
   readonly handed?: unknown[];
+  /** Whether its callback is known to keep nothing of what the library answered it. */
+  readonly isQuiet?: boolean;
   /** Filters its finder held once the callback returned; undefined when the callback did not return that finder. */
   filters?: number;
 };

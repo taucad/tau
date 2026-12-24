@@ -164,6 +164,97 @@ describe('answers of the library that hold no number', () => {
     expect(slotOf(trace, '/x')).toBe('pose transform-only');
   });
 
+  const block = 'const block = makeBaseBox(p.w, 9, 6), box = makeBaseBox(2, 2, 9).translateX(14).boundingBox;';
+  const isIn = '!box.isOut(element.boundingBox)';
+  const rounded = (clause: string): string => `${block} block.fillet(1, (e) => e.when(({ element }) => ${clause}));`;
+  const upright = "element.geomType === 'LINE'";
+  it.each([
+    ['a name', rounded(`{ on = ${isIn}; return ${upright}; }`)],
+    ['a name an increment writes', `let n = 0; ${rounded(`{ if (${isIn}) n++; return ${upright}; }`)} on = n > 0;`],
+    ['a name a logical assignment writes', rounded(`{ on ||= ${isIn}; return ${upright}; }`)],
+    ['a name a pattern writes', rounded(`{ [on] = [${isIn}]; return ${upright}; }`)],
+    ['a name a loop writes', rounded(`{ for (on of [${isIn}]); return ${upright}; }`)],
+    [
+      'a name of a function it calls',
+      rounded(`{ const keep = (v) => { on = v; }; keep(${isIn}); return ${upright}; }`),
+    ],
+    ['a list', `const kept = []; ${rounded(`{ kept.push(${isIn}); return ${upright}; }`)} on = kept.includes(true);`],
+    [
+      'a list, through a built-in',
+      `const kept = []; ${rounded(`{ Reflect.apply(kept.push, kept, [${isIn}]); return ${upright}; }`)} on = kept.includes(true);`,
+    ],
+    ['a member', `const kept = {}; ${rounded(`{ if (${isIn}) kept.is = true; return ${upright}; }`)} on = kept.is;`],
+    [
+      'a deleted member',
+      `const kept = { not: 1 }; ${rounded(`{ if (${isIn}) delete kept.not; return ${upright}; }`)} on = !kept.not;`,
+    ],
+    [
+      'a map',
+      `const kept = new Map(); ${rounded(`{ kept.set('is', ${isIn}); return ${upright}; }`)} on = kept.get('is');`,
+    ],
+    [
+      'a private member',
+      `class Kept { #is; ask(v) { this.#is = v; } get is() { return this.#is; } } const kept = new Kept(); ${rounded(`{ kept.ask(${isIn} || kept.is); return ${upright}; }`)} on = kept.is;`,
+    ],
+    [
+      'an iterator',
+      `const kept = [1, 2].values(); ${rounded(`{ if (${isIn}) for (const _ of kept) break; return ${upright}; }`)} on = kept.next().done;`,
+    ],
+    [
+      'a generator',
+      `const kept = (function* () { yield 1; })(); ${rounded(`{ if (${isIn}) [...kept]; return ${upright}; }`)} on = kept.next().done;`,
+    ],
+    [
+      'an object of the library',
+      `const kept = new Vector([1, 0, 0]); ${rounded(`{ if (${isIn}) kept.rotate(90); return ${upright}; }`)} on = kept.equals(new Vector([0, 1, 0]));`,
+    ],
+    [
+      'a failure',
+      `${block} try { block.fillet(1, (e) => e.when(({ element }) => { if (${isIn}) throw new Error(); return ${upright}; })); } catch { on = true; }`,
+    ],
+    [
+      'a name a function given by name writes',
+      `const pick = ({ element }) => { if (${isIn}) on = true; return ${upright}; }; ${block} block.fillet(1, (e) => e.when(pick));`,
+    ],
+    [
+      'a function it was given',
+      `const ask = (take) => { ${rounded(`(take(${isIn}), ${upright})`)} }; ask((v) => { on = v; });`,
+    ],
+    [
+      'another finder',
+      `const kept = new replicad.EdgeFinder(); ${rounded(`{ if (${isIn}) kept.inDirection('Z'); return ${upright}; }`)} on = kept.filters.length > 0;`,
+    ],
+    [
+      'a getter',
+      `const kept = { is: false, get note() { this.is = true; return 1; } }; ${rounded(`!(${isIn} && kept.note) && ${upright}`)} on = kept.is;`,
+    ],
+    ['the count of its calls', `let n = 0; ${rounded(`{ n += 1; return ${upright}; }`)} on = n > 12;`],
+  ])('should take the parameters behind what a callback asks and keeps in %s', async (_, body) => {
+    const trace = await traceOf(body);
+    expect(slotOf(trace, '/w')).toBe('structural escape');
+    expect(slotOf(trace, '/x')).toBe('pose transform-only');
+  });
+
+  it.each([
+    ['chooses with an answer', rounded(`!${isIn} && ${upright}`)],
+    [
+      'keeps it in names of its own',
+      rounded(`{ let is; is = ${isIn}; for (let i = 0; i < 2; i++) is ||= false; return !is && ${upright}; }`),
+    ],
+    [
+      'hands it to a function of the script',
+      `const both = (...v) => v.every(Boolean); ${rounded(`both(!${isIn}, ${upright})`)}`,
+    ],
+    [
+      'hands it to a function it is given by name',
+      `const pick = ({ element }) => !${isIn} && ${upright}; ${block} block.fillet(1, (e) => e.when(pick));`,
+    ],
+  ])('should leave a parameter first-order when a callback only %s', async (_, body) => {
+    const trace = await traceOf(body);
+    expect(slotOf(trace, '/w')).not.toMatch(/escape/u);
+    expect(limitedTo(trace, 'first-order')).toContain('/w');
+  });
+
   it('keeps a number a callback returns out of the pose', async () => {
     const trace = await traceOf('replicad.makeBox([0, 0, 0], [9, 9, 9]).fillet(() => p.x / 9);');
     expect(slotOf(trace, '/x')).not.toMatch(/^pose/u);

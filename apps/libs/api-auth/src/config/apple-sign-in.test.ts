@@ -3,6 +3,7 @@ import type { DatabaseService } from '@taucad/api-database';
 import { apple } from 'better-auth/social-providers';
 import { symmetricEncrypt } from 'better-auth/crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authUserIdOf } from '#auth-identity.js';
 import { appleClientSecret, appleProviderOptions, revokeAppleAuthorization } from '#config/apple-sign-in.js';
 import type { AppleSignIn } from '#config/apple-sign-in.js';
 
@@ -13,6 +14,8 @@ const signIn: AppleSignIn = {
   keyId: 'KEY1234567',
   privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
 };
+
+const userId = authUserIdOf('user_1');
 
 const claimsOf = (jwt: string): Record<string, unknown> =>
   JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString()) as Record<string, unknown>;
@@ -69,7 +72,7 @@ describe('revokeAppleAuthorization', () => {
 
     await revokeAppleAuthorization(
       { database: databaseWith([{ refreshToken }]), secret, signIn, logger: { warn: vi.fn() } },
-      'usr_1',
+      userId,
     );
 
     const [url, init] = send.mock.calls[0]!;
@@ -82,7 +85,7 @@ describe('revokeAppleAuthorization', () => {
     const send = vi.fn();
     vi.stubGlobal('fetch', send);
 
-    await revokeAppleAuthorization({ database: databaseWith([]), secret, signIn, logger: { warn: vi.fn() } }, 'usr_1');
+    await revokeAppleAuthorization({ database: databaseWith([]), secret, signIn, logger: { warn: vi.fn() } }, userId);
 
     expect(send).not.toHaveBeenCalled();
   });
@@ -94,7 +97,7 @@ describe('revokeAppleAuthorization', () => {
 
     await revokeAppleAuthorization(
       { database: databaseWith([{ refreshToken }]), secret, signIn, logger: { warn } },
-      'usr_1',
+      userId,
     );
 
     expect(warn).toHaveBeenCalledOnce();

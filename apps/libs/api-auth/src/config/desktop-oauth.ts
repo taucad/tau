@@ -34,11 +34,10 @@ export const nativeClientIds: readonly NativeClientId[] = [desktopClientId, rev0
 /**
  * Whether a client id is one of Tau's own native apps.
  *
- * @param clientId - The client a token was issued to.
+ * @param value - The client a token was issued to.
  * @returns `true` for a client in {@link nativeClientNames}.
  */
-export const isNativeClientId = (clientId: string): clientId is NativeClientId =>
-  Object.hasOwn(nativeClientNames, clientId);
+export const isNativeClientId = (value: string): value is NativeClientId => Object.hasOwn(nativeClientNames, value);
 
 /**
  * The redirect URI registered for {@link rev0ClientId}, matched exactly. iOS gives a private-use scheme (RFC 8252

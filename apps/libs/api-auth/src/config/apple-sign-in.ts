@@ -3,6 +3,7 @@ import type { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
+import type { UserId } from '@taucad/types/user-id';
 import { account } from '@taucad/api-database/schema';
 import { symmetricDecrypt } from 'better-auth/crypto';
 import { and, eq } from 'drizzle-orm';
@@ -99,7 +100,7 @@ export const revokeAppleAuthorization = async (
     readonly signIn: AppleSignIn;
     readonly logger: Pick<Logger, 'warn'>;
   },
-  userId: string,
+  userId: UserId,
 ): Promise<void> => {
   try {
     const [linked] = await context.database

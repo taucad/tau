@@ -29,6 +29,14 @@
 /** @type {readonly IdExemption[]} */
 export const idExemptions = [
   {
+    class: 'third-party-payload',
+    names: ['clientId', 'keyId', 'teamId'],
+    paths: ['apps/libs/api-auth/src/config/apple-sign-in.ts'],
+    reason:
+      'Apple mints them for one developer account, and the operator copies them into the environment. The API puts them ' +
+      "in the client secret it signs for Apple and in Better Auth's provider options, and keys nothing on them.",
+  },
+  {
     class: 'author-chosen',
     names: ['migrationId'],
     paths: ['apps/libs/api-git-core/src/routing/'],

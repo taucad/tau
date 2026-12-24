@@ -73,6 +73,7 @@ jobs:
           for name in birdhouse bottle cycloidal-gear gridfinity-box hex-screwdriver table vase; do
             models+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
           done
+          echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
           run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           # An iPhone runs an app's scripts without compiling them.

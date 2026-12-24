@@ -44,7 +44,8 @@ static RzText view(const std::string& s) { return {s.data(), s.size()}; }
 static std::string copy(RzText t) { return std::string(t.at, t.length); }
 static size_t inUse() {
 #ifdef __APPLE__
-  malloc_statistics_t s; malloc_zone_statistics(nullptr, &s); return s.size_in_use;
+  // Only where geometry lives. Asking every zone also walks JavaScript's own heap.
+  malloc_statistics_t s; malloc_zone_statistics(malloc_default_zone(), &s); return s.size_in_use;
 #else
   auto m = mallinfo2(); return m.uordblks + m.hblkhd;
 #endif
@@ -154,7 +155,7 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
   else {
     NCollection_List<TopoDS_Shape> first, rest;
     for (size_t i = 0; i < count; i++) (i ? rest : first).Append(shapeOf(shapes[i]));
-    Standard_Transient::NextOrder() = 0;
+    Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = 0;
     BRepAlgoAPI_Fuse op; op.SetArguments(first); op.SetTools(rest); op.SetRunParallel(true); op.SetNonDestructive(true);
     op.Build(watch->Start()); check();
     if (!op.IsDone() || op.HasErrors()) throw std::runtime_error("The parts could not be joined");
@@ -163,7 +164,7 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
   if (whole.IsNull()) return;
   // Triangles are kept inside the shape they are made for. A copy keeps them out of the shapes that
   // are remembered, so they take no memory there and no later step can depend on them.
-  Standard_Transient::NextOrder() = 0;  // the same triangles every time
+  Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = 0;  // the same triangles every time
   whole = BRepBuilderAPI_Copy(whole, false, false).Shape();
   IMeshTools_Parameters how; how.Deflection = tolerance; how.Angle = angle; how.InParallel = true;
   opencascade::handle<Watch> second = new Watch;

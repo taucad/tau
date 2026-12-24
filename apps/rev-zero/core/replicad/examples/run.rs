@@ -32,6 +32,11 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     let prepared = milliseconds(started);
     let first = build(engine, &program)?;
     let again = build(engine, &program)?;
+    let mut repeats = vec![again.built];
+    for _ in 0..4 {
+        repeats.push(build(engine, &program)?.built);
+    }
+    repeats.sort_by(f64::total_cmp);
     let kept = engine.trim(usize::MAX) >> 20;
     engine.trim(0);
     let fresh = build(engine, &program)?;
@@ -39,8 +44,8 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
     let triangles: usize = first.meshes.iter().map(|mesh| mesh.triangles.len()).sum();
     let volume: f64 = first.meshes.iter().map(volume).sum();
     let line = format!(
-        "prepared {prepared:.1}, built {:.1}, again {:.1}, mesh {:.1} ms; {} parts, {triangles} triangles, volume {volume:.1}, kept {kept} MB",
-        first.built, again.built, first.meshed, first.meshes.len(),
+        "prepared {prepared:.1}, built {:.1}, again {:.1} to {:.1}, mesh {:.1} ms; {} parts, {triangles} triangles, volume {volume:.1}, kept {kept} MB",
+        first.built, repeats[0], repeats[4], first.meshed, first.meshes.len(),
     );
     Ok((line, first.same(&again) && first.same(&fresh)))
 }

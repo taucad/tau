@@ -148,7 +148,7 @@ inline void perform(Step& s) {
   for (size_t i = 0; i < s.in.size(); i++) if (held[i]) { s.in[i].p = held[i].get(); if (s.call->changes[i]) s.in[i].o->value.reset(); }
   // OpenCascade visits shapes in the order of these numbers. Starting them from the call's name makes
   // the same call give the same shape whatever was built before it, and on however many threads.
-  Standard_Transient::NextOrder() = static_cast<uint32_t>(s.name.a);
+  Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = static_cast<uint32_t>(s.name.a);
   Out fresh; s.call->run(p, s.in, fresh);
   if (auto a = s.selfAfter.lock()) a->value = self;
   for (size_t i = 0; i < s.after.size(); i++) if (auto a = s.after[i].lock()) a->value = held[i];

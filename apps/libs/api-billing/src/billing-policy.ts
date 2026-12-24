@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { financialEnvironmentSchema, financialIdentitySchema } from '@taucad/billing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { billingBudgetIdSchema, promotionProgramIdSchema } from '@taucad/billing/ledger-ids';
+import type { MeterContractId } from '@taucad/billing/billing-ids';
+import { billingOfferIdSchema, billingRateIdSchema, meterContractIdSchema } from '@taucad/billing/billing-ids';
 
 const unsignedIntegerSchema = z.string().regex(/^(0|[1-9][0-9]{0,77})$/u);
 const positiveIntegerSchema = z.string().regex(/^[1-9][0-9]{0,77}$/u);
@@ -14,12 +18,12 @@ const positiveSigned64Schema = z
   .regex(/^[1-9][0-9]{0,18}$/u)
   .pipe(z.string().refine((value) => BigInt(value) <= signed64Maximum, 'value exceeds signed 64-bit storage'));
 const meterDimensionSchema = z.enum(['uncached_input', 'cache_read', 'cache_write', 'output']);
-export const qualifiedMeterContracts = new Map<string, ReadonlySet<string>>();
+export const qualifiedMeterContracts = new Map<MeterContractId, ReadonlySet<string>>();
 
 const rateSchema = z
   .object({
-    rateId: financialIdentitySchema,
-    meterContractId: financialIdentitySchema,
+    rateId: billingRateIdSchema,
+    meterContractId: meterContractIdSchema,
     dimension: meterDimensionSchema,
     tier: financialIdentitySchema.nullable(),
     unit: z.literal('token'),
@@ -34,15 +38,15 @@ const rateSchema = z
 
 const routeSchema = z
   .object({
-    routeId: financialIdentitySchema,
+    routeId: financialIdentitySchema.pipe(modelRouteIdSchema),
     sku: financialIdentitySchema,
-    meterContractId: financialIdentitySchema,
-    rateIds: z.array(financialIdentitySchema).min(1),
+    meterContractId: meterContractIdSchema,
+    rateIds: z.array(billingRateIdSchema).min(1),
     enabled: z.boolean(),
     /* Retired supplier budget pins. Stored documents are immutable and hashed as written, and a publisher
      * may still send them, so they parse and round-trip; nothing reads them. */
-    spendBudgetId: financialIdentitySchema.nullable().optional(),
-    riskBudgetId: financialIdentitySchema.nullable().optional(),
+    spendBudgetId: billingBudgetIdSchema.nullable().optional(),
+    riskBudgetId: billingBudgetIdSchema.nullable().optional(),
     markupBps: z.number().int().min(0).max(10_000).optional(),
   })
   .strict();
@@ -50,7 +54,7 @@ const routeSchema = z
 const paidOfferSchema = z.discriminatedUnion('kind', [
   z
     .object({
-      offerId: financialIdentitySchema,
+      offerId: billingOfferIdSchema,
       kind: z.literal('pro_monthly'),
       currency: z.literal('usd'),
       principalMinor: positiveSigned64Schema,
@@ -60,7 +64,7 @@ const paidOfferSchema = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
-      offerId: financialIdentitySchema,
+      offerId: billingOfferIdSchema,
       kind: z.literal('top_up'),
       currency: z.literal('usd'),
       minimumPrincipalMinor: positiveSigned64Schema,
@@ -72,12 +76,12 @@ const paidOfferSchema = z.discriminatedUnion('kind', [
 
 const promotionOfferSchema = z
   .object({
-    promotionProgramId: financialIdentitySchema,
+    promotionProgramId: promotionProgramIdSchema,
     eligibility: z.literal('verified_account'),
     period: z.literal('month'),
     grantCreditAtoms: positiveSigned64Schema,
     accountCeilingCreditAtoms: unsignedSigned64Schema,
-    budgetId: financialIdentitySchema,
+    budgetId: billingBudgetIdSchema,
   })
   .strict();
 
@@ -90,7 +94,7 @@ const commercialPolicyObjectSchema = z
     fleet: z
       .object({
         minimumSchemaVersion: z.literal(1),
-        meterContractIds: z.array(financialIdentitySchema),
+        meterContractIds: z.array(meterContractIdSchema),
       })
       .strict(),
     rates: z.array(rateSchema),
@@ -447,7 +451,7 @@ export const assertPolicySchemaCompatibility = (policy: CommercialPolicy, schema
 export const assertPolicyFleetCompatibility = (
   policy: CommercialPolicy,
   schemaVersion: number,
-  meterContractIds: readonly string[],
+  meterContractIds: readonly MeterContractId[],
 ): void => {
   assertPolicySchemaCompatibility(policy, schemaVersion);
   const supported = new Set(meterContractIds);

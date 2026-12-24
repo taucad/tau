@@ -8,15 +8,16 @@ import type { MetricsService } from '@taucad/api-observability/metrics';
 import { ProjectInviteEmailService } from '#collaboration/project-invite-email.service.js';
 import type { ProjectInviteEmailInput } from '#collaboration/project-invite-email.service.js';
 import { createTableDatabase } from '#testing/table-database.fixture.js';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 const invitation: ProjectInviteEmailInput = {
   projectId: projectIdOf('x'),
-  ownerId: 'user_owner',
+  ownerId: exampleId(userIdSchema, 'user_owner'),
   email: 'Friend@Example.com',
   role: 'write',
   token: 'tok_secret-value',

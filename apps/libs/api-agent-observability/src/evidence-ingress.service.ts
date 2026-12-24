@@ -25,6 +25,7 @@ import type { EvidenceReceipt } from '#evidence-admission.js';
 import { sealEvidence } from '#evidence-seal.js';
 import type { EvidenceSealKey } from '#evidence-seal.js';
 import type { CloudHostReporter } from '@taucad/api-hosts';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Submissions one principal may have in flight in one process. */
 export const evidenceConcurrencyPerPrincipal = 4;
@@ -112,7 +113,7 @@ export class EvidenceIngressService {
    */
   @Span()
   public async admit(
-    userId: string,
+    userId: UserId,
     body: Uint8Array<ArrayBuffer>,
     host?: CloudHostReporter,
   ): Promise<EvidenceReceipt> {

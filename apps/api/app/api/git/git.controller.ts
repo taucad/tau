@@ -698,9 +698,9 @@ export class GitController implements OnModuleInit {
   private async admitRequest(
     reply: FastifyReply,
     args: {
-      userId: string;
+      userId: UserId;
       viaDevice: string | undefined;
-      projectId: string;
+      projectId: ProjectId;
       family: keyof typeof gitRequestsPerWindow;
       /** The sync operation this request is, when it is one. */
       operation?: SyncOperation;

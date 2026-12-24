@@ -27,6 +27,37 @@ describe('cloud host DTOs', () => {
     expect(createCloudHostSchema.safeParse({ projectId: ` ${projectId} ` }).success).toBe(false);
   });
 
+  it.each(['run/1', 'a run', '..', 'x'.repeat(128)])(
+    'files the name an older host gives a run or a chat as it was sent: %j',
+    (name) => {
+      const frame = {
+        v: 1,
+        type: 'run',
+        runId: name,
+        chatId: name,
+        state: 'running',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      const parsed = hostControlMessageSchema.parse(frame);
+      expect(parsed).toStrictEqual(frame);
+      expect(hostControlMessageSchema.parse(structuredClone(parsed))).toStrictEqual(frame);
+    },
+  );
+
+  it.each(['', 'x'.repeat(129)])('refuses a run frame with a run name outside 1 to 128 characters', (runId) => {
+    const frame = {
+      v: 1,
+      type: 'run',
+      runId,
+      chatId: 'chat-1',
+      state: 'running',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    expect(hostControlMessageSchema.safeParse(frame).success).toBe(false);
+  });
+
   it('refuses a run frame that names something other than a project id', () => {
     const frame = {
       v: 1,

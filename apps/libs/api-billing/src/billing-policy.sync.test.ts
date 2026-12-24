@@ -8,6 +8,10 @@ import type { CommercialOverlay } from '#billing-policy.sync.js';
 import { runBillingPolicySyncCommand } from '#billing-policy.command.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
 import type { DatabaseType } from '@taucad/api-database';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { billingBudgetIdSchema, billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import { billingRateIdSchema, policyActivationIdSchema } from '@taucad/billing/billing-ids';
 
 /* The checked-in development overlay is the only tariff input an operator owns; the rest of the
  * document is derived here from the same route table the API dispatches. */
@@ -59,7 +63,7 @@ describe('composeTariff', () => {
     const rates = new Map(policy.rates.map((rate) => [rate.rateId, rate]));
     expect(routes.size).toBe(billableModelRouteMeters.length);
     for (const meter of billableModelRouteMeters) {
-      const route = routes.get(meter.routeId);
+      const route = routes.get(exampleId(modelRouteIdSchema, meter.routeId));
       expect(route, meter.routeId).toBeDefined();
       expect(route?.sku).toBe(`model:${meter.routeId}`);
       expect(route?.meterContractId).toBe(meter.meterContractId);
@@ -71,7 +75,9 @@ describe('composeTariff', () => {
         meter.rates.map((rate) => `${meter.routeId}:${rateKey(rate.dimension, rate.tier)}`),
       );
       for (const rate of meter.rates) {
-        const composed = rates.get(`${meter.routeId}:${rateKey(rate.dimension, rate.tier)}`);
+        const composed = rates.get(
+          exampleId(billingRateIdSchema, `${meter.routeId}:${rateKey(rate.dimension, rate.tier)}`),
+        );
         expect(composed, `${meter.routeId}:${rate.dimension}`).toMatchObject({
           meterContractId: meter.meterContractId,
           dimension: rate.dimension,
@@ -102,7 +108,10 @@ describe('composeTariff', () => {
   it('should accept an overlay that still carries retired budget pins and compose the same tariff', () => {
     const overlay: CommercialOverlay = {
       ...developmentOverlay,
-      budgets: { spendBudgetId: 'development-spend', riskBudgetId: 'development-risk' },
+      budgets: {
+        spendBudgetId: exampleId(billingBudgetIdSchema, 'development-spend'),
+        riskBudgetId: exampleId(billingBudgetIdSchema, 'development-risk'),
+      },
     };
     expect(parseCommercialOverlay(JSON.stringify(overlay), 'development')).toEqual(overlay);
     expect(composeTariff({ overlay }).contentHash).toBe(composeTariff({ overlay: developmentOverlay }).contentHash);
@@ -124,7 +133,11 @@ describe('sync command', () => {
       values: () => ({ onConflictDoNothing: async () => undefined }),
     } as unknown as ReturnType<DatabaseType['insert']>);
     service.selectEffectivePolicy.mockRejectedValue(new Error('no effective billing policy'));
-    service.publishPolicy.mockResolvedValue({ activationId: 'sync-a', headRevision: 1n, replay: false });
+    service.publishPolicy.mockResolvedValue({
+      activationId: exampleId(policyActivationIdSchema, 'sync-a'),
+      headRevision: 1n,
+      replay: false,
+    });
   });
 
   it('publishes the overlay read from --commercial-file', async () => {
@@ -219,8 +232,8 @@ describe('sync command', () => {
   it('reports unchanged when the effective policy already carries the derived content', async () => {
     const { contentHash, policy } = composeTariff({ overlay: developmentOverlay });
     service.selectEffectivePolicy.mockResolvedValue({
-      policyId: 'policy-1',
-      activationId: 'sync-existing',
+      policyId: exampleId(billingPolicyIdSchema, 'policy-1'),
+      activationId: exampleId(policyActivationIdSchema, 'sync-existing'),
       policy,
       contentHash,
       selectedAt: new Date(),

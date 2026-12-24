@@ -6,6 +6,18 @@ import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Stripe } from 'stripe';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeCheckoutSessionIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeTaxCalculationIdSchema,
+  stripeTaxTransactionIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { providerLegIdSchema } from '@taucad/billing/ledger-ids';
+import { reloadConsentIdSchema } from '@taucad/billing/billing-ids';
 import {
   createBillingStripeClient,
   createStripeReloadTaxCalculationOnce,
@@ -183,7 +195,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
       checkoutIds.map(async (sessionId) =>
         step(`expire Checkout session ${sessionId}`, async () =>
           expireStripeCheckoutSession(createStripe, {
-            sessionId,
+            sessionId: exampleId(stripeCheckoutSessionIdSchema, sessionId),
             idempotencyKey: `tau-acceptance-expire-${sessionId}`,
           }),
         ),
@@ -247,8 +259,8 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
 
     const calculation = await createStripeReloadTaxCalculationOnce(createStripe, {
       idempotencyKey: `tau-acceptance-tax-${suffix}`,
-      customerId: customer.id,
-      productId,
+      customerId: exampleId(stripeCustomerIdSchema, customer.id),
+      productId: exampleId(stripeProductIdSchema, productId),
       reference: `manual:${suffix}`,
       principalMinor: 500,
     });
@@ -257,7 +269,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     }
     const calculationId = calculation.id;
     const taxEvidence = await fetchStripeTaxCalculationEvidence(readStripe, {
-      calculationId,
+      calculationId: exampleId(stripeTaxCalculationIdSchema, calculationId),
       maximumLinePages: 2,
     });
     expect(taxEvidence.complete).toBe(true);
@@ -280,7 +292,10 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     if (payment.kind !== 'payment_intent') {
       throw new Error('Expected a PaymentIntent result');
     }
-    const paid = await retrieveStripePaymentEvidence(readStripe, payment.object.id);
+    const paid = await retrieveStripePaymentEvidence(
+      readStripe,
+      exampleId(stripePaymentIntentIdSchema, payment.object.id),
+    );
     expect(paid.paymentIntent.status).toBe('succeeded');
     expect(paid.latestCharge?.paid).toBe(true);
 
@@ -305,13 +320,13 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     });
 
     const taxTransaction = await createStripeTaxTransactionOnce(createStripe, {
-      calculationId,
+      calculationId: exampleId(stripeTaxCalculationIdSchema, calculationId),
       reference: `pi:${payment.object.id}`,
       postedAt: payment.object.created,
       idempotencyKey: `tau-acceptance-tax-transaction-${suffix}`,
     });
     const transactionEvidence = await fetchStripeTaxTransactionEvidence(readStripe, {
-      transactionId: taxTransaction.id,
+      transactionId: exampleId(stripeTaxTransactionIdSchema, taxTransaction.id),
       maximumLinePages: 2,
     });
     expect(transactionEvidence.complete).toBe(true);
@@ -320,7 +335,11 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     const topup = await dispatchStripeLegOnce(createStripe, {
       kind: 'checkout',
       idempotencyKey: `tau-acceptance-topup-${suffix}`,
-      checkoutContract: { kind: 'top_up', productId, principalMinor: 500_000 },
+      checkoutContract: {
+        kind: 'top_up',
+        productId: exampleId(stripeProductIdSchema, productId),
+        principalMinor: 500_000,
+      },
       onSessionSaveConsent: true,
       request: {
         mode: 'payment',
@@ -347,7 +366,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     }
     checkoutIds.push(topup.object.id);
     const topupEvidence = await fetchStripeCheckoutSource(readStripe, {
-      sessionId: topup.object.id,
+      sessionId: exampleId(stripeCheckoutSessionIdSchema, topup.object.id),
       maximumLinePages: 2,
     });
     expect(topupEvidence.complete).toBe(true);
@@ -356,7 +375,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
     const subscriptionCheckout = await dispatchStripeLegOnce(createStripe, {
       kind: 'checkout',
       idempotencyKey: `tau-acceptance-subscription-${suffix}`,
-      checkoutContract: { kind: 'subscription', priceId },
+      checkoutContract: { kind: 'subscription', priceId: exampleId(stripePriceIdSchema, priceId) },
       request: {
         mode: 'subscription',
         customer: customer.id,
@@ -379,10 +398,10 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
 
     const setupCheckout = await createStripeSetupCheckoutOnce(createStripe, {
       idempotencyKey: `tau-acceptance-setup-${suffix}`,
-      customerId: customer.id,
-      consentId: suffix,
+      customerId: exampleId(stripeCustomerIdSchema, customer.id),
+      consentId: exampleId(reloadConsentIdSchema, suffix),
       consentVersion: 1,
-      providerLegId: randomUUID(),
+      providerLegId: exampleId(providerLegIdSchema, randomUUID()),
       successUrl: 'http://localhost:3000/settings?billing_return=success',
       cancelUrl: 'http://localhost:3000/settings?billing_return=cancel',
     });

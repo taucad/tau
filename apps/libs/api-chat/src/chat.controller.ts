@@ -12,6 +12,8 @@ import { Span } from '@taucad/api-observability';
 import { validateImageParts } from '#utils/validate-image-parts.js';
 import { assertNoQuery, invocationSignal, readHint } from '@taucad/api-llm-gateway';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 /**
  * The two secondary generators are all that remain of `POST /v1/chat`.
@@ -44,7 +46,7 @@ export class ChatController {
     assertNoQuery(request);
     this.logger.debug(`Creating chat: ${body.id}`);
     const signal = invocationSignal(request, response);
-    const onAdmitted = (operationId: string): void => {
+    const onAdmitted = (operationId: Recorded<CreditOperationId>): void => {
       void response.header('x-tau-operation-id', operationId);
     };
     /* The envelope parses `projectId` as a project id and `id` as a chat id. A

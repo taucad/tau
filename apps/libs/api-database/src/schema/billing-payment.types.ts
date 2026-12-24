@@ -1,5 +1,20 @@
 import { z } from 'zod';
-import { financialEnvironmentSchema, financialIdentitySchema, unsignedIntegerStringSchema } from '@taucad/billing';
+import { financialEnvironmentSchema, unsignedIntegerStringSchema } from '@taucad/billing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCheckoutSessionIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePaymentMethodIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 /**
  * Persisted payment evidence shapes: the JSON the `billing` payment tables store,
@@ -10,11 +25,11 @@ import { financialEnvironmentSchema, financialIdentitySchema, unsignedIntegerStr
 export const paymentOfferSnapshotSchema = z
   .object({
     version: z.literal('payment-offer-v1'),
-    policyId: financialIdentitySchema,
-    offerId: financialIdentitySchema,
+    policyId: billingPolicyIdSchema,
+    offerId: billingOfferIdSchema,
     environment: financialEnvironmentSchema,
-    accountId: financialIdentitySchema,
-    stripeAccountId: z.string().min(1).max(255),
+    accountId: billingSubjectIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     currency: z.literal('usd'),
     principalMinor: unsignedIntegerStringSchema,
@@ -23,14 +38,14 @@ export const paymentOfferSnapshotSchema = z
     maximumGrossMinor: unsignedIntegerStringSchema.nullable(),
     creditAtoms: unsignedIntegerStringSchema,
     ceilingCreditAtoms: unsignedIntegerStringSchema.nullable(),
-    stripePriceId: z.string().min(1).max(255).nullable(),
-    stripeProductId: z.string().min(1).max(255).nullable(),
+    stripePriceId: stripePriceIdSchema.nullable(),
+    stripeProductId: stripeProductIdSchema.nullable(),
     quantity: z.literal(1),
     term: z.enum(['one_time', 'month']),
     taxBasis: z.enum(['synthetic_local_zero_tax', 'stripe_tax', 'stripe_checkout']),
     paymentMethod: z
       .object({
-        id: z.string().min(1).max(255),
+        id: stripePaymentMethodIdSchema,
         brand: z.string().min(1).max(40),
         last4: z.string().regex(/^[0-9]{4}$/u),
       })
@@ -82,23 +97,23 @@ export type PaymentOfferSnapshot = z.infer<typeof paymentOfferSnapshotSchema>;
 export const paidPaymentEvidenceSchema = z
   .object({
     version: z.literal('stripe-paid-v1'),
-    stripeAccountId: z.string().min(1).max(255),
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
-    customerId: z.string().min(1).max(255),
+    customerId: stripeCustomerIdSchema,
     currency: z.literal('usd'),
     principalMinor: unsignedIntegerStringSchema,
     taxMinor: unsignedIntegerStringSchema,
     grossMinor: unsignedIntegerStringSchema,
-    paymentIntentIds: z.array(z.string().min(1).max(255)).min(1).max(100),
-    chargeIds: z.array(z.string().min(1).max(255)).min(1).max(100),
-    invoiceId: z.string().min(1).max(255).nullable(),
-    subscriptionId: z.string().min(1).max(255).nullable(),
-    subscriptionItemId: z.string().min(1).max(255).nullable(),
+    paymentIntentIds: z.array(stripePaymentIntentIdSchema).min(1).max(100),
+    chargeIds: z.array(stripeChargeIdSchema).min(1).max(100),
+    invoiceId: stripeInvoiceIdSchema.nullable(),
+    subscriptionId: stripeSubscriptionIdSchema.nullable(),
+    subscriptionItemId: stripeSubscriptionItemIdSchema.nullable(),
     sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),
     paidAt: z.iso.datetime({ offset: true }),
     paymentMethod: z
       .object({
-        id: z.string().min(1).max(255),
+        id: stripePaymentMethodIdSchema,
         brand: z.string().min(1).max(40),
         last4: z.string().regex(/^[0-9]{4}$/u),
       })
@@ -126,13 +141,13 @@ export const noChargeEvidenceSchema = z
   .object({
     version: z.literal('stripe-no-charge-v1'),
     status: z.literal('canceled'),
-    paymentIntentId: z.string().min(1).max(255),
-    customerId: z.string().min(1).max(255),
-    stripeAccountId: z.string().min(1).max(255),
+    paymentIntentId: stripePaymentIntentIdSchema,
+    customerId: stripeCustomerIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     amountReceived: z.literal('0'),
     amountCapturable: z.literal('0'),
-    chargeId: z.string().min(1).max(255).nullable(),
+    chargeId: stripeChargeIdSchema.nullable(),
     amountCaptured: z.literal('0'),
     sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),
     observedAt: z.iso.datetime({ offset: true }),
@@ -144,9 +159,9 @@ export type NoChargeEvidence = z.infer<typeof noChargeEvidenceSchema>;
 export const checkoutExpiryEvidenceSchema = z
   .object({
     version: z.literal('stripe-checkout-expiry-v1'),
-    checkoutSessionId: z.string().min(1).max(255),
-    customerId: z.string().min(1).max(255),
-    stripeAccountId: z.string().min(1).max(255),
+    checkoutSessionId: stripeCheckoutSessionIdSchema,
+    customerId: stripeCustomerIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     status: z.literal('expired'),
     mode: z.literal('setup'),
@@ -160,9 +175,9 @@ export type CheckoutExpiryEvidence = z.infer<typeof checkoutExpiryEvidenceSchema
 export const subscriptionCancellationEvidenceSchema = z
   .object({
     version: z.literal('stripe-subscription-canceled-v1'),
-    subscriptionId: z.string().min(1).max(255),
-    customerId: z.string().min(1).max(255),
-    stripeAccountId: z.string().min(1).max(255),
+    subscriptionId: stripeSubscriptionIdSchema,
+    customerId: stripeCustomerIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     status: z.literal('canceled'),
     sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -175,14 +190,14 @@ export type SubscriptionCancellationEvidence = z.infer<typeof subscriptionCancel
 export const subscriptionCheckoutExpiryEvidenceSchema = z
   .object({
     version: z.literal('stripe-subscription-checkout-expired-v1'),
-    checkoutSessionId: z.string().min(1).max(255),
-    customerId: z.string().min(1).max(255),
-    stripeAccountId: z.string().min(1).max(255),
+    checkoutSessionId: stripeCheckoutSessionIdSchema,
+    customerId: stripeCustomerIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     status: z.literal('expired'),
     mode: z.literal('subscription'),
-    subscriptionId: z.null(),
-    paymentIntentId: z.null(),
+    subscriptionId: z.literal(null),
+    paymentIntentId: z.literal(null),
     paymentStatus: z.literal('unpaid'),
     sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),
     observedAt: z.iso.datetime({ offset: true }),
@@ -194,13 +209,13 @@ export type SubscriptionCheckoutExpiryEvidence = z.infer<typeof subscriptionChec
 export const paymentCheckoutExpiryEvidenceSchema = z
   .object({
     version: z.literal('stripe-payment-checkout-expired-v1'),
-    checkoutSessionId: z.string().min(1).max(255),
-    customerId: z.string().min(1).max(255),
-    stripeAccountId: z.string().min(1).max(255),
+    checkoutSessionId: stripeCheckoutSessionIdSchema,
+    customerId: stripeCustomerIdSchema,
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
     status: z.literal('expired'),
     mode: z.literal('payment'),
-    paymentIntentId: z.string().min(1).max(255).nullable(),
+    paymentIntentId: stripePaymentIntentIdSchema.nullable(),
     paymentStatus: z.literal('unpaid'),
     amountReceived: z.literal('0'),
     sourceDigest: z.string().regex(/^[a-f0-9]{64}$/u),

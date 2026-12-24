@@ -7,6 +7,8 @@ import type { LlmGatewayRelayInput } from '#llm-gateway.service.js';
 import type { ModelInvocationService } from '#model-invocation.types.js';
 import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,7 +37,10 @@ describe('LlmGatewayService', () => {
 
   it('passes the host labels to the invocation owner only when the caller sent some', async () => {
     const invocations = mock<ModelInvocationService>();
-    invocations.invoke.mockResolvedValue({ state: 'pending', operationId: 'operation' });
+    invocations.invoke.mockResolvedValue({
+      state: 'pending',
+      operationId: exampleId(creditOperationIdSchema, 'operation'),
+    });
     const service = new LlmGatewayService(invocations);
     const reply = { header: vi.fn(), status: vi.fn(), send: vi.fn() };
     reply.header.mockReturnValue(reply);
@@ -88,7 +93,7 @@ describe('LlmGatewayService', () => {
     const invocations = mock<ModelInvocationService>();
     invocations.invoke.mockResolvedValue({
       state: 'streaming',
-      operationId: 'operation',
+      operationId: exampleId(creditOperationIdSchema, 'operation'),
       response: new Response('data: [DONE]\n\n', {
         headers: { 'content-type': 'text/event-stream' },
       }),

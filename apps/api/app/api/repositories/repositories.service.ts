@@ -23,6 +23,7 @@ import type {
 import type { Environment } from '@taucad/api-core';
 import { corsBaseConfiguration } from '@taucad/api-core/constants/cors';
 import { RedisService } from '@taucad/api-redis';
+import { isOneOf } from '@taucad/utils/one-of';
 import type { ArchiveQueryDto, BranchesQueryDto, GithubBranchesResponse } from '#api/repositories/repositories.dto.js';
 
 /** Until the provider answers with headers; a share request also reads its whole body within it. */
@@ -69,8 +70,7 @@ class GatewayError extends Error {
   }
 }
 
-const isProviderId = (value: string | undefined): value is RepositoryProviderId =>
-  value === 'github' || value === 'gitlab' || value === 'bitbucket';
+const repositoryProviderIds = ['github', 'gitlab', 'bitbucket'] as const satisfies readonly RepositoryProviderId[];
 
 const assertAllowedUrl = (providerId: RepositoryProviderId, url: URL): void => {
   const paths = providerPaths[providerId][url.hostname];
@@ -634,7 +634,7 @@ export class RepositoriesService {
   public async getArchive(query: ArchiveQueryDto, ip: string, requestSignal: AbortSignal): Promise<Response> {
     await this.consumeArchiveSlot(ip);
     const providerId = query.provider;
-    if (!isProviderId(providerId)) {
+    if (!isOneOf(repositoryProviderIds, providerId)) {
       return new Response('Unsupported repository provider', { status: 400 });
     }
     const upstream = new AbortController();

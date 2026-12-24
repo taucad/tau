@@ -17,6 +17,8 @@ import type { ModelInvocationIntent, ModelProviderWire } from '@taucad/api-llm-g
 import type { Environment } from '@taucad/api-core';
 import type { Model, ProviderId } from '@taucad/chat/model-catalog';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /**
  * Live acceptance for the self-host helper path (Tau Cloud off).
@@ -67,13 +69,15 @@ type LiveCase = {
   readonly pick?: (model: Model) => boolean;
 };
 
+const togetherKimi = exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro');
+
 const liveCases: readonly LiveCase[] = [
   { label: 'openai', providerId: 'openai' },
   { label: 'anthropic', providerId: 'anthropic' },
   { label: 'vertexai', providerId: 'vertexai' },
   { label: 'xai', providerId: 'xai' },
-  { label: 'together-kimi', providerId: 'together', pick: (model) => model.id === 'together-kimi-k3.1-pro' },
-  { label: 'together', providerId: 'together', pick: (model) => model.id !== 'together-kimi-k3.1-pro' },
+  { label: 'together-kimi', providerId: 'together', pick: (model) => model.id === togetherKimi },
+  { label: 'together', providerId: 'together', pick: (model) => model.id !== togetherKimi },
   { label: 'morph', providerId: 'morph' },
   { label: 'cerebras', providerId: 'cerebras' },
   { label: 'moonshot', providerId: 'moonshot' },
@@ -292,11 +296,13 @@ describe.skipIf(!enabled)('self-host helper path (live)', () => {
     );
     const narrowed = {
       getModels: async () => offered,
-      getOtelProviderName: (modelId: string) => models.getOtelProviderName(modelId),
+      getOtelProviderName: (modelId: string) => models.getOtelProviderName(exampleId(modelRouteIdSchema, modelId)),
     } as unknown as ModelService;
     // The service's own selection order.
     const model =
-      offered.find((row) => row.id === 'openai-gpt-6-luna') ?? offered.find((row) => row.recommended) ?? offered[0];
+      offered.find((row) => row.id === exampleId(modelRouteIdSchema, 'openai-gpt-6-luna')) ??
+      offered.find((row) => row.recommended) ??
+      offered[0];
     return { service: new DirectModelInvocationService(config, narrowed), model };
   };
 

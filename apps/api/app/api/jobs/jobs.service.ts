@@ -11,6 +11,7 @@ import type {
   JobProviderExecutionOutcome,
   JobRunnerId,
   StoredDurableStreamId,
+  JobOrchestratorRunId,
 } from '@taucad/jobs';
 import {
   digestJobDefinition,
@@ -34,6 +35,7 @@ import {
   jobRunner,
   jobRun,
 } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
 import type { DurableStreamEvent } from '#api/durable-events/durable-events.types.js';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import { jobArtifactStorageKey, verifyJobArtifactStream } from '#api/jobs/job-artifacts.js';
@@ -52,9 +54,12 @@ type AttemptTransactionOutcome = {
   readonly event?: DurableStreamEvent;
 };
 
+/** The id the orchestrator gave a run, as its row holds it: the reaper cancels it whatever its shape. */
+type StoredOrchestratorRunId = NonNullable<(typeof jobRun.$inferSelect)['orchestratorRunId']>;
+
 export type JobDispatchClaim = {
   readonly dispatchAttempt: number;
-  readonly ownerId: string;
+  readonly ownerId: (typeof jobRun.$inferSelect)['ownerId'];
   readonly jobId: JobId;
   readonly idempotencyKey: string;
   readonly definitionDigest: `sha256:${string}`;
@@ -116,7 +121,7 @@ export class JobsService {
   ) {}
 
   public async submit(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly projectId: ProjectId;
     readonly idempotencyKey: string;
     readonly definitionDigest: `sha256:${string}`;
@@ -227,8 +232,9 @@ export class JobsService {
   }
 
   public async list(input: {
-    readonly ownerId: string;
-    readonly projectId?: string;
+    readonly ownerId: UserId;
+    /** A filter over stored rows, which may hold a project id of an older format. */
+    readonly projectId?: (typeof jobRun.$inferSelect)['projectId'];
   }): Promise<ReadonlyArray<Record<string, unknown>>> {
     const predicate = input.projectId
       ? and(eq(jobRun.ownerId, input.ownerId), eq(jobRun.projectId, input.projectId))
@@ -244,7 +250,7 @@ export class JobsService {
   }
 
   public async get(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly jobId: JobId;
   }): Promise<Record<string, unknown> | undefined> {
     const rows = await this.databaseService.database
@@ -258,7 +264,7 @@ export class JobsService {
   }
 
   public async getArtifact(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly jobId: JobId;
     readonly artifactId: JobArtifactId;
   }): Promise<
@@ -292,7 +298,7 @@ export class JobsService {
   }
 
   public async registerRunner(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly runnerId: JobRunnerId;
     readonly capabilities: Readonly<Record<string, JobCapabilityValue>>;
     readonly slots: number;
@@ -341,7 +347,7 @@ export class JobsService {
   }
 
   public async heartbeatRunner(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly runnerId: JobRunnerId;
   }): Promise<{ readonly accepted: true } | { readonly accepted: false; readonly reason: string }> {
     const rows = await this.databaseService.database
@@ -359,7 +365,7 @@ export class JobsService {
     return rows.length === 1 ? { accepted: true } : { accepted: false, reason: 'runner-not-active' };
   }
 
-  public async drainRunner(input: { readonly ownerId: string; readonly runnerId: JobRunnerId }): Promise<void> {
+  public async drainRunner(input: { readonly ownerId: UserId; readonly runnerId: JobRunnerId }): Promise<void> {
     await this.databaseService.database
       .update(jobRunner)
       .set({ drainingAt: new Date() })
@@ -367,7 +373,7 @@ export class JobsService {
   }
 
   public async isRunnerAuthorized(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly runnerId: JobRunnerId;
   }): Promise<boolean> {
     const heartbeatAfter = new Date(Date.now() - runnerHeartbeatLifetime);
@@ -387,7 +393,7 @@ export class JobsService {
     return rows.length === 1;
   }
 
-  public async isArtifactAttemptAuthorized(input: AttemptIdentity & { readonly ownerId: string }): Promise<boolean> {
+  public async isArtifactAttemptAuthorized(input: AttemptIdentity & { readonly ownerId: UserId }): Promise<boolean> {
     return this.databaseService.database.transaction(async (transaction) => {
       const locked = await this.loadLockedJob(transaction, input.jobId, input.ownerId);
       return Boolean(locked && (await this.isActiveAttempt(transaction, locked.job, input)));
@@ -395,7 +401,7 @@ export class JobsService {
   }
 
   public async requestCancellation(input: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly jobId: JobId;
     readonly reason: string;
   }): Promise<'accepted' | 'not-found' | 'terminal'> {
@@ -452,7 +458,7 @@ export class JobsService {
   public async reportDispatch(input: {
     readonly claim: JobDispatchClaim;
     readonly outcome:
-      | { readonly dispatched: true; readonly orchestratorRunId: string; readonly deduplicated: boolean }
+      | { readonly dispatched: true; readonly orchestratorRunId: JobOrchestratorRunId; readonly deduplicated: boolean }
       | { readonly dispatched: false; readonly retryable: boolean; readonly message: string };
   }): Promise<void> {
     const event = await this.databaseService.database.transaction(async (transaction) => {
@@ -523,7 +529,9 @@ export class JobsService {
     }
   }
 
-  public async claimCancellation(): Promise<{ readonly jobId: JobId; readonly orchestratorRunId: string } | undefined> {
+  public async claimCancellation(): Promise<
+    { readonly jobId: JobId; readonly orchestratorRunId: StoredOrchestratorRunId } | undefined
+  > {
     const retryBefore = new Date(Date.now() - 30_000);
     return this.databaseService.database.transaction(async (transaction) =>
       this.claimCancellationLocked(transaction, retryBefore),
@@ -617,8 +625,8 @@ export class JobsService {
 
   public async startAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
-      readonly workflowRunId: string;
+      readonly ownerId: UserId;
+      readonly workflowRunId: JobOrchestratorRunId;
       readonly definitionDigest: `sha256:${string}`;
     },
   ): Promise<JobAttemptMutationOutcome> {
@@ -626,7 +634,7 @@ export class JobsService {
   }
 
   public async heartbeatAttempt(
-    input: AttemptIdentity & { readonly ownerId: string },
+    input: AttemptIdentity & { readonly ownerId: UserId },
   ): Promise<JobAttemptMutationOutcome> {
     return this.databaseService.database.transaction(async (transaction) => {
       const locked = await this.loadLockedJob(transaction, input.jobId, input.ownerId);
@@ -646,7 +654,7 @@ export class JobsService {
 
   public async reportProgress(
     input: AttemptIdentity & {
-      readonly ownerId: string;
+      readonly ownerId: UserId;
       readonly progress: JobProgress;
     },
   ): Promise<JobAttemptMutationOutcome> {
@@ -660,7 +668,7 @@ export class JobsService {
 
   public async retryAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
+      readonly ownerId: UserId;
       readonly outcome: Extract<JobProviderExecutionOutcome, { readonly status: 'failed' }>;
     },
   ): Promise<JobAttemptMutationOutcome> {
@@ -669,7 +677,7 @@ export class JobsService {
 
   public async finishAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
+      readonly ownerId: UserId;
       readonly outcome: JobProviderExecutionOutcome;
     },
   ): Promise<JobAttemptMutationOutcome> {
@@ -678,8 +686,8 @@ export class JobsService {
 
   private async mutateStartedAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
-      readonly workflowRunId: string;
+      readonly ownerId: UserId;
+      readonly workflowRunId: JobOrchestratorRunId;
       readonly definitionDigest: `sha256:${string}`;
     },
   ): Promise<JobAttemptMutationOutcome> {
@@ -798,7 +806,7 @@ export class JobsService {
 
   private async mutateActiveAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
+      readonly ownerId: UserId;
       readonly type: string;
       readonly payload: Record<string, unknown>;
       readonly snapshotPatch: Record<string, unknown>;
@@ -830,7 +838,7 @@ export class JobsService {
 
   private async finishActiveAttempt(
     input: AttemptIdentity & {
-      readonly ownerId: string;
+      readonly ownerId: UserId;
       readonly outcome: JobProviderExecutionOutcome;
       readonly retrying: boolean;
     },
@@ -929,7 +937,7 @@ export class JobsService {
     return result.outcome;
   }
 
-  private async validateArtifacts(ownerId: string, artifacts: readonly JobArtifactManifest[]): Promise<void> {
+  private async validateArtifacts(ownerId: UserId, artifacts: readonly JobArtifactManifest[]): Promise<void> {
     await Promise.all(
       artifacts.map(async (artifact) => {
         const storageKey = jobArtifactStorageKey(ownerId, artifact.digest);

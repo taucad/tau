@@ -35,8 +35,13 @@ import { ModelService } from '#models/model.service.js';
 import type { Environment } from '@taucad/api-core';
 import { startGenAiChatSpan } from '@taucad/api-observability';
 import type { GenAiChatSpan } from '@taucad/api-observability';
+import type { SupplierModelId } from '@taucad/billing/billing-ids';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const encoder = new TextEncoder();
+
+/** The catalog model a helper call runs on when this deployment lists it. */
+const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
 
 const sse = (event: unknown): Uint8Array<ArrayBuffer> =>
   encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`);
@@ -190,7 +195,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
    */
   private logTerminalFailure(input: {
     readonly providerId: GatewayProviderId;
-    readonly modelId: string;
+    readonly modelId: SupplierModelId;
     readonly requestId: string | undefined;
     readonly failure: ProviderTerminalFailure;
   }): void {
@@ -258,7 +263,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
     }
     const available = await this.models.getModels();
     const selected =
-      available.find((model) => model.id === 'openai-gpt-6-luna') ??
+      available.find((model) => model.id === preferredHelperModelId) ??
       available.find((model) => model.recommended) ??
       available[0];
     const route = selected === undefined ? undefined : helperModelRoute(selected);
@@ -270,7 +275,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
       );
     }
     const span = startGenAiChatSpan({
-      providerName: this.models.getOtelProviderName(selected.id) ?? route.providerId,
+      providerName: this.models.getOtelProviderName(modelRouteIdSchema.parse(selected.id)) ?? route.providerId,
       requestModel: route.modelId,
       maxTokens: prompt.maximumOutputTokens,
     });

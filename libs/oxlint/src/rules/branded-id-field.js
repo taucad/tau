@@ -95,6 +95,8 @@ export const brandedIdFieldRule = {
     const bindings = createZodBindings();
     /** Local names bound to a Zod schema built in place (`const nonEmptyString = z.string().min(1)`). */
     const zodConsts = new Set();
+    /** The ones of them that make a number, which is never a branded id. */
+    const numericConsts = new Set();
     /** @type {any[]} */
     const properties = [];
 
@@ -147,10 +149,13 @@ export const brandedIdFieldRule = {
         return undefined;
       }
       const inner = unwrapSchema(value, bindings);
+      const name = referenceName(inner);
+      if (name !== undefined && numericConsts.has(name)) {
+        return undefined;
+      }
       if (isZodRooted(value, bindings) || isZodRooted(inner, bindings)) {
         return 'inlineId';
       }
-      const name = referenceName(inner);
       if (name === undefined) {
         return undefined;
       }
@@ -208,6 +213,9 @@ export const brandedIdFieldRule = {
         for (const entry of properties) {
           if (entry.zodConst !== undefined && isZodRooted(entry.init, bindings)) {
             zodConsts.add(entry.zodConst);
+            if (isNumericSchema(entry.init, bindings)) {
+              numericConsts.add(entry.zodConst);
+            }
           }
         }
         for (const { property } of properties) {

@@ -14,6 +14,9 @@ import { absorbSocketErrors, DevWebSocketService, trackSocket, UpgradeRouter } f
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { WsUpgradeRejection } from '@taucad/api-observability/metrics';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const controlPath = '/v1/agents/control';
 const sessionPathPrefix = '/v1/agents/sessions/';
@@ -142,7 +145,7 @@ export class HostsGateway implements OnModuleInit, OnModuleDestroy {
   private async afterControlMessage(options: {
     readonly previous: Promise<void>;
     readonly socket: WebSocket;
-    readonly deviceId: string;
+    readonly deviceId: PairedDeviceId;
     readonly raw: RawData;
   }): Promise<void> {
     try {
@@ -165,20 +168,22 @@ export class HostsGateway implements OnModuleInit, OnModuleDestroy {
         socket.close(4401, 'device credential rejected');
         return;
       }
-      await this.hostsService.registerControl(device.id, socket);
+      const deviceId = pairedDeviceIdSchema.parse(device.id);
+      await this.hostsService.registerControl(deviceId, socket);
       let messages = Promise.resolve();
       socket.on('message', (raw) => {
-        messages = this.afterControlMessage({ previous: messages, socket, deviceId: device.id, raw });
+        messages = this.afterControlMessage({ previous: messages, socket, deviceId, raw });
       });
       return;
     }
 
     // Segments are read off sessionPathPrefix (both callers above admit only that prefix) so the
     // route cannot drift from the filter the way a second copy of the path literal did.
-    const [sessionId, side, route, ...rest] = pathname.slice(sessionPathPrefix.length).split('/');
+    const [sessionName, side, route, ...rest] = pathname.slice(sessionPathPrefix.length).split('/');
+    const session = hostSessionIdSchema.safeParse(sessionName);
     if (
       rest.length > 0 ||
-      !sessionId ||
+      !session.success ||
       (side !== 'browser' && side !== 'host') ||
       (route !== 'runtime' && route !== 'fs' && route !== 'agent')
     ) {
@@ -189,6 +194,7 @@ export class HostsGateway implements OnModuleInit, OnModuleDestroy {
       socket.close(1008, 'unknown host route');
       return;
     }
+    const sessionId = session.data;
     if (side === 'host') {
       await this.hostsService.acceptHostRoute({
         sessionId,

@@ -8,8 +8,11 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
-import { userIdSchema } from '@taucad/project-core/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
+
+/** What a publish may name its version by: git's own commit id, in either of its lengths. */
+const revisionIdText = z.string().min(1).max(64);
 
 export const normalizedPublicationAccessEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -35,7 +38,7 @@ export const publishRequestSchema = z
      */
     tag: z.string().regex(/^v[1-9]\d{0,8}$/u, 'tag must be a version tag, v<number>'),
     /** The revision that name points at, as the client observed it. */
-    revisionId: z.string().min(1).max(64),
+    revisionId: revisionIdText.pipe(revisionIdSchema),
     entryPath: z.string().min(1),
     description: z.string().optional(),
     visibility: publicationVisibilitySchema.optional(),
@@ -85,8 +88,12 @@ export const publicationRowSchema = z
     id: publicationIdSchema,
     projectId: projectIdSchema,
     tag: z.string(),
-    revisionId: z.string(),
-    ownerId: z.string(),
+    /**
+     * The commit the version shows. It is empty on a row that names no commit yet: the row is served, and the next repair
+     * writes the commit its tag names.
+     */
+    revisionId: z.union([revisionIdSchema, z.literal('')]),
+    ownerId: userIdSchema,
     parentPublicationId: publicationIdSchema.nullable(),
     visibility: publicationVisibilitySchema,
     runtimePin: z.string(),

@@ -12,6 +12,8 @@ import type { ModelInvocationIntent, ModelInvocationService, ModelService } from
 import type { Environment } from '@taucad/api-core';
 import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 const keyedConfig = { get: vi.fn(() => 'provider-key') } as unknown as ConfigService<Environment, true>;
 
@@ -81,7 +83,7 @@ describe('the funded protocol behind the deployment answer', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(providerStream());
     const admitting: ModelInvocationService = {
       invoke: async (intent: ModelInvocationIntent) => {
-        intent.onAdmitted?.('op_fixture');
+        intent.onAdmitted?.(exampleId(creditOperationIdSchema, 'op_fixture'));
         return direct.invoke(intent);
       },
     };

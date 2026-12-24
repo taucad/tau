@@ -256,6 +256,27 @@ fn stale_edits_never_land() {
     assert!(!edit_is_current(base, current));
 }
 
+/// A name the assistant may write stays inside the project's folder and never names a file the
+/// app keeps there. Longer names add only more of the same letters.
+#[kani::proof]
+#[kani::unwind(13)]
+fn written_files_stay_in_the_project() {
+    let bytes: [u8; 12] = kani::any();
+    let length = any_below(13);
+    let path = &bytes[..length];
+    kani::assume(names_model_file(path));
+    assert!(path[0] != b'/');
+    let mut dots = 0;
+    for i in 0..length {
+        dots += usize::from(path[i] == b'.');
+        assert!(path[i] != b'\\' && path[i] != 0);
+        // No folder is empty, and none is `.` or `..`, which would lead out.
+        assert!(path[i] != b'/' || i + 1 < length && path[i + 1] != b'/' && path[i + 1] != b'.');
+    }
+    assert!(dots == 1);
+    assert!(path.ends_with(b".scad") || path.ends_with(b".field") || path.ends_with(b".usda"));
+}
+
 // ---------------------------------------------------------------- memory ----
 
 #[kani::proof]

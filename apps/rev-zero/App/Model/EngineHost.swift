@@ -53,6 +53,14 @@ actor EngineHost {
         return ModelScene(build: build, meshes: scene)
     }
 
+    /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.
+    nonisolated func setFiles(_ files: [String: String], start: String, insteadOf old: [String: String]) {
+        let gone = old.keys.filter { files[$0] == nil }.map { ProjectFile(path: $0, bytes: nil) }
+        let changed = files.filter { old[$0.key] != $0.value }.map { ProjectFile(path: $0.key, bytes: Data($0.value.utf8)) }
+        engine.setFiles(files: gone + changed)
+        engine.setEntry(path: start)
+    }
+
     /// What the person can change. It reads text and makes no geometry, and does not wait for a build.
     nonisolated func controls(source: String) -> [Parameter] { engine.controls(source: source) }
 

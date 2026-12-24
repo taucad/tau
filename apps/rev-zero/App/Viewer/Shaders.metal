@@ -21,7 +21,7 @@ static float kept(float3 world, constant Frame &frame) { return frame.cut.w - do
 struct Instance {
     float4x4 transform;
     float4 color;
-    float4 flags;      // x: selected
+    float4 look;       // x: selected, y: metalness, z: roughness
 };
 
 // Colours arrive as people write them (sRGB); light is added up in linear space.
@@ -35,7 +35,7 @@ struct SurfaceOut {
     float3 world;
     float3 normal;
     float4 color [[flat]];
-    float selected [[flat]];
+    float4 look [[flat]];
 };
 
 struct Surface {
@@ -43,8 +43,20 @@ struct Surface {
     float3 world;
     float3 normal;
     float4 color [[flat]];
-    float selected [[flat]];
+    float4 look [[flat]];
 };
+
+// What a polished surface mirrors: a bright room above a dim floor, with a tall lamp on each side. Roughness
+// spreads every border, as it does with a real reflection. It is worked out, so it needs no image in memory.
+static float room(float3 direction, float roughness) {
+    float blur = 0.08 + roughness;
+    float light = mix(0.20, 0.72, smoothstep(-blur, blur, direction.z));
+    // The lamps stand upright, so the straight wall of a tube catches them too.
+    float2 around = direction.xy / max(length(direction.xy), 0.2);
+    float left = smoothstep(0.90 - 0.6 * roughness, 1.0, dot(around, float2(-0.98, 0.20)));
+    float right = smoothstep(0.94 - 0.6 * roughness, 1.0, dot(around, float2(0.50, -0.87)));
+    return light + (left * 0.9 + right * 0.6) * (1 - 0.6 * roughness);
+}
 
 vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
                               const device PackedVertex *vertices [[buffer(0)]],
@@ -62,7 +74,7 @@ vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[
     out.world = world.xyz;
     out.normal = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z) * sign(dot(cross(x, y), z));
     out.color = instance.color;
-    out.selected = instance.flags.x;
+    out.look = instance.look;
     return out;
 }
 
@@ -77,9 +89,19 @@ fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame 
     float sky = 0.5 + 0.5 * normal.z;
     float light = mix(0.42, 0.62, sky) + 0.48 * saturate(dot(normal, key));
     float rim = pow(1 - saturate(dot(normal, view)), 4) * 0.12;
-    float shine = pow(saturate(dot(normal, normalize(key + view))), 48) * 0.10;
-    float3 color = linear(in.color.rgb) * light + rim + shine;
-    color = mix(color, linear(frame.accent.rgb) * (0.55 + 0.55 * light), in.selected * 0.55);
+    float metal = in.look.y, roughness = max(in.look.z, 0.08);
+    // The rougher, the wider and the fainter.
+    float narrow = 3 / pow(roughness, 4);
+    float shine = pow(saturate(dot(normal, normalize(key + view))), narrow) * 0.10 * clamp(sqrt(narrow / 48), 0.3, 5.0);
+    float3 base = linear(in.color.rgb);
+    float3 color = base * light + rim + shine;
+    if (metal > 0) {
+        // A metal has no colour of its own beneath the surface: it tints what it mirrors.
+        float edge = pow(1 - saturate(dot(normal, view)), 5) * (1 - roughness);
+        float3 mirrored = mix(base, float3(1), edge) * (room(reflect(-view, normal), roughness) + 0.25 * light + shine);
+        color = mix(color, mirrored, metal);
+    }
+    color = mix(color, linear(frame.accent.rgb) * (0.55 + 0.55 * light), in.look.x * 0.55);
     return float4(color * in.color.a, in.color.a);
 }
 
@@ -121,7 +143,7 @@ vertex LineOut edge_vertex(uint vertexID [[vertex_id]], uint instanceID [[instan
     out.kept[0] = kept(corner < 2 ? start.xyz : end.xyz, frame);
     out.position = (a.w <= 0 || b.w <= 0) ? float4(0, 0, -1, 1) : here;
     out.across = side * (frame.edgeWidth + 1);
-    out.color = instance.flags.x > 0.5 ? frame.accent : float4(frame.ink.rgb, frame.ink.a * instance.color.a);
+    out.color = instance.look.x > 0.5 ? frame.accent : float4(frame.ink.rgb, frame.ink.a * instance.color.a);
     return out;
 }
 

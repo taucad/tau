@@ -26,6 +26,7 @@ enum AgentTool: String, CaseIterable {
     case openProject = "open_project"
     case renameProject = "rename_project"
     case writeModel = "write_model"
+    case writeAssembly = "write_assembly"
     case editModel = "edit_model"
     case setParameters = "set_parameters"
     case readModel = "read_model"
@@ -41,6 +42,7 @@ enum AgentTool: String, CaseIterable {
         case .openProject: "Opening the project"
         case .renameProject: "Renaming"
         case .writeModel: "Building the model"
+        case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
@@ -57,9 +59,10 @@ enum AgentTool: String, CaseIterable {
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
-        case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text. Edits apply in order and all together, or not at all. The result is the same as for write_model."
+        case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
+        case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
-        case .readModel: "Read the open model's current text, parameter values and build result."
+        case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
         case .show: "Take the person to a view: the model, its sliders, its parts, the conversation, the room (augmented reality) or the project list."
@@ -85,8 +88,22 @@ enum AgentTool: String, CaseIterable {
         case .writeModel:
             return object(["source": ["type": "string", "description": "The complete OpenSCAD text."], "expect": expect], required: ["source", "expect"])
         case .editModel:
-            let edit = object(["find": ["type": "string"], "replace": ["type": "string"]], required: ["find", "replace"])
+            let edit = object([
+                "find": ["type": "string"], "replace": ["type": "string"],
+                "file": ["type": "string", "description": "The path of the file to change in an assembly. Leave out for the file the model starts in."],
+            ], required: ["find", "replace"])
             return object(["edits": ["type": "array", "items": edit], "expect": expect], required: ["edits", "expect"])
+        case .writeAssembly:
+            let file = object([
+                "path": ["type": "string", "description": "Such as post.scad, core.field or shared/sizes.scad: letters, digits, - and _, ending in .scad, .field or .usda."],
+                "text": ["type": "string", "description": "The complete text."],
+            ], required: ["path", "text"])
+            return object([
+                "assembly": ["type": "string", "description": "The complete USDA text that places the parts. Needed when the project is not an assembly yet; leave it out when only files of parts change."],
+                "files": ["type": "array", "items": file, "description": "Files to add or replace."],
+                "remove": ["type": "array", "items": ["type": "string"], "description": "Paths of files to delete."],
+                "expect": expect,
+            ], required: ["files", "expect"])
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
@@ -106,7 +123,9 @@ enum AgentTool: String, CaseIterable {
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
             return object(["appearance": ["type": "string", "enum": choices]], required: ["appearance"])
-        case .readModel, .undo:
+        case .readModel:
+            return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
+        case .undo:
             return object([:], required: [])
         }
     }
@@ -156,7 +175,10 @@ extension AppModel {
             document.rename(input["name"]?.string ?? "")
             return ToolResult(text: "The project is now called \(document.project.name).")
         case .readModel:
-            return await report(on: document, work: &work, withSource: true)
+            guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }
+            guard let file = document.file(at: named) else { return .failure(document.noFile(at: named)) }
+            // The rest of the model was not read again, so this does not make an older view of it current.
+            return ToolResult(text: "<file path=\"\(file.path)\">\n\(file.text)\n</file>")
         case .lookAtModel:
             await document.settled()
             let direction = input["from"]?.string.flatMap(ViewDirection.init(rawValue:)) ?? .corner
@@ -188,22 +210,29 @@ extension AppModel {
         case .writeModel:
             guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
             guard !document.project.isAssembly else {
-                return .failure("This project is an assembly of several models. Change its parameters, or create a project for a new model.")
+                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
             }
             document.write(source)
+        case .writeAssembly:
+            do { try document.writeAssembly(input) } catch { return .failure("\(message(for: error)) Nothing was changed.") }
         case .editModel:
-            var source = document.source
+            var files = document.files
             for edit in input["edits"]?.array ?? [] {
                 guard let find = edit["find"]?.string, !find.isEmpty, let replace = edit["replace"]?.string else {
                     return .failure("Each edit needs `find` and `replace`. Nothing was changed.")
                 }
-                let places = source.ranges(of: find)
-                guard places.count == 1, let place = places.first else {
-                    return .failure("This text occurs \(places.count) times, not once. Nothing was changed.\n\(find)")
+                let named = edit["file"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? document.project.start
+                guard let path = document.file(at: named)?.path, var text = files[path] else {
+                    return .failure("\(document.noFile(at: named)) Nothing was changed.")
                 }
-                source.replaceSubrange(place, with: replace)
+                let places = text.ranges(of: find)
+                guard places.count == 1, let place = places.first else {
+                    return .failure("This text occurs \(places.count) times in \(path), not once. Nothing was changed.\n\(find)")
+                }
+                text.replaceSubrange(place, with: replace)
+                files[path] = text
             }
-            document.write(source)
+            document.write(files, start: document.project.start)
         case .setParameters:
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
@@ -244,9 +273,7 @@ extension AppModel {
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
-            if document.project.isAssembly {
-                result.text += "\nNOT CHECKED: the sliders of an assembly are not tried at both ends."
-            } else if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {
+            if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {
                 result.text += "\nNOT CHECKED: it builds too slowly to try its sliders at both ends."
             }
         } catch {
@@ -286,14 +313,63 @@ extension ModelDocument {
             lines.append("The model is empty.")
         }
         if project.isAssembly {
-            lines.append("It is an OpenUSD assembly in USDA. Its parts are models in files of their own, which you cannot see or change. Prefer set_parameters; a name such as Core.cell is a value of the part Core.")
+            lines.append("It is an OpenUSD assembly. It starts in \(project.start) and its other files are \(files.keys.filter { $0 != project.start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
         }
         if !parameters.isEmpty {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
                 .joined(separator: "; "))
         }
-        if withSource { lines.append("<model>\n\(source)\n</model>") }
+        if withSource, project.isAssembly {
+            lines += texts()
+        } else if withSource {
+            lines.append("<model>\n\(source)\n</model>")
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// Every file of an assembly, the one it starts in first, up to what is sensible to send with each request.
+    private func texts() -> [String] {
+        var room = 60_000
+        let paths = [project.start] + files.keys.filter { $0 != project.start }.sorted()
+        return paths.map { path in
+            let text = files[path] ?? ""
+            guard text.utf8.count <= room else { return "\(path) is long and not shown here. Read it with read_model." }
+            room -= text.utf8.count
+            return "<file path=\"\(path)\">\n\(text)\n</file>"
+        }
+    }
+
+    /// A file by the path the assistant gave it.
+    func file(at path: String) -> (path: String, text: String)? {
+        let path = modelPath(path: path) ?? path
+        return files[path].map { (path, $0) }
+    }
+
+    func noFile(at path: String) -> String {
+        "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", "))."
+    }
+
+    /// Add, replace and remove files as one change. A single model becomes an assembly and stays as a file it can use.
+    func writeAssembly(_ input: JSONValue) throws {
+        var files = files
+        let start = project.isAssembly ? project.start : "assembly.usda"
+        if let assembly = input["assembly"]?.string, !assembly.isEmpty {
+            files[start] = assembly
+        } else if !project.isAssembly {
+            throw AssemblyError.noAssembly
+        }
+        for file in input["files"]?.array ?? [] {
+            let named = file["path"]?.string ?? ""
+            guard let path = modelPath(path: named), let text = file["text"]?.string else { throw AssemblyError.badPath(named) }
+            files[path] = text
+        }
+        for named in input["remove"]?.array?.compactMap(\.string) ?? [] {
+            guard let path = file(at: named)?.path, path != start else { throw AssemblyError.cannotRemove(named) }
+            files[path] = nil
+        }
+        // What an empty project began with.
+        if files[Project.defaultEntry]?.allSatisfy(\.isWhitespace) == true { files[Project.defaultEntry] = nil }
+        write(files, start: start)
     }
 
     /// The text of the part the person tapped.
@@ -302,5 +378,17 @@ extension ModelDocument {
         let bytes = Array(source.utf8)
         guard Int(selection.upperBound) <= bytes.count else { return nil }
         return String(bytes: bytes[Int(selection.lowerBound)..<Int(selection.upperBound)], encoding: .utf8)
+    }
+}
+
+/// Told to the assistant, not to the person.
+nonisolated enum AssemblyError: LocalizedError {
+    case noAssembly, badPath(String), cannotRemove(String)
+    var errorDescription: String? {
+        switch self {
+        case .noAssembly: "The project is not an assembly yet, so `assembly` is needed: the USDA text that places the parts."
+        case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field or .usda, and give its text."
+        case .cannotRemove(let path): "“\(path)” cannot be removed: it is not there, or the model starts in it."
+        }
     }
 }

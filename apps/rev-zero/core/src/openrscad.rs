@@ -9,7 +9,7 @@ use openrscad_geom::{
 };
 use openrscad_ir::Node;
 
-use crate::engine::{EngineError, ExportFormat};
+use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::memo::{Memo, Steps};
@@ -110,6 +110,7 @@ impl Kernel for OpenRscad {
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
                 color: piece.color,
+                finish: Finish::PLAIN,
                 mode: piece.mode,
                 span: piece.span,
             })

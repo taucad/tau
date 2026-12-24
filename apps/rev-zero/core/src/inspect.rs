@@ -13,7 +13,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::protocol::Verdict;
-use crate::source::{self, ParameterControl, ParameterOverride};
+use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
 /// Above this, fusing and measuring would hold a phone up for too long.
 pub(crate) const MAXIMUM_TRIANGLES: usize = 400_000;
@@ -113,10 +113,10 @@ pub(crate) struct Measured {
 }
 
 /// A connected piece of the fused surface.
-struct Body {
+pub(crate) struct Body {
     min: Point,
     max: Point,
-    volume: f64,
+    pub volume: f64,
     /// Volume-weighted sum of tetrahedron centres; divide by `volume` for the centre of mass.
     moment: Point,
     parts: Vec<usize>,
@@ -161,7 +161,7 @@ fn find(parent: &mut [u32], mut index: u32) -> u32 {
 }
 
 /// The connected pieces of a welded mesh, and the piece each vertex belongs to.
-fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
+pub(crate) fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
     let mut parent: Vec<u32> = (0..mesh.verts.len() as u32).collect();
     for t in &mesh.tris {
         for other in [t[1], t[2]] {
@@ -315,7 +315,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     }
     let Some(mesh) = measured.fused else {
         let text = format!(
-            "NOT CHECKED: more than {MAXIMUM_TRIANGLES} triangles are too many to measure on a phone. Lower $fn if you can."
+            "NOT CHECKED: more than {MAXIMUM_TRIANGLES} triangles are too many to measure on a phone. Lower $fn, or widen a lattice's step, if you can."
         );
         note(Verdict::Doubtful, text, "It is too detailed to be checked on this phone.");
         return Inspection::new(findings, inspected, 0, String::new());
@@ -550,10 +550,10 @@ fn number_repeats(parts: &mut [InspectedPart]) {
 /// Positions of the person's controls worth trying: both ends of every slider, then every other
 /// choice and switch. One change at a time, from the values in force.
 #[uniffi::export]
-pub fn control_trials(source: String, overrides: Vec<ParameterOverride>) -> Vec<ParameterOverride> {
+pub fn control_trials(controls: Vec<Parameter>, overrides: Vec<ParameterOverride>) -> Vec<ParameterOverride> {
     let mut sliders = Vec::new();
     let mut others = Vec::new();
-    for parameter in source::parameters(&source) {
+    for parameter in controls {
         let current = overrides.iter().find(|o| o.name == parameter.name).map_or(&parameter.literal, |o| &o.literal);
         let (list, literals) = match &parameter.control {
             ParameterControl::Slider { min, max, .. } => (&mut sliders, vec![min.to_string(), max.to_string()]),
@@ -577,11 +577,16 @@ pub fn control_trials(source: String, overrides: Vec<ParameterOverride>) -> Vec<
 
 /// What a trial broke that was fine before it, if anything.
 #[uniffi::export]
-pub fn trial_finding(source: String, trial: ParameterOverride, before: Inspection, after: Inspection) -> Option<Finding> {
+pub fn trial_finding(
+    controls: Vec<Parameter>,
+    trial: ParameterOverride,
+    before: Inspection,
+    after: Inspection,
+) -> Option<Finding> {
     let known: HashSet<&str> = before.findings.iter().map(|f| f.plain.as_str()).collect();
     let mut texts = Vec::new();
     // Switches and choices add and remove pieces on purpose; a slider should not.
-    let is_slider = source::parameters(&source)
+    let is_slider = controls
         .iter()
         .any(|p| p.name == trial.name && matches!(p.control, ParameterControl::Slider { .. }));
     if is_slider && after.bodies != before.bodies && after.bodies > 0 && before.bodies > 0 {

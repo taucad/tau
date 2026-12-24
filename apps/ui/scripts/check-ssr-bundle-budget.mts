@@ -53,6 +53,25 @@ const findJavaScriptFiles = (directory: string): string[] => {
   return files;
 };
 
+/**
+ * The bytes of every file under a directory, each counted at its exact length.
+ *
+ * Not `du`: that counts disk blocks, and the blocks of the directories themselves, so it depends on the file system
+ * and on files that were deleted before it ran, not only on what the build wrote.
+ *
+ * @param directory - The directory to walk.
+ * @returns The sum of the file sizes; directories add nothing.
+ */
+export const sumFileBytes = (directory: string): number => {
+  let bytes = 0;
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      bytes += statSync(join(entry.parentPath, entry.name)).size;
+    }
+  }
+  return bytes;
+};
+
 export const findSsrFilesWithForbiddenDreiCoreImport = (directory: string): string[] => {
   return findJavaScriptFiles(directory).filter((filePath) =>
     readFileSync(filePath, 'utf8').includes(forbiddenDreiCoreImport),
@@ -145,17 +164,44 @@ const checkSsrBundleBudget = (): void => {
     process.exit(1);
   }
 
-  const sizeStdout = execSync(`du -sk ${serverDirectory}`, { encoding: 'utf8' }).trim();
-  const sizeKib = Number(sizeStdout.split(/\s+/)[0]);
-  if (Number.isNaN(sizeKib)) {
-    console.error('check-ssr-bundle-budget: could not parse du output:', sizeStdout);
-    process.exit(1);
+  // TEMPORARY: prints both measures and what `du` adds, then fails so CI shows it. Removed before review.
+  {
+    const du = (): string => execSync(`du -sk ${serverDirectory}`, { encoding: 'utf8' }).trim().split(/\s+/)[0] ?? '';
+    const before = du();
+    execSync('sync');
+    const after = du();
+    let rounded = 0;
+    let fileBlocks = 0;
+    let directoryBlocks = 0;
+    let count = 0;
+    const lines: string[] = [];
+    const entries = ['', ...readdirSync(serverDirectory, { recursive: true, encoding: 'utf8' })].toSorted();
+    for (const name of entries) {
+      const stat = statSync(join(serverDirectory, name));
+      const disk = stat.blocks * 512;
+      if (stat.isDirectory()) {
+        directoryBlocks += disk;
+        lines.push(`D ${name || '.'} size=${stat.size} disk=${disk}`);
+        continue;
+      }
+      const ceil = Math.ceil(stat.size / 4096) * 4096;
+      count += 1;
+      rounded += ceil;
+      fileBlocks += disk;
+      lines.push(`${stat.size}${disk === ceil ? '' : ` disk-ceil=${disk - ceil}`} ${name}`);
+    }
+    console.error(
+      `MEASURE du-before-sync=${before}KiB du-after-sync=${after}KiB files=${count} sum=${sumFileBytes(serverDirectory)} rounded=${rounded} fileBlocks=${fileBlocks} directoryBlocks=${directoryBlocks}`,
+    );
+    console.error(execSync(`df -T ${serverDirectory}`, { encoding: 'utf8' }));
+    console.error(lines.join('\n'));
+    process.exitCode = 1;
+    return;
   }
-
-  const directoryBytes = sizeKib * 1024;
+  const directoryBytes = sumFileBytes(serverDirectory);
   if (directoryBytes > ssrBundleByteBudget) {
     console.error(
-      `SSR bundle too large: ${directoryBytes} bytes (du -sk rounded) exceeds budget ${ssrBundleByteBudget} bytes`,
+      `SSR bundle too large: ${directoryBytes} bytes (sum of file sizes) exceeds budget ${ssrBundleByteBudget} bytes`,
     );
     process.exit(1);
   }
@@ -174,7 +220,7 @@ const checkSsrBundleBudget = (): void => {
   }
 
   console.info(
-    `SSR bundle budget OK: ~${directoryBytes} bytes (server dir) <= ${ssrBundleByteBudget}; index.js ${indexBytes} bytes <= ${ssrIndexFileByteBudget}`,
+    `SSR bundle budget OK: ${directoryBytes} bytes (sum of file sizes) <= ${ssrBundleByteBudget}; index.js ${indexBytes} bytes <= ${ssrIndexFileByteBudget}`,
   );
 };
 

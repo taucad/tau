@@ -1,13 +1,15 @@
 /**
- * The vertex solves (charter step 5): each vertex of the base topology from the scalar records of its faces, by the
- * method the topology chose. Linear: a 3 by 3 solve of planes and contact constructions. Line against quadric: the
- * line of two planes cut by a cylinder, cone or sphere, the root fixed by its index at the base. Gauss-Newton:
- * unrolled from the base vertex, with a residual guard.
+ * The vertex solves (charter step 5): each vertex of the base topology from the scalar records of its faces. A corner of
+ * a profile: the line it sweeps, cut by a plane; of the crossings of two walls it is the one the outline turns at. Any
+ * other vertex: the method the topology chose. Linear: a 3 by 3 solve of planes and contact constructions. Line against
+ * quadric: the line of two planes cut by a cylinder, cone or sphere, the root fixed by its index at the base.
+ * Gauss-Newton: unrolled from the base vertex, with guards on the residual and on which root it found.
  */
 import type { BaseRecord } from '#base.js';
-import { dot3, length3, scale3, sub3 } from '#tape.js';
+import { cross3, dot3, length3, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
+import type { Corner } from '#rules/interpret.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
 import { bestLinearTriple, distinctFaces, lineQuadricOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
@@ -23,6 +25,10 @@ export type VertexSolveInput = Readonly<{
   plain: ReadonlyArray<BaseRecord | undefined>;
   auxPlanes: readonly PlainPlane[];
   auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec }>>;
+  /** The corners of the profiles the part is made of. */
+  corners: ReadonlyArray<Pick<Corner, 'p' | 'd'>>;
+  /** Whether a value that is zero at the base is zero for every slot value. */
+  identical: (value: Term) => boolean;
   guard: GuardSink;
   /**
    * Receives a value that is zero at the base and must stay zero for the solve to be the kernel's vertex: an equation
@@ -32,7 +38,7 @@ export type VertexSolveInput = Readonly<{
   coincidence?: (value: Term, detail: string) => void;
 }>;
 
-/** Vertex counts by method. */
+/** Vertex counts by method. Linear ones include the corners of profiles. */
 export type VertexCounts = {
   vertices: number;
   linear: number;
@@ -49,7 +55,8 @@ export type VertexCounts = {
 export function* solveVertices(
   input: VertexSolveInput,
 ): Generator<undefined, { solved: Array<Vec | undefined>; counts: VertexCounts }> {
-  const { eq, part, topology, records, plain, auxPlanes, auxScalar, guard, coincidence } = input;
+  const { eq, part, topology, records, plain, auxPlanes, auxScalar, corners, identical, guard, coincidence } = input;
+  const sweeps = corners.map(({ p, d }) => ({ p, d, at: valuesOf(p), along: valuesOf(d) }));
   const counts: VertexCounts = {
     vertices: 0,
     linear: 0,
@@ -76,6 +83,38 @@ export function* solveVertices(
       out.push(eq.plane(auxScalar[index]!.n, auxScalar[index]!.p));
     }
     return out;
+  };
+  /**
+   * The corner of a profile a vertex is, where the line it sweeps meets one of the vertex's planes. Every other
+   * equation must hold there for every slot value. Two circles cross twice, and so do a line and a circle: the corner
+   * says which crossing the outline turns at, however far a drag goes, and also past a drag that makes it turn the
+   * other way, which swaps the two.
+   */
+  const cornerAt = (
+    { point }: Vertex,
+    list: readonly Equation[],
+    plainList: ReturnType<typeof plainEquations>,
+  ): Readonly<{ x: Vec; plane: number }> | undefined => {
+    for (const { p, d, at, along } of sweeps) {
+      if (length3(cross3(sub3(point, at), along)) > 1e-7) {
+        continue;
+      }
+      const plane = plainList.findIndex(({ linear }) => linear && Math.abs(dot3(linear.normal, along)) > 1e-6);
+      if (plane === -1) {
+        continue;
+      }
+      const { f, linear } = list[plane]!;
+      const x = eq.math.vsub(p, eq.math.vmul(d, eq.math.div(f(p), eq.math.vdot(linear!.n, d))));
+      if (
+        list.every((equation) => {
+          const value = equation.f(x);
+          return Math.abs(value.v) < 1e-6 && identical(value);
+        })
+      ) {
+        return { x, plane };
+      }
+    }
+    return undefined;
   };
   for (const vertex of topology.vertices) {
     yield;
@@ -112,6 +151,14 @@ export function* solveVertices(
       counts.linear += 1;
       continue;
     }
+    const corner = cornerAt(vertex, list, plainList);
+    if (corner) {
+      vertex.method = 'linear';
+      solved[vertex.id] = corner.x;
+      unused(corner.x, [corner.plane]);
+      counts.linear += 1;
+      continue;
+    }
     if (vertex.method === 'line-quadric') {
       const triple = lineQuadricOf(plainList)!;
       const [a, b, c] = triple;
@@ -124,7 +171,7 @@ export function* solveVertices(
       }
       vertex.method = 'newton';
     }
-    solved[vertex.id] = eq.newton(
+    const root = eq.newton(
       list,
       vertex.point,
       guard,
@@ -134,6 +181,16 @@ export function* solveVertices(
         vertex.point,
       ),
     );
+    solved[vertex.id] = root;
+    // Across the axis lies the same section again, turned half round, where the root's own guard reads the same.
+    for (const face of vertex.seamFaces) {
+      const [out] = eq.local(records[face]!, root);
+      guard(
+        `${label}: Gauss-Newton root keeps its side of the axis`,
+        eq.math.mul(out, Math.sign(out.v) || 1),
+        'topology',
+      );
+    }
     counts.newton += 1;
   }
   return { solved, counts };

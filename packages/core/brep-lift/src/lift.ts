@@ -15,14 +15,12 @@ import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
-import { createLowering, Unliftable } from '#expression.js';
+import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { guardFinders } from '#finder.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark } from '#rules.js';
+import type { LiftControls, LiftMark } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, plainRecord, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -103,6 +101,9 @@ type Hit = Readonly<{ surface: RuleSurface; record: ScalarRecord; error: number;
 
 /** Candidate surfaces compared with a face between yields. */
 const matchChunk = 32;
+
+/** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
+const identityScale = scalarGuardMargins.topology / 1e-7;
 
 /**
  * Compare a candidate's record with the kernel's: the cheap tests first, for most candidates fail them and the points
@@ -215,7 +216,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const coincidences: Array<{ value: Term; detail: string }> = [];
 
   // ---- 1. surfaces by rule
-  const interpretation = yield* interpret(tape, input, resolve, controls);
+  const interpretation = yield* input.interpreter.interpret(tape, input, resolve, controls);
   for (const item of interpretation.guards) {
     guard(item.name, item.value, item.source);
   }
@@ -224,18 +225,20 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
     (surface) => surface.shape.kind,
   );
-  const auxSurfaces = interpretation.solids.flatMap((solid) => [
+  let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
     ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
   ]);
+
+  /** Where the profiles turn: vertices on them need no choice between roots. */
+  const corners = interpretation.solids.flatMap((solid) => solid.corners);
 
   // Generic slot values for the program-only comparison of candidates that coincide at the base.
   const genericSlots = input.slots.map((slot, index) =>
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
-  const generic = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)].map((slots) =>
-    tape.builder.follow(slots),
-  );
+  const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
+  let generic = genericPoints.map((slots) => tape.builder.follow(slots));
   /** Bring the generic points up to the tape, a little at a time. */
   const follow = (): void => {
     for (const registers of generic) {
@@ -247,6 +250,41 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     const scale = 1 + Math.abs(value.v);
     return generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale);
   };
+
+  // ---- booleans: what keeps their operands' faces apart, crossing or together
+  const separation = yield* input.interpreter.guardBooleans({
+    tape,
+    booleans: interpretation.booleans,
+    opaque: interpretation.opaque,
+    identical,
+  });
+  for (const item of separation.guards) {
+    guard(item.detail, item.value, 'topology');
+  }
+  marks.push(...separation.marks);
+  coincidences.push(...separation.identities);
+  // A buried end is no face, though it lies on one at the base.
+  auxSurfaces = auxSurfaces.filter((surface) => !separation.buried.has(surface));
+  if (separation.coincidences.length > 0) {
+    // Surfaces that coincide at the base alone: a parameter that parts them is `equality`, so no program ever moves it,
+    // and everything after this reads it as the constant it is.
+    const frozen = new Set<number>();
+    for (const [index, slot] of input.slots.entries()) {
+      yield;
+      const moved = input.slots.map(({ base }, other) => (other === index ? genericSlots[index]! : base));
+      const registers = tape.builder.follow(moved)();
+      const parting = separation.coincidences.find(({ value }) => Math.abs(registers[value.r]!) > 1e-9);
+      if (slot.level !== 'structural' && parting) {
+        frozen.add(index);
+        marks.push({ values: [], pointers: [slot.pointer], reason: 'equality', detail: parting.detail });
+      }
+    }
+    generic = genericPoints.map((slots) =>
+      tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
+    );
+    // What two of them part together only is caught here, with every other parameter in it.
+    coincidences.push(...separation.coincidences);
+  }
   const recorder = createRecorder(math);
   yield;
 
@@ -287,7 +325,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       follow();
       const recordOf = recorder(kernel);
       const hits: Hit[] = [];
-      const all = candidates.get(kernel.kind) ?? [];
+      const all = (candidates.get(kernel.kind) ?? []).filter((surface) => !separation.buried.has(surface));
       for (let first = 0; first < all.length; first += matchChunk) {
         yield;
         for (const surface of all.slice(first, first + matchChunk)) {
@@ -385,6 +423,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       plain,
       auxPlanes,
       auxScalar,
+      corners,
+      identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
@@ -620,16 +660,44 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     }
   }
 
+  if (base.length === 0 || base.some(({ faces }) => faces.length === 0)) {
+    // No table word says when a part that is empty at the base stops being so.
+    marks.push({
+      values: interpretation.reached,
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a part with no face at the base',
+    });
+  }
+
+  const offered = interpretation.solids.some(({ surfaces }) => surfaces.some(({ definite }) => !definite));
+  if (offered && [...matched].every(({ definite }) => definite)) {
+    // The kernel's shell or fillet left the solid as it was, and no table word says from which amount on it does not.
+    marks.push({
+      values: interpretation.finders.flatMap(({ consumes }) => consumes),
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a shell or fillet with no face at the base',
+    });
+  }
+
   // ---- coincidences at the base: identities for every slot value, or `equality`
+  const identities = new Map<number, { value: Term; detail: string }>();
   for (const { value, detail } of coincidences) {
     if (tape.live(value) && !identical(value)) {
       marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+    } else if (tape.live(value) && tape.pieced(value)) {
+      identities.set(value.r, { value, detail });
     }
+  }
+  for (const { value, detail } of identities.values()) {
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
   }
   yield;
 
   // ---- finder-clause guards (candidates are the operand's surfaces that exist)
-  const finderGuards = yield* guardFinders({
+  const finderGuards = yield* input.interpreter.guardFinders({
     tape,
     input,
     resolve,

@@ -14,6 +14,8 @@ Lift rules that turn a traced build and its kernel face table into a word progra
 ## Entrypoints
 
 - `src/index.ts`
+- `src/rules/index.ts` (`/rules`: the rule families, passed to `lift` as `interpreter`; the root imports only their types)
+- `src/check/index.ts` (`/check`)
 - `package.json`
 - `project.json`
 

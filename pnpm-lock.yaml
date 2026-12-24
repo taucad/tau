@@ -331,8 +331,8 @@ catalogs:
       specifier: 0.1.192
       version: 0.1.192
     '@taulabs/openrscad-engine':
-      specifier: 0.11.0-beta.5
-      version: 0.11.0-beta.5
+      specifier: 0.11.0-beta.6
+      version: 0.11.0-beta.6
     '@testing-library/dom':
       specifier: ^10.4.2
       version: 10.4.2
@@ -2221,7 +2221,7 @@ importers:
         version: link:../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       cadmpeg-ts:
         specifier: 0.1.0-beta.5
         version: 0.1.0-beta.5
@@ -4007,7 +4007,7 @@ importers:
         version: link:../../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       geospec:
         specifier: 'catalog:'
         version: 0.7.1(vitest@5.1.2)
@@ -5218,7 +5218,7 @@ importers:
         version: link:../../libs/types
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.2
@@ -5563,7 +5563,7 @@ importers:
         version: link:../../packages/plugins/zoo
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -7848,7 +7848,7 @@ importers:
         version: link:../../core/geometry
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
     devDependencies:
       '@gltf-transform/core':
         specifier: 'catalog:'
@@ -9220,7 +9220,7 @@ importers:
         version: link:../packages/ui
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
-        version: 0.11.0-beta.5
+        version: 0.11.0-beta.6
       ink:
         specifier: 'catalog:'
         version: 6.8.0(@types/react@19.2.17)(react@19.3.1)
@@ -16755,40 +16755,40 @@ packages:
   '@taucad/kcl-wasm-lib@0.1.192':
     resolution: {integrity: sha512-ju18AEQT7m7wfE0b/beBCmQGAiLHJRLvWve4M4URUrCh3bdjcYv5fCcacKTjGm2RyPOqokq2XN7o+/EmYNQ4cA==}
 
-  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.5':
-    resolution: {integrity: sha512-gZIHet+Qi6bzCXu5uXg+RMLkwFsyLsHq7ok4S4HSE+PrqqC3tcPIk1a689HHCOmmYOoZoBnH32pvPDZmScOjXw==}
+  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.6':
+    resolution: {integrity: sha512-a0oi7x3ZQQoDI1faJAedONgAajOazUWeC/p9O4FU9jgcOlkE9cfQ//MVillTmqUE8pKAnt10K/0brklx9L6IhQ==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [darwin]
 
-  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.5':
-    resolution: {integrity: sha512-kJlJe/B0PQ/lPRP/dELxYfvQZTMsYVbSzDt7MjjqvgwjmKtQ79FfjuNUQz+16Jc+Hdb8MMuPuIIZW9td9TsLhg==}
+  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.6':
+    resolution: {integrity: sha512-E6TcZD4AQithGPR181p4oNNKG2WhnKGj1IjYe0bXTgGe+d0nz4cKlPKAeUn5qtpFX6HUJYk/4K7tWDi0xhzvbA==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [darwin]
 
-  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.5':
-    resolution: {integrity: sha512-uFgmvmgYcdPAFdvSPL8YO33fGAmXXPYLSYZb8v7mzdzPKMuyNdCEH838s3t5kqo+wUwWZRJY0H4bIPucCbj2fw==}
+  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.6':
+    resolution: {integrity: sha512-TEpnIEqsUE7/SeRwF6FZ6hTin+zOmr4K0hnXeGykYzdVKTHywk0j38htS6j9ZGYmMdEYpjU536VYVC2UhR1ymg==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.5':
-    resolution: {integrity: sha512-KMlqDc4fr15DcQNZ98MQ6EM1+cBk2VaD5hEdN1uBwllZfE3yjnsh4X4Za3SFw6KFgPmpwsV6/LUahdSQonbyhA==}
+  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.6':
+    resolution: {integrity: sha512-UWY9klDUXIYMFZ+ggfVYr4W/wGd6qeVprD9NiXLj/j0JHKlBJyWHS/x+0zHRrezjSaOK6H2HviA84IeBbt0/Iw==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.5':
-    resolution: {integrity: sha512-DMvPAhglGV5nMlLx5F19IQA3gQsCusOphR1K4zzR22ShMnTgLEBNcOdr7YIJDDDL26tjwVHxbtHdWVqQ6BRHWQ==}
+  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.6':
+    resolution: {integrity: sha512-MfutY9tipDtRSZgdgnN5zob7lw4Oor0bzUqDRNY4MR/aWCO4Eyy99KK+uF+NBTnVgnnzccuO50xT3sEEyi0CHg==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [win32]
 
-  '@taulabs/openrscad-engine@0.11.0-beta.5':
-    resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
+  '@taulabs/openrscad-engine@0.11.0-beta.6':
+    resolution: {integrity: sha512-1ht/MY563zGajxryyp9p7p5GOutddeN12wOBmSVr7dj9vkrKG9Pi+QcqPsFXrfCzDc72wC3Uw7hn73Dvl8zjFg==}
     engines: {node: '>=20'}
 
   '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7':
@@ -37419,28 +37419,28 @@ snapshots:
 
   '@taucad/kcl-wasm-lib@0.1.192': {}
 
-  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-darwin-arm64@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-darwin-x64@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-linux-arm64-gnu@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-linux-x64-gnu@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.5':
+  '@taulabs/openrscad-engine-win32-x64-msvc@0.11.0-beta.6':
     optional: true
 
-  '@taulabs/openrscad-engine@0.11.0-beta.5':
+  '@taulabs/openrscad-engine@0.11.0-beta.6':
     optionalDependencies:
-      '@taulabs/openrscad-engine-darwin-arm64': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-darwin-x64': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-linux-arm64-gnu': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
-      '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
+      '@taulabs/openrscad-engine-darwin-arm64': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-darwin-x64': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-linux-arm64-gnu': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.6
+      '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.6
 
   '@taulabs/replicad-opencascadejs@1.2.1-taulabs.7': {}
 

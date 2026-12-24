@@ -218,7 +218,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   // ---- 1. surfaces by rule
   const interpretation = yield* input.interpreter.interpret(tape, input, resolve, controls);
   for (const item of interpretation.guards) {
-    guard(item.name, item.value, item.source);
+    guard(item.name, item.value, 'rule');
   }
   const marks: LiftMark[] = [...interpretation.marks];
   const candidates = Map.groupBy(
@@ -227,7 +227,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   );
   let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
-    ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
+    ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
 
   /** Where the profiles turn: vertices on them need no choice between roots. */
@@ -304,9 +304,15 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
+  /** The shells and fillets that made a face. */
+  const working = new Set<RuleSurface['offer']>();
+  /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
+  const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
   for (const part of base) {
+    /** The surfaces with a face of this part: a solid that is in the build twice has each of them twice. */
+    const own = new Set<RuleSurface>();
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
     const plain: Array<BaseRecord | undefined> = [];
@@ -379,15 +385,32 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
+      if (own.has(best.surface)) {
+        doubled.add(best.surface.offer);
+      }
+      own.add(best.surface);
       matched.add(best.surface);
+      if (hits.every(({ surface }) => surface.offer)) {
+        for (const { surface } of hits) {
+          working.add(surface.offer);
+        }
+      }
       const label = `part ${String(part.index)} face ${String(face.index)}`;
       const { record } = recordOf(best.surface, { guard, label });
+      const { turn, way } = best.surface;
+      if (way && record.kind === 'torus') {
+        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after.
+        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, record.minor!)), 'topology');
+      }
+      if (turn) {
+        guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
+      }
       records.push(record);
       plain.push(plainRecord(record));
       for (const key of ['radius', 'major', 'minor'] as const) {
         const value = record[key];
         if (value && tape.live(value) && Math.abs(value.v) > 1e-12 && !(record.kind === 'cone' && key === 'radius')) {
-          guard(`${label}: ${record.kind} ${key} keeps its sign`, mul(value, Math.sign(value.v)), 'rule');
+          guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
       for (const [index, value] of recordWords(record).entries()) {
@@ -582,22 +605,15 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const angleHigh = sweep.v >= 0 ? add(a0, sweep) : a0;
           const inner = Math.ceil(low / quarter - 1e-12);
           const outer = Math.floor(high / quarter + 1e-12);
-          // An end on a quarter point at the base: the box extreme is that end only while it stays there.
-          if (Math.abs(low - inner * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (low end)`, sub(inner * quarter, angleLow), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleLow, inner * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
-          }
-          if (Math.abs(high - outer * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (high end)`, sub(angleHigh, outer * quarter), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleHigh, outer * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
+          // How far each end is past the last quarter point of the arc. One on it at the base must stay there; any other
+          // stays before the next one too, whose extreme the box would lack.
+          for (const past of [sub(inner * quarter, angleLow), sub(angleHigh, outer * quarter)]) {
+            if (Math.abs(past.v) > 1e-9) {
+              const held = min(past, sub(quarter, past));
+              guard(`${label}: parameter-box extremes held`, held, 'topology', r.v);
+            } else {
+              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point` });
+            }
           }
           for (const [k, value] of [centre[0], centre[1], r, a0, sweep].entries()) {
             outputs.push({
@@ -633,7 +649,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           }
           guard(
             `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
-            mul(sub(a.radius, b.radius), Math.sign(ar - br)),
+            math.held(sub(a.radius, b.radius)),
             'topology',
           );
         }
@@ -670,15 +686,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     });
   }
 
-  const offered = interpretation.solids.some(({ surfaces }) => surfaces.some(({ definite }) => !definite));
-  if (offered && [...matched].every(({ definite }) => definite)) {
-    // The kernel's shell or fillet left the solid as it was, and no table word says from which amount on it does not.
-    marks.push({
-      values: interpretation.finders.flatMap(({ consumes }) => consumes),
-      pointers: [],
-      reason: 'no-guard',
-      detail: 'a shell or fillet with no face at the base',
-    });
+  for (const offer of new Set([...candidates.values()].flat().map((surface) => surface.offer))) {
+    if (offer && (!working.has(offer) || doubled.has(offer))) {
+      // The kernel left the solid as it was, or made a hollow that crosses itself: no table word says from which shape
+      // on it does not.
+      marks.push({
+        values: offer,
+        pointers: [],
+        reason: 'no-guard',
+        detail: 'a shell or fillet that made no face, or one face twice',
+      });
+    }
   }
 
   // ---- coincidences at the base: identities for every slot value, or `equality`
@@ -702,7 +720,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     input,
     resolve,
     finders: interpretation.finders,
-    exists: (surface) => surface.definite || matched.has(surface),
+    exists: (surface) => !surface.offer || matched.has(surface),
     identical,
   });
   for (const item of finderGuards.guards) {

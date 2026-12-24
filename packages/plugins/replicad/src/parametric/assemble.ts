@@ -13,6 +13,7 @@ import type { ArtifactOutput, FaceTable, ParametricInput, TracedArtifact } from 
 import { liftSteps } from '@taucad/brep-lift-core';
 import type { Shadows } from '@taucad/brep-lift-core';
 import { demoteSlots } from '@taucad/brep-lift-core/check';
+import { liftInterpreter } from '@taucad/brep-lift-core/rules';
 import {
   createScalarProgramBuilder,
   evaluateScalarProgram,
@@ -320,6 +321,7 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
         structural: trace.structural,
         parameters: stream.parameters,
         operations: stream.operations,
+        interpreter: liftInterpreter,
         rules: replicadLiftRules,
         guards: stream.guards,
       });

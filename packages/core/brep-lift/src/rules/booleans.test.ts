@@ -1,0 +1,643 @@
+/**
+ * Separation guards of booleans, on the rules alone: operation streams go through the interpreter, and the guards are
+ * evaluated at other parameter values. No kernel runs; the property test compares with the exact topology of boxes.
+ */
+import { failedScalarGuards, scalarGuardMargins } from '@taucad/scalar-core';
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { loadModel } from '#fixtures.test-support.js';
+import { guardBooleans } from '#rules/booleans.js';
+import type { BooleanGuards } from '#rules/booleans.js';
+import { interpret } from '#rules/interpret.js';
+import { liftInterpreter } from '#rules/interpreter.js';
+import { createTape } from '#tape.js';
+import type { Term } from '#tape.js';
+import type { LiftExpression, LiftNode, LiftRuleName, TracedOperation } from '#types.js';
+
+type Values = Readonly<Record<string, number>>;
+type Scalars = Record<string, LiftNode>;
+
+const node = (op: string, value: number, operands: readonly LiftExpression[]): LiftNode => ({ op, value, operands });
+const valueOf = (x: LiftExpression): number => (typeof x === 'number' ? x : x.value);
+const add = (a: LiftExpression, b: LiftExpression): LiftNode => node('add', valueOf(a) + valueOf(b), [a, b]);
+const sub = (a: LiftExpression, b: LiftExpression): LiftNode => node('sub', valueOf(a) - valueOf(b), [a, b]);
+const mul = (a: LiftExpression, b: LiftExpression): LiftNode => node('mul', valueOf(a) * valueOf(b), [a, b]);
+const most = (a: LiftExpression, b: LiftExpression): LiftNode => node('max', Math.max(valueOf(a), valueOf(b)), [a, b]);
+
+const op = (rule: LiftRuleName, ...args: readonly unknown[]): TracedOperation => ({ op: rule, args });
+/** An extrusion of a drawing, moved. */
+const solid = (
+  drawing: TracedOperation | readonly TracedOperation[],
+  height: LiftExpression,
+  at: readonly LiftExpression[] = [0, 0, 0],
+): TracedOperation[] => [
+  ...[drawing].flat(),
+  op('sketch.onPlane'),
+  op('solid.extrude', height),
+  op('solid.translate', at),
+];
+const fuse = op('solid.fuse');
+const cut = op('solid.cut');
+const { table, shadows } = loadModel('hollow-box');
+
+function run<R>(steps: Generator<undefined, R>): R {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) {
+      return step.value;
+    }
+  }
+}
+
+type Guarded = BooleanGuards & {
+  /** The guards, of any rule, that fail at these values. */
+  failed(changed?: Values): string[];
+  /** Whether surfaces that share a plane at the base alone are still on it. */
+  coincides(changed: Values): boolean;
+};
+
+/** The guards of a model at its base values. */
+function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]): Guarded {
+  const names = Object.keys(base);
+  const tape = createTape();
+  const slots = names.map((name, index) => ({ name, index }));
+  const scalars = Object.fromEntries(
+    names.map((name) => [name, { op: 'parameter', value: base[name]!, operands: [], label: name }]),
+  );
+  const operations = model(scalars);
+  const rules = new Map(operations.map(({ op: rule }) => [rule, rule as LiftRuleName]));
+  const interpretation = run(
+    interpret(tape, { table, shadows, slots: [], operations, rules, interpreter: liftInterpreter }, ({ label }) => {
+      const slot = slots.find(({ name }) => name === label);
+      return slot && tape.slot(slot.index, base[slot.name]!);
+    }),
+  );
+  const at = (changed: Values) => tape.builder.follow(names.map((name) => changed[name] ?? base[name]!));
+  const generic = [1.0137, 1.0531].map((factor) =>
+    at(Object.fromEntries(names.map((name, index) => [name, (base[name]! + 0.0113 * index) * factor ** (index + 1)]))),
+  );
+  const found = run(
+    guardBooleans({
+      tape,
+      booleans: interpretation.booleans,
+      opaque: interpretation.opaque,
+      identical: (value) => generic.every((registers) => Math.abs(registers()[value.r]!) < 1e-9 * (1 + value.v)),
+    }),
+  );
+  const guards = [
+    ...interpretation.guards.map(({ name, value }) => ({ detail: name, value })),
+    ...found.guards.map(({ detail, value }) => ({ detail, value })),
+  ].filter(({ value }: { value: Term }) => tape.live(value));
+  const margin = scalarGuardMargins.topology;
+  return {
+    ...found,
+    failed: (changed = {}) => {
+      const plain = guards.map(({ value }) => ({ reg: value.r, margin, source: 'topology', slots: [] }) as const);
+      return failedScalarGuards(plain, Float64Array.from(at(changed)())).map((index) => guards[index]!.detail);
+    },
+    coincides: (changed) => {
+      const registers = at(changed)();
+      return found.coincidences.every(({ value }) => Math.abs(registers[value.r]!) < 1e-9);
+    },
+  };
+}
+
+describe('guardBooleans', () => {
+  it('keeps a post inside the rounded corner of a plate', () => {
+    // The corner of the post leaves the corner circle where (r - 25)·√2 = r.
+    const model = guard({ r: 50, inset: 25 }, (p) => [
+      ...solid(op('drawing.roundedRectangle', 800, 1200, p['r']), 25, [0, 0, 100]),
+      ...solid(op('drawing.rectangle', 50, 50), 100, [sub(375, p['inset']!), sub(575, p['inset']!), 0]),
+      fuse,
+    ]);
+    const onset = (25 * Math.SQRT2) / (Math.SQRT2 - 1);
+    expect(model.marks).toEqual([]);
+    expect(model.failed()).toEqual([]);
+    expect(model.failed({ r: onset - 0.01 })).toEqual([]);
+    expect(model.failed({ r: onset + 0.01 })).toContainEqual(expect.stringContaining('faces stay apart'));
+    expect(model.failed({ inset: 14 })).toContainEqual(expect.stringContaining('faces stay apart'));
+  });
+
+  it('keeps a cutter inside the body it hollows', () => {
+    const model = guard({ wall: 2, base: 3 }, (p) => [
+      ...solid(op('drawing.rectangle', 30, 20), 12),
+      ...solid(op('drawing.rectangle', sub(30, mul(2, p['wall']!)), sub(20, mul(2, p['wall']!))), 20, [
+        0,
+        0,
+        p['base']!,
+      ]),
+      cut,
+    ]);
+    expect(model.marks).toEqual([]);
+    expect(model.failed({ wall: 0.01, base: 0.01 })).toEqual([]);
+    expect(model.failed({ wall: -0.01 })).not.toEqual([]);
+    expect(model.failed({ base: -0.01 })).not.toEqual([]);
+  });
+
+  it('keeps two solids apart by one direction, and by one alone', () => {
+    const model = guard({ x: 20, r: 4 }, (p) => [
+      ...solid(op('drawing.circle', p['r']), 10),
+      ...solid(op('drawing.circle', 5), 10, [p['x']!, 0, 0]),
+      fuse,
+    ]);
+    expect(model.guards).toHaveLength(1);
+    expect(model.failed({ r: 14.9 })).toEqual([]);
+    expect(model.failed({ r: 15.1 })).toHaveLength(1);
+    expect(model.failed({ x: 9.1 })).toEqual([]);
+    expect(model.failed({ x: 8.9 })).toHaveLength(1);
+  });
+
+  /** A plate with a row of blind holes, `pitch` apart. */
+  const row = (count: number): Guarded =>
+    guard({ pitch: 10, r: 2, first: 10, depth: 5 }, (p) => [
+      ...solid(op('drawing.rectangle', 8000, 40), 12),
+      ...Array.from({ length: count }, (_, index) => [
+        ...solid(op('drawing.circle', p['r']), 20, [add(p['first']!, mul(index, p['pitch']!)), 0, p['depth']!]),
+        cut,
+      ]).flat(),
+    ]);
+
+  it('should keep a row of holes apart by neighbours, with guards that grow with the holes', () => {
+    const [few, many] = [row(10), row(40)];
+    expect(many.marks).toEqual([]);
+    expect(many.guards.length).toBeLessThan(4.5 * few.guards.length);
+    // Every hole meets every other at once, and each pair of them is refused by what its neighbours keep.
+    expect(many.failed()).toEqual([]);
+    expect(many.failed({ pitch: 4.001 })).toEqual([]);
+    expect(many.failed({ pitch: 3.999 })).toContainEqual(expect.stringContaining('solids stay apart'));
+    expect(many.failed({ pitch: 9, r: 4.501 })).toContainEqual(expect.stringContaining('solids stay apart'));
+  });
+
+  it('should refuse a solid that jumps over its neighbour to one it has no guard with', () => {
+    const model = guard({ a: 0, b: 20, c: 40 }, (p) =>
+      ['a', 'b', 'c'].flatMap((name, index) => [
+        ...solid(op('drawing.rectangle', 10, 10), 10, [p[name]!, 0, 0]),
+        ...(index > 0 ? [fuse] : []),
+      ]),
+    );
+    expect(model.guards.filter(({ detail }) => detail.includes('solids stay apart'))).toHaveLength(2);
+    expect(model.failed({ a: 9.9, b: 20, c: 30.1 })).toEqual([]);
+    const jumps: readonly Values[] = [{ a: 35 }, { a: 40 }, { a: 60 }, { c: 5 }, { a: 25, b: 5 }];
+    for (const changed of jumps) {
+      expect(model.failed(changed)).not.toEqual([]);
+    }
+  });
+
+  it('should compare no more pairs than its count allows', () => {
+    // 230 solids apart are 26,335 pairs.
+    const model = row(230);
+    expect(model.marks).toContainEqual(
+      expect.objectContaining({ reason: 'program-too-large', detail: 'boolean:solid.cut: over 24576 pairs of faces' }),
+    );
+  });
+
+  it('should not bury an end in a mirrored outline that is full there', () => {
+    // The pocket opens as soon as its floor sinks into the block.
+    const model = guard({ z: 10 }, (p) => [
+      ...solid(
+        [
+          op('draw', [-10, 0]),
+          op('pen.vLine', 10),
+          op('pen.hLine', 20),
+          op('pen.vLine', -10),
+          op('pen.closeWithMirror'),
+        ],
+        10,
+      ),
+      ...solid(op('drawing.rectangle', 2, 2), 5, [0, 3, p['z']!]),
+      cut,
+    ]);
+    expect(model.buried.size).toBe(0);
+    expect(model.coincides({ z: 9 })).toBe(false);
+  });
+
+  /** Whether a square tool with a corner at a point stands in a body, as a fuse and a cut at its top say. */
+  const standsIn = (body: readonly TracedOperation[], [x, y]: readonly [number, number]) => {
+    const [fused, removed] = [fuse, cut].map((operation) =>
+      guard({ z: 10 }, (p) => [
+        ...solid(body, 10),
+        // The first corner of a rectangle, where the rules look, is its least one.
+        ...solid(op('drawing.rectangle', 0.5, 0.5), 5, [x + 0.25, y + 0.25, p['z']!]),
+        operation,
+      ]),
+    ) as [Guarded, Guarded];
+    expect([...fused.marks, ...removed.marks]).toEqual([]);
+    // Sunk into what is full, a boss changes nothing and a pocket opens; in what is empty, the other way round.
+    expect(removed.buried.size).toBe(1 - fused.buried.size);
+    expect(removed.coincides({ z: 9 })).toBe(fused.buried.size === 0);
+    return fused.buried.size === 1;
+  };
+
+  describe.each([
+    ['an eighth', Math.PI / 4],
+    ['a quarter', Math.PI / 2],
+    ['a half', Math.PI],
+    ['three quarters', Math.PI * 1.5],
+  ])('with an arc of %s of a circle', (_, sweep) => {
+    it.each([
+      ['one way', 1, 1, false],
+      ['the other way', 1, -1, false],
+      ['one way, turned round', -1, -1, false],
+      ['the other way, turned round', -1, 1, false],
+      ['one way, mirrored', 1, 1, true],
+      ['the other way, mirrored', 1, -1, true],
+    ] as const)('should see a point on or by its chord inside, drawn %s', (...[, sx, sy, isMirrored]) => {
+      const [c, s] = [Math.cos(sweep / 2), Math.sin(sweep / 2)];
+      const at = (u: number, v: number): [number, number] => [sx * u, sy * v];
+      // The arc is about the origin; the lines at its ends are tangent to it, and long enough to clear its circle.
+      const l = sweep === Math.PI ? 15 : 5;
+      const body = [
+        op('draw', at(10 * c - l * s, -10 * s - l * c)),
+        op('pen.lineTo', at(10 * c, -10 * s)),
+        op('pen.tangentArc', 0, sy * 20 * s),
+        op('pen.lineTo', at(10 * c - l * s, 10 * s + l * c)),
+        op('pen.close'),
+        ...(isMirrored ? [op('drawing.mirror', [0, 0])] : []),
+      ];
+      const chord = (isMirrored ? -sx : sx) * 10 * c;
+      for (const by of [0, 1e-16, -1e-16, 1e-12, -1e-12, 1e-6, -1e-6]) {
+        for (const y of [-1, 0, 0.7]) {
+          expect(standsIn(body, [chord + by, y])).toBe(true);
+        }
+      }
+    });
+  });
+
+  it.each([
+    ['one way', 1],
+    ['the other way', -1],
+  ])('should see a point on the chord of a notch outside, drawn %s', (_, sy) => {
+    const body = [
+      op('draw', [-12, -12 * sy]),
+      op('pen.hLine', 24),
+      op('pen.vLine', 7 * sy),
+      op('pen.hLine', -6),
+      op('pen.tangentArc', 0, 10 * sy),
+      op('pen.hLine', 6),
+      op('pen.vLine', 7 * sy),
+      op('pen.hLine', -24),
+      op('pen.close'),
+    ];
+    for (const by of [0, 1e-12, -1e-12]) {
+      expect(standsIn(body, [6 + by, -1.5])).toBe(false);
+      expect(standsIn(body, [6 + by, 0])).toBe(false);
+    }
+  });
+
+  it('should look from the centre of a circle that lies on the chord of an arc', () => {
+    // The review's block with a round end: the pocket opens as its floor sinks.
+    const block = [
+      op('draw', [0, -5]),
+      op('pen.hLine', 10),
+      op('pen.vLine', 10),
+      op('pen.hLine', -10),
+      op('pen.tangentArc', 0, -10),
+      op('pen.close'),
+    ];
+    const model = guard({ z: 10 }, (p) => [
+      ...solid(block, 10),
+      ...solid(op('drawing.circle', 2), 5, [0, 0, p['z']!]),
+      cut,
+    ]);
+    expect(model.buried.size).toBe(0);
+    expect(model.coincides({ z: 9 })).toBe(false);
+    expect(standsIn(block, [0, -2])).toBe(true);
+  });
+
+  it('takes a contact that is an identity, and none that holds at the base alone', () => {
+    const stacked = (top: (p: Scalars) => LiftExpression) =>
+      guard({ h: 10, z: 10, w: 8 }, (p) => [
+        ...solid(op('drawing.rectangle', 20, 20), p['h']!),
+        ...solid(op('drawing.rectangle', p['w'], 8), 5, [0, 0, top(p)]),
+        fuse,
+      ]);
+    expect(stacked((p) => p['h']!)).toMatchObject({ marks: [], coincidences: [] });
+    expect(stacked((p) => p['h']!).failed({ h: 3, w: 19 })).toEqual([]);
+
+    // The post's foot grows into the plate as `z` falls: there it changes nothing. Above it, there is a gap.
+    const loose = stacked((p) => p['z']!);
+    expect(loose).toMatchObject({ marks: [], coincidences: [] });
+    expect(loose.failed({ z: 9 })).toEqual([]);
+    expect(loose.failed({ z: 10.001 })).toEqual(['solid.fuse 0: an end stays buried']);
+    expect(loose.failed({ h: 9.999 })).toEqual(['solid.fuse 0: an end stays buried']);
+    // Out at the plate's other side.
+    expect(loose.failed({ z: -0.001 })).not.toEqual([]);
+  });
+
+  it('buries no end that reaches past the other operand', () => {
+    const model = guard({ h: 10, z: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), p['h']!),
+      ...solid(op('drawing.rectangle', 30, 8), 5, [0, 0, p['z']!]),
+      fuse,
+    ]);
+    expect(model.buried.size).toBe(0);
+    expect(model.coincidences).toHaveLength(1);
+  });
+
+  it('buries no end that another outline of its drawing shares', () => {
+    // One circle stands on the plate, the other beside it: their common end is a face there.
+    const model = guard({ h: 10, z: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), p['h']!),
+      ...solid(
+        [
+          op('drawing.circle', 3),
+          op('draw', [30, 0]),
+          op('pen.hLine', 5),
+          op('pen.vLine', 5),
+          op('pen.close'),
+          op('drawing.fuse'),
+        ],
+        5,
+        [0, 0, p['z']!],
+      ),
+      fuse,
+    ]);
+    expect(model.buried.size).toBe(0);
+  });
+
+  it.each([
+    ['a cylinder through a wall', op('drawing.circle', 4), [10, 0, 0]],
+    [
+      'a wall at an angle through a wall',
+      [op('draw', [0, 0]), op('pen.lineTo', [20, 0]), op('pen.lineTo', [20, 20]), op('pen.close')],
+      [0, 0, 0],
+    ],
+  ] as const)('certifies nothing for %s', (_name, drawing, at) => {
+    const model = guard({ size: 20, z: 1 }, (p) => [
+      ...solid(op('drawing.rectangle', p['size'], 20), 10),
+      ...solid(drawing, 20, [at[0], at[1], p['z']!]),
+      cut,
+    ]);
+    expect(model.marks).toEqual([expect.objectContaining({ reason: 'no-guard' })]);
+    expect(model.marks[0]!.values.length).toBeGreaterThan(0);
+  });
+
+  it('certifies nothing for a side whose direction depends on a parameter', () => {
+    const model = guard({ x: 12 }, (p) => [
+      ...solid([op('draw', [0, 0]), op('pen.lineTo', [20, 0]), op('pen.lineTo', [p['x'], 9]), op('pen.close')], 10),
+      ...solid(op('drawing.circle', 1), 20, [12, 3, 0]),
+      cut,
+    ]);
+    expect(model.marks).toEqual([expect.objectContaining({ reason: 'no-guard' })]);
+  });
+
+  it('keeps a hand-drawn profile from meeting itself', () => {
+    // An L whose foot is `t` high and whose post is `u` wide.
+    const model = guard({ t: 4, u: 4 }, (p) => [
+      ...solid(
+        [
+          op('draw', [0, 0]),
+          op('pen.hLine', 20),
+          op('pen.vLine', p['t']),
+          op('pen.hLine', sub(p['u']!, 20)),
+          op('pen.vLine', sub(20, p['t']!)),
+          op('pen.hLineTo', 0),
+          op('pen.close'),
+        ],
+        10,
+      ),
+      ...solid(op('drawing.rectangle', 1, 1), 20, [2, 2, 0]),
+      cut,
+    ]);
+    expect(model.marks).toEqual([]);
+    expect(model.failed({ t: 19, u: 19 })).toEqual([]);
+    expect(model.failed({ t: 2.4 })).not.toEqual([]);
+  });
+
+  it.each([
+    ['where it is', false],
+    ['moved', true],
+  ])('should refuse a profile that crosses itself in every boolean that uses it, %s', (_, isMoved) => {
+    // The bow tie is refused in the fuse; the cut that uses the result must not take it as checked.
+    const bowTie = [
+      op('draw', [-6, -4]),
+      op('pen.lineTo', [6, 4]),
+      op('pen.vLine', -8),
+      op('pen.lineTo', [-6, 4]),
+      op('pen.close'),
+    ];
+    const model = guard({ x: 3, h: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 60, 60), p['h']!),
+      ...solid(bowTie, 8),
+      ...solid(op('drawing.rectangle', 2, 2), 8, [20, 0, 0]),
+      fuse,
+      ...(isMoved ? [op('solid.translate', [p['x']!, 0, 5])] : []),
+      cut,
+    ]);
+    expect(model.marks.map(({ detail }) => detail)).toEqual([
+      expect.stringContaining('boolean:solid.fuse: two faces that cross'),
+      expect.stringContaining('boolean:solid.cut: two faces that cross'),
+    ]);
+  });
+
+  it('should refuse a profile whose line runs back on the line before it', () => {
+    const plate = (back: number) => (p: Scalars) => [
+      ...solid(
+        [
+          op('draw', [-20, -10]),
+          op('pen.hLine', 40),
+          op('pen.vLine', 20),
+          op('pen.hLine', -40 - back),
+          op('pen.hLine', back),
+          op('pen.close'),
+        ],
+        10,
+      ),
+      ...solid(op('drawing.rectangle', 4, 4), 8, [p['x']!, 0, 7]),
+      cut,
+    ];
+    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('runs back on itself');
+    // Two lines on one plane that go on the same way are one wall.
+    expect(guard({ x: 3 }, plate(-2)).marks).toEqual([]);
+  });
+
+  it('should keep the corners of a shelled outline from turning the other way', () => {
+    // The arc ends straight up at (30, 10), so the wall after it goes from a left turn to a right one at x = 30.
+    const model = guard({ x: 22 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      op('pen.tangentArc', 10, 10),
+      op('pen.lineTo', [p['x']!, 25]),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 8),
+      op('solid.shell', 1),
+    ]);
+    const turns = (x: number) => model.failed({ x }).filter((name) => name.includes('keeps its turn'));
+    expect(turns(24)).toEqual([]);
+    expect(turns(29.5)).toHaveLength(1);
+    expect(turns(38)).toHaveLength(1);
+  });
+
+  it('writes no guard beside an operation with no rule', () => {
+    const model = guard({ w: 8 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), 10),
+      ...solid(op('drawing.rectangle', p['w'], 8), 5),
+      fuse,
+      { op: 'rotate', args: [] },
+    ]);
+    expect(model.guards).toEqual([]);
+  });
+
+  it('reads an identity through several pieces as one', () => {
+    const model = guard({ w: 8 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), most(p['w']!, 1)),
+      ...solid(op('drawing.rectangle', 8, 8), 5, [0, 0, p['w']!]),
+      fuse,
+    ]);
+    // The lift guards what `identities` holds where it was computed with `max`.
+    expect(model.identities.length).toBeGreaterThan(0);
+  });
+
+  const from = (min: number, max: number) => fc.integer({ min, max });
+  type Box = Readonly<Record<'x' | 'y' | 'z' | 'w' | 'd' | 'h', number> & { isCut: boolean }>;
+  const anywhere: fc.Arbitrary<Box[]> = fc.array(
+    fc.record({
+      x: from(0, 6),
+      y: from(0, 6),
+      z: from(0, 6),
+      w: from(1, 6),
+      d: from(1, 6),
+      h: from(1, 6),
+      isCut: fc.boolean(),
+    }),
+    { minLength: 2, maxLength: 4 },
+  );
+  // Each smaller than a first one, with an end on an end of one before it.
+  const onEnds: fc.Arbitrary<Box[]> = fc
+    .array(
+      fc.record({
+        x: from(-1, 5),
+        y: from(1, 3),
+        w: from(2, 6),
+        d: from(2, 6),
+        h: from(1, 6),
+        isCut: fc.boolean(),
+        on: fc.nat(),
+        ends: from(0, 3),
+      }),
+      { minLength: 1, maxLength: 3 },
+    )
+    .map((items) => {
+      const boxes: Box[] = [{ x: 0, y: 0, z: 0, w: 10, d: 10, h: 8, isCut: false }];
+      for (const { on, ends, ...item } of items) {
+        const other = boxes[on % boxes.length]!;
+        boxes.push({ ...item, z: other.z + (ends % 2) * other.h - (ends < 2 ? 0 : item.h) });
+      }
+      return boxes;
+    });
+  it.each([
+    ['anywhere', anywhere, ['x', 'y', 'z', 'w', 'd', 'h'], 60],
+    ["on each other's ends", onEnds, ['z', 'h'], 60],
+  ] as const)(
+    'never lets a boolean of boxes %s change its topology',
+    (...[, some, moving, least]) => {
+      let accepted = 0;
+      fc.assert(
+        fc.property(
+          some,
+          fc.array(fc.tuple(fc.nat(), fc.double({ min: -4, max: 4, noNaN: true })), { minLength: 1, maxLength: 3 }),
+          (boxes, moves) => {
+            const base = Object.fromEntries(
+              boxes.flatMap((item, index) =>
+                (['x', 'y', 'z', 'w', 'd', 'h'] as const).map((key) => [`${key}${String(index)}`, item[key]]),
+              ),
+            );
+            const model = guard(base, (p) =>
+              boxes.flatMap(({ isCut }, index) => {
+                const of = (key: string): LiftNode => p[`${key}${String(index)}`]!;
+                const at = [add(of('x'), mul(of('w'), 0.5)), add(of('y'), mul(of('d'), 0.5)), of('z')];
+                const own = solid(op('drawing.rectangle', of('w'), of('d')), of('h'), at);
+                return index === 0 ? own : [...own, isCut ? cut : fuse];
+              }),
+            );
+            const names = boxes.flatMap((_, index) => moving.map((key) => `${key}${String(index)}`));
+            const changed = Object.fromEntries(
+              moves.map(([slot, by]) => [names[slot % names.length]!, base[names[slot % names.length]!]! + by]),
+            );
+            if (model.marks.length > 0 || !model.coincides(changed) || model.failed(changed).length > 0) {
+              return;
+            }
+            accepted += 1;
+            expect(facesOf(boxes, { ...base, ...changed })).toEqual(facesOf(boxes, base));
+          },
+        ),
+        { numRuns: 600, seed: 20_261_223 },
+      );
+      expect(accepted).toBeGreaterThan(least);
+    },
+    60_000,
+  );
+});
+
+/**
+ * The faces of a boolean of boxes, each by its side, its corners and its holes: the cells between the planes of the
+ * boxes are full or empty, and a face is a patch of one plane with a full cell on one side and an empty one on the other.
+ */
+function facesOf(boxes: ReadonlyArray<Readonly<{ isCut: boolean }>>, values: Values): string[] {
+  const spans = boxes.map(({ isCut }, index) => ({
+    isCut,
+    axes: (['x', 'y', 'z'] as const).map((axis, i) => {
+      const low = values[`${axis}${String(index)}`]!;
+      return [low, low + values[`${['w', 'd', 'h'][i]!}${String(index)}`]!] as const;
+    }),
+  }));
+  const isFull = (q: readonly number[]): boolean => {
+    let full = false;
+    for (const [index, { isCut, axes }] of spans.entries()) {
+      const isIn = axes.every(([low, high], axis) => q[axis]! > low && q[axis]! < high);
+      full = index > 0 && isCut ? full && !isIn : full || isIn;
+    }
+    return full;
+  };
+  const middles = [0, 1, 2].map((axis) => {
+    const planes = spans.flatMap(({ axes }) => axes[axis]!).toSorted((a, b) => a - b);
+    const cells = planes.filter((plane, index) => index === 0 || plane - planes[index - 1]! > 1.5e-7);
+    return [cells[0]! - 1, ...cells.slice(1).map((plane, index) => (plane + cells[index]!) / 2), cells.at(-1)! + 1];
+  });
+  const faces: string[] = [];
+  for (const axis of [0, 1, 2]) {
+    const [u, v] = [0, 1, 2].filter((other) => other !== axis) as [number, number];
+    const at = (w: number, a: number, b: number): boolean => {
+      const q = [0, 0, 0];
+      [q[axis], q[u], q[v]] = [middles[axis]![w]!, middles[u]![a]!, middles[v]![b]!];
+      return isFull(q);
+    };
+    for (let w = 1; w < middles[axis]!.length; w += 1) {
+      for (const side of [0, 1]) {
+        const open = new Set(
+          middles[u]!.flatMap((_, a) =>
+            middles[v]!.flatMap((__, b) =>
+              at(w - side, a, b) && !at(w - 1 + side, a, b) ? [`${String(a)},${String(b)}`] : [],
+            ),
+          ),
+        );
+        while (open.size > 0) {
+          const patch = new Set<string>();
+          const queue = [[...open][0]!];
+          for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+            if (open.delete(next)) {
+              patch.add(next);
+              const [a, b] = next.split(',').map(Number) as [number, number];
+              queue.push(`${a + 1},${b}`, `${a - 1},${b}`, `${a},${b + 1}`, `${a},${b - 1}`);
+            }
+          }
+          const has = (a: number, b: number): number => (patch.has(`${a},${b}`) ? 1 : 0);
+          let [corners, euler] = [0, 0];
+          for (let a = 0; a <= middles[u]!.length; a += 1) {
+            for (let b = 0; b <= middles[v]!.length; b += 1) {
+              const [here, left, below, across] = [has(a, b), has(a - 1, b), has(a, b - 1), has(a - 1, b - 1)];
+              const count = here + left + below + across;
+              corners += count % 2 === 1 ? 1 : count === 2 && here === across ? 2 : 0;
+              euler += here - Math.max(here, left) - Math.max(here, below) + Math.max(here, left, below, across);
+            }
+          }
+          faces.push(`${axis}${side} corners ${corners} holes ${1 - euler}`);
+        }
+      }
+    }
+  }
+  return faces.toSorted();
+}

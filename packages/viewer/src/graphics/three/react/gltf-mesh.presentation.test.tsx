@@ -141,9 +141,14 @@ const surfaceMaterial: GlbMaterial = {
 
 /**
  * One part with a surface and its edges. `indices` changes the topology, `lift` only the positions and
- * `name` only the component the part becomes.
+ * `name` only the component the part becomes; `material` is the surface's.
  */
-function buildGlb({ lift = 0, indices = [0, 1, 2], name = 'Part' } = {}): Uint8Array<ArrayBuffer> {
+function buildGlb({
+  lift = 0,
+  indices = [0, 1, 2],
+  name = 'Part',
+  material = surfaceMaterial,
+} = {}): Uint8Array<ArrayBuffer> {
   const positions = Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, lift]);
   return writeGlb({
     nodes: [
@@ -155,7 +160,7 @@ function buildGlb({ lift = 0, indices = [0, 1, 2], name = 'Part' } = {}): Uint8A
             positions,
             normals: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]),
             indices: Uint32Array.from(indices),
-            material: surfaceMaterial,
+            material,
           },
           { mode: 1, positions, indices: Uint32Array.from([0, 1, 1, 2]), material: surfaceMaterial },
         ],
@@ -1434,6 +1439,46 @@ describe('GltfMesh presentation protocol', () => {
       view.unmount();
       expect(unsubscribe).toHaveBeenCalledOnce();
     });
+  });
+
+  describe('authored alpha', () => {
+    // Only `BLEND` blends: Three's loader keeps an opaque material's alpha as `opacity`, which the matcap would blend.
+    it.each([
+      { alphaMode: undefined, enableMatcap: true },
+      { alphaMode: undefined, enableMatcap: false },
+      { alphaMode: 'OPAQUE', enableMatcap: true },
+      { alphaMode: 'OPAQUE', enableMatcap: false },
+      { alphaMode: 'BLEND', enableMatcap: true },
+      { alphaMode: 'BLEND', enableMatcap: false },
+    ] as const)(
+      'should follow the alpha mode $alphaMode of a material of alpha 0.5 (matcap $enableMatcap)',
+      async ({ alphaMode, enableMatcap }) => {
+        const transparent = alphaMode === 'BLEND';
+        const parseAsync = vi.spyOn(GLTFLoader.prototype, 'parseAsync');
+        const material: GlbMaterial = {
+          ...(alphaMode ? { alphaMode } : {}),
+          pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 0.5] },
+        };
+        render(
+          <GltfMesh
+            gltfFile={buildGlb({ material })}
+            geometryHash='a'
+            presentationRevision={1}
+            enableMatcap={enableMatcap}
+          />,
+        );
+        await waitForCommits(['a']);
+
+        const gltf = await (parseAsync.mock.results[0]!.value as ReturnType<typeof GLTFLoader.prototype.parseAsync>);
+        const surface = findSurface(gltf.scene).material;
+        expect(surface).toMatchObject({
+          type: enableMatcap ? 'MeshMatcapMaterial' : 'MeshStandardMaterial',
+          opacity: transparent ? 0.5 : 1,
+          transparent,
+          depthWrite: !transparent,
+        });
+      },
+    );
   });
 
   describe('preparation inputs', () => {

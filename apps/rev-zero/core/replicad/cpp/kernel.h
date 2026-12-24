@@ -19,7 +19,9 @@ void rz_trim(RzEngine*, size_t bytes);
 
 // `font` is a TrueType file in base64, or empty for a model without text.
 RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop);
-RzError rz_plan_error(const RzPlan*, RzText* message);
+// `trace` is where a script was when it failed, a call on each line, or empty. The module given as
+// `modules[n]` is called `module:n` there, and its lines count from 1.
+RzError rz_plan_error(const RzPlan*, RzText* message, RzText* trace);
 size_t rz_plan_parts(const RzPlan*);
 const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, RzText* title);
 size_t rz_plan_echoes(const RzPlan*);

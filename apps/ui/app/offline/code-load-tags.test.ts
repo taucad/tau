@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 import type { PageHide, WorkerContainer } from '#offline/code-load-tags.js';
-import { versionStateMessageType } from '#offline/pwa-messages.js';
+import { versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 
 /** The page's own build. */
 const pageBuild = 1_792_730_113_029;
@@ -321,5 +321,61 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     } finally {
       unblockServiceWorker();
     }
+  });
+});
+
+describe('the tags while an update waits (OW9, M5)', () => {
+  /** The version records with an `active` pointer and, when `whole`, its whole record. */
+  const records = (active: number | undefined, whole: boolean) => {
+    const origin = 'https://tau.new';
+    const stored = new Map<string, Response>();
+    if (active !== undefined) {
+      stored.set(`${origin}/__tau/active`, new Response(String(active)));
+      if (whole) {
+        stored.set(`${origin}/__tau/whole/${String(active)}`, Response.json({ superseded: [] }));
+      }
+    }
+    return {
+      origin,
+      caches: {
+        has: async (name: string) => name === versionStateCacheName,
+        open: async () => ({ match: async (key: string) => stored.get(key)?.clone() }),
+      } as unknown as Pick<CacheStorage, 'has' | 'open'>,
+    };
+  };
+
+  it.each([
+    [pageBuild, true, 'true'],
+    [pageBuild, false, 'false'],
+    [pageBuild + 1, true, 'other_build'],
+    [undefined, false, 'unknown'],
+  ] as const)(
+    'should read the tags from the version records and send no message, active %s whole %s',
+    async (active, whole, tag) => {
+      const postMessage = vi.fn();
+      const container: WorkerContainer = {
+        controller: { postMessage },
+        getRegistration: async () => ({ waiting: {} as ServiceWorker }),
+      };
+
+      await expect(
+        readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(active, whole) }),
+      ).resolves.toStrictEqual({ controlled: 'true', version_whole: tag });
+      expect(postMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should ask the worker as before when no update waits', async () => {
+    const container: WorkerContainer = {
+      ...controlledBy((port) => {
+        port.postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
+      }),
+      // oxlint-disable-next-line unicorn/no-null -- the platform's value for an empty place.
+      getRegistration: async () => ({ waiting: null }),
+    };
+
+    await expect(
+      readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(pageBuild, false) }),
+    ).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
   });
 });

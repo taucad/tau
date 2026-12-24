@@ -9,11 +9,17 @@ enum Demo {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return }
         let view = arguments[flag + 1]
-        for project in app.projects where project.name == name { await app.delete(project) }
+        for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
+            if view.hasPrefix("assembly"), let example = Example.all.first {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-sliders" ? .sliders : .model)
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))

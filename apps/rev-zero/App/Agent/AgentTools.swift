@@ -170,6 +170,9 @@ extension AppModel {
         switch tool {
         case .writeModel:
             guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
+            guard !document.project.isAssembly else {
+                return .failure("This project is an assembly of several models. Change its parameters, or create a project for a new model.")
+            }
             document.write(source)
         case .editModel:
             var source = document.source
@@ -224,6 +227,9 @@ extension ModelDocument {
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }
         } else {
             lines.append("The model is empty.")
+        }
+        if project.isAssembly {
+            lines.append("It is an OpenUSD assembly in USDA. Its parts are models in files of their own, which you cannot see or change. Prefer set_parameters; a name such as Core.cell is a value of the part Core.")
         }
         if !parameters.isEmpty {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }

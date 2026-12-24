@@ -28,6 +28,27 @@ pub(crate) trait Files: Send + Sync {
     fn digest(&self, path: &str) -> Option<Digest>;
 }
 
+/// The path that `path` names when a file in the folder `from` says it. `None` when it leaves the
+/// project.
+pub(crate) fn resolve(path: &str, from: &str) -> Option<String> {
+    let mut names: Vec<&str> = Vec::new();
+    for name in from.split('/').chain(path.split('/')) {
+        match name {
+            "" | "." => {}
+            ".." => {
+                names.pop()?;
+            }
+            name => names.push(name),
+        }
+    }
+    Some(names.join("/"))
+}
+
+/// The folder a file is in.
+pub(crate) fn folder(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]
 pub(crate) struct ProjectFiles(BTreeMap<String, (Digest, Arc<[u8]>)>);
@@ -78,31 +99,28 @@ impl ReadSet {
     }
 }
 
-/// Passes questions on to the project and writes down the answers.
-pub(crate) struct Recorder<'a> {
-    files: &'a dyn Files,
-    asked: Mutex<Vec<(String, Option<Digest>)>>,
+/// Passes questions on to the project and writes down the answers. Clones write in one book.
+#[derive(Clone)]
+pub(crate) struct Recorder {
+    files: Arc<dyn Files>,
+    asked: Arc<Mutex<Vec<(String, Option<Digest>)>>>,
 }
 
-impl<'a> Recorder<'a> {
-    pub fn new(files: &'a dyn Files) -> Self {
-        Self { files, asked: Mutex::default() }
+impl Recorder {
+    pub fn new(files: &Arc<dyn Files>) -> Self {
+        Self { files: Arc::clone(files), asked: Arc::default() }
     }
 
     fn note(&self, path: &str, digest: Option<Digest>) {
         reuse::note(&mut lock(&self.asked), path.to_owned(), digest);
     }
 
-    /// Take on what a plan inside this one read.
-    #[expect(dead_code, reason = "assemblies plan their parts")]
-    fn include(&self, reads: &ReadSet) {
-        for (path, digest) in &reads.0 {
-            self.note(path, *digest);
-        }
+    fn reads(&self) -> ReadSet {
+        ReadSet(lock(&self.asked).clone())
     }
 }
 
-impl Files for Recorder<'_> {
+impl Files for Recorder {
     fn read(&self, path: &str) -> Option<Arc<[u8]>> {
         self.note(path, self.files.digest(path));
         self.files.read(path)
@@ -125,7 +143,6 @@ fn lock<T: Default>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// A plan with everything it was made from.
-#[derive(Clone)]
 pub(crate) struct Planned {
     pub plan: Arc<Plan>,
     pub reads: Arc<ReadSet>,
@@ -145,26 +162,35 @@ struct Memo {
     planned: u32,
 }
 
-/// Every kernel, and the plans they made lately.
+/// Every kernel, found by the file endings it reads.
+#[derive(Clone)]
+pub(crate) struct Kernels(Arc<[Box<dyn Kernel>]>);
+
+impl Kernels {
+    pub fn iter(&self) -> impl Iterator<Item = &dyn Kernel> {
+        self.0.iter().map(AsRef::as_ref)
+    }
+
+    pub fn reading(&self, path: &str) -> Option<&dyn Kernel> {
+        let (_, ending) = path.rsplit_once('.')?;
+        self.iter().find(|kernel| kernel.extensions().iter().any(|known| known.eq_ignore_ascii_case(ending)))
+    }
+}
+
+/// Runs kernels, and keeps the plans they made lately.
 pub(crate) struct Planner {
-    kernels: Vec<Box<dyn Kernel>>,
+    pub kernels: Kernels,
     memo: Mutex<Memo>,
 }
 
 impl Planner {
     pub fn new(kernels: Vec<Box<dyn Kernel>>) -> Self {
-        Self { kernels, memo: Mutex::default() }
+        Self { kernels: Kernels(kernels.into()), memo: Mutex::default() }
     }
 
-    pub fn kernels(&self) -> impl Iterator<Item = &dyn Kernel> {
-        self.kernels.iter().map(AsRef::as_ref)
-    }
-
-    /// The kernel that reads this file, chosen by its ending.
     pub fn kernel(&self, path: &str) -> Result<&dyn Kernel, EngineError> {
-        let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
-        self.kernels()
-            .find(|kernel| kernel.extensions().contains(&ending))
+        self.kernels
+            .reading(path)
             .ok_or_else(|| EngineError::Geometry { reason: format!("Nothing here can open “{path}”") })
     }
 
@@ -173,51 +199,64 @@ impl Planner {
         &self,
         path: &str,
         overrides: &[ParameterOverride],
-        files: &dyn Files,
+        files: &Arc<dyn Files>,
         stop: &Stop,
     ) -> Result<Planned, EngineError> {
-        stop.check()?;
+        let (plan, reads) = self.plan_or_fail(path, overrides, files, stop);
+        plan.map(|plan| Planned { plan, reads })
+    }
+
+    /// Plan a part of the model being planned. What the part reads, this plan has read too, also
+    /// when the part fails: mending the part must run this plan again.
+    pub fn plan_within(
+        &self,
+        path: &str,
+        overrides: &[ParameterOverride],
+        within: &Recorder,
+        stop: &Stop,
+    ) -> Result<Arc<Plan>, EngineError> {
+        let (plan, reads) = self.plan_or_fail(path, overrides, &within.files, stop);
+        for (path, digest) in &reads.0 {
+            within.note(path, *digest);
+        }
+        plan
+    }
+
+    fn plan_or_fail(
+        &self,
+        path: &str,
+        overrides: &[ParameterOverride],
+        files: &Arc<dyn Files>,
+        stop: &Stop,
+    ) -> (Result<Arc<Plan>, EngineError>, Arc<ReadSet>) {
         {
             let mut memo = lock(&self.memo);
             let build = memo.build;
             let current = |kept: &&mut Kept| {
-                kept.path == path && kept.overrides == overrides && kept.planned.reads.is_current(files)
+                kept.path == path && kept.overrides == overrides && kept.planned.reads.is_current(&**files)
             };
             if let Some(kept) = memo.kept.iter_mut().find(current) {
                 kept.last_used = build;
-                return Ok(kept.planned.clone());
+                return (Ok(Arc::clone(&kept.planned.plan)), Arc::clone(&kept.planned.reads));
             }
         }
         // Not locked while a kernel runs: an assembly asks for its parts from inside its own plan.
         let recorder = Recorder::new(files);
         let input = Input { path, files: &recorder, overrides, planner: self };
-        let plan = self.kernel(path)?.plan(&input, stop)?;
-        let reads = ReadSet(std::mem::take(&mut *lock(&recorder.asked)));
-        let planned = Planned { plan: Arc::new(plan), reads: Arc::new(reads) };
+        let plan = stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop)).map(Arc::new);
+        let reads = Arc::new(recorder.reads());
         let mut memo = lock(&self.memo);
         memo.planned += 1;
-        let last_used = memo.build;
-        memo.kept.push(Kept {
-            path: path.to_owned(),
-            overrides: overrides.to_vec(),
-            planned: planned.clone(),
-            last_used,
-        });
-        Ok(planned)
-    }
-
-    /// Plan a part of the model being planned. What the part reads, this plan has read too.
-    #[expect(dead_code, reason = "assemblies plan their parts")]
-    pub fn plan_within(
-        &self,
-        path: &str,
-        overrides: &[ParameterOverride],
-        within: &Recorder<'_>,
-        stop: &Stop,
-    ) -> Result<Planned, EngineError> {
-        let planned = self.plan(path, overrides, within.files, stop)?;
-        within.include(&planned.reads);
-        Ok(planned)
+        if let Ok(plan) = &plan {
+            let last_used = memo.build;
+            memo.kept.push(Kept {
+                path: path.to_owned(),
+                overrides: overrides.to_vec(),
+                planned: Planned { plan: Arc::clone(plan), reads: Arc::clone(&reads) },
+                last_used,
+            });
+        }
+        (plan, reads)
     }
 
     /// Forget all but the plans of this build and a few before it. Returns how many programs ran
@@ -237,14 +276,14 @@ impl Planner {
 
     /// Hold what each kernel keeps of its own to `bytes`.
     pub fn trim(&self, bytes: usize) {
-        for kernel in self.kernels() {
+        for kernel in self.kernels.iter() {
             kernel.trim(bytes);
         }
     }
 
     pub fn clear(&self) {
         *lock(&self.memo) = Memo::default();
-        for kernel in self.kernels() {
+        for kernel in self.kernels.iter() {
             kernel.clear();
         }
     }

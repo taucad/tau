@@ -1,0 +1,163 @@
+#usda 1.0
+(
+    defaultPrim = "HeatExchanger"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# Two fluids pass through one printed core, inside a machined housing. The parts come from two
+# different kernels and are named here by the files they are written in. Nothing is exported first.
+
+def Xform "HeatExchanger" (
+    kind = "assembly"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    variants = {
+        string view = "cutaway"
+    }
+    prepend variantSets = "view"
+)
+{
+    def "Materials" (
+        prepend references = @./materials.usda@
+    )
+    {
+    }
+
+    def Xform "Core" (
+        kind = "component"
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./core.field@
+    )
+    {
+        string tau:part:params:kind = "gyroid"
+        double tau:part:params:cell = 16
+        double tau:part:params:wall = 1.4
+        rel material:binding = </HeatExchanger/Materials/Copper>
+    }
+
+    def Xform "Housing" (
+        kind = "component"
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./housing.scad@
+    )
+    {
+        rel material:binding = </HeatExchanger/Materials/Aluminium>
+    }
+
+    def Xform "Top" (
+        kind = "group"
+    )
+    {
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Cap" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./cap.scad@
+        )
+        {
+            double tau:part:params:port_height = 18
+            rel material:binding = </HeatExchanger/Materials/Aluminium>
+        }
+
+        def Xform "Bolts" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            rel material:binding = </HeatExchanger/Materials/BlackSteel>
+            double3 xformOp:translate = (0, 0, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Xform "A" (
+                prepend payload = @./bolt.scad@
+            )
+            {
+                double3 xformOp:translate = (0.027, 0.027, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "B" (
+                prepend payload = @./bolt.scad@
+            )
+            {
+                double3 xformOp:translate = (-0.027, 0.027, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "C" (
+                prepend payload = @./bolt.scad@
+            )
+            {
+                double3 xformOp:translate = (-0.027, -0.027, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "D" (
+                prepend payload = @./bolt.scad@
+            )
+            {
+                double3 xformOp:translate = (0.027, -0.027, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    # The other end is the same end, turned over.
+    def Xform "Bottom" (
+        kind = "group"
+        prepend references = </HeatExchanger/Top>
+    )
+    {
+        float xformOp:rotateX = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+    }
+
+    # Where the ends sit is said only here. A value written above on the part itself would win over
+    # the same value in a variant.
+    variantSet "view" = {
+        "assembled" {
+            over "Top"
+            {
+                double3 xformOp:translate = (0, 0, 0.08)
+            }
+
+            over "Bottom"
+            {
+                double3 xformOp:translate = (0, 0, 0)
+            }
+        }
+        "cutaway" {
+            over "Top"
+            {
+                double3 xformOp:translate = (0, 0, 0.08)
+            }
+
+            over "Bottom"
+            {
+                double3 xformOp:translate = (0, 0, 0)
+            }
+
+            over "Housing"
+            {
+                bool tau:part:params:cutaway = 1
+            }
+        }
+        "apart" {
+            over "Top"
+            {
+                double3 xformOp:translate = (0, 0, 0.13)
+            }
+
+            over "Bottom"
+            {
+                double3 xformOp:translate = (0, 0, -0.05)
+            }
+
+            over "Core"
+            {
+                double3 xformOp:translate = (0.1, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+}

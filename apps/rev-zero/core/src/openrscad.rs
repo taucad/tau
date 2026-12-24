@@ -4,17 +4,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use openrscad_eval::{EvalOutput, FileResolver, LoadedFile, eval_program_with_budget};
 use openrscad_geom::{
-    self as geom, GeomCache, Mesh, render_cached_diag, render_groups_cached,
+    self as geom, GeomCache, render_cached_diag, render_groups_cached,
 };
 use openrscad_ir::Node;
 
 use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::memo::Memo;
-use crate::mesh::PartMesh;
 use crate::parts::{self, DisplayMode};
-use crate::reads::Files;
-use crate::source;
+use crate::reads::{Files, folder, resolve};
+use crate::source::{self, Parameter};
 
 /// Evaluation steps before a model is refused. The evaluator cannot be interrupted.
 const EVALUATION_BUDGET: u64 = 200_000_000;
@@ -51,31 +50,13 @@ fn failed(error: geom::GeomError) -> EngineError {
 /// `include`, `use` and `import` through the project's own files.
 struct Resolver<'a>(&'a dyn Files);
 
-/// The path a file names, from the project's root. `None` when it leaves the project.
-///
-/// A path that starts with `/` is already from the root. The evaluator joins a nested file's
-/// path to its folder itself and then asks again from that same folder, so folders are given to
-/// it that way (`Resolver::load`). Without it, `lib/a.scad` could not use its neighbour.
-fn resolve(path: &str, from: &str) -> Option<String> {
-    let from = if path.starts_with('/') { "" } else { from };
-    let mut names: Vec<&str> = Vec::new();
-    for name in from.split('/').chain(path.split('/')) {
-        match name {
-            "" | "." => {}
-            ".." => {
-                names.pop()?;
-            }
-            name => names.push(name),
-        }
-    }
-    Some(names.join("/"))
-}
-
 impl FileResolver for Resolver<'_> {
     fn load(&self, path: &str, from_dir: &str) -> Option<LoadedFile> {
         let key = resolve(path, from_dir)?;
         let source = std::str::from_utf8(&self.0.read(&key)?).ok()?.to_owned();
-        let dir = format!("/{}", key.rsplit_once('/').map_or("", |(dir, _)| dir));
+        // From the root: the evaluator joins a nested file's path to its folder itself, then asks
+        // again from that same folder. Without the slash `lib/a.scad` could not use its neighbour.
+        let dir = format!("/{}", folder(&key));
         Some(LoadedFile { key, source, dir })
     }
 
@@ -89,7 +70,7 @@ fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Vec<String>), EngineError>
     let mut program = openrscad_syntax::parse(text)
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
-    let dir = input.path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let dir = folder(input.path);
     let output = eval_program_with_budget(&program, &Resolver(input.files), dir, EVALUATION_BUDGET).map_err(|e| {
         EngineError::Source { line: source::line_of(text, e.span.map_or(0, |s| s.start)), reason: e.message }
     })?;
@@ -109,12 +90,17 @@ impl Kernel for OpenRscad {
         &["scad"]
     }
 
+    fn parameters(&self, text: &str) -> Vec<Parameter> {
+        source::parameters(text)
+    }
+
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let (output, warnings) = evaluate(input)?;
         stop.check()?;
         let parts = parts::split(output.node)
             .into_iter()
             .map(|piece| Part {
+                name: None,
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
                 color: piece.color,
@@ -122,7 +108,7 @@ impl Kernel for OpenRscad {
                 span: piece.span,
             })
             .collect();
-        Ok(Plan { parts, warnings, echoes: output.echoes })
+        Ok(Plan { parts, warnings, errors: Vec::new(), echoes: output.echoes })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
@@ -141,6 +127,7 @@ impl Kernel for OpenRscad {
             ExportFormat::Stl => mesh.to_binary_stl(),
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
+            ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
         })
     }
 
@@ -171,18 +158,6 @@ impl Subtree {
     }
 }
 
-fn region(mesh: &Mesh, color: Option<[f32; 4]>, mode: DisplayMode) -> Option<Region> {
-    let (lo, hi) = mesh.bbox()?;
-    Some(Region {
-        mesh: PartMesh::new(mesh),
-        color,
-        mode,
-        corners: (0..8)
-            .map(|i| std::array::from_fn(|axis| if i >> axis & 1 == 0 { lo[axis] } else { hi[axis] }))
-            .collect(),
-    })
-}
-
 impl Recipe for Subtree {
     fn key(&self) -> ShapeKey {
         self.key
@@ -203,11 +178,11 @@ impl Recipe for Subtree {
                         geom::DisplayMode::Highlight => DisplayMode::Highlight,
                         geom::DisplayMode::Background => DisplayMode::Background,
                     };
-                    region(&group.mesh, (group.color != geom::DEFAULT_COLOR).then_some(group.color), mode)
+                    Region::new(&group.mesh, (group.color != geom::DEFAULT_COLOR).then_some(group.color), mode)
                 })
                 .collect()
         } else {
-            region(&fused, None, DisplayMode::Solid).into_iter().collect()
+            Region::new(&fused, None, DisplayMode::Solid).into_iter().collect()
         };
         Ok(Shape { regions, warnings: diagnostics.warnings, errors: diagnostics.errors })
     }

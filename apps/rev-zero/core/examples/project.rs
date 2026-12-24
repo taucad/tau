@@ -1,12 +1,12 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use rev_zero_core::{Engine, ProjectFile};
+use rev_zero_core::{Engine, ExportFormat, ParameterOverride, ProjectFile};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -23,7 +23,13 @@ fn read(root: &Path, folder: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Resu
 }
 
 fn main() -> Result<(), Error> {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    let export = arguments.iter().position(|a| a == "--export").map(|at| arguments.drain(at..).nth(1));
+    let export = export.map(|file| file.ok_or("name a file to export to")).transpose()?;
+    let set: Vec<ParameterOverride> = arguments
+        .extract_if(.., |a| !a.starts_with("--") && a.contains('='))
+        .filter_map(|a| a.split_once('=').map(|(n, v)| ParameterOverride { name: n.to_owned(), literal: v.to_owned() }))
+        .collect();
     let watch = arguments.iter().any(|a| a == "--watch");
     let mut plain = arguments.iter().filter(|a| !a.starts_with("--"));
     let folder = plain.next().ok_or("name a folder")?;
@@ -47,7 +53,21 @@ fn main() -> Result<(), Error> {
             println!("changed: {}", changes.iter().map(|c| c.path.as_str()).collect::<Vec<_>>().join(", "));
             engine.set_files(changes);
             let text = String::from_utf8(files.get(entry).ok_or("the entry file is missing")?.clone())?;
-            match engine.build(text, Vec::new(), held.clone()) {
+            if known.is_empty() {
+                for control in engine.controls(text.clone()) {
+                    println!("  {} = {}", control.name, control.literal);
+                }
+            }
+            if let Some(file) = &export {
+                let format = match file.rsplit_once('.').map(|(_, ending)| ending) {
+                    Some("usdz") => ExportFormat::Usdz,
+                    Some("3mf") => ExportFormat::ThreeMf,
+                    Some("obj") => ExportFormat::Obj,
+                    _ => ExportFormat::Stl,
+                };
+                std::fs::write(file, engine.export(text.clone(), set.clone(), format)?)?;
+            }
+            match engine.build(text, set.clone(), held.clone()) {
                 Ok(build) => {
                     println!(
                         "  {:.1} ms: ran {} files, built {} shapes, reused {}; {} parts, {} triangles",

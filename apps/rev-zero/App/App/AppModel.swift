@@ -1,6 +1,7 @@
 import Metal
 import Observation
 import os
+import RevZeroCore
 import SwiftUI
 
 /// Views the assistant can take the person to.
@@ -82,14 +83,22 @@ final class AppModel {
     }
 
     func open(_ project: Project) async throws {
-        try await open(project, source: store.source(of: project.id))
+        try await open(project, source: store.source(of: project), files: store.files(of: project))
     }
 
-    private func open(_ project: Project, source: String) async throws {
+    /// Open a copy of an example, so that anything can be changed in it.
+    func open(_ example: Example) async throws {
+        guard let folder = example.folder else { throw AppError.noExample }
+        let project = Project(name: example.name, entry: example.entry)
+        try await store.add(project, from: folder)
+        try await open(project)
+    }
+
+    private func open(_ project: Project, source: String, files: [ProjectFile] = []) async throws {
         guard let renderer else { throw AppError.noGraphics }
         await close()
         try await store.save(project, source: source)
-        let document = ModelDocument(project: project, source: source, store: store, device: renderer.device)
+        let document = ModelDocument(project: project, source: source, files: files, store: store, device: renderer.device)
         self.document = document
         document.open()
         await reload()
@@ -169,6 +178,11 @@ final class AppModel {
 }
 
 nonisolated enum AppError: LocalizedError {
-    case noGraphics
-    var errorDescription: String? { "This device cannot draw 3D models." }
+    case noGraphics, noExample
+    var errorDescription: String? {
+        switch self {
+        case .noGraphics: "This device cannot draw 3D models."
+        case .noExample: "That example is not in this version of the app."
+        }
+    }
 }

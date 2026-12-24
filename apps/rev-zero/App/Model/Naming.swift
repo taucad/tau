@@ -17,6 +17,11 @@ nonisolated enum Naming {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
+    /// In an assembly a value is named after its part, as in `Core.cell`. The group already says which part.
+    static func parameter(_ name: String) -> String {
+        words(name.split(separator: ".").last.map(String.init) ?? name)
+    }
+
     static func operation(_ node: OutlineNode) -> (title: String, symbol: String) {
         switch node.name {
         case "cube": ("Box", "cube")

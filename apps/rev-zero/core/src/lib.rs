@@ -24,6 +24,8 @@ mod openrscad;
 mod outline;
 mod parts;
 mod protocol;
+mod reads;
+mod reuse;
 mod source;
 
 pub use engine::*;

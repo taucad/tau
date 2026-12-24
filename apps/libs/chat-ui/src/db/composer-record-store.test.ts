@@ -12,6 +12,7 @@ import type { ComposerRecord, ComposerRecordPatch } from '#db/composer-record-st
 import { buildDraftMessage } from '#hooks/draft.machine.js';
 import { exampleId } from '@taucad/ids/testing';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const copy1 = exampleId(workingCopyIdSchema, 'project-1');
 
@@ -115,13 +116,15 @@ const memoryClient = (initial?: Readonly<Record<string, string>>) => {
   };
 };
 
-const chatPath = composerRecordPaths.chat(copy1, 'chat-1');
+const chatPath = composerRecordPaths.chat(copy1, chatIdSchema.parse('chat-1'));
 
 describe('composer record store', () => {
   describe('paths', () => {
     it('should pin both record families under the Home composers root', () => {
       expect(composerRecordPaths.newProject).toBe('/.tau/composers/new-project.json');
-      expect(composerRecordPaths.chat(copy1, 'chat-1')).toBe(`/.tau/composers/chats/${copy1}/chat-1.json`);
+      expect(composerRecordPaths.chat(copy1, chatIdSchema.parse('chat-1'))).toBe(
+        `/.tau/composers/chats/${copy1}/chat-1.json`,
+      );
       expect(composerRecordPaths.unread(copy1)).toBe(`/.tau/composers/chats/${copy1}/unread.json`);
       expect(composerRecordPaths.project(copy1)).toBe(`/.tau/composers/chats/${copy1}`);
     });

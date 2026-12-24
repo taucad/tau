@@ -47,7 +47,7 @@ const device = () => {
   const mutex = new KeyedMutex<string>();
   const lock = mutex.run.bind(mutex);
   const queue = (chatId: string) =>
-    createChatMessageQueueStore(client, chatMessageQueuePath(copyExample, chatId), lock);
+    createChatMessageQueueStore(client, chatMessageQueuePath(copyExample, chatIdSchema.parse(chatId)), lock);
   const pending = () => createPendingSendsStore(client, copyExample, lock);
   return {
     client,
@@ -114,7 +114,10 @@ describe('pending sends (P36)', () => {
     await movePendingSends(d.client, { projectId: copyExample, chatId: chatIdSchema.parse('chat-a'), lock: d.lock });
 
     expect(await d.ids('chat-a')).toEqual(['one']);
-    expect(await saved(chatMessageQueuePath(copyExample, 'chat-a'))).toEqual({ version: 1, items: [item('one')] });
+    expect(await saved(chatMessageQueuePath(copyExample, chatIdSchema.parse('chat-a')))).toEqual({
+      version: 1,
+      items: [item('one')],
+    });
     expect(await saved(path)).toEqual({ version: 1, items: [], setAside: [legacy] });
     expect(await d.pending().read()).toEqual({ version: 1, items: [], setAsideCount: 1 });
     warn.mockRestore();
@@ -136,7 +139,7 @@ describe('pending sends (P36)', () => {
   it('should send an item stamped before a crash only to its stamped chat (b, after the stamp; d)', async () => {
     const d = device();
     await d.pending().enqueue(item('one'));
-    d.crashOn(chatMessageQueuePath(copyExample, 'chat-a'));
+    d.crashOn(chatMessageQueuePath(copyExample, chatIdSchema.parse('chat-a')));
 
     await expect(
       movePendingSends(d.client, { projectId: copyExample, chatId: chatIdSchema.parse('chat-a'), lock: d.lock }),

@@ -41,7 +41,7 @@ const fixture = () => {
   };
   const mutex = new KeyedMutex<string>();
   const lock = mutex.run.bind(mutex);
-  const path = chatMessageQueuePath(copyExample, 'chat');
+  const path = chatMessageQueuePath(copyExample, chatIdSchema.parse('chat'));
   return { files, client, path, open: () => createChatMessageQueueStore(client, path, lock) };
 };
 describe('durable chat message queue', () => {
@@ -214,14 +214,14 @@ describe('durable chat message queue', () => {
     const reordered1 = await f.open().read();
     expect(reordered1.items).toEqual([item('two'), item('three'), item('one')]);
     f.client.writeFile.mockRejectedValueOnce(new Error('disk full'));
-    await expect(a.move(messageIdSchema.parse('one'), 'three')).rejects.toThrow('disk full');
+    await expect(a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'))).rejects.toThrow('disk full');
     const reordered2 = await f.open().read();
     expect(reordered2.items).toEqual([item('two'), item('three'), item('one')]);
-    await a.move(messageIdSchema.parse('one'), 'three');
-    await a.move(messageIdSchema.parse('one'), 'three');
+    await a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'));
+    await a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'));
     const reordered3 = await f.open().read();
     expect(reordered3.items).toEqual([item('two'), item('one'), item('three')]);
-    await expect(a.move(messageIdSchema.parse('one'), 'missing')).rejects.toThrow('changed');
+    await expect(a.move(messageIdSchema.parse('one'), messageIdSchema.parse('missing'))).rejects.toThrow('changed');
     const reordered4 = await f.open().read();
     expect(reordered4.items).toEqual([item('two'), item('one'), item('three')]);
   });

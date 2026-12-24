@@ -4,6 +4,7 @@ import { createAttachmentStore, createChatAttachmentStore } from '#db/attachment
 import { attachmentUrl } from '#utils/attachment.utils.js';
 import { exampleId } from '@taucad/ids/testing';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const copyP1 = exampleId(workingCopyIdSchema, 'p1');
 
@@ -236,7 +237,7 @@ describe('attachment store', () => {
   describe('createChatAttachmentStore', () => {
     it('should root a chat attachment store beside that chat record', async () => {
       const client = memoryClient();
-      const chat = createChatAttachmentStore(client, copyP1, 'c1');
+      const chat = createChatAttachmentStore(client, copyP1, chatIdSchema.parse('c1'));
       const stored = await chat.put(png, 'image/png');
 
       expect([...client.files.keys()]).toEqual([`${otherDirectory}/${stored.hash}.png`]);

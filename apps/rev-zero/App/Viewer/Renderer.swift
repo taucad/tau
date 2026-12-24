@@ -24,7 +24,8 @@ nonisolated struct FrameUniforms {
 nonisolated struct InstanceUniforms {
     var transform: simd_float4x4
     var color: SIMD4<Float>
-    var flags: SIMD4<Float>
+    /// Selected, metalness, roughness and nothing.
+    var look: SIMD4<Float>
 }
 
 /// Draws a model: lit surfaces, feature edges and a ground grid.
@@ -119,7 +120,7 @@ final class Renderer {
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
-                flags: [instance.isSelected(by: selection) ? 1 : 0, 0, 0, 0]
+                look: [instance.isSelected(by: selection) ? 1 : 0, instance.finish.metalness, instance.finish.roughness, 0]
             )
             if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {

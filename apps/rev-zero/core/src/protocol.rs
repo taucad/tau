@@ -290,6 +290,29 @@ pub fn turn_tool_result(state: TurnState, failed: bool, changed: bool) -> TurnSt
     if changed { TurnState { verdict: Verdict::Unchecked, told: false, ..next } } else { next }
 }
 
+/// Whether the assistant may write a file of this name in a project: a model's or an assembly's,
+/// with letters, digits, `-`, `_` and folders in its path, and one dot, before its ending.
+///
+/// So a name can neither leave the project's folder nor reach a file the app keeps there.
+pub fn names_model_file(path: &[u8]) -> bool {
+    let Some(at) = path.iter().position(|byte| *byte == b'.') else { return false };
+    let (stem, ending) = path.split_at(at);
+    if path.len() > MAXIMUM_PATH || !(ending == b".scad" || ending == b".field" || ending == b".usda") {
+        return false;
+    }
+    let mut last = b'/';
+    for byte in stem {
+        let fits = if *byte == b'/' { last != b'/' } else { byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') };
+        if !fits {
+            return false;
+        }
+        last = *byte;
+    }
+    last != b'/'
+}
+
+const MAXIMUM_PATH: usize = 120;
+
 /// Whether an edit prepared against `base` may land on a document now at `current`.
 ///
 /// The agent works from the source it last read. If the person moved a control

@@ -1,3 +1,4 @@
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { useSyncExternalStore } from 'react';
 import { idPrefix } from '@taucad/ids';
@@ -127,7 +128,7 @@ vi.mock('@taucad/agent-host', async (importOriginal) => ({
     new TextDecoder().decode(bytes) === 'running' ? { runId: 'run_1', state: 'running' } : undefined,
 }));
 vi.mock('@taucad/agent-host/browser', () => ({
-  leaseChatLogs: async (input: { projectId: string; chatIds: readonly string[] }) => {
+  leaseChatLogs: async (input: { scopeId: string; chatIds: readonly string[] }) => {
     leases.taken.push(input);
     return {
       status: 'held',
@@ -153,7 +154,7 @@ const projectManagerDouble = await (async () => {
   const chatSource = mock<ChatStorage>({
     getChatsForResource: async () => {
       const stored = await projectManager.getChatsForResource();
-      return stored.map(({ id }) => mock<Chat>({ id, name: id }));
+      return stored.map(({ id }) => mock<Chat>({ id: chatNameSchema.parse(id), name: id }));
     },
     readChatLog: async (_workingCopyId, chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
   });
@@ -336,8 +337,8 @@ describe('useProjects deletion', () => {
     await act(async () => result.current.permanentlyDeleteProject(routeIdOf(closedId)));
     /* Verified once, then held through the delete. */
     expect(leases.taken).toEqual([
-      { projectId: closedId, chatIds: ['settled-chat'] },
-      { projectId: closedId, chatIds: ['settled-chat'] },
+      { scopeId: closedId, chatIds: ['settled-chat'] },
+      { scopeId: closedId, chatIds: ['settled-chat'] },
     ]);
     expect(registry.operations).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
     /* Released only once the delete is done. */

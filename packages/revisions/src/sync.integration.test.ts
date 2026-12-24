@@ -62,7 +62,7 @@ import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { parseChatName } from '#chat-name.js';
+import { parseChatName } from '@taucad/project-core/stored-chat-id';
 import { exampleChatId, exampleCheckoutId, exampleProjectId, exampleHostDeviceId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 

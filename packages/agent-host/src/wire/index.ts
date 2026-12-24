@@ -69,8 +69,19 @@ export {
   turnIdSchema,
 } from '@taucad/project-core/chat-history-id';
 export type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
-export { commandIdSchema, generateCommandId, modelAttemptIdSchema, startCommandIdOf } from '#wire/ids.js';
-export type { CommandId, ModelAttemptId } from '#wire/ids.js';
+export {
+  agentWorkerIdSchema,
+  chatScopeIdSchema,
+  commandIdSchema,
+  generateCommandId,
+  interruptIdSchema,
+  modelAttemptIdSchema,
+  segmentDeviceIdSchema,
+  startCommandIdOf,
+} from '#wire/ids.js';
+export type { AgentWorkerId, ChatScopeId, CommandId, InterruptId, ModelAttemptId, SegmentDeviceId } from '#wire/ids.js';
+export { legacyStoredIdSchema, storedRunIdSchema } from '#wire/stored-ids.js';
+export type { LegacyStoredId, Stored, StoredRunId } from '#wire/stored-ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

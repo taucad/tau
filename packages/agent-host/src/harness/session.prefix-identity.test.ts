@@ -52,6 +52,7 @@ import type {
   ToolRegistry,
 } from '#waist/ports.js';
 import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /** A registry whose `read_file` answers with the given body. */
 const registryReading = (body: string): ToolRegistry => ({
@@ -204,7 +205,7 @@ const runChat = async (turns: readonly Turn[]): Promise<ChatRun> => {
       // oxlint-disable-next-line no-await-in-loop -- the host appends these rows before it starts the run.
       const record = await createSessionRecord({
         log,
-        runId: turn.runId,
+        runId: storedRunIdSchema.parse(turn.runId),
         leaderEpoch: 'epoch-1',
         createId: nextId,
         now: nowIso,
@@ -225,7 +226,7 @@ const runChat = async (turns: readonly Turn[]): Promise<ChatRun> => {
     // oxlint-disable-next-line no-await-in-loop -- turns are sequential by nature.
     const session = await createAgentSession({
       chatId: testChatId('chat-t1'),
-      runId: turn.runId,
+      runId: storedRunIdSchema.parse(turn.runId),
       leaderEpoch: 'epoch-1',
       systemPrompt: `${prompt}\n\n${dynamicPrompt}`,
       systemPromptBlocks: createCachedSystemPromptBlocks({ staticPrompt: prompt, dynamicPrompt }),
@@ -987,7 +988,7 @@ describe('committed turn contexts in the durable log', () => {
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
       chatId: testChatId('chat-t1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: staticPrompt,
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },

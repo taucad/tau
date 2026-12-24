@@ -19,10 +19,11 @@ import type { ProviderMessage } from '#log/event-types.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
 import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 /** Another device's run, admitted and never settled, whose pulls found its segment quiet past the bound. */
 const abandonedDesktopRun: ForeignRun = {
-  deviceId: 'device-desktop',
+  deviceId: segmentDeviceIdSchema.parse('device-desktop'),
   runId: testRunId('run-desktop'),
   state: 'running',
   lastRecordedAt: Date.UTC(2026, 8, 1),

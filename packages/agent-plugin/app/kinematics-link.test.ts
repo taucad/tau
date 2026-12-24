@@ -4,6 +4,7 @@ import { kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
 import type { KinematicsMachineEvent } from '@taucad/viewer/machines/kinematics.machine';
 
 import { applyPoseCommand, motionOf } from '#app/kinematics-link.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const unitId = 'file:main.ts';
 
@@ -47,7 +48,7 @@ describe('applyPoseCommand', () => {
 
     applyPoseCommand(actor, unitId, {
       sequence: 1,
-      modelId: 'model-1',
+      modelId: viewerModelIdSchema.parse('model-1'),
       animation: { id: 'four-sun-turns', action: 'seek', time: 2, speed: 1 },
     });
 
@@ -63,7 +64,7 @@ describe('applyPoseCommand', () => {
 
     applyPoseCommand(actor, unitId, {
       sequence: 1,
-      modelId: 'model-1',
+      modelId: viewerModelIdSchema.parse('model-1'),
       animation: { id: 'four-sun-turns', action: 'play', time: 4, speed: 2 },
     });
     expect(motionOf(actor, unitId)?.playback).toStrictEqual({
@@ -75,7 +76,7 @@ describe('applyPoseCommand', () => {
 
     applyPoseCommand(actor, unitId, {
       sequence: 2,
-      modelId: 'model-1',
+      modelId: viewerModelIdSchema.parse('model-1'),
       animation: { id: 'four-sun-turns', action: 'reset' },
     });
     expect(motionOf(actor, unitId)).toMatchObject({
@@ -87,7 +88,11 @@ describe('applyPoseCommand', () => {
   it('should set driver coordinates, and report no motion for a unit without a mechanism', () => {
     const actor = loaded();
 
-    applyPoseCommand(actor, unitId, { sequence: 1, modelId: 'model-1', coordinates: { sun: 40 } });
+    applyPoseCommand(actor, unitId, {
+      sequence: 1,
+      modelId: viewerModelIdSchema.parse('model-1'),
+      coordinates: { sun: 40 },
+    });
 
     expect(motionOf(actor, unitId)?.coordinates).toStrictEqual({ sun: 40, carrier: 10 });
     expect(motionOf(actor, 'file:other.ts')).toBeUndefined();

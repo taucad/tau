@@ -23,6 +23,7 @@ import {
 } from '#launchers/chat-store.js';
 import type { ChatStore, ChatWriterOpen } from '#launchers/chat-store.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { AgentWorkerId, ChatScopeId } from '#wire/ids.js';
 
 type SyncAccessHandle = {
   getSize(): number;
@@ -54,7 +55,7 @@ export type ProviderEventLogOptions = {
   /** `read` creates nothing and takes no lock; `write` fences every append inside a per-append Web Lock. */
   readonly access: 'read' | 'write';
   /**
-   * The per-append Web Lock's name, unique per chat log across projects, such as `tau-log-append:<projectId>:<chatId>`.
+   * The per-append Web Lock's name, unique per chat log across projects, such as `tau-log-append:<scopeId>:<chatId>`.
    * Defaults to one derived from `filePath`, which serializes same-path logs of different projects needlessly.
    */
   readonly lockName?: string | undefined;
@@ -493,9 +494,10 @@ export const createProviderAttachmentReader = (
 
 /** Options for {@link createBrowserChatStore}. @public */
 export type BrowserChatStoreOptions = Readonly<{
-  projectId: string;
+  /** What the chats lead and append under: one project directory, as the page keys it. */
+  scopeId: ChatScopeId;
   /** This worker's id among the origin's tabs (RH-R5). */
-  tabId: string;
+  tabId: AgentWorkerId;
   /** The composition root's build identity: a tab on another build never runs this build's command (RH-R7). */
   build: string;
   /**
@@ -619,11 +621,12 @@ export const createRootedLogObserver =
  * ```typescript
  * import { createBrowserChatStore } from '@taucad/agent-host/browser';
  * import type { ProviderEventLogOptions } from '@taucad/agent-host/browser';
+ * import { agentWorkerIdSchema, chatScopeIdSchema } from '@taucad/agent-host/wire';
  *
  * declare const fileSystem: ProviderEventLogOptions['fileSystem'];
  * const chats = createBrowserChatStore({
- *   projectId: 'project-1',
- *   tabId: 'tab-1',
+ *   scopeId: chatScopeIdSchema.parse('my-project'),
+ *   tabId: agentWorkerIdSchema.parse(crypto.randomUUID()),
  *   build: '1.0.0',
  *   log: { kind: 'provider', fileSystem },
  * });
@@ -804,7 +807,7 @@ export const createBrowserChatStore = (options: BrowserChatStoreOptions): ChatSt
           fileSystem,
           filePath,
           access: 'write',
-          lockName: `tau-log-append:${options.projectId}/${requireChatPathSegment(chatId)}`,
+          lockName: `tau-log-append:${options.scopeId}/${requireChatPathSegment(chatId)}`,
         },
         /* The writer appends to this device's file only; its history also reads the other devices' segments (XD1). */
         readdir === undefined
@@ -872,7 +875,7 @@ const leadershipOf = (
   canSteal: boolean,
 ): ReturnType<typeof createBrowserLeadership> =>
   createBrowserLeadership({
-    projectId: options.projectId,
+    scopeId: options.scopeId,
     sender: options.tabId,
     build: options.build,
     canSteal,
@@ -958,8 +961,11 @@ const takeLeaseLock = async (
  * @example <caption>Read a closed project's chat logs with no writer appending meanwhile</caption>
  * ```typescript
  * import { leaseChatLogs } from '@taucad/agent-host/browser';
+ * import { chatScopeIdSchema } from '@taucad/agent-host/wire';
+ * import type { ChatId } from '@taucad/agent-host/wire';
  *
- * const lease = await leaseChatLogs({ projectId: 'proj_1', chatIds: ['chat_1'] });
+ * declare const chatId: ChatId;
+ * const lease = await leaseChatLogs({ scopeId: chatScopeIdSchema.parse('my-project'), chatIds: [chatId] });
  * if (lease.status === 'held') {
  *   try {
  *     // Read the logs here.
@@ -970,11 +976,11 @@ const takeLeaseLock = async (
  * ```
  */
 export const leaseChatLogs = async ({
-  projectId,
+  scopeId,
   chatIds,
   waitMilliseconds = chatLogLeaseWaitMilliseconds,
 }: Readonly<{
-  projectId: string;
+  scopeId: ChatScopeId;
   chatIds: readonly ChatId[];
   waitMilliseconds?: number;
 }>): Promise<ChatLogLease | ChatLogLeaseRefusal> => {
@@ -992,7 +998,7 @@ export const leaseChatLogs = async ({
   /* One order for every lease, so two leases over shared chats never wait on each other. */
   for (const chatId of [...new Set(chatIds)].toSorted()) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one lock at a time, in order.
-    const letGo = await takeLeaseLock(chatLeadershipNames(projectId, chatId).lock, waitMilliseconds, onStolen);
+    const letGo = await takeLeaseLock(chatLeadershipNames(scopeId, chatId).lock, waitMilliseconds, onStolen);
     if (letGo === undefined) {
       release();
       return { status: 'led-elsewhere', chatId };

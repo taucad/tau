@@ -18,6 +18,7 @@ import { projectMachine } from '#machines/project.machine.js';
 import type { ProjectContext, ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
   isBrowser: true,
@@ -35,7 +36,7 @@ const createProjectActor = () =>
         loadProjectActor: fromSafeAsync<ProjectRetrievedEvent, ProjectLoadInput>(async () => ({
           type: 'projectRetrieved',
           project: createProjectFixture({
-            id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+            id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
             name: 'Test Project',
             description: 'A test project',
             tags: [],

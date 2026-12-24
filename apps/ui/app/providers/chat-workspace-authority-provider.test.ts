@@ -8,6 +8,7 @@
  * `packages/revisions/src/turn-placement.test.ts`.
  */
 
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { createElement } from 'react';
 import type { PropsWithChildren } from 'react';
@@ -144,7 +145,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
   it('should write a chat’s checkout once when it is placed by id', async () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
-    await act(async () => result.current.placeChat(testChatId('chat_1'), 'checkout-branch'));
+    await act(async () => result.current.placeChat(testChatId('chat_1'), checkoutIdSchema.parse('checkout-branch')));
 
     expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
@@ -159,7 +160,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
       result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
-        checkoutId: 'checkout-fillet',
+        checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });
     });
 
@@ -180,7 +181,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
       result.current.bindConflict(testChatId('chat_fix'), {
         revisionId: 'rev-conflicted',
         paths: ['src/bracket.ts'],
-        checkoutId: 'checkout-fillet',
+        checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });
     });
 

@@ -9,6 +9,7 @@ import { leaseChatLogs } from '#browser.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { chatScopeIdSchema } from '#wire/ids.js';
 
 const uniqueProject = (): string => `proj_lease_${crypto.randomUUID()}`;
 
@@ -19,7 +20,7 @@ const leadElsewhere = async (projectId: string, chatId: ChatId): Promise<() => v
     letGo = resolve;
   });
   await new Promise<void>((resolve) => {
-    void navigator.locks.request(chatLeadershipNames(projectId, chatId).lock, async () => {
+    void navigator.locks.request(chatLeadershipNames(chatScopeIdSchema.parse(projectId), chatId).lock, async () => {
       resolve();
       await held;
     });
@@ -35,10 +36,13 @@ const heldNames = async (): Promise<readonly string[]> => {
 describe('leaseChatLogs (W30)', () => {
   it('should hold every chat leadership lock until released', async () => {
     const projectId = uniqueProject();
-    const lease = await leaseChatLogs({ projectId, chatIds: [testChatId('chat_b'), testChatId('chat_a')] });
+    const lease = await leaseChatLogs({
+      scopeId: chatScopeIdSchema.parse(projectId),
+      chatIds: [testChatId('chat_b'), testChatId('chat_a')],
+    });
     expect(lease.status).toBe('held');
     const names = [testChatId('chat_a'), testChatId('chat_b')].map(
-      (chatId) => chatLeadershipNames(projectId, chatId).lock,
+      (chatId) => chatLeadershipNames(chatScopeIdSchema.parse(projectId), chatId).lock,
     );
     expect(await heldNames()).toEqual(expect.arrayContaining(names));
     /* A leader that asks while the lease holds is not granted. */
@@ -55,13 +59,15 @@ describe('leaseChatLogs (W30)', () => {
     const projectId = uniqueProject();
     const letGo = await leadElsewhere(projectId, testChatId('chat_b'));
     const lease = await leaseChatLogs({
-      projectId,
+      scopeId: chatScopeIdSchema.parse(projectId),
       chatIds: [testChatId('chat_a'), testChatId('chat_b')],
       waitMilliseconds: 100,
     });
     expect(lease).toEqual({ status: 'led-elsewhere', chatId: testChatId('chat_b') });
     /* The lock of chat_a, taken before chat_b refused, was let go. */
-    await expect.poll(heldNames).not.toContain(chatLeadershipNames(projectId, testChatId('chat_a')).lock);
+    await expect
+      .poll(heldNames)
+      .not.toContain(chatLeadershipNames(chatScopeIdSchema.parse(projectId), testChatId('chat_a')).lock);
     letGo();
   });
 
@@ -69,7 +75,11 @@ describe('leaseChatLogs (W30)', () => {
     const projectId = uniqueProject();
     const letGo = await leadElsewhere(projectId, testChatId('chat_a'));
     setTimeout(letGo, 50);
-    const lease = await leaseChatLogs({ projectId, chatIds: [testChatId('chat_a')], waitMilliseconds: 2000 });
+    const lease = await leaseChatLogs({
+      scopeId: chatScopeIdSchema.parse(projectId),
+      chatIds: [testChatId('chat_a')],
+      waitMilliseconds: 2000,
+    });
     expect(lease.status).toBe('held');
     if (lease.status === 'held') {
       lease.release();
@@ -78,10 +88,13 @@ describe('leaseChatLogs (W30)', () => {
 
   it('should report a lease a peer stole as lost', async () => {
     const projectId = uniqueProject();
-    const lease = await leaseChatLogs({ projectId, chatIds: [testChatId('chat_a')] });
+    const lease = await leaseChatLogs({
+      scopeId: chatScopeIdSchema.parse(projectId),
+      chatIds: [testChatId('chat_a')],
+    });
     let letGo = (): void => undefined;
     void navigator.locks.request(
-      chatLeadershipNames(projectId, testChatId('chat_a')).lock,
+      chatLeadershipNames(chatScopeIdSchema.parse(projectId), testChatId('chat_a')).lock,
       { steal: true },
       async () => {
         await new Promise<void>((resolve) => {

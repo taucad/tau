@@ -24,6 +24,7 @@ import {
 } from '#telemetry.js';
 import type { NodeHostTelemetry } from '#telemetry.js';
 import { hostActorIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 type Posted = Readonly<{ entries: ReadonlyArray<{ name: string; detail: Record<string, unknown> }> }>;
 
@@ -72,7 +73,11 @@ const reporterHarness = async (
     configDir: join(await scratch(), 'config'),
     env: options.env ?? {},
     cloudBuild: false,
-    readIdentity: async () => ({ kind: 'signed-in', authorization: 'Bearer test-token', principalId: 'account-1' }),
+    readIdentity: async () => ({
+      kind: 'signed-in',
+      authorization: 'Bearer test-token',
+      principalId: userIdSchema.parse('account-1'),
+    }),
     platform: 'linux',
     fetch: api as typeof globalThis.fetch,
   });

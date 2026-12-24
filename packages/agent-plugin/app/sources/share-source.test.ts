@@ -6,9 +6,10 @@ import type { ShareLinkProtection } from '@taucad/workbench-panes/share/share-so
 import { describe, expect, it, vi } from 'vitest';
 import type { HostBridge } from '#app/host-bridge.js';
 import { appShareLinkTool, createShareSource } from '#app/sources/share-source.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const model: TauViewerModel = {
-  id: 'model-1',
+  id: viewerModelIdSchema.parse('model-1'),
   title: 'bracket',
   path: '.tau/artifacts/bracket.glb',
   sourceFile: 'bracket.ts',

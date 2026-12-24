@@ -10,6 +10,7 @@ import type { WorkbenchView } from '@taucad/workbench';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMcpViewerWorkbench } from '#mcp-viewer-workbench.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** Runs before the keeper stages a replacement for a record, so a test can play another writer in between. */
 const beforeStaging = vi.hoisted(() => ({ hook: undefined as ((record: string) => Promise<void>) | undefined }));
@@ -29,7 +30,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const viewOf = (overrides: Partial<TauViewerViewState> = {}): TauViewerViewState => ({
-  model: { id: 'm1', title: 'plate', path: '.tau/artifacts/plate.glb', sourceFile: 'plate.ts' },
+  model: {
+    id: viewerModelIdSchema.parse('m1'),
+    title: 'plate',
+    path: '.tau/artifacts/plate.glb',
+    sourceFile: 'plate.ts',
+  },
   selected: [],
   hidden: [],
   isolated: [],

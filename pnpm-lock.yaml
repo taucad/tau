@@ -3978,6 +3978,9 @@ importers:
       '@taucad/host':
         specifier: workspace:*
         version: link:../../../packages/host
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/image':
         specifier: workspace:*
         version: link:../../../packages/plugins/image
@@ -6058,6 +6061,9 @@ importers:
       '@taucad/agent-host':
         specifier: workspace:*
         version: link:../../packages/agent-host
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
@@ -6463,6 +6469,12 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/utils':
         specifier: workspace:*
         version: link:../utils
@@ -6625,6 +6637,9 @@ importers:
       '@taucad/ui':
         specifier: workspace:*
         version: link:../ui
+      '@taucad/utils':
+        specifier: workspace:*
+        version: link:../../libs/utils
       '@taucad/viewer':
         specifier: workspace:*
         version: link:../viewer
@@ -6766,6 +6781,9 @@ importers:
       '@taucad/picovoxel':
         specifier: workspace:*
         version: link:../plugins/picovoxel
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../plugins/replicad
@@ -7229,6 +7247,9 @@ importers:
       '@taucad/agent-tools':
         specifier: workspace:*
         version: link:../../libs/agent-tools
+      '@taucad/cache-core':
+        specifier: workspace:*
+        version: link:../core/cache
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../libs/chat
@@ -7323,6 +7344,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.1(@cfworker/json-schema@4.1.1)(supports-color@11.0.0)(zod@4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315))
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../workbench
@@ -7330,6 +7354,9 @@ importers:
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../libs/chat
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -9233,6 +9260,9 @@ importers:
       '@taucad/openrscad':
         specifier: workspace:*
         version: link:../packages/plugins/openrscad
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../packages/core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../packages/runtime

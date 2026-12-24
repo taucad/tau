@@ -21,6 +21,7 @@ import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import type { LogRowBody } from '#log/chat-ledger.js';
 import type { ChatLogSegment } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 const encoder = new TextEncoder();
 const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
@@ -67,7 +68,7 @@ const runTrace = async (
   const { storage, bytes } = memoryEventLogStorage(bytesOf([]));
   const phone: AgentLogEvent[] = [];
   const segments = (): ChatLogSegment[] =>
-    phone.length === 0 ? [] : [{ deviceId: 'device-phone', bytes: bytesOf(phone) }];
+    phone.length === 0 ? [] : [{ deviceId: segmentDeviceIdSchema.parse('device-phone'), bytes: bytesOf(phone) }];
   const log = await createEventLogAppender({ ...storage, segments: async () => segments() }, { now: () => clock.now });
   let term = 0;
   let sequence = 0;

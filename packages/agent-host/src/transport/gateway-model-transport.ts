@@ -50,6 +50,8 @@ import type { RefusalCode } from '#wire/refusals.js';
 import { modelAttemptIdSchema } from '#wire/ids.js';
 import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { storedCreditOperationIdSchema } from '#wire/stored-ids.js';
 
 const openAiGatewayPath = 'v1/llm/openai/v1';
 const anthropicGatewayPath = 'v1/llm/anthropic';
@@ -237,7 +239,7 @@ export type GatewayModelTransportOptions = {
    * project. Omitted for a workspace with no cloud identity — a `tau serve`
    * checkout — whose receipts then name no project.
    */
-  readonly projectId?: string | undefined;
+  readonly projectId?: ProjectId | undefined;
   /**
    * Catalog limits for a host that configures one default model. Optional: a
    * host that has none — every turn names its own row — supplies these through
@@ -1876,7 +1878,7 @@ const fundedOperations: GatewayFundedOperationProtocol = {
         status: response.status,
       });
     }
-    return { operationId };
+    return { operationId: storedCreditOperationIdSchema.parse(operationId) };
   },
 };
 

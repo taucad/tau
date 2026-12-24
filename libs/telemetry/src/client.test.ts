@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userIdSchema } from '@taucad/project-core/user-id';
 import {
   createIngestReporter,
   isCloudHost,
@@ -729,7 +730,7 @@ describe('createIngestReporter', () => {
       const identities: Array<TauIdentity | Error> = [
         { kind: 'unresolved', reason: 'offline' },
         new Error('provider bug'),
-        { kind: 'signed-in', authorization: 'Bearer x', principalId: 'user-1' },
+        { kind: 'signed-in', authorization: 'Bearer x', principalId: userIdSchema.parse('user-1') },
         { kind: 'unresolved', reason: 'keyring-error' },
         { kind: 'unresolved', reason: 'keyring-error' },
         { kind: 'signed-out' },

@@ -1,5 +1,6 @@
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { GatewayTurnGap, GatewayTurnLabels } from '#wire/gateway.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /** The provider's short cache lifetime, in milliseconds: a pause this long finds a five-minute entry gone. */
 const shortCacheLifetime = 5 * 60_000;
@@ -44,7 +45,7 @@ const isModelStep = (event: AgentLogEvent): boolean =>
  */
 export const turnLabelsOf = (input: {
   readonly rows: readonly AgentLogEvent[];
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /** Milliseconds since the epoch. */
   readonly now: number;
 }): GatewayTurnLabels => {

@@ -8,7 +8,7 @@
  * @typedef {{ notIds?: string[]; snakeCase?: boolean }} IdNameOptions
  */
 
-import { kindOf } from './id-kinds.utils.js';
+import { isIndexedSchema, kindOf } from './id-kinds.utils.js';
 
 /**
  * A camel-case id name: `id`, `ids`, `ID`, `IDs`, `_id`, or a name ending in `Id`, `Ids`, `ID` or `IDs` after a
@@ -423,9 +423,10 @@ export const referenceName = (node) => {
 
 /**
  * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
- * `…IdsSchema` or `…DigestSchema`, or a `z.union` of such references (a value that is one of several kinds, such as a
- * stored name that is a current id or the legacy id an earlier build wrote). A member may be a closed set instead: an id,
- * or a fixed word that stands for none.
+ * `…IdsSchema` or `…DigestSchema`, one the kind index lists under another name (`chatNameSchema`), a `z.union` of such
+ * references (a value that is one of several kinds, such as a stored name that is a current id or the legacy id an
+ * earlier build wrote), or any schema piped into one. A union's member may be a closed set instead: an id, or a fixed
+ * word that stands for none.
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
@@ -447,8 +448,24 @@ export const isKindSchemaReference = (node, bindings) => {
       !boundsOtherThanAnArray(node, bindings)
     );
   }
+  /* `z.string().describe('…').pipe(kindSchema)`: a tool's field says to a model what it must send, and parses to the kind. */
+  if (
+    inner.type === 'CallExpression' &&
+    inner.callee.type === 'MemberExpression' &&
+    !inner.callee.computed &&
+    inner.callee.property.type === 'Identifier' &&
+    inner.callee.property.name === 'pipe' &&
+    inner.arguments.length === 1 &&
+    inner.arguments[0].type !== 'SpreadElement'
+  ) {
+    return isKindSchemaReference(inner.arguments[0], bindings) && !boundsOtherThanAnArray(node, bindings);
+  }
   const name = referenceName(inner);
-  return name !== undefined && KIND_SCHEMA_NAME.test(name) && !boundsOtherThanAnArray(node, bindings);
+  return (
+    name !== undefined &&
+    (KIND_SCHEMA_NAME.test(name) || isIndexedSchema(name)) &&
+    !boundsOtherThanAnArray(node, bindings)
+  );
 };
 
 /**

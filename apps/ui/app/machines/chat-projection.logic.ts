@@ -42,7 +42,7 @@ import type {
   SegmentParse,
 } from '@taucad/agent-host';
 import type { MyUIMessage } from '@taucad/chat';
-import { messageIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { TurnRevisionLog } from '@taucad/revisions-ui/lib/chat-turn-revision-state';
 import {
   agentApprovalToolName,
@@ -59,6 +59,7 @@ import type { AgentHostApproval, AgentHostLiveBlocks } from '@taucad/chat-ui/ser
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 /** One read's answer, as the host's `read` and `attach` return it (W3 CL-R13). @public */
 export type ChatProjectionReadAnswer = Parameters<typeof foldReadAnswer>[1];
@@ -1157,7 +1158,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     ) {
       continue;
     }
-    const identityFields = { runId, messageId, contentIndex };
+    const identityFields = { runId: storedRunIdSchema.parse(runId), messageId, contentIndex };
     extra.push(
       ...projectAgentHostLiveEvent(
         current.type === 'text'
@@ -1536,7 +1537,7 @@ export const chatProjectionLogic = createLogic<
 /** The chat's current run: the run of its last lifecycle row. @public */
 export const selectCurrentRun = (
   projection: ChatProjection,
-): (Readonly<{ runId: string }> & ChatLedger['runs'][string]) | undefined => {
+): (Readonly<{ runId: StoredRunId }> & ChatLedger['runs'][string]) | undefined => {
   const runId = projection.ledger.currentRunId;
   const run = runId === undefined ? undefined : projection.ledger.runs[runId];
   return runId === undefined || run === undefined ? undefined : { runId, ...run };

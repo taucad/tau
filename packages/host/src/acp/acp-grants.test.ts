@@ -8,6 +8,7 @@ import type { ExternalAgentLogEvent, ExternalAgentTurn } from '@taucad/agent-hos
 
 import { answeringFromLedger, createAcpGrantLedger, grantKeyOf, grantOfferOf } from '#acp/acp-grants.js';
 import { providerPermissionPayload } from '#acp/provider-permission.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 const claude = {
   id: 'claude',
@@ -351,7 +352,7 @@ describe('answeringFromLedger', () => {
   const turnOf = () => {
     const appended: ExternalAgentLogEvent[] = [];
     const approve = vi.fn<ExternalAgentTurn['approve']>(async () => ({
-      interruptId: 'asked',
+      interruptId: interruptIdSchema.parse('asked'),
       outcome: 'denied',
       optionId: 'reject',
     }));

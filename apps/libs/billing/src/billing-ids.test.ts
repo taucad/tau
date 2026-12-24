@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import * as billingIds from '#billing-ids.js';
 import { reloadConsentIdSchema, setupActionIdOf, supplierModelIdSchema } from '#billing-ids.js';
 import { financialIdentitySchema } from '#financial-wire.js';
@@ -17,6 +18,7 @@ const kindSchemas = (module: Readonly<Record<string, unknown>>, ...besides: read
 const financialKinds = [
   ...kindSchemas(billingIds, 'supplierModelIdSchema'),
   ...kindSchemas(ledgerIds, 'supplierRequestIdSchema'),
+  ['creditOperationIdSchema', creditOperationIdSchema] as const,
 ];
 
 describe('financial id kinds', () => {

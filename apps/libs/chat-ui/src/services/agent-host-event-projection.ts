@@ -10,7 +10,7 @@ import {
   providerPermissionResolutionSchema,
 } from '@taucad/agent-host/wire';
 import type { ChatId, ProviderPermission } from '@taucad/agent-host/wire';
-import type { AcpSessionData, BillingInvocationStatus, MyUIMessage, ShellApprovalPayload } from '@taucad/chat';
+import type { AcpSessionData, MyUIMessage, ShellApprovalPayload, UsageData } from '@taucad/chat';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import {
   acpActivityDataSchema,
@@ -26,6 +26,9 @@ import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@
 import { isRecord } from '@taucad/utils/schema';
 import { parseLeasedRunName, turnIdOf } from '@taucad/project-core/chat-history-id';
 import type { LeasedRunName } from '@taucad/project-core/chat-history-id';
+import { readStored } from '@taucad/ids';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
@@ -296,15 +299,17 @@ const reasoningTiming = (
  */
 const billingIdentity = (
   tauInternal: Record<string, unknown> | undefined,
-): { operationId?: string; attemptId?: string; billingStatus?: BillingInvocationStatus } => {
+): Pick<UsageData, 'operationId' | 'attemptId' | 'billingStatus'> => {
   if (tauInternal?.['kind'] !== 'billing-invocation') {
     return {};
   }
-  const { operationId, attemptId, status } = tauInternal;
-  const billingStatus = billingInvocationStatusSchema.safeParse(status).data;
+  /* Read field by field: a name an earlier build wrote that its kind refuses costs the turn that name, not its usage. */
+  const operationId = readStored(creditOperationIdSchema, tauInternal['operationId']);
+  const attemptId = readStored(modelAttemptIdSchema, tauInternal['attemptId']);
+  const billingStatus = billingInvocationStatusSchema.safeParse(tauInternal['status']).data;
   return {
-    ...(typeof operationId === 'string' ? { operationId } : {}),
-    ...(typeof attemptId === 'string' ? { attemptId } : {}),
+    ...(operationId === undefined ? {} : { operationId }),
+    ...(attemptId === undefined ? {} : { attemptId }),
     ...(billingStatus === undefined ? {} : { billingStatus }),
   };
 };

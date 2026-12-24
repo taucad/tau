@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
+import { legacyStoredIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, ExternalAgentDescriptor, StoredRunId } from '@taucad/agent-host/wire';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+import type { HostSessionId } from '@taucad/project-core/host-session-id';
 
 export const pairingResponseSchema = z.object({
   deviceCode: z.string().min(16),
@@ -11,17 +17,17 @@ export const pairingResponseSchema = z.object({
 });
 
 export const pairingTokenResponseSchema = z.object({
-  deviceId: z.string().min(1),
+  deviceId: pairedDeviceIdSchema,
   credential: z.string().min(32),
   /* The account the device was paired to, which the funded gateway names as its principal (RH-S6). Optional: an API
-   * that does not send it yet still pairs. */
-  accountId: z.string().min(1).optional(),
+   * that does not send it yet still pairs. The text is kept as sent, since the credential file is written from it. */
+  accountId: z.union([userIdSchema, legacyStoredIdSchema]).optional(),
 });
 
 const offerSchema = z.object({
   v: z.literal(1),
   type: z.literal('offer'),
-  sessionId: z.string().min(1),
+  sessionId: hostSessionIdSchema,
   runtimeVersion: z.string().min(1),
   runtimeUrl: z.url(),
   fileSystemUrl: z.url(),
@@ -38,7 +44,7 @@ const offerSchema = z.object({
 const revokeSchema = z.object({
   v: z.literal(1),
   type: z.literal('revoke'),
-  sessionId: z.string().min(1),
+  sessionId: hostSessionIdSchema,
 });
 
 export const hostControlInboundSchema = z.discriminatedUnion('type', [offerSchema, revokeSchema]);
@@ -83,7 +89,7 @@ export type HostControlOutbound =
   | {
       readonly v: 1;
       readonly type: 'ready';
-      readonly deviceId: string;
+      readonly deviceId: PairedDeviceId;
       readonly runtimeVersion: string;
       readonly capacity: number;
       readonly capabilities?: HostCapabilities;
@@ -96,15 +102,15 @@ export type HostControlOutbound =
        */
       readonly v: 1;
       readonly type: 'run';
-      readonly runId: string;
+      readonly runId: StoredRunId;
       readonly chatId: ChatId;
       readonly state: HostRunState;
       readonly updatedAt: string;
     }
-  | { readonly v: 1; readonly type: 'accept'; readonly sessionId: string }
+  | { readonly v: 1; readonly type: 'accept'; readonly sessionId: HostSessionId }
   | {
       readonly v: 1;
       readonly type: 'reject';
-      readonly sessionId: string;
+      readonly sessionId: HostSessionId;
       readonly code: 'BUSY' | 'CHILD_UNAVAILABLE' | 'VERSION_MISMATCH';
     };

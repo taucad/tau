@@ -47,7 +47,7 @@ import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { CadReference } from '@taucad/chat/references';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
-import type { MessageAnnotations } from '@taucad/chat/annotations';
+import type { AnnotationImageId, MessageAnnotations } from '@taucad/chat/annotations';
 import type { ChatError } from '@taucad/types';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { KernelId } from '@taucad/types/constants';
@@ -586,7 +586,7 @@ export type DraftAttachmentOptions = {
   /** The picked, dropped or pasted file's declared `type`, for the intake counter; the bytes decide the label (I1). */
   readonly declaredType?: string;
   /** The annotated image this attachment is the picture of: once stored, that image names it. */
-  readonly annotationImageId?: string;
+  readonly annotationImageId?: AnnotationImageId;
 };
 
 const sourceFields = (

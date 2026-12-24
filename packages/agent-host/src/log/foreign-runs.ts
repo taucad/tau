@@ -7,6 +7,8 @@ import { runTimingScale } from '#log/run-timing.js';
 import { parseEventLogBytes } from '#log/serialization.js';
 import type { LogFileDictionary } from '#log/compact-rows.js';
 import type { ChatLogSegment, ParsedLogSegment } from '#log/segments.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /**
  * Another device's run that has not settled, as that device's synced segment holds it (XD3, cross-device run fence).
@@ -19,8 +21,8 @@ import type { ChatLogSegment, ParsedLogSegment } from '#log/segments.js';
 /** An unsettled run another device's segment holds. @public */
 export type ForeignRun = Readonly<{
   /** The segment it was read from: the device that runs it. */
-  deviceId: string;
-  runId: string;
+  deviceId: SegmentDeviceId;
+  runId: StoredRunId;
   /** Where its device's own ledger says it is; `paused` waits for that device's person. */
   state: Extract<RunLifecycleState, 'admitted' | 'running' | 'paused'>;
   /**
@@ -130,10 +132,10 @@ const timeOf = (event: AgentLogEvent): number => {
 /** One device's segment folded for its runs: its ledger, and each run's newest time and last row as its rows went by. */
 type RunFold = Readonly<{
   ledger: ChatLedger;
-  seen: ReadonlyMap<string, RunSeen>;
+  seen: ReadonlyMap<StoredRunId, RunSeen>;
   runs: ReadonlyArray<Omit<ForeignRun, 'observedAt' | 'pulledQuiet' | 'takenOver'>>;
   /** The runs whose person's turn this segment says as abandoned. */
-  saidAbandoned: ReadonlySet<string>;
+  saidAbandoned: ReadonlySet<StoredRunId>;
 }>;
 
 type RunSeen = Readonly<{ lastRecordedAt: number; tip: AgentLogEvent; words?: UserProviderMessage | undefined }>;
@@ -166,7 +168,7 @@ const wordsAfter = (event: AgentLogEvent, known: UserProviderMessage | undefined
  * the rows name keeps its newest time and its last row, and the runs whose lifecycle the ledger leaves unsettled are
  * answered, in the order their rows first appear.
  */
-const foldRuns = (deviceId: string, prior: RunFold | undefined, rows: readonly AgentLogEvent[]): RunFold => {
+const foldRuns = (deviceId: SegmentDeviceId, prior: RunFold | undefined, rows: readonly AgentLogEvent[]): RunFold => {
   const ledger = foldChatLedger(prior?.ledger ?? emptyChatLedger, rows);
   const seen = new Map(prior?.seen);
   const saidAbandoned = new Set(prior?.saidAbandoned);

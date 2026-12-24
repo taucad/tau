@@ -10,6 +10,7 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /**
  * Where one project's chats work, as the page records it.
@@ -26,7 +27,7 @@ type ChatWorkspaceAuthorityContextValue = Readonly<{
    * Say where this chat's next turn works: write the checkout to the chat's
    * record, which the host's placement reads (TS-R12).
    */
-  placeChat: (chatId: ChatId, checkoutId: string) => Promise<void>;
+  placeChat: (chatId: ChatId, checkoutId: CheckoutId) => Promise<void>;
   /**
    * Say this chat exists to resolve one conflicted revision (S33, AC14): its
    * turns land on the checkout of the branch the decision lands on. Only the
@@ -38,7 +39,7 @@ type ChatWorkspaceAuthorityContextValue = Readonly<{
     conflict: Readonly<{
       revisionId: string;
       paths: readonly string[];
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
     }>,
   ) => void;
 }>;
@@ -150,7 +151,7 @@ export function ChatWorkspaceAuthorityProvider({ children }: { readonly children
     [chatSessions, invalidateProjectedChats, revisions, routeKey],
   );
   const placeChat = useCallback(
-    async (chatId: string, checkoutId: string): Promise<void> => {
+    async (chatId: ChatId, checkoutId: CheckoutId): Promise<void> => {
       await patchChat(chatWorkingCopyOf(routeKey).workingCopyId, chatId, 'checkoutId', checkoutId);
     },
     [patchChat, routeKey],

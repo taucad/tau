@@ -18,6 +18,7 @@ import {
 } from '#workers/agent-host.contract.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { randomUuid } from '@taucad/utils/id';
+import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
 
 let provider: FileSystemProvider | undefined;
 
@@ -80,13 +81,13 @@ export const livePlacementPort = (
   const { port1, port2 } = new MessageChannel();
   serveTurnPlacementChannel({
     port: port2,
-    projectId,
+    scopeId: chatScopeIdSchema.parse(projectId),
     session: {
       admit: async ({ requestId, checkoutId }) => ({
         requestId,
         status: 'applied',
         placement: {
-          checkoutId: checkoutId ?? 'live',
+          checkoutId: legacyStoredIdSchema.parse(checkoutId ?? 'live'),
           mode: 'direct',
           root: '/',
           tools: { port: createFileSystemBridgePort(projectRoot).port },
@@ -102,7 +103,7 @@ export const livePlacementPort = (
             attempt: key.attempt,
             turnId: key.turnId,
             chatId: key.chatId,
-            projectId,
+            projectId: legacyStoredIdSchema.parse(projectId),
             changedPaths: [],
             trigger: 'turn',
             runIds: [key.runId],

@@ -4,10 +4,11 @@ import { agent, client } from '@agentclientprotocol/sdk';
 import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk';
 
 import { askOfElicitation, elicitationResponseOf } from '#acp/elicitation-questions.js';
+import { askIdSchema } from '@taucad/chat';
 
 const now = Date.parse('2026-10-03T00:00:00.000Z');
 const at = new Date(now).toISOString();
-const context = { agentId: 'claude', askId: 'ask_1', now };
+const context = { agentId: 'claude', askId: askIdSchema.parse('ask_1'), now };
 
 /* The shape claude-agent-acp 0.70 sends for a one-question AskUserQuestion. */
 const claudeRequest: CreateElicitationRequest = {

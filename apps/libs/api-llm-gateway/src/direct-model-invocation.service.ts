@@ -40,6 +40,9 @@ import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const encoder = new TextEncoder();
 
+/** The catalog model a helper call runs on when this deployment lists it. */
+const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
+
 const sse = (event: unknown): Uint8Array<ArrayBuffer> =>
   encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`);
 
@@ -260,7 +263,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
     }
     const available = await this.models.getModels();
     const selected =
-      available.find((model) => model.id === 'openai-gpt-6-luna') ??
+      available.find((model) => model.id === preferredHelperModelId) ??
       available.find((model) => model.recommended) ??
       available[0];
     const route = selected === undefined ? undefined : helperModelRoute(selected);

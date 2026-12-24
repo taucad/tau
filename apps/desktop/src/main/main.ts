@@ -3,6 +3,7 @@ import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/pro
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import { desktopFieldSamplingPortName } from '@taucad/types/desktop-field-sampling';
 import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -674,7 +675,7 @@ const endedHungPages = new Set<number>();
  */
 const askRendererToQuiesce = async (
   boundMilliseconds: number,
-  attemptId: string,
+  attemptId: QuitAttemptId,
 ): Promise<'quiesced' | 'forced' | 'timeout' | 'no-window'> => {
   const windows = pagesThatCanSave(
     appWindows().filter((window) => !window.isDestroyed()),

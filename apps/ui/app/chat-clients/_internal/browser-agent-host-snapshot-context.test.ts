@@ -10,6 +10,7 @@ import { buildBrowserAgentHostSnapshotContext } from '@taucad/chat-ui/chat-clien
 import { agentHostConfig } from '#chat-clients/_internal/turn-body.js';
 import { turnReferencesOf } from '@taucad/chat-ui/chat-clients/turn-intent';
 import { buildUserMessage } from '#utils/chat.utils.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const workbench = {
   layoutDigest: `sha256:${'a'.repeat(64)}`,
@@ -40,7 +41,7 @@ const resolvedModel = {
   isResolved: true,
   isNamePending: false,
   model: {
-    id: 'openai-gpt-5.5',
+    id: modelRouteIdSchema.parse('openai-gpt-5.5'),
     providerKind: 'tau-hosted',
     name: 'GPT 5.5',
     slug: 'openai-gpt-5.5',

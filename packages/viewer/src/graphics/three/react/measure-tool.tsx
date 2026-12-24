@@ -958,14 +958,16 @@ export function MeasureTool(): React.JSX.Element {
       if (!measured) {
         return { status: 'unavailable', reason: 'The table on screen has no distance between these bodies.' };
       }
-      const [pointAMeters, pointBMeters] = measured.witnesses.map((point): [number, number, number] => [
+      const [start, end] = measured.witnesses.map((point): [number, number, number] => [
         ...fromThreeRenderPoint({ renderFrame, point }),
       ]) as [[number, number, number], [number, number, number]];
       return {
         status: 'cad-geometry',
         distanceMeters: measured.value * renderFrame.metersPerRenderUnit,
-        pointAMeters,
-        pointBMeters,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The answer's own field names.
+        pointAMeters: start,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The answer's own field names.
+        pointBMeters: end,
         source: 'brep-table',
         evidenceDetails: tableEvidence(measured.error * renderFrame.metersPerRenderUnit),
       };
@@ -1316,6 +1318,8 @@ export function MeasureTool(): React.JSX.Element {
       graphicsActor.send({ type: 'measurementSourceChanged', geometryKey: presented });
       graphicsActor.send({ type: 'cancelCurrentMeasurement' });
       selectedTargetRef.current = undefined;
+      // Use target before the next hover must not place a target of what was on screen.
+      candidateReferences.current.clear();
       const { isMeasureActive: isActive, isBrepTablePreviewing } = graphicsActor.getSnapshot().context;
       const { measureMessage } = selectGraphicsContext(graphicsActor);
       if (isActive && isBrepTablePreviewing) {

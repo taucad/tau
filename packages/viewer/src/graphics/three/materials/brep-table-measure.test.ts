@@ -549,7 +549,7 @@ describe('on the bench models', () => {
     const written = writeFaceTable({
       build: { kernel: 'test', kernelVersion: '1', extractor: 'test', extractorVersion: '1' },
       parts: [{ name, componentId, selector, closed: true, material: 0, sections, tolerance }],
-      edgeTolerance: glass.header.tolerance.edge,
+      edgeTolerance: glass.header.tolerance.edge ?? undefined,
       // The second is turned a quarter about x and moved: its columns, then its origin.
       instances: [
         { part: 0, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },

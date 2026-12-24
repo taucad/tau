@@ -93,9 +93,9 @@ impl Hasher for KeyHasher {
     }
 }
 
-/// Changes with any dependency of the core, so geometry kept from an older app is never mistaken
-/// for what this one would build. Raise the number when the core's own code changes its meshes.
-pub(crate) const BUILD: &str = concat!("1-", env!("REV_ZERO_DEPENDENCIES"));
+/// Changes with the core's own code and with any dependency of it, so geometry kept from an older
+/// app is never mistaken for what this one would build. Nobody has to remember to raise it.
+pub(crate) const BUILD: &str = env!("REV_ZERO_BUILD");
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Identity {
@@ -143,6 +143,8 @@ impl Input<'_> {
 }
 
 pub(crate) trait Kernel: Send + Sync {
+    fn identity(&self) -> Identity;
+
     /// The file endings it reads, without the dot.
     fn extensions(&self) -> &'static [&'static str];
 
@@ -157,9 +159,6 @@ pub(crate) trait Kernel: Send + Sync {
     // the budget it is given.
     fn trim(&self, bytes: usize);
     fn clear(&self);
-    fn save_cache(&self) -> Vec<u8>;
-    /// Returns whether the bytes came from this version of the kernel and were used.
-    fn load_cache(&self, bytes: &[u8]) -> bool;
 }
 
 /// What a model is made of, before any geometry.

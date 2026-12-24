@@ -23,6 +23,8 @@ The web version ran out of memory on phones. Treat growth as a defect.
 
 - One project is open at a time. Closing it frees its engine, meshes, textures and tasks.
 - Rebuild only what changed. Geometry is cached by structure in the core; the app asks for a mesh once and the core keeps no copy.
+- Anything a build depends on is in its key or in what it is recorded to have read. A new input that is in neither will show stale geometry.
+- Write to disk only in a quiet moment, never before the model is on screen. Geometry on disk can always be lost.
 - Every cache has a byte budget from `memory_plan` and empties on a memory warning.
 - Draw on demand. A model at rest uses no GPU. Anti-aliasing and depth textures are memoryless.
 - Store every long-lived `Task` and cancel it. Hold `self` weakly in anything that outlives a call.

@@ -77,11 +77,52 @@ pub struct Instance {
 pub struct Finish {
     pub metalness: f32,
     pub roughness: f32,
+    pub texture: Option<Texture>,
+}
+
+/// A repeating picture on a surface, which its colour tints.
+///
+/// It is laid on from the six sides of the part's own space, so it needs no unwrapped mesh and stays
+/// with a part that moves. A point there that is `s` across and `t` up a side is at
+/// `(s * across_s + t * across_t, s * up_s + t * up_t)` in the picture, counted in pictures.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct Texture {
+    /// Names the picture in [`Build::pictures`].
+    pub key: u64,
+    pub across_s: f32,
+    pub across_t: f32,
+    pub up_s: f32,
+    pub up_t: f32,
+}
+
+/// A file with a picture that a build uses.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub key: u64,
+    pub path: String,
+}
+
+/// A joint that a hand can take hold of, where it is in this build.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct Handle {
+    /// The instances it moves, by name.
+    pub parts: Vec<String>,
+    /// The parameter to set, and what it is now.
+    pub control: String,
+    pub position: f64,
+    pub min: f64,
+    pub max: f64,
+    /// Degrees around the axis if it turns, millimetres along it if not, for each step of the parameter.
+    pub turns: bool,
+    pub ratio: f64,
+    /// A point the axis goes through, and its direction.
+    pub pivot: Vec<f64>,
+    pub axis: Vec<f64>,
 }
 
 impl Finish {
     /// Satin plastic, for whatever says nothing about its material.
-    pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5 };
+    pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5, texture: None };
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part
@@ -89,6 +130,8 @@ impl Finish {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Build {
     pub instances: Vec<Instance>,
+    pub handles: Vec<Handle>,
+    pub pictures: Vec<Picture>,
     pub bounds: Option<Bounds>,
     pub triangle_count: u64,
     pub warnings: Vec<String>,
@@ -349,6 +392,8 @@ impl State {
         let reused_parts = shapes.len() as u32 - rebuilt;
         let build = Build {
             instances,
+            handles: plan.handles.clone(),
+            pictures: plan.pictures.clone(),
             bounds: bounds.map(|(min, max)| Bounds { min: min.to_vec(), max: max.to_vec() }),
             triangle_count: triangles,
             warnings,
@@ -593,6 +638,12 @@ impl Engine {
     /// a model's triangles exist once in memory.
     pub fn take_mesh(&self, key: u64) -> Option<PartMesh> {
         self.lock().meshes.remove(&key)
+    }
+
+    /// The bytes of a picture that a build uses.
+    pub fn picture(&self, path: String) -> Option<Vec<u8>> {
+        let files = self.project().files.clone();
+        files.read(&path).map(|bytes| bytes.to_vec())
     }
 
     /// Measure the model as it would be exported and report what looks wrong. Never part of a

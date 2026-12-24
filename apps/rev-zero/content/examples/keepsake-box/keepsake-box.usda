@@ -1,0 +1,102 @@
+#usda 1.0
+(
+    defaultPrim = "KeepsakeBox"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The materials with a grain come with the app. The lid's own parts are inside it, so they swing with it.
+
+def Xform "KeepsakeBox" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Terrazzo" (
+            prepend references = @./surfaces/materials.usda@</Materials/Terrazzo>
+        )
+        {
+            over "Laid"
+            {
+                float2 inputs:scale = (1.4, 1.4)
+            }
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+    }
+
+    def Xform "Box" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./box.scad@
+    )
+    {
+        rel material:binding = </KeepsakeBox/Looks/Walnut>
+    }
+
+    def Xform "Hinge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./hinge.scad@
+    )
+    {
+        rel material:binding = </KeepsakeBox/Looks/Brass>
+        double3 xformOp:translate = (0, 0, 44)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Lid"
+    {
+        double3 xformOp:translate = (0, 0, 44)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Frame" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./lid.scad@
+        )
+        {
+            rel material:binding = </KeepsakeBox/Looks/Oak>
+        }
+
+        def Xform "Inlay" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./inlay.scad@
+        )
+        {
+            rel material:binding = </KeepsakeBox/Looks/Terrazzo>
+        }
+
+        def Xform "Knob" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./knob.scad@
+        )
+        {
+            rel material:binding = </KeepsakeBox/Looks/Brass>
+        }
+    }
+
+    def PhysicsRevoluteJoint "Opening"
+    {
+        rel physics:body0 = </KeepsakeBox/Box>
+        rel physics:body1 = </KeepsakeBox/Lid>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -105
+        float physics:upperLimit = 0
+        double tau:joint:position = -50
+    }
+}

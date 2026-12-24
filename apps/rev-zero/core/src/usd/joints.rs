@@ -46,6 +46,8 @@ pub(super) struct Joint {
     given: [bool; 2],
     limits: Option<(f64, f64)>,
     follows: Option<Path>,
+    /// How far it goes for each step of the joint it follows.
+    ratio: f64,
 }
 
 impl Joint {
@@ -163,6 +165,7 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
         };
         let limits = number(&prim, "physics:lowerLimit")?.zip(number(&prim, "physics:upperLimit")?);
         let follows = target(&prim, FOLLOWS)?;
+        let ratio = number(&prim, RATIO)?.unwrap_or(1.0);
         if limits.is_none() && kind == Kind::Slides && follows.is_none() {
             wrong("a joint that slides needs physics:lowerLimit and physics:upperLimit");
         }
@@ -177,6 +180,7 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
             given: [given0, given1],
             limits: limits.filter(|(lower, upper)| lower < upper),
             follows,
+            ratio,
         });
     }
     Ok((joints, problems))
@@ -203,8 +207,7 @@ impl Chain<'_> {
             return Ok(own);
         }
         let Some(leader) = self.joints.iter().find(|other| other.path == *leader) else { return Ok(own) };
-        let ratio = number(&prim, RATIO)?.unwrap_or(1.0);
-        Ok(own + ratio * self.position(leader, stage, depth + 1)?)
+        Ok(own + joint.ratio * self.position(leader, stage, depth + 1)?)
     }
 
     /// The move that takes a prim from where it is written to where the joints put it.
@@ -230,17 +233,95 @@ impl Chain<'_> {
             Kind::Slides => Mat4d::translation(joint.axis * position),
             Kind::Holds => Mat4d::IDENTITY,
         };
-        let carried = match (&joint.carrier, joint.body.parent()) {
-            (Some(carrier), _) => self.moved(carrier, depth + 1),
-            (None, Some(parent)) => self.moved(&parent, depth + 1),
+        own * self.carried(joint, depth + 1)
+    }
+
+    /// The move that whatever carries a joint has made.
+    fn carried(&mut self, joint: &Joint, depth: usize) -> Mat4d {
+        match (&joint.carrier, joint.body.parent()) {
+            (Some(carrier), _) => self.moved(carrier, depth),
+            (None, Some(parent)) => self.moved(&parent, depth),
             (None, None) => Mat4d::IDENTITY,
-        };
-        own * carried
+        }
+    }
+
+    /// The joint that carries another one.
+    fn below(&self, joint: &Joint) -> Option<&Joint> {
+        joint.carrier.as_ref()?.ancestors().find_map(|here| self.joints.iter().find(|joint| joint.body == here))
+    }
+
+    /// The joint that a hand works when it takes hold of what `joint` moves, the joint whose position that
+    /// sets, and how far the first goes for each step of the second. A circle of joints has none.
+    fn worked(&self, joint: &Joint) -> Option<(&Joint, &Joint, f64)> {
+        // Held fast to something: that is what moves.
+        let mut hand = self.joints.iter().find(|other| other.path == joint.path)?;
+        for _ in 0..self.joints.len() {
+            if hand.kind == Kind::Holds {
+                hand = self.below(hand)?;
+            }
+        }
+        let (mut leader, mut ratio) = (hand, 1.0);
+        for _ in 0..self.joints.len() {
+            if let Some(path) = &leader.follows {
+                ratio *= leader.ratio;
+                leader = self.joints.iter().find(|other| other.path == *path)?;
+            }
+        }
+        // What rides on its own leader swings with it, so the hand works the leader itself.
+        let mut under = Some(hand);
+        for _ in 0..self.joints.len() {
+            under = under.and_then(|joint| self.below(joint));
+            if under.is_some_and(|joint| joint.path == leader.path) {
+                return Some((leader, leader, 1.0));
+            }
+        }
+        (hand.kind != Kind::Holds && ratio != 0.0).then_some((hand, leader, ratio))
+    }
+
+    /// What a hand can take hold of, as the joints are now.
+    fn grips(&mut self) -> Vec<Grip> {
+        let joints = self.joints;
+        let mut grips = Vec::new();
+        for joint in joints {
+            let Some((hand, leader, ratio)) = self.worked(joint) else { continue };
+            let Some((min, max)) = leader.range() else { continue };
+            let (hand, control) = (hand.path.clone(), leader.path.clone());
+            let Some(hand) = joints.iter().find(|joint| joint.path == hand) else { continue };
+            let carried = self.carried(hand, 0);
+            grips.push(Grip {
+                body: joint.body.clone(),
+                position: self.positions.get(&control).copied().unwrap_or(0.0),
+                control,
+                min,
+                max,
+                turns: hand.kind == Kind::Turns,
+                ratio,
+                pivot: carried.transform_affine(hand.pivot),
+                axis: carried.transform_dir(hand.axis).normalize(),
+            });
+        }
+        grips
     }
 }
 
-/// Put every part where its joint is set to. Returns what is wrong with the joints.
-pub(super) fn pose(stage: &Stage) -> Result<Vec<String>, EngineError> {
+/// What a hand can take hold of to work a joint, on the stage as it is posed.
+pub(super) struct Grip {
+    /// The part it moves, with everything in it.
+    pub body: Path,
+    /// The joint whose position is to be set.
+    pub control: Path,
+    pub position: f64,
+    pub min: f64,
+    pub max: f64,
+    pub turns: bool,
+    /// How far the part goes for each step of the position.
+    pub ratio: f64,
+    pub pivot: Vec3d,
+    pub axis: Vec3d,
+}
+
+/// Put every part where its joint is set to. Returns what a hand can work, and what is wrong with the joints.
+pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineError> {
     let (joints, mut problems) = list(stage)?;
     let mut chain = Chain { joints: &joints, positions: BTreeMap::new(), looped: false };
     for joint in &joints {
@@ -250,8 +331,9 @@ pub(super) fn pose(stage: &Stage) -> Result<Vec<String>, EngineError> {
         }
         chain.positions.insert(&joint.path, position);
     }
+    let grips = chain.grips();
     if chain.positions.values().all(|position| *position == 0.0) {
-        return Ok(problems);
+        return Ok((grips, problems));
     }
     let mut places = XformCache::default();
     let mut moves = Vec::new();
@@ -280,7 +362,7 @@ pub(super) fn pose(stage: &Stage) -> Result<Vec<String>, EngineError> {
             problems.push(format!("{}: it cannot be moved: {error}", prim.path()));
         }
     }
-    Ok(problems)
+    Ok((grips, problems))
 }
 
 /// Give both sides of each joint their place, which programs that simulate need. An author gives one.

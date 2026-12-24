@@ -11,6 +11,7 @@ mod look;
 mod mapper;
 mod polygons;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use openusd::gf::Mat4d;
@@ -18,7 +19,7 @@ use openusd::usd::{Attribute, Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::{self, ImageableExt as _};
 
-use crate::engine::{EngineError, ExportFormat};
+use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
 use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::matrix::Matrix;
@@ -29,7 +30,7 @@ use crate::source::Parameter;
 pub(crate) use export::{fused, measured, package};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
-const IDENTITY: Identity = Identity { id: "usd", version: "1" };
+const IDENTITY: Identity = Identity { id: "usd", version: "2" };
 
 pub(crate) struct Usd;
 
@@ -86,6 +87,17 @@ fn source_of(attribute: &Attribute) -> Option<String> {
     }
 }
 
+impl Plan {
+    /// Note the picture a part needs. Many parts may share one.
+    fn show(&mut self, look: &look::Look) {
+        if let (Some(path), Some(texture)) = (&look.picture, look.finish.texture)
+            && !self.pictures.iter().any(|known| known.key == texture.key)
+        {
+            self.pictures.push(Picture { key: texture.key, path: path.clone() });
+        }
+    }
+}
+
 impl Usd {
     /// The parts of one prim that stands for a model.
     fn part(
@@ -134,7 +146,8 @@ impl Usd {
         plan.warnings.extend(child.warnings.iter().map(|warning| place(&format!("“{source}”: {warning}"))));
         plan.errors.extend(child.errors.iter().cloned());
         plan.echoes.extend(child.echoes.iter().cloned());
-        let look = look::of(prim).map_err(failed)?;
+        let look = look::of(prim, input.files).map_err(failed)?;
+        plan.show(&look);
         plan.parts.extend(child.parts.iter().map(|part| Part {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
@@ -171,7 +184,8 @@ impl Kernel for Usd {
         }
         let stage = open(input.path, input.files, &input.planner.kernels)?;
         let mut plan = Plan { warnings: controls::apply(&stage, input.overrides)?, ..Plan::default() };
-        plan.warnings.extend(joints::pose(&stage)?);
+        let (grips, problems) = joints::pose(&stage)?;
+        plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let mut places = geom::XformCache::default();
         for prim in stage
@@ -195,13 +209,23 @@ impl Kernel for Usd {
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {
                     Some(recipe) => {
-                        let look = look::of(&prim).map_err(failed)?;
+                        let look = look::of(&prim, input.files).map_err(failed)?;
+                        plan.show(&look);
+                        // Its points are in the assembly's unit, not in millimetres.
+                        let millimetres = space.to_ours.determinant().abs().cbrt() as f32;
+                        let texture = look.finish.texture.map(|texture| Texture {
+                            across_s: texture.across_s * millimetres,
+                            across_t: texture.across_t * millimetres,
+                            up_s: texture.up_s * millimetres,
+                            up_t: texture.up_t * millimetres,
+                            ..texture
+                        });
                         plan.parts.push(Part {
                             name: Some(prim.path().to_string().into()),
                             recipe: Arc::new(recipe),
                             transform: placed,
                             color: look.color,
-                            finish: look.finish,
+                            finish: Finish { texture, ..look.finish },
                             mode: DisplayMode::Solid,
                             span: None,
                         });
@@ -210,6 +234,7 @@ impl Kernel for Usd {
                 },
             }
         }
+        plan.handles = handles(&stage, grips, &space, &plan.parts);
         plan.errors.extend(stage.composition_errors().iter().map(ToString::to_string));
         plan.warnings.extend(mixed_units(&stage));
         Ok(plan)
@@ -226,6 +251,40 @@ impl Kernel for Usd {
     // Everything an assembly could keep is kept as plans.
     fn trim(&self, _bytes: usize) {}
     fn clear(&self) {}
+}
+
+/// The joints a hand can work, in millimetres with Z up. Each part goes to the joint nearest to it.
+fn handles(stage: &Stage, grips: Vec<joints::Grip>, space: &Space, parts: &[Part]) -> Vec<Handle> {
+    let Some(top) = controls::top(stage) else { return Vec::new() };
+    let mut names = vec![BTreeSet::new(); grips.len()];
+    for name in parts.iter().filter_map(|part| part.name.as_deref()) {
+        let holds = |body: &str| name.strip_prefix(body).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        let nearest = grips.iter().enumerate().filter(|(_, grip)| holds(grip.body.as_str()));
+        if let Some((index, _)) = nearest.max_by_key(|(_, grip)| grip.body.as_str().len()) {
+            names[index].insert(name.to_owned());
+        }
+    }
+    let millimetres = space.to_ours.determinant().abs().cbrt();
+    let origin = space.to_ours.apply([0.0; 3]);
+    grips
+        .into_iter()
+        .zip(names)
+        .filter(|(_, names)| !names.is_empty())
+        .filter_map(|(grip, names)| {
+            let axis = space.to_ours.apply(grip.axis.into());
+            Some(Handle {
+                parts: names.into_iter().collect(),
+                control: format!("{}.{}", controls::called(&grip.control, &top)?, controls::JOINT),
+                position: grip.position,
+                min: grip.min,
+                max: grip.max,
+                turns: grip.turns,
+                ratio: if grip.turns { grip.ratio } else { grip.ratio * millimetres },
+                pivot: space.to_ours.apply(grip.pivot.into()).to_vec(),
+                axis: std::array::from_fn::<f64, 3, _>(|i| (axis[i] - origin[i]) / millimetres).to_vec(),
+            })
+        })
+        .collect()
 }
 
 fn shown(prim: &Prim) -> Result<bool, EngineError> {

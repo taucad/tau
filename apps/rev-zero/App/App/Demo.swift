@@ -23,12 +23,15 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
-            if view.hasPrefix("arm"), let example = Example.all.last {
+            if view.hasPrefix("arm") || view.hasPrefix("box"),
+               let example = Example.all.first(where: { $0.id == (view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") }) {
                 try await app.open(example)
                 await app.document?.settled()
                 if view == "arm-moved" { _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40", "Grip.position": "20"]) }
                 await app.document?.settled()
                 _ = await app.go(to: view == "arm-sliders" ? .sliders : .model)
+                if view == "arm-hand" { try await workByHand(in: app) }
+                if view == "box-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view == "check" { return try await check(in: app) }
@@ -99,6 +102,44 @@ enum Demo {
     private static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
+    }
+
+    /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
+    private static func workByHand(in app: AppModel) async throws {
+        // The view appears first and finds its size.
+        try await Task.sleep(for: .seconds(1))
+        func canvas(in view: UIView) -> ModelCanvas? {
+            view as? ModelCanvas ?? view.subviews.lazy.compactMap { canvas(in: $0) }.first
+        }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let document = app.document, let window = scene?.keyWindow, let canvas = canvas(in: window) else {
+            return print("hand: no view") // lint: allow read by CI
+        }
+        let size = canvas.bounds.size
+        let points = stride(from: 0.2, to: 0.8, by: 0.01).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.02).map { (x: $0, y: y) } }
+        let forearm = points.map { CGPoint(x: size.width * $0.x, y: size.height * $0.y) }.filter {
+            canvas.takeHold(at: $0) && canvas.control == "Elbow.position"
+        }
+        func position() -> String { document.project.overrides["Elbow.position"] ?? "as written" }
+        func pull(from start: CGPoint) async throws {
+            guard canvas.takeHold(at: start) else { return }
+            for step in 1...12 {
+                canvas.drag(to: CGPoint(x: start.x - CGFloat(step) * 4, y: start.y - CGFloat(step) * 7))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+        }
+        // The far end, which moves the most.
+        guard let start = forearm.max(by: { $0.x < $1.x }) else { return print("hand: found no forearm") } // lint: allow read by CI
+        try await pull(from: start)
+        canvas.letGo()
+        let pulled = position()
+        document.undo()
+        let undone = position()
+        document.redo()
+        print("hand: pulled to \(pulled), one undo is \(undone), redo is \(position())") // lint: allow read by CI
+        await document.settled()
+        try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
+        await document.settled()
     }
 
     // MARK: - The feedback loop

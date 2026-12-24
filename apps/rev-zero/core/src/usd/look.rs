@@ -1,15 +1,17 @@
 //! How a prim looks on screen, from the material bound to it.
 //!
-//! The viewer draws one colour and one finish for each part. The whole material, whichever language it is in,
+//! The viewer draws one colour or picture and one finish for each part. The whole material, whichever language it is in,
 //! goes into an export untouched.
 
-use openusd::gf::Vec3f;
+use openusd::gf::{Vec3f, vec3f};
+use openusd::sdf::Path;
 use openusd::usd::Prim;
 use openusd::vt::Value;
 use openusd_schemas::SchemaError;
 use openusd_schemas::shade::MaterialBindingAPI;
 
-use crate::engine::Finish;
+use crate::engine::{Finish, Texture};
+use crate::reads::{Files, Recorder};
 
 /// Where a kind of surface keeps what the viewer draws.
 struct Surface {
@@ -53,16 +55,64 @@ pub(super) struct Look {
     /// Red, green, blue and alpha as the viewer takes them. `None` when nothing says.
     pub color: Option<[f32; 4]>,
     pub finish: Finish,
+    /// The file of the finish's picture.
+    pub picture: Option<String>,
 }
 
-pub(super) fn of(prim: &Prim) -> Result<Look, SchemaError> {
+/// How much of a surface a picture covers unless the material scales it, in millimetres.
+pub(super) const COVERS: f64 = 100.0;
+
+/// The shader that an input takes its value from, if it is of this kind.
+fn source(shader: &Prim, input: &str, id: &str) -> Result<Option<Prim>, SchemaError> {
+    let targets: Vec<Path> = shader.attribute(input).connections()?;
+    let Some(target) = targets.first() else { return Ok(None) };
+    let found = shader.stage().prim(target.prim_path())?;
+    let known = matches!(found.attribute("info:id").get::<Value>()?, Some(Value::Token(name)) if name == id);
+    Ok(known.then_some(found))
+}
+
+/// The picture on a surface: its file, how it is laid on, and what tints it.
+fn picture(shader: &Prim, input: &str, files: &Recorder) -> Result<Option<(String, Texture, Vec3f)>, SchemaError> {
+    let Some(image) = source(shader, input, "UsdUVTexture")? else { return Ok(None) };
+    let Some(file) = super::source_of(&image.attribute("inputs:file")) else { return Ok(None) };
+    let Some([a, b, c, d, e, f, g, h, ..]) = files.digest(&file) else { return Ok(None) };
+    let tint = match image.attribute("inputs:scale").get::<Value>()? {
+        Some(Value::Vec4f(tint)) => <[f32; 4]>::from(tint),
+        _ => [1.0; 4],
+    };
+    let (mut scale, mut turn) = ([1.0; 2], 0.0_f32);
+    if let Some(placed) = source(&image, "inputs:st", "UsdTransform2d")? {
+        if let Some(Value::Vec2f(value)) = placed.attribute("inputs:scale").get::<Value>()? {
+            scale = value.into();
+        }
+        if let Some(Value::Float(value)) = placed.attribute("inputs:rotation").get::<Value>()? {
+            turn = value.to_radians();
+        }
+    }
+    // USD scales first and turns after.
+    let [x, y] = scale.map(|s| s / COVERS as f32);
+    let (sin, cos) = turn.sin_cos();
+    let key = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+    let texture = Texture { key, across_s: cos * x, across_t: -sin * y, up_s: sin * x, up_t: cos * y };
+    Ok(Some((file, texture, vec3f(tint[0], tint[1], tint[2]))))
+}
+
+pub(super) fn of(prim: &Prim, files: &Recorder) -> Result<Look, SchemaError> {
     if let Some(material) = MaterialBindingAPI::from_prim_unchecked(prim.clone()).bound_material("", true)? {
         for output in ["outputs:surface", "outputs:mtlx:surface"] {
             for target in prim.stage().prim(material.path().clone())?.attribute(output).connections()? {
                 let shader = prim.stage().prim(target.prim_path())?;
                 let Some(Value::Token(id)) = shader.attribute("info:id").get::<Value>()? else { continue };
                 let Some(surface) = SURFACES.iter().find(|surface| id == surface.id) else { continue };
-                if let Some(color) = shader.attribute(surface.color).get::<Vec3f>()? {
+                let (picture, texture, tint) = match picture(&shader, surface.color, files)? {
+                    Some((file, texture, tint)) => (Some(file), Some(texture), Some(tint)),
+                    None => (None, None, None),
+                };
+                let color = match tint {
+                    Some(tint) => Some(tint),
+                    None => shader.attribute(surface.color).get::<Vec3f>()?,
+                };
+                if let Some(color) = color {
                     let share = |name: &str, otherwise: f32| -> Result<f32, SchemaError> {
                         let value = shader.attribute(name).get::<Value>()?;
                         Ok(if let Some(Value::Float(share)) = value { share.clamp(0.0, 1.0) } else { otherwise })
@@ -72,7 +122,9 @@ pub(super) fn of(prim: &Prim) -> Result<Look, SchemaError> {
                         finish: Finish {
                             metalness: share(surface.metalness, 0.0)?,
                             roughness: share(surface.roughness, surface.satin)?,
+                            texture,
                         },
+                        picture,
                     });
                 }
             }
@@ -83,10 +135,10 @@ pub(super) fn of(prim: &Prim) -> Result<Look, SchemaError> {
         if let Some(Value::Vec3fVec(colors)) = prim.attribute("primvars:displayColor").get::<Value>()?
             && let [color] = colors[..]
         {
-            return Ok(Look { color: Some(encoded(color, 1.0)), finish: Finish::PLAIN });
+            return Ok(Look { color: Some(encoded(color, 1.0)), finish: Finish::PLAIN, picture: None });
         }
     }
-    Ok(Look { color: None, finish: Finish::PLAIN })
+    Ok(Look { color: None, finish: Finish::PLAIN, picture: None })
 }
 
 /// USD states colours as light; the viewer and OpenSCAD state them as a screen does.

@@ -16,7 +16,7 @@ use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
-use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
@@ -183,6 +183,8 @@ pub(crate) trait Kernel: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Plan {
     pub parts: Vec<Part>,
+    pub handles: Vec<Handle>,
+    pub pictures: Vec<Picture>,
     pub warnings: Vec<String>,
     /// Parts that could not be planned and are missing from the model.
     pub errors: Vec<String>,

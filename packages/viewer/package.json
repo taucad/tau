@@ -128,6 +128,7 @@
     "./panels/structure-section": "./src/panels/structure-section.tsx",
     "./parameters/parameter-edit": "./src/parameters/parameter-edit.ts",
     "./parameters/parameter-group-card": "./src/parameters/parameter-group-card.tsx",
+    "./parameters/parameter-preview-mark": "./src/parameters/parameter-preview-mark.tsx",
     "./parameters/parameter-select": "./src/parameters/parameter-select.tsx",
     "./parameters/parameters": "./src/parameters/parameters.tsx",
     "./parameters/parameters-boolean": "./src/parameters/parameters-boolean.tsx",
@@ -608,6 +609,11 @@
         "types": "./dist/parameters/parameter-group-card.d.mts",
         "import": "./dist/parameters/parameter-group-card.mjs",
         "default": "./dist/parameters/parameter-group-card.mjs"
+      },
+      "./parameters/parameter-preview-mark": {
+        "types": "./dist/parameters/parameter-preview-mark.d.mts",
+        "import": "./dist/parameters/parameter-preview-mark.mjs",
+        "default": "./dist/parameters/parameter-preview-mark.mjs"
       },
       "./parameters/parameter-select": {
         "types": "./dist/parameters/parameter-select.d.mts",

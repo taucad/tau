@@ -1538,7 +1538,17 @@ function resolveComponentVisualStateWithManifest({
   };
 }
 
-function resolveModelComponentEmphasisWithManifest(
+/**
+ * The emphasis a component shows: its own, or that of a component above or below it. Focus wins over selection, and
+ * selection over hover.
+ *
+ * @param componentSets - The focused, selected and hovered components.
+ * @param manifest - The components' manifest.
+ * @param componentId - The component.
+ * @returns The emphasis.
+ * @public
+ */
+export function resolveModelComponentEmphasisWithManifest(
   componentSets: {
     readonly focused: ReadonlySet<string>;
     readonly selected: ReadonlySet<string>;

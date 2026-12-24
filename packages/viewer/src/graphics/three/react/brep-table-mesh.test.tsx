@@ -57,6 +57,20 @@ const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }))
 
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
+// Pointer, emphasis and edge lines are the hook's own (use-brep-table-interaction.browser.test.tsx).
+const interaction = vi.hoisted(() => ({ isReplaced: undefined as boolean | undefined }));
+vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
+  useBrepTableInteraction({ isReplaced }: Readonly<{ isReplaced: boolean }>) {
+    interaction.isReplaced = isReplaced;
+    return { handlers: {}, follow: vi.fn<() => void>() };
+  },
+}));
+
+const manifest = vi.hoisted(() => ({ rootId: 'root' }));
+vi.mock('#graphics/metadata/brep-table-component-manifest.js', () => ({
+  createBrepTableComponents: () => ({ manifest, componentIds: new Map() }),
+}));
+
 const presenter = vi.hoisted(() => {
   let current: unknown;
   return {
@@ -133,8 +147,8 @@ describe('BrepTableMesh', () => {
     expect(presenter.replace).toHaveBeenCalledOnce();
     // The machine hears of each table once it is on screen, and never of the one that was outrun.
     expect(graphics.send.mock.calls).toEqual([
-      [{ type: 'brepTablePresented', key: 'first' }],
-      [{ type: 'brepTablePresented', key: 'third' }],
+      [{ type: 'brepTablePresented', key: 'first', unitId: 'geometry:first', manifest }],
+      [{ type: 'brepTablePresented', key: 'third', unitId: 'geometry:third', manifest }],
     ]);
 
     view.unmount();
@@ -174,7 +188,32 @@ describe('BrepTableMesh', () => {
       isRefused ? ['second'] : ['second', 'third'],
     );
     expect(presented[0]!.table).toBe(secondTable);
-    expect(graphics.send.mock.calls).toEqual([[{ type: 'brepTablePresented', key: 'third' }]]);
+    expect(graphics.send.mock.calls).toEqual([
+      [{ type: 'brepTablePresented', key: 'third', ...(isRefused ? {} : { unitId: 'geometry:third', manifest }) }],
+    ]);
+    view.unmount();
+  });
+
+  it('should say that the table on screen is being replaced from the next artifact until its load settles, or it is withdrawn', () => {
+    const [first, second] = [new Uint8Array(1), new Uint8Array(1)];
+    const pack = mock<BrepTablePack>();
+    const settle = (bytes: Uint8Array<ArrayBuffer>): void => {
+      act(() => {
+        slices.waiting.get(bytes)!({ ok: true, pack, table: mock<FaceTable>(), loadMilliseconds: 0 });
+      });
+    };
+    const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
+    settle(first);
+    expect(interaction.isReplaced).toBe(false);
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    expect(interaction.isReplaced).toBe(true);
+    // Back to the artifact on screen, which loads nothing.
+    view.rerender(<BrepTableMesh artifact={artifactOf(first)} />);
+    expect(interaction.isReplaced).toBe(false);
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    // The table on screen again, with other bytes.
+    settle(second);
+    expect(interaction.isReplaced).toBe(false);
     view.unmount();
   });
 

@@ -450,6 +450,20 @@ function buildShowInViewDescriptors(
   }));
 }
 
+/**
+ * What the menu's own view can do with the part. The views of one file share a manifest, the one loaded last, and a
+ * mesh fades a part where the BRep table of the same file cannot: a view that presents the unit answers for itself.
+ */
+function capabilitiesInView({
+  graphicsRef,
+  node,
+  unitId,
+}: Pick<ModelComponentActionMenuData, 'graphicsRef' | 'node' | 'unitId'>): GeometryComponentNode['capabilities'] {
+  const { modelInteractionUnitId, presentedManifest } = graphicsRef.getSnapshot().context;
+  const own = modelInteractionUnitId === unitId ? presentedManifest?.nodesById[node.id] : undefined;
+  return own?.capabilities ?? node.capabilities;
+}
+
 function buildModelComponentActionDescriptors(
   data: ModelComponentActionMenuData,
 ): readonly ModelComponentActionDescriptor[] {
@@ -566,7 +580,7 @@ function buildModelComponentActionDescriptors(
             },
           },
         ];
-  const { capabilities } = data.node;
+  const capabilities = capabilitiesInView(data);
   // A view offers only the verbs it can carry out: a board drawing cannot focus, hide, isolate or fade a part.
   const focusDescriptor: readonly ModelComponentActionDescriptor[] = capabilities.canFocus
     ? [

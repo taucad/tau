@@ -112,6 +112,8 @@ export const cookieName = {
   personProfile: 'person-profile',
   // Mouse preset, navigation toggles, gizmo style and personal view defaults.
   viewerPreferences: 'viewer-preferences',
+  // Workbench pane and plugin settings kept across projects, such as the Export pane's preferred format.
+  workbenchPreferences: 'workbench-preferences',
   // Setup status and tour progress; it only grows.
   onboarding: 'onboarding',
   // This computer: input device, paused tour, dismissed invite. Never synced.

@@ -143,6 +143,7 @@ fn tb_wrap(value: f32, low: f32, high: f32) -> f32 {
 struct TbFace {
   instance: u32,
   part: u32,
+  closed: bool,
   face: u32,
   global: u32,
   kind: u32,
@@ -168,6 +169,7 @@ fn tb_face(draw: u32) -> TbFace {
   f.face = tb_h(d + 2u);
   f.global = tb_h(d + 3u);
   let p = 16u + 16u * f.part;
+  f.closed = tb_w(p + 11u) != 0u;
   let record = tb_w(p + 1u) + f.face * 16u;
   f.kind = tb_w(record);
   f.surface = tb_w(p + 4u) + tb_w(record + 1u);
@@ -629,14 +631,16 @@ fn tb_patch_point_normal(g: TbGrid, sr: vec2f) -> TbPatchPoint {
 
 // A grid vertex from one patch evaluation: its point in table space (column 0), its unit normal in table space
 // (column 1, unoriented; the presenter turns it toward the eye) and its face parameter (u, v) (column 2, .xy): linear
-// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage.
+// in the grid fraction, so the interpolated value is the parameter of the point on the chord triangle's preimage. Column
+// 2's .z is the sign that turns the normal out of a closed part, and 0 for an open one, which has no outside.
 fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
   let g = tb_grid(instance);
   let sr = tb_grid_local(g, xy);
   let e = tb_patch_point_normal(g, sr);
   let xf = tb_transform(g.f.instance);
   let uv = vec2f(mix(g.box.x, g.box.y, sr.x), mix(g.box.z, g.box.w, sr.y));
-  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, 0.0));
+  let outward = select(0.0, select(1.0, -1.0, (g.f.flags & 1u) != 0u), g.f.closed);
+  return mat3x3f(tb_xf_point(xf, e.p), tb_xf_vector(xf, e.n), vec3f(uv, outward));
 }
 
 // ---------------------------------------------------------------------------------------------------- entry points
@@ -650,7 +654,8 @@ fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
 }
 
 // The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length) with t beyond 'near' (the near
-// plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss.
+// plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss. The
+// normal's length is 2 where the ray leaves a closed part, and 1 elsewhere.
 fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   let f = tb_face(draw);
   let xf = tb_transform(f.instance);
@@ -669,7 +674,7 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
   if ((f.flags & 1u) != 0u) { n = -n; }
   // A visible face of a closed part faces the eye; an open part's back is shaded as its front.
-  if (dot(n, rd) > 0.0) { n = -n; }
+  if (dot(n, rd) > 0.0) { n = select(-1.0, -2.0, f.closed) * n; }
   return vec4f(t / scale, n);
 }
 

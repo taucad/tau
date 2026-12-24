@@ -1,7 +1,8 @@
 /**
  * The BRep table worker's client (BRep WGSL blueprint, W41b): one lazy worker for the page validates, plans and packs
- * large tables and runs the host's check of a program against an arrived table, one request at a time. The page copies
- * a table's bytes in slices and transfers the copy; the packed blocks are transferred back, and the page opens the
+ * large tables, runs the host's check of a program against an arrived table and finds where a table's edges run. Loads
+ * and checks go one at a time and ahead of a search, which waits between two of its slices. The page copies a table's
+ * bytes in slices and transfers the copy; the packed blocks are transferred back, and the page opens the
  * table over its own bytes without validating them again.
  */
 import { openValidatedFaceTable } from '@taucad/brep-table-core/validated';
@@ -22,6 +23,7 @@ import type {
   BrepTableRefusal,
   LoadBrepTableOptions,
 } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTableEdgeAnchors } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import type { BrepTableCheckInput } from '#graphics/three/materials/brep-table-check.js';
 
 /** Milliseconds without a request after which the worker is terminated. */
@@ -29,7 +31,8 @@ export const brepTableWorkerIdleMilliseconds = 60_000;
 
 /**
  * Milliseconds without a word from a worker that owes one, its script's start included, after which it is given up.
- * Its longest silence is the validation of one table: under a second for 40 MB on a desktop.
+ * It says that it works every second; its longest silence is the validation of one table: under a second for 40 MB on a
+ * desktop.
  */
 export const brepTableWorkerSilentMilliseconds = 10_000;
 
@@ -51,18 +54,23 @@ export type BrepTableWorkerRequest =
   /** The answer to `like`: the table is not the one on screen. */
   | Readonly<{ type: 'continue'; id: number }>
   | Readonly<{ type: 'cancel'; id: number }>
-  | (Readonly<{ type: 'check'; id: number }> & BrepTableCheckInput);
+  | (Readonly<{ type: 'check'; id: number }> & BrepTableCheckInput)
+  /** Where the edges of a table run. */
+  | Readonly<{ type: 'edges'; id: number; bytes: Uint8Array<ArrayBuffer> }>;
 
 /** What the worker posts. */
 export type BrepTableWorkerMessage =
   /** Its script has run: it loads here. */
   | Readonly<{ type: 'ready' }>
+  /** It has work and goes on with it: what it owes takes longer, and it does not hang. */
+  | Readonly<{ type: 'working' }>
   /** The table has the size and bounds of the one on screen: only the page can compare their words. */
   | Readonly<{ type: 'like'; id: number; read: BrepTableReadMessage }>
   | Readonly<{ type: 'loaded'; id: number; read: BrepTableReadMessage; pack: Omit<BrepTablePack, 'table'> }>
   | Readonly<{ type: 'refused'; id: number; refusal: BrepTableRefusal }>
   | Readonly<{ type: 'checked'; id: number; check: TableCheck }>
-  /** The last word on a cancelled load. */
+  | Readonly<{ type: 'edges'; id: number; anchors: readonly BrepTableEdgeAnchors[] }>
+  /** The last word on a cancelled request. */
   | Readonly<{ type: 'dropped'; id: number }>
   | Readonly<{ type: 'failed'; id: number; message: string }>;
 
@@ -73,8 +81,11 @@ export type BrepTableWorkerPort = {
   addEventListener(type: 'message' | 'error' | 'messageerror', listener: (event: Event) => void): void;
 };
 
+/** A word on one request. */
+type Answer = Exclude<BrepTableWorkerMessage, Readonly<{ type: 'ready' | 'working' }>>;
+
 type Handlers = Readonly<{
-  answer: (message: BrepTableWorkerMessage) => void;
+  answer: (message: Answer) => void;
   /** The worker is gone, or never came. */
   lost: () => void;
 }>;
@@ -101,6 +112,22 @@ export type BrepTableWorkerClient = Readonly<{
    * the input cannot be posted.
    */
   check: (input: BrepTableCheckInput) => Promise<TableCheck | undefined>;
+  /**
+   * Finds where the edges of a table run (`brepTableEdgeAnchorSteps`) in the worker.
+   *
+   * @param bytes - The table's content.
+   * @param on - `anchors` is called once with those of each part, `failed` with what went wrong, or `unavailable` when no
+   *   worker can say; none after a cancel.
+   * @returns Cancels the request.
+   */
+  edges: (
+    bytes: Uint8Array<ArrayBuffer>,
+    on: Readonly<{
+      anchors: (anchors: readonly BrepTableEdgeAnchors[]) => void;
+      failed: (error: unknown) => void;
+      unavailable: () => void;
+    }>,
+  ) => () => void;
 }>;
 
 /** Copies bytes into a buffer of their own, in steps. */
@@ -151,7 +178,7 @@ const likenessOf = ({ surfaceBlock, header }: FaceTable): BrepTableLikeness => (
 });
 
 /**
- * Creates a client. The worker starts with the first request or `warm`, takes requests one at a time, and is terminated
+ * Creates a client. The worker starts with the first request or `warm`, and is terminated
  * after a minute without one. One that fails, or says nothing for {@link brepTableWorkerSilentMilliseconds} while the page
  * waits for it, is terminated and its requests are handed back. If its script had not run by then, none is started again.
  *
@@ -248,10 +275,13 @@ export const createBrepTableWorkerClient = (
       }
       const { data } = event as MessageEvent<BrepTableWorkerMessage>;
       hasRun = true;
-      owed.delete(data.type === 'ready' ? 'start' : data.id);
+      const answer = data.type === 'ready' || data.type === 'working' ? undefined : data;
+      if (data.type !== 'working') {
+        owed.delete(answer?.id ?? 'start');
+      }
       listen();
-      if (data.type !== 'ready') {
-        pending.get(data.id)?.answer(data);
+      if (answer !== undefined) {
+        pending.get(answer.id)?.answer(answer);
       }
     });
     const onFailure = (event: Event): void => {
@@ -354,6 +384,7 @@ export const createBrepTableWorkerClient = (
               break;
             }
             case 'checked':
+            case 'edges':
             case 'dropped': {
               break;
             }
@@ -380,6 +411,53 @@ export const createBrepTableWorkerClient = (
             console.warn('The BRep table worker took no request; the table loads on the page', error);
             end(id);
             on.unavailable();
+          }
+        },
+        failed,
+      });
+      return () => {
+        cancelSteps();
+        if (pending.has(id)) {
+          end(id);
+          if (isPosted) {
+            post({ type: 'cancel', id });
+          }
+        }
+      };
+    },
+
+    edges(bytes, on) {
+      if (acquire() === undefined) {
+        on.unavailable();
+        return () => undefined;
+      }
+      let cancelSteps = (): void => undefined;
+      let isPosted = false;
+      const failed = (error: unknown): void => {
+        end(id);
+        on.failed(error);
+      };
+      const id = begin({
+        lost() {
+          cancelSteps();
+          on.unavailable();
+        },
+        answer(message) {
+          if (message.type === 'edges') {
+            end(id);
+            on.anchors(message.anchors);
+          } else {
+            failed(new Error(message.type === 'failed' ? message.message : `unexpected ${message.type}`));
+          }
+        },
+      });
+      cancelSteps = runInSlices(copySteps(bytes), {
+        done(copy) {
+          try {
+            post({ type: 'edges', id, bytes: copy }, [copy.buffer]);
+            isPosted = true;
+          } catch (error) {
+            failed(error);
           }
         },
         failed,

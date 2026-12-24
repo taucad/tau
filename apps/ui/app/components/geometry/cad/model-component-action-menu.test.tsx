@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mock } from 'vitest-mock-extended';
+import { createActor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import type { ModelComponentActionMenuData } from '#components/geometry/cad/model-component-action-menu.js';
@@ -13,7 +14,7 @@ import {
 } from '#components/geometry/cad/model-component-action-menu.js';
 import { ViewerModelComponentActionMenu as PackageViewerModelComponentActionMenu } from '@taucad/workbench-panes/component-menu/viewer-component-action-menu';
 import type { ViewerModelComponentActionMenuPoint } from '@taucad/workbench-panes/component-menu/viewer-component-action-menu';
-import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
+import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 
 const mocks = vi.hoisted(() => ({
   openPartGallery: undefined as undefined | ReturnType<typeof vi.fn>,
@@ -128,6 +129,13 @@ function ViewerModelComponentActionMenu({
   return <PackageViewerModelComponentActionMenu {...properties} data={data ? { ...data, actions } : undefined} />;
 }
 
+/** A graphics actor stand-in that presents nothing of its own. */
+const createGraphicsRef = () => {
+  const graphicsRef = mock<ActorRefFrom<typeof graphicsMachine>>();
+  graphicsRef.getSnapshot.mockReturnValue(createActor(graphicsMachine, { input: {} }).getSnapshot());
+  return graphicsRef;
+};
+
 describe('model component action menu (app adapter)', () => {
   it('heads the menu with the material swatch only and opens a part preview from the first item', async () => {
     mocks.openPartGallery = vi.fn();
@@ -138,7 +146,7 @@ describe('model component action menu (app adapter)', () => {
         materials: [{ materialIndex: 0, color: carrierBaseColor }],
       },
     };
-    const graphicsRef = mock<ActorRefFrom<typeof graphicsMachine>>();
+    const graphicsRef = createGraphicsRef();
     render(
       <>
         <button type='button' data-model-part-button='' data-model-component-id={componentId}>
@@ -184,7 +192,7 @@ describe('model component action menu (app adapter)', () => {
     const user = userEvent.setup();
     const node = createNode();
     const manifest = createManifest(node, 'src/main.ts');
-    const graphicsRef = mock<ActorRefFrom<typeof graphicsMachine>>();
+    const graphicsRef = createGraphicsRef();
 
     render(
       <ModelComponentActionDropdown
@@ -228,7 +236,7 @@ describe('model component action menu (app adapter)', () => {
     const user = userEvent.setup();
     const node = createNode();
     const manifest = createManifest(node, 'src/main.ts');
-    const graphicsRef = mock<ActorRefFrom<typeof graphicsMachine>>();
+    const graphicsRef = createGraphicsRef();
     const onOpenChange = vi.fn();
 
     render(
@@ -276,7 +284,7 @@ describe('model component action menu (app adapter)', () => {
     const user = userEvent.setup();
     const node = createNode();
     const manifest = createManifest(node, 'src/main.ts');
-    const graphicsRef = mock<ActorRefFrom<typeof graphicsMachine>>();
+    const graphicsRef = createGraphicsRef();
 
     const { unmount } = render(
       <ViewerModelComponentActionMenu
@@ -342,7 +350,7 @@ describe('model component action menu (app adapter)', () => {
     const node = createNode();
     const data = {
       node,
-      graphicsRef: mock<ActorRefFrom<typeof graphicsMachine>>(),
+      graphicsRef: createGraphicsRef(),
       unitId,
       source: 'viewer',
       isFocused: false,

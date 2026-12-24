@@ -531,10 +531,11 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
   return { context: { viewGraphics, viewRecordSessions, viewPresentationListeners } };
 };
 
-const glbMediaType = 'model/gltf-binary';
+/** The media a view shows a model's components in. */
+const modelMediaTypes: ReadonlySet<string | undefined> = new Set(['model/gltf-binary', 'model/vnd.tau.brep-table']);
 
 /**
- * The project owns the shared manifest until its last presented GLB pane leaves. The unit then falls back to a PCB
+ * The project owns the shared manifest until its last pane that shows the model, as a GLB or a BRep table, leaves. The unit then falls back to a PCB
  * drawing's manifest when a drawing pane offers one, keeping the file's selection and focus (charter D11); otherwise
  * the selection and focus go with the manifest.
  */
@@ -544,7 +545,7 @@ const reconcileViewManifest = (
   { unitId, viewPresentations }: Readonly<{ unitId: string; viewPresentations: ProjectContext['viewPresentations'] }>,
 ): void => {
   for (const view of viewPresentations.values()) {
-    if (view.mediaType === glbMediaType && view.unitId === unitId) {
+    if (modelMediaTypes.has(view.mediaType) && view.unitId === unitId) {
       return;
     }
   }
@@ -556,7 +557,7 @@ const reconcileViewManifest = (
   });
 };
 
-/** A view that stops presenting a unit as a GLB, by a new unit or other media, may have been its last. */
+/** A view that stops presenting a unit as a model, by a new unit or other media, may have been its last. */
 const viewPresentationChanged = (
   { context, event }: ProjectArgs<'viewPresentationChanged'>,
   enq: ProjectEnqueue,
@@ -569,7 +570,8 @@ const viewPresentationChanged = (
   viewPresentations.set(event.viewId, { unitId: event.unitId, mediaType: event.mediaType });
   if (
     previous?.unitId &&
-    (previous.unitId !== event.unitId || (previous.mediaType === glbMediaType && event.mediaType !== glbMediaType))
+    (previous.unitId !== event.unitId ||
+      (modelMediaTypes.has(previous.mediaType) && !modelMediaTypes.has(event.mediaType)))
   ) {
     reconcileViewManifest(context, enq, { unitId: previous.unitId, viewPresentations });
   }

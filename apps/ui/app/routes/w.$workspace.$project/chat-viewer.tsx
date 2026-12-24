@@ -85,6 +85,8 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import { ParameterPreviewMark } from '@taucad/viewer/parameters/parameter-preview-mark';
+import type { ParameterPreviewKind } from '@taucad/viewer/parameters/parameter-preview-mark';
 import type { TableRequest } from '#machines/parameter-lane.js';
 import { useFeature } from '#flags/use-feature.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
@@ -944,6 +946,16 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 }
 
 /**
+ * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
+ * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
+ */
+const selectPreviewKind = (
+  snapshot: SnapshotFrom<typeof cadMachine>,
+  viewer: string,
+): ParameterPreviewKind | undefined =>
+  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
+
+/**
  * Inner content of a viewer panel with an active file.
  * Separated to avoid conditional hook usage in the parent.
  * CadProvider + GraphicsProvider are wrapped above this -- all descendants use
@@ -1090,6 +1102,10 @@ const ViewerContent = memo(function ({
       ...(isTable ? { isTable } : {}),
     });
   }, [cadRef, viewId, enableLines, isTable]);
+  const previewKind = useCadSelector(
+    useCallback((snapshot: SnapshotFrom<typeof cadMachine>) => selectPreviewKind(snapshot, viewId), [viewId]),
+    undefined,
+  );
   // A capture shows the committed build, so one asked for in the middle of a drag would not be what is on screen.
   const isDragged = useCadSelector(
     useCallback(
@@ -1564,6 +1580,7 @@ const ViewerContent = memo(function ({
           )
         }
       >
+        {isTable ? <ParameterPreviewMark preview={previewKind} /> : null}
         {!artifact && !overlayFailureMessage ? <GeometryStatus isEmpty={emptyModel} /> : null}
         {/* Reopen-renderer overlay — shown when the geometry unit was closed */}
         {isGeometryUnitClosed && (

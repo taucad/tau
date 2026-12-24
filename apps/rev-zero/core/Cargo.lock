@@ -1839,6 +1839,7 @@ dependencies = [
  "openusd",
  "openusd-schemas",
  "rev-zero-replicad",
+ "serde_json",
  "sha2",
  "thiserror",
  "uniffi",

@@ -288,6 +288,8 @@ function useScrubDispatch(
       }
       const snapshot = unit.getSnapshot();
       if (snapshot.hasTag('cad-loading')) {
+        // A load is no part of the wait: the table it ends with has a check of its own.
+        checkAwaitedSince.current = undefined;
         frame.current = requestAnimationFrame(pump);
         return;
       }
@@ -414,39 +416,60 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
   return useMemo(() => ({ manifest, entry, failure }), [entry, failure, manifest]);
 }
 
-const selectParameterLevel = (unit: GeometryUnit, pointer: string): ParameterLevel | undefined =>
-  selectCadParameterLevels(unit.getSnapshot())[pointer];
+const selectParameterLevel = (
+  unit: GeometryUnit,
+  record: TableSample['record'],
+  pointer: string,
+): ParameterLevel | undefined => selectCadParameterLevels(unit.getSnapshot(), record)[pointer];
 
-/** The unit's levels, which it has only while a pane shows its table; `undefined` without a unit to ask. */
-function useParameterLevels(cadRef: GeometryUnit | undefined): ParameterCommit['levels'] {
+/**
+ * The unit's levels, which it has only while a pane shows its table; `undefined` without a unit to ask. They depend on
+ * the record too, which can change before the unit hears of it.
+ */
+function useParameterLevels(
+  cadRef: GeometryUnit | undefined,
+  recordRef: ParameterSetActor | undefined,
+  readRecord: () => TableSample['record'],
+): ParameterCommit['levels'] {
   return useMemo(
     () =>
       cadRef === undefined
         ? undefined
         : {
-            level: (pointer) => selectParameterLevel(cadRef, pointer),
+            level: (pointer) => selectParameterLevel(cadRef, readRecord(), pointer),
             subscribe(listener) {
-              const subscription = cadRef.subscribe(listener);
+              const subscriptions = [cadRef.subscribe(listener), recordRef?.subscribe(listener)];
               return () => {
-                subscription.unsubscribe();
+                for (const subscription of subscriptions) {
+                  subscription?.unsubscribe();
+                }
               };
             },
           },
-    [cadRef],
+    [cadRef, readRecord, recordRef],
   );
 }
+
+/** One copy of an entry's values for as long as it is the record: every row reads them on every snapshot. */
+const recordValues = new WeakMap<FileParameterEntry, Readonly<Record<string, JSONValue>>>();
+const recordValuesOf = (entry: FileParameterEntry): Readonly<Record<string, JSONValue>> => {
+  const values = recordValues.get(entry) ?? parameterRecordInputValues(entry);
+  recordValues.set(entry, values);
+  return values;
+};
 
 function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'levels'> {
   const { geometryUnits, parameterService } = useProject();
   // The whole record: a commit whose table is not on screen yet has already changed it.
   const readRecord = useCallback(() => {
     const current = parameterService.snapshot(entryPath);
-    return current === undefined ? undefined : parameterRecordInputValues(current.entry);
+    return current === undefined ? undefined : recordValuesOf(current.entry);
   }, [entryPath, parameterService]);
   const cadRef = geometryUnits.get(entryPath);
   const scrub = useScrubDispatch(cadRef, readRecord);
+  const recordRef = useParameterSetActor(entryPath);
   // Off, no row observes the unit.
-  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined);
+  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined, recordRef, readRecord);
   return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 

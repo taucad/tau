@@ -537,12 +537,12 @@ describe('the program lane of a table view', () => {
   it('should end the preview and forget the table when its pane shows another view', async () => {
     const unit = await tableUnit();
     await unit.settle();
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())).not.toEqual({});
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).not.toEqual({});
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
     unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: true });
     expect(unit.view.clear).toHaveBeenCalledOnce();
     expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())).toEqual({});
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).toEqual({});
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     unit.actor.stop();
   });
@@ -552,9 +552,9 @@ describe('the program lane of a table view', () => {
     const artifact = await unit.settle();
     const says = (parameters: Record<string, unknown>, record: Record<string, unknown> = base) => {
       const snapshot = unit.actor.getSnapshot();
-      const levels = selectCadParameterLevels(snapshot);
+      const levels = selectCadParameterLevels(snapshot, record);
       // The rows compare by identity.
-      expect(selectCadParameterLevels(snapshot)).toBe(levels);
+      expect(selectCadParameterLevels(snapshot, record)).toBe(levels);
       return [levels['/h'], isKernelFreeSample(snapshot, { parameters, record })];
     };
     const instant = { level: 'exact', reason: 'lifted' };
@@ -594,6 +594,30 @@ describe('the program lane of a table view', () => {
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
     unit.show('edited', { table: artifact.table, artifact, record: base, sources });
     expect(says({ h: 33 })).toEqual([instant, true]);
+    unit.actor.stop();
+  });
+
+  it('should promise no preview while a committed value the program cannot draw has no table yet', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    const says = (record: Record<string, unknown>) => {
+      const snapshot = unit.actor.getSnapshot();
+      const levels = selectCadParameterLevels(snapshot, record);
+      // The rows compare by identity.
+      expect(selectCadParameterLevels(snapshot, record)).toBe(levels);
+      return [levels['/h'], isKernelFreeSample(snapshot, { parameters: { h: 33 }, record })];
+    };
+    const instant = { level: 'exact', reason: 'lifted' };
+    // The program draws a drag over a width committed inside the guards.
+    expect(says(wide)).toEqual([instant, true]);
+
+    const thick = { ...base, t: 45 };
+    unit.actor.send({ type: 'commitParameters', stage });
+    expect(says(thick)).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(says(thick)).toEqual([{ ...instant, blocked: 'no-program' }, false]);
+    // Committed back inside them before that table came.
+    expect(says({ ...base, t: 8 })).toEqual([instant, true]);
     unit.actor.stop();
   });
 
@@ -775,7 +799,10 @@ describe('the program lane of a table view', () => {
     await vi.waitFor(() => {
       expect(selectCadHasKernelFreeLane(unit.actor.getSnapshot())).toBe(true);
     });
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toEqual({ level: 'exact', reason: 'lifted' });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/h']).toEqual({
+      level: 'exact',
+      reason: 'lifted',
+    });
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 }, record: base });
     expect(unit.view.show).toHaveBeenCalledOnce();
     expect(unit.asked).toHaveLength(0);
@@ -815,7 +842,7 @@ describe('the program lane of a table view', () => {
   it('should say that no drag is followed after a failed build, until one succeeds', async () => {
     const unit = await tableUnit();
     const artifact = await unit.settle();
-    const level = () => selectCadParameterLevels(unit.actor.getSnapshot())['/h'];
+    const level = () => selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/h'];
     unit.actor.send({ type: 'commitParameters', stage });
     unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
     unit.runtime.emitDocumentStatus('error');
@@ -868,7 +895,10 @@ describe('the program lane of a table view', () => {
   it('should catch a wrong program at release, hold the demotion over a cached answer, and count it', async () => {
     const unit = await tableUnit();
     const wrong = await unit.settle(frozenWidth());
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toEqual({ level: 'exact', reason: 'lifted' });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/w']).toEqual({
+      level: 'exact',
+      reason: 'lifted',
+    });
 
     // On a fresh answer.
     unit.actor.send({ type: 'commitParameters', stage });
@@ -887,7 +917,7 @@ describe('the program lane of a table view', () => {
     unit.show('base-again', { table: wrong.table, artifact: wrong, record: base });
     const lane = await unit.compared();
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/w']).toMatchObject({
       level: 'first-order',
       reason: 'check-failed',
     });
@@ -909,7 +939,9 @@ describe('the program lane of a table view', () => {
     // Nothing plans a drag before the comparison has answered, and the rows say so.
     const plans = (parameters: Record<string, unknown>) => isKernelFreeSample(unit.actor.getSnapshot(), { parameters });
     expect(plans({ h: 33 })).toBe(false);
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/h']).toMatchObject({ blocked: 'no-program' });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/h']).toMatchObject({
+      blocked: 'no-program',
+    });
     // The comparison is all that `h` waits for; a value past a guard is the kernel's whatever it finds.
     const awaits = (parameters: Record<string, unknown>) =>
       isSampleAwaitingCheck(unit.actor.getSnapshot(), { parameters });
@@ -919,7 +951,9 @@ describe('the program lane of a table view', () => {
     expect(await unit.compared()).toMatchObject({ check: { outcome: 'differs', demoted: ['/w'] } });
     expect(plans({ h: 33 })).toBe(true);
     expect(awaits({ h: 33 })).toBe(false);
-    expect(selectCadParameterLevels(unit.actor.getSnapshot())['/w']).toMatchObject({ reason: 'check-failed' });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/w']).toMatchObject({
+      reason: 'check-failed',
+    });
     // The mask is the source's and the structure's, so it applies to the program that has just arrived too.
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);

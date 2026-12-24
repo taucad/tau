@@ -70,8 +70,9 @@ export type TableComparison = Readonly<{
 
 /**
  * Why the kernel answers every drag for now, whatever the program can say of a parameter: `no-program`, the build on
- * screen has none yet or none that is checked, or the drag in hand has left it; `other-view`, a pane beside the table
- * shows something the program does not draw; or `failed-build`, nothing answers a drag until a build succeeds.
+ * screen has none yet or none that is checked, or the drag in hand or a value just committed is past it; `other-view`,
+ * a pane beside the table shows something the program does not draw; or `failed-build`, nothing answers a drag until a
+ * build succeeds.
  */
 export type LaneBlock = 'no-program' | 'other-view' | 'failed-build';
 
@@ -540,21 +541,60 @@ const withBlock = (levels: ParameterLevels, blocked: LaneBlock): ParameterLevels
   return next;
 };
 
+/** The last answer for a record: every row asks on every snapshot, and a plan runs the program. */
+const recordPlans = new WeakMap<
+  Values,
+  Readonly<{ program: unknown; mask: unknown; defaults: Values; isDrawn: boolean }>
+>();
+
+/**
+ * Whether the program can draw the record's values: every drag is planned over them, so one it cannot draw, as a value
+ * committed past a guard, sends each drag to the kernel until that commit's own table is on screen.
+ */
+const isRecordDrawn = (
+  lane: ParameterLane,
+  record: Values | undefined,
+  facts: Readonly<{ viewers: readonly string[]; defaults: Values }>,
+): boolean => {
+  const { program } = lane;
+  if (record === undefined || program === undefined) {
+    return true;
+  }
+  const mask = lane.demotions[program.source];
+  const known = recordPlans.get(record);
+  if (known?.program === program && known.mask === mask && known.defaults === facts.defaults) {
+    return known.isDrawn;
+  }
+  const plan = planTableStep(lane, { parameters: {}, record }, facts);
+  const isDrawn = plan !== undefined && 'preview' in plan;
+  recordPlans.set(record, { program, mask, defaults: facts.defaults, isDrawn });
+  return isDrawn;
+};
+
 /**
  * What a drag of each parameter does at this moment, on the terms {@link planTableStep} plans one.
  *
  * @param lane - The unit's lane.
- * @param facts - Every pane that presents the unit, whether the drag in hand has gone to the kernel, where it stays, and
- *   whether the last build failed, after which the unit follows no drag.
+ * @param facts - Every pane that presents the unit, the source's defaults and the record's current values, which can be
+ *   ahead of the table on screen, whether the drag in hand has gone to the kernel, where it stays, and whether the last
+ *   build failed, after which the unit follows no drag.
  * @returns The levels, the same object while nothing changes; empty while no pane is on a table view.
  */
 export function currentLevels(
   lane: ParameterLane,
   {
     viewers,
+    defaults,
+    record,
     isKernelDrag,
     isFailed,
-  }: Readonly<{ viewers: readonly string[]; isKernelDrag: boolean; isFailed: boolean }>,
+  }: Readonly<{
+    viewers: readonly string[];
+    defaults: Values;
+    record: Values | undefined;
+    isKernelDrag: boolean;
+    isFailed: boolean;
+  }>,
 ): ParameterLevels {
   const { levels, tablePanes, shown } = lane;
   if (tablePanes.length === 0) {
@@ -563,7 +603,7 @@ export function currentLevels(
   if (isFailed) {
     return withBlock(levels, 'failed-build');
   }
-  if (!isKernelDrag && isProgramShown(lane, viewers)) {
+  if (!isKernelDrag && isProgramShown(lane, viewers) && isRecordDrawn(lane, record, { viewers, defaults })) {
     return levels;
   }
   // Tables asked for with other options are never the program's; a table on its way to a pane soon is.

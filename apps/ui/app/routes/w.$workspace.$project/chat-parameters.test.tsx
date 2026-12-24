@@ -1,8 +1,10 @@
+import { useSyncExternalStore } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
+import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { ParameterLaneEngine } from '#machines/parameter-lane-engine.client.js';
 import { useSetFeatureFlag } from '#flags/use-feature.js';
@@ -192,7 +194,8 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     planPreview: () => plan,
   } as unknown as ParameterLaneEngine;
   const unit = createUncancellableCadRef();
-  const base = unit.ref.getSnapshot();
+  let isLoading = false;
+  const base = { ...unit.ref.getSnapshot(), hasTag: (tag: string) => isLoading && tag === 'cad-loading' };
   const cooperative = {
     renderCapabilities: { openscad: { cancellation: 'cooperative' } },
   } as unknown as typeof base.context.capabilities;
@@ -245,8 +248,22 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     },
     send,
   } as unknown as ActorRefFrom<typeof cadMachine>;
-  return { ref, showTable, scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters') };
+  /** The unit begins or ends a build. */
+  const setLoading = (next: boolean): void => {
+    isLoading = next;
+    set({});
+  };
+  return {
+    ref,
+    set,
+    showTable,
+    setLoading,
+    scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters'),
+  };
 }
+
+/** A row with no levels has nothing to observe. */
+const observeNothing = () => () => undefined;
 
 let mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
 const mockMainEntryPath = 'main.ts';
@@ -272,7 +289,11 @@ const mockParameterSnapshots = new Map<
 >();
 const mockParameterActors = new Map<
   string,
-  { getSnapshot: () => unknown; subscribe: () => { unsubscribe: () => void }; send: ReturnType<typeof vi.fn> }
+  {
+    getSnapshot: () => unknown;
+    subscribe: (listener?: () => void) => { unsubscribe: () => void };
+    send: ReturnType<typeof vi.fn>;
+  }
 >();
 let mockParameterState: 'ready' | 'disconnected' | 'uncertain' = 'ready';
 const mockParameterActorSend = vi.fn();
@@ -451,7 +472,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
-        levels?: { level: (pointer: string) => { level: string } | undefined };
+        levels?: ParameterCommit['levels'];
       };
     };
   }) => (
@@ -464,6 +485,10 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       data-display-symbol={units.length.displaySymbol}
       data-has-levels={String(parameterEdit?.commit.levels !== undefined)}
       data-width-level={parameterEdit?.commit.levels?.level('/width')?.level}
+      data-width-blocked={useSyncExternalStore(
+        parameterEdit?.commit.levels?.subscribe ?? observeNothing,
+        () => parameterEdit?.commit.levels?.level('/width')?.blocked,
+      )}
     >
       <button
         type='button'
@@ -1181,6 +1206,56 @@ describe('ChatParameters', () => {
     }
   });
 
+  it('should say of a row what its record lets the program draw, and follow the record', () => {
+    const unit = createTableCadRef();
+    const { parameterLane } = unit.ref.getSnapshot().context;
+    const kernelPlan = { lane: 'kernel', causes: [{ cause: 'no-slot', pointer: '/width' }] };
+    // The program of a table built with no width of its own draws a width up to 20.
+    const engine = {
+      ...parameterLane.engine,
+      planPreview: (_subject: unknown, changed: Readonly<Record<string, number>>) =>
+        (changed['/width'] ?? 0) > 20 ? kernelPlan : { lane: 'program' },
+    } as unknown as ParameterLaneEngine;
+    unit.set({
+      parameterLane: {
+        ...parameterLane,
+        engine,
+        tablePanes: ['pane'],
+        levels: { '/width': { level: 'exact', reason: 'lifted' } },
+      },
+    });
+    mockGeometryUnits.set('main.ts', unit.ref);
+    const listeners = new Set<() => void>();
+    vi.spyOn(mockParameterService.actor('main.ts'), 'subscribe').mockImplementation((listener?: () => void) => {
+      if (listener !== undefined) {
+        listeners.add(listener);
+      }
+      return { unsubscribe: () => undefined };
+    });
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      const blocked = () => screen.getByTestId('parameters-component').dataset['widthBlocked'];
+      expect(blocked()).toBeUndefined();
+      // Written by an agent: the unit has not heard of it yet.
+      act(() => {
+        mockParameterEntries.set('main.ts', { activeGroup: 'default', groups: { default: { values: { width: 45 } } } });
+        for (const listener of listeners) {
+          listener();
+        }
+      });
+      expect(blocked()).toBe('no-program');
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+      mockParameterActors.delete('main.ts');
+    }
+  });
+
   it('should keep a queued field sample when a later one in its frame has no uniform slot', () => {
     const { requestFrame, runFrame } = holdFrames();
     try {
@@ -1312,6 +1387,41 @@ describe('ChatParameters', () => {
       expect(unit.scrubs()).toHaveLength(1);
       runFrame(2250);
       expect(unit.scrubs()).toEqual([[sample], [sample]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should count the wait for a check from the end of a load that came between', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const showUnchecked = (): void => {
+        act(() => {
+          unit.showTable({ hasProgram: true, isChecking: true });
+        });
+      };
+      const setLoading = (isLoading: boolean): void => {
+        act(() => {
+          unit.setLoading(isLoading);
+        });
+      };
+      showUnchecked();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+
+      // An edit from outside loads the model, and the next table has a check of its own.
+      setLoading(true);
+      runFrame(1100);
+      setLoading(false);
+      showUnchecked();
+      runFrame(1400);
+      runFrame(1649);
+      expect(unit.scrubs()).toEqual([]);
+      runFrame(1650);
+      expect(unit.scrubs()).toHaveLength(1);
     } finally {
       requestFrame.mockRestore();
     }

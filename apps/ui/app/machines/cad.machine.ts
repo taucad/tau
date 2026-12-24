@@ -2257,11 +2257,16 @@ export const selectCadTableAnswer =
   (request: TableRequest) =>
   ({ context }: CadSnapshot): ParameterLane['answers'][string] | undefined =>
     context.parameterLane.answers[tableRequestKey(request)];
-/** What a drag of each parameter does now and why, by JSON pointer; empty while no pane is on a table view. */
-export const selectCadParameterLevels = (snapshot: CadSnapshot): ParameterLevels => {
+/**
+ * What a drag of each parameter does now and why, by JSON pointer; empty while no pane is on a table view. `record` is
+ * the one a drag's samples carry; pass the same object while it has not changed.
+ */
+export const selectCadParameterLevels = (snapshot: CadSnapshot, record: TableSample['record']): ParameterLevels => {
   const { context } = snapshot;
   return currentLevels(context.parameterLane, {
     viewers: Object.keys(context.edgeViewers),
+    defaults: context.parameterManifest?.defaults ?? {},
+    record,
     isKernelDrag: context.parameterRender?.kind === 'scrub',
     // `error` hears no drag sample.
     isFailed: snapshot.matches('error'),

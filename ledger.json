@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-24T23:01:25.694Z",
+  "updatedAt": "2026-12-24T23:07:23.294Z",
   "ingested": [
     {
       "run": 48657332696,
@@ -17005,6 +17005,19 @@
       "counted": 1391,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51682697047,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4009",
+      "sha": "a19a6535490f3e3034ef88e5cc37508f785466d4",
+      "at": "2026-12-24T23:07:03Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 171,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -19784,25 +19797,25 @@
       }
     },
     "www:test": {
-      "executions": 368,
-      "tests": 48644,
+      "executions": 369,
+      "tests": 48784,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-24T22:37:07Z",
+      "lastSeen": "2026-12-24T23:07:03Z",
       "targets": {
-        "test linux-x64 project=www": 359
+        "test linux-x64 project=www": 360
       }
     },
     "www:test-download-browser": {
-      "executions": 373,
-      "tests": 10803,
+      "executions": 374,
+      "tests": 10834,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-24T22:37:07Z",
+      "lastSeen": "2026-12-24T23:07:03Z",
       "targets": {
-        "test-download-browser linux-x64 project=www-download-browser": 364
+        "test-download-browser linux-x64 project=www-download-browser": 365
       }
     },
     "xstate-testing:test": {
@@ -140401,7 +140414,6 @@
     }
   },
   "shadowTimedRuns": [
-    49669731112,
     49673594757,
     49676393418,
     49678346235,
@@ -140800,7 +140812,8 @@
     51677156192,
     51677278605,
     51678467953,
-    51681658282
+    51681658282,
+    51682697047
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-23": {

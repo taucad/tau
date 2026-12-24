@@ -576,7 +576,8 @@ function ParametersManifestWait(): React.JSX.Element {
 
 function ProjectParametersPane(): React.JSX.Element {
   const parameters = useProjectParametersSource();
-  const sources = useMemo(() => ({ parameters }), [parameters]);
+  // The parameters pane declares no person-level setting.
+  const sources = useMemo(() => ({ parameters, usePaneSetting: undefined }), [parameters]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
       <ParametersPane />

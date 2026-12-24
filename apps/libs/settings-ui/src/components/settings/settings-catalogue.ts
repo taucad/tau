@@ -6,6 +6,7 @@ import {
   FlaskConical,
   HardDrive,
   Lock,
+  PanelsTopLeft,
   Printer,
   Shield,
   Settings2,
@@ -17,6 +18,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { SettingsSection } from '#components/settings/settings-section.js';
 import { gizmoStyleCopy, mousePresetCopy, orbitStyleCopy } from '#components/settings/viewer/viewer-settings-copy.js';
+import {
+  commonExportFormatNames,
+  preferredExportFormatCopy,
+} from '#components/settings/workbench/workbench-settings-copy.js';
 
 export type SettingDefinition = {
   readonly id: string;
@@ -339,6 +344,22 @@ const baseSections = [
         description: 'The length unit the grid shows',
         keywords: ['millimetre', 'inch', 'units', 'metric', 'imperial', 'view defaults'],
         options: ['Millimeter', 'Centimeter', 'Meter', 'Inch', 'Foot', 'Yard'],
+      },
+    ],
+  },
+  {
+    /* Settings of workbench panes and plugin capabilities, kept across projects: one group per pane. */
+    id: 'workbench',
+    label: 'Workbench',
+    icon: PanelsTopLeft,
+    group: 'Workspace',
+    entries: [
+      {
+        id: 'export-preferred-format',
+        label: preferredExportFormatCopy.title,
+        description: preferredExportFormatCopy.description,
+        keywords: ['export', 'format', 'default', 'download', 'cad'],
+        options: [preferredExportFormatCopy.lastUsed.name, ...commonExportFormatNames],
       },
     ],
   },

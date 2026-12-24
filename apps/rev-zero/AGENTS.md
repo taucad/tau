@@ -2,7 +2,7 @@
 
 A native iPhone and iPad app that turns a spoken request into a 3D model. [The charter](docs/charter.md) says what was decided and why; [the README](README.md) has the commands.
 
-These rules apply here only and win over the rest of the repository where they differ.
+These rules apply here only and win over the repository's.
 
 ## How work is checked
 
@@ -11,7 +11,7 @@ These rules apply here only and win over the rest of the repository where they d
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption or delete a proof to make it pass.
 - Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
-- CI proves the rules, builds the app, photographs every screen and uses the app hard (`App/App/Stress.swift`), which fails when something closed stays in memory or memory keeps growing. Look at the photographs before you call a change finished.
+- CI proves the rules, builds the app, photographs every screen and uses the app hard (`App/App/Stress.swift`), which fails if memory keeps growing. Look at the photographs before calling it finished.
 
 ## Branches
 
@@ -19,7 +19,7 @@ These rules apply here only and win over the rest of the repository where they d
 
 ## Performance and memory
 
-The web version ran out of memory on phones. Treat growth as a defect.
+The web version ran out of memory on phones.
 
 - One project is open at a time. Closing it frees its engine, meshes, textures and tasks.
 - Rebuild only what changed. The core caches geometry by structure and keeps no copy of a mesh. Every input of a build is in its key or its recorded reads.

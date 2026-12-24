@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FormalContext, LeanPlatform, Pinned, ToolchainLock } from '#toolchain.js';
 import { cacheDirectory, readLock, toolDirectories } from '#toolchain.js';
 
@@ -23,6 +24,8 @@ export type SetupOptions = {
   readonly from?: string;
   readonly lock?: ToolchainLock;
   readonly fetch?: typeof fetch;
+  /** The waits, in milliseconds, before each new attempt at a download the host could not answer. */
+  readonly retryDelays?: readonly number[];
   readonly log?: (line: string) => void;
 };
 
@@ -71,6 +74,34 @@ type Obtain = {
   readonly destination: string;
 };
 
+/** Downloads one artefact, again when the host answers 429 or 5xx or the connection fails: neither says it is not there. */
+const download = async (options: SetupOptions, url: string): Promise<Uint8Array<ArrayBuffer>> => {
+  const delays = options.retryDelays ?? [2000, 8000, 20_000];
+  for (let attempt = 0; ; attempt += 1) {
+    let failure: Error;
+    let canRetry = true;
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt at a time
+      const response = await (options.fetch ?? fetch)(url);
+      if (response.ok) {
+        // oxlint-disable-next-line no-await-in-loop -- one attempt at a time
+        return new Uint8Array(await response.arrayBuffer());
+      }
+      failure = new Error(`download ${url}: HTTP ${response.status}`);
+      canRetry = response.status === 429 || response.status >= 500;
+    } catch (error) {
+      failure = new Error(`download ${url} failed`, { cause: error });
+    }
+    const retryDelay = canRetry ? delays[attempt] : undefined;
+    if (retryDelay === undefined) {
+      throw failure;
+    }
+    options.log?.(`${failure.message}; trying again in ${String(retryDelay / 1000)} s`);
+    // oxlint-disable-next-line no-await-in-loop -- the wait between attempts
+    await sleep(retryDelay);
+  }
+};
+
 /** Places a verified copy at `destination`, from `--from` when it holds one of `names`, otherwise by download. */
 const obtain = async (install: Install, { names, pin, destination }: Obtain): Promise<'local' | 'download'> => {
   const { from } = install.options;
@@ -79,11 +110,7 @@ const obtain = async (install: Install, { names, pin, destination }: Obtain): Pr
   if (local) {
     copyFileSync(local, staged);
   } else {
-    const response = await (install.options.fetch ?? fetch)(pin.url);
-    if (!response.ok) {
-      throw new Error(`download ${pin.url}: HTTP ${response.status}`);
-    }
-    writeFileSync(staged, Buffer.from(await response.arrayBuffer()));
+    writeFileSync(staged, await download(install.options, pin.url));
   }
   verify(staged, pin.sha256, names[0] ?? destination);
   mkdirSync(path.dirname(destination), { recursive: true });

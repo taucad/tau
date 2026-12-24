@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Environment variable names. */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -64,6 +64,46 @@ describe('setup', () => {
     expect(
       existsSync(path.join(context.root, 'node_modules/.cache/formal', `tlc-${lock.tlc.build}`, 'tla2tools.jar')),
     ).toBe(false);
+  });
+
+  it('should download again when the host is briefly unavailable', async () => {
+    const { context, from, lock } = fixture();
+    const attempts = new Map<string, number>();
+    const flaky: typeof fetch = async (input) => {
+      const { url } = new Request(input);
+      const attempt = (attempts.get(url) ?? 0) + 1;
+      attempts.set(url, attempt);
+      if (attempt === 1) {
+        return new Response(undefined, { status: 503 });
+      }
+      if (attempt === 2) {
+        throw new TypeError('fetch failed');
+      }
+      const name = url === lock.tlc.url ? 'tla2tools.jar' : 'CommunityModules-deps.jar';
+      return new Response(new Uint8Array(readFileSync(path.join(from, name))));
+    };
+
+    await setup(context, { tools: ['tlc'], lock, fetch: flaky, retryDelays: [0, 0], log: () => undefined });
+
+    expect(locateTools(context, lock).tlc).toBeDefined();
+    expect([...attempts.values()]).toEqual([3, 3]);
+  });
+
+  it.each([
+    [404, 1],
+    [503, 3],
+  ])('should give up on HTTP %i after %i attempts', async (status, expected) => {
+    const { context, lock } = fixture();
+    let attempts = 0;
+    const down: typeof fetch = async (input) => {
+      attempts += new Request(input).url === lock.tlc.url ? 1 : 0;
+      return new Response(undefined, { status });
+    };
+
+    await expect(
+      setup(context, { tools: ['tlc'], lock, fetch: down, retryDelays: [0, 0], log: () => undefined }),
+    ).rejects.toThrow(`HTTP ${status}`);
+    expect(attempts).toBe(expected);
   });
 
   it('should print a different toolchain id when a tool is absent', async () => {

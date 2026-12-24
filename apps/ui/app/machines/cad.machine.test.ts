@@ -719,6 +719,8 @@ describe('cadMachine watched document', () => {
 
   it('should await the privately connecting client and fence binding and restore intents', async () => {
     const runtime = await import('@taucad/runtime/client');
+    // The connection loads these before it connects. Loaded here, a slow first load is not part of the wait below.
+    await Promise.all([import('@taucad/runtime/filesystem'), import('#telemetry/runtime-telemetry.js')]);
     const client = createMockRuntimeClient();
     const ready = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
@@ -1176,7 +1178,12 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
     const preview = selectCadFieldPreview(f.actor.getSnapshot());
     expect(preview).toBeDefined();
-    f.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    f.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
     f.actor.send({ type: 'setEntryPath', entryPath: 'other.ts' });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);

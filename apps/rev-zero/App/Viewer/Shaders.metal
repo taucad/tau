@@ -21,7 +21,8 @@ static float kept(float3 world, constant Frame &frame) { return frame.cut.w - do
 struct Instance {
     float4x4 transform;
     float4 color;
-    float4 look;       // x: selected, y: metalness, z: roughness
+    float4 look;       // x: selected, y: metalness, z: roughness, w: has a picture
+    float4 laid;       // across for s and t, up for s and t, in pictures for each unit of the part
 };
 
 // Colours arrive as people write them (sRGB); light is added up in linear space.
@@ -36,6 +37,10 @@ struct SurfaceOut {
     float3 normal;
     float4 color [[flat]];
     float4 look [[flat]];
+    // In the part's own space, so a picture stays with a part that moves.
+    float3 local;
+    float3 facing;
+    float4 laid [[flat]];
 };
 
 struct Surface {
@@ -44,6 +49,10 @@ struct Surface {
     float3 normal;
     float4 color [[flat]];
     float4 look [[flat]];
+    // In the part's own space, so a picture stays with a part that moves.
+    float3 local;
+    float3 facing;
+    float4 laid [[flat]];
 };
 
 // What a polished surface mirrors: a bright room above a dim floor, with a tall lamp on each side. Roughness
@@ -75,10 +84,30 @@ vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[
     out.normal = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z) * sign(dot(cross(x, y), z));
     out.color = instance.color;
     out.look = instance.look;
+    out.local = float3(in.position);
+    out.facing = normal;
+    out.laid = instance.laid;
     return out;
 }
 
-fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame [[buffer(2)]]) {
+// A picture laid on from the six sides, as `laid_on` in the core's export.rs does. Between two sides one fades into
+// the other. Its rows run down and `up` runs up.
+static float3 picture(texture2d<float> image, float3 at, float3 facing, float4 laid) {
+    constexpr sampler repeating(address::repeat, filter::linear, mip_filter::linear, max_anisotropy(4));
+    float3 side = select(float3(-1), float3(1), facing >= 0);
+    float2 sides[3] = {float2(at.y * side.x, at.z), float2(-at.x * side.y, at.z), float2(at.x, at.y * side.z)};
+    float3 share = pow(abs(facing), float3(8));
+    share /= max(share.x + share.y + share.z, 1e-6);
+    float3 color = 0;
+    for (int i = 0; i < 3; i++) {
+        float2 place = float2(dot(sides[i], laid.xy), -dot(sides[i], laid.zw));
+        color += image.sample(repeating, place).rgb * share[i];
+    }
+    return color;
+}
+
+fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame [[buffer(2)]],
+                                 texture2d<float> image [[texture(0)]]) {
     float3 view = normalize(frame.eye.xyz - in.world);
     float3 normal = normalize(in.normal);
     // In a model cut open, the inside of a surface is where the cut went through material.
@@ -94,6 +123,7 @@ fragment float4 surface_fragment(Surface in [[stage_in]], constant Frame &frame 
     float narrow = 3 / pow(roughness, 4);
     float shine = pow(saturate(dot(normal, normalize(key + view))), narrow) * 0.10 * clamp(sqrt(narrow / 48), 0.3, 5.0);
     float3 base = linear(in.color.rgb);
+    if (in.look.w > 0) base *= picture(image, in.local, normalize(in.facing), in.laid);
     float3 color = base * light + rim + shine;
     if (metal > 0) {
         // A metal has no colour of its own beneath the surface: it tints what it mirrors.

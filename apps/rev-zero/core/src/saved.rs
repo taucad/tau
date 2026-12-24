@@ -7,7 +7,7 @@
 use std::hash::Hash;
 
 use crate::codec::{Reader, Writer};
-use crate::engine::{Bounds, Build, Finish, Instance};
+use crate::engine::{Bounds, Build, Finish, Handle, Instance, Picture, Texture};
 use crate::kernel::{Identity, KeyHasher, Region, Shape, ShapeKey};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
@@ -23,7 +23,7 @@ pub(crate) fn build_key(
     files: &dyn Files,
     overrides: &[ParameterOverride],
 ) -> ShapeKey {
-    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "1" });
+    let mut hasher = KeyHasher::new(Identity { id: "saved build", version: "2" });
     for kernel in kernels {
         (kernel.id, kernel.version).hash(&mut hasher);
     }
@@ -88,9 +88,25 @@ impl Saved {
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
             w.f32(instance.finish.metalness);
             w.f32(instance.finish.roughness);
+            w.option(&instance.finish.texture, |w, texture| {
+                w.u64(texture.key);
+                [texture.across_s, texture.across_t, texture.up_s, texture.up_t].iter().for_each(|v| w.f32(*v));
+            });
             mode_out(w, instance.mode);
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
+        });
+        w.list(&build.handles, |w, handle| {
+            w.texts(&handle.parts);
+            w.bytes(handle.control.as_bytes());
+            [handle.position, handle.min, handle.max, handle.ratio].iter().for_each(|v| w.f64(*v));
+            w.u8(handle.turns.into());
+            point_out(w, &handle.pivot);
+            point_out(w, &handle.axis);
+        });
+        w.list(&build.pictures, |w, picture| {
+            w.u64(picture.key);
+            w.bytes(picture.path.as_bytes());
         });
         w.option(&build.bounds, |w, bounds| {
             point_out(w, &bounds.min);
@@ -113,12 +129,32 @@ impl Saved {
                 name: r.option(Reader::text)?,
                 transform: r.list(4, Reader::f32)?,
                 color: r.option(|r| r.list(4, Reader::f32))?,
-                finish: Finish { metalness: r.f32()?, roughness: r.f32()? },
+                finish: Finish {
+                    metalness: r.f32()?,
+                    roughness: r.f32()?,
+                    texture: r.option(|r| {
+                        Some(Texture {
+                            key: r.u64()?,
+                            across_s: r.f32()?,
+                            across_t: r.f32()?,
+                            up_s: r.f32()?,
+                            up_t: r.f32()?,
+                        })
+                    })?,
+                },
                 mode: mode_in(r)?,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,
             })
         })?;
+        let handles = r.list(80, |r| {
+            let (parts, control) = (r.texts()?, r.text()?);
+            let [position, min, max, ratio] = [r.f64()?, r.f64()?, r.f64()?, r.f64()?];
+            let turns = r.u8()? != 0;
+            let (pivot, axis) = (point_in(r)?.to_vec(), point_in(r)?.to_vec());
+            Some(Handle { parts, control, position, min, max, turns, ratio, pivot, axis })
+        })?;
+        let pictures = r.list(9, |r| Some(Picture { key: r.u64()?, path: r.text()? }))?;
         let bounds = r.option(|r| Some(Bounds { min: point_in(r)?.to_vec(), max: point_in(r)?.to_vec() }))?;
         let triangle_count = r.u64()?;
         let (warnings, degradations, echoes) = (r.texts()?, r.texts()?, r.texts()?);
@@ -128,6 +164,8 @@ impl Saved {
             shapes,
             build: Build {
                 instances,
+                handles,
+                pictures,
                 bounds,
                 triangle_count,
                 warnings,

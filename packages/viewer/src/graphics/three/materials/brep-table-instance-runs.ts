@@ -72,13 +72,17 @@ export const brepInstanceRunsOf = ({ host, counts }: BrepTablePack): ReadonlyMap
 export const brepInstanceBounds = (pack: BrepTablePack, instance: number): Box3 => {
   const { table, host } = pack;
   const boxes = drawnBrepTable(pack).floats(table.header.instances[instance]!.part, 'faceBoxes');
-  const box = new Box3();
+  // Plain numbers: a preview step reads every face of every faded instance, and an object a corner would be collected.
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let at = 0; at < boxes.length; at += 6) {
-    box.expandByPoint(new Vector3().fromArray(boxes, at)).expandByPoint(new Vector3().fromArray(boxes, at + 3));
+    for (let axis = 0; axis < 3; axis++) {
+      box[axis] = Math.min(box[axis]!, boxes[at + axis]!);
+      box[axis + 3] = Math.max(box[axis + 3]!, boxes[at + axis + 3]!);
+    }
   }
   const transform = [...new Float32Array(host.buffer, (host[3]! + instance * brepHostTransformWords) * 4, 12)];
   const [x0, y0, z0, x1, y1, z1] = transformBox(
-    [...box.min.toArray(), ...box.max.toArray()] as Parameters<typeof transformBox>[0],
+    box as unknown as Parameters<typeof transformBox>[0],
     transform as unknown as Parameters<typeof transformBox>[1],
   );
   return new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));

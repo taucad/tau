@@ -123,7 +123,7 @@ final class AgentSession {
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pack.effort)],
-            "system": [["type": "text", "text": .string(pack.instructions.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]],
+            "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
         ]
@@ -141,6 +141,11 @@ final class AgentSession {
             }
         }
         throw AccountError.signedOut
+    }
+
+    /// The same text every time, so the provider's prompt cache holds.
+    private static func instructions(_ pack: ContentPack) -> String {
+        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.

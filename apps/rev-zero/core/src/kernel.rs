@@ -16,7 +16,7 @@ use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
-use crate::engine::{EngineError, ExportFormat};
+use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
@@ -197,6 +197,7 @@ pub(crate) struct Part {
     pub recipe: Arc<dyn Recipe>,
     pub transform: Matrix,
     pub color: Option<[f32; 4]>,
+    pub finish: Finish,
     pub mode: DisplayMode,
     /// Byte range, in the entry file, of the outermost statement that made the part.
     pub span: Option<(u32, u32)>,

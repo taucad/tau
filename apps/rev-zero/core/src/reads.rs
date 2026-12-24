@@ -12,6 +12,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::engine::EngineError;
 use crate::kernel::{Input, Kernel, Plan, Stop};
+use crate::protocol::names_model_file;
 use crate::reuse;
 use crate::source::ParameterOverride;
 
@@ -42,6 +43,13 @@ pub(crate) fn resolve(path: &str, from: &str) -> Option<String> {
         }
     }
     Some(names.join("/"))
+}
+
+/// The path of a model file the assistant names, such as `shared/sizes.scad` for
+/// `./shared/sizes.scad`. `None` for one it may not write.
+#[uniffi::export]
+pub fn model_path(path: String) -> Option<String> {
+    resolve(&path, "").filter(|path| names_model_file(path.as_bytes()))
 }
 
 /// The folder a file is in.

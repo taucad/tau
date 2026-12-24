@@ -64,10 +64,23 @@ pub struct Instance {
     pub transform: Vec<f32>,
     /// Red, green, blue, alpha from 0 to 1; `None` when the model sets no colour.
     pub color: Option<Vec<f32>>,
+    pub finish: Finish,
     pub mode: DisplayMode,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
+}
+
+/// How a surface returns light. Every value runs from 0 to 1.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct Finish {
+    pub metalness: f32,
+    pub roughness: f32,
+}
+
+impl Finish {
+    /// Satin plastic, for whatever says nothing about its material.
+    pub(crate) const PLAIN: Self = Self { metalness: 0.0, roughness: 0.5 };
 }
 
 /// A finished build. Meshes are fetched separately, by key, so an unchanged part
@@ -325,6 +338,7 @@ impl State {
                     name: part.name.as_deref().map(str::to_owned),
                     transform: part.transform.to_columns_f32(),
                     color: region.color.or(part.color).map(Vec::from),
+                    finish: part.finish,
                     mode,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
@@ -411,12 +425,12 @@ impl Engine {
     }
 
     /// The project as it is now, with `source` as the text of the file it starts in. Files share
-    /// their bytes, so this copies only names.
+    /// their bytes, so this copies only names. The project itself keeps the text it has: a build
+    /// asked for before the model got another first file must not write over that file.
     fn snapshot(&self, source: &str) -> Project {
-        let mut project = self.project();
-        let entry = project.entry.clone();
-        project.files.set(&entry, source.as_bytes());
-        project.clone()
+        let mut project = self.project().clone();
+        project.files.set(&project.entry, source.as_bytes());
+        project
     }
 }
 

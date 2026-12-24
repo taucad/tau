@@ -79,11 +79,11 @@ final class AppModel {
     }
 
     func create(named name: String) async throws {
-        try await open(Project(name: name), source: "")
+        try await open(Project(name: name), files: [])
     }
 
     func open(_ project: Project) async throws {
-        try await open(project, source: store.source(of: project), files: store.files(of: project))
+        try await open(project, files: store.files(of: project))
     }
 
     /// Open a copy of an example, so that anything can be changed in it.
@@ -94,11 +94,11 @@ final class AppModel {
         try await open(project)
     }
 
-    private func open(_ project: Project, source: String, files: [ProjectFile] = []) async throws {
+    private func open(_ project: Project, files: [ProjectFile]) async throws {
         guard let renderer else { throw AppError.noGraphics }
         await close()
-        try await store.save(project, source: source)
-        let document = ModelDocument(project: project, source: source, files: files, store: store, device: renderer.device)
+        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device)
+        await document.saveNow()
         self.document = document
         document.open()
         await reload()

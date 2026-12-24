@@ -2,13 +2,13 @@
 /**
  * The faces of a part as a set. A kernel may list the same faces in another order after an edit, and may start a loop
  * at another corner, run it the other way, turn a plane's frame, put a corner on a straight edge or cut a whole circle
- * or tube open at another angle; none of these changes what is drawn. Two parts are the same when their faces pair off, one to one, on the same surface with the
- * same trims.
+ * or tube open at another angle; none of these changes what is drawn. Two parts are the same when their faces pair off,
+ * one to one, on the same surface with the same trims.
  */
 import type { WritableSection } from '#artifact.js';
 import { angularU, angularV, dot, frameWords, lengthV, placed, placeFrame, tau, twoSteps } from '#compare-numbers.js';
 import type { Numbers } from '#compare-numbers.js';
-import { curveType, faceKind } from '#constants.js';
+import { curveType, faceFlag, faceKind } from '#constants.js';
 import { surfaceRecordLength } from '#records.js';
 import type { PartWords } from '#records.js';
 
@@ -35,13 +35,18 @@ type Loop = Readonly<{
   length: number;
   /** The poles of the Bézier curves, `u, v, w` each, from one weight on. */
   poles: Float64Array;
-  /** The least `u` and the least `v` of its ends and centres: the same from any start and either way round. */
+  /** The least and the most `u` and `v` of its ends and centres: the same from any start and either way round. */
   lowU: number;
   lowV: number;
+  highU: number;
+  highV: number;
 }>;
 
 /** A direction no model is built on, along which few faces end at one place. */
 const probe = [0.5377, 0.2683, 0.7993] as const;
+
+/** What a key takes of its second number, so that two faces or loops seldom share the sum. */
+const mix = 0.618;
 
 /** How near a whole turn an angle is one, in radians. */
 const wholeTurn = 1e-5;
@@ -66,8 +71,7 @@ const mapLoops = (
   const sense = xu * yv < xv * yu ? -1 : 1;
   const size = Math.hypot(xu, xv);
   const turn = Math.atan2(xv, xu);
-  let lowU = 0;
-  let lowV = 0;
+  let [lowU, lowV, highU, highV] = [0, 0, 0, 0];
   // oxlint-disable-next-line max-params -- where to write a point, and the point.
   const place = (out: Float64Array, at: number, u: number, v: number): void => {
     const x = xu * u + yu * v + du;
@@ -76,6 +80,8 @@ const mapLoops = (
     out[at + 1] = y;
     lowU = x < lowU ? x : lowU;
     lowV = y < lowV ? y : lowV;
+    highU = x > highU ? x : highU;
+    highV = y > highV ? y : highV;
   };
   const read = values.curves;
   const loops: Loop[] = [];
@@ -83,8 +89,8 @@ const mapLoops = (
   for (let loop = first; loop < first + words.faces[face * 16 + 3]!; loop++) {
     const start = words.loops[loop * 4]!;
     const count = words.loops[loop * 4 + 1]!;
-    lowU = Number.POSITIVE_INFINITY;
-    lowV = Number.POSITIVE_INFINITY;
+    [lowU, lowV] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+    [highU, highV] = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
     for (let curve = start; curve < start + count; curve++) {
       const [at, word] = [curve * stride, curve * 8];
       const header = words.curves[word]!;
@@ -120,58 +126,71 @@ const mapLoops = (
         }
       }
     }
-    loops.push({ curves, from: start * stride, length: count * stride, poles, lowU, lowV });
+    loops.push({ curves, from: start * stride, length: count * stride, poles, lowU, lowV, highU, highV });
   }
   return loops;
 };
 
-/** A part's frames where they are drawn, twelve words a face, and where along the probe its faces end. */
+/**
+ * A part's frames where they are drawn, twelve words a face, and a number for each face, its key: one that is the same
+ * for every frame the comparison takes for one surface and from every start of a loop, and that few faces share.
+ */
 const readerOf = (side: PartSide, faces: readonly number[]) => {
   const { words, values, pose, scale } = side;
   const frames = new Float64Array((words.faces.length / 16) * frameWords);
-  /**
-   * Where a face ends along the probe: a plane as far as its corners and whole circles reach, another at a corner of its
-   * box. It is the same for every frame the comparison takes for one surface, and from every start of a loop.
-   */
-  const endOf = (face: number): number => {
+  const place = (face: number): number => {
+    placeFrame(frames, pose, scale, values.surfaces, words.faces[face * 16 + 1]!, face * frameWords);
+    return face;
+  };
+  const keyOf = (face: number): number => {
     const at = face * 16;
-    const kind = words.faces[at]!;
-    const record = words.faces[at + 1]!;
-    const frame = face * frameWords;
-    placeFrame(frames, pose, scale, values.surfaces, record, frame);
+    const own = words.faces[at + 1]!;
+    const isOffset = words.faces[at] === faceKind.offsetOf;
+    // An offset face is drawn in the frame of its base, which may sit elsewhere in the same surface.
+    const base = place(isOffset ? words.surfaces[own + frameWords]! : face);
+    const by = isOffset ? values.surfaces[own + frameWords + 1]! * scale : 0;
+    const kind = words.faces[base * 16]!;
+    const record = words.faces[base * 16 + 1]!;
+    const frame = base * frameWords;
     const o = dot(frames, frame, probe, 0);
     const x = dot(frames, frame + 3, probe, 0);
     const y = dot(frames, frame + 6, probe, 0);
+    const z = dot(frames, frame + 9, probe, 0);
     if (kind === faceKind.bezierSet) {
-      // Its frame is the identity and its poles are in part space: the first of them, after two headers of four words.
-      const pole = record + frameWords + 8;
-      const w = values.surfaces[pole + 3]!;
-      const row = (axis: number): number => placed(pose, axis, values.surfaces, pole, w) / w;
-      return row(0) * probe[0] + row(1) * probe[1] + row(2) * probe[2];
-    }
-    if (kind === faceKind.offsetOf) {
-      // Drawn in the frame of its base, which may sit elsewhere in the same surface.
-      const base = words.surfaces[record + frameWords]!;
-      placeFrame(frames, pose, scale, values.surfaces, words.faces[base * 16 + 1]!, base * frameWords);
-      return 0;
+      // Its frame is the identity and its poles are in part space, after two headers of four words: many patches may
+      // start at one point, and few end at one too.
+      const poleAt = (pole: number): number => {
+        const w = values.surfaces[pole + 3]!;
+        const row = (axis: number): number => placed(pose, axis, values.surfaces, pole, w) / w;
+        return row(0) * probe[0] + row(1) * probe[1] + row(2) * probe[2];
+      };
+      const first = record + frameWords + 8;
+      const count = (words.surfaces[record + frameWords]! + 1) * (words.surfaces[record + frameWords + 1]! + 1);
+      return poleAt(first) + mix * poleAt(first + 4 * (count - 1)) + by;
     }
     if (kind !== faceKind.plane) {
-      const [u, v] = [values.faces[at + 7]!, values.faces[at + 10]!];
-      const z = dot(frames, frame + 9, probe, 0);
+      const [u, v, top] = [values.faces[at + 7]!, values.faces[at + 9]!, values.faces[at + 10]!];
       if (kind === faceKind.revgen) {
-        return o + Math.cos(u) * x + Math.sin(u) * y + v * z;
+        // Many may turn about one origin: the first pole of the meridian tells them apart.
+        const pole = record + frameWords + 4;
+        const rise = (values.surfaces[pole]! + mix * values.surfaces[pole + 1]!) / values.surfaces[pole + 2]!;
+        return o + Math.cos(u) * x + Math.sin(u) * y + top * z + rise * scale + by;
       }
       const radius = values.surfaces[record + frameWords]! * scale;
-      const along = angularV.has(kind) ? radius * Math.sin(v) : v * scale;
+      const height = (to: number): number => (angularV.has(kind) ? radius * Math.sin(to) : to * scale) * z;
       // A tube may be cut open anywhere.
-      const around = values.faces[at + 8]! - u > tau - wholeTurn ? 0 : Math.cos(u) * x + Math.sin(u) * y;
-      return o + radius * around + along * z;
+      const isAround = values.faces[at + 8]! - u > tau - wholeTurn;
+      const around = isAround ? 1 : Math.cos(u) * x + Math.sin(u) * y;
+      // Its origin may sit anywhere on its axis, so each end counts from there.
+      return o + radius * around + height(top) + mix * (o + height(v)) + by;
     }
+    // A plane reaches from its nearest to its farthest corner or side of a circle.
     const across = Math.hypot(x, y);
-    let far = Number.NEGATIVE_INFINITY;
-    const reach = (u: number, v: number, by = 0): void => {
-      const to = u * x + v * y + by * across;
-      far = to > far ? to : far;
+    let [near, far] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    const reach = (u: number, v: number, radius = 0): void => {
+      const [to, round] = [u * x + v * y, radius * across];
+      far = to + round > far ? to + round : far;
+      near = to - round < near ? to - round : near;
     };
     if (words.faces[at + 3] === 0) {
       for (const u of [7, 8]) {
@@ -198,30 +217,55 @@ const readerOf = (side: PartSide, faces: readonly number[]) => {
         }
       }
     }
-    return o + far * scale;
+    // The sides of a pyramid all reach its apex, and each has its own nearest corner.
+    return o + far * scale + mix * (o + near * scale) + by;
   };
-  return { ...side, frames, ends: faces.map((face) => endOf(face)) };
+  return { ...side, frames, keys: faces.map((face) => keyOf(face)) };
 };
 
 /** A surface of revolution about its frame's axis, whose `u` is the angle. */
 const isRound = (kind: number): boolean => kind >= faceKind.cylinder && kind <= faceKind.torus;
 
-/** Pair some items off with others, each with the first left that is the same: at its own place, most often. */
-const pairOff = <Item>(
-  some: readonly Item[],
-  others: readonly Item[],
-  same: (a: Item, b: Item) => boolean,
-): boolean => {
-  const left: Array<Item | undefined> = [...others];
-  return (
-    some.length === others.length &&
-    some.every((item, place) => {
-      const isHere = (index: number): boolean => left[index] !== undefined && same(item, left[index]);
-      const found = isHere(place) ? place : left.findIndex((_, index) => index !== place && isHere(index));
-      left[found] = undefined;
-      return found !== -1;
-    })
-  );
+/**
+ * Pair items off with others, each with the first left that is the same: at its own place, most often.
+ * @param keys - A number for each item.
+ * @param others - The same number for each of the others.
+ * @param reach - The most by which the numbers of two that are the same differ.
+ * @param same - Whether an item and one of the others are the same.
+ * @returns What finds an item's partner and takes it: its place, or -1.
+ */
+// oxlint-disable-next-line max-params -- two lists by their keys, and how they are compared.
+const pairing = (
+  keys: readonly number[],
+  others: readonly number[],
+  reach: number,
+  same: (item: number, other: number) => boolean,
+): ((item: number) => number) => {
+  const taken = new Uint8Array(others.length);
+  const cellOf = (key: number): number => Math.floor(key / (4 * reach));
+  let cells: Map<number, number[]> | undefined;
+  return (item) => {
+    const key = keys[item]!;
+    const takes = (other: number): boolean => {
+      // Numbers that are none pair with none.
+      if (taken[other] !== 0 || !(Math.abs(key - others[other]!) <= reach) || !same(item, other)) {
+        return false;
+      }
+      taken[other] = 1;
+      return true;
+    };
+    if (takes(item)) {
+      return item;
+    }
+    cells ??= Map.groupBy(others.keys(), (other) => cellOf(others[other]!));
+    for (const cell of new Set([cellOf(key - reach), cellOf(key + reach)])) {
+      const found = cells.get(cell)?.find((other) => takes(other));
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return -1;
+  };
 };
 
 /**
@@ -229,20 +273,17 @@ const pairOff = <Item>(
  * @param from - One part, as a program draws it.
  * @param to - The other, as a kernel built it.
  * @param faces - The faces of each to pair off.
- * @param tolerances - The largest difference of a length and of an angle, and whether a circle or a tube may be cut open
- *   at another angle.
- * @returns The largest difference of the pairs' numbers, or undefined when a face has no partner.
+ * @param tolerances - The largest difference of a length and of an angle.
+ * @returns The largest difference of the pairs' numbers, or undefined when a face has no partner; and whether a face
+ *   with none has trims the kernel's writer only came near to.
  */
 // oxlint-disable-next-line max-lines-per-function, max-params -- two parts, their faces and the tolerances; the tests of a pair of faces, from their surface to their curves.
 export function matchFaces(
   from: PartSide,
   to: PartSide,
   faces: Readonly<Record<'from' | 'to', readonly number[]>>,
-  tolerances: Readonly<{ length: number; angle: number; anySeam: boolean }>,
-): number | undefined {
-  if (faces.from.length !== faces.to.length) {
-    return undefined;
-  }
+  tolerances: Readonly<{ length: number; angle: number }>,
+): Readonly<{ error: number | undefined; approximatedTrims: boolean }> {
   const [a, b] = [readerOf(from, faces.from), readerOf(to, faces.to)];
   /** The largest difference seen since a pair began, and `size` its coordinates' magnitude. */
   let [error, size] = [0, 0];
@@ -355,7 +396,7 @@ export function matchFaces(
       size = 0;
       return samePatches(first, second) ? unmoved : undefined;
     }
-    const isSpun = tolerances.anySeam && isRound(kind);
+    const isSpun = isRound(kind);
     for (let word = kind === faceKind.plane || isSpun ? 9 : 3; word < frameWords; word++) {
       if (!near(p[f + word]!, q[g + word]!, tolerances.angle)) {
         return undefined;
@@ -470,8 +511,8 @@ export function matchFaces(
         sameV(x[i + 2]! + turnsV, y[j + 2]!) &&
         // On a cylinder or cone its radius is an angle one way and a length, which scales, the other.
         (isPlane ? sameLength(radius, y[j + 3]!) : a.scale === b.scale && near(radius, y[j + 3]!, tolerances.angle)) &&
-        ((tolerances.anySeam && Math.abs(sweep) > tau - wholeTurn) ||
-          sameAngle(isBack ? start + sweep : start, y[j + 4]!)) &&
+        // Where a whole circle starts is the kernel's choice.
+        (Math.abs(sweep) > tau - wholeTurn || sameAngle(isBack ? start + sweep : start, y[j + 4]!)) &&
         // A sweep is no angle modulo a turn: a full circle is not an empty arc.
         near(isBack ? -sweep : sweep, y[j + 5]!, tolerances.angle)
       );
@@ -558,15 +599,14 @@ export function matchFaces(
     }
     return { ...loop, curves: kept, from: 0, length };
   };
+  /** A number few loops of the present face share, the same whole turns away: an angle counts as the length it may err by. */
+  const keyOf = ({ lowU, highU, lowV, highV }: Loop): number => {
+    const asLength = tolerances.length / tolerances.angle;
+    const of = (x: number, isAngle: boolean): number => (isAngle ? Math.sin(x) * asLength : x);
+    return of(lowU, isAngleU) + mix * of(highU, isAngleU) + mix ** 3 * (of(lowV, isAngleV) + mix * of(highV, isAngleV));
+  };
   const sameLoop = (p: Loop, q: Loop): boolean => {
-    // Most of a face's other loops begin elsewhere.
-    const slack = 4 * Math.max(tolerances.length, tolerances.angle);
-    const steps = (size + Math.abs(q.lowU) + Math.abs(q.lowV)) * 2 ** -20;
-    const isApart = (by: number): boolean => Math.abs(by) > slack && Math.abs(by) > steps;
     setTurns(p.lowU, p.lowV, q.lowU, q.lowV);
-    if (isApart(p.lowU + turnsU - q.lowU) || isApart(p.lowV + turnsV - q.lowV)) {
-      return false;
-    }
     return sameRound(p, q) || sameRound(straightened(p), straightened(q));
   };
   /** Whether a face goes once round its axis with nothing on its boundary but two circles, and so looks the same turned. */
@@ -608,15 +648,16 @@ export function matchFaces(
     if (!between) {
       return false;
     }
-    const own = a.words.faces[at]!;
+    const ownKind = a.words.faces[at]!;
     // An `offsetOf` face is trimmed in the frame and the parameters of its base.
     const kind =
-      own === faceKind.offsetOf ? a.words.faces[a.words.surfaces[a.words.faces[at + 1]! + frameWords]! * 16]! : own;
+      ownKind === faceKind.offsetOf
+        ? a.words.faces[a.words.surfaces[a.words.faces[at + 1]! + frameWords]! * 16]!
+        : ownKind;
     [isAngleU, isAngleV, isPlane] = [angularU.has(kind), angularV.has(kind), kind === faceKind.plane];
-    const map: ParameterMap =
-      tolerances.anySeam && isTube(face)
-        ? [1, 0, b.values.faces[twin + 7]! - a.values.faces[at + 7]!, 0, between[4], between[5]]
-        : between;
+    const map: ParameterMap = isTube(face)
+      ? [1, 0, b.values.faces[twin + 7]! - a.values.faces[at + 7]!, 0, between[4], between[5]]
+      : between;
     const [xu, yu, du, xv, yv, dv] = map;
     const scaleV = lengthV.has(kind) ? b.scale : 1;
     const scaleU = isPlane ? b.scale : 1;
@@ -648,29 +689,51 @@ export function matchFaces(
       loops = mapLoops(b, other, [scaleU, 0, 0, 0, scaleV, 0], roomB);
       drawnLoops.set(other, loops);
     }
-    return pairOff(mapLoops(a, face, map, roomA), loops, sameLoop);
+    const own = mapLoops(a, face, map, roomA);
+    if (own.length < 2) {
+      return own.every((loop, index) => sameLoop(loop, loops[index]!));
+    }
+    let far = size;
+    for (const { lowU, highU, lowV, highV } of loops) {
+      far = Math.max(far, size + Math.max(-lowU, highU, -lowV, highV));
+    }
+    const partnerOf = pairing(
+      own.map((loop) => keyOf(loop)),
+      loops.map((loop) => keyOf(loop)),
+      4 * Math.max(tolerances.length, twoSteps(far)),
+      (loop, other) => sameLoop(own[loop]!, loops[other]!),
+    );
+    return own.every((_, loop) => partnerOf(loop) !== -1);
   };
 
-  // Faces that end at about one place along the probe: few, unless many end on one plane across it.
-  const { ends } = b;
+  // As far as a coordinate or a key goes: a key is a sum that may cancel.
   let extent = 0;
-  for (const end of ends) {
-    extent = Math.max(extent, Math.abs(end));
-  }
-  const reach = 4 * Math.max(tolerances.length, tolerances.angle * extent, twoSteps(extent));
-  const cellOf = (end: number): number => Math.floor(end / (8 * reach));
-  const cells = Map.groupBy(faces.to, (_, index) => cellOf(ends[index]!));
-  const isMatched = faces.from.every((face, index) => {
-    const end = a.ends[index]!;
-    for (const cell of new Set([cellOf(end - reach), cellOf(end + reach)])) {
-      const left = cells.get(cell) ?? [];
-      const found = left.findIndex((other) => attempt(() => sameFace(face, other)));
-      if (found !== -1) {
-        left.splice(found, 1);
-        return true;
-      }
+  for (const { frames, keys } of [a, b]) {
+    for (let frame = 0; frame < frames.length; frame += frameWords) {
+      extent = Math.max(extent, Math.abs(frames[frame]!), Math.abs(frames[frame + 1]!), Math.abs(frames[frame + 2]!));
     }
-    return false;
+    for (const key of keys) {
+      extent = Math.max(extent, Math.abs(key));
+    }
+  }
+  const partnerOf = pairing(
+    a.keys,
+    b.keys,
+    8 * Math.max(tolerances.length, tolerances.angle * extent, twoSteps(extent)),
+    (index, other) => attempt(() => sameFace(faces.from[index]!, faces.to[other]!)),
+  );
+  const partners = new Set<number>();
+  const without = faces.from.filter((_, index) => {
+    const partner = partnerOf(index);
+    partners.add(partner);
+    return partner === -1;
   });
-  return isMatched ? error : undefined;
+  const others = faces.to.filter((_, index) => !partners.has(index));
+  const isApproximated = ({ words }: PartSide, face: number): boolean =>
+    (words.faces[face * 16 + 4]! & faceFlag.approximatedTrims) !== 0;
+  return {
+    error: without.length + others.length === 0 ? error : undefined,
+    approximatedTrims:
+      without.some((face) => isApproximated(from, face)) || others.some((face) => isApproximated(to, face)),
+  };
 }

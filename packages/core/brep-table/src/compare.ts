@@ -53,6 +53,12 @@ export type OutputComparison = Readonly<{
   unattributed: boolean;
   /** Whether the tables agree on their faces and not on how they list them: the kernel's order, loops or corners differ. */
   relisted: boolean;
+  /**
+   * Whether a face that found no partner, in either table, has `approximatedTrims`: the kernel's writer left out edges
+   * under its resolution or only came near to a curve, so the difference may be the writer's. False between tables that
+   * place their parts differently, whose faces are not compared.
+   */
+  approximatedTrims: boolean;
 }>;
 
 type Values = Readonly<Record<WritableSection, ArrayLike<number>>>;
@@ -64,6 +70,7 @@ type Findings = {
   readonly attributed: number[];
   unattributed: boolean;
   relisted: boolean;
+  approximatedTrims: boolean;
 };
 
 const nothingFound = (): Findings => ({
@@ -72,6 +79,7 @@ const nothingFound = (): Findings => ({
   attributed: [],
   unattributed: false,
   relisted: false,
+  approximatedTrims: false,
 });
 
 const sections: readonly WritableSection[] = ['faces', 'surfaces', 'curves', 'trimPoles'];
@@ -113,9 +121,9 @@ const placesOf = ({ poses }: Pick<PartPair, 'poses'>) => {
  * Pair the faces of a part off with the new table's as a set.
  * @param pair - The part.
  * @param faces - The faces to pair, for a part whose order already pairs the others; all of them, between two structures.
- * @returns The largest difference, or undefined when they are other faces.
+ * @returns What {@link matchFaces} found.
  */
-const matchPart = (pair: PartPair, faces?: readonly number[]): number | undefined => {
+const matchPart = (pair: PartPair, faces?: readonly number[]): ReturnType<typeof matchFaces> => {
   const { words, newWords, predicted, actual, options } = pair;
   const { poseA, poseB, scaleA, scaleB } = placesOf(pair);
   const all = ({ faces: list }: PartWords): number[] => Array.from({ length: list.length / 16 }, (_, face) => face);
@@ -123,8 +131,7 @@ const matchPart = (pair: PartPair, faces?: readonly number[]): number | undefine
     { words, values: predicted, pose: poseA, scale: scaleA },
     { words: newWords, values: actual, pose: poseB, scale: scaleB },
     { from: faces ?? all(words), to: faces ?? all(newWords) },
-    // The kernel moves a seam only with the structure; where that holds, the word that places it is wrong.
-    { ...options, anySeam: faces === undefined },
+    options,
   );
 };
 
@@ -524,15 +531,16 @@ const comparePart = (pair: PartPair, total: Findings): void => {
     }
   }
   // What differs in its place in the list may be listed elsewhere, or another way.
-  const matched = others.length === 0 ? 0 : matchPart(pair, others);
-  if (matched === undefined) {
+  const matched = others.length === 0 ? undefined : matchPart(pair, others);
+  if (matched && matched.error === undefined) {
     isFirstEnough = false;
     for (const face of others) {
       compareAt(face);
     }
   }
-  total.maxError = Math.max(total.maxError, findings.maxError, matched ?? 0);
-  total.relisted ||= matched !== undefined && others.length > 0;
+  total.maxError = Math.max(total.maxError, findings.maxError, matched?.error ?? 0);
+  total.relisted ||= matched?.error !== undefined;
+  total.approximatedTrims ||= matched?.approximatedTrims === true;
   total.differing.push(...findings.differing);
   total.attributed.push(...findings.attributed);
   total.unattributed ||= findings.unattributed;
@@ -638,11 +646,11 @@ export function compareOutputs(
       comparePart(sides, findings);
       continue;
     }
-    const matched = matchPart(sides);
-    if (matched === undefined) {
-      return { ...nothingFound(), unattributed: true };
+    const { error, approximatedTrims } = matchPart(sides);
+    if (error === undefined) {
+      return { ...nothingFound(), unattributed: true, approximatedTrims };
     }
-    findings.maxError = Math.max(findings.maxError, matched);
+    findings.maxError = Math.max(findings.maxError, error);
     findings.relisted = true;
   }
   // Tables that differ in one part are not the same faces listed otherwise, whatever the other parts are.

@@ -22,3 +22,5 @@ export default defineConfig({
     },
   },
 });
+
+// Browser lane proof run; reverted before merge.

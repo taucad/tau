@@ -31,3 +31,5 @@ Quote focused test paths containing `$` so the shell preserves route parameters.
 - Derive selector trigger labels from the same selected-state authority as their menus. Theme labels use the durable preference that also drives SSR and rendering; do not create a second display-only source.
 - Keep Better Auth multi-session disabled; do not wire its plugins, endpoints, or UI.
 - Global React Query side effects consume the root shared `QueryClient`; do not create a second client.
+
+<!-- Browser lane proof run; reverted before merge. -->

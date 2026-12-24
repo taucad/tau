@@ -1,4 +1,4 @@
-import type { Group, LineSegments, Object3D, Vector2 } from 'three';
+import type { BufferAttribute, Group, LineSegments, Object3D, Vector2 } from 'three';
 import { DoubleSide, InterleavedBufferAttribute } from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -12,6 +12,7 @@ import {
   gltfEdgeSelectedColor,
 } from '#graphics/three/overlay-colors.constants.js';
 import type { ModelComponentEmphasis } from '#graphics/three/materials/model-component-appearance.js';
+import { holdGeometry, releaseGeometry } from '#graphics/three/utils/shared-geometry.js';
 import { viewportRenderTiers } from '#graphics/three/utils/render-order.utils.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
@@ -127,6 +128,17 @@ export function deindexPositions(array: Float32Array, indices: Uint32Array | Uin
   return out;
 }
 
+/** The positions of a `KHR_mesh_quantization` attribute, which stores integers, as tightly packed floats. */
+function decodeQuantizedPositions(attribute: BufferAttribute | InterleavedBufferAttribute): Float32Array {
+  const out = new Float32Array(attribute.count * 3);
+  for (let vertex = 0; vertex < attribute.count; vertex++) {
+    out[vertex * 3] = attribute.getX(vertex);
+    out[vertex * 3 + 1] = attribute.getY(vertex);
+    out[vertex * 3 + 2] = attribute.getZ(vertex);
+  }
+  return out;
+}
+
 /**
  * Extract positions from a LineSegments geometry, handling both regular and interleaved buffers.
  * Returns a freshly-allocated `Float32Array` ready to be passed to `LineSegmentsGeometry.setPositions`
@@ -151,6 +163,11 @@ function extractPositions(lineSegments: LineSegments): Float32Array | undefined 
   const indexAttribute = geometry.index;
   const indices = indexAttribute?.array as Uint32Array | Uint16Array | undefined;
 
+  if (positionAttribute.normalized || !(positionAttribute.array instanceof Float32Array)) {
+    const decoded = decodeQuantizedPositions(positionAttribute);
+    return indices ? deindexPositions(decoded, indices) : decoded;
+  }
+
   if (positionAttribute instanceof InterleavedBufferAttribute) {
     if (indices) {
       return extractFromInterleavedIndexed(positionAttribute, indices);
@@ -158,7 +175,7 @@ function extractPositions(lineSegments: LineSegments): Float32Array | undefined 
     return extractFromInterleavedNonIndexed(positionAttribute);
   }
 
-  const array = positionAttribute.array as Float32Array;
+  const { array } = positionAttribute;
 
   if (indices) {
     return deindexPositions(array, indices);
@@ -344,6 +361,11 @@ type ApplyFatLineSegmentsOptions = Readonly<{
   edgeColor?: number;
   /** Keep a live pose target as the parent when edges are expanded after presentation. */
   preserveSourceNodes?: boolean;
+  /**
+   * Fat lines another scene already draws, by the source geometry they were de-indexed from. This scene then holds
+   * them too.
+   */
+  heldFatLines?: ReadonlyMap<LineSegments['geometry'], LineSegmentsGeometry>;
 }>;
 
 /**
@@ -489,7 +511,9 @@ export function applyFatLineSegments(
   // Single material instance shared across every wrapped fat line — the R1 perf win.
   const sharedMaterial = createGltfFatLineMaterial({ backend, resolution, edgeColor });
 
-  const prototypes = new Map<LineSegments['geometry'], LineSegmentsGeometry>();
+  const prototypes = new Map(options.heldFatLines);
+  const heldSources = new Set<LineSegments['geometry']>();
+  const replacedSources = new Set<LineSegments['geometry']>();
   for (const { parent, lineSegments } of sources) {
     const fatLine = wrapAsFatLineSegments(lineSegments, sharedMaterial, {
       backend,
@@ -497,6 +521,9 @@ export function applyFatLineSegments(
     });
     if (!fatLine) {
       continue;
+    }
+    if (options.heldFatLines?.has(lineSegments.geometry)) {
+      heldSources.add(lineSegments.geometry);
     }
 
     if (options.preserveSourceNodes) {
@@ -538,7 +565,7 @@ export function applyFatLineSegments(
     if (options.preserveSourceNodes) {
       continue;
     }
-    lineSegments.geometry.dispose();
+    replacedSources.add(lineSegments.geometry);
     if (Array.isArray(lineSegments.material)) {
       for (const material of lineSegments.material) {
         material.dispose();
@@ -546,6 +573,12 @@ export function applyFatLineSegments(
     } else {
       lineSegments.material.dispose();
     }
+  }
+  for (const source of heldSources) {
+    holdGeometry(prototypes.get(source)!);
+  }
+  for (const source of replacedSources) {
+    releaseGeometry(source);
   }
 }
 

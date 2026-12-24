@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanzoomObject, PanzoomOptions } from '@panzoom/panzoom';
@@ -343,6 +344,67 @@ describe('SvgViewer', () => {
       .findLast((payload) => payload.type === 'cameraViewChanged');
     expect(cameraViewEvent?.verticalSpan).toBeCloseTo(0.009, 12);
   });
+
+  it('should drag the drawing under a still viewBox, and write the viewBox once on release', async () => {
+    render(<SvgViewer artifact={geometry} />);
+    await waitFor(() => {
+      expect(mocks.panzoom).toHaveBeenCalledOnce();
+    });
+    const root = viewerRoot().querySelector('#panzoom-root')!;
+    const viewport = viewerRoot().querySelector('svg')!;
+    // The test DOM has no pointer capture.
+    viewport.setPointerCapture = vi.fn();
+    const [, options] = mocks.panzoom.mock.calls[0]!;
+    const move = (transform: { scale: number; x: number; y: number }): void => {
+      act(() => {
+        options.setTransform!(root as SVGElement, transform, options);
+      });
+    };
+
+    viewport.dispatchEvent(new MouseEvent('pointerdown'));
+    move({ scale: 1, x: 100, y: -50 });
+    expect(viewport.getAttribute('viewBox')).toBe('-2 -4 24 18');
+    // 0.03 units per pixel.
+    const [x, y] = /^translate\((\S+) (\S+)\)$/.exec(root.getAttribute('transform')!)!.slice(1).map(Number);
+    expect(x).toBeCloseTo(3, 10);
+    expect(y).toBeCloseTo(-1.5, 10);
+
+    // A pinch changes the scale, which the viewBox carries.
+    move({ scale: 2, x: 12, y: 34 });
+    expect(viewport.getAttribute('viewBox')).toBe('-2.36 -5.02 12 9');
+    expect(root.hasAttribute('transform')).toBe(false);
+
+    move({ scale: 2, x: 0, y: 0 });
+    expect(viewport.getAttribute('viewBox')).toBe('-2.36 -5.02 12 9');
+    act(() => {
+      viewport.dispatchEvent(new MouseEvent('pointerup'));
+    });
+    expect(viewport.getAttribute('viewBox')).toBe('-2 -4 12 9');
+    expect(root.hasAttribute('transform')).toBe(false);
+  });
+
+  it('should show the nodes the sanitizer checked, parsed once', async () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    render(
+      <StrictMode>
+        <SvgViewer artifact={{ ...geometry, content: `${geometry.content}\n<!-- one parse -->` }} />
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(viewerRoot().querySelectorAll('[data-slot="geometry"] path')).toHaveLength(1);
+    });
+    // Strict mode computes the drawing twice.
+    expect(parse).toHaveBeenCalledTimes(2);
+    parse.mockRestore();
+  });
+
+  it.each(['text <svg xmlns="http://www.w3.org/2000/svg"></svg>', '<svg></svg><svg></svg>', '<p>none</p>', ''])(
+    'should refuse %j, which is not one SVG document',
+    (content) => {
+      const { getByRole } = render(<SvgViewer artifact={{ ...geometry, content }} />);
+      expect(getByRole('alert').textContent).toBe('Invalid SVG document');
+    },
+  );
 
   it('should apply constant-screen stroke defaults to sanitized stroked geometry paths', async () => {
     render(<SvgViewer artifact={legacyStrokedGeometry} />);

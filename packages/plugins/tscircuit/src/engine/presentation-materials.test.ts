@@ -14,8 +14,8 @@ import {
   matchKicadPalette,
   metalReflectance,
   resolveFinish,
-} from '#presentation-materials.js';
-import type { KicadColorName, PartAppearance, Rgb } from '#presentation-materials.js';
+} from '#engine/presentation-materials.js';
+import type { KicadColorName, PartAppearance, Rgb } from '#engine/presentation-materials.js';
 
 const srgbToLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 /** A KiCad colour as the converter hands it over: linear, quantised to 8 bits. */

@@ -252,7 +252,7 @@ describe('offline telemetry events (OW9, Observability)', () => {
       batches: 2,
       settled: false,
     });
-    expect(events.findLast(({ event }) => event === 'offline_state')?.properties.state).toBe('whole');
+    expect(events.findLast(({ event }) => event === 'offline_state')?.properties['state']).toBe('whole');
 
     // A second tab of the same device sends no second `offline_whole` for the build.
     const second = openTab(device, { reading: { whole: true, bytesLeft: 0, bytesTotal: 10 } });
@@ -287,7 +287,7 @@ describe('offline telemetry events (OW9, Observability)', () => {
       save_data: false,
       standalone: false,
     });
-    expect(events.find(({ event }) => event === 'offline_whole')?.properties.settled).toBe(true);
+    expect(events.find(({ event }) => event === 'offline_whole')?.properties['settled']).toBe(true);
   });
 
   it.each([
@@ -299,9 +299,9 @@ describe('offline telemetry events (OW9, Observability)', () => {
     const device = createDevice();
     const tab = openTab(device, options);
     await tab.idle();
-    expect(events[0]?.properties.state).toBe(state);
-    expect(events[0]?.properties.cause).toBe(cause);
-    expect(events[0]?.properties.worker_build_matches).toBe(false);
+    expect(events[0]?.properties['state']).toBe(state);
+    expect(events[0]?.properties['cause']).toBe(cause);
+    expect(events[0]?.properties['worker_build_matches']).toBe(false);
   });
 
   it('should send nothing while analytics are declined', async () => {

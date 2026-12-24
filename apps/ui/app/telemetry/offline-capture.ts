@@ -23,7 +23,8 @@ export type OfflineCaptureDecision = 'undecided' | 'admitted' | 'declined';
 
 /** The decision now, with the capture while admitted. */
 export type OfflineCaptureState =
-  | Readonly<{ decision: 'undecided' | 'declined'; capture?: undefined }>
+  | Readonly<{ decision: 'undecided'; capture?: undefined }>
+  | Readonly<{ decision: 'declined'; capture?: undefined }>
   | Readonly<{ decision: 'admitted'; capture: OfflineCapture }>;
 
 let state: OfflineCaptureState = { decision: 'undecided' };

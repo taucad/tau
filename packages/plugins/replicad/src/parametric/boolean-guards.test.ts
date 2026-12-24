@@ -91,6 +91,7 @@ const moved: Record<string, string> = {
   'box-depth-revolved.ts': `draw([10, 0]).hLine(20).vLine(20).hLine(-20).close().sketchOnPlane('XZ').revolve()
     .fillet(1, (e) => e.inBox([-90, -90, p.x + 15], [90, 90, 30]))`,
   'slight-round.ts': `drawRoundedRectangle(40, 30, 4 - p.x).sketchOnPlane().extrude(10)`,
+  'slight-hole.ts': `drawRectangle(20, 20).sketchOnPlane().extrude(5).cut(drawCircle(4 - p.x).sketchOnPlane().extrude(5))`,
   'slight-side.ts': `draw([0, 0]).hLine(40).vLine(20).hLine(p.x - 5).lineTo([0, 5]).close().sketchOnPlane().extrude(10)`,
   // The boss gets lower than its blend.
   'fillet-side.ts': `drawRectangle(60, 40).sketchOnPlane().extrude(20)
@@ -299,6 +300,7 @@ describe('boolean guards', () => {
     ['box-depth.ts', 'an edge is in a box, but nearly on its side', 4.9995],
     ['box-depth-revolved.ts', 'a circle is in a box, but nearly on its side', 4.9995],
     ['slight-round.ts', 'an arc gets too small for the kernel', 3.999],
+    ['slight-hole.ts', 'a circle gets too small for the kernel', 3.995],
     ['slight-side.ts', 'an edge gets too short for the kernel', 4.9995],
     ['fillet-side.ts', 'a blend comes to have no room', -7.51],
     ['fillet-twice.ts', 'no guard says what a second fillet does', 3],
@@ -323,6 +325,7 @@ describe('boolean guards', () => {
     ['box-depth.ts', 4.998],
     ['box-depth-revolved.ts', 4.998],
     ['slight-round.ts', 3.98],
+    ['slight-hole.ts', 3.98],
     ['slight-side.ts', 4.98],
     ['fillet-all.ts', -30],
     ['fillet-all.ts', 60],

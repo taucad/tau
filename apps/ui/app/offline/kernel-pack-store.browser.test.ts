@@ -1781,14 +1781,18 @@ describe('the pack store’s amendments for the web read path (KA5)', () => {
 
 describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
   /** Record a first-use entry for a fixture file, stored as the worker's read path would have stored it. */
-  const recordFirstUse = async (index: KernelPackIndex, pack: string, name: string, usedAt: string): Promise<void> => {
+  const recordFirstUse = async (
+    index: KernelPackIndex,
+    file: Readonly<{ pack: string; name: string; usedAt: string }>,
+  ): Promise<void> => {
+    const { pack, name, usedAt } = file;
     await storeBlob(index, pack, name);
-    const file = fileOf(index, pack, name);
+    const listed = fileOf(index, pack, name);
     const entry: FirstUseEntry = {
-      url: new URL(file.url, location.origin).href,
-      integrity: file.integrity,
-      byteLength: file.byteLength,
-      contentType: file.contentType,
+      url: new URL(listed.url, location.origin).href,
+      integrity: listed.integrity,
+      byteLength: listed.byteLength,
+      contentType: listed.contentType,
       usedAt,
     };
     const state = await caches.open(kernelStateCacheName);
@@ -1827,9 +1831,9 @@ describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
   it('should drop the least recently used first-use entries over the budget, and their blobs, with no index copy and no pin', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
-    await recordFirstUse(index, 'openscad', 'openscad-wasm', '2026-12-01T00:00:00.000Z');
-    await recordFirstUse(index, 'openscad', 'openscad-js', '2026-12-05T00:00:00.000Z');
-    await recordFirstUse(index, 'replicad', 'replicad-wasm', '2026-12-10T00:00:00.000Z');
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-wasm', usedAt: '2026-12-01T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-js', usedAt: '2026-12-05T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'replicad', name: 'replicad-wasm', usedAt: '2026-12-10T00:00:00.000Z' });
     // A blob no entry, pin or receipt names.
     await storeBlob(index, 'core', 'draco');
 
@@ -1859,8 +1863,8 @@ describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
         .filter((request) => request.url.startsWith(`${prefix}indexes/`) || request.url === `${prefix}current-index`)
         .map(async (request) => state.delete(request)),
     );
-    await recordFirstUse(index, 'openscad', 'openscad-wasm', '2026-12-01T00:00:00.000Z');
-    await recordFirstUse(index, 'openscad', 'openscad-js', '2026-12-05T00:00:00.000Z');
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-wasm', usedAt: '2026-12-01T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-js', usedAt: '2026-12-05T00:00:00.000Z' });
 
     const offline = open({ index: fetchIndex(refusingIndex), threads: false, firstUseBudgetBytes: size });
 
@@ -1890,7 +1894,7 @@ describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
             requested.resolve();
             await granted.promise;
           }
-          return Reflect.apply(target.request, target, values) as Promise<unknown>;
+          return Reflect.apply(target.request, target, values);
         };
       },
     });
@@ -1908,7 +1912,8 @@ describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
 
     expect(await storedIndexBuilds()).toContain(first.build);
     expect(await blobStored(first, 'openscad', 'openscad-wasm')).toBe(true);
-    expect(await statusOf(oldTab, 'openscad')).toMatchObject({ state: 'not-downloaded', presentBytes: size });
+    // The older tab still reads its rows, against the pointer's build (Stores, Index).
+    expect(await oldTab.status('openscad')).toMatchObject({ superseded: true });
   });
 
   it('should report a quota-refused index write at an online open as insufficient storage, not offline', async () => {

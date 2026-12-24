@@ -829,7 +829,8 @@ describe('ChatViewer reopen-renderer overlay', () => {
       ...emptyParameterLane,
       shown: { 'view-1': { content: preview.content } as unknown as ShownTable },
     };
-    const actor = createMockCadActor({ preview, parameterLane });
+    const runtime = createMockRuntimeDocument();
+    const actor = createMockCadActor({ preview, parameterLane, runtime });
     mockGeometryUnits.set(helperEntryPath, actor);
     const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
@@ -844,7 +845,22 @@ describe('ChatViewer reopen-renderer overlay', () => {
     act(() => {
       setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
     });
-    await expect(mockCaptureRendering?.()).resolves.toBe(mockRendering);
+    const built = Promise.withResolvers<ViewUpdateOutcome>();
+    vi.mocked(runtime.view.rendering).mockReturnValue(built.promise);
+    const onCaptured = vi.fn();
+    const capture = (async (): Promise<void> => {
+      onCaptured(await mockCaptureRendering!());
+    })();
+    // Longer than any step of a capture that does not wait: it settles in microtasks.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(runtime.view.rendering).toHaveBeenCalled();
+    expect(onCaptured).not.toHaveBeenCalled();
+    const committed: Rendering = { ...mockRendering, evaluationId: 'committed', hash: 'committed' };
+    built.resolve({ superseded: false, rendering: committed });
+    await capture;
+    expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);
     act(() => {
       setLiveViewOptions('view-1', undefined);
     });

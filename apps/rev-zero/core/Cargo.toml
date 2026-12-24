@@ -19,6 +19,8 @@ openrscad-syntax = { git = "https://github.com/taucad/openrscad", rev = "6096ba0
 openrscad-ir = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
 openrscad-eval = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
 openrscad-geom = { git = "https://github.com/taucad/openrscad", rev = "6096ba01486a1d7e5f339b1c64bf05139a6e7a37" }
+# The version OpenRSCAD's own kernel uses: `memo` keeps its solids between steps.
+manifold-rust = "0.9.2"
 # Shape keys that stay the same across launches and devices.
 sha2 = "0.10"
 thiserror = "2"

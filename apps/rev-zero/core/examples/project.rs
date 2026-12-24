@@ -29,7 +29,7 @@ fn main() -> Result<(), Error> {
     let folder = plain.next().ok_or("name a folder")?;
     let entry = plain.next().map_or("main.scad", String::as_str);
 
-    let engine = Engine::new(256 << 20);
+    let engine = Engine::new(256 << 20, None);
     engine.set_entry(entry.to_owned());
     let mut known = BTreeMap::new();
     let mut held = Vec::new();

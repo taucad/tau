@@ -1,20 +1,25 @@
 //! The host-facing engine: one object that builds, reuses and exports a model.
 //!
-//! It knows kernels only through [`Kernel`]. A build asks one for a plan, then makes the shapes
-//! that are not already here.
+//! It knows kernels only through [`Kernel`]. A build whose inputs were all seen before is answered
+//! from what that build left behind. Otherwise the engine asks a kernel for a plan, then makes the
+//! shapes that are neither in memory nor on disk.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::kernel::{Input, Plan, Recipe, ShapeKey, Stop};
+use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::reads::{Planner, ProjectFiles, Recorder};
+use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
+use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
+use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
+use crate::store::{Kind, Store};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 const MAXIMUM_PARTS: usize = 20_000;
@@ -111,6 +116,41 @@ struct State {
     shapes: HashMap<ShapeKey, Shape>,
     meshes: HashMap<u64, PartMesh>,
     generation: u64,
+    unsaved: Unsaved,
+    /// Shapes known to be on disk.
+    stored: HashSet<ShapeKey>,
+}
+
+/// A shape that has to reach the disk.
+enum Waiting {
+    Made(ShapeKey, Vec<u8>),
+    /// Still in use, but its bytes went when a drag passed over it, or could not be written then.
+    /// Made again from what the kernel kept.
+    Again(Arc<dyn Recipe>),
+}
+
+impl Waiting {
+    fn key(&self) -> ShapeKey {
+        match self {
+            Self::Made(key, _) => *key,
+            Self::Again(recipe) => recipe.key(),
+        }
+    }
+}
+
+/// Geometry of the last build on its way to disk. [`save_step`] decides what happens to it.
+#[derive(Default)]
+struct Unsaved {
+    state: SaveState,
+    shapes: Vec<Waiting>,
+    build: Option<(ShapeKey, Saved)>,
+}
+
+impl Unsaved {
+    fn byte_count(&self) -> usize {
+        let bytes = |waiting: &Waiting| if let Waiting::Made(_, bytes) = waiting { bytes.len() } else { 0 };
+        self.shapes.iter().map(bytes).sum()
+    }
 }
 
 /// What the host has said about the open project.
@@ -135,25 +175,42 @@ pub struct Engine {
     planner: Planner,
     stop: Stop,
     cache_bytes: usize,
+    /// `None` when there is nowhere to keep geometry. Everything works, only not as soon.
+    store: Option<Store>,
+}
+
+/// Where a build looks for shapes it has not got, and what the host already has.
+struct Around<'a> {
+    held: &'a HashSet<u64>,
+    store: Option<&'a Store>,
+    stop: &'a Stop,
+    /// Most bytes to hold back for a quiet moment. Beyond it they are written at once.
+    unsaved_bytes: usize,
 }
 
 impl State {
-    /// Make a shape, or reuse it when it was built before and its meshes are still here or with
-    /// the host. Returns whether it had to be made.
-    fn shape(&mut self, recipe: &dyn Recipe, held: &HashSet<u64>, stop: &Stop) -> Result<bool, EngineError> {
-        let key = recipe.key();
+    /// Whether a shape is ready to draw without building it. Brings it in from disk if it is there.
+    fn ready(&mut self, key: ShapeKey, around: &Around<'_>) -> bool {
         if let Some(shape) = self.shapes.get_mut(&key) {
-            let present = |r: &Region| held.contains(&r.mesh_key) || self.meshes.contains_key(&r.mesh_key);
+            let present = |r: &Region| around.held.contains(&r.mesh_key) || self.meshes.contains_key(&r.mesh_key);
             if shape.regions.iter().all(present) {
                 shape.last_used = self.generation;
-                return Ok(false);
+                return true;
             }
         }
-        // Not in memory. Stored geometry is looked up here, before anything is built.
-        stop.check()?;
-        let built = recipe.build(stop)?;
-        let mut regions = Vec::with_capacity(built.regions.len());
-        for (index, region) in built.regions.into_iter().enumerate() {
+        match around.store.and_then(|store| store.read(Kind::Shape, key, kernel::Shape::decode)) {
+            Some(shape) => {
+                self.stored.insert(key);
+                self.admit(key, shape, around.held);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn admit(&mut self, key: ShapeKey, shape: kernel::Shape, held: &HashSet<u64>) {
+        let mut regions = Vec::with_capacity(shape.regions.len());
+        for (index, region) in shape.regions.into_iter().enumerate() {
             let mesh_key = key.mesh_key(index);
             regions.push(Region {
                 mesh_key,
@@ -162,23 +219,77 @@ impl State {
                 corners: region.corners,
                 triangles: u64::from(region.mesh.triangle_count),
             });
-            self.meshes.insert(mesh_key, region.mesh);
+            if !held.contains(&mesh_key) {
+                self.meshes.insert(mesh_key, region.mesh);
+            }
         }
         self.shapes.insert(
             key,
-            Shape { regions, warnings: built.warnings, errors: built.errors, last_used: self.generation },
+            Shape { regions, warnings: shape.warnings, errors: shape.errors, last_used: self.generation },
         );
+    }
+
+    /// Make a shape, or reuse it. Returns whether it had to be made.
+    fn shape(&mut self, recipe: &dyn Recipe, around: &Around<'_>) -> Result<bool, EngineError> {
+        let key = recipe.key();
+        if self.ready(key, around) {
+            return Ok(false);
+        }
+        around.stop.check()?;
+        let built = recipe.build(around.stop)?;
+        if let Some(store) = around.store {
+            let bytes = built.encode();
+            if self.unsaved.byte_count() + bytes.len() <= around.unsaved_bytes {
+                self.unsaved.shapes.push(Waiting::Made(key, bytes));
+            } else if store.write(Kind::Shape, key, &bytes).is_ok() {
+                self.stored.insert(key);
+            }
+        }
+        self.admit(key, built, around.held);
         Ok(true)
     }
 
-    fn build(&mut self, plan: &Plan, held: &HashSet<u64>, stop: &Stop) -> Result<Build, EngineError> {
+    /// The answer an earlier build gave to the same question, if everything it depended on is
+    /// the same and all of its shapes are still to be had.
+    fn recall(&mut self, key: ShapeKey, files: &dyn Files, around: &Around<'_>) -> Option<Saved> {
+        let saved = around.store?.read(Kind::Build, key, Saved::decode)?;
+        if !saved.reads.is_current(files) {
+            return None;
+        }
+        self.generation += 1;
+        saved.shapes.iter().all(|shape| self.ready(*shape, around)).then_some(saved)
+    }
+
+    /// Line up what of a finished build is not on disk yet.
+    fn wait(&mut self, key: ShapeKey, saved: &Saved, plan: &Plan) {
+        // What the last build left waiting and this one does not use was passed over in a drag.
+        let mut missing: HashSet<ShapeKey> =
+            saved.shapes.iter().filter(|shape| !self.stored.contains(shape)).copied().collect();
+        self.unsaved.shapes.retain(|waiting| missing.remove(&waiting.key()));
+        for part in &plan.parts {
+            if missing.remove(&part.recipe.key()) {
+                self.unsaved.shapes.push(Waiting::Again(Arc::clone(&part.recipe)));
+            }
+        }
+        let shapes = self.unsaved.shapes.len() as u32;
+        self.unsaved.state = save_step(self.unsaved.state, SaveEvent::Built { shapes }).0;
+        self.unsaved.build = Some((key, saved.clone()));
+    }
+
+    fn build(
+        &mut self,
+        key: ShapeKey,
+        plan: &Plan,
+        reads: &ReadSet,
+        around: &Around<'_>,
+    ) -> Result<Saved, EngineError> {
         if plan.parts.len() > MAXIMUM_PARTS {
             return Err(EngineError::Geometry {
                 reason: format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()),
             });
         }
         self.generation += 1;
-        let (mut rebuilt, mut seen) = (0u32, HashSet::new());
+        let (mut rebuilt, mut seen, mut shapes) = (0u32, HashSet::new(), Vec::new());
         let mut warnings = plan.warnings.clone();
         let mut degradations = Vec::new();
         let mut instances = Vec::with_capacity(plan.parts.len());
@@ -187,8 +298,9 @@ impl State {
         for part in &plan.parts {
             let key = part.recipe.key();
             let first = seen.insert(key);
-            if first && self.shape(part.recipe.as_ref(), held, stop)? {
-                rebuilt += 1;
+            if first {
+                shapes.push(key);
+                rebuilt += u32::from(self.shape(part.recipe.as_ref(), around)?);
             }
             let Some(shape) = self.shapes.get(&key) else { continue };
             if first {
@@ -211,7 +323,8 @@ impl State {
                 });
             }
         }
-        Ok(Build {
+        let reused_parts = shapes.len() as u32 - rebuilt;
+        let build = Build {
             instances,
             bounds: bounds.map(|(min, max)| Bounds { min: min.to_vec(), max: max.to_vec() }),
             triangle_count: triangles,
@@ -219,11 +332,16 @@ impl State {
             degradations,
             echoes: plan.echoes.clone(),
             rebuilt_parts: rebuilt,
-            reused_parts: seen.len() as u32 - rebuilt,
+            reused_parts,
             planned_files: 0,
             read_files: Vec::new(),
             milliseconds: 0.0,
-        })
+        };
+        let saved = Saved { reads: reads.clone(), shapes, build };
+        if around.store.is_some() {
+            self.wait(key, &saved, plan);
+        }
+        Ok(saved)
     }
 
     /// Drop shapes no recent build used. Returns the bytes of the meshes that stay.
@@ -233,7 +351,7 @@ impl State {
         let live: HashSet<u64> =
             self.shapes.values().flat_map(|s| s.regions.iter().map(|r| r.mesh_key)).collect();
         self.meshes.retain(|key, _| live.contains(key));
-        self.meshes.values().map(PartMesh::byte_count).sum()
+        self.meshes.values().map(PartMesh::byte_count).sum::<usize>() + self.unsaved.byte_count()
     }
 }
 
@@ -296,15 +414,17 @@ impl Engine {
 
 #[uniffi::export]
 impl Engine {
-    /// `cache_bytes` bounds the geometry kept between builds.
+    /// `cache_bytes` bounds the geometry kept in memory between builds. `folder` is where finished
+    /// geometry is kept on disk, for every project together.
     #[uniffi::constructor]
-    pub fn new(cache_bytes: u64) -> Self {
+    pub fn new(cache_bytes: u64, folder: Option<String>) -> Self {
         Self {
             state: Mutex::default(),
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
             planner: Planner::new(vec![Box::new(OpenRscad::default())]),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
+            store: folder.and_then(|folder| Store::new(PathBuf::from(folder)).ok()),
         }
     }
 
@@ -338,19 +458,87 @@ impl Engine {
         let held: HashSet<u64> = held.into_iter().collect();
         let project = self.snapshot(&source);
         on_deep_stack(|| {
-            let planned = self.planner.plan(&project.entry, &overrides, &project.files, &self.stop);
+            let key = build_key(self.planner.kernels().map(Kernel::identity), &project.entry, &project.files, &overrides);
+            let around = Around {
+                held: &held,
+                store: self.store.as_ref(),
+                stop: &self.stop,
+                unsaved_bytes: self.cache_bytes / 4,
+            };
+            let recalled = self.lock().recall(key, &project.files, &around);
+            let result = match recalled {
+                Some(saved) => {
+                    // It is on disk already, and whatever an earlier build left waiting is passed over.
+                    self.lock().unsaved = Unsaved::default();
+                    Ok(saved)
+                }
+                None => self
+                    .planner
+                    .plan(&project.entry, &overrides, &project.files, &self.stop)
+                    .and_then(|planned| self.lock().build(key, &planned.plan, &planned.reads, &around)),
+            };
             let planned_files = self.planner.end_build();
-            let planned = planned?;
             let mut state = self.lock();
-            let result = state.build(&planned.plan, &held, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(state.trim()));
-            result.map(|build| Build {
+            result.map(|saved| Build {
                 planned_files,
-                read_files: planned.reads.paths().map(str::to_owned).collect(),
+                read_files: saved.reads.paths().map(str::to_owned).collect(),
                 milliseconds: started.elapsed().as_secs_f64() * 1_000.0,
-                ..build
+                ..saved.build
             })
         })
+    }
+
+    /// Put one piece of the last build on disk. Call it in a quiet moment until it returns false;
+    /// a build may come in between.
+    pub fn save_next(&self) -> bool {
+        let Some(store) = &self.store else { return false };
+        let mut state = self.lock();
+        let (next, effect) = save_step(state.unsaved.state, SaveEvent::Quiet);
+        state.unsaved.state = next;
+        match effect {
+            SaveEffect::None => false,
+            SaveEffect::WriteShape => {
+                let waiting = state.unsaved.shapes.pop();
+                drop(state);
+                let written = waiting.and_then(|waiting| {
+                    let (key, bytes) = match waiting {
+                        Waiting::Made(key, bytes) => (key, bytes),
+                        // Closing the project stops builds, but not what is being saved.
+                        Waiting::Again(recipe) => {
+                            let shape = on_deep_stack(|| recipe.build(&Stop::default())).ok()?;
+                            (recipe.key(), shape.encode())
+                        }
+                    };
+                    store.write(Kind::Shape, key, &bytes).ok().map(|()| key)
+                });
+                let mut state = self.lock();
+                match written {
+                    Some(key) => {
+                        state.stored.insert(key);
+                    }
+                    None => state.unsaved.state = save_step(state.unsaved.state, SaveEvent::ShapeFailed).0,
+                }
+                true
+            }
+            SaveEffect::WriteBuild => {
+                let build = state.unsaved.build.take();
+                drop(state);
+                if let Some((key, saved)) = build {
+                    // A build that is not written costs time at the next opening and nothing else.
+                    let _ = store.write(Kind::Build, key, &saved.encode());
+                }
+                false
+            }
+        }
+    }
+
+    /// Delete the stored geometry used longest ago, down to a share of the disk. `free` is the
+    /// space the system says is available.
+    pub fn tidy(&self, free: u64) {
+        if let Some(store) = &self.store {
+            store.tidy(free);
+        }
     }
 
     /// End the build that is running at its next step, and refuse later ones. Called from any
@@ -379,17 +567,6 @@ impl Engine {
                 Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             self.planner.kernel(&project.entry)?.export(&input, format, &self.stop)
         })
-    }
-
-    /// What the kernel kept, as opaque bytes, so reopening a project skips its slow steps.
-    pub fn export_cache(&self) -> Vec<u8> {
-        self.planner.kernel(ENTRY).map(|kernel| kernel.save_cache()).unwrap_or_default()
-    }
-
-    /// Load bytes from [`Engine::export_cache`]. Bytes from another engine
-    /// version are ignored; returns whether they were accepted.
-    pub fn import_cache(&self, bytes: Vec<u8>) -> bool {
-        self.planner.kernel(ENTRY).is_ok_and(|kernel| kernel.load_cache(&bytes))
     }
 
     /// Forget everything. Called when the system reports memory pressure.

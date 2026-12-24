@@ -69,12 +69,10 @@ impl ReadSet {
         self.0.iter().map(|(path, _)| path.as_str())
     }
 
-    #[expect(dead_code, reason = "the saved last build writes these to disk")]
     pub fn entries(&self) -> &[(String, Option<Digest>)] {
         &self.0
     }
 
-    #[expect(dead_code, reason = "the saved last build reads them back")]
     pub fn from_entries(entries: Vec<(String, Option<Digest>)>) -> Self {
         Self(entries)
     }

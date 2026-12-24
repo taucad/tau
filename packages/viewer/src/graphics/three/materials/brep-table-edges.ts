@@ -87,6 +87,11 @@ export type BrepTableEdges = Readonly<{
    */
   prepare: () => void;
   /**
+   * End a search that `prepare` or a step started, for a table that is being replaced: nobody waits for its answer. None
+   * is started until `prepare` or `show`; what was found already is kept.
+   */
+  abandon: () => void;
+  /**
    * Follow a parameter step, or the end of a preview. An edge that moved is hidden until it is where the step put it:
    * while `prepare` runs, until the drag rests for a step that moves many, and as long as the preview lasts when no trim
    * of a face beside it was found to follow.
@@ -204,6 +209,8 @@ export const createBrepTableEdges = (
   let anchors: readonly BrepTableEdgeAnchors[] | undefined;
   /** Cancels the search for the anchors; `undefined` before it is started. */
   let stopAnchors: (() => void) | undefined;
+  /** The table is being replaced: a step starts no search. */
+  let isAbandoned = false;
   /** Cancels what is left of a step. */
   let stopPlacing = (): void => undefined;
   /** Cancels what is left of {@link BrepTableEdges.show}. */
@@ -253,6 +260,7 @@ export const createBrepTableEdges = (
     stateOf = undefined;
     stopAnchors?.();
     stopAnchors = undefined;
+    isAbandoned = false;
     anchors = undefined;
     for (const line of lines.values()) {
       group.remove(line);
@@ -396,7 +404,8 @@ export const createBrepTableEdges = (
     }
   };
 
-  const prepare = (): void => {
+  /** Starts the search, unless it was. */
+  const search = (): void => {
     if (stopAnchors !== undefined || pack.table.linesBlock === undefined) {
       return;
     }
@@ -420,8 +429,28 @@ export const createBrepTableEdges = (
     };
   };
 
+  const prepare = (): void => {
+    isAbandoned = false;
+    const hadAnchors = anchors !== undefined;
+    search();
+    // The edges of the steps taken while there was no search; one that ends later places them itself.
+    if (!hadAnchors && anchors !== undefined && movedBefore === undefined) {
+      placeWaiting();
+    }
+  };
+
+  const abandon = (): void => {
+    isAbandoned = true;
+    if (anchors === undefined) {
+      stopAnchors?.();
+      stopAnchors = undefined;
+    }
+  };
+
   const followFaces = (faces: BrepTableMoved['faces']): void => {
-    prepare();
+    if (!isAbandoned) {
+      search();
+    }
     if (movedBefore !== undefined) {
       movedBefore.push(faces);
       return;
@@ -527,6 +556,7 @@ export const createBrepTableEdges = (
     group,
     show,
     prepare,
+    abandon,
     follow: ({ faces, instances, isCommitted }) => {
       if (isCommitted) {
         restore();

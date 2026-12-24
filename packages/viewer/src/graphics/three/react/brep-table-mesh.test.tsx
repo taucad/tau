@@ -58,8 +58,12 @@ const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }))
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
 // Pointer, emphasis and edge lines are the hook's own (use-brep-table-interaction.browser.test.tsx).
+const interaction = vi.hoisted(() => ({ isReplaced: undefined as boolean | undefined }));
 vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
-  useBrepTableInteraction: () => ({ handlers: {}, follow: vi.fn<() => void>() }),
+  useBrepTableInteraction({ isReplaced }: Readonly<{ isReplaced: boolean }>) {
+    interaction.isReplaced = isReplaced;
+    return { handlers: {}, follow: vi.fn<() => void>() };
+  },
 }));
 
 const manifest = vi.hoisted(() => ({ rootId: 'root' }));
@@ -187,6 +191,29 @@ describe('BrepTableMesh', () => {
     expect(graphics.send.mock.calls).toEqual([
       [{ type: 'brepTablePresented', key: 'third', ...(isRefused ? {} : { unitId: 'geometry:third', manifest }) }],
     ]);
+    view.unmount();
+  });
+
+  it('should say that the table on screen is being replaced from the next artifact until its load settles, or it is withdrawn', () => {
+    const [first, second] = [new Uint8Array(1), new Uint8Array(1)];
+    const pack = mock<BrepTablePack>();
+    const settle = (bytes: Uint8Array<ArrayBuffer>): void => {
+      act(() => {
+        slices.waiting.get(bytes)!({ ok: true, pack, table: mock<FaceTable>(), loadMilliseconds: 0 });
+      });
+    };
+    const view = render(<BrepTableMesh artifact={artifactOf(first)} />);
+    settle(first);
+    expect(interaction.isReplaced).toBe(false);
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    expect(interaction.isReplaced).toBe(true);
+    // Back to the artifact on screen, which loads nothing.
+    view.rerender(<BrepTableMesh artifact={artifactOf(first)} />);
+    expect(interaction.isReplaced).toBe(false);
+    view.rerender(<BrepTableMesh artifact={artifactOf(second)} />);
+    // The table on screen again, with other bytes.
+    settle(second);
+    expect(interaction.isReplaced).toBe(false);
     view.unmount();
   });
 

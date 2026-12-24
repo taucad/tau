@@ -158,6 +158,7 @@ const noComponents: ReadonlySet<string> = new Set();
  */
 export function useBrepTableInteraction({
   shown,
+  isReplaced,
   groupRef,
   unitId,
   enableMatcap,
@@ -166,6 +167,8 @@ export function useBrepTableInteraction({
   onModelComponentSecondaryPointerCandidate,
 }: Readonly<{
   shown: ShownBrepTable | undefined;
+  /** The artifact after the table on screen is loading. */
+  isReplaced: boolean;
   // oxlint-disable-next-line typescript/no-restricted-types -- React refs use null
   groupRef: Readonly<{ current: Group | null }>;
   unitId: string;
@@ -221,12 +224,15 @@ export function useBrepTableInteraction({
     groupRef.current?.add(edgesRef.current.group);
     warmUpRef.current = { sets: warmUpSets(componentMeshesRef.current.empty), step: -1 };
   }, [groupRef, invalidate, pack, presenter]);
-  // Ahead of the first step: the program can come after its table, with the same pack.
+  // Ahead of the first step: the program can come after its table, with the same pack. The search of a table that is on
+  // its way out would only take time from its successor's load.
   useLayoutEffect(() => {
-    if (hasProgram) {
+    if (isReplaced) {
+      edgesRef.current?.abandon();
+    } else if (hasProgram) {
       edgesRef.current?.prepare();
     }
-  }, [hasProgram, pack, presenter]);
+  }, [hasProgram, isReplaced, pack, presenter]);
 
   useLayoutEffect(() => {
     edgesRef.current?.setColor(edgeColor);

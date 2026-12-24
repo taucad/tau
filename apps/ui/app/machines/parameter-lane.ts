@@ -353,7 +353,7 @@ export function panesOfPreview(
 /**
  * A pane's table came on screen. A committed table is to be compared with the program before it, whether it was
  * just built or came from a cache; one that carries its own program is planned with once that is done. A drag's table
- * is compared with nothing, as its release will be, but its own program takes the drag over from the kernel.
+ * is not compared, because its release's will be, but its own program takes the drag over from the kernel.
  *
  * @param lane - The unit's lane.
  * @param change - The pane, and its table.

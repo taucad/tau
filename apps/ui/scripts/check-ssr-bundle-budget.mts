@@ -17,10 +17,8 @@ import { fileURLToPath } from 'node:url';
  * The old 11 MiB budget predated the server graph's growth and was not run in CI; this one is, with ~8% headroom.
  * Raised by 128 KiB once `main` (83534f1f85) reached exactly 36 MiB locally and the shared one-path close glyph
  * (`CloseIcon`, OP30) added a chunk and about 5 KB across the routes that draw a Close: 37,773,312 bytes in CI.
- * Raised by 8 KiB on 2026-12-24, measured 37,883,904 bytes in CI: the table lift and face matching of #3970 on `main`,
- * and the measure tool's answers from a BRep table (#3974).
  */
-const ssrBundleByteBudget = 36 * 1024 * 1024 + 136 * 1024;
+const ssrBundleByteBudget = 36 * 1024 * 1024 + 128 * 1024;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

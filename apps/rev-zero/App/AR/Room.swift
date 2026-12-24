@@ -116,8 +116,8 @@ final class Room {
         material.baseColor.tint = isSelected
             ? UIColor(red: 0, green: 0.6, blue: 0.49, alpha: 1)
             : UIColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1)
-        material.roughness = 0.55
-        material.metallic = 0.0
+        material.roughness = .init(floatLiteral: instance.finish.roughness)
+        material.metallic = .init(floatLiteral: instance.finish.metalness)
         // Flat shapes have one side, and a mirrored part is wound the other way.
         material.faceCulling = .none
         let alpha = instance.mode == .highlight ? 0.55 : color.w

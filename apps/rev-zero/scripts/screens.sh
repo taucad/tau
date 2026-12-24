@@ -22,11 +22,11 @@ xcrun simctl install "$device" "$app"
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$1-$2.log"
+  local view="$1" look="$2" log="$out/$1-$2.log" patience="${3:-60}"
   xcrun simctl ui "$device" appearance "$look" || return 2
   xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
   # The app says when the view is ready; the wait after it is for the transition.
-  for _ in $(seq 60); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
@@ -56,18 +56,40 @@ failed=0
 for view in welcome projects model selection sliders parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
-for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders; do shoot "$view" light || failed=1; done
+for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders arm-hand box box-shared; do shoot "$view" light || failed=1; done
 # RealityKit has to find the body, its weight and the box it rests on.
 grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
+# A hand moves the forearm in one step that undo takes back.
+grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
 # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in projects model sliders; do shoot "$view" dark || failed=1; done
+# A model made with a library from inside the app, and what the assistant reads about one of its modules.
+shoot library light || failed=1
+grep '^library: In BOSL2/screws.scad' "$out/library-light.log" || failed=1
 # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
 shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
 cat "$out/check-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+# Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
+running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
+# Where the time goes while a slider is dragged.
+(
+  for _ in $(seq 240); do grep -q '^stress: start' "$out/stress-light.log" 2> /dev/null && break; sleep 0.5; done
+  sleep 3
+  sample "$(running)" 5 -file "$out/sample.txt" > /dev/null 2>&1
+) &
+sampling=$!
+shoot stress light 480 || failed=1
+wait "$sampling" || true
+cat "$out/stress-light.log"
+pid="$(running)" || true
+leaks "$pid" > "$out/leaks.txt" 2>&1 || true
+vmmap --summary "$pid" > "$out/memory.txt" 2>&1 || true
+heap "$pid" > "$out/objects.txt" 2>&1 || true
+grep -E "leaks for|^Physical" "$out/leaks.txt" || true
 # The assistant puts an assembly together from files. The app's own words say whether undo and saving kept up.
 shoot build light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-*.jpg "$out/" || failed=1

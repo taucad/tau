@@ -1164,7 +1164,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "openrscad-eval"
 version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=a44973af9bd85b17edd2b3721d608815d35ad084#a44973af9bd85b17edd2b3721d608815d35ad084"
+source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
 dependencies = [
  "fontdb",
  "libm",
@@ -1181,7 +1181,7 @@ dependencies = [
 [[package]]
 name = "openrscad-geom"
 version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=a44973af9bd85b17edd2b3721d608815d35ad084#a44973af9bd85b17edd2b3721d608815d35ad084"
+source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
 dependencies = [
  "earcutr",
  "geo",
@@ -1196,12 +1196,12 @@ dependencies = [
 [[package]]
 name = "openrscad-ir"
 version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=a44973af9bd85b17edd2b3721d608815d35ad084#a44973af9bd85b17edd2b3721d608815d35ad084"
+source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
 
 [[package]]
 name = "openrscad-syntax"
 version = "0.11.0-beta.5"
-source = "git+https://github.com/taucad/openrscad?rev=a44973af9bd85b17edd2b3721d608815d35ad084#a44973af9bd85b17edd2b3721d608815d35ad084"
+source = "git+https://github.com/taucad/openrscad?rev=70303a3a0352ec753b4139fa34b5d8b7043ad7aa#70303a3a0352ec753b4139fa34b5d8b7043ad7aa"
 dependencies = [
  "logos 0.15.1",
  "serde_json",

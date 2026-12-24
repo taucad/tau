@@ -24,8 +24,10 @@ nonisolated struct FrameUniforms {
 nonisolated struct InstanceUniforms {
     var transform: simd_float4x4
     var color: SIMD4<Float>
-    /// Selected, metalness, roughness and nothing.
+    /// Selected, metalness, roughness and whether there is a picture.
     var look: SIMD4<Float>
+    /// How a picture is laid on: across for s and t, then up for s and t.
+    var laid: SIMD4<Float>
 }
 
 /// Draws a model: lit surfaces, feature edges and a ground grid.
@@ -50,6 +52,8 @@ final class Renderer {
     private let ground: any MTLRenderPipelineState
     private let writesDepth: any MTLDepthStencilState
     private let readsDepth: any MTLDepthStencilState
+    /// Bound where a part has no picture.
+    private let blank: any MTLTexture
 
     static let pixelFormat = MTLPixelFormat.bgra8Unorm_srgb
     private static let depthFormat = MTLPixelFormat.depth32Float
@@ -58,6 +62,7 @@ final class Renderer {
     /// One mesh drawn some number of times, from `first` in the instance buffer.
     fileprivate struct Batch {
         var mesh: GPUMesh
+        var picture: GPUPicture?
         var first: Int
         var count: Int
         var isClear: Bool
@@ -101,40 +106,59 @@ final class Renderer {
             return device.makeDepthStencilState(descriptor: descriptor)
         }
         guard let surface = pipeline("surface"), let edge = pipeline("edge"), let ground = pipeline("ground"),
-              let writesDepth = depth(writes: true), let readsDepth = depth(writes: false) else { return nil }
+              let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
+              let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
+        else { return nil }
         self.surface = surface
         self.edge = edge
         self.ground = ground
         self.writesDepth = writesDepth
         self.readsDepth = readsDepth
+        self.blank = blank
     }
 
     // MARK: - Scenes
 
-    /// `focus` keeps one part solid and fades the others.
-    func drawing(of scene: ModelScene?, selection: Range<UInt32>?, palette: Palette, focus: InspectedPart? = nil) -> Drawing {
+    /// What is drawn in one go: the same mesh with the same picture.
+    private nonisolated struct Kind: Hashable, Comparable {
+        var mesh: UInt64
+        var picture: UInt64
+        static func < (one: Kind, other: Kind) -> Bool { (one.mesh, one.picture) < (other.mesh, other.picture) }
+    }
+
+    /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others.
+    func drawing(
+        of scene: ModelScene?, selection: Range<UInt32>?, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil
+    ) -> Drawing {
         guard let scene else { return Drawing() }
-        var groups: [UInt64: (mesh: GPUMesh, solid: [InstanceUniforms], clear: [InstanceUniforms])] = [:]
+        var groups: [Kind: (mesh: GPUMesh, solid: [InstanceUniforms], clear: [InstanceUniforms])] = [:]
         for instance in scene.build.instances {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
+            // One that could not be read counts as none.
+            let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
+            let isMarked = instance.isSelected(by: selection) || instance.name.map(held.contains) == true
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
-                look: [instance.isSelected(by: selection) ? 1 : 0, instance.finish.metalness, instance.finish.roughness, 0]
+                look: [isMarked ? 1 : 0, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
+                laid: texture.map { SIMD4($0.acrossS, $0.acrossT, $0.upS, $0.upT) } ?? .zero
             )
+            let kind = Kind(mesh: instance.meshKey, picture: texture?.key ?? 0)
             if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {
-                groups[instance.meshKey, default: (mesh, [], [])].clear.append(uniforms)
+                groups[kind, default: (mesh, [], [])].clear.append(uniforms)
             } else {
-                groups[instance.meshKey, default: (mesh, [], [])].solid.append(uniforms)
+                groups[kind, default: (mesh, [], [])].solid.append(uniforms)
             }
         }
         var drawing = Drawing()
         var instances: [InstanceUniforms] = []
         // Sorted, so the same scene always draws the same way.
-        for (_, group) in groups.sorted(by: { $0.key < $1.key }) {
+        for (kind, group) in groups.sorted(by: { $0.key < $1.key }) {
             for (list, isClear) in [(group.solid, false), (group.clear, true)] where !list.isEmpty {
-                drawing.batches.append(Batch(mesh: group.mesh, first: instances.count, count: list.count, isClear: isClear))
+                drawing.batches.append(Batch(
+                    mesh: group.mesh, picture: scene.pictures[kind.picture], first: instances.count, count: list.count, isClear: isClear
+                ))
                 instances += list
             }
         }
@@ -185,7 +209,8 @@ final class Renderer {
     @discardableResult
     func draw(
         _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
-        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil
+        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
+        onFinish: (@MainActor @Sendable () -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -229,6 +254,7 @@ final class Renderer {
             encoder.setRenderPipelineState(surface)
             for batch in batches {
                 encoder.setVertexBuffer(batch.mesh.vertices, offset: 0, index: 0)
+                encoder.setFragmentTexture(batch.picture?.texture ?? blank, index: 0)
                 encoder.drawIndexedPrimitives(
                     type: .triangle, indexCount: batch.mesh.indexCount, indexType: .uint32, indexBuffer: batch.mesh.indices,
                     indexBufferOffset: 0, instanceCount: batch.count, baseVertex: 0, baseInstance: batch.first
@@ -246,6 +272,7 @@ final class Renderer {
         }
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }
+        if let onFinish { commands.addCompletedHandler { @Sendable _ in Task { @MainActor in onFinish() } } }
         commands.commit()
         return commands
     }

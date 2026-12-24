@@ -7,6 +7,7 @@ import os
 nonisolated struct ModelScene: Sendable {
     var build: Build
     var meshes: [UInt64: GPUMesh]
+    var pictures: [UInt64: GPUPicture]
 }
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.
@@ -22,17 +23,29 @@ actor EngineHost {
     private let device: any MTLDevice
     private let gpuBudget: Int
     private var meshes: [UInt64: GPUMesh] = [:]
+    /// Those of the last build.
+    private var pictures: [UInt64: GPUPicture] = [:]
     /// Mesh keys of recent builds, newest last: what to keep when over budget.
     private var recent: [UInt64: Int] = [:]
     private var generation = 0
 
     init(device: any MTLDevice, project: Project, files: [ProjectFile]) {
-        let plan = memoryPlan(available: UInt64(os_proc_available_memory()))
+        let plan = memoryPlan(available: UInt64(Self.available))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: Self.folder()?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
+    }
+
+    /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,
+    /// so it counts as a phone with two gibibytes to spare.
+    nonisolated static var available: Int {
+        #if targetEnvironment(simulator)
+        2 * 1_024 * 1_048_576
+        #else
+        os_proc_available_memory()
+        #endif
     }
 
     func build(source: String, overrides: [ParameterOverride]) throws -> ModelScene {
@@ -49,8 +62,12 @@ actor EngineHost {
             scene[key] = meshes[key]
             recent[key] = generation
         }
+        // A picture that cannot be read leaves the part in its plain colour.
+        pictures = build.pictures.reduce(into: [:]) { kept, picture in
+            kept[picture.key] = pictures[picture.key] ?? engine.picture(path: picture.path).flatMap { GPUPicture($0, device: device) }
+        }
         trim()
-        return ModelScene(build: build, meshes: scene)
+        return ModelScene(build: build, meshes: scene, pictures: pictures)
     }
 
     /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.
@@ -113,12 +130,13 @@ actor EngineHost {
         while engine.saveNext() {}
         engine.clear()
         meshes.removeAll()
+        pictures.removeAll()
         recent.removeAll()
     }
 
     /// Keep older meshes for instant undo and scrubbing, oldest out first once over budget.
     private func trim() {
-        var held = meshes.values.reduce(0) { $0 + $1.byteCount }
+        var held = meshes.values.reduce(0) { $0 + $1.byteCount } + pictures.values.reduce(0) { $0 + $1.byteCount }
         for (key, used) in recent.sorted(by: { $0.value < $1.value }) {
             guard held > gpuBudget || used + 16 < generation, used < generation else { continue }
             held -= meshes.removeValue(forKey: key)?.byteCount ?? 0

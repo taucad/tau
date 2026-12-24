@@ -32,7 +32,7 @@ const ROUND: FragmentSpec = FragmentSpec { fn_: 32.0, fa: 12.0, fs: 2.0 };
 
 const GREEN: [f32; 3] = [0.133, 0.322, 0.122];
 const GOLD: [f32; 3] = [1.0, 0.889, 0.615];
-const POLISHED: Finish = Finish { metalness: 1.0, roughness: 0.45 };
+const POLISHED: Finish = Finish { metalness: 1.0, roughness: 0.45, texture: None };
 const WHITE: [f32; 3] = [0.93, 0.93, 0.9];
 const BODY: [f32; 3] = [0.13, 0.13, 0.14];
 

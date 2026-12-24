@@ -2,16 +2,16 @@
 
 A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions and the assistant's feedback loop, and [the README](README.md) for commands.
 
-These rules apply here only and win over the rest of the repository where they differ.
+These rules apply here only and win over the repository's.
 
 ## How work is checked
 
-- **No unit tests, of any kind.** They are a second copy of the code that goes out of date. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path, so there is one source.
+- **No unit tests, of any kind.** They are a second copy of the code. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
+- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path.
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
 - Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
-- CI proves the rules, builds the app and photographs every screen. Look at the photographs before you call a change done.
+- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before you call a change done.
 
 ## Branches
 

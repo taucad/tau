@@ -57,6 +57,18 @@ pub(crate) fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
+/// Materials and their pictures, which every project has unless it has a file of the same name.
+/// `scripts/surfaces.py` makes the pictures.
+fn surface(path: &str) -> Option<&'static [u8]> {
+    match path {
+        "surfaces/materials.usda" => Some(include_bytes!("../surfaces/materials.usda")),
+        "surfaces/oak.jpg" => Some(include_bytes!("../surfaces/oak.jpg")),
+        "surfaces/carbon.jpg" => Some(include_bytes!("../surfaces/carbon.jpg")),
+        "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
+        _ => None,
+    }
+}
+
 /// The files of the open project. Each is digested once, when it is set.
 #[derive(Clone, Default)]
 pub(crate) struct ProjectFiles(BTreeMap<String, (Digest, Arc<[u8]>)>);
@@ -76,11 +88,11 @@ impl ProjectFiles {
 
 impl Files for ProjectFiles {
     fn read(&self, path: &str) -> Option<Arc<[u8]>> {
-        self.0.get(path).map(|(_, bytes)| Arc::clone(bytes))
+        self.0.get(path).map(|(_, bytes)| Arc::clone(bytes)).or_else(|| surface(path).map(Arc::from))
     }
 
     fn digest(&self, path: &str) -> Option<Digest> {
-        self.0.get(path).map(|(digest, _)| *digest)
+        self.0.get(path).map(|(digest, _)| *digest).or_else(|| surface(path).map(|bytes| Sha256::digest(bytes).into()))
     }
 }
 

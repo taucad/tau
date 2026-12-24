@@ -2,7 +2,7 @@
 
 Say what you want to make. Rev0 builds a 3D model you can turn, resize with sliders, stand on your desk through the camera and send to a printer.
 
-It is a native app for iPhone and iPad (iOS 26 or later). Models are OpenSCAD underneath, evaluated on the device by [OpenRSCAD](https://github.com/taucad/openrscad) compiled to native code. An assembly is an OpenUSD file that puts several models together; [the heat exchanger](content/examples/heat-exchanger/heat-exchanger.usda) shows how, and [the robot arm](content/examples/robot-arm/robot-arm.usda) has joints. A finished circuit board, saved by tscircuit as `<name>.circuit.json`, opens the same way and can be a part of one.
+It is a native app for iPhone and iPad (iOS 26 or later). Models are OpenSCAD underneath, evaluated on the device by [OpenRSCAD](https://github.com/taucad/openrscad) compiled to native code. The [BOSL2](https://github.com/BelfrySCAD/BOSL2) library [comes with it](core/libraries/README.md). An assembly is an OpenUSD file that puts several models together; [the heat exchanger](content/examples/heat-exchanger/heat-exchanger.usda) shows how, [the robot arm](content/examples/robot-arm/robot-arm.usda) has joints, and [the keepsake box](content/examples/keepsake-box/keepsake-box.usda) uses the ready materials. A finished circuit board, saved by tscircuit as `<name>.circuit.json`, opens the same way and can be a part of one.
 
 ## Build it
 

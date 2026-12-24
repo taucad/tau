@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use openrscad_geom::{Kernel as _, Mesh};
-use openusd::gf::{Mat4d, Vec3d, Vec3f, vec3f};
+use openusd::gf::{Mat4d, Vec2f, Vec3d, Vec3f, vec2f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
 use openusd::usd::PrimPredicate;
@@ -86,6 +86,8 @@ struct Writer<'a> {
     built: HashMap<ShapeKey, Arc<Vec<Region>>>,
     /// Where each prim is, as the exported pose has it.
     places: HashMap<Path, Mat4d>,
+    /// The prims whose material has a picture, which needs to know where on the surface it goes.
+    pictured: HashSet<Path>,
     bodies: BTreeMap<Path, Body>,
 }
 
@@ -119,10 +121,13 @@ pub(crate) fn package(
         joints::pose(&stage)?;
     }
     let from_ours = Space::of(&stage)?.from_ours;
-    let mut places = HashMap::new();
+    let (mut places, mut pictured) = (HashMap::new(), HashSet::new());
     let mut known = XformCache::default();
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
         let prim = prim.map_err(failed)?;
+        if look::of(&prim, &files).map_err(failed)?.picture.is_some() {
+            pictured.insert(prim.path().clone());
+        }
         places.insert(prim.path().clone(), known.local_to_world_transform(&prim).map_err(failed)?);
     }
     let flat = stage.flatten().map_err(failed)?;
@@ -141,6 +146,7 @@ pub(crate) fn package(
         looks: BTreeMap::new(),
         built: HashMap::new(),
         places,
+        pictured,
         bodies: BTreeMap::new(),
     };
     writer.fill()?;
@@ -200,6 +206,31 @@ fn vectors(bytes: &[u8], stride: usize, offset: usize) -> Vec<Vec3f> {
 
 fn indices(mesh: &PartMesh) -> impl Iterator<Item = u32> {
     mesh.indices.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// Where each corner of each triangle lies in a picture that is laid on from the six sides, counted in
+/// pictures. The viewer's shader does the same.
+fn laid_on(mesh: &PartMesh) -> Vec<Vec2f> {
+    let points: Vec<[f64; 3]> = vectors(&mesh.vertices, 24, 0).into_iter().map(|p| <[f32; 3]>::from(p).map(f64::from)).collect();
+    let corners: Vec<usize> = indices(mesh).map(|index| index as usize).collect();
+    let mut places = Vec::with_capacity(corners.len());
+    for triangle in corners.chunks_exact(3) {
+        let [a, b, c] = [points[triangle[0]], points[triangle[1]], points[triangle[2]]];
+        let (u, v): (Point, Point) = (std::array::from_fn(|i| b[i] - a[i]), std::array::from_fn(|i| c[i] - a[i]));
+        let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let [x, y, z] = normal.map(f64::abs);
+        for [px, py, pz] in [a, b, c] {
+            let (s, t) = if z >= x && z >= y {
+                (px, py * normal[2].signum())
+            } else if x >= y {
+                (py * normal[0].signum(), pz)
+            } else {
+                (-px * normal[1].signum(), pz)
+            };
+            places.push(vec2f((s / look::COVERS) as f32, (t / look::COVERS) as f32));
+        }
+    }
+    places
 }
 
 impl Writer<'_> {
@@ -300,9 +331,15 @@ impl Writer<'_> {
 
     /// The prim that holds a shape. `plain` leaves out the colours of its regions, because a
     /// colour inside would win over the material the author bound outside.
-    fn shape(&mut self, key: ShapeKey, regions: &[Region], plain: bool) -> Result<Path, EngineError> {
+    fn shape(
+        &mut self,
+        key: ShapeKey,
+        regions: &[Region],
+        plain: bool,
+        pictured: bool,
+    ) -> Result<Path, EngineError> {
         let holder = self.root.append_path(SHAPES).map_err(failed)?;
-        let name = format!("Shape_{key:?}{}", if plain { "_plain" } else { "" });
+        let name = format!("Shape_{key:?}{}{}", if plain { "_plain" } else { "" }, if pictured { "_pictured" } else { "" });
         let path = holder.append_path(name.as_str()).map_err(failed)?;
         if !self.shapes.insert(path.clone()) {
             return Ok(path);
@@ -332,6 +369,13 @@ impl Writer<'_> {
             let normals = self.attribute(&mesh, "normals", "normal3f[]", normals)?;
             if let Some(spec) = self.data.spec_mut(&normals) {
                 spec.add("interpolation", token("vertex"));
+            }
+            if pictured {
+                let places = Value::Vec2fVec(laid_on(&region.mesh));
+                let places = self.attribute(&mesh, "primvars:st", "texCoord2f[]", places)?;
+                if let Some(spec) = self.data.spec_mut(&places) {
+                    spec.add("interpolation", token("faceVarying"));
+                }
             }
             let smooth = self.attribute(&mesh, "subdivisionScheme", "token", token("none"))?;
             if let Some(spec) = self.data.spec_mut(&smooth) {
@@ -394,7 +438,7 @@ impl Writer<'_> {
                     regions
                 }
             };
-            let shape = self.shape(key, &regions, painted)?;
+            let shape = self.shape(key, &regions, painted, self.pictured.contains(prim))?;
             let place = self.prim(prim, &format!("Part_{index}"), Specifier::Def, "Xform")?;
             if let Some(spec) = self.data.spec_mut(&place) {
                 spec.add("instanceable", Value::Bool(true));

@@ -1,6 +1,7 @@
 /**
  * The BRep table worker's client (BRep WGSL blueprint, W41b): one lazy worker for the page validates, plans and packs
- * large tables and runs the host's check of a program against an arrived table, one request at a time. The page copies
+ * large tables, runs the host's check of a program against an arrived table and finds where a table's edges run, one
+ * request at a time. The page copies
  * a table's bytes in slices and transfers the copy; the packed blocks are transferred back, and the page opens the
  * table over its own bytes without validating them again.
  */
@@ -22,6 +23,7 @@ import type {
   BrepTableRefusal,
   LoadBrepTableOptions,
 } from '#graphics/three/materials/brep-table-pack.js';
+import type { BrepTableEdgeAnchors } from '#graphics/three/materials/brep-table-edge-anchors.js';
 import type { BrepTableCheckInput } from '#graphics/three/materials/brep-table-check.js';
 
 /** Milliseconds without a request after which the worker is terminated. */
@@ -51,7 +53,9 @@ export type BrepTableWorkerRequest =
   /** The answer to `like`: the table is not the one on screen. */
   | Readonly<{ type: 'continue'; id: number }>
   | Readonly<{ type: 'cancel'; id: number }>
-  | (Readonly<{ type: 'check'; id: number }> & BrepTableCheckInput);
+  | (Readonly<{ type: 'check'; id: number }> & BrepTableCheckInput)
+  /** Where the edges of a table run. */
+  | Readonly<{ type: 'edges'; id: number; bytes: Uint8Array<ArrayBuffer> }>;
 
 /** What the worker posts. */
 export type BrepTableWorkerMessage =
@@ -62,7 +66,8 @@ export type BrepTableWorkerMessage =
   | Readonly<{ type: 'loaded'; id: number; read: BrepTableReadMessage; pack: Omit<BrepTablePack, 'table'> }>
   | Readonly<{ type: 'refused'; id: number; refusal: BrepTableRefusal }>
   | Readonly<{ type: 'checked'; id: number; check: TableCheck }>
-  /** The last word on a cancelled load. */
+  | Readonly<{ type: 'edges'; id: number; anchors: readonly BrepTableEdgeAnchors[] }>
+  /** The last word on a cancelled request. */
   | Readonly<{ type: 'dropped'; id: number }>
   | Readonly<{ type: 'failed'; id: number; message: string }>;
 
@@ -101,6 +106,22 @@ export type BrepTableWorkerClient = Readonly<{
    * the input cannot be posted.
    */
   check: (input: BrepTableCheckInput) => Promise<TableCheck | undefined>;
+  /**
+   * Finds where the edges of a table run (`brepTableEdgeAnchorSteps`) in the worker.
+   *
+   * @param bytes - The table's content.
+   * @param on - `anchors` is called once with those of each part, `failed` with what went wrong, or `unavailable` when no
+   *   worker can say; none after a cancel.
+   * @returns Cancels the request.
+   */
+  edges: (
+    bytes: Uint8Array<ArrayBuffer>,
+    on: Readonly<{
+      anchors: (anchors: readonly BrepTableEdgeAnchors[]) => void;
+      failed: (error: unknown) => void;
+      unavailable: () => void;
+    }>,
+  ) => () => void;
 }>;
 
 /** Copies bytes into a buffer of their own, in steps. */
@@ -354,6 +375,7 @@ export const createBrepTableWorkerClient = (
               break;
             }
             case 'checked':
+            case 'edges':
             case 'dropped': {
               break;
             }
@@ -380,6 +402,53 @@ export const createBrepTableWorkerClient = (
             console.warn('The BRep table worker took no request; the table loads on the page', error);
             end(id);
             on.unavailable();
+          }
+        },
+        failed,
+      });
+      return () => {
+        cancelSteps();
+        if (pending.has(id)) {
+          end(id);
+          if (isPosted) {
+            post({ type: 'cancel', id });
+          }
+        }
+      };
+    },
+
+    edges(bytes, on) {
+      if (acquire() === undefined) {
+        on.unavailable();
+        return () => undefined;
+      }
+      let cancelSteps = (): void => undefined;
+      let isPosted = false;
+      const failed = (error: unknown): void => {
+        end(id);
+        on.failed(error);
+      };
+      const id = begin({
+        lost() {
+          cancelSteps();
+          on.unavailable();
+        },
+        answer(message) {
+          if (message.type === 'edges') {
+            end(id);
+            on.anchors(message.anchors);
+          } else {
+            failed(new Error(message.type === 'failed' ? message.message : `unexpected ${message.type}`));
+          }
+        },
+      });
+      cancelSteps = runInSlices(copySteps(bytes), {
+        done(copy) {
+          try {
+            post({ type: 'edges', id, bytes: copy }, [copy.buffer]);
+            isPosted = true;
+          } catch (error) {
+            failed(error);
           }
         },
         failed,

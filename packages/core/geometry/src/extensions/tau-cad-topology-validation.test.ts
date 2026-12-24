@@ -44,6 +44,29 @@ describe('validateTauCadTopology', () => {
     ).toEqual([]);
   });
 
+  it('bounds edge groups counted in XYZ scalars by three times the vertex count', () => {
+    const issuesFor = (count: number) =>
+      validateTauCadTopology(
+        {
+          schemaVersion: 1,
+          components: [
+            {
+              id: 'component:body-0',
+              name: 'Body',
+              kind: 'body',
+              selector: 'node/0',
+              primitiveRefs: [{ nodeIndex: 0, meshIndex: 0, primitiveIndex: 0 }],
+              edgeGroups: [{ start: 0, count, edgeId: 0 }],
+              sourceRefs: { edgeGroupUnit: 'xyz-scalars-v1' },
+            },
+          ],
+        },
+        { nodes: [{ meshIndex: 0 }], meshes: [[{ mode: 1, indexCount: 4 }]] },
+      );
+    expect(issuesFor(12)).toEqual([]);
+    expect(issuesFor(18)).toEqual(['component:body-0 edge group exceeds its primitive index count']);
+  });
+
   it('reports duplicate, hierarchy, primitive, and group bounds failures', () => {
     const invalid: TauCadTopologyPayload = {
       schemaVersion: 1,

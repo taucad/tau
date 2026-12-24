@@ -248,6 +248,38 @@ describe('model component action menu', () => {
     expect(screen.getByRole('group', { name: 'Properties' })).toHaveTextContent('Facts of Planetary housing');
   });
 
+  it.each([
+    { own: true, shared: false, view: 'the mesh pane' },
+    { own: false, shared: true, view: 'the table pane' },
+  ])('offers opacity by what $view presents, not by the manifest its file shares', async ({ own, shared }) => {
+    const nodeOf = (canAdjustOpacity: boolean): GeometryComponentNode => ({
+      ...createNode(),
+      capabilities: { ...capabilities, canAdjustOpacity },
+    });
+    const node = nodeOf(shared);
+    render(
+      <ModelComponentActionDropdown
+        manifest={createManifest(node)}
+        node={node}
+        graphicsRef={createStaticGraphicsRef({
+          modelInteractionUnitId: unitId,
+          presentedManifest: createManifest(nodeOf(own)),
+        })}
+        unitId={unitId}
+        source='viewer'
+        isFocused={false}
+        isIsolated={false}
+        hasHiddenComponents={false}
+        hasOpacityOverrides={false}
+        opacity={1}
+        actions={allActions}
+        actionButtonClassName=''
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Actions for Planetary housing' }));
+    expect(screen.queryAllByText(/opacity/i).length > 0).toBe(own);
+  });
+
   it('offers no preview for a group without renderable geometry', async () => {
     const node: ReturnType<typeof createNode> = {
       ...createNode(),

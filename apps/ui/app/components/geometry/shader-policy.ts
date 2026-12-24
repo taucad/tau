@@ -312,6 +312,9 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should trace the pixels of a canvas with %d device pixels a CSS pixel',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should leave no pixel open along the joints of $name but the known',
       'packages/viewer/src/graphics/three/materials/brep-table-ray.test.ts::should be the whole view’s ray in a tile of it, and in a crop to one pixel as the picker draws',
+      // The table view beside the mesh view (W42): ids and edge lines in both cameras, and the ids of a preview's step.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should answer the same component and face as the mesh, and draw its edge lines, $model $camera (A4, A5)',
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should keep the ids and move the edges with the trims during a parameter preview',
       // W45a: the trim index against the full walk it replaces: in every pixel of every committed table, and on the CPU at
       // points no picture samples, on random loops, with arithmetic as loose as WGSL allows.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw $name with its trim index as with the full walk, in every pixel',
@@ -347,6 +350,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
       // The ray starts at the near plane, as a mesh is clipped there.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',
+      // The scene material's depth leaves the lines of an edge in front of the faces beside it, in both cameras.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should answer the same component and face as the mesh, and draw its edge lines, $model $camera (A4, A5)',
     ],
     lifecycle: [
       // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes, warm and on a device
@@ -365,6 +370,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should build the grids of the largest freeform bench tables within 16 ms a structure',
       // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
+      // Hover, selection and hiding draw with meshes and materials that exist already.
+      'packages/viewer/src/graphics/three/react/brep-table-interaction.browser.test.tsx::should hover, select and hide the component the mesh view does, and compile nothing for it, %s (A3)',
     ],
   },
   'field-presenter': {

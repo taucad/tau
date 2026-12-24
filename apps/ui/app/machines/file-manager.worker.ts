@@ -81,6 +81,7 @@ import {
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { workingCopyOpenedMessageType } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /*
  * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
@@ -654,7 +655,7 @@ const computeChannels = new Map<string, Set<ReturnType<typeof exposeComputeStore
 /** Projects whose filesystem is served by a host that owns their revisions (P31). */
 const hostServedProjects = new Set<string>();
 
-const disposeComputeChannels = (projectId: string, reason: string): void => {
+const disposeComputeChannels = (projectId: WorkingCopyId, reason: string): void => {
   for (const channel of computeChannels.get(projectId) ?? []) {
     channel.dispose(reason);
   }

@@ -453,7 +453,9 @@ export type WorkerProjectRevisions = Readonly<{
   /** One content-change event on a checkout, already filtered to versioned paths. */
   changed: (checkoutId: CheckoutId, paths: readonly string[]) => void;
   /** Make a version of one revision, or with `number` rename that version at its own ref (S31, B6). */
-  tag: (input: Readonly<{ name: string; revisionId: string; note?: string; number?: number }>) => Promise<RevisionTag>;
+  tag: (
+    input: Readonly<{ name: string; revisionId: RevisionId; note?: string; number?: number }>,
+  ) => Promise<RevisionTag>;
   /** One branch's history, newest first, with its first-parent `Rev N` (I3). */
   log: (request?: RevisionLogRequest) => Promise<readonly RevisionRow[]>;
   /** Every branch's history in one walk, each row naming the line it is drawn on (D2). */
@@ -2427,9 +2429,11 @@ export type WorkerRevisionRegistryOptions = Readonly<{
    * sees it. Absent, `flushKeepalive` answers `nothingToSend` and the durable
    * queue is the whole guarantee.
    */
-  keepalive?: (projectId: string) => Promise<KeepalivePushOutcome>;
+  keepalive?: (projectId: WorkingCopyId) => Promise<KeepalivePushOutcome>;
   /** The same recorder, armed around one project's history-set push (W13 P35). */
-  recordHistoryPush?: (projectId: string) => (<Result>(run: () => Promise<Result>) => Promise<Result>) | undefined;
+  recordHistoryPush?: (
+    projectId: WorkingCopyId,
+  ) => (<Result>(run: () => Promise<Result>) => Promise<Result>) | undefined;
   /**
    * This project is closed and whatever the host kept for it can go.
    *
@@ -2437,16 +2441,16 @@ export type WorkerRevisionRegistryOptions = Readonly<{
    * projects would otherwise keep one per project for its own lifetime (W13
    * review 2 R2, secondary).
    */
-  released?: (projectId: string) => void;
+  released?: (projectId: WorkingCopyId) => void;
   /** Told each status one project's root publishes, from its first, for the host's open telemetry (STO-25). */
-  observeStatus?: (projectId: string, status: RevisionStatusProjection) => void;
+  observeStatus?: (projectId: WorkingCopyId, status: RevisionStatusProjection) => void;
   /**
    * Told when a page says a project's open reached its first view (STO-25 E0), for the host's open telemetry: the
    * milliseconds from the open's start (the click, or navigation start) as the page's timeline measured them.
    */
-  firstViewShown?: (projectId: string, durationMilliseconds: number) => void;
+  firstViewShown?: (projectId: WorkingCopyId, durationMilliseconds: number) => void;
   /** Told when a page says a project's open rendered its model (STO-25 E0), as {@link firstViewShown}. */
-  modelRendered?: (projectId: string, durationMilliseconds: number) => void;
+  modelRendered?: (projectId: WorkingCopyId, durationMilliseconds: number) => void;
   /** One rooted provider per checkout route. */
   filesystem: (root: string) => RootedFileSystem | Promise<RootedFileSystem>;
   /**
@@ -2465,7 +2469,7 @@ export type WorkerRevisionRegistryOptions = Readonly<{
    * P31: the browser worker then creates no store of its own for it — one
    * project, one store. The page reads the projection from the host side.
    */
-  hostServesRevisions?: (projectId: string) => boolean;
+  hostServesRevisions?: (projectId: WorkingCopyId) => boolean;
   /**
    * Serve one placement session on the port the page brokered from the resident agent host (W8 TS-S5, W4 T5).
    *
@@ -2475,7 +2479,7 @@ export type WorkerRevisionRegistryOptions = Readonly<{
   servePlacement?: (
     input: Readonly<{
       port: MessagePort;
-      projectId: string;
+      projectId: WorkingCopyId;
       session: TurnPlacementAdapter<FileSystemBridgeConnection>;
     }>,
   ) => PlacementSessionHandle;
@@ -2514,13 +2518,13 @@ export type WorkerRevisionRegistry = Readonly<{
    * own revision port, so it never opens a root ahead of the page's routing and credential frames (RV9-F1); while it
    * is live the project's root stays open with no page port, so settlement needs no editor route.
    */
-  connectPlacement: (port: MessagePort, projectId: string) => void;
+  connectPlacement: (port: MessagePort, projectId: WorkingCopyId) => void;
   /**
    * Serve one project's revisions to a reader (the resident agent host's revisions tool, W6 RH-S8; W6.r1 finding 9).
    * A reader never opens a root: it is refused unless the project is already open, it does not keep the root open,
    * its credential frames are ignored (the page owns them), and it is closed when the project closes.
    */
-  connectReader: (port: MessagePort, projectId: string) => void;
+  connectReader: (port: MessagePort, projectId: WorkingCopyId) => void;
   /** Test and teardown seam: which projects hold a live root right now. */
   openProjectIds: () => readonly string[];
   /** The live roots themselves, for a caller that must inspect one. */
@@ -2843,7 +2847,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
     return entry;
   };
 
-  const closeProject = async (projectId: string): Promise<void> => {
+  const closeProject = async (projectId: WorkingCopyId): Promise<void> => {
     const entry = projects.get(projectId);
     if (entry === undefined) {
       return;
@@ -2877,7 +2881,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
    * once that close settles, to a fresh root or to the one a refused close
    * kept; its frames wait in the port, which is not started until then.
    */
-  const afterClose = (projectId: string, retry: () => void): boolean => {
+  const afterClose = (projectId: WorkingCopyId, retry: () => void): boolean => {
     const pending = closing.get(projectId);
     if (pending === undefined) {
       return false;
@@ -2891,7 +2895,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
   };
 
   /* One placement session on its port; the root closes with its last page port or session, whichever is last. */
-  const servePlacementOn = async (entry: ProjectEntry, projectId: string, port: MessagePort): Promise<void> => {
+  const servePlacementOn = async (entry: ProjectEntry, projectId: WorkingCopyId, port: MessagePort): Promise<void> => {
     const tree = await entry.revisions.catch(() => undefined);
     if (tree === undefined || options.servePlacement === undefined) {
       /* No root, so no session: the agent host reads the closed port as a dead session (W4 T6). */
@@ -2918,7 +2922,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
     });
   };
 
-  type Served = Readonly<{ entry: ProjectEntry; projectId: string; port: MessagePort; reader: boolean }>;
+  type Served = Readonly<{ entry: ProjectEntry; projectId: WorkingCopyId; port: MessagePort; reader: boolean }>;
   /* One port's frames: a page port counts toward the root's lifetime and carries the credential; a reader does not. */
   const serve = ({ entry, projectId, port, reader }: Served): void => {
     port.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionRequest>) => {

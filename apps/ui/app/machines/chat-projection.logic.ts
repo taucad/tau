@@ -60,12 +60,13 @@ import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { StoredRunId } from '@taucad/agent-host/wire';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /** One read's answer, as the host's `read` and `attach` return it (W3 CL-R13). @public */
 export type ChatProjectionReadAnswer = Parameters<typeof foldReadAnswer>[1];
 
 /** A tool call the log opened (`tool-input`) and has not closed (`tool-output` or its run's end). @public */
-export type OpenToolCall = Readonly<{ runId: string; toolName: string }>;
+export type OpenToolCall = Readonly<{ runId: StoredRunId; toolName: string }>;
 
 type PresentationEvent = AgentLogEvent | KnownProjectionEvent;
 
@@ -208,14 +209,14 @@ export type ChatProjection = Readonly<{
   blocks: Readonly<Record<string, Readonly<Record<string, Block>>>>;
   /** The watched run's ephemeral SDK stream. Durable views remain independent and replace it at terminal materialization. */
   live?: Readonly<{
-    runId: string;
+    runId: StoredRunId;
     chunks: ProjectedChunks;
     blocks: Readonly<Record<string, Block>>;
   }>;
   /** The log's end as the last answer stated it; the projection holds the whole log once its cursor reaches it. */
   endCursor: number;
   /** What the last `failed` row said, for the run it failed; cleared by that run's next lifecycle row. */
-  failure?: Readonly<{ runId: string; text: string }>;
+  failure?: Readonly<{ runId: StoredRunId; text: string }>;
   /** The newest row that asks for the person: a run that completed or failed, or an interrupt it opened (PV-S8). */
   attentionRow?: RowKey;
   /** Why the log could not be read (`unreadable`); the chat reads and runs nothing. */
@@ -239,7 +240,7 @@ export type ChatProjectionEvent =
   /** A non-durable model delta; it never advances the log cursor or transcript source. */
   | Readonly<{ type: 'live'; event: AgentLiveEvent }>
   /** Retire only the named ephemeral overlay after terminal delivery or reader loss. */
-  | Readonly<{ type: 'clear-live'; runId: string }>
+  | Readonly<{ type: 'clear-live'; runId: StoredRunId }>
   /**
    * A new live subscription replaced the one that fed the overlay (D6): no block is anchored any more, and what the
    * page shows stays. A block whose checkpoint row was folded is in the durable view again.
@@ -305,7 +306,10 @@ const applyToolRow = (open: Record<string, OpenToolCall>, row: unknown): Record<
     return open;
   }
   if (message['role'] === 'tool-input' && typeof message['toolName'] === 'string') {
-    open[message['toolCallId']] = { runId, toolName: message['toolName'] };
+    const run = storedRunIdSchema.safeParse(runId);
+    if (run.success) {
+      open[message['toolCallId']] = { runId: run.data, toolName: message['toolName'] };
+    }
   } else if (message['role'] === 'tool-output') {
     // oxlint-disable-next-line typescript/no-dynamic-delete -- `open` is this batch's own copy; a delete is O(1) (D19).
     delete open[message['toolCallId']];
@@ -328,7 +332,8 @@ const applyFailureRow = (failure: ChatProjection['failure'], row: unknown): Chat
     row['state'] === 'failed' ||
     (row['state'] === 'cancelled' && isRecord(row['detail']) && row['detail']['code'] === 'USER_STOPPED')
   ) {
-    return { runId: row['runId'], text: runFailureText(row['detail']) };
+    const run = storedRunIdSchema.safeParse(row['runId']);
+    return run.success ? { runId: run.data, text: runFailureText(row['detail']) } : failure;
   }
   return failure?.runId === row['runId'] ? undefined : failure;
 };
@@ -1661,7 +1666,7 @@ export const isRetractedRun = (view: RunView): boolean =>
 export const selectTranscriptSource = (
   projection: TranscriptProjection,
   { withRetracted = false }: Readonly<{ withRetracted?: boolean }> = {},
-): ReadonlyArray<RunView & { readonly runId: string }> => {
+): ReadonlyArray<RunView & { readonly runId: StoredRunId }> => {
   const remote = projection.remote?.views;
   const cache = withRetracted ? transcriptSourcesWithRetracted : transcriptSources;
   const known = cache.get(projection.views);
@@ -1670,7 +1675,7 @@ export const selectTranscriptSource = (
   }
   const runs = Object.entries({ ...remote, ...projection.views })
     .filter(([, view]) => view.retired !== true && (withRetracted || !isRetractedRun(view)))
-    .map(([runId, view]) => ({ runId, ...view }))
+    .map(([runId, view]) => ({ runId: storedRunIdSchema.parse(runId), ...view }))
     .toSorted((left, right) => left.admittedAt.localeCompare(right.admittedAt));
   cache.set(projection.views, { remote, runs });
   return runs;
@@ -1921,7 +1926,7 @@ export const selectOpenInterrupts = (projection: ChatProjection): Readonly<Recor
   selectCurrentRun(projection)?.pendingInterrupts ?? {};
 
 /** The current run's open interrupts, as the approvals its durable log recorded for them. @public */
-export type OpenApproval = Readonly<{ runId: string; approval: AgentHostApproval }>;
+export type OpenApproval = Readonly<{ runId: StoredRunId; approval: AgentHostApproval }>;
 
 const noOpenApprovals: readonly OpenApproval[] = [];
 const openApprovalsByInterrupts = new WeakMap<
@@ -2012,7 +2017,7 @@ export const selectCaughtUp = (projection: ChatProjection): boolean =>
  * @returns The failure's text, while that run's last lifecycle row is `failed`.
  * @public
  */
-export const selectRunFailure = (projection: ChatProjection, runId: string): string | undefined =>
+export const selectRunFailure = (projection: ChatProjection, runId: StoredRunId): string | undefined =>
   projection.failure?.runId === runId ? projection.failure.text : undefined;
 
 /**
@@ -2050,7 +2055,7 @@ const isTerminal = (lifecycle: string): lifecycle is 'completed' | 'failed' | 'c
  * @returns The newest attempt's facts, or `undefined` while the log holds no run for the turn.
  * @public
  */
-export const selectTurnRevision = (projection: ChatProjection, turnId: string): TurnRevisionLog | undefined => {
+export const selectTurnRevision = (projection: ChatProjection, turnId: TurnId): TurnRevisionLog | undefined => {
   const runs = Object.values(projection.ledger.runs).filter((entry) => entry.turnId === turnId);
   const run = runs.at(-1);
   if (run === undefined) {

@@ -16,16 +16,18 @@ import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-sl
 import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
-import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
+import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
+  selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
 import type { TableSample } from '#machines/parameter-lane.js';
+import { useFeature } from '#flags/use-feature.js';
 import { parameterRecordInputValues } from '@taucad/parameters';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
@@ -428,14 +430,42 @@ function useProjectParameterEntry(entryPath: string): ParametersEntryState {
   return useMemo(() => ({ manifest, entry, failure }), [entry, failure, manifest]);
 }
 
-function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
+const selectParameterLevel = (unit: GeometryUnit, pointer: string): ParameterLevel | undefined =>
+  selectCadParameterLevels(unit.getSnapshot())[pointer];
+
+/** The unit's levels, which it has only while a pane shows its table; `undefined` without a unit to ask. */
+function useParameterLevels(cadRef: GeometryUnit | undefined): ParameterCommit['levels'] {
+  return useMemo(
+    () =>
+      cadRef === undefined
+        ? undefined
+        : {
+            level: (pointer) => selectParameterLevel(cadRef, pointer),
+            subscribe(listener) {
+              const subscription = cadRef.subscribe(listener);
+              return () => {
+                subscription.unsubscribe();
+              };
+            },
+          },
+    [cadRef],
+  );
+}
+
+function useProjectParameterScrub(
+  entryPath: string,
+): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub' | 'levels'> {
   const { geometryUnits, parameterService } = useProject();
   // The whole record: a commit whose table is not on screen yet has already changed it.
   const readRecord = useCallback(() => {
     const current = parameterService.snapshot(entryPath);
     return current === undefined ? undefined : parameterRecordInputValues(current.entry);
   }, [entryPath, parameterService]);
-  return useScrubDispatch(geometryUnits.get(entryPath), readRecord);
+  const cadRef = geometryUnits.get(entryPath);
+  const scrub = useScrubDispatch(cadRef, readRecord);
+  // Off, no row observes the unit.
+  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined);
+  return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 
 /**

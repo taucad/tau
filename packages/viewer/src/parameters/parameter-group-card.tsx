@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Info, RotateCcw } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -143,8 +144,9 @@ export function useCanPushParameterPages(): boolean {
  *
  * @param props - What the note describes, a card or a whole page, and its text.
  * @returns The description as a muted line under the card or the page.
+ * @public
  */
-function ParameterNote({
+export function ParameterNote({
   of,
   children,
 }: {
@@ -369,12 +371,21 @@ export function ParameterPageSections({
 export function ParameterInfo({
   label,
   title,
+  icon: Icon = Info,
+  isStatus = false,
   children,
 }: {
   /** The glyph's accessible name, naming what it explains: `Inferred unit for Width`. */
   readonly label: string;
   /** The tooltip's text, and the title of the page a phone pushes. */
   readonly title: string;
+  /** The glyph. `Info` when absent. */
+  readonly icon?: LucideIcon;
+  /**
+   * The glyph tells the parameter's state and not a hint: it is drawn at full strength, and the tooltip holds the
+   * explanation under the title.
+   */
+  readonly isStatus?: boolean;
   /** The explanation a phone's page holds under its title. */
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -382,6 +393,14 @@ export function ParameterInfo({
   const canPush = useCanPushParameterPages();
   const [isOpen, setIsOpen] = useState(false);
   const triggerReference = useRef<HTMLButtonElement>(null);
+  const tooltip = isStatus ? (
+    <TooltipContent className='max-w-64 text-pretty'>
+      <p className='font-medium'>{title}</p>
+      <p>{children}</p>
+    </TooltipContent>
+  ) : (
+    <TooltipContent>{title}</TooltipContent>
+  );
 
   if (!isMobile) {
     return (
@@ -393,13 +412,16 @@ export function ParameterInfo({
             size='icon-xs'
             /* Stands alone beside the name: 4 px of free room on each side gives a touch tablet's circle its target
              * (Rule 1); a fine pointer keeps the drawn shape. */
-            className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
+            className={cn(
+              'relative z-10 touch-reach-1 hover:bg-transparent hover:text-foreground',
+              isStatus ? 'text-muted-foreground' : 'text-muted-foreground/60',
+            )}
             aria-label={label}
           >
-            <Info aria-hidden='true' />
+            <Icon aria-hidden='true' />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{title}</TooltipContent>
+        {tooltip}
       </Tooltip>
     );
   }
@@ -431,7 +453,7 @@ export function ParameterInfo({
           : undefined
       }
     >
-      <Info aria-hidden='true' />
+      <Icon aria-hidden='true' />
     </Button>
   );
 
@@ -439,7 +461,7 @@ export function ParameterInfo({
     return (
       <Tooltip>
         <TooltipTrigger asChild>{glyph}</TooltipTrigger>
-        <TooltipContent>{title}</TooltipContent>
+        {tooltip}
       </Tooltip>
     );
   }
@@ -497,6 +519,7 @@ export function ParameterPage({
   onOpenChange,
   control,
   description,
+  level,
   facts,
   note,
   onReset,
@@ -508,6 +531,8 @@ export function ParameterPage({
   /** The parameter's control, drawn at the page's full width; absent for a control that stays in its row. */
   readonly control?: ReactNode;
   readonly description?: ReactNode;
+  /** How the model follows the parameter, under its control and description; it may render nothing. */
+  readonly level?: ReactNode;
   readonly facts: readonly ParameterPageFact[];
   /** What Tau guessed about the parameter, as the note under its facts. */
   readonly note?: string;
@@ -575,6 +600,7 @@ export function ParameterPage({
                 ) : null}
               </div>
             )}
+            {level}
             {facts.length === 0 ? null : (
               <div className='flex min-w-0 flex-col'>
                 <dl data-slot='parameter-about-facts' className={drawerGroupCardClass}>

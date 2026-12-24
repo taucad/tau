@@ -120,9 +120,9 @@ export type ParametersSource = Readonly<{
   drafts?: ParametersDrafts;
   /**
    * The entry's drag-time preview lane. A hook: it is called during render, once per listed entry. Absent, a dragged
-   * row previews its value alone and the model renders on release.
+   * row previews its value alone and the model renders on release. `levels` marks how the model follows each row.
    */
-  useScrub?: (entryPath: string) => Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'>;
+  useScrub?: (entryPath: string) => Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub' | 'levels'>;
   /** Group operations. Absent, the pane shows no group selector. */
   groups?: ParameterGroupOperations;
   /** Show the entry in a viewer. Absent, the menu has no "Open in viewer". */

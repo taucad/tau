@@ -57,6 +57,16 @@ const graphics = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }))
 
 vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 
+// Pointer, emphasis and edge lines are the hook's own (use-brep-table-interaction.browser.test.tsx).
+vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
+  useBrepTableInteraction: () => ({ handlers: {}, follow: vi.fn<() => void>() }),
+}));
+
+const manifest = vi.hoisted(() => ({ rootId: 'root' }));
+vi.mock('#graphics/metadata/brep-table-component-manifest.js', () => ({
+  createBrepTableComponents: () => ({ manifest, componentIds: new Map() }),
+}));
+
 const presenter = vi.hoisted(() => {
   let current: unknown;
   return {
@@ -133,8 +143,8 @@ describe('BrepTableMesh', () => {
     expect(presenter.replace).toHaveBeenCalledOnce();
     // The machine hears of each table once it is on screen, and never of the one that was outrun.
     expect(graphics.send.mock.calls).toEqual([
-      [{ type: 'brepTablePresented', key: 'first' }],
-      [{ type: 'brepTablePresented', key: 'third' }],
+      [{ type: 'brepTablePresented', key: 'first', unitId: 'geometry:first', manifest }],
+      [{ type: 'brepTablePresented', key: 'third', unitId: 'geometry:third', manifest }],
     ]);
 
     view.unmount();
@@ -174,7 +184,9 @@ describe('BrepTableMesh', () => {
       isRefused ? ['second'] : ['second', 'third'],
     );
     expect(presented[0]!.table).toBe(secondTable);
-    expect(graphics.send.mock.calls).toEqual([[{ type: 'brepTablePresented', key: 'third' }]]);
+    expect(graphics.send.mock.calls).toEqual([
+      [{ type: 'brepTablePresented', key: 'third', ...(isRefused ? {} : { unitId: 'geometry:third', manifest }) }],
+    ]);
     view.unmount();
   });
 

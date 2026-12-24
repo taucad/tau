@@ -298,6 +298,10 @@ export const CadViewer = memo(
           <BrepTableMesh
             artifact={known}
             artifactKey={artifactHash}
+            sourceFile={sourceFile}
+            enableSurfaces={enableSurfaces}
+            enableLines={enableLines}
+            onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
             preview={brepTablePreview}
             onPresented={onBrepTablePresented}
             onBackendUnsupported={refuseFieldBackend}

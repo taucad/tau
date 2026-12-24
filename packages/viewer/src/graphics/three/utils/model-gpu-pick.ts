@@ -102,6 +102,15 @@ type ReadablePickRenderer = Readonly<{
   autoClear: boolean;
 };
 
+/** A run of pick IDs: one mesh, or everything one surface shows (`ModelOwnMaterials.pickRange`). */
+type PickRun = Readonly<{
+  first: number;
+  mesh: THREE.Mesh;
+  isRange: boolean;
+  /** What the mesh's own surface was at the pass (`ModelOwnMaterials.revision`). */
+  ownRevision: number | undefined;
+}>;
+
 /** One pass read back: its records and what they were drawn from. */
 type PickCopy = Readonly<{
   revision: number;
@@ -111,7 +120,8 @@ type PickCopy = Readonly<{
   rowFloats: number;
   /** Whether the first row read back is the top of the view (WebGPU) rather than the bottom (WebGL). */
   topRowFirst: boolean;
-  meshes: readonly THREE.Mesh[];
+  /** What each run of pick IDs was drawn from, by its first ID, ascending. */
+  runs: readonly PickRun[];
   camera: THREE.Camera;
   /** The camera's world and projection matrices at the pass, which a ray is checked against. */
   cameraState: Float64Array;
@@ -372,14 +382,31 @@ export const createModelGpuPicker = ({
     const { width, height, left, top, viewportWidth, viewportHeight } = passRegion;
     const pickTarget = ensureTarget(width, height);
     const { camera } = input;
-    const drawn: THREE.Mesh[] = [];
+    const runs: PickRun[] = [];
+    const ranges = new Map<THREE.Mesh, number>();
+    let nextId = 1;
     const nextProxies = new Map<THREE.Mesh, THREE.Mesh>();
     scene.clear();
     for (const mesh of input.meshes) {
       if (!isDrawn(mesh, camera)) {
         continue;
       }
-      drawn.push(mesh);
+      const own = getModelOwnMaterials(mesh);
+      const range = own?.pickRange?.();
+      let id = range === undefined ? undefined : ranges.get(range.owner);
+      if (id === undefined) {
+        id = nextId;
+        nextId += range?.count ?? 1;
+        runs.push({
+          first: id,
+          mesh: range?.owner ?? mesh,
+          isRange: range !== undefined,
+          ownRevision: own?.revision(),
+        });
+        if (range !== undefined) {
+          ranges.set(range.owner, id);
+        }
+      }
       let proxy = proxies.get(mesh);
       if (!proxy) {
         proxy = new THREE.Mesh();
@@ -393,10 +420,10 @@ export const createModelGpuPicker = ({
         }
       }
       proxy.geometry = mesh.geometry;
-      proxy.material = getModelOwnMaterials(mesh)?.pick() ?? materialFor(sideOf(mesh));
+      proxy.material = own?.pick() ?? materialFor(sideOf(mesh));
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorld.copy(mesh.matrixWorld);
-      setModelPickId(proxy, drawn.length);
+      setModelPickId(proxy, id);
       nextProxies.set(mesh, proxy);
       scene.add(proxy);
     }
@@ -467,7 +494,7 @@ export const createModelGpuPicker = ({
       backend: isWebGl ? 'webgl' : topRowFirst ? 'webgpu' : 'webgl-fallback',
       width,
       height,
-      meshes: drawn.length,
+      meshes: nextProxies.size,
       submitMilliseconds: submittedAt - startedAt,
     };
     let data: THREE.TypedArray;
@@ -503,7 +530,7 @@ export const createModelGpuPicker = ({
       region: passRegion,
       rowFloats,
       topRowFirst,
-      meshes: drawn,
+      runs,
       camera,
       cameraState,
     };
@@ -675,12 +702,13 @@ export const createModelGpuPicker = ({
       if (id === 0) {
         return { status: 'miss' };
       }
-      const mesh = copy.meshes[Math.round(id) - 1];
-      if (!mesh || !isWorldVisible(mesh)) {
-        // Hidden since the pass, before a frame noticed: what lies behind it is not in the copy.
+      const run = copy.runs.findLast(({ first }) => first <= Math.round(id));
+      if (!run || !isWorldVisible(run.mesh) || getModelOwnMaterials(run.mesh)?.revision() !== run.ownRevision) {
+        // Hidden or redrawn since the pass, before a frame noticed: what is there now is not in the copy.
         revision += 1;
         return pending();
       }
+      const { mesh } = run;
       if (!raycaster.layers.test(getGltfOccurrenceLayers(mesh))) {
         return { status: 'miss' };
       }
@@ -696,6 +724,7 @@ export const createModelGpuPicker = ({
           distance,
           point: ray.at(distance, new THREE.Vector3()),
           object: mesh,
+          ...(run.isRange ? { instanceId: Math.round(id) - run.first } : {}),
         },
       };
     },

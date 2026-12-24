@@ -5,6 +5,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
+import type { ParameterCommit, ParameterLevel } from '#parameters/rjsf-context.js';
 import { Parameters } from '#parameters/parameters.jsx';
 
 /*
@@ -45,10 +46,12 @@ function PhoneDrawer({
   schema,
   defaults = {},
   manifest = emptyManifest,
+  commit,
 }: {
   readonly schema: RJSFSchema;
   readonly defaults?: Record<string, unknown>;
   readonly manifest?: ParameterManifest;
+  readonly commit?: ParameterCommit;
 }): React.JSX.Element {
   const pages = usePushPageHostState();
   return (
@@ -62,7 +65,7 @@ function PhoneDrawer({
               jsonSchema={schema}
               units={{ length: { displaySymbol: 'mm' } }}
               parameterManifest={manifest}
-              parameterEdit={{ kind: 'transient' }}
+              parameterEdit={commit === undefined ? { kind: 'transient' } : { kind: 'authoritative', commit }}
               hasFieldPages
               enableSearch={false}
               onParametersChange={vi.fn()}
@@ -611,6 +614,36 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
     expect(page.querySelector('[data-slot=parameter-about-control]')).toBeNull();
     expect(page).toHaveTextContent('DefaultOn');
     expect(page).toHaveTextContent('Keyrounded');
+  });
+
+  it('should tell how the model follows a parameter on its page, with no second glyph in the row', () => {
+    const holesLevel: ParameterLevel = { level: 'structural', reason: 'count' };
+    const commit: ParameterCommit = {
+      target: { authority: 'test', root: '/', entry: 'main.ts' },
+      group: 'default',
+      draft: () => undefined,
+      setDraft: vi.fn(),
+      subscribeDrafts: () => () => undefined,
+      commit: vi.fn(),
+      setValue: vi.fn(),
+      levels: {
+        level: (pointer) => (pointer === '/holes' ? holesLevel : undefined),
+        subscribe: () => () => undefined,
+      },
+    };
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: { holes: { type: 'number', default: 4 }, width: { type: 'number', default: 20 } },
+        }}
+        defaults={{ holes: 4, width: 20 }}
+        commit={commit}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /rebuilds the model/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About Holes' }));
+    expect(pushedPage('Holes')).toHaveTextContent('Rebuilds the modelIt sets how many of something there are');
   });
 
   it('should render a page of plain fields and groups without a missing-key warning', () => {

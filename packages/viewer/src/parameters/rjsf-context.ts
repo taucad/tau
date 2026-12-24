@@ -24,6 +24,36 @@ export type RjsfFieldResetInput = {
 };
 
 /**
+ * How the model on screen follows one parameter while it is dragged, and why.
+ * @public
+ */
+export type ParameterLevel = Readonly<{
+  /**
+   * `pose` and `exact`: the view follows the drag with no rebuild. `first-order` and `structural`: the model is rebuilt.
+   * The levels of `@taucad/scalar-core`.
+   */
+  level: 'pose' | 'exact' | 'first-order' | 'structural';
+  /** A reason code of `@taucad/scalar-core`. A row shows it in words; one it does not know gets a general sentence. */
+  reason: string;
+  /**
+   * Why a drag rebuilds the model for now although the level says the view can follow it. `no-program`: the build on
+   * screen has no quick preview yet, or the drag in hand has gone past it. `other-view`: another view of the model cannot follow a drag. Absent when it can.
+   */
+  blocked?: 'no-program' | 'other-view';
+}>;
+
+/**
+ * Where rows read their level. Each row reads its own, so a new set of levels re-renders the markers alone.
+ * @public
+ */
+export type ParameterLevelSource = Readonly<{
+  /** One parameter's level, by JSON pointer; `undefined` draws no marker. */
+  level(pointer: string): ParameterLevel | undefined;
+  /** Observe the levels. Returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}>;
+
+/**
  * Identity-stable handle for one authoritative parameter editor. It deliberately carries no value
  * and no revision: rows read their own field, so an edit to one field cannot invalidate every row.
  * @public
@@ -31,6 +61,8 @@ export type RjsfFieldResetInput = {
 export type ParameterCommit = Readonly<{
   target: ParameterSetTarget;
   group: string;
+  /** How the model follows each field while it is dragged. Absent, no row shows a marker. */
+  levels?: ParameterLevelSource;
   /** The draft a row left behind when it last unmounted, if it has one. */
   draft(pointer: string): ParameterDraft | undefined;
   /** Retain or clear one row's draft; `undefined` clears it. */

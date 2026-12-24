@@ -1,11 +1,15 @@
 /* eslint-disable @typescript-eslint/naming-convention -- WGSL slot names (`m_radius`) are snake_case. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
-import type { Actor } from 'xstate';
+import type { Actor, InputFrom } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
-import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import {
+  deriveModelInteractionUnitId,
+  getModelInteractionUnitState,
+  modelInteractionMachine,
+} from '#machines/model-interaction.machine.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
@@ -18,10 +22,10 @@ afterEach(() => {
   }
 });
 
-const start = (): GraphicsActor => {
+const start = (input: InputFrom<typeof graphicsMachine> = {}): GraphicsActor => {
   const actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
-    { input: {} },
+    { input },
   ).start();
   actors.push(actor);
   return actor;
@@ -63,8 +67,9 @@ describe('graphics presented field key', () => {
   });
 });
 
+const table = { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array(4) } as unknown as KnownArtifact;
+
 describe('graphics presented BRep table key', () => {
-  const table = { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array(4) } as unknown as KnownArtifact;
   const presentation = (actor: GraphicsActor) => {
     const { requestedRevision, presentedRevision } = actor.getSnapshot().context.gltfPresentation;
     return { key: selectPresentedGeometryKey(actor.getSnapshot()), isCurrent: presentedRevision === requestedRevision };
@@ -147,6 +152,125 @@ describe('graphics field unit', () => {
     expect(unitOf('source:model.wgsl').focusedComponentId).toBeUndefined();
     expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
   });
+});
+
+describe('graphics table unit', () => {
+  const unitId = deriveModelInteractionUnitId({ sourceFile: 'model.ts' });
+  // One part of the table and of the same build's glTF: they carry one id.
+  const manifestOf = (geometryHash: string) =>
+    createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.ts', geometryHash });
+  const unitIn = (actor: ReturnType<typeof start>) =>
+    getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+
+  it('should keep the selection when the view changes between the table and the mesh of one file, and drop it for another file', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+    expect(actor.getSnapshot().context.modelInteractionUnitId).toBe(unitId);
+    actor.send({ type: 'toggleModelComponentSelection', unitId, componentId: 'plate' });
+
+    const glb = { mimeType: 'model/gltf-binary', content: new Uint8Array([1]) } as const;
+    actor.send({ type: 'updateArtifact', artifact: glb, hash: 'mesh', sourceFile: 'model.ts' });
+    const revision = actor.getSnapshot().context.gltfPresentation.requestedRevision;
+    actor.send({ type: 'gltfPresentationCommitted', revision, key: 'mesh', unitId, manifest: manifestOf('mesh') });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'again', sourceFile: 'model.ts' });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+    actor.send({ type: 'brepTablePresented', key: 'again', unitId, manifest: manifestOf('again') });
+    expect(unitIn(actor).selectedComponentIds).toEqual(['plate']);
+    expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('again');
+
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'other', sourceFile: 'other.ts' });
+    expect(unitIn(actor).selectedComponentIds).toEqual([]);
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+
+  it('should load the components of a table the mesh drew before the update came', () => {
+    const actor = start();
+    actor.send({ type: 'brepTablePresented', key: 'early', unitId, manifest: manifestOf('early') });
+    expect(unitIn(actor).manifest).toBeUndefined();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'early', sourceFile: 'model.ts' });
+    expect(unitIn(actor).manifest?.geometryHash).toBe('early');
+    expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('early');
+  });
+
+  it('should take the unit of an early table that has no source file', () => {
+    const actor = start();
+    actor.send({ type: 'brepTablePresented', key: 'early', unitId: 'geometry:early', manifest: manifestOf('early') });
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'early' });
+    expect(actor.getSnapshot().context.modelInteractionUnitId).toBe('geometry:early');
+  });
+
+  it('should load the components of a table that was refused and then drawn', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'table' });
+    expect(unitIn(actor).manifest).toBeUndefined();
+    actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+    expect(unitIn(actor).manifest?.geometryHash).toBe('table');
+  });
+
+  it.each(['before', 'after'] as const)(
+    'should let go of the table on screen when the next one is refused, reported %s its update',
+    (order) => {
+      const actor = start();
+      const presented: unknown[] = [];
+      actor.on('presentedUnitChanged', ({ mediaType }) => presented.push(mediaType));
+      actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+      actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+
+      const refusal = { type: 'brepTablePresented', key: 'next' } as const;
+      const update = { type: 'updateArtifact', artifact: table, hash: 'next', sourceFile: 'model.ts' } as const;
+      for (const event of order === 'before' ? [refusal, update] : [update, refusal]) {
+        actor.send(event);
+      }
+      expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+      expect(unitIn(actor).manifest).toBeUndefined();
+      expect(presented.at(-1)).toBeUndefined();
+      expect(presented.length).toBeGreaterThan(1);
+      // Nothing is on screen for a focus to frame.
+      actor.send({ type: 'componentFocusObserved', focus: { [unitId]: 'plate' } });
+      expect(actor.getSnapshot().context.framedFocusComponentId).toBeUndefined();
+
+      actor.send({ type: 'updateArtifact', artifact: table, hash: 'last', sourceFile: 'model.ts' });
+      actor.send({ type: 'brepTablePresented', key: 'last', unitId, manifest: manifestOf('last') });
+      expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe('last');
+      expect(unitIn(actor).manifest?.geometryHash).toBe('last');
+      expect(presented.at(-1)).toBe('model/vnd.tau.brep-table');
+    },
+  );
+
+  it('should let go of a table that another device refuses after it was drawn', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' });
+    actor.send({ type: 'brepTablePresented', key: 'table', unitId, manifest: manifestOf('table') });
+    actor.send({ type: 'brepTablePresented', key: 'table' });
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+    expect(unitIn(actor).manifest).toBeUndefined();
+  });
+
+  it.each(['before', 'after'] as const)(
+    'should frame a focus set before the table, reported %s its update',
+    (order) => {
+      // A host that shares one model interaction across views tells each view its focus.
+      const shared = createActor(modelInteractionMachine, { input: {} }).start();
+      const actor = start({ modelInteractionRef: shared });
+      const base = manifestOf('table');
+      const bounds = { min: [0, 0, 0], max: [1, 1, 1], center: [0.5, 0.5, 0.5], radius: 0.9 } as const;
+      const manifest = {
+        ...base,
+        nodesById: { ...base.nodesById, plate: { ...base.nodesById['plate']!, bounds } },
+      } as unknown as typeof base;
+      const report = { type: 'brepTablePresented', key: 'table', unitId, manifest } as const;
+      const update = { type: 'updateArtifact', artifact: table, hash: 'table', sourceFile: 'model.ts' } as const;
+      actor.send({ type: 'componentFocusObserved', focus: { [unitId]: 'plate' } });
+      for (const event of order === 'before' ? [report, update] : [update, report]) {
+        actor.send(event);
+      }
+      expect(actor.getSnapshot().context.framedFocusComponentId).toBe('plate');
+    },
+  );
 });
 
 describe('graphics field with no source file', () => {

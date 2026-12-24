@@ -43,6 +43,7 @@ import {
   ParameterSection,
   useCanPushParameterPages,
 } from '#parameters/parameter-group-card.jsx';
+import { ParameterLevelInfo, ParameterLevelNote } from '#parameters/parameter-level-info.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { FieldLabelContext, ParametersWidget, projectRowField, useFieldLabel } from '#parameters/parameters-widget.jsx';
 import { toDisplayValue } from '#parameters/parameters-number.jsx';
@@ -351,7 +352,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const ancestorMatches =
     fieldPath?.slice(0, -1).some((segment) => formContext.shouldShowField(formatDisplayLabel(segment))) ?? false;
   const instancePointer = fieldPath === undefined ? undefined : toInstancePointer(fieldPath);
-  const { parameterManifest, parameterGroup } = formContext;
+  const { parameterManifest, parameterGroup, parameterEdit } = formContext;
+  const levels = parameterEdit.kind === 'authoritative' ? parameterEdit.commit.levels : undefined;
   const isPushNesting = useIsPushNesting();
   /* The viewport the row's `max-md:` classes follow: a phone's row holds its description in its text column. */
   const isPhoneRow = useIsMobile();
@@ -599,6 +601,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
             isOpen={isPageOpen}
             control={movesToPage ? control : undefined}
             description={fieldDescription}
+            level={levels === undefined ? undefined : <ParameterLevelNote source={levels} pointer={instancePointer} />}
             facts={rowFacts({ formContext, instancePointer, defaultValue })}
             note={inferredHint === undefined ? undefined : inferredHintText(inferredHint, prettyLabel)}
             isChanged={fieldHasValue}
@@ -628,6 +631,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
           className='z-10 group-hover/field:**:data-[slot=dot]:opacity-0 group-hover/field:**:data-[slot=icon]:opacity-100'
         />
       ) : null}
+      {levels === undefined || instancePointer === undefined || hasPage ? null : (
+        <ParameterLevelInfo source={levels} pointer={instancePointer} name={prettyLabel} />
+      )}
     </>
   );
   const facts =

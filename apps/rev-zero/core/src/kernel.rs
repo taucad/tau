@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::Measured;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
@@ -154,6 +155,10 @@ pub(crate) trait Kernel: Send + Sync {
 
     /// The whole model as one file, fused into one body.
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError>;
+
+    /// The model as [`Kernel::export`] would write it, with the parts it came from. A kernel that
+    /// finds more than `most` triangles in the parts leaves the fused surface out.
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within
     // the budget it is given.

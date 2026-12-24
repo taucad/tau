@@ -18,6 +18,7 @@
 
 mod codec;
 mod engine;
+mod inspect;
 mod kernel;
 mod matrix;
 mod memo;
@@ -33,6 +34,7 @@ mod source;
 mod store;
 
 pub use engine::*;
+pub use inspect::*;
 pub use mesh::PartMesh;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;

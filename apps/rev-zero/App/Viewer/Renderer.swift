@@ -16,6 +16,8 @@ nonisolated struct FrameUniforms {
     var edgeWidth: Float
     var gridStep: Float
     var grid: SIMD4<Float>
+    /// Normal and offset of the plane whose far side is not drawn; no normal, no cut.
+    var cut = SIMD4<Float>(0, 0, 0, 1)
 }
 
 /// Laid out like `Instance` in Shaders.metal.
@@ -108,16 +110,18 @@ final class Renderer {
 
     // MARK: - Scenes
 
-    func drawing(of scene: ModelScene?, selection: Range<UInt32>?, palette: Palette) -> Drawing {
+    /// `focus` keeps one part solid and fades the others.
+    func drawing(of scene: ModelScene?, selection: Range<UInt32>?, palette: Palette, focus: InspectedPart? = nil) -> Drawing {
         guard let scene else { return Drawing() }
         var groups: [UInt64: (mesh: GPUMesh, solid: [InstanceUniforms], clear: [InstanceUniforms])] = [:]
         for instance in scene.build.instances {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
-            let uniforms = InstanceUniforms(
+            var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
                 flags: [instance.isSelected(by: selection) ? 1 : 0, 0, 0, 0]
             )
+            if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {
                 groups[instance.meshKey, default: (mesh, [], [])].clear.append(uniforms)
             } else {
@@ -180,7 +184,7 @@ final class Renderer {
     @discardableResult
     func draw(
         _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
-        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true
+        into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -208,6 +212,7 @@ final class Renderer {
             gridStep: pow(10, (log10(extent) - 0.8).rounded(.down)),
             grid: SIMD4(center.x, center.y, min(drawing.low.z, 0), extent * 1.6)
         )
+        if let cut { frame.cut = cut }
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         encoder.setVertexBuffer(drawing.instances, offset: 0, index: 1)
@@ -244,17 +249,32 @@ final class Renderer {
         return commands
     }
 
-    /// A square PNG: opaque for the assistant, see-through for the project list so it suits light and dark.
-    func picture(of scene: ModelScene, from direction: ViewDirection, size: Int, palette: Palette = .light, isOpaque: Bool = true) -> Data? {
-        let drawing = drawing(of: scene, selection: nil, palette: palette)
+    /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.
+    func thumbnail(of scene: ModelScene, size: Int) -> Data? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light)
+        let camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
+    }
+
+    /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) -> (data: Data, width: Float)? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
+        let low = part.flatMap { SIMD3<Float>($0.min) } ?? drawing.low
+        let high = part.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
+        let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
+        let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
+        guard let data = picture(drawing, camera: camera, size: size, isOpaque: true, cut: cut)?.jpegData(compressionQuality: 0.85) else { return nil }
+        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
+    }
+
+    private func picture(_ drawing: Drawing, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size) else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
         descriptor.usage = .renderTarget
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        let camera = Camera().facing(direction).framing(low: drawing.low, high: drawing.high, aspect: 1)
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, camera: camera, palette: palette, scale: 2, targets: targets, into: texture, isOpaque: isOpaque)?.waitUntilCompleted()
+        draw(drawing, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
 
         var pixels = Data(count: size * size * 4)
         pixels.withUnsafeMutableBytes { bytes in
@@ -267,7 +287,7 @@ final class Renderer {
                   bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
               ) else { return nil }
-        return UIImage(cgImage: image).pngData()
+        return UIImage(cgImage: image)
     }
 
     private static func linear(_ value: Float) -> Double {
@@ -277,6 +297,9 @@ final class Renderer {
 }
 
 nonisolated extension Instance {
+    /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
+    func belongs(to part: InspectedPart) -> Bool { sourceStart == part.sourceStart && sourceEnd == part.sourceEnd }
+
     /// A tapped statement selects the parts it makes, and a part is selected from any row inside it.
     func isSelected(by selection: Range<UInt32>?) -> Bool {
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }

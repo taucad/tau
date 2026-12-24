@@ -62,18 +62,34 @@ final class AgentSession {
         let pack = app.content.pack
         var messages = history()
         messages.append(["role": "user", "content": [["type": "text", "text": .string(app.screenDescription + "\n\n" + words)]]])
-        var base = app.document?.revision ?? 0
-        var state = TurnState(steps: 0, failures: 0)
+        var work = TurnWork(base: app.document?.revision ?? 0)
+        var state = turnInitial()
+        var check = ModelCheck.sound
 
         while true {
             let answer = try await ask(pack, messages)
-            let step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
+            try Task.checkCancellation()
+            if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
+            if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
+            var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
+            if step.decision == .check {
+                progress = "Checking the model"
+                check = await app.check(&work)
+                step = turnChecked(state: step.next, verdict: check.verdict, stopped: Task.isCancelled)
+            }
             state = step.next
             switch step.decision {
-            case .finish:
-                if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
-                if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
+            // `check` cannot follow a check; that is proved.
+            case .finish, .check: return
+            case .finishFlawed:
+                problem = "One thing is still not right. \(check.plain)"
                 return
+            case .repair:
+                // The provider refuses an empty message.
+                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(check.message)
+                progress = "Correcting the model"
+                continue
             case .stopped: throw CancellationError()
             case .giveUp: throw GatewayError.stream("The assistant could not get this right. Try describing it another way.")
             case .runTools: break
@@ -83,8 +99,10 @@ final class AgentSession {
             for call in answer.calls {
                 try Task.checkCancellation()
                 progress = AgentTool(rawValue: call.name)?.progress ?? "Working"
-                let result = await app.run(call, base: &base)
-                state = turnToolResult(state: state, failed: result.failed)
+                let before = app.document.map { ($0.id, $0.revision) }
+                let result = await app.run(call, work: &work)
+                let changed = app.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 results.append(result.message(for: call))
             }
             messages.append(["role": "user", "content": .array(results)])
@@ -93,6 +111,12 @@ final class AgentSession {
     }
 
     private func ask(_ pack: ContentPack, _ messages: [JSONValue]) async throws -> Reply {
+        #if DEBUG
+        if let scripted = Demo.nextReply(to: messages) {
+            reply = scripted.text
+            return scripted
+        }
+        #endif
         let body: JSONValue = [
             "model": .string(pack.model),
             "max_tokens": .number(Double(pack.maximumTokens)),

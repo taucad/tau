@@ -51,6 +51,11 @@ actor EngineHost {
         return ModelScene(build: build, meshes: scene)
     }
 
+    /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected)
+    }
+
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }
 

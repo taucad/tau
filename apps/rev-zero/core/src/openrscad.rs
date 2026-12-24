@@ -1,5 +1,6 @@
 //! OpenSCAD, through OpenRSCAD.
 
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use openrscad_eval::{EvalOutput, FileResolver, LoadedFile, eval_program_with_budget};
@@ -9,9 +10,11 @@ use openrscad_geom::{
 use openrscad_ir::Node;
 
 use crate::engine::{EngineError, ExportFormat};
+use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
+use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
 use crate::reads::Files;
 use crate::source;
@@ -144,6 +147,53 @@ impl Kernel for OpenRscad {
         })
     }
 
+    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+        let (output, _) = evaluate(input)?;
+        stop.check()?;
+        let text = &*input.text()?;
+        let outline = crate::engine::model_outline(text.to_owned());
+        let places = Places::new(text, &outline);
+        let mut cache = lock(&self.kept.subtrees);
+        let kernel = &self.kept.steps;
+        let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };
+        let mut empty: Vec<Option<(u32, u32)>> = Vec::new();
+        let mut triangles = 0;
+        for piece in parts::split(output.node.clone()) {
+            if piece.mode == DisplayMode::Background {
+                continue;
+            }
+            stop.check()?;
+            let (mesh, _) = render_cached_diag(&piece.node, kernel, &mut cache).map_err(failed)?;
+            if mesh.is_empty() {
+                empty.push(piece.span);
+                continue;
+            }
+            triangles += mesh.tris.len();
+            measured.parts.push(MeasuredPart {
+                place: places.at(piece.span),
+                points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
+            });
+        }
+        // A statement in a loop may make nothing on some rounds; only one that never does is a fault.
+        empty.retain(|span| measured.parts.iter().all(|part| part.place.span != *span));
+        empty.sort_unstable();
+        empty.dedup();
+        measured.empty = empty.into_iter().map(|span| places.at(span)).collect();
+        if triangles > most {
+            return Ok(measured);
+        }
+        stop.check()?;
+        let (fused, diagnostics) = render_cached_diag(&output.node, kernel, &mut cache).map_err(failed)?;
+        measured.errors = diagnostics.errors;
+        let Mesh { verts, tris } = fused.welded(CONTACT);
+        measured.fused = Some(Surface { verts, tris });
+        let mut cuts = Cuts { kernel, cache: &mut cache, missed: BTreeMap::new() };
+        cuts.walk(&output.node);
+        measured.missed_cuts =
+            cuts.missed.into_iter().filter(|(_, missed)| *missed).map(|(span, _)| places.at(Some(span))).collect();
+        Ok(measured)
+    }
+
     fn trim(&self, bytes: usize) {
         // The steps earn their place: without them one changed feature redoes the whole body.
         let steps = self.kept.steps.trim(bytes / 2);
@@ -210,5 +260,90 @@ impl Recipe for Subtree {
             region(&fused, None, DisplayMode::Solid).into_iter().collect()
         };
         Ok(Shape { regions, warnings: diagnostics.warnings, errors: diagnostics.errors })
+    }
+}
+
+/// Finds the words for a statement.
+struct Places<'a> {
+    source: &'a str,
+    outline: &'a [OutlineNode],
+    /// The model's own modules.
+    defined: HashSet<&'a str>,
+}
+
+impl<'a> Places<'a> {
+    fn new(source: &'a str, outline: &'a [OutlineNode]) -> Self {
+        let defined = outline.iter().filter(|n| n.kind == OutlineKind::Definition).map(|n| n.name.as_str()).collect();
+        Self { source, outline, defined }
+    }
+
+    /// The model's own module when the statement calls one, or else its first shape or operation.
+    fn at(&self, span: Option<(u32, u32)>) -> Place {
+        let (start, end) = span.unwrap_or_default();
+        let mut calls = self
+            .outline
+            .iter()
+            .filter(|n| n.kind == OutlineKind::Operation && n.start >= start && n.end <= end);
+        let wrapper = |name: &str| matches!(name, "color" | "translate" | "rotate" | "scale" | "mirror" | "union");
+        let name = calls
+            .clone()
+            .find(|n| self.defined.contains(n.name.as_str()))
+            .or_else(|| calls.find(|n| !wrapper(&n.name)))
+            .map_or_else(|| "unnamed".to_owned(), |n| n.name.clone());
+        Place { name, line: source::line_of(self.source, start as usize), span }
+    }
+}
+
+/// Cuts that take nothing away. A statement counts only when all of its uses miss, so a grid of
+/// holes that runs past the edge is not reported.
+struct Cuts<'a> {
+    kernel: &'a Memo,
+    cache: &'a mut GeomCache,
+    missed: BTreeMap<(u32, u32), bool>,
+}
+
+impl Cuts<'_> {
+    fn bounds(&mut self, node: &Node) -> Option<([f64; 3], [f64; 3])> {
+        render_cached_diag(node, self.kernel, self.cache).ok()?.0.bbox()
+    }
+
+    fn walk(&mut self, node: &Node) {
+        match node {
+            Node::Difference(children) => {
+                if let Some((base, tools)) = children.split_first()
+                    && let Some((low, high)) = self.bounds(base)
+                {
+                    for tool in tools {
+                        let Node::Provenance { frame, .. } = tool else { continue };
+                        if frame.call_site.source_id.0 != 0 {
+                            continue;
+                        }
+                        let misses = self.bounds(tool).is_none_or(|(min, max)| {
+                            (0..3).any(|axis| max[axis] < low[axis] - CONTACT || min[axis] > high[axis] + CONTACT)
+                        });
+                        let site = (frame.call_site.start, frame.call_site.end);
+                        *self.missed.entry(site).or_insert(true) &= misses;
+                    }
+                }
+                children.iter().for_each(|c| self.walk(c));
+            }
+            Node::Group(c) | Node::Union(c) | Node::Intersection(c) | Node::Hull(c) | Node::Minkowski(c) => {
+                c.iter().for_each(|c| self.walk(c));
+            }
+            Node::LinearExtrude { child, .. }
+            | Node::RotateExtrude { child, .. }
+            | Node::Offset { child, .. }
+            | Node::Translate { child, .. }
+            | Node::Rotate { child, .. }
+            | Node::Scale { child, .. }
+            | Node::Mirror { child, .. }
+            | Node::MultMatrix { child, .. }
+            | Node::Resize { child, .. }
+            | Node::Projection { child, .. }
+            | Node::Color { child, .. }
+            | Node::Highlight(child)
+            | Node::Provenance { child, .. } => self.walk(child),
+            _ => {}
+        }
     }
 }

@@ -76,7 +76,6 @@
     "jszip": "^3.10.1",
     "lucide-react": "catalog:",
     "react-router": "catalog:",
-    "uint8array-extras": "catalog:",
     "xstate": "catalog:"
   },
   "peerDependencies": {

@@ -5,7 +5,7 @@
  */
 import { handedness } from '#base.js';
 import type { BaseRecord } from '#base.js';
-import { distance3, dot3, length3, valuesOf } from '#tape.js';
+import { dot3, isNear, length3, valuesOf } from '#tape.js';
 import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
 import type { LiftFamilyName } from '#types.js';
 
@@ -44,8 +44,8 @@ export type ScalarRecord = Readonly<{
   minor?: Term;
 }>;
 
-/** Which candidate anchor and x direction the kernel used at the base; −1 for projection of the base frame. */
-export type FrameChoice = Readonly<{ anchor: number; x: number }>;
+/** A record with the frame choice behind it: the candidate anchor and x direction on the base frame, −1 for none. */
+export type FramedRecord = Readonly<{ record: ScalarRecord; anchor: number; x: number }>;
 
 /**
  * A guard sink: a value that must stay above the margin of its source. A guard whose value is an angle in radians
@@ -56,107 +56,130 @@ export type FrameChoice = Readonly<{ anchor: number; x: number }>;
 // oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
 export type GuardSink = (name: string, value: Term, source: 'rule' | 'topology' | 'solve', radius?: number) => void;
 
-/**
- * The frame choice at the base: the first candidate anchor on the base origin and the first candidate direction on
- * the base x axis.
- * @param surface - The rule surface.
- * @param base - The kernel's record.
- * @returns The choice.
- */
-export function chooseFrame(surface: RuleSurface, base: BaseRecord): FrameChoice {
-  const { shape } = surface;
-  const own = shape.kind === 'torus' || shape.kind === 'sphere' ? shape.c : shape.p;
-  const anchors = [own, ...surface.anchors].map((point) => valuesOf(point));
-  const anchor = anchors.findIndex((point) => distance3(point, base.origin) < 1e-9 * (1 + length3(point)));
-  const x = surface.xdirs.findIndex((direction) => {
-    const d = valuesOf(direction);
-    const length = length3(d);
-    return length > 0 && distance3([d[0] / length, d[1] / length, d[2] / length], base.x) < 1e-12;
-  });
-  return { anchor, x };
-}
+/** What a surface's frame is on every face whose record has the same axes. */
+type Turn = {
+  /** The candidate x direction on the base x axis, or −1. */
+  readonly x: number;
+  readonly sign: number;
+  readonly unit: Vec;
+  readonly z: Vec;
+  /** What keeps the axis on its side of the base z, when a slot moves it. */
+  readonly side: Term | undefined;
+  frame?: Pick<ScalarRecord, 'x' | 'y' | 'z'>;
+};
 
 /**
- * The record of a rule surface, with the free parts of its frame taken as the kernel took them at the base.
+ * Turns rule surfaces into records with the free parts of their frame taken as the kernel took them at the base.
+ *
+ * A build has few orientations and many faces, so what depends only on a surface and an orientation is kept. The
+ * tape already holds those instructions, and asking for them again would emit nothing: the program is the same,
+ * in content and in order.
  * @param math - The arithmetic.
- * @param surface - The rule surface.
- * @param base - The kernel's record of the face.
- * @param choice - The frame choice read at the base.
- * @param guard - Receives the guards that keep base-time decisions valid.
- * @param label - A name for guards.
- * @returns The record.
+ * @returns For one face, its record of any surface; `guarded` receives the guards that keep base-time decisions
+ * valid, under a label, and is left out for a candidate.
  */
-// oxlint-disable-next-line max-params -- one record conversion, every input distinct.
-export function toRecord(
+export function createRecorder(
   math: Arithmetic,
-  surface: RuleSurface,
+): (
   base: BaseRecord,
-  choice: FrameChoice,
-  guard: GuardSink,
-  label: string,
-): ScalarRecord {
+) => (surface: RuleSurface, guarded?: Readonly<{ guard: GuardSink; label: string }>) => FramedRecord {
   const { vunit, vsub, vmul, vdot, vcross, vadd, kv, mul, add, atan } = math;
-  const { shape } = surface;
-  const hand = handedness(base);
-  const anchorPoint = (own: Vec): Vec | undefined =>
-    choice.anchor === 0 ? own : choice.anchor > 0 ? surface.anchors[choice.anchor - 1] : undefined;
-  const frameAbout = (origin: Vec, z: Vec): Pick<ScalarRecord, 'origin' | 'x' | 'y' | 'z'> => {
-    const x0 = choice.x >= 0 ? vunit(surface.xdirs[choice.x]!) : kv(base.x);
-    const x = vunit(vsub(x0, vmul(z, vdot(x0, z))));
-    return { origin, x, y: vmul(vcross(z, x), hand), z };
+  const kept = new Map<
+    RuleSurface,
+    Readonly<{
+      anchors: ReadonlyArray<Readonly<{ own: Vec; point: Vec3; within: number }>>;
+      directions: readonly Vec3[];
+      turns: Map<string, Turn>;
+    }>
+  >();
+  const keep = (surface: RuleSurface) => {
+    const { shape } = surface;
+    return {
+      anchors: ['c' in shape ? shape.c : shape.p, ...surface.anchors].map((own) => {
+        const point = valuesOf(own);
+        return { own, point, within: 1e-9 * (1 + length3(point)) };
+      }),
+      // A direction of no length divides to NaN, which is near nothing.
+      directions: surface.xdirs.map((direction): Vec3 => {
+        const d = valuesOf(direction);
+        const length = length3(d);
+        return [d[0] / length, d[1] / length, d[2] / length];
+      }),
+      turns: new Map<string, Turn>(),
+    };
   };
-  const signed = (axis: Vec): Vec => {
-    const unit = vunit(axis);
+  const turnOf = ({ shape, xdirs }: RuleSurface, directions: readonly Vec3[], base: BaseRecord): Turn => {
+    const x = xdirs.findIndex((_, index) => isNear(directions[index]!, base.x, 1e-12));
+    if (shape.kind === 'sphere') {
+      const z = kv(base.z);
+      return { x, sign: 1, unit: z, z, side: undefined };
+    }
+    const unit = vunit(shape.kind === 'plane' ? shape.n : shape.a);
     const d = vdot(unit, kv(base.z));
     const sign = Math.sign(d.v) || 1;
-    if (math.tape.live(d)) {
-      guard(`${label}: axis keeps its side of the base frame`, mul(d, sign), 'topology');
-    }
-    return vmul(unit, sign);
+    // A cone's axis is held by its other guards.
+    const side = shape.kind !== 'cone' && math.tape.live(d) ? mul(d, sign) : undefined;
+    return { x, sign, unit, z: vmul(unit, sign), side };
   };
-  const along = (p: Vec, z: Vec): Vec => vadd(p, vmul(z, vdot(vsub(kv(base.origin), p), z)));
-  switch (shape.kind) {
-    case 'plane': {
-      const z = signed(shape.n);
-      const origin = anchorPoint(shape.p) ?? vsub(kv(base.origin), vmul(z, vdot(vsub(kv(base.origin), shape.p), z)));
-      return { kind: 'plane', ...frameAbout(origin, z) };
-    }
-    case 'cylinder': {
-      const z = signed(shape.a);
-      const origin = anchorPoint(shape.p) ?? along(shape.p, z);
-      return { kind: 'cylinder', ...frameAbout(origin, z), radius: shape.r };
-    }
-    case 'cone': {
-      const unit = vunit(shape.a);
-      const d = vdot(unit, kv(base.z));
-      const sign = Math.sign(d.v) || 1;
-      const z = vmul(unit, sign);
-      const origin = anchorPoint(shape.p) ?? along(shape.p, z);
-      const h = vdot(vsub(origin, shape.p), unit);
-      return {
-        kind: 'cone',
-        ...frameAbout(origin, z),
-        radius: add(shape.r, mul(shape.slope, h)),
-        semiAngle: atan(mul(shape.slope, sign)),
-      };
-    }
-    case 'torus': {
-      const z = signed(shape.a);
-      return {
-        kind: 'torus',
-        ...frameAbout(shape.c, z),
-        major: shape.major,
-        minor: shape.minor,
-      };
-    }
-    case 'sphere': {
-      return {
-        kind: 'sphere',
-        ...frameAbout(shape.c, kv(base.z)),
-        radius: shape.r,
-      };
-    }
-  }
+  return (base) => {
+    // As text, a zero loses its sign; the program keeps it.
+    const orientation = [...base.x, ...base.y, ...base.z].map((v) => (Object.is(v, -0) ? '-0' : v)).join(' ');
+    let from: Vec | undefined;
+    return (surface, guarded) => {
+      let known = kept.get(surface);
+      if (!known) {
+        known = keep(surface);
+        kept.set(surface, known);
+      }
+      const { anchors, directions, turns } = known;
+      let turn = turns.get(orientation);
+      if (!turn) {
+        turn = turnOf(surface, directions, base);
+        turns.set(orientation, turn);
+      }
+      const { x, sign, unit, z, side } = turn;
+      if (side && guarded) {
+        guarded.guard(`${guarded.label}: axis keeps its side of the base frame`, side, 'topology');
+      }
+      const { shape } = surface;
+      const anchor = anchors.findIndex(({ point, within }) => isNear(point, base.origin, within));
+      let origin: Vec;
+      if ('c' in shape) {
+        origin = shape.c;
+      } else if (anchor === -1) {
+        from ??= kv(base.origin);
+        const along = vmul(z, vdot(vsub(from, shape.p), z));
+        origin = shape.kind === 'plane' ? vsub(from, along) : vadd(shape.p, along);
+      } else {
+        origin = anchors[anchor]!.own;
+      }
+      const h = shape.kind === 'cone' ? vdot(vsub(origin, shape.p), unit) : undefined;
+      if (!turn.frame) {
+        const x0 = x === -1 ? kv(base.x) : vunit(surface.xdirs[x]!);
+        const across = vunit(vsub(x0, vmul(z, vdot(x0, z))));
+        turn.frame = { x: across, y: vmul(vcross(z, across), handedness(base)), z };
+      }
+      const framed = { origin, ...turn.frame };
+      const record = ((): ScalarRecord => {
+        switch (shape.kind) {
+          case 'plane': {
+            return { kind: 'plane', ...framed };
+          }
+          case 'cone': {
+            const radius = add(shape.r, mul(shape.slope, h!));
+            return { kind: 'cone', ...framed, radius, semiAngle: atan(mul(shape.slope, sign)) };
+          }
+          case 'torus': {
+            return { kind: 'torus', ...framed, major: shape.major, minor: shape.minor };
+          }
+          default: {
+            return { kind: shape.kind, ...framed, radius: shape.r };
+          }
+        }
+      })();
+      return { record, anchor, x };
+    };
+  };
 }
 
 /**
@@ -222,55 +245,31 @@ export function recordWords(r: ScalarRecord): Term[] {
 // oxlint-disable-next-line max-params -- the arithmetic, the surface, the distance and the new label.
 export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, label: string): RuleSurface {
   const { vunit, vadd, vmul, add, div, mul, sqrt, neg } = math;
-  const { shape } = surface;
-  const base: Pick<RuleSurface, 'family' | 'label' | 'definite' | 'xdirs'> = {
+  const { shape, xdirs, anchors } = surface;
+  const offset = (moved: RuleShape, step?: Vec): RuleSurface => ({
     family: 'shell',
     label,
     definite: false,
-    xdirs: surface.xdirs,
-  };
+    xdirs,
+    shape: moved,
+    anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
+  });
   switch (shape.kind) {
     case 'plane': {
       const step = vmul(vunit(shape.n), d);
-      return {
-        ...base,
-        shape: { kind: 'plane', p: vadd(shape.p, step), n: shape.n },
-        anchors: surface.anchors.map((point) => vadd(point, step)),
-      };
+      return offset({ ...shape, p: vadd(shape.p, step) }, step);
     }
-    case 'cylinder': {
-      return {
-        ...base,
-        shape: { ...shape, r: add(shape.r, d) },
-        anchors: surface.anchors,
-      };
+    case 'cylinder':
+    case 'sphere': {
+      return offset({ ...shape, r: add(shape.r, d) });
     }
     case 'cone': {
       const norm = sqrt(add(1, mul(shape.slope, shape.slope)));
-      const shift = vmul(vunit(shape.a), neg(div(mul(d, shape.slope), norm)));
-      return {
-        ...base,
-        shape: {
-          ...shape,
-          p: vadd(shape.p, shift),
-          r: add(shape.r, div(d, norm)),
-        },
-        anchors: surface.anchors.map((point) => vadd(point, shift)),
-      };
-    }
-    case 'sphere': {
-      return {
-        ...base,
-        shape: { ...shape, r: add(shape.r, d) },
-        anchors: surface.anchors,
-      };
+      const step = vmul(vunit(shape.a), neg(div(mul(d, shape.slope), norm)));
+      return offset({ ...shape, p: vadd(shape.p, step), r: add(shape.r, div(d, norm)) }, step);
     }
     case 'torus': {
-      return {
-        ...base,
-        shape: { ...shape, minor: add(shape.minor, d) },
-        anchors: surface.anchors,
-      };
+      return offset({ ...shape, minor: add(shape.minor, d) });
     }
   }
 }

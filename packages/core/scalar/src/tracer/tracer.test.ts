@@ -5,9 +5,8 @@ import { evaluateDirectly, interestingDouble } from '#expression.test-support.js
 import type { Expression } from '#expression.test-support.js';
 import { scalarOpArity } from '#instruction.js';
 import type { ScalarRegisterOp } from '#instruction.js';
-import { compileBoth } from '#rewrite/trace.test-support.js';
 import { scalarRuntime } from '#tracer/runtime.js';
-import { Scalar, isScalar } from '#tracer/scalar.js';
+import { Scalar, isScalar, nodeOf } from '#tracer/scalar.js';
 import { createScalarTracer } from '#tracer/tracer.js';
 import type { ScalarTraceParameter } from '#tracer/tracer.js';
 
@@ -45,7 +44,7 @@ describe('createScalarTracer', () => {
     const hypot = scalarRuntime.math['hypot'] as (...values: unknown[]) => unknown;
     const result = scalarRuntime.add(scalarRuntime.mul(a, 2), hypot(a, b)) as Scalar;
     expect(result).toBeInstanceOf(Scalar);
-    expect(result.value).toBe(3 * 2 + Math.hypot(3, 4));
+    expect(nodeOf(result)!.value).toBe(3 * 2 + Math.hypot(3, 4));
     expect(scalarRuntime.add(1, 2)).toBe(3);
     expect(scalarRuntime.add('a', 1)).toBe('a1');
   });
@@ -113,149 +112,18 @@ describe('createScalarTracer', () => {
   });
 });
 
-describe('traced runs of rewritten source', () => {
-  const run = (source: string, parameters: Record<string, unknown>) => {
-    const { original, traced, rewrite } = compileBoth(source);
-    const tracer = createScalarTracer({ sites: rewrite.sites });
-    const expected = original(structuredClone(parameters));
-    const result = tracer.resolve(traced(tracer.parameters(structuredClone(parameters))));
-    return { expected, result, report: tracer.report(), tracer, rewrite };
-  };
-
-  it.each([
-    [
-      'arithmetic and Math',
-      'function f(p) { return [p.a * 2 + p.b / 3 - p.a % 4, p.a ** 2, Math.sqrt(p.b), Math.atan2(-p.a, p.b), Math.max(p.a, p.b, 1)]; }',
-    ],
-    [
-      'compound assignment and increments',
-      'function f(p) { let s = p.a; s += p.b; s *= 2; s -= 1; s /= 3; let i = p.a; i++; ++i; const j = i--; return [s, i, j]; }',
-    ],
-    [
-      'branches, ternaries and logical operands',
-      'function f(p) { let r = 0; if (p.a > 2) r += p.a; else r -= p.b; const q = p.b ? p.a : 0; return [r, q, p.c || p.a, p.a && p.b, !p.c]; }',
-    ],
-    [
-      'loops over a count',
-      'function f(p) { const out = []; for (let i = 0; i < p.n; i++) out.push(i * p.a); let k = 0; while (k < p.n) k++; return [out, k]; }',
-    ],
-    [
-      'arrays, closures and predicates',
-      'function f(p) { const xs = [p.a, p.b, 7]; return [xs.map((x) => x * 2), xs.filter((x) => x > 2), xs.some((x) => x === p.b), xs.reduce((s, x) => s + x, 0)]; }',
-    ],
-    [
-      'switch, typeof, equality and rounding',
-      'function f(p) { let m; switch (p.n) { case 3: m = "three"; break; default: m = "other"; } return [m, typeof p.a, p.a === 3, Math.floor(p.b), Number.isInteger(p.n), Math.sign(p.a)]; }',
-    ],
-    [
-      'strings and coercion',
-      `function f(p) { return [\`w=\${p.a}\`, "x" + p.b, String(p.a), p.a.toFixed(2), JSON.stringify({ a: p.a }), Number(p.b)]; }`,
-    ],
-    [
-      'destructuring, defaults, classes and computed keys',
-      'function f(p) { const { a, b = 1 } = p; class K { constructor(x) { this.x = x * 2; } get y() { return this.x + 1; } } const o = [10, 20, 30]; return [new K(a).y, b, o[p.n - 2], { [p.n]: 1 }]; }',
-    ],
-    ['bitwise operators', 'function f(p) { return [p.n | 0, p.n << 1, ~p.n, p.n ^ 1]; }'],
-  ])('should reproduce the untraced result: %s', (_name, source) => {
-    const { expected, result } = run(source, { a: 3, b: 2.5, c: 0, n: 3 });
-    expect(result).toEqual(expected);
-  });
-
-  it('should give each parameter the reasons X1 reported', () => {
-    const { report } = run(
-      `function f(p) {
-         let total = 0;
-         for (let i = 0; i < p.count; i++) total += p.width;
-         if (p.height > 10) total += p.height;
-         const label = "n=" + p.name;
-         const mode = p.mode === 2 ? 1 : 0;
-         const teeth = Math.round(p.teeth);
-         return [total, label, mode, teeth, p.depth.toFixed(1), p.flag];
-       }`,
-      {
-        count: 3,
-        width: 4,
-        height: 12,
-        name: 'a',
-        mode: 2,
-        teeth: 7.4,
-        depth: 1,
-        flag: true,
-        spare: 9,
-      },
-    );
-    expect(reasonsOf(report.parameters)).toEqual({
-      '/count': ['count'],
-      '/width': [],
-      '/height': [],
-      '/name': ['text'],
-      '/mode': ['equality'],
-      '/teeth': ['rounding'],
-      '/depth': ['escape'],
-      '/flag': ['toggle'],
-      '/spare': ['unused-at-base'],
-    });
-    expect(report.parameters.find((parameter) => parameter.pointer === '/height')?.guards).toBe(1);
-    expect(report.escapes).toMatchObject([{ category: 'string', detail: 'toFixed', count: 1, pointers: ['/depth'] }]);
-  });
-
-  it('should keep a falsy truthiness test structural and a truthy one live', () => {
-    const { report } = run('function f(p) { return [p.a ? 1 : 2, p.b ? 1 : 2, p.a + p.b]; }', { a: 0, b: 2 });
-    expect(reasonsOf(report.parameters)).toEqual({
-      '/a': ['equality'],
-      '/b': [],
-    });
-  });
-
-  it('should mark scalars passed to another library as escapes', () => {
-    const library = scalarRuntime.foreign({ scale: (value: number) => value * 2 }, 'some-library') as {
-      scale: (value: unknown) => number;
-    };
-    const tracer = createScalarTracer();
-    const { a } = tracer.parameters({ a: 3 });
-    expect(library.scale(a)).toBe(6);
-    expect(tracer.report().escapes).toMatchObject([
-      {
-        category: 'library',
-        detail: 'some-library.scale',
-        count: 1,
-        pointers: ['/a'],
-      },
-    ]);
-  });
-});
-
-/** JavaScript source of an expression over `p.s0 … p.sN`, without `sel` and `floor` (they are tests, not values). */
-const sourceOf = (expression: Expression): string => {
-  const literal = (value: number): string => {
-    if (Object.is(value, -0)) {
-      return '(-0)';
-    }
-    return Number.isNaN(value) ? 'NaN' : `(${String(value)})`;
-  };
+/** An expression as rewritten source evaluates it: an operator or a `Math` function is a call of the runtime. */
+const evaluateTraced = (expression: Expression, parameters: Readonly<Record<string, unknown>>): unknown => {
   if (expression.kind === 'slot') {
-    return `p.s${String(expression.index)}`;
+    return parameters[`s${String(expression.index)}`];
   }
   if (expression.kind === 'constant') {
-    return literal(expression.value);
+    return expression.value;
   }
-  const [a = '', b = ''] = expression.operands.map((operand) => sourceOf(operand));
-  const infix: Partial<Record<ScalarRegisterOp, string>> = {
-    add: '+',
-    sub: '-',
-    mul: '*',
-    div: '/',
-    mod: '%',
-    pow: '**',
-  };
-  const operator = infix[expression.op];
-  if (operator) {
-    return `((${a}) ${operator} (${b}))`;
-  }
-  if (expression.op === 'neg') {
-    return `(-(${a}))`;
-  }
-  return `Math.${expression.op}(${scalarOpArity[expression.op] === 2 ? `${a}, ${b}` : a})`;
+  const operands = expression.operands.map((operand) => evaluateTraced(operand, parameters));
+  const operators = scalarRuntime as unknown as Record<string, (...values: unknown[]) => unknown>;
+  const functions = scalarRuntime.math as Record<string, (...values: unknown[]) => unknown>;
+  return (operators[expression.op] ?? functions[expression.op]!)(...operands);
 };
 
 const valueOps: ScalarRegisterOp[] = [
@@ -305,19 +173,132 @@ const finiteSlots = fc.array(fc.double({ min: -100, max: 100, noNaN: true }), {
   maxLength: 3,
 });
 
-describe('rewrite, trace and compile end to end', () => {
+/** Functions of `Math` a program has no instruction for: `compile` writes them with others, which round otherwise. */
+const rewrittenFunctions: ReadonlyArray<readonly [string, number]> = [
+  ['hypot', 1],
+  ['hypot', 2],
+  ['hypot', 3],
+  ['cbrt', 1],
+  ['log2', 1],
+  ['log10', 1],
+  ['log1p', 1],
+  ['expm1', 1],
+  ['sinh', 1],
+  ['cosh', 1],
+  ['tanh', 1],
+  ['asinh', 1],
+  ['acosh', 1],
+  ['atanh', 1],
+];
+type ScriptValue = Readonly<{ value: unknown; label: string }>;
+/** A script value over a parameter: a constant expression of it, or a function of one, or of two of them. */
+const scriptExpression = fc
+  .tuple(
+    valueExpression,
+    valueExpression,
+    valueExpression,
+    fc.option(fc.constantFrom(...rewrittenFunctions), { freq: 2, nil: undefined }),
+  )
+  .map(([a, b, c, rewritten]) => (parameters: Readonly<Record<string, unknown>>): ScriptValue => {
+    const operands = [a, b, c].map((expression) => evaluateTraced(expression, parameters));
+    if (rewritten === undefined) {
+      return { value: operands[0], label: 'instructions' };
+    }
+    const [name, count] = rewritten;
+    const apply = scalarRuntime.math[name] as (...values: unknown[]) => unknown;
+    return { value: scalarRuntime.add(apply(...operands.slice(0, count)), operands[2]), label: name };
+  });
+/** A number some units in the last place away. */
+const nudged = (value: number, steps: number): number => {
+  if (!Number.isFinite(value) || value === 0) {
+    return value + steps * Number.MIN_VALUE;
+  }
+  return value + steps * 2 ** (Math.floor(Math.log2(Math.abs(value))) - 52);
+};
+const comparisons = {
+  lt: (a: number, b: number): boolean => a < b,
+  le: (a: number, b: number): boolean => a <= b,
+  gt: (a: number, b: number): boolean => a > b,
+  ge: (a: number, b: number): boolean => a >= b,
+} as const;
+
+describe('a script guard near equality', () => {
+  it('never holds where the script takes the other branch', () => {
+    let held = 0;
+    fc.assert(
+      fc.property(
+        scriptExpression,
+        fc.constantFrom('lt', 'le', 'gt', 'ge'),
+        finiteSlots,
+        fc.integer({ min: -3, max: 3 }),
+        fc.array(fc.tuple(fc.integer({ min: 0, max: 2 }), fc.integer({ min: -4, max: 4 })), { maxLength: 6 }),
+        // oxlint-disable-next-line max-params -- the test, the point, the limit beside it and the points around it.
+        (script, name, base, steps, moves) => {
+          const at = (slots: readonly number[]): Record<string, number> => ({
+            s0: slots[0]!,
+            s1: slots[1]!,
+            s2: slots[2]!,
+          });
+          const plainValue = (slots: readonly number[]): number => script(at(slots)).value as number;
+          // A limit within a few units in the last place of the value at the base.
+          const limit = nudged(plainValue(base), steps);
+          const tracer = createScalarTracer();
+          const { value } = script(tracer.parameters(at(base)));
+          if (!isScalar(value)) {
+            return;
+          }
+          const outcome = scalarRuntime[name](value, limit);
+          expect(outcome).toBe(comparisons[name](plainValue(base), limit));
+          const { program, slots, guards } = tracer.compile({ roots: [], guards: true });
+          const structural = tracer.report().parameters.some(({ reasons }) => reasons.includes('rounding'));
+          expect(guards.length === 1 || structural).toBe(true);
+          for (const [slot, by] of [[0, 0] as const, ...moves]) {
+            const moved = base.map((item, index) => (index === slot ? nudged(item, by) : item));
+            const registers = evaluateScalarProgram(
+              program,
+              slots.map((pointer) => moved[Number(pointer.slice(2))]!),
+            );
+            // A value the parameters do not all reach is compared where only its own moved.
+            const reached = base.map((item, index) => (slots.includes(`/s${String(index)}`) ? moved[index]! : item));
+            for (const { reg } of guards) {
+              if (registers[reg]! > 0) {
+                held += 1;
+                expect(comparisons[name](plainValue(reached), limit)).toBe(outcome);
+              }
+            }
+          }
+        },
+      ),
+      { numRuns: 3000 },
+    );
+    expect(held).toBeGreaterThan(500);
+  });
+
+  it('makes the parameters of a rewritten function structural, and only in a test', () => {
+    const tracer = createScalarTracer();
+    const { a, b, c } = tracer.parameters({ a: 35, b: 120, c: 3 });
+    const hypot = scalarRuntime.math['hypot'] as (...values: unknown[]) => unknown;
+    const length = hypot(a, b);
+    // JavaScript gives 125 and a last bit here, and `sqrt(35² + 120²)` 125.
+    expect(scalarRuntime.gt(length, 125)).toBe(true);
+    expect(scalarRuntime.gt(c, 1)).toBe(true);
+    tracer.resolve(hypot(c, 4));
+    expect(reasonsOf(tracer.report().parameters)).toEqual({ '/a': ['rounding'], '/b': ['rounding'], '/c': [] });
+  });
+});
+
+describe('trace and compile end to end', () => {
   it('should evaluate a traced program equal to direct JavaScript at the base and at a moved point', () => {
     fc.assert(
       fc.property(valueExpression, finiteSlots, finiteSlots, (expression, base, moved) => {
-        const { traced } = compileBoth(`function f(p) { return ${sourceOf(expression)}; }`);
         const tracer = createScalarTracer();
         const parameters = tracer.parameters({
           s0: base[0],
           s1: base[1],
           s2: base[2],
         });
-        const value = traced(parameters) as Scalar | number;
-        expect(isScalar(value) ? value.value : value).toBe(evaluateDirectly(expression, base));
+        const value = evaluateTraced(expression, parameters) as Scalar | number;
+        expect(nodeOf(value)?.value ?? value).toBe(evaluateDirectly(expression, base));
         const { program, registers, slots } = tracer.compile({
           roots: [value],
         });

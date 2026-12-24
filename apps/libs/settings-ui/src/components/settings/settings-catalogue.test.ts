@@ -56,6 +56,7 @@ describe('createSettingsCatalogue', () => {
       'billing',
       'data-controls',
       'viewer',
+      'workbench',
       'compute',
       'machines',
       'models',

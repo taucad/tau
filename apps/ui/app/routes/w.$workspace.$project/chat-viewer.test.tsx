@@ -2,7 +2,7 @@ import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { MemoryRouter } from 'react-router';
 import type { MockInstance } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Profiler, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
@@ -26,6 +26,9 @@ import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.consta
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import type { GraphicsViewSettings, PinnedMeasurement } from '@taucad/viewer/graphics/graphics-settings';
 import type { cadMachine, FieldPreview } from '#machines/cad.machine.js';
+import { emptyParameterLane } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
+import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
@@ -262,7 +265,8 @@ type MockCadActorOptions = {
   readonly runtime?: MockRuntimeDocumentFixture;
   /** `undefined` stands for an opened document whose first evaluation has not landed. */
   readonly evaluation?: Evaluation | undefined;
-  readonly fieldPreview?: FieldPreview;
+  readonly preview?: FieldPreview | TablePreview;
+  readonly parameterLane?: ParameterLane;
 };
 
 function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typeof cadMachine> {
@@ -288,7 +292,8 @@ function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typ
         operationTimeout: defaultOperationTimeout,
         activeKernelId: undefined,
         capabilities: undefined,
-        fieldPreview: options.fieldPreview,
+        preview: options.preview,
+        parameterLane: options.parameterLane ?? emptyParameterLane,
         gpuIssues: [],
       },
       matches: (state: string) => state === 'rendering' && tags.has('cad-loading'),
@@ -814,6 +819,117 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(runtime.document.close).not.toHaveBeenCalled();
   });
 
+  it('should refuse to capture a parameter preview, and capture again once the parameter is released', async () => {
+    const preview: TablePreview = {
+      hash: 'table',
+      content: new Uint8Array(),
+      plan: { lane: 'program', slots: new Float64Array(), outputs: new Float64Array(), moved: [] },
+      parameters: { width: 45 },
+      isKernelFree: false,
+    };
+    const parameterLane = {
+      ...emptyParameterLane,
+      shown: { 'view-1': { content: preview.content } as unknown as ShownTable },
+    };
+    const runtime = createMockRuntimeDocument();
+    const actor = createMockCadActor({ preview, parameterLane, runtime });
+    mockGeometryUnits.set(helperEntryPath, actor);
+    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
+
+    // A released value's capture waits for its build, which is the committed one.
+    const dragging = actor.getSnapshot();
+    vi.mocked(actor.getSnapshot).mockReturnValue({
+      ...dragging,
+      context: { ...dragging.context, preview: { ...preview, isReleased: true } },
+    } as typeof dragging);
+    // The selector mock delivers no store notification; a draft for another kernel view re-renders the pane instead.
+    act(() => {
+      setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
+    });
+    const built = Promise.withResolvers<ViewUpdateOutcome>();
+    vi.mocked(runtime.view.rendering).mockReturnValue(built.promise);
+    const onCaptured = vi.fn();
+    const capture = (async (): Promise<void> => {
+      onCaptured(await mockCaptureRendering!());
+    })();
+    // Longer than any step of a capture that does not wait: it settles in microtasks.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(runtime.view.rendering).toHaveBeenCalled();
+    expect(onCaptured).not.toHaveBeenCalled();
+    const committed: Rendering = { ...mockRendering, evaluationId: 'committed', hash: 'committed' };
+    built.resolve({ superseded: false, rendering: committed });
+    await capture;
+    expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);
+    act(() => {
+      setLiveViewOptions('view-1', undefined);
+    });
+    viewer.unmount();
+  });
+
+  it('should mark a table that shows a parameter preview until the built model is on screen, with the lane on', () => {
+    const table: Rendering = {
+      ...mockRendering,
+      success: true,
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([...new TextEncoder().encode('TFT1'), 1, ...Array.from({ length: 11 }, () => 0)]),
+      },
+      hash: 'table',
+    };
+    const preview: TablePreview = {
+      hash: 'table',
+      content: new Uint8Array(),
+      plan: { lane: 'program', slots: new Float64Array(), outputs: new Float64Array(), moved: [] },
+      parameters: { width: 45 },
+      isKernelFree: false,
+      isReleased: true,
+    };
+    const laneWith = (viewer: string): ParameterLane => ({
+      ...emptyParameterLane,
+      shown: { [viewer]: { content: preview.content } as unknown as ShownTable },
+    });
+    const parameterLane = laneWith('view-1');
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    const renderPane = (options: MockCadActorOptions): (() => void) => {
+      const runtime = createMockRuntimeDocument();
+      mockGeometryUnits.set(helperEntryPath, createMockCadActor({ ...options, runtime }));
+      const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+      // Only what the document's own view drew takes part in the lane.
+      act(() => {
+        runtime.emitRendered(options.rendering ?? mockRendering);
+      });
+      return viewer.unmount;
+    };
+    let unmount = renderPane({ rendering: table, preview, parameterLane });
+    expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+    unmount();
+
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      // Released, and still a preview: the kernel's table is not on screen yet.
+      unmount = renderPane({ rendering: table, preview, parameterLane });
+      expect(screen.queryByText('Unconfirmed preview')).toBeInTheDocument();
+      unmount();
+      // The built table is on this pane's screen, and not yet on the one's beside it.
+      unmount = renderPane({ rendering: table, preview, parameterLane: laneWith('view-2') });
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+      unmount();
+      // The mesh view beside it shows the last build.
+      unmount = renderPane({ preview, parameterLane: laneWith('view-2') });
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+    }
+  });
+
   it('should open the pane view once, under the offered view, when the first evaluation lands', () => {
     const runtime = createMockRuntimeDocument();
     const actor = createMockCadActor({ runtime, evaluation: undefined, rendering: undefined });
@@ -1081,7 +1197,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       createMockCadActor({
         runtime,
         rendering: fieldRendering,
-        fieldPreview: { hash: 'sphere-10', values: { [radiusSlot]: 12 } },
+        preview: { hash: 'sphere-10', values: { [radiusSlot]: 12 } },
       }),
     );
 

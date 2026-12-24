@@ -66,6 +66,19 @@ export const replicadOptionsSchema = z.object({
 export const replicadRenderSchema = occtQualityRenderOptionSchema;
 
 /**
+ * Options of the `brep` view: `tessellation` sets the edge polylines' deflection, as in the model view. `parametric`
+ * answers with a `tau.parametric/0` artifact (`TPA0`) in place of the plain face table (`TFT1`): the same table with
+ * a level for every parameter and, where the build could be lifted, the program that moves the table's words.
+ * @public
+ */
+export const replicadBrepRenderSchema = occtQualityRenderOptionSchema.extend({
+  parametric: z
+    .boolean()
+    .default(false)
+    .describe('Return the parametric artifact: the table with parameter levels and its word program'),
+});
+
+/**
  * Replicad per-format export schemas.
  *
  * Mesh exports take a quality preset (default `high`) or explicit tolerances, never both.

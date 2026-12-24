@@ -86,6 +86,24 @@ const sources = {
     export const defaultParams = { size: 11 };
     export default (params: typeof defaultParams) => ({ name: 'Body', shape: makeBaseBox(params.size, 9, 7) });
   `,
+  'materials.ts': `
+    import { makeBaseBox } from 'replicad';
+    const alpha = (value, mode) => ({
+      ...mode,
+      pbrMetallicRoughness: { baseColorFactor: [0.5, 0.25, 1, value], roughnessFactor: 0.25, metallicFactor: 0 },
+    });
+    const materials = [
+      alpha(0.5, {}),
+      alpha(0.5, { alphaMode: 'OPAQUE' }),
+      alpha(0.5, { alphaMode: 'BLEND' }),
+      alpha(0.5, { alphaMode: 'MASK' }),
+      alpha(0.25, { alphaMode: 'MASK' }),
+      alpha(0.25, { alphaMode: 'MASK', alphaCutoff: 0.25 }),
+      { name: 'Bare' },
+    ];
+    export default () =>
+      materials.map((material, index) => ({ shape: makeBaseBox(1, 1, 1).translateX(index * 2), material }));
+  `,
   'drawing.ts': `
     import { draw } from 'replicad';
     export default () => ({ name: 'Front', shape: draw().hLine(5).vLine(5).close() });
@@ -366,6 +384,31 @@ describe('Replicad brep view extraction', () => {
       expect(glb.byteLength).toBeGreaterThan(0);
     };
     await withDocument('refused.ts', operation, { size: 20 + code });
+  });
+
+  it('writes the opacity glTF gives an authored material, by its alphaMode', async () => {
+    const read = readFaceTable(await withDocument('materials.ts', async (document) => tableOf(document)));
+    if (!read.ok) {
+      throw new Error(read.issues.map(({ code }) => code).join(', '));
+    }
+    const floats = read.value.floats(-1, 'materials');
+    const words = read.value.words(-1, 'materials');
+    // A record is 8 words: colour, opacity, roughness, metallic, flags (bit 0: authored).
+    const records = Array.from({ length: words.length / 8 }, (_, index) => ({
+      factors: [...floats.subarray(index * 8, index * 8 + 6)],
+      flags: words[index * 8 + 6],
+    }));
+    const authored = (opacity: number) => ({ factors: [0.5, 0.25, 1, opacity, 0.25, 0], flags: 1 });
+    expect(records).toEqual([
+      authored(1),
+      authored(1),
+      authored(0.5),
+      authored(1),
+      authored(0),
+      authored(1),
+      // Without `pbrMetallicRoughness`: glTF's defaults, still authored.
+      { factors: [1, 1, 1, 1, 1, 1], flags: 1 },
+    ]);
   });
 
   it('refuses a buffer the decoder refuses with BREP_TABLE_INVALID and the first code', async () => {

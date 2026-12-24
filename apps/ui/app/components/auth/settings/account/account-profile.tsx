@@ -28,6 +28,7 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 const providerNames: Readonly<Record<string, string>> = {
   github: 'GitHub',
   google: 'Google',
+  apple: 'Apple',
   credential: 'Password',
 };
 
@@ -37,8 +38,8 @@ const fieldLabelClassName = 'w-24 shrink-0 text-base text-muted-foreground';
 
 /**
  * Settings › Account on a phone, as Claude's Profile (OP97): the header's Save check (disabled until the name changes),
- * a large avatar with Edit photo, one card of Name (edited in place) and Email (read-only: sign-in is GitHub, Google or
- * an email link), Sign-in methods leading to Security, and a Delete account row that opens Tau's closure confirmation
+ * a large avatar with Edit photo, one card of Name (edited in place) and Email (read-only: sign-in is a provider or an
+ * email link), Sign-in methods leading to Security, and a Delete account row that opens Tau's closure confirmation
  * where this deployment offers closure.
  *
  * @returns The Account page body.
@@ -149,7 +150,7 @@ export function AccountProfile(): React.JSX.Element {
         </form>
         <p className='px-4 text-xs text-muted-foreground'>
           Members of a shared project see your name in its history, unless you hide it in Data controls. You sign in
-          with GitHub, Google or an email link, so your email can’t be changed here.
+          with a linked account or an email link, so your email can’t be changed here.
         </p>
       </div>
 

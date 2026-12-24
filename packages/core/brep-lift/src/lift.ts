@@ -6,28 +6,24 @@
  */
 /* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 import {
-  evaluateScalarProgram,
-  scalarOpArity,
-  scalarOps,
-  optimizeScalarProgram,
+  pruneScalarProgramSteps,
   scalarGuardMargins,
   scalarProgramLimits,
+  scalarSlotMaskSteps,
 } from '@taucad/scalar-core';
-import type { ScalarGuard, ScalarGuardSource, ScalarProgram, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
+import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
-import { createLowering, Unliftable } from '#expression.js';
+import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { guardFinders } from '#finder.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark } from '#rules.js';
+import type { LiftControls, LiftMark } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
-import { chooseFrame, plainRecord, recordWords, toRecord } from '#surfaces.js';
-import type { FrameChoice, RuleSurface, ScalarRecord } from '#surfaces.js';
+import { createRecorder, plainRecord, recordWords } from '#surfaces.js';
+import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
 import type { LiftInput, LiftOutput, LiftResult } from '#types.js';
@@ -63,24 +59,84 @@ const angleDifference = (a: number, b: number): number => {
   return Math.min(d, tau - d);
 };
 
-function samplePoints(face: BaseFace): Vec3[] {
-  const r = face.record!;
-  const [u0, u1, v0, v1] = face.box;
+/**
+ * Do work that yields between small pieces in one go.
+ * @param steps - The work.
+ * @returns What it returns.
+ */
+export function finish<Result>(steps: Generator<undefined, Result>): Result {
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  return step.value;
+}
+
+/** Sixteen points of a record over a parameter box. */
+function gridPoints(r: BaseRecord, [u0, u1, v0, v1]: BaseFace['box']): Vec3[] {
   const out: Vec3[] = [];
-  const evaluate = (u: number, v: number): Vec3 => evaluateRecordPoint(r, u, v);
   for (let i = 0; i <= 3; i += 1) {
     for (let j = 0; j <= 3; j += 1) {
-      out.push(evaluate(u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
+      out.push(evaluateRecordPoint(r, u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
     }
   }
+  return out;
+}
+
+function samplePoints(face: BaseFace): Vec3[] {
+  const r = face.record!;
+  const out = gridPoints(r, face.box);
   for (const loop of face.loops) {
     for (const curve of loop) {
       for (const uv of [curve.start, curve.mid, curve.end]) {
-        out.push(evaluate(uv[0], uv[1]));
+        out.push(evaluateRecordPoint(r, uv[0], uv[1]));
       }
     }
   }
   return out;
+}
+
+/** A rule surface that holds a face at the base. */
+type Hit = Readonly<{ surface: RuleSurface; record: ScalarRecord; error: number; fit: number }>;
+
+/** Candidate surfaces compared with a face between yields. */
+const matchChunk = 32;
+
+/** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
+const identityScale = scalarGuardMargins.topology / 1e-7;
+
+/**
+ * Compare a candidate's record with the kernel's: the cheap tests first, for most candidates fail them and the points
+ * are many.
+ * @param framed - The candidate's record.
+ * @param kernel - The kernel's record of the face.
+ * @param points - Sample points of the face.
+ * @returns The largest distance of a point and how much of the frame no rule names, or undefined for no match.
+ */
+function matchSurface(
+  { record, anchor, x }: FramedRecord,
+  kernel: BaseRecord,
+  points: readonly Vec3[],
+): Omit<Hit, 'surface'> | undefined {
+  const r = plainRecord(record);
+  const scalarError = Math.max(
+    Math.abs(r.radius - kernel.radius),
+    Math.abs(Math.abs(r.minor) - Math.abs(kernel.minor)),
+    Math.abs(r.major - kernel.major),
+    Math.abs(r.semiAngle - kernel.semiAngle),
+  );
+  const axisError = 1 - Math.abs(r.z[0] * kernel.z[0] + r.z[1] * kernel.z[1] + r.z[2] * kernel.z[2]);
+  if (!(scalarError < liftMatchTolerance && axisError < 1e-9)) {
+    return undefined;
+  }
+  let error = 0;
+  for (const point of points) {
+    error = Math.max(error, Math.abs(implicitOf(r, point)));
+    if (!(error < liftMatchTolerance)) {
+      return undefined;
+    }
+  }
+  return { record, error, fit: (anchor >= 0 ? 0 : 2) + (x >= 0 ? 0 : 1) };
 }
 
 /**
@@ -94,13 +150,28 @@ export function lift(input: LiftInput): LiftResult {
 }
 
 /**
+ * The lift in steps, for a host that must stay responsive: each `next()` does a small piece of the work, and the last
+ * one returns what `lift` returns. When the host steps, and whether it stops early, never changes the result.
+ * @param input - As for `lift`.
+ * @returns The steps.
+ * @public
+ */
+export function liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
+  return stepsWith(input, {});
+}
+
+/**
  * The lift with negative controls, for the package's own tests (not exported from the package).
  * @param input - The lift input.
  * @param controls - Controls that make a rule family wrong on purpose.
  * @returns The lift's result.
  */
-// oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
 export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
+  return finish(stepsWith(input, controls));
+}
+
+// oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
+function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefined, LiftResult> {
   const tape = createTape();
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, abs, atan2, hypot, floor, min, max, vadd, vsub, vmul, vdot, cos } = math;
@@ -113,7 +184,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       slotIndex.set(slot.pointer, index);
     }
   }
-  const resolve: SlotResolver = (node) => {
+  const resolve: SlotResolver = (node, exact) => {
     const pointer = typeof node.label === 'number' ? input.parameters?.[node.label] : node.label;
     const index = pointer === undefined ? undefined : slotIndex.get(pointer);
     if (index === undefined) {
@@ -121,7 +192,13 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     }
     const slot = input.slots[index]!;
     const register = tape.slot(index, slot.base);
-    return slot.scale === 1 ? register : div(register, slot.scale);
+    if (slot.scale === 1) {
+      return register;
+    }
+    if (exact) {
+      throw new Unliftable('no-rule', 'A scaled parameter is rounded.');
+    }
+    return div(register, slot.scale);
   };
 
   const guards: PendingGuard[] = [];
@@ -139,31 +216,79 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   const coincidences: Array<{ value: Term; detail: string }> = [];
 
   // ---- 1. surfaces by rule
-  const interpretation = interpret(tape, input, resolve, controls);
+  const interpretation = yield* input.interpreter.interpret(tape, input, resolve, controls);
   for (const item of interpretation.guards) {
     guard(item.name, item.value, item.source);
   }
   const marks: LiftMark[] = [...interpretation.marks];
-  const candidates: RuleSurface[] = [];
-  for (const solid of interpretation.solids) {
-    for (const surface of solid.surfaces) {
-      if (!candidates.includes(surface)) {
-        candidates.push(surface);
-      }
-    }
-  }
-  const auxSurfaces = interpretation.solids.flatMap((solid) => [
+  const candidates = Map.groupBy(
+    new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
+    (surface) => surface.shape.kind,
+  );
+  let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
     ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
   ]);
+
+  /** Where the profiles turn: vertices on them need no choice between roots. */
+  const corners = interpretation.solids.flatMap((solid) => solid.corners);
 
   // Generic slot values for the program-only comparison of candidates that coincide at the base.
   const genericSlots = input.slots.map((slot, index) =>
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
-  const evaluateAt = (slots: readonly number[]): Float64Array => evaluateScalarProgram(tape.builder.build(), slots);
+  const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
+  let generic = genericPoints.map((slots) => tape.builder.follow(slots));
+  /** Bring the generic points up to the tape, a little at a time. */
+  const follow = (): void => {
+    for (const registers of generic) {
+      registers();
+    }
+  };
+  /** Whether a value that is zero at the base is zero at both generic points too. */
+  const identical = (value: Term): boolean => {
+    const scale = 1 + Math.abs(value.v);
+    return generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale);
+  };
 
-  const base = readBase(input.table, input.shadows);
+  // ---- booleans: what keeps their operands' faces apart, crossing or together
+  const separation = yield* input.interpreter.guardBooleans({
+    tape,
+    booleans: interpretation.booleans,
+    opaque: interpretation.opaque,
+    identical,
+  });
+  for (const item of separation.guards) {
+    guard(item.detail, item.value, 'topology');
+  }
+  marks.push(...separation.marks);
+  coincidences.push(...separation.identities);
+  // A buried end is no face, though it lies on one at the base.
+  auxSurfaces = auxSurfaces.filter((surface) => !separation.buried.has(surface));
+  if (separation.coincidences.length > 0) {
+    // Surfaces that coincide at the base alone: a parameter that parts them is `equality`, so no program ever moves it,
+    // and everything after this reads it as the constant it is.
+    const frozen = new Set<number>();
+    for (const [index, slot] of input.slots.entries()) {
+      yield;
+      const moved = input.slots.map(({ base }, other) => (other === index ? genericSlots[index]! : base));
+      const registers = tape.builder.follow(moved)();
+      const parting = separation.coincidences.find(({ value }) => Math.abs(registers[value.r]!) > 1e-9);
+      if (slot.level !== 'structural' && parting) {
+        frozen.add(index);
+        marks.push({ values: [], pointers: [slot.pointer], reason: 'equality', detail: parting.detail });
+      }
+    }
+    generic = genericPoints.map((slots) =>
+      tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
+    );
+    // What two of them part together only is caught here, with every other parameter in it.
+    coincidences.push(...separation.coincidences);
+  }
+  const recorder = createRecorder(math);
+  yield;
+
+  const base = yield* readBase(input.table, input.shadows);
   const outputs: PendingOutput[] = [];
   const statistics = {
     faces: 0,
@@ -187,6 +312,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     const plain: Array<BaseRecord | undefined> = [];
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
+      yield;
       statistics.faces += 1;
       const kernel = face.record;
       if (!kernel || (mapped?.[face.index] ?? 0) !== 0) {
@@ -196,42 +322,23 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
         continue;
       }
       const points = samplePoints(face);
-      const hits: Array<{
-        surface: RuleSurface;
-        choice: FrameChoice;
-        record: ScalarRecord;
-        error: number;
-        fit: number;
-      }> = [];
-      for (const surface of candidates) {
-        if (surface.shape.kind !== kernel.kind) {
-          continue;
-        }
-        const choice = chooseFrame(surface, kernel);
-        const record = toRecord(math, surface, kernel, choice, () => undefined, '');
-        const r = plainRecord(record);
-        const error = Math.max(...points.map((q) => Math.abs(implicitOf(r, q))));
-        const scalarError = Math.max(
-          Math.abs(r.radius - kernel.radius),
-          Math.abs(Math.abs(r.minor) - Math.abs(kernel.minor)),
-          Math.abs(r.major - kernel.major),
-          Math.abs(r.semiAngle - kernel.semiAngle),
-        );
-        const axisError = 1 - Math.abs(r.z[0] * kernel.z[0] + r.z[1] * kernel.z[1] + r.z[2] * kernel.z[2]);
-        if (Math.max(error, scalarError) < liftMatchTolerance && axisError < 1e-9) {
-          hits.push({
-            surface,
-            choice,
-            record,
-            error,
-            fit: (choice.anchor >= 0 ? 0 : 2) + (choice.x >= 0 ? 0 : 1),
-          });
+      follow();
+      const recordOf = recorder(kernel);
+      const hits: Hit[] = [];
+      const all = (candidates.get(kernel.kind) ?? []).filter((surface) => !separation.buried.has(surface));
+      for (let first = 0; first < all.length; first += matchChunk) {
+        yield;
+        for (const surface of all.slice(first, first + matchChunk)) {
+          const hit = matchSurface(recordOf(surface), kernel, points);
+          if (hit) {
+            hits.push({ ...hit, surface });
+          }
         }
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
       if (best && hits.length > 1) {
         // Candidates that coincide at the base must be the same surface at a generic point, or the face is ambiguous.
-        const registers = evaluateAt(genericSlots);
+        const registers = generic[0]!();
         const at = (record: ScalarRecord): BaseRecord => {
           const vec = (v: Vec): Vec3 => [registers[v[0].r]!, registers[v[1].r]!, registers[v[2].r]!];
           const word = (value: Term | undefined): number => (value ? registers[value.r]! : 0);
@@ -249,13 +356,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
         };
         // The same surface at the generic point: the best candidate's points there lie on every other candidate.
         const reference = at(best.record);
-        const [u0, u1, v0, v1] = face.box;
-        const probes: Vec3[] = [];
-        for (let i = 0; i <= 3; i += 1) {
-          for (let j = 0; j <= 3; j += 1) {
-            probes.push(evaluateRecordPoint(reference, u0 + ((u1 - u0) * i) / 3, v0 + ((v1 - v0) * j) / 3));
-          }
-        }
+        const probes = gridPoints(reference, face.box);
         const scale = 1 + Math.max(...probes.map((q) => Math.hypot(q[0], q[1], q[2])));
         const differ = hits.some((hit) => {
           const other = at(hit.record);
@@ -280,7 +381,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       statistics.facesMatched += 1;
       matched.add(best.surface);
       const label = `part ${String(part.index)} face ${String(face.index)}`;
-      const record = toRecord(math, best.surface, kernel, best.choice, guard, label);
+      const { record } = recordOf(best.surface, { guard, label });
       records.push(record);
       plain.push(plainRecord(record));
       for (const key of ['radius', 'major', 'minor'] as const) {
@@ -311,10 +412,10 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       auxPlanes.push({ point: valuesOf(surface.shape.p), normal: valuesOf(n) });
       auxScalar.push({ n, p: surface.shape.p });
     }
-    const topology = readTopology(part, plain, auxPlanes);
+    const topology = yield* readTopology(part, plain, auxPlanes);
 
     // ---- 5. vertex solves
-    const vertices = solveVertices({
+    const vertices = yield* solveVertices({
       eq,
       part: part.index,
       topology,
@@ -322,10 +423,13 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       plain,
       auxPlanes,
       auxScalar,
+      corners,
+      identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
     const { solved } = vertices;
+    follow();
     for (const key of ['vertices', 'linear', 'lineQuadric', 'newton', 'unsolved'] as const) {
       statistics[key] += vertices.counts[key];
     }
@@ -379,6 +483,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       if (!record) {
         continue;
       }
+      follow();
       const periodicU = record.kind !== 'plane';
       const periodicV = record.kind === 'torus';
       const extents: Array<[Term, Term]> = [];
@@ -386,6 +491,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       const radii = new Map<number, Term>();
       for (const [loopIndex, loop] of face.loops.entries()) {
         for (const [curveIndex, curve] of loop.entries()) {
+          yield;
           const ref = topology.curves[face.index]![loopIndex]![curveIndex]!;
           const label = `part ${String(part.index)} face ${String(face.index)} curve ${String(curve.index)}`;
           const p0 = ref.v0 >= 0 ? solved[ref.v0] : undefined;
@@ -507,9 +613,13 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       }
       // Concentric arcs on different loops of one face keep their order.
       const arcs = face.loops.flatMap((loop, loopIndex) =>
-        loop.filter((curve) => curve.type === 'arc').map((curve) => ({ curve, loopIndex })),
+        loop.flatMap((curve) => {
+          const radius = radii.get(curve.index);
+          return radius ? [{ curve, loopIndex, radius }] : [];
+        }),
       );
       for (let i = 0; i < arcs.length; i += 1) {
+        yield;
         for (let j = i + 1; j < arcs.length; j += 1) {
           const a = arcs[i]!;
           const b = arcs[j]!;
@@ -521,15 +631,11 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
           if (Math.hypot(au - bu, av - bv) > 1e-7 || Math.abs(ar - br) < 1e-9) {
             continue;
           }
-          const ra = radii.get(a.curve.index);
-          const rb = radii.get(b.curve.index);
-          if (ra && rb) {
-            guard(
-              `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
-              mul(sub(ra, rb), Math.sign(ar - br)),
-              'topology',
-            );
-          }
+          guard(
+            `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
+            mul(sub(a.radius, b.radius), Math.sign(ar - br)),
+            'topology',
+          );
         }
       }
       if (complete.all && extents.length > 0) {
@@ -554,58 +660,70 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     }
   }
 
-  // ---- coincidences at the base: identities for every slot value, or `equality`
-  const twoGeneric = (): [Float64Array, Float64Array] => {
-    const program = tape.builder.build();
-    return [
-      evaluateScalarProgram(program, genericSlots),
-      evaluateScalarProgram(
-        program,
-        genericSlots.map((slot) => slot * 1.0371 + 0.0029),
-      ),
-    ];
-  };
-  if (coincidences.some((item) => tape.live(item.value))) {
-    const points = twoGeneric();
-    for (const item of coincidences) {
-      const scale = 1 + Math.abs(item.value.v);
-      if (tape.live(item.value) && points.some((registers) => !(Math.abs(registers[item.value.r]!) <= 1e-9 * scale))) {
-        marks.push({
-          values: [item.value],
-          pointers: [],
-          reason: 'equality',
-          detail: item.detail,
-        });
-      }
-    }
+  if (base.length === 0 || base.some(({ faces }) => faces.length === 0)) {
+    // No table word says when a part that is empty at the base stops being so.
+    marks.push({
+      values: interpretation.reached,
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a part with no face at the base',
+    });
   }
 
+  const offered = interpretation.solids.some(({ surfaces }) => surfaces.some(({ definite }) => !definite));
+  if (offered && [...matched].every(({ definite }) => definite)) {
+    // The kernel's shell or fillet left the solid as it was, and no table word says from which amount on it does not.
+    marks.push({
+      values: interpretation.finders.flatMap(({ consumes }) => consumes),
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a shell or fillet with no face at the base',
+    });
+  }
+
+  // ---- coincidences at the base: identities for every slot value, or `equality`
+  const identities = new Map<number, { value: Term; detail: string }>();
+  for (const { value, detail } of coincidences) {
+    if (tape.live(value) && !identical(value)) {
+      marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+    } else if (tape.live(value) && tape.pieced(value)) {
+      identities.set(value.r, { value, detail });
+    }
+  }
+  for (const { value, detail } of identities.values()) {
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
+  }
+  yield;
+
   // ---- finder-clause guards (candidates are the operand's surfaces that exist)
-  const finderGuards = guardFinders({
+  const finderGuards = yield* input.interpreter.guardFinders({
     tape,
     input,
     resolve,
     finders: interpretation.finders,
     exists: (surface) => surface.definite || matched.has(surface),
-    identical: (value) => {
-      // Zero at two generic points as well as at the base: the clause holds identically.
-      const scale = 1 + Math.abs(value.v);
-      return [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)].every(
-        (slots) => Math.abs(evaluateAt(slots)[value.r]!) <= 1e-9 * scale,
-      );
-    },
+    identical,
   });
   for (const item of finderGuards.guards) {
     guard(item.name, item.value, 'topology');
   }
   marks.push(...finderGuards.marks);
 
+  yield;
+
   // ---- script guards
-  const lower = createLowering(math, resolve);
+  const lower = createLowering(math, resolve, true);
   for (const [index, item] of (input.guards ?? []).entries()) {
+    yield;
     const name = item.detail ?? `script guard ${String(index)}`;
     try {
-      guard(name, lower(item.value), 'script');
+      const held = lower(item.value);
+      // The program computes the value bit for bit as the script did, or `lower` refuses it. A guard fails at zero (its
+      // margin is 0, D30), and a build cannot fail its own tests: a value of zero at the base is a test that equality
+      // keeps (`height > 0`, false at 0). With the least double added it is above zero exactly where it was zero or
+      // more.
+      guard(name, held.v === 0 ? add(held, Number.MIN_VALUE) : held, 'script');
     } catch (error) {
       if (!(error instanceof Unliftable)) {
         throw error;
@@ -617,7 +735,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
       marks.push({
         values: [],
         pointers: [...pointers],
-        reason: error.reason === 'geometry-read' ? 'geometry-read' : error.rounding ? 'rounding' : 'no-rule',
+        reason: error.reason === 'geometry-read' ? 'geometry-read' : 'rounding',
         detail: `${name}: ${error.message}`,
         level: 'structural',
       });
@@ -625,6 +743,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   }
 
   // ---- 7. base-point check: every output against the kernel's 64-bit word
+  yield;
   const kept: PendingOutput[] = [];
   const failed: PendingOutput[] = [];
   let maxWordError = 0;
@@ -639,9 +758,11 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     }
   }
 
+  yield;
   // ---- folded products: a live operand a `0 * x` dropped must stay finite wherever an output or guard reads it (I10)
-  const hidden = hiddenOf(...kept.map((output) => output.value), ...guards.map((item) => item.value));
-  if (hidden && hidden.size > 0) {
+  const hidden = yield* hiddenOf([...kept, ...guards].map((item) => item.value));
+  yield;
+  if (hidden.size > 0) {
     let sum = tape.k(0);
     for (const register of [...hidden].toSorted((a, b) => a - b)) {
       sum = tape.op('add', sum, { v: 0, r: register });
@@ -650,13 +771,16 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   }
 
   // ---- dependencies of every register on slots
+  yield;
   const built = tape.builder.build();
+  yield;
   statistics.instructionsBuilt = built.ops.length;
-  const deps = dependencies(built);
+  const deps = yield* scalarSlotMaskSteps(built);
   const slotsOf = (values: readonly Term[]): Set<number> => {
     let mask = 0n;
     for (const value of values) {
-      mask |= deps[value.r] ?? 0n;
+      const from = deps[value.r] ?? 0n;
+      mask = mask === from ? mask : mask | from;
     }
     const out = new Set<number>();
     for (let index = 0; index < input.slots.length; index += 1) {
@@ -668,27 +792,30 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   };
 
   // ---- notLifted: float words of the table that are no output, by reason
-  const outputKeys = new Set(kept.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
-  const failedKeys = new Set(failed.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
+  yield;
+  const written = [kept, failed].map((list) => Map.groupBy(list, ({ part, section }) => `${String(part)} ${section}`));
   const notLifted: Record<string, number> = {};
   for (const part of base) {
     for (const section of ['faces', 'surfaces', 'curves', 'trimPoles'] as const) {
-      const shadow = part.shadows[section];
-      for (const [word, element] of shadow.entries()) {
-        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10))) {
+      const [lifted, refused] = written.map(
+        (groups) => new Set(groups.get(`${String(part.index)} ${section}`)?.map(({ word }) => word)),
+      );
+      for (const [word, element] of part.shadows[section].entries()) {
+        if (word % 4096 === 0) {
+          yield;
+        }
+        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10)) || lifted!.has(word)) {
           continue;
         }
-        const key = `${String(part.index)}:${section}:${String(word)}`;
-        if (outputKeys.has(key)) {
-          continue;
-        }
-        const reason = failedKeys.has(key) ? 'check-failed' : 'no-rule';
+        const reason = refused!.has(word) ? 'check-failed' : 'no-rule';
         notLifted[reason] = (notLifted[reason] ?? 0) + 1;
       }
+      yield;
     }
   }
 
   // ---- levels
+  yield;
   const byPointer = (pointers: readonly string[]): number[] =>
     pointers.map((pointer) => slotIndex.get(pointer)).filter((index): index is number => index !== undefined);
   // A slot an operation reads is used at the base, whether the rules carried that operation or only marked it.
@@ -723,6 +850,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     }
   };
   for (const mark of marks) {
+    yield;
     const level =
       mark.level ?? (mark.reason === 'equality' || mark.reason === 'geometry-read' ? 'structural' : 'first-order');
     demote([...slotsOf(mark.values), ...byPointer(mark.pointers)], level, mark.reason, mark.detail);
@@ -743,14 +871,16 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   }
 
   // ---- program: keep what outputs and guards read
+  yield;
   const roots = [...kept.map((output) => output.value.r), ...guards.map((item) => item.value.r)];
-  const optimized = optimizeScalarProgram({ program: built, roots });
+  const optimized = yield* pruneScalarProgramSteps({ program: built, roots });
   const remap = (register: number): number => optimized.registers[register]!;
   const tooLarge = optimized.program.ops.length > scalarProgramLimits.instructions;
   if (tooLarge) {
     demote(reachedSlots, 'first-order', 'program-too-large', `${String(optimized.program.ops.length)} instructions`);
   }
 
+  yield;
   const slots: ScalarSlot[] = input.slots.map((slot, index) => {
     if (slot.level === 'structural') {
       return slot;
@@ -780,6 +910,7 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     return next;
   });
 
+  yield;
   const programGuards: ScalarGuard[] = guards.map((item) => ({
     reg: remap(item.value.r),
     margin: item.margin,
@@ -822,31 +953,4 @@ export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
     demoted,
     statistics,
   };
-}
-
-/**
- * Slot dependence of every register, as a bit mask over slot indices.
- * @param program - The program.
- * @returns One mask a register.
- */
-function dependencies(program: ScalarProgram): bigint[] {
-  const arity = scalarOps.map((op) => scalarOpArity[op]);
-  const out: bigint[] = [];
-  let cursor = 0;
-  for (const code of program.ops) {
-    const n = arity[code]!;
-    if (code === 0) {
-      out.push(0n);
-    } else if (code === 1) {
-      out.push(1n << BigInt(program.args[cursor]!));
-    } else {
-      let mask = 0n;
-      for (let k = 0; k < n; k += 1) {
-        mask |= out[program.args[cursor + k]!]!;
-      }
-      out.push(mask);
-    }
-    cursor += n;
-  }
-  return out;
 }

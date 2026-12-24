@@ -4,8 +4,10 @@ import { scalarOpArity, scalarOps } from '#instruction.js';
 import {
   createScalarProgramBuilder,
   optimizeScalarProgram,
+  pruneScalarProgramSteps,
   scalarProgramLimits,
   scalarProgramOps,
+  scalarSlotMaskSteps,
   validateScalarProgram,
 } from '#program.js';
 import type { ScalarProgram } from '#program.js';
@@ -37,11 +39,59 @@ describe('createScalarProgramBuilder', () => {
     expect(builder.constantOf(builder.emit('mul', [x, builder.constant(0)]))).toBeUndefined();
   });
 
+  it('should share constants by value: one NaN, and a zero apart from its negative', () => {
+    const builder = createScalarProgramBuilder();
+    const [zero, negative, nan] = [0, -0, Number.NaN].map((value) => builder.constant(value));
+    expect(new Set([zero, negative, nan]).size).toBe(3);
+    expect([0, -0, Number.NaN].map((value) => builder.constant(value))).toEqual([zero, negative, nan]);
+    expect(Object.is(builder.constantOf(negative!), -0)).toBe(true);
+    expect([...builder.build().constants]).toEqual([0, -0, Number.NaN]);
+  });
+
+  it('should keep instructions of one, two and three operands apart, by opcode and by operand', () => {
+    const builder = createScalarProgramBuilder();
+    const slots = Array.from({ length: 40 }, (_, index) => builder.slot(index));
+    const emitAll = (): number[] =>
+      slots.flatMap((a) => [
+        builder.emit('sin', [a]),
+        builder.emit('cos', [a]),
+        ...slots.flatMap((b) => [
+          builder.emit('sub', [a, b]),
+          builder.emit('div', [a, b]),
+          builder.emit('sel', [a, b, slots[0]!]),
+          builder.emit('sel', [a, slots[1]!, b]),
+        ]),
+      ]);
+    const first = emitAll();
+    // `sel(a, 1, 0)` is written by both of its lines.
+    expect(new Set(first).size).toBe(first.length - slots.length);
+    const { length } = builder;
+    expect(emitAll()).toEqual(first);
+    expect(builder.length).toBe(length);
+  });
+
   it('should refuse a register that is not yet written and a wrong arity', () => {
     const builder = createScalarProgramBuilder();
     const x = builder.slot(0);
     expect(() => builder.emit('add', [x, 7])).toThrow(RangeError);
     expect(() => builder.emit('add', [x])).toThrow(RangeError);
+  });
+});
+
+describe('ScalarProgramBuilder.follow', () => {
+  it('should give the registers the program evaluates to, however often it is asked as the program grows', () => {
+    const builder = createScalarProgramBuilder();
+    const slots = [3.7, -0.25];
+    const registers = builder.follow(slots);
+    expect(registers()).toEqual([]);
+    const [x, y] = [builder.slot(0), builder.slot(1)];
+    const sum = builder.emit('add', [builder.emit('mul', [x, y]), builder.constant(0.5)]);
+    expect(registers()[sum]).toBe(3.7 * -0.25 + 0.5);
+    const angle = builder.emit('atan2', [builder.emit('sqrt', [x]), builder.emit('div', [sum, y])]);
+    builder.emit('sel', [y, angle, sum]);
+    builder.emit('sqrt', [y]);
+    expect([...registers()]).toEqual([...evaluateScalarProgram(builder.build(), slots)]);
+    expect(registers()).toHaveLength(builder.length);
   });
 });
 
@@ -225,5 +275,52 @@ describe('program sections (parametric § 2 and § 4)', () => {
     expect([...read.args]).toEqual([...program.args]);
     expect(evaluateScalarProgram(read, [2])).toEqual(evaluateScalarProgram(program, [2]));
     expect(validateScalarProgram({ ...read, ops: read.ops.with(-1, 200) }, 1)).toHaveLength(1);
+  });
+});
+
+describe('pruneScalarProgramSteps', () => {
+  it.each([3, 5, 8])('should prune a built program as the optimizer does, in steps (seed %d)', (seed) => {
+    let state = seed;
+    const below = (limit: number): number => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % limit;
+    };
+    const builder = createScalarProgramBuilder();
+    const registers = [builder.slot(0), builder.slot(1), builder.slot(2), builder.constant(2), builder.constant(-0)];
+    const pick = (): number => registers[below(registers.length)]!;
+    for (let index = 0; index < 9000; index += 1) {
+      const op = (['add', 'mul', 'sub', 'min', 'sin', 'sel'] as const)[below(6)]!;
+      registers.push(builder.emit(op, Array.from({ length: scalarOpArity[op] }, pick)));
+    }
+    const program = builder.build();
+    const roots = [pick(), pick(), registers.at(-1)!];
+    const steps = pruneScalarProgramSteps({ program, roots });
+    let yields = 0;
+    let step = steps.next();
+    while (!step.done) {
+      yields += 1;
+      step = steps.next();
+    }
+    expect(yields).toBeGreaterThan(2);
+    expect(step.value).toEqual(optimizeScalarProgram({ program, roots }));
+    expect(step.value.program.ops.length).toBeLessThan(program.ops.length);
+  });
+});
+
+describe('scalarSlotMaskSteps', () => {
+  it('should give the slots each register reads', () => {
+    const builder = createScalarProgramBuilder();
+    const [a, b, k] = [builder.slot(0), builder.slot(40), builder.constant(3)];
+    const product = builder.emit('mul', [a, k]);
+    const both = builder.emit('add', [product, b]);
+    const step = scalarSlotMaskSteps(builder.build()).next();
+    expect(step.done).toBe(true);
+    expect([a, b, k, product, both].map((register) => step.value![register])).toEqual([
+      1n,
+      2n ** 40n,
+      0n,
+      1n,
+      1n + 2n ** 40n,
+    ]);
   });
 });

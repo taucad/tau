@@ -80,7 +80,7 @@ jobs:
       formal-nightly-projects: ${{ steps.plan.outputs.formal-nightly-projects }}
       geospec-examples: ${{ steps.plan.outputs.geospec-examples }}
       browser: ${{ steps.plan.outputs.browser }}
-      browser-projects: ${{ steps.plan.outputs.browser-projects }}
+      browser-rows: ${{ steps.plan.outputs.browser-rows }}
       native-hosts: ${{ steps.plan.outputs.native-hosts }}
       native-darwin: ${{ steps.plan.outputs.native-darwin }}
       native-darwin-projects: ${{ steps.plan.outputs.native-darwin-projects }}
@@ -455,7 +455,20 @@ jobs:
           browser=$(flag browser)
           geospec_examples=$(flag geospec-examples)
           cli_e2e=$(flag cli-e2e)
-          browser_projects=$(jq -c '.browser' <<< "$lanes")
+          # Browser rows (`browser`): a selected project with `verify-browser:shard-<n>` targets as one row per shard, and
+          # every other selected project together in one row, since a row spends about two minutes on setup and these
+          # projects' tests take under five in all (2026-12-22). The viewer's 12 to 14 minutes run as its two shards,
+          # which partition its files (packages/viewer/src/graphics/three/materials/field-shards.test.ts).
+          browser_rows=$(jq -c --argjson projects "$(jq -c '.browser' <<< "$lanes")" '
+            .graph.nodes as $nodes
+            | def shards: [$nodes[.].data.targets // {} | keys[] | select(test("^verify-browser:shard-[1-9][0-9]*$"))]
+                | sort_by(ltrimstr("verify-browser:shard-") | tonumber);
+            ($projects | map(select(shards == []))) as $whole
+            | (if $whole == [] then [] else [{target: "verify-browser", projects: $whole, label: ($whole | join(", ")), slug: "projects"}] end)
+              + [$projects[] as $project | ($project | shards) as $shards | $shards[]
+                  | ltrimstr("verify-browser:shard-") as $shard
+                  | {target: ., projects: [$project], label: "\($project) \($shard)/\($shards | length)", slug: "\($project)-\($shard)"}]' "$RUNNER_TEMP/graph.json")
+          echo "Browser rows: $browser_rows"
           native_linux=$(jq -r '."native-linux" | join(",")' <<< "$lanes")
           native_hosts=$(jq -r 'if .["native-hosts"] == [] and .["native-linux"] == [] then "false" else "true" end' <<< "$lanes")
           native_darwin=$(flag native-darwin)
@@ -534,7 +547,7 @@ jobs:
           api_image=$(flag api-image)
           {
             echo "apps=$(jq -c '.apps' <<< "$lanes")"
-            echo "browser-projects=$browser_projects"
+            echo "browser-rows=$browser_rows"
             echo "api=$api"
             echo "api-image=$api_image"
             echo "billing=$billing"
@@ -1199,17 +1212,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # One job per row of the plan's `browser-rows`. As one job the lane took 13 to 18.5 minutes of its 20, and a slow
+  # apt mirror (474 s) cancelled it in the merge queue (run 51515394979, 2026-12-24).
   browser:
-    name: Browser, accessibility and Lighthouse
+    name: Browser, accessibility and Lighthouse (${{ matrix.row.label }})
     needs: plan
     if: needs.plan.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     # Writes the remote cache on `main` pushes and in `main`'s merge queue, like the affected lanes; pull requests read.
     environment: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'merge_group' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/'))) && 'nx-cache-write' || null }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: ${{ github.event_name == 'merge_group' }} # Merge queue: a failed row cancels its siblings (see `fail-fast-*`)
+      matrix:
+        row: ${{ fromJSON(needs.plan.outputs.browser-rows) }}
     env:
       WWW_LAUNCH: 'true'
       WWW_ORIGIN: https://tau.new
+      # Chromium's packages usually install in 16 to 28 s. A stalled mirror download is stopped after two minutes, not
+      # five, and retried on the Ubuntu archive; packages already fetched are kept (apt-install.sh).
+      APT_INSTALL_CALL_TIMEOUT_SECONDS: '120'
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -1229,13 +1251,13 @@ jobs:
         run: node --input-type=module -e "import { chromium } from 'playwright'; console.log('CHROME_PATH=' + chromium.executablePath())" >> "$GITHUB_ENV"
       - name: Verify affected browser applications
         env:
-          BROWSER_PROJECTS: ${{ needs.plan.outputs.browser-projects }}
+          BROWSER_PROJECTS: ${{ join(matrix.row.projects, ',') }}
+          BROWSER_TARGET: ${{ matrix.row.target }}
         run: |
-          projects=$(jq -r 'join(",")' <<< "$BROWSER_PROJECTS")
-          test -n "$projects"
-          pnpm nx run-many -t verify-browser --projects "$projects" --parallel=1
+          test -n "$BROWSER_PROJECTS"
+          pnpm nx run-many -t "$BROWSER_TARGET" --projects "$BROWSER_PROJECTS" --parallel=1
       - name: Package the marketing SSR function
-        if: contains(fromJSON(needs.plan.outputs.apps), 'www')
+        if: contains(fromJSON(needs.plan.outputs.apps), 'www') && contains(matrix.row.projects, 'www')
         working-directory: apps/www
         run: |
           "$GITHUB_WORKSPACE/scripts/node_modules/.bin/netlify" functions:build \
@@ -1245,7 +1267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-evidence
+          name: browser-evidence-${{ matrix.row.slug }}
           path: out/reports/
           retention-days: 14
 
@@ -1255,7 +1277,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-outcomes-browser
+          name: test-outcomes-browser-${{ matrix.row.slug }}
           path: out/test-results/*/*.outcomes.jsonl
           if-no-files-found: ignore
           retention-days: 30

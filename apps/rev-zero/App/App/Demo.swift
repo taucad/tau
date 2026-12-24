@@ -35,6 +35,9 @@ enum Demo {
             case "settings":
                 await app.close()
                 app.showsSettings = true
+            case "licences":
+                await app.close()
+                present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
@@ -67,6 +70,10 @@ enum Demo {
             content.add(camera)
             content.add(light)
         }.background(.white))
+        present(screen)
+    }
+
+    private static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
     }

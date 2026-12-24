@@ -53,7 +53,7 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects model selection sliders parts conversation settings; do
+for view in welcome projects model selection sliders parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-sliders assembly-parts assembly-shared; do shoot "$view" light || failed=1; done

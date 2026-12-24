@@ -24,6 +24,7 @@ open RevZero.xcodeproj
 | Make the Xcode project (Mac)   | `xcodegen generate`                                                              |
 | Photograph every screen (Mac)  | `scripts/screens.sh <RevZero.app> <folder>`                                      |
 | Build a folder and watch it    | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
+| List the licences              | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad  | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Run Replicad models            | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 

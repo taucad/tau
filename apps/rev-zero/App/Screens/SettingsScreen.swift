@@ -32,6 +32,7 @@ struct SettingsScreen: View {
                 Section {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Assistant", value: "\(app.content.pack.version)")
+                    NavigationLink("Licences") { LicencesScreen() }
                 } footer: {
                     Text("Projects stay on this device. The assistant updates by itself.")
                 }

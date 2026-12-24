@@ -172,7 +172,7 @@ final class AppModel {
                 lines.append("Their projects, newest first:\n" + projects.prefix(30).map { "\($0.id.uuidString) \($0.name)" }.joined(separator: "\n"))
             }
         }
-        if showsSettings { lines.append("The settings are open on top: account and appearance.") }
+        if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }
 }

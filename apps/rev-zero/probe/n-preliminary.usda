@@ -1,0 +1,19 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root" (
+    prepend apiSchemas = ["Preliminary_PhysicsColliderAPI", "Preliminary_PhysicsRigidBodyAPI"]
+)
+{
+    rel preliminary:physics:collider:convexShape = </Root/Box>
+    double preliminary:physics:rigidBody:mass = 0.5
+    bool preliminary:physics:rigidBody:initiallyActive = true
+    def Cube "Box"
+    {
+        double size = 0.1
+    }
+}

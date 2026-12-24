@@ -145,7 +145,6 @@ describe('quiet callbacks', () => {
     ['a package imported by its address', "import util from 'https://example.org/util.js';"],
     ['a package handed on', "export * from 'some-package';"],
     ['a package imported later', "const util = await import('some-package');"],
-    ['a module worked out later', 'const util = await import(name);'],
   ])('should trust no callback beside %s', (_, code) => {
     const { gaps } = rewrite(code);
     expect(gaps).toContainEqual(expect.objectContaining({ construct: redefinedBuiltIn, leaks: false }));
@@ -155,7 +154,10 @@ describe('quiet callbacks', () => {
     ['the library', "import * as replicad from 'replicad';\nimport { draw } from '@taucad/replicad/model';"],
     ['a module of the project', "import * as util from './util';\nexport * from '../shapes';"],
     ['types', "import type { Shape } from 'some-package';"],
-    ['exports under other names', 'export const width = 3;\nexport default function main() {}\nexport { width as size };'],
+    [
+      'exports under other names',
+      'export const width = 3;\nexport default function main() {}\nexport { width as size };',
+    ],
     ['a pattern that assigns names', '[a, b] = [b, a];'],
   ])('should still trust callbacks beside %s', (_, code) => {
     expect(rewrite(code).gaps.filter(({ construct }) => construct === redefinedBuiltIn)).toEqual([]);

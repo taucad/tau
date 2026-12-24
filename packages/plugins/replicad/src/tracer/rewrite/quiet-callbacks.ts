@@ -122,11 +122,13 @@ export const readQuietCallbacks = (program: EstreeNode): QuietCallbacks => {
       ? [String(exported['name'] ?? exported['value'])]
       : [];
   };
+  /** Whether a node names a module whose source is not read; one that is worked out leaks as it is. */
   const isUnread = ({ type, source, importKind }: Node): boolean =>
     /^(?:Import|Export)/u.test(type) &&
     isNode(source) &&
     importKind !== 'type' &&
-    !(typeof source['value'] === 'string' && known.test(source['value']));
+    typeof source['value'] === 'string' &&
+    !known.test(source['value']);
   const collect = (node: Node): void => {
     const value = isNode(node['value']) ? node['value'] : undefined;
     const written = /^(?:AssignmentExpression|For(?:Of|In)Statement)$/u.test(node.type) ? targetsOf(node['left']) : [];

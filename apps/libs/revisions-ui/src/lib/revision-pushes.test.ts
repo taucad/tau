@@ -12,6 +12,7 @@ import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/p
 import { revisionId } from '@taucad/revisions/algorithms';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /* The store's key (`prj_1`) is the project's route key; the read names the cloud project the route's copy holds (D8). */
 const cloudProjectId = generateProjectId();
@@ -94,8 +95,11 @@ describe('the push store', () => {
     });
     const records = getPushRecords('prj_1', testUserId('user-a'));
 
-    expect(records?.pushOf('m2')?.pusher).toEqual({ kind: 'recorded', label: 'restore:Jane Doe' });
-    expect(records?.pushOf('m4')?.generation).toBe(3);
+    expect(records?.pushOf(revisionIdSchema.parse('m2'))?.pusher).toEqual({
+      kind: 'recorded',
+      label: 'restore:Jane Doe',
+    });
+    expect(records?.pushOf(revisionIdSchema.parse('m4'))?.generation).toBe(3);
     expect(records?.nameOf('restore:Jane Doe')).toBe('Jane Doe');
     expect(records?.memberCount).toBe(1);
   });
@@ -123,8 +127,8 @@ describe('the push store', () => {
     await waitFor(() => {
       expect(getPushRecords('prj_1', testUserId('user-a'))).toBeDefined();
     });
-    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m1')?.generation).toBe(4);
-    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m3')).toBeUndefined();
+    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf(revisionIdSchema.parse('m1'))?.generation).toBe(4);
+    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf(revisionIdSchema.parse('m3'))).toBeUndefined();
     expect(getPushRecords('prj_1', testUserId('user-a'))?.memberCount).toBe(1);
 
     /* A second open asks for nothing; a settled backup reads what follows generation 4. */
@@ -146,7 +150,7 @@ describe('the push store', () => {
     refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: 'backedUp:m5' });
     refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: 'backedUp:m5' });
     await waitFor(() => {
-      expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m5')?.generation).toBe(5);
+      expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf(revisionIdSchema.parse('m5'))?.generation).toBe(5);
     });
     expect(urls()).toEqual([
       `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=0`,

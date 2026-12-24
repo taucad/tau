@@ -20,6 +20,7 @@ import type {
 } from '@taucad/revisions/revision-effects';
 import type {
   BranchOperation,
+  GithubRepositoryId,
   GitRemoteCredential,
   LeasedAttemptKey,
   PublishDraft,
@@ -54,16 +55,16 @@ import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 export type ReportingConsent = 'granted' | 'denied' | 'unknown';
 
 export type WorkerRevisionCommand =
-  | Readonly<{ command: 'restore'; revisionId: string }>
+  | Readonly<{ command: 'restore'; revisionId: RevisionId }>
   /** *Undo restore*: restore the first parent of `revisionId`, or of the last restore (D2). */
   | Readonly<{ command: 'undo' }>
   /** *Undo*: reverse this device's newest operation on the selected line (D15). */
   | Readonly<{ command: 'undoOperation' }>
   /** The *Merged* toast's *Undo*: a new entry with `before`'s files, while the merge is still the head (I11). */
-  | Readonly<{ command: 'undoMerge'; revisionId: string; before: string }>
+  | Readonly<{ command: 'undoMerge'; revisionId: RevisionId; before: string }>
   | Readonly<{ command: 'switch'; branch: string }>
   | Readonly<{ command: 'followChat'; chatId: ChatId }>
-  | Readonly<{ command: 'pinTo'; checkoutId: string }>
+  | Readonly<{ command: 'pinTo'; checkoutId: CheckoutId }>
   /*
    * The *Branches* region's verbs (S26, A2/D10).
    *
@@ -72,7 +73,7 @@ export type WorkerRevisionCommand =
    * the region drives a machine, not a promise. None asks first (I11).
    */
   | Readonly<{ command: 'createBranch'; name: string; from?: string }>
-  | Readonly<{ command: 'discardBranch'; branch: string; checkoutId?: string }>
+  | Readonly<{ command: 'discardBranch'; branch: string; checkoutId?: CheckoutId }>
   | Readonly<{ command: 'mergeBranch'; branch: string }>
   | Readonly<{ command: 'renameBranch'; branch: string; name: string }>
   /*
@@ -88,7 +89,7 @@ export type WorkerRevisionCommand =
       kind: 'none' | 'tau' | 'git';
       url?: string;
       provider?: 'github';
-      repositoryId?: string;
+      repositoryId?: GithubRepositoryId;
       fetchOnly?: boolean;
     }>
   | Readonly<{ command: 'disconnectRemote' }>
@@ -130,7 +131,7 @@ export type WorkerRevisionCommand =
       command: 'publishProject';
       tag?: string;
       /** An older revision to publish (a History row's *Publish*); the branch head when absent. */
-      revisionId?: string;
+      revisionId?: RevisionId;
       /* The API origin Publish reaches, on the command rather than in a
        * credential frame: a frame carrying no credential *clears* the one a
        * third-party remote was connected with, and publishing must not sign
@@ -149,12 +150,12 @@ export type WorkerRevisionCommand =
    * text (it arrives back as a `conflictText` notice) and `resolvedInEditor`
    * hands the resolved file back.
    */
-  | Readonly<{ command: 'resolve'; revisionId: string; path: string; side: 'mine' | 'theirs' }>
-  | Readonly<{ command: 'resolveInEditor'; revisionId: string; path: string }>
-  | Readonly<{ command: 'resolvedInEditor'; revisionId: string; path: string; content: string }>
-  | Readonly<{ command: 'finishResolution'; revisionId: string }>
-  | Readonly<{ command: 'abandonResolution'; revisionId: string }>
-  | Readonly<{ command: 'askChatToResolve'; revisionId: string }>
+  | Readonly<{ command: 'resolve'; revisionId: RevisionId; path: string; side: 'mine' | 'theirs' }>
+  | Readonly<{ command: 'resolveInEditor'; revisionId: RevisionId; path: string }>
+  | Readonly<{ command: 'resolvedInEditor'; revisionId: RevisionId; path: string; content: string }>
+  | Readonly<{ command: 'finishResolution'; revisionId: RevisionId }>
+  | Readonly<{ command: 'abandonResolution'; revisionId: RevisionId }>
+  | Readonly<{ command: 'askChatToResolve'; revisionId: RevisionId }>
   /*
    * An editor's overlapping edit, recorded as a conflicted revision on the live
    * line's conflict line (D14, RV-W5b2 R2-1): the *Needs your decision* card is
@@ -210,25 +211,25 @@ export type WorkerRevisionCommand =
    * silent drop.
    */
   | Readonly<{ command: 'flushKeepalive' }>
-  | Readonly<{ command: 'tag'; name: string; revisionId: string; note?: string; number?: number }>
+  | Readonly<{ command: 'tag'; name: string; revisionId: RevisionId; note?: string; number?: number }>
   | Readonly<{ command: 'log'; branch?: string; limit?: number; from?: string }>
   /** Every branch's history in one walk, for History's lanes (D2). */
   | Readonly<{ command: 'graph'; branches?: readonly string[]; limit?: number }>
   | Readonly<{ command: 'divergence'; head: string; base: string }>
-  | Readonly<{ command: 'diff'; revisionId: string; from?: string; against?: 'checkout' }>
-  | Readonly<{ command: 'compare'; revisionId: string; path: string; from?: string; against?: 'checkout' }>
+  | Readonly<{ command: 'diff'; revisionId: RevisionId; from?: string; against?: 'checkout' }>
+  | Readonly<{ command: 'compare'; revisionId: RevisionId; path: string; from?: string; against?: 'checkout' }>
   /** Both sides of one conflicted revision as text, for the agent's `revisions` tool (rule 8). */
-  | Readonly<{ command: 'readConflict'; revisionId: string }>
+  | Readonly<{ command: 'readConflict'; revisionId: RevisionId }>
   /** One file with its large-object placeholder resolved, or `pending` (D9); the project directory when no checkout is named. */
   | Readonly<{
       command: 'readContent';
-      checkoutId?: string;
+      checkoutId?: CheckoutId;
       path: string;
       /** Milliseconds to wait for an object a running fill is fetching. */
       wait?: number;
     }>
   /** Make these paths physical files, their objects fetched first (D9). */
-  | Readonly<{ command: 'materialize'; checkoutId?: string; paths: readonly string[] }>
+  | Readonly<{ command: 'materialize'; checkoutId?: CheckoutId; paths: readonly string[] }>
   /*
    * The person's choice for a copy made outside Tau (project identity OQ1, W9): **Keep in sync** restores its cloud
    * remote and ends the hold; `separateCopy` is the revisions half of **Make a separate project**, naming the project the
@@ -256,7 +257,7 @@ export type WorkerRevisionEvent =
   | Readonly<{
       type: 'chats.projected';
       /** The copy's project id, which for a minted copy is not its route key: consumers key by their own route. */
-      projectId: string;
+      projectId: ProjectId;
       /**
        * The chats the fetch wrote whose stored ids the chat id kind admits. The event itself says the fetch wrote chats:
        * one stored under a refused id is still listed, so a fetch that wrote only those is announced with no ids, and a

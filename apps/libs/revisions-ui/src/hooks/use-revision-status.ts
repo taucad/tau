@@ -266,7 +266,7 @@ type RemotePick = Readonly<{
   kind: 'none' | 'tau' | 'git';
   url: string | undefined;
   provider: 'github' | undefined;
-  repositoryId: string | undefined;
+  repositoryId: GithubRepositoryId | undefined;
 }>;
 
 /**
@@ -447,7 +447,7 @@ export type RevisionStatusServices = Readonly<{
     errorMessage: (error: unknown) => string;
   }>;
   /** Open the native host's channel for one project's on-disk root ({@link RevisionStatusServices.hostServesRevisions}). */
-  openHostChannel: (projectId: string) => Promise<AgentChannelClient>;
+  openHostChannel: (projectId: WorkingCopyId) => Promise<AgentChannelClient>;
   /** Every client's toasts reach this, whichever page surface shows them (SB4). */
   reportToast: (toast: RevisionToast) => void;
   /** The page's telemetry consent (PR-7), or `undefined` with no page composition (SSR). */
@@ -467,18 +467,18 @@ export type RevisionStatusServices = Readonly<{
 export type RevisionClients = Readonly<{
   /** Build the renderer half of a host-owned native revision root. */
   createHostRevisionClient: (input: {
-    readonly projectId: string;
+    readonly projectId: WorkingCopyId;
     readonly connect?: () => Promise<AgentChannelClient>;
   }) => RevisionClientConnection;
   /** Open (or reuse) this project's connection to the worker revision root. */
-  getRevisionClient: (input: { readonly projectId: string; readonly worker: Worker }) => RevisionClient;
+  getRevisionClient: (input: { readonly projectId: WorkingCopyId; readonly worker: Worker }) => RevisionClient;
   /** The commands one project's revision root accepts, over its client. */
-  revisionCommands: (client: RevisionClient | undefined, projectId: string) => RevisionCommands;
+  revisionCommands: (client: RevisionClient | undefined, projectId: WorkingCopyId) => RevisionCommands;
   /** Test-only access to the module's client table; not exported from a barrel. @internal */
   revisionClientTestApi: Readonly<{
-    adopt: (projectId: string, worker: Worker, client: RevisionClient) => void;
+    adopt: (projectId: WorkingCopyId, worker: Worker, client: RevisionClient) => void;
     identity: (
-      projectId: string,
+      projectId: WorkingCopyId,
       client: RevisionClient,
     ) => Readonly<{
       setUser: RevisionClient['setUser'];
@@ -503,7 +503,7 @@ export type RevisionClients = Readonly<{
 export const createRevisionClients = (services: RevisionStatusServices): RevisionClients => {
   /** Build the renderer half of a host-owned native revision root. */
   const createHostRevisionClient = (input: {
-    readonly projectId: string;
+    readonly projectId: WorkingCopyId;
     readonly connect?: () => Promise<AgentChannelClient>;
   }): RevisionClientConnection => {
     const listeners = new Topic<void>({ name: 'HostRevisionClient' });
@@ -518,7 +518,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
      * The project id the live projections named: a late subscriber's replay names the same project, not the route key.
      * Set while a projection is held, even one with no chat ids (only refused ids), whose replay still rereads a listing.
      */
-    let projectedProjectId: string | undefined;
+    let projectedProjectId: ProjectId | undefined;
     let status: RevisionStatusProjection | undefined;
     let channel: AgentChannelClient | undefined;
     let opening: Promise<AgentChannelClient> | undefined;
@@ -637,6 +637,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
             applyStatus(event.value);
           } else if (event.kind === 'event') {
             const raw = event.value as unknown as WorkerRevisionEvent;
+            /* A projection names the project the host was dialed with, as its status frames do; one that names none is
+             * no projection of this client's. */
+            if (raw.type === 'chats.projected' && !projectIdSchema.safeParse(raw.projectId).success) {
+              return;
+            }
             /* The desktop host sends its chat ids as plain strings. Only those the chat id kind admits are held for
              * replay or emitted; a projection whose ids are all refused still emits, so the listing is reread. */
             const projected: WorkerRevisionEvent =
@@ -920,9 +925,9 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
     epoch: number;
     withdrawn: boolean;
   };
-  const githubCredentialLeases = new Map<string, GithubCredentialLease>();
+  const githubCredentialLeases = new Map<WorkingCopyId, GithubCredentialLease>();
 
-  const githubCredentialLease = (projectId: string): GithubCredentialLease => {
+  const githubCredentialLease = (projectId: WorkingCopyId): GithubCredentialLease => {
     const held = githubCredentialLeases.get(projectId);
     if (held !== undefined) {
       return held;
@@ -937,7 +942,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    *
    * @param projectId - The project whose remote changed or closed.
    */
-  const stopGithubCredential = (projectId: string): void => {
+  const stopGithubCredential = (projectId: WorkingCopyId): void => {
     const lease = githubCredentialLeases.get(projectId);
     if (lease === undefined) {
       return;
@@ -974,7 +979,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @param reason - Why there is no credential.
    * @returns The frame to send.
    */
-  const withdrawnGithubCredential = (projectId: string, reason: string): GitRemoteCredential => {
+  const withdrawnGithubCredential = (projectId: WorkingCopyId, reason: string): GitRemoteCredential => {
     const binding = githubProjectBinding.get(projectId);
     return binding === undefined
       ? { apiBaseUrl: services.apiBaseUrl() }
@@ -1027,7 +1032,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    */
   const mintGithubCredential = async (
     client: RevisionClient,
-    projectId: string,
+    projectId: WorkingCopyId,
     onFailure: 'unavailable' | 'retry',
   ): Promise<boolean> => {
     const binding = githubProjectBinding.get(projectId);
@@ -1082,7 +1087,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @param projectId - The project.
    * @param renewDelay - Milliseconds to wait.
    */
-  function scheduleGithubCredential(client: RevisionClient, projectId: string, renewDelay: number): void {
+  function scheduleGithubCredential(client: RevisionClient, projectId: WorkingCopyId, renewDelay: number): void {
     const lease = githubCredentialLease(projectId);
     globalThis.clearTimeout(lease.timer);
     lease.timer = globalThis.setTimeout(() => {
@@ -1103,14 +1108,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * Kept by project rather than by the surface that asked: the answer can
    * arrive after the Sync region that sent the pick has unmounted.
    */
-  const pendingReplacements = new Map<string, () => void>();
+  const pendingReplacements = new Map<WorkingCopyId, () => void>();
 
   /**
    * Stop waiting for a replacement's answer; a newer pick or a disconnect supersedes it.
    *
    * @param projectId - The project.
    */
-  const stopPendingReplacement = (projectId: string): void => {
+  const stopPendingReplacement = (projectId: WorkingCopyId): void => {
     pendingReplacements.get(projectId)?.();
     pendingReplacements.delete(projectId);
   };
@@ -1127,7 +1132,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @param projectId - The project.
    * @param kept - The remote that stayed.
    */
-  const restoreKeptRemote = async (client: RevisionClient, projectId: string, kept: RemoteFacet): Promise<void> => {
+  const restoreKeptRemote = async (
+    client: RevisionClient,
+    projectId: WorkingCopyId,
+    kept: RemoteFacet,
+  ): Promise<void> => {
     if (githubProjectBinding.get(projectId) === undefined) {
       const origin = kept.kind === 'git' ? remoteOrigin(kept.url) : undefined;
       client.remoteCredential({
@@ -1204,7 +1213,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
   const awaitReplacementAnswer = (
     input: Readonly<{
       client: RevisionClient;
-      projectId: string;
+      projectId: WorkingCopyId;
       previous: RemoteFacet;
       isReplacement: (remote: RemoteFacet) => boolean;
       bind: () => Promise<void>;
@@ -1264,7 +1273,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @returns The two commands, and the release its `close` calls.
    */
   const revisionIdentityCommands = (
-    projectId: string,
+    projectId: WorkingCopyId,
     client: () => RevisionClient,
   ): Readonly<{
     setUser: RevisionClient['setUser'];
@@ -1462,7 +1471,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @param connection - The worker or host connection.
    * @returns The client; its `close` also forgets who it was told is signed in.
    */
-  const withRevisionIdentity = (projectId: string, connection: RevisionClientConnection): RevisionClient => {
+  const withRevisionIdentity = (projectId: WorkingCopyId, connection: RevisionClientConnection): RevisionClient => {
     const identity = revisionIdentityCommands(projectId, () => client);
     const client: RevisionClient = {
       ...connection,
@@ -1483,7 +1492,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @returns The project's client.
    * @public
    */
-  const getRevisionClient = (input: { readonly projectId: string; readonly worker: Worker }): RevisionClient => {
+  const getRevisionClient = (input: { readonly projectId: WorkingCopyId; readonly worker: Worker }): RevisionClient => {
     const existing = revisionClients.get(input.projectId);
     if (existing !== undefined) {
       if (existing.worker === input.worker) {
@@ -1511,7 +1520,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
      * The project id the live projections named: a late subscriber's replay names the same project, not the route key.
      * Set while a projection is held, even one with no chat ids (only refused ids), whose replay still rereads a listing.
      */
-    let projectedProjectId: string | undefined;
+    let projectedProjectId: ProjectId | undefined;
     const pending = new Map<number, PromiseWithResolvers<WorkerRevisionResult>>();
     let status: RevisionStatusProjection | undefined;
     let nextRequestId = 0;
@@ -1864,11 +1873,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
   /** Test-only access to the module's client table; not exported from a barrel. @internal */
   const revisionClientTestApi = {
     /** Serve `client` for `projectId` on `worker`, as `getRevisionClient` would have opened it. */
-    adopt: (projectId: string, worker: Worker, client: RevisionClient): void => {
+    adopt: (projectId: WorkingCopyId, worker: Worker, client: RevisionClient): void => {
       revisionClients.set(projectId, { client, worker });
     },
     /** The identity commands a real client carries, over `client`'s own connection (audit R6). */
-    identity: (projectId: string, client: RevisionClient): ReturnType<typeof revisionIdentityCommands> =>
+    identity: (projectId: WorkingCopyId, client: RevisionClient): ReturnType<typeof revisionIdentityCommands> =>
       revisionIdentityCommands(projectId, () => client),
     reset: (): void => {
       revisionClients.clear();
@@ -1892,21 +1901,21 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
    * @param projectId - The project.
    * @returns The command surface; every verb is a no-op before the root connects.
    */
-  const revisionCommands = (client: RevisionClient | undefined, projectId: string): RevisionCommands => ({
-    restore: (revisionId: string) => client?.send({ command: 'restore', revisionId }),
+  const revisionCommands = (client: RevisionClient | undefined, projectId: WorkingCopyId): RevisionCommands => ({
+    restore: (revisionId: RevisionId) => client?.send({ command: 'restore', revisionId }),
     undo: () => client?.send({ command: 'undo' }),
     undoOperation: () => client?.send({ command: 'undoOperation' }),
-    undoMerge: (revisionId: string, before: string) => client?.send({ command: 'undoMerge', revisionId, before }),
+    undoMerge: (revisionId: RevisionId, before: string) => client?.send({ command: 'undoMerge', revisionId, before }),
     switchTo: (branch: string) => client?.send({ command: 'switch', branch }),
     followChat: (chatId: ChatId) => client?.send({ command: 'followChat', chatId }),
-    pinTo: (checkoutId: string) => client?.send({ command: 'pinTo', checkoutId }),
+    pinTo: (checkoutId: CheckoutId) => client?.send({ command: 'pinTo', checkoutId }),
     createBranch: async (name: string, from?: string) => {
       if (client === undefined) {
         throw new Error('This project has no revision root to make a branch in.');
       }
       return client.createBranch(name, from);
     },
-    discardBranch: (branch: string, checkoutId?: string) =>
+    discardBranch: (branch: string, checkoutId?: CheckoutId) =>
       client?.send({
         command: 'discardBranch',
         branch,
@@ -1914,20 +1923,20 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       }),
     mergeBranch: (branch: string) => client?.send({ command: 'mergeBranch', branch }),
     renameBranch: (branch: string, name: string) => client?.send({ command: 'renameBranch', branch, name }),
-    resolveFile: (revisionId: string, path: string, side: 'mine' | 'theirs') =>
+    resolveFile: (revisionId: RevisionId, path: string, side: 'mine' | 'theirs') =>
       client?.send({ command: 'resolve', revisionId, path, side }),
-    openConflictInEditor: (revisionId: string, path: string) =>
+    openConflictInEditor: (revisionId: RevisionId, path: string) =>
       client?.send({ command: 'resolveInEditor', revisionId, path }),
-    resolveFileInEditor: (revisionId: string, path: string, content: string) =>
+    resolveFileInEditor: (revisionId: RevisionId, path: string, content: string) =>
       client?.send({
         command: 'resolvedInEditor',
         revisionId,
         path,
         content,
       }),
-    finishResolution: (revisionId: string) => client?.send({ command: 'finishResolution', revisionId }),
-    abandonResolution: (revisionId: string) => client?.send({ command: 'abandonResolution', revisionId }),
-    askChatToResolve: (revisionId: string) => client?.send({ command: 'askChatToResolve', revisionId }),
+    finishResolution: (revisionId: RevisionId) => client?.send({ command: 'finishResolution', revisionId }),
+    abandonResolution: (revisionId: RevisionId) => client?.send({ command: 'abandonResolution', revisionId }),
+    askChatToResolve: (revisionId: RevisionId) => client?.send({ command: 'askChatToResolve', revisionId }),
     connectRemote: async (
       kind,
       url?: string,
@@ -2084,7 +2093,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       await client?.saveRevision(trigger);
     },
     tag: async (input) => client?.tag(input),
-    publishProject: (tag?: string, revisionId?: string) => {
+    publishProject: (tag?: string, revisionId?: RevisionId) => {
       /* The origin rides the command itself: it is how the worker names this
        * project's Tau Cloud repository and reaches the publications route
        * (I8 — no credential travels, the session is a cookie the worker's own

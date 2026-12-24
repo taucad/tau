@@ -56,6 +56,7 @@ import { revisionPushRecordOf } from '#lib/revision-who.js';
 import type { RevisionWhoContext } from '#lib/revision-who.js';
 import type { RevisionSessionUser } from '#types/revision-client.types.js';
 import type { UserId } from '@taucad/types/user-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Local-storage key prefix; one entry per workspace (EQ8). @public */
 export const anonymousRevisionsStorageKeyPrefix = 'tau-anonymous-revisions:';
@@ -311,7 +312,7 @@ export type RevisionActorHooks = Readonly<{
   /** The signed-in account's salt for this workspace, fetched once and cached in host state. */
   useRevisionSalt: (input: Readonly<{ workspace: string; userId: UserId | undefined }>) => string | undefined;
   /** React binding for one project's {@link RevisionWhoContext}. */
-  useRevisionWhoContext: (projectId: string | undefined) => RevisionWhoContext;
+  useRevisionWhoContext: (projectId: WorkingCopyId | undefined) => RevisionWhoContext;
 }>;
 
 /**
@@ -408,7 +409,7 @@ export const createRevisionActorHooks = (services: RevisionActorServices): Revis
    * @param projectId - The open project's id, when there is one.
    * @returns The context, re-rendering on sign-in, sign-out, the debug setting, and each push or row that arrives.
    */
-  const useRevisionWhoContext = (projectId: string | undefined): RevisionWhoContext => {
+  const useRevisionWhoContext = (projectId: WorkingCopyId | undefined): RevisionWhoContext => {
     const session = useRevisionSessionUser();
     const showAnonymousId = services.useDebugFlag();
     const accountId = session?.id;

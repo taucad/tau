@@ -202,7 +202,7 @@ struct PanelSheet: View {
             PanelContent(panel: panel, document: document)
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } } }
                 .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
         }
         .onChange(of: app.panel, initial: true) { last = panel }

@@ -43,7 +43,7 @@ struct AgentBar: View {
     var body: some View {
         VStack(spacing: Theme.gap) {
             if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
                 if !isOpen, app.dictation.phase == .idle {
                     ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -129,7 +129,7 @@ struct AgentBar: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !pictures.isEmpty { strip }
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(spacing: 0) {
                 TextField(hint, text: $draft, axis: .vertical)
                     .font(isOpen ? .callout : .subheadline)
                     .lineLimit(1...(isOpen ? 6 : 1))
@@ -196,7 +196,7 @@ struct AgentBar: View {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
-        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .popover(isPresented: isShowing(.kernel), arrowEdge: .top) { KernelChooser(done: closeChooser) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }

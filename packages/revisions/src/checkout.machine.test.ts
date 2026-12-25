@@ -37,7 +37,7 @@ import {
   exampleTurnId,
 } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
-import type { RevisionBranchName } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 
 /*
  * Path table — `checkout.machine` (catalogue: 30).

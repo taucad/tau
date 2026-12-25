@@ -248,8 +248,10 @@ import type {
   RestoreFailureCode,
   RestoreReadUndoableActorInput,
 } from '#restore.machine.js';
-import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
-import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import { isProposableBranchName } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
+import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import { RevisionPortError, versionTagRef } from '#revision-port.js';
 import { parseStartRecord, startRecordPath, startSummary, startTrigger } from '#start-version.js';
 import type {

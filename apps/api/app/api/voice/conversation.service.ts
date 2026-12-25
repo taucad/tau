@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- the vendor's field names */
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';

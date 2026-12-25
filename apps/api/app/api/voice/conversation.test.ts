@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- the vendor's field names */
 import { once } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';

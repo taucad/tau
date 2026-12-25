@@ -4,11 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { DockviewReact } from 'dockview-react';
 import type { DockviewApi } from 'dockview-react';
 import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
-import type { ViewerNode, WorkbenchView } from '@taucad/workbench';
+import type { ViewerNode, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { adoptViewerRecordNode } from '#workbench-records/viewer-adapter.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
+import { exampleId } from '@taucad/ids/testing';
 
 describe('live viewer record binding', () => {
   it('keeps a retained named panel bound through a structural layout adoption', async () => {
@@ -59,7 +60,7 @@ describe('live viewer record binding', () => {
     );
     expect(api).toBeDefined();
     const stores = new Map<string, ReturnType<typeof createWorkbenchViewStore>>();
-    const publish = (id: string): void => {
+    const publish = (id: WorkbenchViewId): void => {
       const store = createWorkbenchViewStore({
         root: '/projects/p',
         viewId: id,
@@ -85,7 +86,7 @@ describe('live viewer record binding', () => {
     };
     api!.layout(900, 600);
     api!.onDidAddPanel((event) => {
-      publish(event.id);
+      publish(workbenchViewIdSchema.parse(event.id));
     });
     await act(async () => {
       api!.addPanel({ id: 'front', component: 'viewer', title: 'front', params: { viewId: 'front' } });

@@ -6,7 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { DockviewApi, DockviewDidDropEvent, DockviewGroupPanel } from 'dockview-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import type { FileEntry, FileProvenanceSource, FileStatEntry, CheckedFileWriteResult } from '@taucad/types';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
 import { tauEditorPanelDragMime, tauFileDragMime } from '@taucad/types/constants';
 import {
@@ -26,10 +26,20 @@ import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 import { deleteViewFile } from '#workbench-records/view-actions.js';
 import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
 import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const viewVSourceId = exampleId(workbenchViewIdSchema, 'v-source');
+const viewVNewId = exampleId(workbenchViewIdSchema, 'v-new');
+
+const copyP = routeKeyFixture('p');
+const viewVNew = exampleId(workbenchViewIdSchema, 'v-new');
+const viewVSource = exampleId(workbenchViewIdSchema, 'v-source');
+const viewNew = exampleId(workbenchViewIdSchema, 'view:new');
 
 describe('record-driven viewer adoption', () => {
   it('deletes an interim recreated view after a tool delete followed by layout close', async () => {
-    const viewId = 'v-1234abcd';
+    const viewId = exampleId(workbenchViewIdSchema, 'v-1234abcd');
     const record = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'models/other.ts' });
     let bytes: Uint8Array<ArrayBuffer> | null = new TextEncoder().encode(workbenchRecords.view.serialize(record));
     const gate = Promise.withResolvers<void>();
@@ -148,21 +158,21 @@ describe('viewer split launchers', () => {
 
   it("copies the source's exceptions to the new id before the record is written (V8)", async () => {
     globalThis.localStorage.clear();
-    viewExceptions.add('p', 'v-source', 'display.grid');
+    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
     const source = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'models/old.ts' });
     const written: WorkbenchView[] = [];
     const edit = vi.fn(async (_viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => {
       // The exception is already there when the record lands.
-      expect(exceptionsForView(viewExceptionsStore.read(), 'p', 'v-new')).toEqual(['display.grid']);
+      expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.grid']);
       written.push(change(undefined));
       return true;
     });
 
     await recordNewView({
-      projectId: 'p',
-      viewId: 'v-new',
+      projectId: copyP,
+      viewId: viewVNew,
       entryPath: 'models/new.ts',
-      source: { viewId: 'v-source', record: source },
+      source: { viewId: viewVSource, record: source },
       edit,
     });
 
@@ -173,16 +183,19 @@ describe('viewer split launchers', () => {
 
   it('writes no record when the copy of the exceptions is not saved', async () => {
     globalThis.localStorage.clear();
-    viewExceptions.add('p', 'v-source', 'display.grid');
+    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
     const refused = vi.spyOn(viewExceptions, 'copy').mockReturnValue('refused');
     const edit = vi.fn(async () => true);
     try {
       await expect(
         recordNewView({
-          projectId: 'p',
-          viewId: 'v-new',
+          projectId: copyP,
+          viewId: viewVNew,
           entryPath: 'models/new.ts',
-          source: { viewId: 'v-source', record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }) },
+          source: {
+            viewId: viewVSource,
+            record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }),
+          },
           edit,
         }),
       ).resolves.toBe(false);
@@ -203,20 +216,20 @@ describe('viewer split launchers', () => {
     ],
   ])('puts the new view id exceptions back when the record store %s the write after the copy', async (name, write) => {
     globalThis.localStorage.clear();
-    viewExceptions.add('p', 'v-source', 'display.grid');
-    viewExceptions.add('p', 'v-new', 'display.axes');
+    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
+    viewExceptions.add(copyP, viewVNewId, 'display.axes');
     const outcome = recordNewView({
-      projectId: 'p',
-      viewId: 'v-new',
+      projectId: copyP,
+      viewId: viewVNew,
       entryPath: 'models/new.ts',
-      source: { viewId: 'v-source', record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }) },
+      source: { viewId: viewVSource, record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }) },
       edit: async () => {
-        expect(exceptionsForView(viewExceptionsStore.read(), 'p', 'v-new')).toEqual(['display.grid']);
+        expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.grid']);
         return write();
       },
     });
     await (name === 'fails' ? expect(outcome).rejects.toThrow('closed') : expect(outcome).resolves.toBe(false));
-    expect(exceptionsForView(viewExceptionsStore.read(), 'p', 'v-new')).toEqual(['display.axes']);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.axes']);
     globalThis.localStorage.clear();
   });
 
@@ -232,13 +245,13 @@ describe('viewer split launchers', () => {
   it('copies no exceptions with no active viewer', async () => {
     globalThis.localStorage.clear();
     await recordNewView({
-      projectId: 'p',
-      viewId: 'v-new',
+      projectId: copyP,
+      viewId: viewVNew,
       entryPath: 'models/new.ts',
       source: undefined,
       edit: async () => true,
     });
-    expect(exceptionsForView(viewExceptionsStore.read(), 'p', 'v-new')).toEqual([]);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual([]);
   });
 
   it('opens a Viewer launcher in the newly split group', () => {
@@ -273,18 +286,18 @@ describe('viewer split launchers', () => {
       api: { addPanel, panels: [placeholder] } as unknown as DockviewApi,
       placeholderId: 'pane:new',
       path: 'models/main.scad',
-      viewId: 'view:new',
+      viewId: viewNew,
       onViewCreated,
     });
 
     expect(addPanel).toHaveBeenCalledExactlyOnceWith({
-      id: 'view:new',
+      id: viewNew,
       component: 'viewer',
       title: 'main.scad',
-      params: { viewId: 'view:new', entryPath: 'models/main.scad' },
+      params: { viewId: viewNew, entryPath: 'models/main.scad' },
       position: { direction: 'within', referenceGroup: group, index: 1 },
     });
-    expect(onViewCreated).toHaveBeenCalledExactlyOnceWith('view:new', 'models/main.scad');
+    expect(onViewCreated).toHaveBeenCalledExactlyOnceWith(viewNew, 'models/main.scad');
     expect(close).toHaveBeenCalledOnce();
   });
 });

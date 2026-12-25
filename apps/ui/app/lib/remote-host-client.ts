@@ -1,12 +1,14 @@
 import { z } from 'zod';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 
 import { ENV } from '#environment.config.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
-import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
 
 const hostDeviceSchema = z.object({
   id: pairedDeviceIdSchema,
@@ -36,11 +38,11 @@ const hostDeviceSchema = z.object({
    * It is what lets the selector show one "Tau Cloud" row for the project in
    * front of the user instead of another machine's name.
    */
-  cloudProjectId: z.string().nullable().optional(),
+  cloudProjectId: projectIdSchema.nullable().optional(),
 });
 
 const hostSessionSchema = z.object({
-  id: z.string(),
+  id: hostSessionIdSchema,
   runtimeVersion: z.string(),
   expiresAt: z.iso.datetime(),
   url: z.url(),
@@ -131,7 +133,7 @@ export const revokeRemoteHost = async (deviceId: PairedDeviceId): Promise<void> 
 };
 
 const cloudHostSchema = z.object({
-  deviceId: z.string(),
+  deviceId: pairedDeviceIdSchema,
   label: z.string(),
   state: z.enum(['existing', 'provisioned']),
 });

@@ -26,6 +26,10 @@ import {
 } from '#providers/chat-workspace-authority-provider.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { exampleId } from '@taucad/ids/testing';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+
+const revisionRevConflicted = exampleId(revisionIdSchema, 'rev-conflicted');
 
 const hookState = vi.hoisted(() => ({
   /* A project id as discovery parses one: the route's key is its migrated working-copy key. */
@@ -158,7 +162,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     act(() => {
       result.current.bindConflict(testChatId('chat_fix'), {
-        revisionId: 'rev-conflicted',
+        revisionId: revisionRevConflicted,
         paths: ['src/bracket.ts'],
         checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });
@@ -179,7 +183,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     act(() => {
       result.current.bindConflict(testChatId('chat_fix'), {
-        revisionId: 'rev-conflicted',
+        revisionId: revisionRevConflicted,
         paths: ['src/bracket.ts'],
         checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });

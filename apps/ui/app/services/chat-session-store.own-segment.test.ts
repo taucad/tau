@@ -28,6 +28,7 @@ import type * as OwnSegmentSourceModule from '#services/chat-own-segment-source.
 import { testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -57,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const projectId = 'project_own';
+const projectId = routeKeyFixture('project_own');
 const chatId = chatIdSchema.parse('chat_own');
 const chatDirectory = `/projects/${projectId}/.tau/chats/${chatId}`;
 const ownLog = `${chatDirectory}/events.jsonl`;

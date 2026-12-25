@@ -8,6 +8,7 @@ import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { desktopWorkspaceRoot } from '#lib/agent-host-placement.js';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type NativeDirectories = NonNullable<DesktopBridge['directories']>;
 
@@ -71,7 +72,7 @@ export function useOpenProjectInFileManager(
  * @param path - Project-relative path; `''` is the project root.
  * @throws When the host cannot reveal paths, the project is not on disk, or the path is gone.
  */
-export const revealProjectPathInFileManager = async (projectId: string, path: string): Promise<void> => {
+export const revealProjectPathInFileManager = async (projectId: WorkingCopyId, path: string): Promise<void> => {
   const directories = desktopBridge()?.directories;
   if (!directories) {
     throw new Error('This build of Tau cannot open the file manager.');
@@ -99,7 +100,7 @@ export type RevealInFileManager = {
  * @param projectId - The open project, when one is loaded.
  * @returns The action, or `undefined` when this host has no native file manager.
  */
-export function useRevealInFileManager(projectId: string | undefined): RevealInFileManager | undefined {
+export function useRevealInFileManager(projectId: WorkingCopyId | undefined): RevealInFileManager | undefined {
   const directories = desktopBridge()?.directories;
   if (!directories || projectId === undefined) {
     return undefined;

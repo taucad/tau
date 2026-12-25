@@ -61,7 +61,7 @@ import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-host-revisions';
 import { mayCreateChat } from '#runtime/project-runtime.helpers.js';
 import type { ReportingConsent } from '@taucad/telemetry/client';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { workingCopyIdSchema, migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
@@ -159,6 +159,8 @@ const cloudAlpha = testProjectId('proj_AlphaCloudProject0000');
 
 /* The projects most suites open; a root opens only for a project id (ID3). */
 const alphaKey = testProjectId('alpha');
+/* A migrated copy's route key is its project id. */
+const alphaRoute = migratedWorkingCopyId(alphaKey);
 const betaKey = testProjectId('beta');
 
 const harness = (
@@ -711,7 +713,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       expect(alpha.frames.findLast((frame) => frame.type === 'status')?.status.headRevisionId).toBeDefined();
     });
     const head = alpha.frames.findLast((frame) => frame.type === 'status')!.status.headRevisionId!;
-    const made = await root.tag({ name: 'Ready for print', revisionId: head });
+    const made = await root.tag(head, { name: 'Ready for print' });
     await vi.waitFor(
       () => {
         expect(offers.some((names) => names.includes('refs/tags/v2'))).toBe(true);
@@ -721,7 +723,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     /* The rename writes the same ref, and on its own is enough to offer it again. */
     const offered = offers.length;
-    await root.tag({ name: 'Lid fit', revisionId: head, number: made.number });
+    await root.tag(head, { name: 'Lid fit', number: made.number });
     await vi.waitFor(
       () => {
         expect(offers.slice(offered).some((names) => names.includes('refs/tags/v2'))).toBe(true);
@@ -2131,7 +2133,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
     await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
     await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
-    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    await expect(root.tag('-not a revision', { name: 'v1' })).rejects.toMatchObject(refused);
     expect(asked).toEqual([]);
   });
 
@@ -3397,7 +3399,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should keep a project root open while a placement session is live with no page port', async () => {
     const { fixture, served } = placementHarness();
     const page = await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
 
@@ -3421,7 +3423,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should answer admit with the clock frozen', async () => {
     const { fixture, served } = placementHarness();
     await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     /* No timer fires from here on: an answer that only a bound could give never comes (B1). */
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -3442,7 +3444,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should revoke the tool port when complete is answered', async () => {
     const { fixture, served } = placementHarness();
     await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     const { session } = served[0]!;
     const admitted = await session.admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-1:1'), key });
@@ -3473,7 +3475,7 @@ describe('the placement session (W8 TS-S5)', () => {
       },
     });
 
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
 
     expect(ports).toBe(0);
@@ -3489,7 +3491,7 @@ describe('the placement session (W8 TS-S5)', () => {
 
 describe('the revisions reader port (W6.r1 finding 9)', () => {
   /** The resident agent host's revisions port, as the worker hands it to `connectReader`. */
-  const reader = (fixture: Harness, projectId: string) => {
+  const reader = (fixture: Harness, projectId: WorkingCopyId) => {
     const channel = new MessageChannel();
     let closed = false;
     const frames: WorkerRevisionResponse[] = [];
@@ -3516,7 +3518,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
     await project.writeFile('main.scad', 'cube(10);');
     const page = await fixture.open(alphaKey);
     await settle(20);
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
     const before = await root.log();
@@ -3542,7 +3544,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
       },
     });
 
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
 
     expect(agent.closed()).toBe(true);
@@ -3553,7 +3555,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
   it("should keep the root open when a reader closes, and never take the page's credential from it", async () => {
     const fixture = harness([alphaKey]);
     const page = await fixture.open(alphaKey);
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
 
@@ -3594,7 +3596,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
       { timeout: 10_000 },
     );
     const channel = new MessageChannel();
-    fixture.registry.connectReader(channel.port1, alphaKey);
+    fixture.registry.connectReader(channel.port1, alphaRoute);
     const client = createPortRevisionsClient(channel.port2);
 
     const conflict = await client.conflict(undefined);

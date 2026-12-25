@@ -16,7 +16,7 @@ type NavigableProject = ProjectListItem & { slugs: NonNullable<ProjectListItem['
 
 const hasSlugs = (project: ProjectListItem): project is NavigableProject => project.slugs !== undefined;
 
-function ProjectThumbnail({ projectId }: { readonly projectId: string }): React.JSX.Element {
+function ProjectThumbnail({ projectId }: { readonly projectId: WorkingCopyId }): React.JSX.Element {
   const thumbnail = useProjectThumbnail(projectId);
   useCommandPaletteItems(
     `thumbnail-health-${projectId}`,

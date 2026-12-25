@@ -37,6 +37,7 @@ import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
 
 type CadTag = 'cad-loading' | 'cad-runtime-error';
@@ -172,7 +173,7 @@ type CadEvent =
   /** Replaces the evaluate options and re-evaluates the open document with them. */
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
-  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined }
+  | { type: 'setViewerEdges'; viewerId: WorkbenchViewId; shown: boolean | undefined }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }

@@ -19,6 +19,17 @@ import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fix
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { chatScopeIdSchema, generateCommandId, legacyStoredIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+
+const host1Id = exampleId(projectHostIdSchema, 'host-1');
+const host2Id = exampleId(projectHostIdSchema, 'host-2');
+
+const host2 = exampleId(projectHostIdSchema, 'host-2');
+const host1 = exampleId(projectHostIdSchema, 'host-1');
+const hostDurableCompute = exampleId(projectHostIdSchema, 'host-durable-compute');
 
 afterEach(disposeOpfsProject);
 
@@ -73,7 +84,7 @@ const provideOver = (control: ReturnType<typeof controlOf>, options: Awaited<Ret
     durability: _durability,
     ...rest
   } = options;
-  return async (hostId: string) => {
+  return async (hostId: ProjectHostId) => {
     const fileSystem = options.openFileSystemBridge();
     const projectRoot = options.openProjectRootBridge();
     const placementPort = options.openPlacementPort();
@@ -92,7 +103,7 @@ const provideOver = (control: ReturnType<typeof controlOf>, options: Awaited<Ret
 };
 
 /** One agent-wire stream on the named host, or the worker's `needs`. */
-const streamOn = async (control: ReturnType<typeof controlOf>, projectId: string, hostId: string) => {
+const streamOn = async (control: ReturnType<typeof controlOf>, projectId: WorkingCopyId, hostId: ProjectHostId) => {
   const { port1, port2 } = new MessageChannel();
   const answer = await control.call('connect', { value: { projectId, hostId, port: port1 }, transferables: [port1] });
   return {
@@ -104,20 +115,20 @@ const streamOn = async (control: ReturnType<typeof controlOf>, projectId: string
 /* RH-A26 (I31, RH-R4, RV3-F1): the page's last-close `release` names its incarnation, so one that arrives after a
  * newer provide replaced that incarnation closes nothing; the newer host keeps serving on its own bridges. */
 it("should keep a new project host's bridges when the previous host's project-closed arrives late", async () => {
-  const options = await opfsProject('late-release');
+  const options = await opfsProject();
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
   const control = controlOf(worker);
   const provide = provideOver(control, options);
   const { projectId } = options.authority;
   try {
-    await control.call('init', { tabId: `tab-${crypto.randomUUID()}` });
-    await expect(provide('host-1')).resolves.toEqual({});
-    await expect(provide('host-2')).resolves.toEqual({ replaced: 'host-1' });
+    await control.call('init', { tabId: generateAgentPageId() });
+    await expect(provide(host1Id)).resolves.toEqual({});
+    await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
 
-    await control.call('release', { projectId, hostId: 'host-1' });
+    await control.call('release', { projectId, hostId: host1 });
 
-    await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: 'host-2' });
-    const stream = await streamOn(control, projectId, 'host-2');
+    await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: host2 });
+    const stream = await streamOn(control, projectId, host2);
     expect(stream.answer).toEqual({ status: 'connected' });
     await expect(
       stream.client.execute({
@@ -135,17 +146,17 @@ it("should keep a new project host's bridges when the previous host's project-cl
 
 /* RH-A26: bridges sent for an incarnation that is no longer open are closed, never handed to the registered host. */
 it('should answer needs to a rebridge that names a host that is no longer open', async () => {
-  const options = await opfsProject('stale-host');
+  const options = await opfsProject();
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
   const control = controlOf(worker);
   const provide = provideOver(control, options);
   const { projectId } = options.authority;
   try {
-    await control.call('init', { tabId: `tab-${crypto.randomUUID()}` });
-    await expect(provide('host-1')).resolves.toEqual({});
-    await expect(provide('host-2')).resolves.toEqual({ replaced: 'host-1' });
+    await control.call('init', { tabId: generateAgentPageId() });
+    await expect(provide(host1Id)).resolves.toEqual({});
+    await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
     /* The first host closes once its (empty) drain ends; a rebridge naming it then finds nothing to rebridge. */
-    await control.call('release', { projectId, hostId: 'host-1' });
+    await control.call('release', { projectId, hostId: host1 });
     const fileSystem = options.openFileSystemBridge();
     const projectRoot = options.openProjectRootBridge();
     const placementPort = options.openPlacementPort();
@@ -156,7 +167,7 @@ it('should answer needs to a rebridge that names a host that is no longer open',
       control.call('rebridge', {
         value: {
           projectId,
-          hostId: 'host-1',
+          hostId: host1,
           fileSystemPort: fileSystem.port,
           projectRootPort: projectRoot.port,
           placementPort,
@@ -164,8 +175,8 @@ it('should answer needs to a rebridge that names a host that is no longer open',
         transferables: [fileSystem.port, projectRoot.port, placementPort],
       }),
     ).resolves.toEqual({ status: 'needs' });
-    await expect(streamOn(control, projectId, 'host-1')).resolves.toMatchObject({ answer: { status: 'needs' } });
-    const stream = await streamOn(control, projectId, 'host-2');
+    await expect(streamOn(control, projectId, host1)).resolves.toMatchObject({ answer: { status: 'needs' } });
+    const stream = await streamOn(control, projectId, host2);
     await expect(
       stream.client.execute({
         type: 'attach',
@@ -183,7 +194,7 @@ it('should answer needs to a rebridge that names a host that is no longer open',
 /* W6.r1 round 3: a host whose project-root bridge rejects (a read-only root) closes the bridge that did open and every
  * port its provide transferred, the unused ones included. Opened in the page, so the ports' closes are observed. */
 it('should close every transferred port when the project host fails to open', async () => {
-  const options = await opfsProject('failed-open');
+  const options = await opfsProject();
   const {
     openFileSystemBridge: _fs,
     openProjectRootBridge: _root,
@@ -208,14 +219,14 @@ it('should close every transferred port when the project host fails to open', as
       {
         ...rest,
         projectId: options.authority.projectId,
-        hostId: 'host-failed',
+        hostId: exampleId(projectHostIdSchema, 'host-failed'),
         computeMode: 'off',
         fileSystemPort: fileSystem.port,
         projectRootPort: projectRoot.port,
         revisionsPort: revisions.port1,
         placementPort: placement.port1,
       },
-      { tabId: `tab-${crypto.randomUUID()}`, visibility },
+      { tabId: generateAgentPageId(), visibility },
     ),
   ).rejects.toMatchObject({ code: 'STORAGE_NOT_WRITABLE' });
 
@@ -226,7 +237,7 @@ it('should close every transferred port when the project host fails to open', as
 
 /* RV1-F1: a file-manager restart swaps fresh bridges into the open host; the old ones go, the host and its stream stay. */
 it('should rebridge an open project host without replacing it', async () => {
-  const options = await opfsProject('rebridge');
+  const options = await opfsProject();
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
   const createWorker = (): Worker => worker;
   const disposals: Array<ReturnType<typeof vi.fn>> = [];
@@ -271,7 +282,7 @@ it('should rebridge an open project host without replacing it', async () => {
 
 /* CBR-RED: the first real runtime evaluation must accept the registered durable store handed to this host. */
 it('should use registered durable compute before and after a project-host rebridge', async () => {
-  const options = await opfsProject('durable-compute');
+  const options = await opfsProject();
   await opfsProvider().writeFile(`${options.projectStorage.providerBasePath}/main.scad`, 'cube(10);\n');
   const authority = createMemoryComputeEngine();
   const computePorts = new MessageChannel();
@@ -347,14 +358,14 @@ it('should use registered durable compute before and after a project-host rebrid
       {
         ...rest,
         projectId: options.authority.projectId,
-        hostId: 'host-durable-compute',
+        hostId: hostDurableCompute,
         computeMode: 'durable',
         computeStorePort: computePorts.port2,
         fileSystemPort: fileSystem.port,
         projectRootPort: projectRoot.port,
         placementPort,
       },
-      { tabId: `tab-${crypto.randomUUID()}`, visibility },
+      { tabId: generateAgentPageId(), visibility },
     );
     const channel = new MessageChannel();
     host.connect(channel.port1);
@@ -436,7 +447,7 @@ it('should use registered durable compute before and after a project-host rebrid
     reboundProjectRoot = options.openProjectRootBridge();
     await host.rebridge({
       projectId: options.authority.projectId,
-      hostId: 'host-durable-compute',
+      hostId: hostDurableCompute,
       fileSystemPort: reboundFileSystem.port,
       projectRootPort: reboundProjectRoot.port,
       computeStorePort: reboundPorts.port2,
@@ -465,7 +476,7 @@ it('should use registered durable compute before and after a project-host rebrid
 it.each(['rebridge', 'isolated'] as const)(
   'should complete a turn after a %s placement closure in the resident host',
   async (recovery) => {
-    const options = await opfsProject('placement-recovery');
+    const options = await opfsProject();
     const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
     const root = rootedProvider(opfsProvider(), options.projectStorage.providerBasePath);
     const servers: MessagePort[] = [];

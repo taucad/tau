@@ -2,11 +2,12 @@ import type { RunGeoSpecTestsRpcInput, RunGeoSpecTestsRpcResult } from '@taucad/
 import type { GeoSpecRunProgressEvent } from '@taucad/agent-tools/geospec';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import type { PageTelemetryContext } from '#telemetry/page-telemetry.js';
+import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
 
 export type GeoSpecRunnerWorkerInitializeRequest = {
   type: 'initialize';
-  requestId: string;
-  sessionId: string;
+  requestId: GeoSpecRequestId;
+  sessionId: GeoSpecSessionId;
   runtimeConfig: UiRuntimeConfigInput;
   fileSystemPort: MessagePort;
   /** Host policy: the largest work-unit budget a spec may author. */
@@ -19,8 +20,8 @@ export type GeoSpecRunnerWorkerInitializeRequest = {
 
 export type GeoSpecRunnerWorkerRunRequest = {
   type: 'run';
-  requestId: string;
-  sessionId: string;
+  requestId: GeoSpecRequestId;
+  sessionId: GeoSpecSessionId;
   args: RunGeoSpecTestsRpcInput;
   /** Foreign candidate bytes remain untrusted until this run recomputes matching facts. */
   candidates?: ReadonlyArray<Uint8Array<ArrayBuffer>>;
@@ -30,16 +31,16 @@ export type GeoSpecRunnerWorkerRunRequest = {
 
 export type GeoSpecRunnerWorkerAbortRequest = {
   type: 'abort';
-  requestId: string;
-  sessionId: string;
-  targetRequestId: string;
+  requestId: GeoSpecRequestId;
+  sessionId: GeoSpecSessionId;
+  targetRequestId: GeoSpecRequestId;
   reason?: string;
 };
 
 export type GeoSpecRunnerWorkerCloseRequest = {
   type: 'close';
-  requestId: string;
-  sessionId?: string;
+  requestId: GeoSpecRequestId;
+  sessionId?: GeoSpecSessionId;
 };
 
 export type GeoSpecRunnerWorkerRequest =
@@ -50,8 +51,8 @@ export type GeoSpecRunnerWorkerRequest =
 
 export type GeoSpecRunnerWorkerInitializedResponse = {
   type: 'initialized';
-  requestId: string;
-  sessionId: string;
+  requestId: GeoSpecRequestId;
+  sessionId: GeoSpecSessionId;
 };
 
 /**
@@ -66,13 +67,13 @@ export type GeoSpecRunnerStartPhase = 'entry' | 'implementation' | 'filesystem' 
 /** One start step finished. Sent so a start that never finishes can say how far it got. */
 export type GeoSpecRunnerWorkerStartPhaseResponse = {
   type: 'start-phase';
-  requestId: string;
+  requestId: GeoSpecRequestId;
   phase: GeoSpecRunnerStartPhase;
 };
 
 export type GeoSpecRunnerWorkerResultResponse = {
   type: 'result';
-  requestId: string;
+  requestId: GeoSpecRequestId;
   result: RunGeoSpecTestsRpcResult;
   /** Facts established by this same run, outside the authored test result. */
   candidates?: ReadonlyArray<Uint8Array<ArrayBuffer>>;
@@ -81,7 +82,7 @@ export type GeoSpecRunnerWorkerResultResponse = {
 /** One lifecycle step of a run, posted between tests so it survives a later blocked or reset worker. */
 export type GeoSpecRunnerWorkerProgressResponse = {
   type: 'progress';
-  requestId: string;
+  requestId: GeoSpecRequestId;
   event: GeoSpecRunProgressEvent;
   /** On `run-start`: the run's effective `testTimeout`, the input's or else the project config's. */
   testTimeout?: number;
@@ -89,7 +90,7 @@ export type GeoSpecRunnerWorkerProgressResponse = {
 
 export type GeoSpecRunnerWorkerErrorResponse = {
   type: 'error';
-  requestId: string;
+  requestId: GeoSpecRequestId;
   message: string;
 };
 
@@ -101,8 +102,8 @@ export type GeoSpecRunnerWorkerTelemetryResponse = {
 
 export type GeoSpecRunnerWorkerClosedResponse = {
   type: 'closed';
-  requestId?: string;
-  sessionId?: string;
+  requestId?: GeoSpecRequestId;
+  sessionId?: GeoSpecSessionId;
 };
 
 export type GeoSpecRunnerWorkerResponse =

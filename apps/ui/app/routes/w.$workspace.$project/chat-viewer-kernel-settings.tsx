@@ -16,6 +16,7 @@ import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 const noOptions: Record<string, unknown> = {};
 
@@ -28,7 +29,7 @@ export const viewOptionsSaveDelay = 300;
 
 /** The viewer pane a kernel view's options belong to: its view record's id and the entry it renders. */
 type ViewerPaneView = Readonly<{
-  viewId: string;
+  viewId: WorkbenchViewId;
   entryPath: string;
 }>;
 
@@ -176,7 +177,7 @@ export function ViewerKernelSettings({
 
 type ViewOptionsTarget = {
   readonly viewCommands: ReturnType<typeof useWorkbenchViewCommands>;
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
 };
 

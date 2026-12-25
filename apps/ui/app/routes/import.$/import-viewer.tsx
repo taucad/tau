@@ -56,7 +56,6 @@ const RunPreviewConsent = ({ onRun }: { readonly onRun: () => void }): React.JSX
  * as a shared model does; files from this computer are the viewer's own and preview at once.
  */
 export function ImportViewer({ paths, loadPreview, mainFile, owner, repo }: ImportViewerProperties): React.JSX.Element {
-  const projectId = `import-preview-${owner}-${repo}`;
   const consentKey = owner === '' ? undefined : repositoryConsentKey(owner, repo);
   /* Read on each render, so a different repository in the same view asks again. */
   const [grantedKey, setGrantedKey] = useState<string | undefined>(undefined);
@@ -116,7 +115,7 @@ export function ImportViewer({ paths, loadPreview, mainFile, owner, repo }: Impo
   }
 
   return (
-    <CadPreviewProvider key={`${projectId}-${mainFile}`} projectId={projectId} mainFile={mainFile} files={loaded.files}>
+    <CadPreviewProvider key={`${owner}/${repo}/${mainFile}`} mainFile={mainFile} files={loaded.files}>
       <CadPreviewViewer className='size-full' graphicsOptions={{ enableLines: false, viewerClassName: 'bg-muted' }} />
     </CadPreviewProvider>
   );

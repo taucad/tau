@@ -1,5 +1,6 @@
 import { errorCategory } from '@taucad/types/constants';
 import { errorCategoryTitles } from '@taucad/chat/utils';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 
 /**
  * The credit preflight's check, shared by the pinned `cloud` hook and the adaptive facade (adaptive app deployment mode
@@ -15,7 +16,7 @@ export const refuseUnfundedTurn = (
     available: string | undefined;
     required: string | undefined;
     autoReloadEnabled: boolean;
-    routeId: string;
+    routeId: ModelRouteId;
     modelName: string;
   }>,
 ): void => {

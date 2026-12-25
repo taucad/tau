@@ -5,6 +5,7 @@ import { useProjectManager } from '#hooks/use-project-manager.js';
 import { machineJobProjectUrl } from '#utils/machine-url.utils.js';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 import { cn } from '@taucad/ui/utils/cn';
+import type { HostInstanceId } from '@taucad/runtime/job';
 
 /** Resolve the durable project id through current placement, never an obsolete id-addressed route. */
 export function MachineProjectLink({
@@ -12,7 +13,7 @@ export function MachineProjectLink({
   hostId,
 }: {
   readonly job: MachineJob;
-  readonly hostId: string;
+  readonly hostId: HostInstanceId;
 }): React.JSX.Element {
   const { projectListingQuery, isLoading } = useProjectManager();
   /* The library's own listing query: it is the only writer of `['projects']` (D9). */

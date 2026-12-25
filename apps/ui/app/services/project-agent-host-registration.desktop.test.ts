@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { testProjectId } from '#services/revision-ids.fixture.js';
+
+const projectWidget = routeKeyFixture('project-widget');
+const wcWidget = routeKeyFixture('wc_widget');
+const cloudWidget = testProjectId('widget');
 
 const desktop = vi.hoisted(() => ({
   enabled: false,
@@ -25,7 +31,7 @@ vi.mock('#services/agent-host-client.js', () => ({ probeBrowserAgentHostCapabili
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProjectFileSystemConfig: async (routeKey: string) => ({
-    projectId: routeKey.startsWith('wc_') ? 'prj_widget' : routeKey,
+    projectId: routeKey === wcWidget ? cloudWidget : routeKey,
     backend: 'node',
     providerBasePath: 'widget',
   }),
@@ -42,27 +48,27 @@ describe('desktop GeoSpec engine selection', () => {
 
   it.each([false, true])('should ignore the stale opt-in %s for registration and turn dialing', async (enabled) => {
     desktop.enabled = enabled;
-    const registration = await registerProjectAgentHost('project-widget', 'window-1');
-    await dialAgentHost(desktopAgentHostId, 'project-widget');
+    const registration = await registerProjectAgentHost(projectWidget, 'window-1');
+    await dialAgentHost(desktopAgentHostId, projectWidget);
 
     expect(desktop.open).toHaveBeenCalledTimes(2);
     for (const call of desktop.open.mock.calls) {
-      expect(call).toEqual(['desktop', 'project-widget']);
+      expect(call).toEqual(['desktop', projectWidget]);
     }
-    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidget, 'window-1');
     expect(desktop.close).toHaveBeenCalledExactlyOnceWith('project-session-ready');
     await registration.release();
-    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidget, 'window-1');
   });
 
   /* Project identity W8: main files the launcher's checkouts under the project id, so the hold names the row's project
    * id, never a minted copy's route key. */
   it('should retain and release the launcher under the project id a minted copy’s row holds', async () => {
-    const registration = await registerProjectAgentHost('wc_widget', 'window-1');
+    const registration = await registerProjectAgentHost(wcWidget, 'window-1');
 
-    expect(desktop.open).toHaveBeenCalledWith('desktop', 'wc_widget');
-    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
+    expect(desktop.open).toHaveBeenCalledWith('desktop', wcWidget);
+    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', cloudWidget, 'window-1');
     await registration.release();
-    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
+    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', cloudWidget, 'window-1');
   });
 });

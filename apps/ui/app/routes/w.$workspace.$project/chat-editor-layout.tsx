@@ -37,6 +37,7 @@ import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import { useEditorFileLabels } from '#routes/w.$workspace.$project/editor-file-label.js';
 import { useFilePaneAlternateView } from '#routes/w.$workspace.$project/file-pane-alternate-view.js';
 import { requestWorkbenchNewFile } from '#routes/w.$workspace.$project/workbench-reveal.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export const keyCombinationEditor = projectWorkspaceKeyCombinations.editor;
 
@@ -96,7 +97,7 @@ function FindInFileItem({
   panel,
   onFind,
 }: Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   panel: IDockviewPanel;
   /** Takes the find request; it runs as the page closes, so the find field keeps the focus. */
   onFind: (target: Parameters<typeof openEditorFind>[0]) => void;

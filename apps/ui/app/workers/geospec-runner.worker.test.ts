@@ -11,6 +11,11 @@ import type {
   GeoSpecRunnerWorkerRunRequest,
 } from '#workers/geospec-runner.types.js';
 import type { KernelEvidenceRuntime } from '#workers/geospec-runner.impl.js';
+import { exampleId } from '@taucad/ids/testing';
+import { geoSpecRequestIdSchema, geoSpecSessionIdSchema } from '#workers/geospec-runner-ids.js';
+import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
+
+const request1 = exampleId(geoSpecRequestIdSchema, 'request-1');
 
 const workerMocks = vi.hoisted(() => {
   const fsProxy = {
@@ -226,11 +231,11 @@ const defaultRuntimeConfig = {
 const initializeWorkerSession = async (options: {
   messageListener: WorkerMessageListener | undefined;
   postMessage: WorkerPostMessageMock;
-  requestId?: string;
-  sessionId?: string;
-}): Promise<string> => {
-  const sessionId = options.sessionId ?? 'session-1';
-  const requestId = options.requestId ?? `${sessionId}-initialize`;
+  requestId?: GeoSpecRequestId;
+  sessionId?: GeoSpecSessionId;
+}): Promise<GeoSpecSessionId> => {
+  const sessionId = options.sessionId ?? exampleId(geoSpecSessionIdSchema, 'session-1');
+  const requestId = options.requestId ?? exampleId(geoSpecRequestIdSchema, `${sessionId}-initialize`);
   options.messageListener?.({
     data: {
       type: 'initialize',
@@ -560,7 +565,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'result',
-        requestId: 'request-1',
+        requestId: request1,
         candidates: [],
         result: {
           success: true,
@@ -1001,7 +1006,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-invalid-config',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-invalid-config'),
         message:
           'RUNTIME_CONFIG_INVALID: ✖ expected string\n  → at tauApiUrl\n✖ expected string\n  → at tauWebSocketUrl',
       } satisfies GeoSpecRunnerWorkerResponse);
@@ -1096,7 +1101,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-before-init',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-before-init'),
         message: 'GeoSpec worker session is not initialized.',
       } satisfies GeoSpecRunnerWorkerResponse);
     });
@@ -1348,8 +1353,8 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'initialized',
-        requestId: 'native-initialize',
-        sessionId: 'native-session',
+        requestId: exampleId(geoSpecRequestIdSchema, 'native-initialize'),
+        sessionId: exampleId(geoSpecSessionIdSchema, 'native-session'),
       } satisfies GeoSpecRunnerWorkerResponse);
     });
     expect(nativeMocks.initialize).toHaveBeenCalledOnce();
@@ -1411,7 +1416,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'closed',
-        requestId: 'request-close',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-close'),
         sessionId,
       } satisfies GeoSpecRunnerWorkerResponse);
     });
@@ -1458,7 +1463,7 @@ describe('geospec-runner.worker', () => {
       // assertion pins the prefix and that a cause rode along with it.
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-1',
+        requestId: request1,
         message: expect.stringMatching(/^GeoSpec worker failed to load: .+/u) as unknown as string,
       } satisfies GeoSpecRunnerWorkerResponse);
     } finally {
@@ -1495,8 +1500,8 @@ describe('geospec-runner.worker', () => {
 
       const request = {
         type: 'initialize',
-        requestId: 'request-1',
-        sessionId: 'session-1',
+        requestId: request1,
+        sessionId: exampleId(geoSpecSessionIdSchema, 'session-1'),
         runtimeConfig: defaultRuntimeConfig,
         fileSystemPort: new MessageChannel().port1,
       } satisfies GeoSpecRunnerWorkerRequest;

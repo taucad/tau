@@ -6,6 +6,10 @@ import {
   provisionCloudHost,
   RemoteHostApiError,
 } from '#lib/remote-host-client.js';
+import { exampleId } from '@taucad/ids/testing';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+
+const deviceAgent1 = exampleId(pairedDeviceIdSchema, 'agent_1');
 
 /* eslint-disable @typescript-eslint/naming-convention -- mock mirrors the runtime environment contract. */
 const environment = vi.hoisted(() => ({ TAU_API_URL: 'https://initial-api.tau.test/' }));
@@ -40,7 +44,7 @@ describe('remote host runtime environment', () => {
   it('phrases the API refusal code instead of a generic failure', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ code: 'BUSY' }, { status: 409 }));
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(RemoteHostApiError);
     expect(refusal).toMatchObject({ code: 'BUSY' });
@@ -81,7 +85,7 @@ describe('remote host runtime environment', () => {
       Response.json({ error: 'Conflict Exception', code: 'BUSY', statusCode: 409 }, { status: 409 }),
     );
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect((refusal as Error).message).not.toContain('Conflict Exception');
   });
@@ -89,7 +93,7 @@ describe('remote host runtime environment', () => {
   it('names an unknown code rather than hiding it', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ code: 'TEAPOT' }, { status: 418 }));
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect((refusal as Error).message).toContain('TEAPOT');
   });

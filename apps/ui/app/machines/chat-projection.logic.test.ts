@@ -49,8 +49,13 @@ import {
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent, ChatProjectionReadAnswer } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow, runningRows } from '#machines/chat-projection.fixture.js';
-import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 import { storedRunIdSchema, segmentDeviceIdSchema } from '@taucad/agent-host/wire';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { exampleId } from '@taucad/ids/testing';
+
+const anotherRun = exampleId(storedRunIdSchema, 'another-run');
+const turnU1 = exampleId(turnIdSchema, 'u1');
 
 /* Three recorded runs, and two seeded logs whose runs pause on an interrupt. */
 const logs = [
@@ -432,7 +437,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     expect(
       reduceChatProjection(completed, {
         type: 'clear-live',
-        runId: 'another-run',
+        runId: anotherRun,
       }).state.live,
     ).toBeDefined();
     const retired = reduceChatProjection(completed, {
@@ -469,7 +474,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const withCalls = (...names: string[]): ChatProjection => ({
       ...initialChatProjection,
       openTools: Object.fromEntries(
-        names.map((toolName, index) => [`call_${String(index)}`, { runId: 'run_1', toolName }]),
+        names.map((toolName, index) => [`call_${String(index)}`, { runId: testRunId('run_1'), toolName }]),
       ),
     });
     expect(selectToolsInFlight(withCalls('AskUserQuestion', 'write_file'))).toEqual({
@@ -882,7 +887,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const detail = failed.type === 'run.lifecycle' ? failed.detail : undefined;
     const atFailure = project(rows.slice(0, failedAt + 1), 1);
     expect(selectRunFailure(atFailure, failed.runId)).toBe(runFailureText(detail));
-    expect(selectRunFailure(atFailure, 'another-run')).toBeUndefined();
+    expect(selectRunFailure(atFailure, anotherRun)).toBeUndefined();
     const reopened = rows.findIndex((row, index) => index > failedAt && row.type === 'run.lifecycle');
     expect(selectRunFailure(project(rows.slice(0, reopened + 1), 1), failed.runId)).toBeUndefined();
   });
@@ -1409,7 +1414,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     });
     const last = rows.findLast((row) => row.type === 'turn.finalized')!;
     expect(selectTurnRevision(project(rows, 7), last.turnId)?.settlement).toEqual({ type: 'turn.finalized' });
-    expect(selectTurnRevision(project(rows, 7), 'another-turn')).toBeUndefined();
+    expect(selectTurnRevision(project(rows, 7), exampleId(turnIdSchema, 'another-turn'))).toBeUndefined();
   });
 
   it.each([true, false])('retains only a verified earlier result across run IDs (proof=%s)', (verified) => {
@@ -1449,7 +1454,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       }),
       lifecycleRow(8, 'running', 'run_2'),
     ];
-    const selected = selectTurnRevision(project(rows, 1), 'u1');
+    const selected = selectTurnRevision(project(rows, 1), turnU1);
     expect(selected?.hasChanges).toBe(false);
     expect(selected?.previousRevisionId).toBe(verified ? 'rev-5' : undefined);
   });
@@ -1460,13 +1465,13 @@ describe('chatProjectionLogic (PV-S7)', () => {
       logRow(1, { type: 'message.appended', message: { id: testMessageId('u1'), role: 'user', content: 'Add holes' } }),
       lifecycleRow(2, 'running'),
     ];
-    expect(selectTurnRevision(project(rows, 1), 'u1')?.isWaiting).toBe(false);
+    expect(selectTurnRevision(project(rows, 1), turnU1)?.isWaiting).toBe(false);
     const asked = [
       ...rows,
       logRow(3, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' }),
     ];
-    expect(selectTurnRevision(project(asked, 1), 'u1')?.isWaiting).toBe(true);
-    expect(selectTurnRevision(project([...asked, lifecycleRow(4, 'paused')], 1), 'u1')?.isWaiting).toBe(true);
+    expect(selectTurnRevision(project(asked, 1), turnU1)?.isWaiting).toBe(true);
+    expect(selectTurnRevision(project([...asked, lifecycleRow(4, 'paused')], 1), turnU1)?.isWaiting).toBe(true);
   });
 
   it('discards a batch that does not start at its cursor, and asks for it again', () => {

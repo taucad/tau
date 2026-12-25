@@ -38,6 +38,11 @@ import {
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
 import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+const projectOne = routeKeyFixture('project-one');
+const projectTwo = routeKeyFixture('project-two');
 
 /* R21: the session the default principal reads, as the auth client answers it; `$sessionSignal` is the atom it toggles
  * on a sign-in, a sign-out or a session change. */
@@ -442,9 +447,9 @@ const stubPlatform = (): void => {
 };
 
 const baseOptions = {
-  projectStorage: { projectId: 'project-one', backend: 'opfs', providerBasePath: 'project-one' },
+  projectStorage: { projectId: projectOne, backend: 'opfs', providerBasePath: projectOne },
   durability: 'exclusive-append',
-  authority: { projectId: 'project-one', workspaceId: 'workspace-one' },
+  authority: { projectId: projectOne, workspaceId: checkoutIdSchema.parse('workspace-one') },
   gatewayBaseUrl: 'https://api.tau.test',
   systemPrompt: 'Build CAD.',
   model: { id: 'fixture-model', providerKind: 'openai', contextWindow: 200_000 },
@@ -784,9 +789,9 @@ describe('createBrowserAgentHostClient', () => {
     expect(control[1]).toMatchObject({
       name: 'provide',
       args: {
-        projectId: 'project-one',
+        projectId: projectOne,
         computeMode: 'off',
-        authority: { projectId: 'project-one', workspaceId: 'workspace-one' },
+        authority: { projectId: projectOne, workspaceId: checkoutIdSchema.parse('workspace-one') },
         model: { providerKind: 'openai' },
       },
     });
@@ -873,7 +878,9 @@ describe('createBrowserAgentHostClient', () => {
     await attachChat(client, testChatId('chat-offline'));
 
     const provide = requestsNamed(worker, 'provide')[0];
-    expect(provide?.args).toMatchObject({ authority: { projectId: 'project-one', workspaceId: 'workspace-one' } });
+    expect(provide?.args).toMatchObject({
+      authority: { projectId: projectOne, workspaceId: checkoutIdSchema.parse('workspace-one') },
+    });
     expect(provide?.args).not.toHaveProperty('model', expect.anything());
     await client.close();
   });
@@ -1139,7 +1146,7 @@ describe('re-brokering project hosts', () => {
     const rebridges = requestsNamed(worker, 'rebridge');
     expect(provides).toHaveLength(1);
     expect(rebridges).toHaveLength(1);
-    expect(rebridges[0]?.args).toMatchObject({ projectId: 'project-one', hostId: provides[0]?.args['hostId'] });
+    expect(rebridges[0]?.args).toMatchObject({ projectId: projectOne, hostId: provides[0]?.args['hostId'] });
     expect(rebridges[0]?.args['fileSystemPort']).toBeInstanceOf(MessagePort);
     expect(rebridges[0]?.args['projectRootPort']).toBeInstanceOf(MessagePort);
     expect(rebridges[0]?.args['placementPort']).toBeInstanceOf(MessagePort);
@@ -1280,7 +1287,7 @@ describe('re-brokering project hosts', () => {
     });
     await startRun(client, testChatId('chat-gone'), testRunId('run-1'), 'Build.');
     /* The worker lost the host (a newer provide from elsewhere replaced it). */
-    worker.registerHost('project-one', 'someone-else');
+    worker.registerHost(projectOne, 'someone-else');
 
     await residentAgentWorker(createWorker).reprovide();
 
@@ -1346,9 +1353,7 @@ describe('releasing project hosts', () => {
     await second.close();
 
     await vi.waitFor(() => {
-      expect(requestsNamed(worker, 'release')).toEqual([
-        { name: 'release', args: { projectId: 'project-one', hostId } },
-      ]);
+      expect(requestsNamed(worker, 'release')).toEqual([{ name: 'release', args: { projectId: projectOne, hostId } }]);
     });
     await vi.waitFor(() => {
       expect(bridges.counts()).toEqual([1, 1]);
@@ -1458,7 +1463,7 @@ describe('the session read', () => {
   const signedIn = (id: string) => ({ data: { user: { id } }, error: null });
   const otherProject = (createWorker: () => Worker) =>
     createTestClient(createWorker, {
-      authority: { projectId: 'project-two', workspaceId: 'workspace-one' },
+      authority: { projectId: projectTwo, workspaceId: checkoutIdSchema.parse('live') },
       principal: undefined,
     });
 

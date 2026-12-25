@@ -48,6 +48,9 @@ import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
+const copyP0 = routeKeyFixture('p0x');
+const copyP1 = routeKeyFixture('p1x');
+
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
 const handleStore = vi.hoisted(() => ({
@@ -1733,15 +1736,18 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
       vi.setSystemTime(1_000_000_000_000);
       for (let index = 0; index <= closeDebtLimit; index += 1) {
         vi.setSystemTime(1_000_000_000_000 + index);
-        sessionRevisionsCloseDebt.write({ ...adaKey, projectId: `p${String(index)}` }, { token: `t${String(index)}` });
+        sessionRevisionsCloseDebt.write(
+          { ...adaKey, projectId: routeKeyFixture(`p${String(index)}x`) },
+          { token: `t${String(index)}` },
+        );
       }
       const stored = Object.keys(globalThis.localStorage).filter((key) => key.startsWith(closeDebtStorageKeyPrefix));
       expect(stored).toHaveLength(closeDebtLimit);
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p0' })).toBeUndefined();
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p1' })).toEqual({ token: 't1' });
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP0 })).toBeUndefined();
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP1 })).toEqual({ token: 't1' });
       vi.setSystemTime(1_000_000_000_000 + closeDebtLimit + closeDebtMaxAgeMilliseconds + 1);
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p1' })).toBeUndefined();
-      expect(Object.keys(globalThis.localStorage)).not.toContain(stored.find((key) => key.includes('"p1"')));
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP1 })).toBeUndefined();
+      expect(Object.keys(globalThis.localStorage)).not.toContain(stored.find((key) => key.includes(`"${copyP1}"`)));
     } finally {
       vi.useRealTimers();
     }

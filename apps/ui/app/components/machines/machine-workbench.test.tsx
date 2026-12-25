@@ -18,6 +18,10 @@ import { useMachinesSelection } from '#hooks/use-machines-selection.js';
 import { MachineWorkbench, ObservedPrintHeader } from '#components/machines/machine-workbench.js';
 import { HistoryStage } from '#components/machines/machine-monitor.js';
 import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 const { bridge } = createBridge();
 afterEach(cleanup);
@@ -121,11 +125,11 @@ describe('global shared workbench acceptance', () => {
       entry({ machineId: machineIdSchema.parse('first') }),
       entry({ machineId: machineIdSchema.parse('second') }),
     ];
-    const view = renderHook(({ hostId }) => useMachinesSelection('project', entries, hostId), {
+    const view = renderHook(({ hostId }) => useMachinesSelection(project, entries, hostId), {
       initialProps: { hostId: 'host-a' },
     });
     act(() => {
-      view.result.current.select('second');
+      view.result.current.select(exampleId(machineIdSchema, 'second'));
     });
     expect(view.result.current.selected?.machineId).toBe('second');
     view.rerender({ hostId: 'host-b' });
@@ -138,9 +142,17 @@ describe('global shared workbench acceptance', () => {
       agentJob({ jobId: machineJobIdSchema.parse(`job-${index}`), state: 'withdrawn' }),
     );
     const provenance = vi.fn((job) => <a href={`/project?job=${job.jobId}`}>Source {job.jobId}</a>);
-    render(<HistoryStage entry={entry()} jobs={jobs} sourceLink={provenance} selectedJobId='job-45' />, {
-      wrapper: wrap,
-    });
+    render(
+      <HistoryStage
+        entry={entry()}
+        jobs={jobs}
+        sourceLink={provenance}
+        selectedJobId={exampleId(machineJobIdSchema, 'job-45')}
+      />,
+      {
+        wrapper: wrap,
+      },
+    );
     await waitFor(() => {
       expect(screen.getByLabelText('Linked job history')).toHaveFocus();
     });

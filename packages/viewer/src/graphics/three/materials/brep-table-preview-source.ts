@@ -35,7 +35,8 @@ export type BrepTablePreviewStep = Readonly<{
  * What became of a step.
  * - `drawn`: its words are written, and a frame is requested.
  * - `waiting`: no view shows the step's content. It is drawn if that content comes on screen while it is the last step.
- * - `refused`: the view cannot draw it, and the picture is as it was. The step needs the kernel lane.
+ * - `refused`: the view cannot draw it, and the picture is as it was, or the table's own words where the step
+ *   brought other `outputs` than the one before it. The step needs the kernel lane.
  *
  * @public
  */

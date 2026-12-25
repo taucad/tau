@@ -3,7 +3,6 @@ import SwiftUI
 /// Every project as a picture, and one place to ask for the next.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
-    @Namespace private var zoom
     @State private var doomed: Project?
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -30,7 +29,7 @@ struct HomeScreen: View {
                 if let document = app.document {
                     ProjectScreen(document: document)
                         .id(document.id)
-                        .navigationTransition(.zoom(sourceID: document.id, in: zoom)) // NATIVE
+                        .background { BackButtonOnly() }
                 }
             }
         }
@@ -88,7 +87,6 @@ struct HomeScreen: View {
                     ProjectTile(project: project, picture: app.store.thumbnail(of: project.id))
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: project.id, in: zoom)
                 .contextMenu {
                     Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
                 }
@@ -127,6 +125,31 @@ private struct ProjectTile: View {
         // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
         .task(id: project.updatedAt) {
             image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
+        }
+    }
+}
+
+/// Leaves the back button as the only way out of a screen. Fingers on a model turn and zoom it, so none of them may
+/// close it: the system's swipes back are off, and the zoom transition is not used because a pinch would undo it.
+// CUSTOM: SwiftUI cannot turn the swipes off and keep the button.
+private struct BackButtonOnly: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Holder { Holder() }
+    func updateUIViewController(_ holder: Holder, context: Context) {}
+
+    final class Holder: UIViewController {
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            stopSwipes()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            stopSwipes()
+        }
+
+        private func stopSwipes() {
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false
         }
     }
 }

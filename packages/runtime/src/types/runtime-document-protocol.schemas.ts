@@ -185,6 +185,7 @@ const artifact = z
       .strip()
       .optional(),
     tessellation: tessellationReport.optional(),
+    digest: z.string().min(1).max(128).optional(),
     reusable: z.literal(false).optional(),
   })
   .strip();

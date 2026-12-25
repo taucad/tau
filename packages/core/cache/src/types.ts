@@ -143,6 +143,8 @@ export type ComputePublicationTask = {
   readonly actionDigest: ActionDigest;
   /** The signal of the evaluation that computed the value, when it supplied one. */
   readonly signal: AbortSignal | undefined;
+  /** The computed value it publishes, by reference. */
+  readonly value: unknown;
   readonly run: (input: { readonly signal: AbortSignal }) => Promise<ComputePublicationOutcome>;
 };
 

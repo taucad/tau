@@ -13,6 +13,7 @@ import type {
 } from '@taucad/types';
 import { admitMechanism } from '@taucad/kinematics';
 import { readGltfElectrical, withElectrical } from '#graphics/metadata/electrical-manifest.js';
+import { decodeAccessorBounds } from '#graphics/metadata/gltf-normalized.js';
 import type { TauCadTopologyComponent } from '@taucad/geometry-core';
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -24,6 +25,7 @@ type GltfAccessor = {
   componentType: number;
   count: number;
   type: string;
+  normalized?: boolean;
   min?: number[];
   max?: number[];
 };
@@ -455,8 +457,8 @@ function getAccessorBounds(json: GltfJson, accessorIndex: number | undefined): G
     return undefined;
   }
 
-  const min: [number, number, number] = [accessor.min[0]!, accessor.min[1]!, accessor.min[2]!];
-  const max: [number, number, number] = [accessor.max[0]!, accessor.max[1]!, accessor.max[2]!];
+  const min = decodeAccessorBounds(accessor, accessor.min);
+  const max = decodeAccessorBounds(accessor, accessor.max);
   const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - center[0], max[1] - center[1], max[2] - center[2]);
   return { min, max, center, radius };

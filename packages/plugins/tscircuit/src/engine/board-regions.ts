@@ -1,31 +1,11 @@
 /**
- * Presentation board geometry.
+ * A board's circuit JSON as regions of its plane, and where on the plane each element shapes the board.
  *
- * Builds the printed circuit board as a stack of real layers from circuit JSON, in place of
- * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, a solder mask that conforms over the
- * copper (raised by the copper's thickness, bevelled at its edges and toned by the mask's translucency), exposed pad
- * finish, silkscreen and plated barrels, each with its own PBR material. Every layer is polygon geometry, so it stays
- * sharp at any zoom and no raster texture is needed. Polygons are built with Manifold's `CrossSection` booleans and
- * extruded to thin solids; the bevelled mask is a height field from the lazily loaded engine
- * (`engine/board-relief.ts`).
- *
- * Coordinates match the converter's scene: Y-up millimetres with scene X = -pcb.x and scene Z = pcb.y,
- * so the converter's component bodies sit on this board unchanged.
+ * Regions are polygons made with Manifold's `CrossSection` booleans, each layer of each side by itself.
  */
 
-import type { Document, Extension, Material, Node } from '@gltf-transform/core';
-import {
-  laminateColor,
-  maskOverCopper,
-  maskOverHole,
-  maskThicknessOverCopper,
-  maskThicknessOverKnee,
-  maskThicknessOverLaminate,
-} from '#engine/mask-optics.js';
-import { creaseCosine } from '#engine/shading.js';
-import { createStrokes, segmentsFor } from '#engine/strokes.js';
-import type { Strokes } from '#engine/strokes.js';
-import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
+import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
+
 import {
   counterClockwise,
   presentationArcResolution,
@@ -35,85 +15,14 @@ import {
   wireTaperOf,
   wireTaperPoints,
 } from '#engine/arcs.js';
-import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
-import { allExtensions } from '@taucad/geometry-core';
+import { maskExpansion } from '#engine/mask-optics.js';
+import type { Box } from '#engine/planar-index.js';
+import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
+import { createStrokes, segmentsFor } from '#engine/strokes.js';
+import type { Strokes } from '#engine/strokes.js';
 
-import type { Rgb } from '#board-colors.js';
-import { boardColorsOf } from '#board-colors.js';
-
-// =============================================================================
-// Style
-// =============================================================================
-
-/** Exposed-copper surface finish. @public */
-export type BoardFinish = 'enig' | 'hasl' | 'bare';
-
-/** Presentation options read from the board view options. @public */
-export type BoardPresentationOptions = {
-  /** Surface finish of exposed pads; ENIG (gold) by default. */
-  finish?: BoardFinish;
-};
-
-/**
- * Each finish's base colour (sRGB) and roughness, metallic. ENIG is a flat, uniform, matte gold deposit over
- * micro-etched copper: gold's measured normal-incidence reflectance, linear (1, 0.766, 0.336) (Hoffman 2015, the same
- * gold the component materials give pins), so pads and pins are one gold. Its roughness keeps a pad from mirroring the
- * dark parts of the room around it. Bare copper is micro-etched too: between copper's reflectance, which reads pink,
- * and a brick orange.
- */
-const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
-  enig: { color: [1, 0.889, 0.615], roughness: 0.45 },
-  hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
-  bare: { color: [0.93, 0.62, 0.47], roughness: 0.4 },
-};
-
-/** The laminate's colour ({@link laminateColor}), matte as a routed glass-epoxy edge is. */
-const coreStyle: { color: Rgb; roughness: number } = {
-  color: laminateColor,
-  roughness: 0.85,
-};
-
-/**
- * The laminate's moulded top and bottom faces, as linear reflectance, matte. An estimate (tier E), not a measurement:
- * glass cloth in an index-matched epoxy scatters weakly, so a 1.6 mm sheet over a dark back returns roughly a fifth of
- * the light, less in the blue; photographed boards show the 50 µm mask clearance around a pad as a thin dark outline,
- * not the routed edge's pale cream. Replace it with a reading of bare laminate over black and over white.
- *
- * The routed edge keeps {@link coreStyle}, which the mask's layer model also still reads as its backing
- * (`laminateColor`): until that model reads this face's reflectance, the drawn face and the mask's backing disagree.
- */
-const laminateFaceStyle: { linear: [number, number, number]; roughness: number } = {
-  linear: [0.24, 0.22, 0.1],
-  roughness: 0.7,
-};
-
-/** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
-const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-const linear = (rgb: Rgb): [number, number, number, number] => [
-  toLinear(rgb[0]),
-  toLinear(rgb[1]),
-  toLinear(rgb[2]),
-  1,
-];
-
-// =============================================================================
-// Layer stack (millimetres)
-// =============================================================================
-
-const copperThickness = 0.035;
-/** The exposed pad finish's thickness over the copper: ENIG's 3 to 6 µm of nickel under a gold flash. */
-const finishThickness = 0.004;
-/**
- * Height of a pad's surface above the core face: the copper and 4 µm of finish plated on it. A part stands on its pads,
- * so every part is seated at this height outward from its side of the board, and no part wall shares height with a
- * pad's finish wall or a mask opening's wall. @public
- */
-export const padSurfaceHeight = copperThickness + finishThickness;
-const maskThickness = maskThicknessOverLaminate;
-const silkscreenThickness = 0.012;
-const maskExpansion = 0.05;
+/** As {@link maskExpansion} past an unplated hole. */
 const holeMaskExpansion = 0.1;
-const barrelWall = 0.025;
 /** Stroke width of a silkscreen pill or oval outline, which circuit JSON does not give: circuit-to-svg's 0.1 mm. */
 const silkOutlineWidth = 0.1;
 /**
@@ -126,9 +35,36 @@ const textCircleSegments = 12;
 // Circuit JSON access
 // =============================================================================
 
-type Element = Record<string, unknown> & { type: string };
+export type Element = Record<string, unknown> & { type: string };
 type Point = { x: number; y: number };
-type Side = 'top' | 'bottom';
+
+/**
+ * The elements a board is drawn from, besides its cutouts. {@link collectRegions} draws each and {@link marksOf} says
+ * where it lies; both handle every type of this list, or do not compile. One without its place would be drawn nowhere.
+ */
+export const drawnTypes = [
+  'pcb_smtpad',
+  'pcb_soldermask_opening',
+  'pcb_plated_hole',
+  'pcb_via',
+  'pcb_hole',
+  'pcb_trace',
+  'pcb_copper_pour',
+  'pcb_silkscreen_path',
+  'pcb_silkscreen_line',
+  'pcb_silkscreen_rect',
+  'pcb_silkscreen_circle',
+  'pcb_silkscreen_pill',
+  'pcb_silkscreen_oval',
+  'pcb_silkscreen_graphic',
+  'pcb_silkscreen_text',
+] as const;
+type DrawnElement = Element & { type: (typeof drawnTypes)[number] };
+type InkType = Extract<DrawnElement['type'], `pcb_silkscreen_${string}`>;
+
+const isDrawn = (element: Element): element is DrawnElement => (drawnTypes as readonly string[]).includes(element.type);
+
+export type Side = 'top' | 'bottom';
 
 const numberOf = (element: Element, key: string, fallback = 0): number => {
   const value = element[key];
@@ -158,7 +94,7 @@ const layersOf = (element: Element): Side[] => {
 // 2D primitives
 // =============================================================================
 
-type Shapes = Strokes & {
+export type Shapes = Strokes & {
   readonly m: ManifoldToplevel;
   circle: (x: number, y: number, radius: number) => CrossSection;
   // oxlint-disable-next-line eslint/max-params -- a rectangle's centre, size, rotation and corner radius, as Manifold takes them.
@@ -183,7 +119,8 @@ const consume = <T>(derive: () => T, ...inputs: ReadonlyArray<{ delete: () => vo
   }
 };
 
-const createShapes = (m: ManifoldToplevel): Shapes => {
+/** The 2D primitives regions are made of. */
+export const createShapes = (m: ManifoldToplevel): Shapes => {
   const empty = (): CrossSection =>
     new m.CrossSection(
       [
@@ -234,17 +171,7 @@ type SideRegions = {
   tents: CrossSection[];
 };
 
-type BoardRegions = {
-  outline: CrossSection;
-  thickness: number;
-  maskColor: Rgb;
-  bottomMaskColor: Rgb;
-  maskOverCopperColor: Rgb;
-  bottomMaskOverCopperColor: Rgb;
-  maskOverHoleColor: Rgb;
-  bottomMaskOverHoleColor: Rgb;
-  silkColor: Rgb;
-  bottomSilkColor: Rgb;
+export type BoardRegions = {
   /** Drilled holes, cut from the core. */
   drills: CrossSection[];
   /**
@@ -507,7 +434,34 @@ const isTented = (via: Element, board: Element, side: Side): boolean => {
   return flag !== false;
 };
 
-const collectRegions = (shapes: Shapes, elements: Element[], board: Element): BoardRegions => {
+/**
+ * The wire a route's segment between two points is drawn as, as tscircuit's Gerber exporter plots a route: to the next
+ * wire or via point on the wire's own layer and width, and from a via on the next wire's.
+ */
+const wireBetween = (a: Element, b: Element): Element | undefined => {
+  const [from, to] = [a['route_type'], b['route_type']];
+  if (from === 'wire') {
+    return to === 'wire' || to === 'via' ? a : undefined;
+  }
+  return from === 'via' && to === 'wire' ? b : undefined;
+};
+
+/**
+ * The regions some elements cover on a board.
+ *
+ * @param shapes - The board's 2D primitives.
+ * @param elements - The elements, in circuit order.
+ * @param board - The `pcb_board`.
+ * @param barrelWall - The thickness of a drill's plating, millimetres.
+ * @returns The regions, which the caller frees.
+ */
+// oxlint-disable-next-line eslint/max-params -- the elements and the board, and what they are drawn with.
+export const collectRegions = (
+  shapes: Shapes,
+  elements: readonly Element[],
+  board: Element,
+  barrelWall: number,
+): BoardRegions => {
   const sides: Record<Side, SideRegions> = {
     top: { copper: [], openings: [], silkscreen: [], tents: [] },
     bottom: { copper: [], openings: [], silkscreen: [], tents: [] },
@@ -528,9 +482,6 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     bores.push(bore);
     barrels.push(drill.subtract(bore));
   };
-  // Cutouts are cut from the outline once every element is read; a routed slot's strokes join them then.
-  const cutouts: CrossSection[] = [];
-  const slots: Vec2[][] = [];
   const push = (side: Side, key: keyof SideRegions, shape: CrossSection | undefined): void => {
     if (shape) {
       sides[side][key].push(shape);
@@ -543,9 +494,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
   };
 
   // A failure part-way through frees every region collected so far; the caller owns them only on success.
-  let outline: CrossSection;
   try {
-    for (const element of elements) {
+    for (const element of elements.filter((element) => isDrawn(element))) {
       switch (element.type) {
         case 'pcb_smtpad': {
           const [side = 'top'] = layersOf(element);
@@ -621,19 +571,11 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           break;
         }
         case 'pcb_trace': {
-          // Plotted as tscircuit's Gerber exporter plots a route: a wire point's segment to the next wire or via
-          // point lies on the wire's layer at the wire's width, and a via's segment to the next wire on that wire's.
           // Only the outer layers are drawn: an inner layer's copper is inside the laminate, under no mask.
           const route = Array.isArray(element['route']) ? (element['route'] as Element[]) : [];
           for (let index = 1; index < route.length; index++) {
             const [a, b] = [route[index - 1]!, route[index]!];
-            const [aType, bType] = [a['route_type'], b['route_type']];
-            let wire: Element | undefined;
-            if (aType === 'wire' && (bType === 'wire' || bType === 'via')) {
-              wire = a;
-            } else if (aType === 'via' && bType === 'wire') {
-              wire = b;
-            }
+            const wire = wireBetween(a, b);
             const layer = wire?.['layer'];
             const [from, to] = [
               { x: numberOf(a, 'x'), y: numberOf(a, 'y') },
@@ -781,13 +723,6 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           }
           break;
         }
-        case 'pcb_cutout': {
-          const cutout = cutoutShape(shapes, element, slots);
-          if (cutout) {
-            cutouts.push(cutout);
-          }
-          break;
-        }
         case 'pcb_silkscreen_text': {
           const [side = 'top'] = layersOf(element);
           const { segments, strokeWidth } = textSegments(element);
@@ -800,7 +735,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           break;
         }
         default: {
-          break;
+          element.type satisfies never;
         }
       }
     }
@@ -809,11 +744,49 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
       push(side, 'copper', shapes.fill(strokes[side].copper));
       push(side, 'silkscreen', shapes.fill(strokes[side].silkscreen));
     }
+  } catch (error) {
+    const collected = [
+      ...drills,
+      ...bores,
+      ...barrels,
+      ...Object.values(sides).flatMap((side) => Object.values(side).flat()),
+    ];
+    for (const section of new Set(collected)) {
+      section.delete();
+    }
+    throw error;
+  }
 
-    const center = (board['center'] ?? { x: 0, y: 0 }) as Point;
-    const outlinePoints = pointsOf(board['outline']);
-    const edge =
-      shapes.polygon(outlinePoints) ??
+  return { drills, bores, barrels, sides };
+};
+
+/**
+ * The laminate's outline: the board's shape less what is cut out of it.
+ *
+ * @param shapes - The board's 2D primitives.
+ * @param board - The `pcb_board`.
+ * @param cutouts - Its `pcb_cutout` elements.
+ * @returns The region, which the caller frees.
+ */
+export const outlineRegion = (shapes: Shapes, board: Element, cutouts: readonly Element[]): CrossSection => {
+  const center = (board['center'] ?? { x: 0, y: 0 }) as Point;
+  const cuts: CrossSection[] = [];
+  // Routed slots, whose strokes are cut in one.
+  const slots: Vec2[][] = [];
+  let edge: CrossSection | undefined;
+  try {
+    for (const element of cutouts) {
+      const cut = cutoutShape(shapes, element, slots);
+      if (cut) {
+        cuts.push(cut);
+      }
+    }
+    const slotted = shapes.fill(slots);
+    if (slotted) {
+      cuts.push(slotted);
+    }
+    edge =
+      shapes.polygon(pointsOf(board['outline'])) ??
       shapes.rect(
         center.x,
         center.y,
@@ -822,457 +795,287 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
         0,
         numberOf(board, 'border_radius'),
       );
-    const slotted = shapes.fill(slots);
-    if (slotted) {
-      cutouts.push(slotted);
+    if (cuts.length === 0) {
+      const whole = edge;
+      edge = undefined;
+      return whole;
     }
-    if (cutouts.length === 0) {
-      outline = edge;
-    } else {
-      const cut = shapes.union(cutouts);
-      outline = consume(() => edge.subtract(cut), edge, cut);
+    const cut = shapes.union(cuts);
+    const whole = edge;
+    return consume(() => whole.subtract(cut), cut);
+  } finally {
+    edge?.delete();
+    for (const cut of cuts) {
+      cut.delete();
     }
-  } catch (error) {
-    const collected = [
-      ...drills,
-      ...bores,
-      ...barrels,
-      ...Object.values(sides).flatMap((side) => Object.values(side).flat()),
-      ...cutouts,
-    ];
-    for (const section of new Set(collected)) {
-      section.delete();
-    }
-    throw error;
   }
-
-  for (const cutout of cutouts) {
-    cutout.delete();
-  }
-  const colors = boardColorsOf(board);
-  return {
-    outline,
-    thickness: numberOf(board, 'thickness', 1.6),
-    ...colors,
-    maskOverCopperColor: maskOverCopper(colors.maskColor),
-    bottomMaskOverCopperColor: maskOverCopper(colors.bottomMaskColor),
-    maskOverHoleColor: maskOverHole(colors.maskColor),
-    bottomMaskOverHoleColor: maskOverHole(colors.bottomMaskColor),
-    drills,
-    bores,
-    barrels,
-    sides,
-  };
 };
+
+/** The thickness of a board's laminate, millimetres. */
+export const thicknessOf = (board: Element): number => numberOf(board, 'thickness', 1.6);
 
 // =============================================================================
-// Meshing
+// Where an element shapes the board
 // =============================================================================
 
-type LayerMaterials = {
-  core: Material;
-  laminateFace: Material;
-  finish: Material;
-  mask: Record<Side, Material>;
-  maskOverCopper: Record<Side, Material>;
-  maskOverHole: Record<Side, Material>;
-  silkscreen: Record<Side, Material>;
+/** An element that shapes a board, or one segment of a trace. */
+export type Mark = {
+  /** All of the element but what names it, so that equal copper is equal whatever the circuit calls it. */
+  readonly element: Element;
+  /** What it is part of: copper, openings and drills shape the mask, and ink lies on it. */
+  readonly layer: 'feature' | 'ink' | 'cutout';
+  readonly sides: readonly Side[];
+  /** Boxes that hold all it covers, and for a feature its reach ({@link marksOf}); a long slant has several. */
+  readonly boxes: readonly Box[];
 };
 
-/**
- * The finish of a liquid photoimageable solder mask: the perceptual roughness of its one optical interface, air to
- * resin. Fabricators sell mask colours glossy by default and matte as an option; a glossy mask (about 70 to 82 gloss
- * units at 60°) shows a light source's mirror image, a satin one (Taiyo describes PSR-4000 green so) blurs it with a
- * matting agent, and a matte one spreads it out. The roughness for each is an estimate. Every mask is satin: its
- * highlight is broad enough to read a trace's relief under an opaque black or white mask without the mirror glare of a
- * glossy coat.
- */
-const maskFinishRoughness = { glossy: 0.25, satin: 0.45, matte: 0.8 } as const;
-/** The finish every mask has. */
-const maskFinish: keyof typeof maskFinishRoughness = 'satin';
+/** How long a box of a slanted stroke may be, millimetres. */
+const slantStep = 0.5;
 
-/**
- * A liquid photoimageable solder mask. Cured LPI has one optical interface, air to resin, and a pigmented body under
- * it that only scatters. The clear coat is that interface: index 1.5 (F0 0.04, as the glTF coat is defined), at full
- * strength, with the roughness of the mask's finish ({@link maskFinish}). The base under it is the body: diffuse, with
- * its own specular lobe switched off, since there is no second interface inside the resin to reflect from.
- */
-const maskRoughness = 0.6;
-const maskSpecular = 0;
-const maskCoat = { factor: 1, roughness: maskFinishRoughness[maskFinish] } as const;
-
-const createMaterials = (
-  document: Document,
-  regions: BoardRegions,
-  options: BoardPresentationOptions,
-): LayerMaterials => {
-  const specularExtension = allExtensions.find((extension) => extension.EXTENSION_NAME === 'KHR_materials_specular') as
-    | (new (document: Document) => Extension)
-    | undefined;
-  const specular = specularExtension ? document.createExtension(specularExtension) : undefined;
-  // oxlint-disable-next-line eslint/max-params -- a material's PBR factors, read as one row per layer below.
-  const make = (name: string, rgb: Rgb, roughness: number, metallic = 0, specularFactor?: number): Material => {
-    const material = document
-      .createMaterial(name)
-      .setBaseColorFactor(linear(rgb))
-      .setRoughnessFactor(roughness)
-      .setMetallicFactor(metallic);
-    if (specularFactor !== undefined && specular) {
-      const property = (
-        specular as unknown as {
-          createSpecular: () => { setSpecularFactor: (v: number) => unknown };
-        }
-      ).createSpecular();
-      property.setSpecularFactor(specularFactor);
-      material.setExtension('KHR_materials_specular', property as unknown as Parameters<Material['setExtension']>[1]);
-    }
-    return material;
-  };
-  const clearcoatExtension = allExtensions.find(
-    (extension) => extension.EXTENSION_NAME === 'KHR_materials_clearcoat',
-  ) as (new (document: Document) => Extension) | undefined;
-  const clearcoat = clearcoatExtension ? document.createExtension(clearcoatExtension) : undefined;
-  // A solder mask: the diffuse body under the coat that is its surface.
-  const makeMask = (name: string, rgb: Rgb): Material => {
-    const material = make(name, rgb, maskRoughness, 0, maskSpecular);
-    if (clearcoat) {
-      const property = (
-        clearcoat as unknown as {
-          createClearcoat: () => {
-            setClearcoatFactor: (v: number) => unknown;
-            setClearcoatRoughnessFactor: (v: number) => unknown;
-          };
-        }
-      ).createClearcoat();
-      property.setClearcoatFactor(maskCoat.factor);
-      property.setClearcoatRoughnessFactor(maskCoat.roughness);
-      material.setExtension('KHR_materials_clearcoat', property as unknown as Parameters<Material['setExtension']>[1]);
-    }
-    return material;
-  };
-  const finish = finishColors[options.finish ?? 'enig'];
-  return {
-    core: make('pcb-core', coreStyle.color, coreStyle.roughness),
-    laminateFace: document
-      .createMaterial('pcb-laminate-face')
-      .setBaseColorFactor([...laminateFaceStyle.linear, 1])
-      .setRoughnessFactor(laminateFaceStyle.roughness)
-      .setMetallicFactor(0),
-    finish: make('pcb-finish', finish.color, finish.roughness, 1),
-    mask: {
-      top: makeMask('pcb-mask-top', regions.maskColor),
-      bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
-    },
-    maskOverCopper: {
-      top: makeMask('pcb-mask-copper-top', regions.maskOverCopperColor),
-      bottom: makeMask('pcb-mask-copper-bottom', regions.bottomMaskOverCopperColor),
-    },
-    maskOverHole: {
-      top: makeMask('pcb-mask-hole-top', regions.maskOverHoleColor),
-      bottom: makeMask('pcb-mask-hole-bottom', regions.bottomMaskOverHoleColor),
-    },
-    silkscreen: {
-      top: make('pcb-silkscreen-top', regions.silkColor, 0.65),
-      bottom: make('pcb-silkscreen-bottom', regions.bottomSilkColor, 0.65),
-    },
-  };
+/** The box that holds some points and all within a margin of them; none without points. */
+const boxAround = (points: readonly Point[], margin: number): Box[] => {
+  if (points.length === 0) {
+    return [];
+  }
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { x, y } of points) {
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  }
+  return [[x0 - margin, y0 - margin, x1 + margin, y1 + margin]];
 };
 
-/**
- * Extrude a region between two board heights and append it to `mesh` as one flat-shaded primitive, or, with `faces`,
- * as two (`split`): its walls in `material` and its top and bottom faces in `split`'s, divided by triangle normal.
- */
-// oxlint-disable-next-line eslint/max-params -- one slab is a region, a height span and a material, read as a row per layer.
-const addSlab = (
-  document: Document,
-  node: Node,
-  name: string,
-  region: CrossSection,
-  z0: number,
-  z1: number,
-  material: Material,
-  split?: { name: string; material: Material },
-): void => {
-  if (region.isEmpty() || z1 <= z0) {
-    return;
+/** Boxes that hold a stroke of a width along some points. */
+export const strokeBoxes = (points: readonly Point[], width: number): Box[] => {
+  const half = width / 2;
+  if (points.length === 1) {
+    return boxAround(points, half);
   }
-  const extruded = region.extrude(z1 - z0);
-  const solid = consume(() => extruded.translate([0, 0, z0]), extruded);
-  const mesh = solid.getMesh();
-  solid.delete();
-  const { numProp, vertProperties, triVerts } = mesh;
-  const triangleCount = triVerts.length / 3;
-  if (triangleCount === 0) {
-    return;
+  return points.slice(1).flatMap((to, index) => {
+    const from = points[index]!;
+    const [dx, dy] = [to.x - from.x, to.y - from.y];
+    const steps = Math.max(1, Math.ceil(Math.min(Math.abs(dx), Math.abs(dy)) / slantStep));
+    return Array.from({ length: steps }, (_, step): Box => {
+      const [ax, ay] = [from.x + (dx * step) / steps, from.y + (dy * step) / steps];
+      const [bx, by] = [from.x + (dx * (step + 1)) / steps, from.y + (dy * (step + 1)) / steps];
+      return [Math.min(ax, bx) - half, Math.min(ay, by) - half, Math.max(ax, bx) + half, Math.max(ay, by) + half];
+    });
+  });
+};
+
+/** The box that holds a rectangle turned about its centre, and all within a margin of it. */
+const turnedBox = (
+  { x, y }: Point,
+  { width, height, rotation = 0 }: { width: number; height: number; rotation?: number },
+  margin: number,
+): Box => {
+  const angle = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))];
+  const [halfX, halfY] = [(width * cos + height * sin) / 2 + margin, (width * sin + height * cos) / 2 + margin];
+  return [x - halfX, y - halfY, x + halfX, y + halfY];
+};
+
+const padBoxes = (pad: Element, margin: number): Box[] => {
+  if (pad['shape'] === 'polygon') {
+    return boxAround(pointsOf(pad['points']), margin);
   }
-  const positions = new Float32Array(triangleCount * 9);
-  // Each triangle's area-weighted normal, in the converter's scene frame.
-  const faces = new Float64Array(triangleCount * 3);
-  const touching: number[][] = Array.from({ length: vertProperties.length / numProp }, () => []);
-  for (let tri = 0; tri < triangleCount; tri++) {
-    const corners: Array<[number, number, number]> = [];
-    for (let corner = 0; corner < 3; corner++) {
-      const vertex = triVerts[tri * 3 + corner]!;
-      const px = vertProperties[vertex * numProp]!;
-      const py = vertProperties[vertex * numProp + 1]!;
-      const pz = vertProperties[vertex * numProp + 2]!;
-      // PCB (x, y, z) to the converter's scene (-x, z, y): a proper rotation, so winding holds.
-      corners.push([-px, pz, py]);
-      positions.set([-px, pz, py], tri * 9 + corner * 3);
-      touching[vertex]!.push(tri);
+  const diameter = pad['shape'] === 'circle' ? 2 * numberOf(pad, 'radius') : 0;
+  const [width, height] = [diameter || numberOf(pad, 'width'), diameter || numberOf(pad, 'height')];
+  const at = { x: numberOf(pad, 'x'), y: numberOf(pad, 'y') };
+  return [turnedBox(at, { width, height, rotation: numberOf(pad, 'ccw_rotation') }, margin)];
+};
+
+/** The centre of an element's drill, which lies in the drill; none for one that has no drill. */
+export const drillCenterOf = (element: Element): Point | undefined => {
+  switch (element.type) {
+    case 'pcb_via':
+    case 'pcb_hole': {
+      return { x: numberOf(element, 'x'), y: numberOf(element, 'y') };
     }
-    const [a, b, c] = corners as [[number, number, number], [number, number, number], [number, number, number]];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
-    faces.set([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], tri * 3);
-  }
-  const unit = (tri: number): [number, number, number] => {
-    const [x, y, z] = [faces[tri * 3]!, faces[tri * 3 + 1]!, faces[tri * 3 + 2]!];
-    const length = Math.hypot(x, y, z) || 1;
-    return [x / length, y / length, z / length];
-  };
-  // A corner's normal is the mean of the faces at its vertex within the crease angle of its own face, so a round
-  // outline's walls shade smoothly while the wall-to-top edge and sharp corners stay crisp.
-  const normals = new Float32Array(triangleCount * 9);
-  for (let tri = 0; tri < triangleCount; tri++) {
-    const own = unit(tri);
-    for (let corner = 0; corner < 3; corner++) {
-      let [x, y, z] = [0, 0, 0];
-      for (const other of touching[triVerts[tri * 3 + corner]!]!) {
-        const normal = unit(other);
-        if (normal[0] * own[0] + normal[1] * own[1] + normal[2] * own[2] >= creaseCosine) {
-          x += faces[other * 3]!;
-          y += faces[other * 3 + 1]!;
-          z += faces[other * 3 + 2]!;
-        }
-      }
-      const length = Math.hypot(x, y, z);
-      normals.set(length > 0 ? [x / length, y / length, z / length] : own, tri * 9 + corner * 3);
+    case 'pcb_plated_hole': {
+      return {
+        x: numberOf(element, 'x') + numberOf(element, 'hole_offset_x'),
+        y: numberOf(element, 'y') + numberOf(element, 'hole_offset_y'),
+      };
     }
-  }
-  const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer();
-  let target = node.getMesh();
-  if (!target) {
-    target = document.createMesh('pcb');
-    node.setMesh(target);
-  }
-  // A face of the slab's top or bottom looks along the board's normal (scene Y); a wall across it.
-  const isFace = (tri: number): boolean => Math.abs(unit(tri)[1]) > 0.5;
-  const parts: Array<{ name: string; material: Material; keep: (tri: number) => boolean }> = split
-    ? [
-        { name, material, keep: (tri) => !isFace(tri) },
-        { name: split.name, material: split.material, keep: isFace },
-      ]
-    : [{ name, material, keep: () => true }];
-  for (const part of parts) {
-    const kept = Array.from({ length: triangleCount }, (_, tri) => tri).filter((tri) => part.keep(tri));
-    if (kept.length === 0) {
-      continue;
+    default: {
+      return undefined;
     }
-    const pick = (source: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> => {
-      const out = new Float32Array(kept.length * 9);
-      for (const [index, tri] of kept.entries()) {
-        out.set(source.subarray(tri * 9, tri * 9 + 9), index * 9);
-      }
-      return out;
-    };
-    const primitive = document
-      .createPrimitive()
-      .setMaterial(part.material)
-      .setAttribute(
-        'POSITION',
-        document.createAccessor(`${part.name}-position`).setType('VEC3').setArray(pick(positions)).setBuffer(buffer),
-      )
-      .setAttribute(
-        'NORMAL',
-        document.createAccessor(`${part.name}-normal`).setType('VEC3').setArray(pick(normals)).setBuffer(buffer),
-      );
-    target.addPrimitive(primitive);
   }
 };
 
+/** The square that holds a drill, however it is turned. */
+const drillBox = (hole: Element, at: Point, margin: number): Box => {
+  const width = numberOf(hole, 'hole_width');
+  const slot = Math.hypot(width, numberOf(hole, 'hole_height', width));
+  const size = Math.max(numberOf(hole, 'hole_diameter'), slot);
+  return turnedBox(at, { width: size, height: size }, margin);
+};
+
+const platedHoleBoxes = (hole: Element, margin: number): Box[] => {
+  const at = { x: numberOf(hole, 'x'), y: numberOf(hole, 'y') };
+  const outline = pointsOf(hole['pad_outline']).map(({ x, y }) => ({ x: at.x + x, y: at.y + y }));
+  const diameter = numberOf(hole, 'outer_diameter');
+  const pad = {
+    width: Math.max(diameter, numberOf(hole, 'outer_width'), numberOf(hole, 'rect_pad_width')),
+    height: Math.max(diameter, numberOf(hole, 'outer_height'), numberOf(hole, 'rect_pad_height')),
+    rotation: numberOf(hole, 'ccw_rotation', numberOf(hole, 'rect_ccw_rotation')),
+  };
+  return [turnedBox(at, pad, margin), ...boxAround(outline, margin), drillBox(hole, drillCenterOf(hole) ?? at, margin)];
+};
+
+const pourBoxes = (pour: Element, margin: number): Box[] => {
+  switch (pour['shape']) {
+    case 'brep': {
+      return boxAround(ringOf((pour['brep_shape'] as BrepShape | undefined)?.outer_ring?.vertices), margin);
+    }
+    case 'polygon': {
+      return boxAround(refineTracedArcs(pointsOf(pour['points']), presentationArcResolution), margin);
+    }
+    default: {
+      return [
+        turnedBox(
+          (pour['center'] ?? { x: 0, y: 0 }) as Point,
+          {
+            width: numberOf(pour, 'width'),
+            height: numberOf(pour, 'height'),
+            rotation: numberOf(pour, 'rotation'),
+          },
+          margin,
+        ),
+      ];
+    }
+  }
+};
+
+const inkBoxes = (ink: Element, type: InkType): Box[] => {
+  const center = (ink['center'] ?? { x: 0, y: 0 }) as Point;
+  const stroke = numberOf(ink, 'stroke_width', 0.1);
+  const [width, height] = [numberOf(ink, 'width'), numberOf(ink, 'height')];
+  const rotation = numberOf(ink, 'ccw_rotation');
+  switch (type) {
+    case 'pcb_silkscreen_path': {
+      return strokeBoxes(pointsOf(ink['route']), stroke);
+    }
+    case 'pcb_silkscreen_line': {
+      const [from, to] = [
+        { x: numberOf(ink, 'x1'), y: numberOf(ink, 'y1') },
+        { x: numberOf(ink, 'x2'), y: numberOf(ink, 'y2') },
+      ];
+      return strokeBoxes([from, to], stroke);
+    }
+    case 'pcb_silkscreen_rect': {
+      return [turnedBox(center, { width, height }, stroke / 2)];
+    }
+    case 'pcb_silkscreen_circle': {
+      const size = 2 * numberOf(ink, 'radius');
+      return [turnedBox(center, { width: size, height: size }, stroke / 2)];
+    }
+    case 'pcb_silkscreen_pill': {
+      return [turnedBox(center, { width, height, rotation }, silkOutlineWidth / 2)];
+    }
+    case 'pcb_silkscreen_oval': {
+      const size = { width: 2 * numberOf(ink, 'radius_x'), height: 2 * numberOf(ink, 'radius_y'), rotation };
+      return [turnedBox(center, size, silkOutlineWidth / 2)];
+    }
+    case 'pcb_silkscreen_graphic': {
+      return boxAround(ringOf((ink['brep_shape'] as BrepShape | undefined)?.outer_ring?.vertices), 0);
+    }
+    case 'pcb_silkscreen_text': {
+      const { segments, strokeWidth } = textSegments(ink);
+      return boxAround(segments.flat(), strokeWidth / 2);
+    }
+  }
+};
+
+/** What names an element or ties it to the rest of the circuit, and draws nothing. */
+const naming = /_(?:ids?|key)$|^port_hints$/u;
+const unnamed = (element: Element): Element =>
+  Object.fromEntries(Object.entries(element).filter(([name]) => !naming.test(name))) as Element;
+
+const bothSides = ['top', 'bottom'] as const;
+
+/** The sides an element of one side lies on. */
+const sideOf = (element: Element): Side[] => layersOf(element).slice(0, 1);
+
 /**
- * Build the layered board for every `pcb_board` in `circuitJson` and return its node, in the
- * converter's scene frame (Y-up millimetres). Returns `undefined` when the circuit has no board.
+ * What of a circuit shapes a board, and where: everything {@link collectRegions} draws, each trace by its segments.
  *
- * @param document - The glTF document to add the board to.
- * @param circuitJson - The settled circuit JSON.
- * @param options - The pad finish.
- * @returns The board node, or `undefined` without a board.
- * @public
+ * @param elements - The circuit JSON.
+ * @param reach - How far copper, and an opening or a drill, shape the mask beyond themselves, millimetres.
+ * @returns The marks, in circuit order.
  */
-export const buildPresentationBoard = async (
-  document: Document,
-  circuitJson: ReadonlyArray<{ type: string }>,
-  options: BoardPresentationOptions = {},
-): Promise<Node | undefined> => {
-  const elements = circuitJson as Element[];
-  const boards = elements.filter((element) => element.type === 'pcb_board');
-  if (boards.length === 0) {
-    return undefined;
-  }
-  const { getManifoldModule } = await import('@tscircuit/manifold-2d');
-  const m = await getManifoldModule();
-  const { addDrapedLayer, addFinish, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
-  const { addBoreWall } = await import('#engine/bore-wall.js');
-  const shapes = createShapes(m);
-  const root = document.createNode('pcb');
-  // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
-  // without reading material names (electronics viewer charter, GLB carrier).
-  const declare = (role: 'core' | 'barrel' | 'finish' | 'mask' | 'silkscreen', side?: 'top' | 'bottom'): void => {
-    for (const primitive of root.getMesh()?.listPrimitives() ?? []) {
-      if (!('tauElectricalRole' in primitive.getExtras())) {
-        primitive.setExtras({
-          ...primitive.getExtras(),
-          tauElectricalRole: role,
-          ...(side === undefined ? {} : { tauElectricalSide: side }),
+export const marksOf = (
+  elements: readonly Element[],
+  reach: { readonly copper: number; readonly opening: number },
+): Mark[] =>
+  elements.flatMap((element): Mark[] => {
+    if (element.type === 'pcb_cutout') {
+      return [{ element: unnamed(element), layer: 'cutout', sides: bothSides, boxes: [] }];
+    }
+    if (!isDrawn(element)) {
+      return [];
+    }
+    const feature = (boxes: readonly Box[], sides: readonly Side[] = sideOf(element)): Mark[] => [
+      { element: unnamed(element), layer: 'feature', sides, boxes },
+    ];
+    // An opening is wider than its pad.
+    const around = (opening: number): number => Math.max(reach.copper, opening + reach.opening);
+    const at = { x: numberOf(element, 'x'), y: numberOf(element, 'y') };
+    switch (element.type) {
+      case 'pcb_smtpad': {
+        return feature(padBoxes(element, around(numberOf(element, 'soldermask_margin', maskExpansion))));
+      }
+      case 'pcb_soldermask_opening': {
+        return feature(padBoxes(element, reach.opening));
+      }
+      case 'pcb_plated_hole': {
+        return feature(platedHoleBoxes(element, around(maskExpansion)), bothSides);
+      }
+      case 'pcb_via': {
+        const size = Math.max(numberOf(element, 'outer_diameter', 0.6), numberOf(element, 'hole_diameter', 0.3));
+        const box = turnedBox(at, { width: size, height: size }, around(maskExpansion));
+        return feature([box], bothSides);
+      }
+      case 'pcb_hole': {
+        return feature([drillBox(element, at, around(holeMaskExpansion))], bothSides);
+      }
+      case 'pcb_trace': {
+        const route = Array.isArray(element['route']) ? (element['route'] as Element[]) : [];
+        return route.slice(1).flatMap((to, index): Mark[] => {
+          const from = route[index]!;
+          const wire = wireBetween(from, to);
+          const layer = wire?.['layer'];
+          if (!wire || (layer !== 'top' && layer !== 'bottom')) {
+            return [];
+          }
+          const ends = [from, to].map((point) => ({ x: numberOf(point, 'x'), y: numberOf(point, 'y') }));
+          const width = Math.max(
+            numberOf(wire, 'width', 0.15),
+            numberOf(wire, 'start_width'),
+            numberOf(wire, 'end_width'),
+          );
+          return [
+            {
+              element: { type: 'pcb_trace', route: [unnamed(from), unnamed(to)] },
+              layer: 'feature',
+              sides: [layer],
+              boxes: strokeBoxes(ends, width + 2 * reach.copper),
+            },
+          ];
         });
+      }
+      case 'pcb_copper_pour': {
+        return feature(pourBoxes(element, reach.copper));
+      }
+      default: {
+        return [
+          {
+            element: unnamed(element),
+            layer: 'ink',
+            sides: sideOf(element),
+            boxes: inkBoxes(element, element.type),
+          },
+        ];
       }
     }
-  };
-
-  for (const board of boards) {
-    const regions = collectRegions(shapes, elements, board);
-    // Every region and intermediate cross-section of this board is freed once its slabs are meshed.
-    const owned = new Set<CrossSection>([
-      regions.outline,
-      ...regions.drills,
-      ...regions.bores,
-      ...regions.barrels,
-      ...Object.values(regions.sides).flatMap((side) => Object.values(side).flat()),
-    ]);
-    const own = (section: CrossSection): CrossSection => {
-      owned.add(section);
-      return section;
-    };
-    try {
-      const materials = createMaterials(document, regions, options);
-      const { outline, thickness } = regions;
-      const half = thickness / 2;
-      const drills = own(shapes.union(regions.drills));
-      const coreArea = own(outline.subtract(drills));
-      // Everything but the open bores: the core and the plating lining its drills, which the copper, finish and mask
-      // above cover out to the bore's edge.
-      const boreUnion = own(shapes.union(regions.bores));
-      const boardArea = own(outline.subtract(boreUnion));
-
-      // The laminate's routed edge and drilled walls, and its moulded faces in their own material: one extrusion, split
-      // by triangle normal, so nothing is added or coplanar.
-      addSlab(document, root, 'core', coreArea, -half, half, materials.core, {
-        name: 'laminate-face',
-        material: materials.laminateFace,
-      });
-      declare('core');
-      // The plating lining each drill, cut where another hole overlaps it, as drilling does.
-      const barrels = own(own(shapes.union(regions.barrels)).intersect(boardArea));
-      const sideRegions = (['top', 'bottom'] as const).map((side) => {
-        const {
-          copper: copperParts,
-          openings: openingParts,
-          silkscreen: silkParts,
-          tents: tentParts,
-        } = regions.sides[side];
-        const copperUnion = own(shapes.union(copperParts));
-        const copper = own(copperUnion.intersect(boardArea));
-        const openings = own(shapes.union(openingParts));
-        // A tented via's mask covers its drill too: a dimple sunk from the mask over its pad.
-        const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
-        return { side, copperUnion, copper, openings, tents, silkParts, exposed: own(copper.intersect(openings)) };
-      });
-      const [topRegions, bottomRegions] = sideRegions as [(typeof sideRegions)[0], (typeof sideRegions)[0]];
-      // Only the plating's face into the bore is drawn, from mouth to mouth: its outer face lies against the core's
-      // drilled wall and its ends under the pad's finish or mask, where neither can be seen. Where the finish is
-      // exposed it rounds over onto the pad through the plating knee; where the mask covers the rim it ends at the
-      // core face.
-      if (
-        !barrels.isEmpty() &&
-        addBoreWall(
-          document,
-          root,
-          {
-            barrels,
-            bores: boreUnion,
-            outline,
-            sides: {
-              top: { exposed: topRegions.exposed, tents: topRegions.tents, copper: topRegions.copper },
-              bottom: { exposed: bottomRegions.exposed, tents: bottomRegions.tents, copper: bottomRegions.copper },
-            },
-          },
-          {
-            half,
-            wall: barrelWall,
-            mouths: {
-              finish: padSurfaceHeight,
-              maskOverCopper: copperThickness + maskThicknessOverCopper,
-              maskOverLaminate: maskThickness,
-            },
-            finish: materials.finish,
-            name: 'barrels',
-          },
-        )
-      ) {
-        declare('barrel');
-      }
-
-      for (const { side, copperUnion, copper, openings, tents, silkParts, exposed } of sideRegions) {
-        const raised = own(copper.add(tents));
-        const maskArea = own(own(boardArea.add(tents)).subtract(openings));
-        const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
-        // The finish's edge rounds over from the pad's own outline, drills filled, so it stays level up to a drill's
-        // wall, where the bore wall's knee continues it, and square where an opening cuts across a trace. It stops at
-        // the drill wall with no wall of its own: the knee covers the plating ring.
-        addFinish(document, root, exposed, {
-          side,
-          half,
-          top: padSurfaceHeight,
-          copper: own(copperUnion.intersect(outline)),
-          material: materials.finish,
-          cut: own(barrels.intersect(exposed)),
-        });
-        declare('finish', side);
-        // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
-        // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Measured
-        // from the copper's outline, it fillets up from the laminate mask to its thinnest cover on the copper's knee,
-        // above the exposed finish, and rounds over to the ridge top, as liquid photoimageable mask levels around a
-        // conductor, so the board catches a highlight along each trace and no part of an exposed stub stands above
-        // the mask beside it. No copper is drawn under the mask, so no copper wall can show beside the thinner mask
-        // over the laminate. The mask's tone changes on the copper's outline, in one surface with no hidden wall there
-        // for the viewer's depth bias to reveal.
-        const surface = addMaskBevel(document, root, maskArea, {
-          side,
-          half,
-          foot: maskThickness,
-          knee: copperThickness + maskThicknessOverKnee,
-          top: copperThickness + maskThicknessOverCopper,
-          elements,
-          copper: raised,
-          material: materials.maskOverCopper[side],
-          laminate: materials.mask[side],
-          tents: { region: tents, material: materials.maskOverHole[side] },
-        });
-        declare('mask', side);
-        try {
-          // Silkscreen is ink printed on the cured mask, so it lies on the mask's surface at one ink thickness: up a
-          // trace's bevel, along its ridge and into a tented via's dimple, in one piece. It stands on the mask rather
-          // than inside the board, so the viewer's slope-scaled depth bias, which pushes the board's faces back at
-          // grazing angles, has no buried silk wall to reveal through the mask in front of it.
-          addDrapedLayer(document, root, silk, {
-            surface,
-            side,
-            half,
-            thickness: silkscreenThickness,
-            material: materials.silkscreen[side],
-          });
-          declare('silkscreen', side);
-        } finally {
-          freeMaskSurface(surface);
-        }
-      }
-    } finally {
-      for (const section of owned) {
-        section.delete();
-      }
-    }
-  }
-  return root;
-};
+  });

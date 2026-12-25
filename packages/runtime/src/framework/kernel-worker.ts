@@ -626,6 +626,26 @@ export type ResolvedMiddleware = {
 };
 
 /**
+ * Drop a digest that names the content a middleware received rather than the content it returned.
+ * @param result - What the middleware returned.
+ * @param received - What its handler gave it, or `undefined` when it answered without calling it.
+ * @returns The result, without a digest its content does not have.
+ */
+const withoutStaleDigest = (result: RenderResult, received: RenderResult | undefined): RenderResult => {
+  if (
+    !result.success ||
+    !received?.success ||
+    result.data.digest === undefined ||
+    result.data.digest !== received.data.digest ||
+    result.data.content === received.data.content
+  ) {
+    return result;
+  }
+  const { digest: _digest, ...data } = result.data;
+  return { ...result, data };
+};
+
+/**
  * The publication hold of one transient frame: its results publish only if a commit adopts them.
  * @param documentId - The document the frame belongs to.
  * @param evaluationId - The frame's evaluation.
@@ -5309,7 +5329,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
         for (let index = activeMiddleware.length - 1; index >= 0; index--) {
           const { middleware, id } = activeMiddleware[index]!;
-          const inner = chain;
+          let received: RenderResult | undefined;
+          const next = chain;
+          const inner: typeof chain = async (innerInput) => {
+            received = await next(innerInput);
+            return received;
+          };
           const middlewareRuntime = runtimes.get(id)!;
           const middlewareName = middleware.name;
           const wrapHook = middleware.wrapRender!;
@@ -5330,7 +5355,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
                 middlewareRuntime,
               );
               span.end();
-              return chainResult;
+              return withoutStaleDigest(chainResult, received);
             } catch (error) {
               span.end();
               // A superseded or closed operation is aborted, not failed: its caller drops it.

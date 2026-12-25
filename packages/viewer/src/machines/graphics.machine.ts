@@ -321,6 +321,8 @@ export type GltfPresentationTelemetry = Readonly<{
         | 'parse'
         /** Present only when the result was written into the presented buffers in place (D22). */
         | 'inPlace'
+        /** Matching the presented geometry; present only when the new scene kept some of it. */
+        | 'reuse'
         | 'manifest'
         | 'annotation'
         | 'topologySubmit'

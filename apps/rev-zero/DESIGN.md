@@ -160,6 +160,14 @@ In Rev0:
 - On an iPhone it lies underneath. A menu button moves the open screen aside, and its edge stays in sight as the way back. The app starts at a new project.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
+### Settings
+
+- A list of parts, each with a symbol and one word. A part that holds one choice shows it at the end of its row.
+- On a phone a part opens its page. On an iPad the list stays on the left, and something is always open on the right.
+- Every row does something or says something true. A part with nothing in it is not listed.
+- Changes count at once. There is nothing to save, so closing never loses anything.
+- What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
+
 ### Conversation
 
 - It lies over the model behind a thin veil, so the words and the thing they are about are seen together.

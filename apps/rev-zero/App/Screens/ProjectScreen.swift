@@ -42,6 +42,11 @@ struct ProjectScreen: View {
                 name = document.project.name
                 isRenaming = true
             }
+            Button("Project settings", systemImage: "gearshape") {
+                // On a phone the panel is a sheet too, and there is room for one.
+                if isCovered { app.panel = nil }
+                app.projectInSettings = document.project
+            }
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }

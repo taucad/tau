@@ -150,8 +150,9 @@ final class ModelDocument: Identifiable {
         save()
     }
 
-    func pin(_ isPinned: Bool) {
-        project.pinned = isPinned ? true : nil
+    /// Change what is written down about the project, not its model.
+    func note(_ change: (inout Project) -> Void) {
+        change(&project)
         save()
     }
 

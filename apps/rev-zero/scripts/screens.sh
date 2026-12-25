@@ -65,7 +65,7 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects sidebar examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+for view in welcome projects sidebar examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings settings-usage settings-assistant settings-account project-general project-setup project-usage licences; do
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -73,14 +73,17 @@ for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-
 grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
 # A hand moves the forearm in one step that undo takes back.
 grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+# What a project's settings add to every request.
+grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$out/project-setup-light.log" || failed=1
+grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$out/project-setup-light.log" || failed=1
 # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-for view in welcome projects sidebar model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+for view in welcome projects sidebar model composer photos models effort kernels reply parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
 # One of the sizes for people who need large text.
 xcrun simctl ui "$device" content_size accessibility-extra-large
 prefix=large-text-
-for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
+for view in welcome projects model composer models reply-parameters parameters parts conversation settings settings-usage project-setup; do shoot "$view" light || failed=1; done
 prefix=
 xcrun simctl ui "$device" content_size large
 # A model made with a library from inside the app, and what the assistant reads about one of its modules.
@@ -126,7 +129,7 @@ xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-
-for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings assembly-parts sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
+for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
 for view in projects sidebar; do shoot "$view" dark || failed=1; done
 cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then

@@ -15,6 +15,10 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var chat: [ChatEntry] = []
     /// Kept at the top of the project list. Missing means no.
     var pinned: Bool?
+    /// What the person wants the assistant to keep in mind here.
+    var instructions: String?
+    /// What it gets with every request here.
+    var context: [ContextItem]?
 
     init(name: String, entry: String? = nil) {
         id = UUID()

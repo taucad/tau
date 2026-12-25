@@ -206,6 +206,8 @@ const longArc = 4.2;
  * the circle's seam only if what is gone is a tenth of the shorter side or more, which is half the circle at most.
  */
 const leastSpan = 0.32;
+/** What the vertices of a shell are off by to the kernel, 0.001 mm, and as much again for what comes near them. */
+const shellRoom = 0.003;
 /** The least sine of the angle at which a wall that turns may cross a plane or meet the next one: past it the kernel makes one face of two. */
 const leastAngle = 0.01;
 
@@ -521,6 +523,8 @@ export function* guardBooleans({
     }
     return extent;
   };
+  /** How much farther apart than others the faces of two operands stay, one of which is a shell. */
+  let ease: Term | undefined;
   type Sides = Pick<Face, 'hull' | 'directions' | 'across' | 'r' | 'bore'> & { p?: Vec; n?: Vec3 };
   /** The middle of some bounds at the base. */
   const middleOf = (hull: readonly Bound[]): Vec3 => {
@@ -532,7 +536,7 @@ export function* guardBooleans({
   };
   /** Keep two numbers of the program in their order at the base. */
   // oxlint-disable-next-line max-params -- a name, two numbers and the room between them.
-  const keepOrder = (name: string, a: Term, b: Term, room?: Term): void => {
+  const keepOrder = (name: string, a: Term, b: Term, room = ease): void => {
     const [low, high] = a.v < b.v ? [a, b] : [b, a];
     const best: Way = { low: () => past(low, room), high: () => high };
     separations.push({ name, gap: high.v - low.v - (room?.v ?? 0), best, ways: [best] });
@@ -548,7 +552,7 @@ export function* guardBooleans({
    * `room`, by more than that.
    */
   // oxlint-disable-next-line max-params -- two sides, a name, the axis a direction must be across and the room.
-  const apart = (f: Sides, g: Sides, name: string, across?: Vec3, room?: Term): boolean => {
+  const apart = (f: Sides, g: Sides, name: string, across?: Vec3, room = ease): boolean => {
     const least = leastGap + (room?.v ?? 0);
     let gap = least;
     let best: Separation['best'] | undefined;
@@ -735,7 +739,7 @@ export function* guardBooleans({
       }
       for (const end of other.caps) {
         const gap = sub(along(end.p, n), along(f.p, n));
-        if (Math.abs(gap.v) > leastGap) {
+        if (Math.abs(gap.v) > leastGap + (ease?.v ?? 0)) {
           keepOrder(`${name}: parallel faces keep their order`, along(end.p, n), along(f.p, n));
         } else if (!share(end, f)) {
           return false;
@@ -780,53 +784,45 @@ export function* guardBooleans({
     }
     const label = `${name}: walls keep crossing`;
     const { ends } = wall as Wall;
+    /** Keep a number positive, if it is with room to spare at the base. */
+    const firm = (value: Term): boolean => {
+      const kept = ease ? sub(value, ease) : value;
+      const isFirm = kept.v > leastGap;
+      if (isFirm) {
+        push(label, kept);
+      }
+      return isFirm;
+    };
     if (g.r) {
       // Through a whole circle: each end is inside it, or past it along the side.
       const t = cross3(e, n);
-      const across = sub(along(wall.p, n), along(g.p, n));
-      const off = sub(mul(g.r, 0.99), abs(across));
-      if (off.v < leastGap) {
-        return false;
-      }
-      push(label, off);
-      const half = math.sqrt(sub(mul(g.r, g.r), mul(across, across)));
+      const off = sub(along(wall.p, n), along(g.p, n));
+      const half = math.sqrt(sub(mul(g.r, g.r), mul(off, off)));
       const known = crossings.get(g) ?? [];
       crossings.set(g, known);
-      for (const end of ends) {
+      const isCrossed = ends.every((end) => {
         const by = sub(along(end, t), along(g.p, t));
-        const inside = sub(g.r, math.vlen(vsub(end, vadd(g.p, vmul(kv(e), sub(along(end, e), along(g.p, e)))))));
-        const kept = inside.v > leastGap ? inside : sub(math.held(by), g.r);
-        if (kept.v < leastGap) {
-          return false;
+        if (firm(sub(g.r!, hypot(off, by)))) {
+          return true;
         }
-        push(label, kept);
-        if (kept !== inside) {
-          const at = vadd(vmul(kv(n), across), vmul(kv(t), mul(half, Math.sign(by.v))));
-          for (const other of known) {
-            const span = sub(math.vlen(vsub(at, other)), mul(g.r, leastSpan));
-            if (span.v < leastGap) {
-              return false;
-            }
-            push(label, span);
-          }
-          known.push(at);
-        }
+        const at = vadd(vmul(kv(n), off), vmul(kv(t), mul(half, Math.sign(by.v))));
+        const isApart = known.every((other) => firm(sub(math.vlen(vsub(at, other)), mul(g.r!, leastSpan))));
+        known.push(at);
+        return isApart && firm(sub(math.held(by), g.r!));
+      });
+      if (!isCrossed || !firm(sub(mul(g.r, 0.99), abs(off)))) {
+        return false;
       }
-    }
-    const place = along(g.p, g.n);
-    const offs = (g.r ? [] : ends).map((end) => sub(along(end, g.n), place));
-    const steep = g.r
-      ? g.r
-      : sub(math.held(sub(offs[1]!, offs[0]!)), mul(math.vlen(vsub(ends[1], ends[0])), leastAngle));
-    if (steep.v < leastGap || !offs.every((off) => Math.abs(off.v) > leastGap || vanishes(off, label))) {
-      return false;
-    }
-    if (wall.turns) {
-      push(label, steep);
-    }
-    for (const [index, off] of offs.entries()) {
-      if (Math.abs(off.v) > leastGap) {
-        keepOrder(label, along(ends[index]!, g.n), place);
+    } else {
+      const place = along(g.p, g.n);
+      const offs = ends.map((end) => sub(along(end, g.n), place)) as [Term, Term];
+      // One that keeps its direction keeps its angle too.
+      const steep = sub(math.held(sub(offs[1], offs[0])), mul(math.vlen(vsub(ends[1], ends[0])), leastAngle));
+      if (
+        !(wall.turns ? firm(steep) : steep.v > leastGap) ||
+        !offs.every((off) => vanishes(off, label) || firm(math.held(off)))
+      ) {
+        return false;
       }
     }
     return faces.every((h) => {
@@ -864,7 +860,7 @@ export function* guardBooleans({
     }
     if (differences && f.r === undefined) {
       const [d] = differences as [Term];
-      demand(Math.abs(d.v) > leastGap, 'faces that cross or touch');
+      demand(Math.abs(d.v) > leastGap + (ease?.v ?? 0), 'faces that cross or touch');
       keepOrder(`${name}: parallel faces keep their order`, along(f.p, f.n), along(g.p, f.n));
       return undefined;
     }
@@ -1335,6 +1331,7 @@ export function* guardBooleans({
 
   for (const [index, { operation, cut, operands, profiles }] of booleans.entries()) {
     const name = `${operation} ${String(index)}`;
+    ease = undefined;
     try {
       const [left, right] = operands.map((solid) => solid.region);
       if (profiles) {
@@ -1353,6 +1350,7 @@ export function* guardBooleans({
         all.push(...(yield* keep(leaf)).faces);
       }
       faces = all;
+      ease = [...leavesOf(left!), ...others].some(({ needs, rounds }) => needs ?? rounds) ? term(shellRoom) : undefined;
       for (const a of leavesOf(left!)) {
         const first = yield* keep(a);
         for (const b of others) {
@@ -1402,6 +1400,7 @@ export function* guardBooleans({
   }
   // ---- finders of edges on extrusions along one axis
   const left: FinderUse[] = [];
+  ease = undefined;
   for (const use of finders) {
     const { region } = use.operand;
     if (!region || use.elements !== 'edges') {

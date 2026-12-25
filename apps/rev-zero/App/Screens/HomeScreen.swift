@@ -12,10 +12,12 @@ struct HomeScreen: View {
         @Bindable var app = app
         NavigationStack {
             ScrollView {
-                if app.isLoaded, app.projects.isEmpty { welcome } else { grid }
+                if isWelcome { welcome } else { grid }
             }
             .background(Theme.canvas)
-            .navigationTitle("Rev0")
+            // On the welcome the mark is the name, so the bar does not say it a second time.
+            .navigationTitle(isWelcome ? "" : "Rev0")
+            .toolbarTitleDisplayMode(isWelcome ? .inline : .large)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
@@ -49,11 +51,15 @@ struct HomeScreen: View {
         }
     }
 
+    /// Nothing made yet: the mark and a few things to ask for.
+    private var isWelcome: Bool { app.isLoaded && app.projects.isEmpty }
+
     private var welcome: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            // At its own size, where every pixel of the mark is two points.
+            // At its own size, where every pixel of the mark is two points. It is this screen's title.
             Image("Mark")
-                .accessibilityHidden(true) // The title above already says Rev0.
+                .accessibilityLabel("Rev0")
+                .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, Theme.gap)
             Text("Describe a thing. Get a model you can turn, resize and print.")
                 .font(.title2.weight(.semibold))
@@ -62,7 +68,7 @@ struct HomeScreen: View {
         }
         .padding(Theme.pad)
         .frame(maxWidth: 560)
-        // The scroll view is as wide as this, and the title stands in the scroll view.
+        // One column in the middle of a wide screen.
         .frame(maxWidth: .infinity)
     }
 

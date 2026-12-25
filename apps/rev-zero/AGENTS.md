@@ -17,8 +17,6 @@ These rules apply here only and win over the repository's.
 
 `rev-zero` is this app's trunk. Work on a branch from it and open the pull request against it. Nothing goes to `main` yet.
 
-Merge a pull request as soon as its own checks are green, and do not hold it for another's build. A merge never cancels a TestFlight upload: one runs at a time, and the next carries every merge that arrived meanwhile. The merged trunk is built and photographed again afterwards; if that fails, fix it forward at once.
-
 ## Performance and memory
 
 The web version ran out of memory. Growth is a defect.

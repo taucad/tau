@@ -230,6 +230,34 @@ const clausesOf = (operation: TracedOperation, finder: 'FaceFinder' | 'EdgeFinde
   return [{ op: `${finder}.inPlane`, args: ['no rule for this selection', ...parameterNodes(reached)] }];
 };
 
+/** The standard plane whose normal is a direction the library is given; undefined for any that is along no axis. */
+const planeAcross = (direction: unknown = 'Z'): string | undefined => {
+  const named = typeof direction === 'string' && axisNames.has(direction);
+  const vector: unknown = named ? ['X', 'Y', 'Z'].map((axis) => Number(axis === direction)) : direction;
+  if (!Array.isArray(vector) || vector.length !== 3 || !vector.every((item) => typeof item === 'number')) {
+    return undefined;
+  }
+  const along = vector.findIndex(Boolean);
+  return vector.filter(Boolean).length === 1
+    ? [
+        ['YZ', 'ZY'],
+        ['ZX', 'XZ'],
+        ['XY', 'YX'],
+      ][along]![vector[along]! > 0 ? 0 : 1]
+    : undefined;
+};
+
+/** One number less another, as the lift reads it. */
+const difference = (a: Value, b: Value): unknown => {
+  const [left, right] = [a, b].map((value) => nodeOf(value) ?? (value as number)) as [
+    ScalarNode | number,
+    ScalarNode | number,
+  ];
+  const valueOf = (value: ScalarNode | number): number => (typeof value === 'number' ? value : value.value);
+  const value = valueOf(left) - valueOf(right);
+  return typeof left === 'number' && typeof right === 'number' ? value : { value, op: 'sub', operands: [left, right] };
+};
+
 /** Direct mappings, by operation; undefined when the argument form has no rule. */
 const mapOperation = (operation: TracedOperation): Step | undefined => {
   const { op, receiver, args } = operation;
@@ -327,17 +355,35 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
           }
         : undefined;
     }
+    case 'makeBox': {
+      const [from, to] = args;
+      if (!isPoint(from, 3) || !isPoint(to, 3) || !trailing(args, 2)) {
+        return undefined;
+      }
+      return {
+        inputs: [],
+        writes: [
+          { op: 'draw', args: [[from[0], from[1]]] },
+          { op: 'Pen.hLineTo', args: [to[0]] },
+          { op: 'Pen.vLineTo', args: [to[1]] },
+          { op: 'Pen.hLineTo', args: [from[0]] },
+          { op: 'Pen.close', args: [] },
+          { op: 'Drawing.sketchOnPlane', args: ['XY', from[2]] },
+          { op: 'Sketch.extrude', args: [difference(to[2]!, from[2]!)] },
+        ],
+      };
+    }
     case 'makeCylinder': {
       const [radius, height, location, direction] = args;
-      const upright = direction === undefined || direction === 'Z' || isConstant(direction, [0, 0, 1]);
-      if (!isValue(radius) || !isValue(height) || !upright || !(location === undefined || isPoint(location, 3))) {
+      const plane = planeAcross(direction);
+      if (!isValue(radius) || !isValue(height) || !plane || !(location === undefined || isPoint(location, 3))) {
         return undefined;
       }
       return {
         inputs: [],
         writes: [
           { op: 'drawCircle', args: [radius] },
-          { op: 'Drawing.sketchOnPlane', args: [] },
+          { op: 'Drawing.sketchOnPlane', args: [plane] },
           { op: 'Sketch.extrude', args: [height] },
           ...(location === undefined ? [] : [{ op: 'Shape.translate', args: [location] }]),
         ],

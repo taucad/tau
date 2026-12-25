@@ -51,6 +51,9 @@ const moved: Record<string, string> = {
   // The table of the kernel has a loop that is open by a step of its 32-bit angles, on a radius of 7 m.
   'arc-flattest.ts': `draw([0, 0]).hLine(13.379).threePointsArcTo([4.683738039366839, 12.644],
     [11.440620952236728 + 0.2 - p.x, 2.823575899793501]).lineTo([0, 19.806]).closeWithMirror().sketchOnPlane().extrude(11.547)`,
+  'box.ts': `makeBox([-10, 20, 12], [10, -10, 0]).cut(makeBox([-3, -3, 4 + p.x], [3, 3, 20]))`,
+  'lying.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [15, p.x, 10], [-1, 0, 0]))`,
+  'lying-blind.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [0, p.x - 25, 10], 'Y'))`,
   'leaf-fuse.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).fuse(${leaf}.translate([p.x, 0, 10]))`,
   'leaf-cut.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).cut(${leaf}.translate([p.x, 0, 6]))`,
   'leaf-drawn.ts': leaf.replace('[0, 0]', '[p.x, 0]'),
@@ -239,7 +242,8 @@ const sources: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(moved).map(([name, model]) => [
       name,
-      `import { draw, drawCircle, drawRectangle, drawRoundedRectangle } from 'replicad';
+      `import { draw, drawCircle, drawRectangle, drawRoundedRectangle, makeBaseBox, makeBox, makeCylinder }
+         from 'replicad';
        export const defaultParams = { x: 0, y: 0 };
        export default (p: typeof defaultParams) => ${model};`,
     ]),
@@ -477,6 +481,10 @@ describe('boolean guards', () => {
     ['arc-to.ts', 'an arc turns the other way', -9],
     ['arc-to.ts', 'an arc grows past a quarter', 4.1],
     ['arc-flattest.ts', 'an arc is too flat for the 32-bit words of the table', 0.2],
+    ['box.ts', 'a pocket reaches through a box', -4.0001],
+    ['box.ts', 'a pocket leaves a box', 8],
+    ['lying.ts', 'a lying hole reaches a side', 6],
+    ['lying-blind.ts', 'a blind hole breaks through', 5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -542,6 +550,10 @@ describe('boolean guards', () => {
     ['arc-to.ts', -7.5],
     ['arc-to.ts', 3.9],
     ['arc-flattest.ts', 0.1],
+    ['box.ts', 7.9],
+    ['box.ts', -3.99],
+    ['lying.ts', -5.9],
+    ['lying-blind.ts', 4.9],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

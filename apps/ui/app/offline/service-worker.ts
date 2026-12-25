@@ -89,7 +89,12 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
-import { readBootTierStored, readVersionPointers, readVersionWhole } from '#offline/version-records.js';
+import {
+  readBootTierStored,
+  readVersionPointers,
+  readVersionSettled,
+  readVersionWhole,
+} from '#offline/version-records.js';
 import type {
   CatalogueGroup,
   FillClock,
@@ -136,7 +141,7 @@ type FetchEventLike = LifecycleEvent & {
 };
 /** The worker global, as far as this file uses it (the DOM library has no `ServiceWorkerGlobalScope`). */
 type WorkerScope = {
-  readonly location: { readonly origin: string };
+  readonly location: { readonly origin: string; readonly href: string };
   readonly navigator: {
     readonly onLine: boolean;
     readonly locks: LockManager;
@@ -498,17 +503,19 @@ scope.addEventListener('install', (event) => {
       ) {
         await postToPages({ ...installMessage(), bootTierStored });
       }
-      // I4: an update to a device that holds a whole version stores its diff here, after the boot tier, unless this is a
-      // retry of a cut install of this build or `Save-Data` is on without the person's request.
+      // I4: an update to a device that holds a whole or settled version (OW7) stores its diff here, after the boot tier,
+      // unless this is a retry of a cut install of this build or `Save-Data` is on without the person's request.
       const pointers = await settle(readVersionPointers(versions, origin));
-      const activeWhole =
-        pointers?.active !== undefined &&
-        pointers.active !== workerBuildId &&
-        (await settle(readVersionWhole(versions, origin, pointers.active))) !== undefined;
+      const active = pointers?.active;
+      const activeHeld =
+        active !== undefined &&
+        active !== workerBuildId &&
+        ((await settle(readVersionWhole(versions, origin, active))) !== undefined ||
+          (await settle(readVersionSettled(versions, origin, active))) !== undefined);
       if (
         await runsDiffBatch({
           retry,
-          activeWhole,
+          activeHeld,
           saveDataBlocks: async () => saveDataBlocksFill(scope.navigator, scope.indexedDB),
         })
       ) {
@@ -618,6 +625,29 @@ scope.addEventListener('activate', (event) => {
 let fillStoppedForQuota = false;
 /** What this worker start remembers of the catalogue's failures (Retry). */
 const fillTracker = createFillTracker();
+/** The catalogue in the order the fill takes it: the version-state answer's headroom check reads its next entry. */
+const fillCatalogueOrder = fillOrder(catalogue);
+/** The storage estimate, or `undefined` where the browser gives none or refuses. */
+const estimateStorage = async (): Promise<Readonly<{ usage?: number; quota?: number }> | undefined> =>
+  settle(scope.navigator.storage?.estimate() ?? Promise.resolve(undefined));
+
+/**
+ * The witness (OW7, Failure classes): a `HEAD` of this worker's own script past every cache. Any HTTP answer proves the
+ * link up, so a fetch that the network rejected while it answers was refused to the worker alone (a content blocker, a
+ * proxy rule). The batch aborts it after `witnessTimeout` (5 s) or at its abort bound.
+ */
+const witness = async (signal: AbortSignal): Promise<boolean> => {
+  try {
+    await scope.fetch(scope.location.href, { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether every answered class's closure is stored: a settled record's `shells`. */
+const shellsStored = (): boolean =>
+  completeDocuments(classes, cacheKeyFor, precached).size === Object.keys(classes).length;
 
 /** The fill (offline PWA blueprint revision 6, OW3): one batch per page request, in the active worker only. */
 const requestFill = createFill({
@@ -634,7 +664,7 @@ const requestFill = createFill({
   isHeld,
   heldUntil,
   refreshHolds,
-  estimate: async () => settle(scope.navigator.storage?.estimate() ?? Promise.resolve(undefined)),
+  estimate: estimateStorage,
   fetchEntry: async (entry, signal) =>
     fetchCatalogueFile(async (request) => scope.fetch(request), { origin: scope.location.origin, entry }, signal),
   openWriter: async () => {
@@ -675,6 +705,38 @@ const requestFill = createFill({
     const versions = await openExisting(versionStateCacheName);
     if (versions !== undefined) {
       await recordWhole(gatedWriter(versionStateCacheName, versions, 'activated'), superseded);
+    }
+  },
+  witness,
+  readSettled: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    return versions === undefined
+      ? undefined
+      : settle(readVersionSettled(versions, scope.location.origin, workerBuildId));
+  },
+  recordSettled: async (settled) => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions !== undefined) {
+      await settle(
+        gatedWriter(
+          versionStateCacheName,
+          versions,
+          'activated',
+        )(
+          versionRecordKeys.settled(scope.location.origin, workerBuildId),
+          Response.json({ ...settled, shells: shellsStored() }),
+        ),
+      );
+    }
+  },
+  clearSettled: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions !== undefined && !storageCleared && !caching.isStopped()) {
+      await settle(
+        caching.write(async () => {
+          await versions.delete(versionRecordKeys.settled(scope.location.origin, workerBuildId));
+        }),
+      );
     }
   },
 });
@@ -736,11 +798,26 @@ scope.addEventListener('message', (event) => {
       settle(
         (async () => {
           const versions = await openExisting(versionStateCacheName);
-          const whole =
-            versions === undefined ? undefined : await readVersionWhole(versions, scope.location.origin, workerBuildId);
+          const { origin } = scope.location;
+          const [whole, settled] =
+            versions === undefined
+              ? [undefined, undefined]
+              : await Promise.all([
+                  readVersionWhole(versions, origin, workerBuildId),
+                  readVersionSettled(versions, origin, workerBuildId),
+                ]);
+          // OW7: the settled record and what keeps the fill from going on. `no-headroom` is worked out now, from the
+          // estimate and the next entry the fill would take, since a worker started for this question ran no batch.
           const answer = await readVersionState(await openExisting(precacheName), catalogueKeys, {
             buildId: workerBuildId,
-            superseded: new Set([...(whole?.superseded ?? []), ...fillTracker.superseded()]),
+            superseded: new Set([
+              ...(whole?.superseded ?? []),
+              ...(settled?.superseded ?? []),
+              ...fillTracker.superseded(),
+            ]),
+            ...(settled === undefined ? {} : { settled }),
+            quota: fillStoppedForQuota,
+            headroom: { order: fillCatalogueOrder, isSkipped: fillTracker.isSkipped, estimate: estimateStorage },
           });
           event.ports?.[0]?.postMessage(answer);
         })(),

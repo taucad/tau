@@ -2,9 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MachineClient, MachineDirectorySnapshot } from '@taucad/runtime/machine';
 import { machineObservation } from '#services/machine-observation.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
 
 const snapshot: MachineDirectorySnapshot = {
-  cursor: { hostId: 'host', authorityId: 'authority', generation: 'g1', position: 0, revision: 0 },
+  cursor: {
+    hostId: hostInstanceIdSchema.parse('host'),
+    authorityId: hostAuthorityIdSchema.parse('authority'),
+    generation: 'g1',
+    position: 0,
+    revision: 0,
+  },
   entries: [],
 };
 const settle = async (): Promise<void> => {
@@ -72,9 +79,9 @@ describe('shared machine subscriptions', () => {
       });
       yield* [];
     });
-    const first = machineObservation(client, 'same-id', 'host-a').subscribe(vi.fn());
-    const second = machineObservation(client, 'same-id', 'host-a').subscribe(vi.fn());
-    const third = machineObservation(client, 'same-id', 'host-b').subscribe(vi.fn());
+    const first = machineObservation(client, machineIdSchema.parse('same-id'), 'host-a').subscribe(vi.fn());
+    const second = machineObservation(client, machineIdSchema.parse('same-id'), 'host-a').subscribe(vi.fn());
+    const third = machineObservation(client, machineIdSchema.parse('same-id'), 'host-b').subscribe(vi.fn());
     await settle();
     expect(client.listJobs).toHaveBeenCalledTimes(2);
     expect(client.watchJobs).toHaveBeenCalledTimes(2);
@@ -106,7 +113,7 @@ describe('shared machine subscriptions', () => {
     store.subscribe(vi.fn())();
     const release = store.subscribe(vi.fn());
     await settle();
-    pending.resolve({ ...snapshot, cursor: { ...snapshot.cursor, hostId: 'old' } });
+    pending.resolve({ ...snapshot, cursor: { ...snapshot.cursor, hostId: hostInstanceIdSchema.parse('old') } });
     await settle();
     expect(store.getSnapshot().snapshot?.cursor.hostId).toBe('host');
     release();

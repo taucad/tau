@@ -23,6 +23,7 @@ import { createAgentHostClient, externalAdmissionConfig } from '#services/agent-
 import { agentHostExternalContextSchema } from '#workers/agent-host.contract.js';
 import { agentChannelAdmissionConfigSchema } from '@taucad/agent-host/wire';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const storage = vi.hoisted(() => ({
   getProjectFileSystemConfig: vi.fn(async (): Promise<{ backend: 'memory' }> => ({ backend: 'memory' })),
@@ -87,7 +88,7 @@ describe('chat settings in a Tau admission (U10)', () => {
     isResolved: true,
     isNamePending: false,
     model: {
-      id: 'openai-gpt-5.5',
+      id: modelRouteIdSchema.parse('openai-gpt-5.5'),
       providerKind: 'tau-hosted',
       name: 'GPT 5.5',
       slug: 'openai-gpt-5.5',

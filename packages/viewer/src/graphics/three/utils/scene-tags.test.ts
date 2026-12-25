@@ -14,7 +14,8 @@ describe('scene-tags', () => {
       expect(sceneTag.measurementUi).toBe('isMeasurementUi');
       expect(sceneTag.gltfSurfacePresentation).toBe('isGltfSurfacePresentation');
       expect(sceneTag.fieldPresentation).toBe('isFieldPresentation');
-      expect(Object.keys(sceneTag)).toHaveLength(4);
+      expect(sceneTag.brepTablePresentation).toBe('isBrepTablePresentation');
+      expect(Object.keys(sceneTag)).toHaveLength(5);
     });
   });
 

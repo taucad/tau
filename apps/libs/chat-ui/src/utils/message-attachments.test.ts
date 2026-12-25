@@ -4,6 +4,7 @@ import type { MyUIMessage } from '@taucad/chat';
 import { attachmentReferenceOf, attachmentUrl } from '#utils/attachment.utils.js';
 import type { StoredAttachmentRef } from '#utils/attachment.utils.js';
 import { attachmentReferencesOf, unflattened } from '#utils/message-attachments.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const hashOf = (digit: string): string => digit.repeat(64);
 
@@ -16,10 +17,10 @@ const plain = stored('b');
 
 const sent: MessageAnnotations = {
   version: 1,
-  comments: [{ number: 1, text: 'Taller', image: 'img-1', model: { point: [0, 0, 0] } }],
+  comments: [{ number: 1, text: 'Taller', image: annotationImageIdSchema.parse('img-1'), model: { point: [0, 0, 0] } }],
   images: [
     {
-      id: 'img-1',
+      id: annotationImageIdSchema.parse('img-1'),
       attachment: attachmentUrl(flattened),
       source: { hash: original.hash, mediaType: original.mediaType },
       width: 4,
@@ -66,7 +67,15 @@ describe('unflattened', () => {
   it('should leave a draft that was never flattened as it is', () => {
     const draft: MessageAnnotations = {
       ...sent,
-      images: [{ id: 'img-1', attachment: attachmentUrl(plain), width: 4, height: 3, marks: [] }],
+      images: [
+        {
+          id: annotationImageIdSchema.parse('img-1'),
+          attachment: attachmentUrl(plain),
+          width: 4,
+          height: 3,
+          marks: [],
+        },
+      ],
     };
 
     expect(unflattened([plain], draft)).toEqual({ attachments: [plain], annotations: draft });

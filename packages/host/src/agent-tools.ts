@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { ResourceQueue } from '@taucad/filesystem';
 import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
-import type { MachineTypeId } from '@taucad/types';
+import type { MachineType } from '@taucad/types';
 import { MachineSettingsOwner } from '@taucad/runtime/host';
 import { readManagedPreparation } from '@taucad/runtime/preparation/node';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
@@ -1228,7 +1228,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
     );
     const registry = createChatToolRegistry({
       machineSettings: {
-        readMachineSettings: async (typeId: MachineTypeId) => settingsOwner.read({ typeId }),
+        readMachineSettings: async (typeId: MachineType) => settingsOwner.read({ typeId }),
       },
       fileSystemFor: (signal) => createProviderRpcFileSystem({ provider: view, mutations, signal }),
       recordFileSystemFor: (signal) => createProviderRpcFileSystem({ provider: recordView, mutations, signal }),

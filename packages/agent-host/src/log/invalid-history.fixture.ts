@@ -1,5 +1,6 @@
 import { testMessageId } from '#test/wire-ids.fixture.js';
 import type { AgentLogEvent, MessageAppendedEvent, UserProviderMessage } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const user = (id: string, content: string): UserProviderMessage => ({ id: testMessageId(id), role: 'user', content });
 
@@ -9,7 +10,7 @@ const appended = (sequence: number, message: UserProviderMessage): MessageAppend
   leaderEpoch: 'epoch-a',
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
-  runId: 'run-a',
+  runId: storedRunIdSchema.parse('run-a'),
   message,
 });
 
@@ -39,7 +40,7 @@ export const invalidHistoryFixtures: ReadonlyArray<{
         leaderEpoch: 'epoch-a',
         sequence: 2,
         recordedAt: '2026-08-31T00:00:01.000Z',
-        runId: 'run-b',
+        runId: storedRunIdSchema.parse('run-b'),
         retainedMessageIds: [testMessageId('message-2')],
         message: user('message-3', 'next turn'),
         context: { version: 1, systemPrompt: 'system', initialMessages: [], postCompactionMessages: [] },

@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import { exitCodes } from '#output.js';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 const { createPrepareCommand } = await import('#commands/prepare.js');
 
@@ -334,7 +335,11 @@ describe.runIf(supported)('tau prepare', () => {
         configDir: join(sandbox, 'config'),
         env,
         cloudBuild: false,
-        readIdentity: async () => ({ kind: 'signed-in', authorization: 'Bearer test-token', principalId: 'account-1' }),
+        readIdentity: async () => ({
+          kind: 'signed-in',
+          authorization: 'Bearer test-token',
+          principalId: userIdSchema.parse('account-1'),
+        }),
         platform: 'linux',
         fetch: api as typeof globalThis.fetch,
       });

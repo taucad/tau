@@ -13,7 +13,6 @@ type RevisionRow = Extract<WorkerRevisionResult, { kind: 'log' }>['rows'][number
 const row = (revisionNumber: number, revision: string): RevisionRow => ({
   revisionNumber,
   revisionId: revisionId(revision),
-  changeId: `change-${revision}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'person' } },
   source: 'user',
   createdAt: 0,

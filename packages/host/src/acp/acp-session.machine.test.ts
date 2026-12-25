@@ -33,6 +33,7 @@ import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls
 import { grokNoAutoFallback } from '#acp/acp-modes.js';
 import { maxModelReopens } from '#acp/acp-model-resolution.js';
 import { acpSessionIdSchema } from '@taucad/agent-host/wire';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 const adapter: AcpAdapter = {
   id: 'fake',
@@ -43,7 +44,10 @@ const adapter: AcpAdapter = {
   modulePath: '/nonexistent',
 };
 
-const lent: AcpLend = { requestId: 'run-1:0', prompt: { fresh: [{ type: 'text', text: 'hi' }] } };
+const lent: AcpLend = {
+  requestId: acpRequestIdSchema.parse('run-1:0'),
+  prompt: { fresh: [{ type: 'text', text: 'hi' }] },
+};
 
 const input = (overrides: Partial<AcpSessionInput> = {}): AcpSessionInput => ({
   key: 'fake:chat-1',
@@ -184,7 +188,11 @@ describe('acpSession', () => {
       harness.fakes.sendBack('lentTurn', { type: 'recorded', failure: undefined });
       harness.actor.send({
         type: 'lend',
-        lend: { ...lent, requestId: 'run-2:0', configuration: { [grokPermissionConfigId]: 'ask' } },
+        lend: {
+          ...lent,
+          requestId: acpRequestIdSchema.parse('run-2:0'),
+          configuration: { [grokPermissionConfigId]: 'ask' },
+        },
       });
       harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
       harness.answer({});
@@ -352,7 +360,7 @@ describe('acpSession', () => {
       });
       harness.fakes.sendBack('lentTurn', { type: 'flushed', title: undefined, failure: undefined });
       harness.fakes.sendBack('lentTurn', { type: 'recorded', failure: undefined });
-      harness.actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-2:0' } });
+      harness.actor.send({ type: 'lend', lend: { ...lent, requestId: acpRequestIdSchema.parse('run-2:0') } });
       harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
       harness.answer({
         stopReason: 'end_turn',
@@ -486,7 +494,7 @@ describe('acpSession', () => {
         harness.answer({ configOptions: [modeSelect('default'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
         expect(harness.actor.getSnapshot().context.modePick).toBe('default');
-        nextTurn(harness, { ...lent, requestId: 'run-2:0' });
+        nextTurn(harness, { ...lent, requestId: acpRequestIdSchema.parse('run-2:0') });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'default' } });
         harness.answer({ configOptions: [modeSelect('default'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
@@ -536,14 +544,14 @@ describe('acpSession', () => {
         harness.answer({ configOptions: [modeSelect('auto'), models('opus')] });
         expect(harness.actor.getSnapshot().context.modePick).toBe('auto');
         /* A model without auto: the adapter clamps the mode on the switch, and Tau re-applies its decision after it. */
-        nextTurn(harness, { ...lent, requestId: 'run-2:0', model: 'haiku' });
+        nextTurn(harness, { ...lent, requestId: acpRequestIdSchema.parse('run-2:0'), model: 'haiku' });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'model', value: 'haiku' } });
         harness.answer({ configOptions: [modeSelect('default', withoutAuto), models('haiku')] });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'acceptEdits' } });
         harness.answer({ configOptions: [modeSelect('acceptEdits', withoutAuto), models('haiku')] });
         expect(harness.lastCall()).toMatchObject({ method: 'session/prompt' });
         expect(harness.actor.getSnapshot().context.modePick).toBe('auto');
-        nextTurn(harness, { ...lent, requestId: 'run-3:0', model: 'opus' });
+        nextTurn(harness, { ...lent, requestId: acpRequestIdSchema.parse('run-3:0'), model: 'opus' });
         harness.answer({ configOptions: [modeSelect('acceptEdits'), models('opus')] });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'auto' } });
         expect(setCalls(harness).map((params) => `${params.configId}=${params.value}`)).toEqual([
@@ -572,7 +580,7 @@ describe('acpSession', () => {
           update: { sessionUpdate: 'config_option_update', configOptions: [modeSelect('default'), models('opus')] },
         });
         await flush();
-        harness.actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-2:0' } });
+        harness.actor.send({ type: 'lend', lend: { ...lent, requestId: acpRequestIdSchema.parse('run-2:0') } });
         harness.fakes.sendBack('lentTurn', { type: 'lentReady' });
         expect(harness.lastCall()).toMatchObject({ params: { configId: 'mode', value: 'auto' } });
         expect(modeCalls(harness)).toEqual(['auto', 'auto']);
@@ -788,7 +796,7 @@ describe('acpSession', () => {
     harness.answer({ sessionId: 'acp-1', configOptions: [modelOption] });
     expect(actor.getSnapshot().matches({ idle: 'resting' })).toBe(true);
 
-    actor.send({ type: 'probeModel', requestId: 'probe-1', model: 'large' });
+    actor.send({ type: 'probeModel', requestId: acpRequestIdSchema.parse('probe-1'), model: 'large' });
     expect(harness.lastCall()).toMatchObject({
       method: 'session/set_config_option',
       params: { sessionId: 'acp-1', configId: 'model', value: 'large' },
@@ -814,7 +822,7 @@ describe('acpSession', () => {
     await flush();
     actor.send({ type: 'lend', lend: lent });
     /* A second turn while one is held is the chat's live run. */
-    actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-1:1' } });
+    actor.send({ type: 'lend', lend: { ...lent, requestId: acpRequestIdSchema.parse('run-1:1') } });
     expect(parent.events).toMatchObject([
       { type: 'turnEnded', requestId: 'run-1:1', outcome: { ok: false, failure: { code: 'CHAT_RUN_LIVE' } } },
     ]);
@@ -837,7 +845,7 @@ describe('acpSession', () => {
     await flush();
     harness.answer({ protocolVersion, agentCapabilities: {} });
     harness.answer({ sessionId: 'acp-1', configOptions: [modelOption] });
-    harness.actor.send({ type: 'probeModel', requestId: 'probe-1', model: 'absent' });
+    harness.actor.send({ type: 'probeModel', requestId: acpRequestIdSchema.parse('probe-1'), model: 'absent' });
     expect(probed).toMatchObject([{ requestId: 'probe-1', configOptions: undefined }]);
     expect(harness.lastCall()).toMatchObject({ method: 'session/new' });
     harness.actor.stop();
@@ -1103,7 +1111,7 @@ describe('acpSession', () => {
     expect(actor.getSnapshot().matches({ idle: 'persisting' })).toBe(true);
     const prompts = (): number => commands('connection').filter((event) => event['method'] === 'session/prompt').length;
 
-    actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-1:1' } });
+    actor.send({ type: 'lend', lend: { ...lent, requestId: acpRequestIdSchema.parse('run-1:1') } });
     actor.send({ type: 'cancel' });
     write.resolve();
     await flush();
@@ -1143,7 +1151,7 @@ describe('acpSession', () => {
     ]);
 
     /* The session stayed up: the next lend binds and prompts. */
-    actor.send({ type: 'lend', lend: { ...lent, requestId: 'run-1:1' } });
+    actor.send({ type: 'lend', lend: { ...lent, requestId: acpRequestIdSchema.parse('run-1:1') } });
     await flush();
     fakes.sendBack('lentTurn', { type: 'lentReady' });
     expect(sentMethod('session/prompt')).toBe(1);

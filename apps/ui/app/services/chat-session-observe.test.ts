@@ -13,6 +13,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const keyProject2 = routeKeyFixture('project_2');
 
@@ -163,7 +164,7 @@ describe('ChatSessionStore.observe', () => {
       if (liveState.active) {
         live?.(testChatId('chat_reader_recovery'), {
           chatId: testChatId('chat_reader_recovery'),
-          runId: 'same-run',
+          runId: storedRunIdSchema.parse('same-run'),
           sourceGeneration: 'replacement-writer',
           type: 'text-delta',
           messageId: testMessageId('assistant-1'),

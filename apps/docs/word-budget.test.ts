@@ -80,7 +80,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
 // Raised 36,800 -> 36,850 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
 // Raised 36,850 -> 36,950 on 2026-12-15 for the WGSL kernel rows and install section (WGSL field T-09).
 // Raised 36,950 -> 38,500 on 2026-12-19 for the Electrical Metadata reference page (electronics viewer charter W10).
-const siteCeiling = 38_500;
+// Raised 38,500 -> 38,650 on 2026-12-22 for the runtime, host and machine id kinds and their schemas (branded ids).
+const siteCeiling = 38_650;
 
 const documentTypeCaps = {
   tutorial: 1500,

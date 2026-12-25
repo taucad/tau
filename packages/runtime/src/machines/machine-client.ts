@@ -38,6 +38,7 @@ import type {
   MachineResolveJobInput,
   MachineWithdrawJobInput,
 } from '#machines/machine-jobs.js';
+import type { MachineId, MachineOperationId, MachineRunId } from '#machines/machine-ids.js';
 
 /** List the machine providers admitted by this host route. @public */
 export type MachineListProvidersInput = Readonly<{ signal?: AbortSignal }>;
@@ -72,14 +73,14 @@ export type MachineBeginBindingInput = Readonly<{
  * @public
  */
 export type MachineRemoveBindingInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   signal?: AbortSignal;
 }>;
 
 /** Non-secret outcome of removing one binding. @public */
 export type MachineBindingRemoval = Readonly<{
   status: 'removed';
-  machineId: string;
+  machineId: MachineId;
 }>;
 
 /**
@@ -108,16 +109,16 @@ export type MachineApplyActionInput<
   Extensions extends MachineActionExtensions = Record<never, never>,
   Action extends string = string,
 > = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   componentId: string;
   /** The capability revision the caller was shown; a changed one refuses the request. */
   capabilityRevision: string;
-  operationId: string;
+  operationId: MachineOperationId;
   action: Action;
   version: number;
   /** The run the caller saw; `null` for an action that needs no run. */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run; absent would be no statement.
-  expectedRunId: string | null;
+  expectedRunId: MachineRunId | null;
   parameters: MachineActionParameters<Extensions, Action>;
   /** Who is asking: the label to show. The host takes the kind and id from the session; an agent never states attendance. */
   requestedBy: MachineRequester;
@@ -136,9 +137,9 @@ export type MachineApplyActionInput<
  * @public
  */
 export type MachineApproveActionInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   /** The agent's caller-retained operation id. */
-  operationId: string;
+  operationId: MachineOperationId;
   /**
    * Exactly what the person saw and approves, as the agent will send it: `expectedRunId` is the run the person was
    * shown (`null` for an action that needs no run), so the approval never admits the action against another run.
@@ -148,7 +149,7 @@ export type MachineApproveActionInput = Readonly<{
     action: string;
     version: number;
     // oxlint-disable-next-line typescript/no-restricted-types -- null is the statement that the person saw no run.
-    expectedRunId: string | null;
+    expectedRunId: MachineRunId | null;
     parameters: unknown;
   }>;
   decision: 'approve' | 'deny';
@@ -163,24 +164,24 @@ export type MachineApproveActionInput = Readonly<{
  * @public
  */
 export type MachineActionApproval =
-  | Readonly<{ status: 'approved'; operationId: string; expiresAt: string }>
-  | Readonly<{ status: 'denied'; operationId: string }>
+  | Readonly<{ status: 'approved'; operationId: MachineOperationId; expiresAt: string }>
+  | Readonly<{ status: 'denied'; operationId: MachineOperationId }>
   | (Readonly<{ status: 'refused' }> & MachineFailure);
 
 /** Stop the machine now. Anyone may call it; it needs neither a run nor a capability revision. @public */
 export type MachineStopInput = Readonly<{
-  machineId: string;
-  operationId?: string;
+  machineId: MachineId;
+  operationId?: MachineOperationId;
   requestedBy: MachineRequester;
   signal?: AbortSignal;
 }>;
 
 /** Begin one hold: a control held down by a person at the machine. @public */
 export type MachineBeginHoldInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   componentId: string;
   capabilityRevision: string;
-  operationId: string;
+  operationId: MachineOperationId;
   hold: 'motion.jog';
   version: 1;
   parameters: MachineJogHoldParameters;
@@ -190,7 +191,7 @@ export type MachineBeginHoldInput = Readonly<{
 }>;
 
 /** A hold in force. `lease` is how often to renew, at the longest. Milliseconds. @public */
-export type MachineHold = Readonly<{ status: 'held'; holdId: string; lease: number }>;
+export type MachineHold = Readonly<{ status: 'held'; holdId: MachineOperationId; lease: number }>;
 
 /**
  * Let a person try controls not yet qualified on this machine, to qualify them. Recorded with the binding, never
@@ -198,7 +199,7 @@ export type MachineHold = Readonly<{ status: 'held'; holdId: string; lease: numb
  * @public
  */
 export type MachineSetTestingInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   enabled: boolean;
   requestedBy: MachineRequester;
   signal?: AbortSignal;
@@ -206,7 +207,7 @@ export type MachineSetTestingInput = Readonly<{
 
 /** Capture one short-lived bounded still from an exact logical machine. @public */
 export type MachineCaptureStillClientInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   signal?: AbortSignal;
 }>;
 
@@ -215,7 +216,7 @@ export type MachineListInput = Readonly<{ signal?: AbortSignal }>;
 
 /** Read one logical machine from the machine directory. @public */
 export type MachineGetInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   signal?: AbortSignal;
 }>;
 
@@ -227,8 +228,8 @@ export type MachineWatchInput = Readonly<{
 
 /** Read and explicitly reconcile one durable operation. @public */
 export type MachineReconcileOperationInput = Readonly<{
-  machineId: string;
-  operationId: string;
+  machineId: MachineId;
+  operationId: MachineOperationId;
   signal?: AbortSignal;
 }>;
 
@@ -271,8 +272,8 @@ export type MachineClient<Extensions extends MachineActionExtensions = Record<ne
   stop(input: MachineStopInput): Promise<MachineReceipt<'stop'>>;
   beginHold(input: MachineBeginHoldInput): Promise<MachineHold | (Readonly<{ status: 'rejected' }> & MachineFailure)>;
   /** Renew within the lease. `ended` means the machine has already been told to stop. */
-  renewHold(input: Readonly<{ holdId: string }>): Promise<Readonly<{ status: 'held' | 'ended' }>>;
-  endHold(input: Readonly<{ holdId: string }>): Promise<MachineReceipt<'hold'>>;
+  renewHold(input: Readonly<{ holdId: MachineOperationId }>): Promise<Readonly<{ status: 'held' | 'ended' }>>;
+  endHold(input: Readonly<{ holdId: MachineOperationId }>): Promise<MachineReceipt<'hold'>>;
 
   reconcileOperation(input: MachineReconcileOperationInput): Promise<MachineOperation>;
   setTesting(input: MachineSetTestingInput): Promise<MachineDirectoryEntry>;

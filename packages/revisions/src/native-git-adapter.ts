@@ -27,6 +27,7 @@ import { NativeGitError } from '#native-git.types.js';
 import { gitObjectIdSchema } from '#git-object-id.js';
 import type { GitObjectId } from '#git-object-id.js';
 import { parseLeasedRunName } from '@taucad/project-core/chat-history-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import type { LeasedRunName } from '#revision-ids.types.js';
@@ -125,17 +126,8 @@ const externalRefspecSchema = transportValueSchema.refine((refspec) => {
   const destination = separator === -1 ? '' : normalized.slice(separator + 1);
   return [source, destination].every((ref) => ref.length === 0 || !refPatternIsHostLocal(ref));
 });
-const revisionIdentifierSchema = z.string().refine((value) => {
-  try {
-    revisionId(value);
-    return true;
-  } catch {
-    return false;
-  }
-});
 const revisionSchema = revisionMetadataSchema.extend({
-  id: revisionIdentifierSchema,
-  parents: z.array(revisionIdentifierSchema).refine((parents) => new Set(parents).size === parents.length),
+  parents: z.array(revisionIdSchema).refine((parents) => new Set(parents).size === parents.length),
   tree: z.instanceof(ImmutableRevisionTree),
   provenance: revisionMetadataSchema.shape.provenance.extend({
     createdAt: z
@@ -147,7 +139,7 @@ const revisionSchema = revisionMetadataSchema.extend({
 });
 const ownershipRecordSchema = z.object({
   version: z.literal(1),
-  workspaceId: z.string(),
+  workspaceId: checkoutIdSchema,
   runId: ownerRunIdSchema,
   baseRevisionId: revisionIdSchema,
 });

@@ -10,7 +10,7 @@
 import {
   IngestEntryName,
   agentErrorCodeSchema,
-  agentIdSchema,
+  agentLabelSchema,
   agentToolKinds,
   builtInSkillSlugs,
   geospecRunStatuses,
@@ -85,7 +85,7 @@ const defaultReport: AgentTelemetryReport = (entry) => {
 export const agentIdentityOf = (execution: CadAgentExecution): AgentIdentity => {
   const agentId = execution.kind === 'tau' ? 'tau' : execution.agentId;
   return {
-    agentId: agentIdSchema.safeParse(agentId).success ? agentId : 'other',
+    agentId: agentLabelSchema.safeParse(agentId).success ? agentId : 'other',
     placement: agentPlacementOf(execution),
   };
 };

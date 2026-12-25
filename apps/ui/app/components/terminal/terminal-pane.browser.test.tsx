@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { DesktopTerminalBridge, TerminalHostFrame } from '@taucad/types/desktop-terminal';
 import { TerminalPane } from '#components/terminal/terminal-pane.js';
 import type { TerminalAvailability } from '#components/terminal/terminal-availability.js';
+import { terminalSessionIdSchema, terminalAccessRequestIdSchema } from '@taucad/types/desktop-ids';
 
 const render = (ui: React.ReactNode) => renderReact(ui, { wrapper: KeyboardProvider });
 
@@ -88,7 +89,11 @@ describe.each(['light', 'dark'])('Terminal pane screens (%s)', (theme) => {
     });
     emit({
       type: 'opened',
-      session: { id: 's1', projectLabel: 'bracket', access: { read: [], write: [], domains: [] } },
+      session: {
+        id: terminalSessionIdSchema.parse('s1'),
+        projectLabel: 'bracket',
+        access: { read: [], write: [], domains: [] },
+      },
     });
     for (const name of ['Screen reader mode', 'Find', 'Restart', 'Request access']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
@@ -102,7 +107,7 @@ describe.each(['light', 'dark'])('Terminal pane screens (%s)', (theme) => {
 
     emit({
       type: 'access-requested',
-      requestId: 'host-1',
+      requestId: terminalAccessRequestIdSchema.parse('host-1'),
       access: { read: [], write: ['/home/me/.npm'], domains: ['registry.npmjs.org'] },
       expiresAt: '2026-10-25T17:00:00.000Z',
     });
@@ -161,7 +166,11 @@ it('keeps a narrow Terminal headerless with one caret and keyboard access action
   });
   emit({
     type: 'opened',
-    session: { id: 'narrow', projectLabel: 'bracket', access: { read: [], write: [], domains: [] } },
+    session: {
+      id: terminalSessionIdSchema.parse('narrow'),
+      projectLabel: 'bracket',
+      access: { read: [], write: [], domains: [] },
+    },
   });
   emit({ type: 'output', data: 'prompt> ', offset: 8 });
   const input = screen.getByRole('textbox', { name: 'Terminal' });
@@ -209,7 +218,11 @@ it('keeps the last column of full lines visible when the request card shortens a
   });
   emit({
     type: 'opened',
-    session: { id: 'card-fit', projectLabel: 'bracket', access: { read: [], write: [], domains: [] } },
+    session: {
+      id: terminalSessionIdSchema.parse('card-fit'),
+      projectLabel: 'bracket',
+      access: { read: [], write: [], domains: [] },
+    },
   });
   const { resize } = open.mock.results[0]!.value as { resize: ReturnType<typeof vi.fn> };
   /* The grid sizes the pane has sent the host, oldest first. */
@@ -246,7 +259,7 @@ it('keeps the last column of full lines visible when the request card shortens a
 
   emit({
     type: 'access-requested',
-    requestId: 'host-fit',
+    requestId: terminalAccessRequestIdSchema.parse('host-fit'),
     access: { read: [], write: [], domains: ['fixture.invalid'] },
     expiresAt: '2026-10-25T17:00:00.000Z',
   });

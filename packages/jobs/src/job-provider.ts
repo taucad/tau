@@ -1,8 +1,8 @@
 import type { JobArtifactStore } from '#job-artifact-store.js';
 import { createJobComputeReuseService } from '#job-compute-reuse.js';
 import { sha256Hex } from '#job-definition-digest.js';
-import { jobArtifactIdSchema } from '#job-ids.js';
-import type { JobArtifactId, JobAttemptId } from '#job-ids.js';
+import { jobArtifactIdSchema, jobProviderIdSchema } from '#job-ids.js';
+import type { JobArtifactId, JobAttemptId, JobProviderId } from '#job-ids.js';
 import type {
   JobArtifactManifest,
   JobAttemptLease,
@@ -36,7 +36,7 @@ const artifactIdFor = async (attemptId: JobAttemptId, ordinal: number): Promise<
 
 /** Serializable metadata exposed by a job provider. @public */
 export type JobProvider = {
-  readonly id: string;
+  readonly id: JobProviderId;
   readonly name: string;
   readonly version: string;
   readonly types: readonly string[];
@@ -69,7 +69,9 @@ export type JobProviderRuntime = {
 };
 
 /** Definition consumed by {@link defineJobProvider}. @public */
-export type JobProviderDefinition<Options extends JobJsonObject = JobJsonObject> = JobProvider & {
+export type JobProviderDefinition<Options extends JobJsonObject = JobJsonObject> = Omit<JobProvider, 'id'> & {
+  /** The provider's own name, any text that is not empty: the defined provider carries it as a `JobProviderId`. */
+  readonly id: string;
   /**
    * Execute one immutable leased job definition.
    *
@@ -104,7 +106,7 @@ const isSafeLogicalPath = (path: string): boolean => {
   return segments.every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 };
 
-const assertProviderDefinition = (definition: JobProvider): void => {
+const assertProviderDefinition = (definition: Omit<JobProvider, 'id'> & Readonly<{ id: string }>): void => {
   if (!definition.id.trim() || !definition.name.trim() || !definition.version.trim()) {
     throw new TypeError('defineJobProvider: id, name, and version must be non-empty strings.');
   }
@@ -143,7 +145,7 @@ export const defineJobProvider = <Options extends JobJsonObject>(
 ): JobProvider => {
   assertProviderDefinition(definition);
   const provider: JobProvider = {
-    id: definition.id,
+    id: jobProviderIdSchema.parse(definition.id),
     name: definition.name,
     version: definition.version,
     types: Object.freeze([...definition.types]),

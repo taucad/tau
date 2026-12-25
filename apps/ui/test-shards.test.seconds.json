@@ -668,7 +668,6 @@
     "app/routes/w.$workspace.$project/mobile-registry-parity.test.tsx": 6.8,
     "app/routes/w.$workspace.$project/mobile-reveal.test.tsx": 9.6,
     "app/routes/w.$workspace.$project/new-chat-submit.test.tsx": 2.3,
-    "app/routes/w.$workspace.$project/packages-panel.test.tsx": 2.6,
     "app/routes/w.$workspace.$project/project-command-items.test.tsx": 1.1,
     "app/routes/w.$workspace.$project/project-export-action.test.tsx": 0.6,
     "app/routes/w.$workspace.$project/project-live-sessions.test.tsx": 15.7,

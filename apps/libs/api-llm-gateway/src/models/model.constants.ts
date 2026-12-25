@@ -1,4 +1,5 @@
 import type { Model, ModelModalities, ModelReasoningSupport, ProviderId } from '@taucad/chat/model-catalog';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 // 'ollama' is runtime-discovered and never part of the static cloud catalog.
 type CloudCatalogProviderId = Exclude<ProviderId, 'ollama'>;
@@ -39,12 +40,15 @@ const lowToExtraHighReasoning = { levels: ['low', 'medium', 'high', 'xhigh'] } s
 const anthropicReplayBinding = { replayBinding: true } satisfies Partial<ModelReasoningSupport>;
 const effortInTranscript = { effortInTranscript: true } satisfies Partial<ModelReasoningSupport>;
 
-/** Catalog row; omit {@link ModelListEntry.enabled} or set `true` to expose via GET `/v1/models`. */
-export type ModelListEntry = Model & { readonly enabled?: boolean };
+/**
+ * Catalog row, whose author writes its route id as text; {@link modelListEntryToModel} parses it. Omit
+ * {@link ModelListEntry.enabled} or set `true` to expose via GET `/v1/models`.
+ */
+export type ModelListEntry = Omit<Model, 'id'> & { readonly id: string; readonly enabled?: boolean };
 
 export function modelListEntryToModel(entry: ModelListEntry): Model {
-  const { enabled: _enabled, ...model } = entry;
-  return model;
+  const { enabled: _enabled, id, ...model } = entry;
+  return { id: modelRouteIdSchema.parse(id), ...model };
 }
 
 export function isModelListEntryEnabled(entry: ModelListEntry): boolean {
@@ -58,7 +62,7 @@ export function isModelListEntryEnabled(entry: ModelListEntry): boolean {
  * @param models - The catalog rows.
  * @throws {Error} When more than one row sets `default: true`.
  */
-export function assertSingleDefaultModel(models: ReadonlyArray<Pick<Model, 'id' | 'default'>>): void {
+export function assertSingleDefaultModel(models: ReadonlyArray<Pick<ModelListEntry, 'id' | 'default'>>): void {
   const defaults = models.filter((model) => model.default === true).map((model) => model.id);
   if (defaults.length > 1) {
     throw new Error(`Only one model may be the default, but ${defaults.length} are: ${defaults.join(', ')}`);

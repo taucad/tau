@@ -15,6 +15,8 @@ import {
   machineJogHold,
   parseMachineManifest,
   standardMachineAction,
+  machinePhysicalIdSchema,
+  machineIdSchema,
 } from '@taucad/runtime/machine';
 import type {
   ComponentObservation,
@@ -941,11 +943,11 @@ export const machineEntry = ({
   readonly testing?: boolean;
   readonly freshness?: MachineDirectoryEntry['freshness'];
 }): MachineDirectoryEntry => ({
-  machineId,
+  machineId: machineIdSchema.parse(machineId),
   name,
   providerId,
   descriptor: {
-    id: `physical-${machineId}`,
+    id: machinePhysicalIdSchema.parse(`physical-${machineId}`),
     name: `${manifest.identity.model}-device`,
     vendor: manifest.identity.vendor,
     model: manifest.identity.model,

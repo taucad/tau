@@ -638,9 +638,10 @@ export function matchFaces(
   };
   const sameFace = (face: number, other: number): boolean => {
     const [at, twin] = [face * 16, other * 16];
-    // Kind, loop count, flags and material.
+    // Kind, loop count, flags and material. How well the writer came near to the trims is no part of what is drawn.
     for (const word of [0, 3, 4, 6]) {
-      if (a.words.faces[at + word] !== b.words.faces[twin + word]) {
+      const changed = a.words.faces[at + word]! ^ b.words.faces[twin + word]!;
+      if ((word === 4 ? changed & ~faceFlag.approximatedTrims : changed) !== 0) {
         return false;
       }
     }

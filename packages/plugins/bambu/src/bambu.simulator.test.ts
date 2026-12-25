@@ -5,7 +5,9 @@ import type {
   ComponentObservation,
   MachineArtifactReference,
   MachineCommandReceipt,
+  MachineOperationId,
   MachineReport,
+  MachineRunId,
   MaterialSlotSnapshot,
 } from '@taucad/runtime/machine';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
@@ -20,6 +22,12 @@ import { bambuWireSequenceId } from '#bambu.session.js';
 import type { BambuSubmission } from '#bambu.session.js';
 import { createBambuSimulator, readBambuSimulatedPlate } from '#bambu.simulator.js';
 import type { BambuSimulator, BambuSimulatorFault } from '#bambu.simulator.js';
+import {
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '@taucad/runtime/machine';
 
 /* eslint-disable @typescript-eslint/naming-convention -- Bambu wire field names are fixed. */
 
@@ -184,13 +192,13 @@ const act = async (
   simulator: BambuSimulator,
   target: `${string}:${string}`,
   parameters: unknown,
-): Promise<Readonly<{ receipt: MachineCommandReceipt; confirm: () => string; operationId: string }>> =>
+): Promise<Readonly<{ receipt: MachineCommandReceipt; confirm: () => string; operationId: MachineOperationId }>> =>
   applyAction(simulator, target, { parameters });
 /** Apply a run control to the run the caller saw. */
 const actOnRun = async (
   simulator: BambuSimulator,
   target: `${string}:${string}`,
-  { runId, requester = 'user' }: Readonly<{ runId: string; requester?: 'agent' | 'user' }>,
+  { runId, requester = 'user' }: Readonly<{ runId: MachineRunId; requester?: 'agent' | 'user' }>,
 ) => applyAction(simulator, target, { parameters: {}, expectedRunId: runId, requester });
 const applyAction = async (
   simulator: BambuSimulator,
@@ -199,12 +207,12 @@ const applyAction = async (
     parameters,
     expectedRunId,
     requester = 'user',
-  }: Readonly<{ parameters: unknown; expectedRunId?: string; requester?: 'agent' | 'user' }>,
-): Promise<Readonly<{ receipt: MachineCommandReceipt; confirm: () => string; operationId: string }>> => {
+  }: Readonly<{ parameters: unknown; expectedRunId?: MachineRunId; requester?: 'agent' | 'user' }>,
+): Promise<Readonly<{ receipt: MachineCommandReceipt; confirm: () => string; operationId: MachineOperationId }>> => {
   const [componentId = '', action = ''] = target.split(':');
   operations += 1;
   const input = {
-    operationId: `op-${String(operations)}`,
+    operationId: machineOperationIdSchema.parse(`op-${String(operations)}`),
     componentId,
     action,
     version: 1,
@@ -255,8 +263,8 @@ const startJob = async (
     throw new Error('expected stored jobs');
   }
   const base = {
-    operationId: 'job-1',
-    expectedMachineId,
+    operationId: machineOperationIdSchema.parse('job-1'),
+    expectedMachineId: machinePhysicalIdSchema.parse(expectedMachineId),
     artifact: runArtifact,
     configuration,
     signal,
@@ -267,14 +275,14 @@ const startJob = async (
   }
   const transfer = await jobs.transfer({
     ...base,
-    operationId: 'transfer-1',
+    operationId: machineOperationIdSchema.parse('transfer-1'),
     remoteName: prepared.remoteName,
     providerData: prepared.providerData,
   });
   expect(transfer).toMatchObject({ status: 'accepted', transferId: prepared.remoteName });
   const started = await jobs.start({
     ...base,
-    operationId: 'start-1',
+    operationId: machineOperationIdSchema.parse('start-1'),
     remoteName: prepared.remoteName,
     providerData: prepared.providerData,
     ...(transfer.status === 'accepted' && transfer.transferId !== undefined ? { transferId: transfer.transferId } : {}),
@@ -423,7 +431,7 @@ describe('Simulated X1C accessory actions', () => {
     const { simulator } = await open();
     const actions = actionsOf(simulator);
     const input = {
-      operationId: 'same',
+      operationId: machineOperationIdSchema.parse('same'),
       componentId: 'chamber-light',
       action: 'switch.set',
       version: 1,
@@ -498,7 +506,9 @@ describe('Simulated X1C jobs and run control', () => {
     const speed = await act(simulator, 'speed:option.set', { option: 'sport' });
     expect(lastRequest(simulator, 'print_speed')).toMatchObject({ param: '3' });
     expect(speed.confirm()).toBe('confirmed');
-    await expect(actOnRun(simulator, 'controller:run.pause', { runId: 'another-run' })).resolves.toMatchObject({
+    await expect(
+      actOnRun(simulator, 'controller:run.pause', { runId: machineRunIdSchema.parse('another-run') }),
+    ).resolves.toMatchObject({
       receipt: { status: 'rejected', code: 'MACHINE_ACTION_STALE_RUN' },
     });
     const cancel = await actOnRun(simulator, 'controller:run.cancel', { runId });
@@ -524,7 +534,7 @@ describe('Simulated X1C jobs and run control', () => {
       throw new Error('expected actions');
     }
     await actions.apply({
-      operationId: 'screen-pause',
+      operationId: machineOperationIdSchema.parse('screen-pause'),
       componentId: 'controller',
       action: 'run.pause',
       version: 1,
@@ -543,16 +553,20 @@ describe('Simulated X1C jobs and run control', () => {
   it('should stop urgently and reconcile the stop and the start from proof', async () => {
     const { simulator } = await open();
     await startJob(simulator);
-    await expect(simulator.session.reconcile({ operationId: 'start-1', kind: 'start', signal })).resolves.toMatchObject(
-      {
-        status: 'accepted',
-      },
-    );
-    await expect(simulator.session.stop({ operationId: 'stop-1', signal })).resolves.toMatchObject({
+    await expect(
+      simulator.session.reconcile({ operationId: machineOperationIdSchema.parse('start-1'), kind: 'start', signal }),
+    ).resolves.toMatchObject({
+      status: 'accepted',
+    });
+    await expect(
+      simulator.session.stop({ operationId: machineOperationIdSchema.parse('stop-1'), signal }),
+    ).resolves.toMatchObject({
       status: 'accepted',
     });
     await settle();
-    await expect(simulator.session.reconcile({ operationId: 'stop-1', kind: 'stop', signal })).resolves.toMatchObject({
+    await expect(
+      simulator.session.reconcile({ operationId: machineOperationIdSchema.parse('stop-1'), kind: 'stop', signal }),
+    ).resolves.toMatchObject({
       status: 'accepted',
     });
     // An X1C ends a stopped print in FAILED with 0500-400E, which reads as a cancelled run. The code is the run's
@@ -574,7 +588,13 @@ describe('Simulated X1C jobs and run control', () => {
     if (jobs.type !== 'supported' || jobs.delivery !== 'stored') {
       throw new Error('expected stored jobs');
     }
-    const base = { operationId: 'job-1', expectedMachineId: 'simulated-x1c', artifact, configuration, signal };
+    const base = {
+      operationId: machineOperationIdSchema.parse('job-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
+      artifact,
+      configuration,
+      signal,
+    };
     const prepared = await jobs.prepare(base);
     if (prepared.status === 'refused' || prepared.remoteName === undefined) {
       throw new Error('expected a preparation');
@@ -591,7 +611,13 @@ describe('Simulated X1C jobs and run control', () => {
     if (jobs.type !== 'supported' || jobs.delivery !== 'stored') {
       throw new Error('expected stored jobs');
     }
-    const base = { operationId: 'job-1', expectedMachineId: 'simulated-x1c', artifact, configuration, signal };
+    const base = {
+      operationId: machineOperationIdSchema.parse('job-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
+      artifact,
+      configuration,
+      signal,
+    };
     const prepared = await jobs.prepare(base);
     if (prepared.status === 'refused' || prepared.remoteName === undefined) {
       throw new Error('expected a preparation');
@@ -599,9 +625,15 @@ describe('Simulated X1C jobs and run control', () => {
     await simulator.session.close();
     const sent = { ...base, remoteName: prepared.remoteName, providerData: prepared.providerData };
     const unavailable = { status: 'rejected', code: 'MACHINE_UNAVAILABLE' };
-    await expect(jobs.transfer({ ...sent, operationId: 'transfer-1' })).resolves.toMatchObject(unavailable);
     await expect(
-      jobs.start({ ...sent, operationId: 'start-1', transferId: prepared.remoteName }),
+      jobs.transfer({ ...sent, operationId: machineOperationIdSchema.parse('transfer-1') }),
+    ).resolves.toMatchObject(unavailable);
+    await expect(
+      jobs.start({
+        ...sent,
+        operationId: machineOperationIdSchema.parse('start-1'),
+        transferId: machineTransferIdSchema.parse(prepared.remoteName),
+      }),
     ).resolves.toMatchObject(unavailable);
     expect(simulator.writes()).toEqual([]);
   });
@@ -614,8 +646,8 @@ describe('Simulated X1C jobs and run control', () => {
     }
     // A PETG slice mapped to tray 0's PLA, though the form claims PLA.
     const prepared = await jobs.prepare({
-      operationId: 'job-1',
-      expectedMachineId: 'simulated-x1c',
+      operationId: machineOperationIdSchema.parse('job-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
       artifact: sliced({ ...x1cSlice, filament_type: 'PETG' }),
       configuration,
       signal,
@@ -996,7 +1028,7 @@ describe('Simulated X1C admission at the moment of sending', () => {
     }
     const { simulator } = await open({ faults: ['reply-lost-after-accept'] });
     const actions = actionsOf(simulator);
-    const send = async (operationId: string, on: boolean) =>
+    const send = async (operationId: MachineOperationId, on: boolean) =>
       actions.apply({
         operationId,
         componentId: 'chamber-light',
@@ -1007,7 +1039,10 @@ describe('Simulated X1C admission at the moment of sending', () => {
         requestedBy: { kind: 'user' },
         signal,
       });
-    await Promise.all([send(pair[0], false), send(pair[1], true)]);
+    await Promise.all([
+      send(machineOperationIdSchema.parse(pair[0]), false),
+      send(machineOperationIdSchema.parse(pair[1]), true),
+    ]);
     const sequences = simulator
       .requests()
       .map((request) => (request as Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>)['system'])
@@ -1042,8 +1077,16 @@ describe('Simulated printer reports', () => {
     const { simulator } = await open();
     await startJob(simulator);
     const before = simulator.writes();
-    await simulator.session.reconcile({ operationId: 'start-1', kind: 'start', signal });
-    await simulator.session.reconcile({ operationId: 'never-sent', kind: 'stop', signal });
+    await simulator.session.reconcile({
+      operationId: machineOperationIdSchema.parse('start-1'),
+      kind: 'start',
+      signal,
+    });
+    await simulator.session.reconcile({
+      operationId: machineOperationIdSchema.parse('never-sent'),
+      kind: 'stop',
+      signal,
+    });
     expect(simulator.writes()).toEqual(before);
   });
 
@@ -1106,7 +1149,7 @@ describe('Simulated printer faults the session must survive', () => {
       slots: [a(1)],
     });
     await after(1);
-    await simulator.session.stop({ operationId: 'stop-calibration', signal });
+    await simulator.session.stop({ operationId: machineOperationIdSchema.parse('stop-calibration'), signal });
     const report = await after(1);
     expect(report.activities).toContainEqual(expect.objectContaining({ kind: 'calibration', state: 'failed' }));
     expect(report.state.status).toBe('ready');
@@ -1123,7 +1166,7 @@ describe('Simulated X1C start form', () => {
       throw new Error('expected a form completion');
     }
     const completed = await jobs.completeConfiguration({
-      expectedMachineId: 'simulated-x1c',
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
       artifact: program,
       // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- a person's or agent's form is any JSON.
       configuration: given as Parameters<NonNullable<typeof jobs.completeConfiguration>>[0]['configuration'],
@@ -1134,8 +1177,8 @@ describe('Simulated X1C start form', () => {
       throw new Error(`expected a valid form, got ${JSON.stringify(completed)}`);
     }
     const prepared = await jobs.prepare({
-      operationId: 'check',
-      expectedMachineId: 'simulated-x1c',
+      operationId: machineOperationIdSchema.parse('check'),
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
       artifact: program,
       configuration: parsed.data,
       signal,
@@ -1289,7 +1332,12 @@ describe('Simulated X1C start form', () => {
     }
     // The reader serves nothing for this digest, so the bytes never match it.
     await expect(
-      jobs.completeConfiguration({ expectedMachineId: 'simulated-x1c', artifact, configuration: {}, signal }),
+      jobs.completeConfiguration({
+        expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
+        artifact,
+        configuration: {},
+        signal,
+      }),
     ).rejects.toMatchObject({ code: 'MACHINE_JOB_ARTIFACT_INVALID' });
   });
 
@@ -1373,10 +1421,10 @@ describe('Simulated X1C operations it never sent, stops during filament work and
   it('should leave every confirmation pending for an operation this session never sent', async () => {
     const { simulator } = await open();
     const actions = actionsOf(simulator);
-    const never = (target: `${string}:${string}`, parameters: unknown, expectedRunId?: string) => {
+    const never = (target: `${string}:${string}`, parameters: unknown, expectedRunId?: MachineRunId) => {
       const [componentId = '', action = ''] = target.split(':');
       return actions.confirm({
-        operationId: `never-${target}`,
+        operationId: machineOperationIdSchema.parse(`never-${target}`),
         componentId,
         action,
         version: 1,
@@ -1385,8 +1433,8 @@ describe('Simulated X1C operations it never sent, stops during filament work and
       });
     };
     // Each of these reads as done or refused from an idle printer's report alone.
-    expect(never('controller:run.cancel', {}, 'old-run')).toEqual({ status: 'pending' });
-    expect(never('controller:run.pause', {}, 'old-run')).toEqual({ status: 'pending' });
+    expect(never('controller:run.cancel', {}, machineRunIdSchema.parse('old-run'))).toEqual({ status: 'pending' });
+    expect(never('controller:run.pause', {}, machineRunIdSchema.parse('old-run'))).toEqual({ status: 'pending' });
     expect(never('filament:material.load', { slot: a(1), toolheadId: 'tool-0' })).toEqual({ status: 'pending' });
     expect(never('filament:bambu.filament.abort', {})).toEqual({ status: 'pending' });
   });
@@ -1395,7 +1443,9 @@ describe('Simulated X1C operations it never sent, stops during filament work and
     const { simulator, after } = await open();
     const load = await act(simulator, 'filament:material.load', { slot: a(2), toolheadId: 'tool-0' });
     await after(1);
-    await expect(simulator.session.stop({ operationId: 'stop-load', signal })).resolves.toMatchObject({
+    await expect(
+      simulator.session.stop({ operationId: machineOperationIdSchema.parse('stop-load'), signal }),
+    ).resolves.toMatchObject({
       status: 'accepted',
     });
     expect(lastRequest(simulator, 'stop')).toBeDefined();
@@ -1409,8 +1459,11 @@ describe('Simulated X1C operations it never sent, stops during filament work and
     await act(simulator, 'filament:material.unload', { slot: a(1), toolheadId: 'tool-0' });
     await after(30);
     await act(simulator, 'filament:bambu.ams.read-tag', a(2));
-    const reconcile = async () => simulator.session.reconcile({ operationId: 'stop-read', kind: 'stop', signal });
-    await expect(simulator.session.stop({ operationId: 'stop-read', signal })).resolves.toMatchObject({
+    const reconcile = async () =>
+      simulator.session.reconcile({ operationId: machineOperationIdSchema.parse('stop-read'), kind: 'stop', signal });
+    await expect(
+      simulator.session.stop({ operationId: machineOperationIdSchema.parse('stop-read'), signal }),
+    ).resolves.toMatchObject({
       status: 'unknown',
     });
     // A tag read has no abort.
@@ -1437,7 +1490,7 @@ describe('Simulated X1C operations it never sent, stops during filament work and
       throw new Error('expected actions');
     }
     await screen.actions.apply({
-      operationId: 'screen-pause',
+      operationId: machineOperationIdSchema.parse('screen-pause'),
       componentId: 'controller',
       action: 'run.pause',
       version: 1,
@@ -1459,16 +1512,28 @@ describe('Simulated X1C operations it never sent, stops during filament work and
     if (jobs.type !== 'supported' || jobs.delivery !== 'stored') {
       throw new Error('expected stored jobs');
     }
-    const base = { operationId: 'job-1', expectedMachineId: 'simulated-x1c', artifact, configuration, signal };
+    const base = {
+      operationId: machineOperationIdSchema.parse('job-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('simulated-x1c'),
+      artifact,
+      configuration,
+      signal,
+    };
     const prepared = await jobs.prepare(base);
     if (prepared.status !== 'ready' || prepared.remoteName === undefined) {
       throw new Error('expected a ready preparation');
     }
     const { remoteName, providerData } = prepared;
-    const transfer = { ...base, operationId: 'transfer-1', remoteName, providerData };
+    const transfer = { ...base, operationId: machineOperationIdSchema.parse('transfer-1'), remoteName, providerData };
     const transfers = await Promise.all([jobs.transfer(transfer), jobs.transfer(transfer)]);
     expect(transfers).toMatchObject([{ status: 'accepted' }, { status: 'unknown', reason: 'sending' }]);
-    const start = { ...base, operationId: 'start-1', remoteName, providerData, transferId: remoteName };
+    const start = {
+      ...base,
+      operationId: machineOperationIdSchema.parse('start-1'),
+      remoteName,
+      providerData,
+      transferId: machineTransferIdSchema.parse(remoteName),
+    };
     const starts = await Promise.all([jobs.start(start), jobs.start(start)]);
     expect(starts).toMatchObject([{ status: 'accepted' }, { status: 'unknown', reason: 'sending' }]);
     expect(simulator.writes().filter((write) => write.startsWith('upload:') || write === 'project_file')).toEqual([
@@ -1477,7 +1542,9 @@ describe('Simulated X1C operations it never sent, stops during filament work and
     ]);
     // Once settled, the id hands back its receipt; under another kind it is a conflict.
     await expect(jobs.start(start)).resolves.toEqual(starts[0]);
-    await expect(jobs.transfer({ ...transfer, operationId: 'start-1' })).resolves.toMatchObject({
+    await expect(
+      jobs.transfer({ ...transfer, operationId: machineOperationIdSchema.parse('start-1') }),
+    ).resolves.toMatchObject({
       status: 'rejected',
       code: 'MACHINE_OPERATION_ID_CONFLICT',
     });

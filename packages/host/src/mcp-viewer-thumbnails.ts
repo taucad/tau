@@ -9,6 +9,7 @@ import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 import type { RuntimeClient } from '@taucad/runtime';
 import type { TauMcpViewerFailure } from '@taucad/mcp';
 import { z } from 'zod';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** The page-only tool's name. */
 export const viewerPartThumbnailsToolName = 'app_part_thumbnails';
@@ -33,7 +34,7 @@ const primitiveSchema = z
 /** Arguments of `app_part_thumbnails`. */
 export const viewerPartThumbnailsInputSchema = z
   .object({
-    modelId: z.string().min(1).max(64),
+    modelId: viewerModelIdSchema,
     parts: z
       .array(
         z.object({ id: z.string().min(1).max(256), primitives: z.array(primitiveSchema).min(1).max(4096) }).strict(),

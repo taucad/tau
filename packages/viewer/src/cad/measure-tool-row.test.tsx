@@ -10,6 +10,7 @@ import { MeasurementList, MeasureOptions } from '#cad/measure-tool-row.jsx';
 import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { GraphicsProvider, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
 
@@ -146,7 +147,7 @@ describe('MeasureOptions', () => {
     actor.send({
       type: 'addMeasurementRecord',
       record: {
-        id: 'stale',
+        id: measurementIdSchema.parse('stale'),
         frameId: 'tau:root',
         startPoint: [0, 0, 0],
         endPoint: [0.01, 0, 0],

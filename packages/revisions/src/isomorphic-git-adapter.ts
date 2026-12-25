@@ -16,6 +16,7 @@
  * with `mergeRevisionTrees` and hands the terms to `writeRevision`.
  */
 
+import type { ChangeId } from '#change-id.js';
 import { readGithubRepositoryId } from '#github-repository-id.js';
 import {
   addRemote,
@@ -616,7 +617,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     };
     return Object.freeze({
       id,
-      changeId: commit.changeId ?? '',
+      ...(commit.changeId === undefined ? {} : { changeId: commit.changeId }),
       parents: Object.freeze(commit.parents.map((parent) => revisionId(parent))),
       treeId: commit.tree,
       summary: trailer?.summary ?? { generated: commit.message.split('\n')[0] ?? '' },
@@ -631,7 +632,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     Object.freeze({
       engine: 'isomorphic-git',
       commitId: id,
-      changeId: commit.changeId ?? '',
+      ...(commit.changeId === undefined ? {} : { changeId: commit.changeId }),
       objectFormat,
       conflicted: commit.conflictedTrees !== undefined,
     });
@@ -3202,7 +3203,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       await deleteRemote({ fs, gitdir, remote: name });
     },
 
-    changeId: async (id: RevisionId): Promise<string | undefined> => {
+    changeId: async (id: RevisionId): Promise<ChangeId | undefined> => {
       const commit = await commitOf(id);
       return commit?.changeId;
     },

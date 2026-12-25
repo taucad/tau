@@ -2,6 +2,7 @@ import type { MessagePortLike } from '@taucad/rpc';
 import type { ExportFile } from '@taucad/types';
 import type { CapabilitiesManifest } from '#types/runtime.types.js';
 import type { RuntimeObservationMode } from '#types/runtime-observation.types.js';
+import type { RuntimeOperationId, RuntimeSessionId } from '#types/runtime-ids.js';
 
 /** Binary bytes travel inline or through transport-owned shared memory. @public */
 export type BinaryContentDelivery =
@@ -82,10 +83,10 @@ export const abortReason = {
 export type RuntimeInitializeArgs = {
   config?: unknown;
   memoryHandle?: InitializeMemoryHandle;
-  sessionId?: string;
+  sessionId?: RuntimeSessionId;
   resumeToken?: string;
   /** The client's id for this attempt; the worker's `kernel.bootstrap` root carries it as `operation.id`. */
-  operationId?: string;
+  operationId?: RuntimeOperationId;
   /** Whether the worker computes operation facts after each terminal reply. Defaults to `off`. */
   observation?: RuntimeObservationMode;
 };
@@ -102,7 +103,7 @@ export type RuntimeHelloPayload = {
   readonly server: 'kernel-runtime-worker';
   readonly runtimeVersion: string;
   readonly protocolVersion: number;
-  readonly sessionId?: string;
+  readonly sessionId?: RuntimeSessionId;
   readonly resumeToken?: string;
 };
 
@@ -113,7 +114,7 @@ export type RuntimeTranscodeArgs = {
   readonly files: ExportFile[];
   readonly options: Record<string, unknown>;
   /** The client's id for this attempt; the worker's operation root carries it as `operation.id`. */
-  readonly operationId?: string;
+  readonly operationId?: RuntimeOperationId;
 };
 
 /** Request-scoped source-closure collection without evaluation. @public */

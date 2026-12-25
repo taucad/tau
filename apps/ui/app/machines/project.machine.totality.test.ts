@@ -61,7 +61,7 @@ vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
 }));
 
 const project: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Test Project',
   description: 'A test project',
   tags: ['a'],

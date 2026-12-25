@@ -21,6 +21,8 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
 import { testChatId, testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /*
  * W11c's admission schemas (apps/libs/api-llm-gateway/src/billable-model-request.ts),
@@ -96,7 +98,7 @@ const replyFor = (wire: Wire): Response =>
 const request = (overrides: Partial<ModelStreamRequest>): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-document-1'),
   invocationPurpose: 'generation',
-  modelId: 'fixture-model',
+  modelId: modelRouteIdSchema.parse('fixture-model'),
   maxTokens: 512,
   systemPrompt: 'You are a CAD assistant.',
   messages: [
@@ -698,7 +700,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
       version: 1,
       leaderEpoch: 'history-epoch',
       recordedAt: '2026-09-16T00:00:00.000Z',
-      runId: 'history-run',
+      runId: storedRunIdSchema.parse('history-run'),
       type: 'message.appended',
     } as const;
     const history: AgentLogEvent[] = [
@@ -726,7 +728,7 @@ describe('gateway transport document rewrite (D21, D22)', () => {
     const { transport, bodies, fetch } = capturingTransport('openai-completions');
     const session = await createAgentSession({
       chatId: testChatId('chat-compaction'),
-      runId: 'run-compaction',
+      runId: storedRunIdSchema.parse('run-compaction'),
       leaderEpoch: 'compaction-epoch',
       systemPrompt: 'system',
       model: { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 8192 },

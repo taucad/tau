@@ -875,6 +875,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                                   },
                                   "view": {
                                     "maxLength": 64,
+                                    "minLength": 1,
                                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                                     "type": "string",
                                   },
@@ -1027,6 +1028,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                           },
                           "id": {
                             "maxLength": 64,
+                            "minLength": 1,
                             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                             "type": "string",
                           },
@@ -1060,6 +1062,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                               },
                               "view": {
                                 "maxLength": 64,
+                                "minLength": 1,
                                 "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                                 "type": "string",
                               },

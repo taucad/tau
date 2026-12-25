@@ -459,7 +459,7 @@ const boardCrossings = ({ positions, triangles }: BoardMesh, depthOf: (index: nu
       const b = triangles[triangle + ((corner + 1) % 3)]!;
       const depthA = depthOf(a) - middle;
       const depthB = depthOf(b) - middle;
-      if (a < b && depthA * depthB < 0) {
+      if (depthA * depthB < 0) {
         const t = depthA / (depthA - depthB);
         samples.push(
           positions[a * 3]! + t * (positions[b * 3]! - positions[a * 3]!),

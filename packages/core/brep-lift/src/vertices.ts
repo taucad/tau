@@ -180,16 +180,14 @@ export function* solveVertices(
         vertex.faces.map((face) => plain[face]!),
         vertex.point,
       ),
+      // Faces tangent at the base alone: just off it, a point 0.01 mm from any crossing is this near to both.
+      vertex.tangentPairs.length > 0 ? 1e-10 : undefined,
     );
     solved[vertex.id] = root;
     // Across the axis lies the same section again, turned half round, where the root's own guard reads the same.
     for (const face of vertex.seamFaces) {
       const [out] = eq.local(records[face]!, root);
-      guard(
-        `${label}: Gauss-Newton root keeps its side of the axis`,
-        eq.math.mul(out, Math.sign(out.v) || 1),
-        'topology',
-      );
+      guard(`${label}: Gauss-Newton root keeps its side of the axis`, eq.math.held(out), 'topology');
     }
     counts.newton += 1;
   }

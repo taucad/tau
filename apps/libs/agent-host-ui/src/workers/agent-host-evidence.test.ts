@@ -4,7 +4,7 @@ import type { AgentLogEvent, TauAgentHost } from '@taucad/agent-host';
 import { memoryPendingStore } from '@taucad/agent-observability/delivery';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createWorkerEvidence } from '#workers/agent-host-evidence.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const queueNames = vi.hoisted(() => [] as string[]);
 vi.mock('@taucad/agent-observability/pending-stores', async () => {
@@ -231,7 +231,12 @@ describe('createWorkerEvidence', () => {
         expect(fetchMock).toHaveBeenCalledOnce();
       });
       await expect(
-        evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() }),
+        evidence.rate({
+          chatId: chatIdSchema.parse('chat-1'),
+          runId: storedRunIdSchema.parse('run-1'),
+          value: 'positive',
+          at: Date.now(),
+        }),
       ).resolves.toBe('held');
       return { evidence, sent };
     };

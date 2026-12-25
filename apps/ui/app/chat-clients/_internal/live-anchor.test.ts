@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import { createLiveAnchor } from '#chat-clients/_internal/live-anchor.js';
 import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const block = (runId = 'run_1', sourceGeneration = 'host-a') =>
   ({
     chatId: testChatId('chat_1'),
-    runId,
+    runId: storedRunIdSchema.parse(runId),
     messageId: testMessageId('assistant_1'),
     contentIndex: 0,
     sourceGeneration,
@@ -26,7 +27,7 @@ describe('createLiveAnchor (D6)', () => {
         {
           type: 'tool-input-delta',
           chatId: testChatId('chat_1'),
-          runId: 'run_1',
+          runId: storedRunIdSchema.parse('run_1'),
           messageId: testMessageId('assistant_1'),
           contentIndex: 1,
           toolCallId: testToolCallId('c'),
@@ -75,7 +76,7 @@ describe('createLiveAnchor (D6)', () => {
     const anchor = createLiveAnchor();
     anchor.owe(orphan('run_1'));
     anchor.owe(orphan('run_2'));
-    anchor.forgive('run_1');
+    anchor.forgive(storedRunIdSchema.parse('run_1'));
     anchor.resubscribed();
     expect(anchor.verdict(orphan('run_1'), unanchored)).toBe('resubscribe');
     expect(anchor.verdict(orphan('run_2'), unanchored)).toBe('withhold');
@@ -98,7 +99,7 @@ describe('createLiveAnchor (D6)', () => {
     const anchor = createLiveAnchor();
     anchor.verdict(orphan('run_1'), unanchored);
     anchor.verdict(orphan('run_2'), unanchored);
-    anchor.prune((runId) => runId === 'run_1');
+    anchor.prune((runId) => runId === storedRunIdSchema.parse('run_1'));
     expect(anchor.size).toBe(1);
     anchor.clear();
     expect(anchor.size).toBe(0);

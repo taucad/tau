@@ -7,13 +7,23 @@ import {
   offlineAvailabilityTitle,
   offlineAvailableCopy,
   offlineBytesLeftCopy,
+  offlineCannotOpenCopy,
+  offlineCannotOpenDetailCopy,
+  offlineNoHeadroomCopy,
   offlineNotYetCopy,
+  offlineSettledCopy,
   offlineUnsupportedCopy,
 } from '#lib/offline-copy.js';
 import type { OfflineAvailability } from '#offline/offline-availability.js';
 
 const state = vi.hoisted(() => {
-  const availability: OfflineAvailability = { whole: false, bytesLeft: undefined, bytesTotal: undefined };
+  const availability: OfflineAvailability = {
+    whole: false,
+    bytesLeft: undefined,
+    bytesTotal: undefined,
+    settled: undefined,
+    cause: undefined,
+  };
   return {
     saveData: true,
     requested: false,
@@ -58,7 +68,13 @@ const status = (): HTMLElement => screen.getByRole('status');
 beforeEach(() => {
   state.saveData = true;
   state.requested = false;
-  state.availability = { whole: false, bytesLeft: undefined, bytesTotal: undefined };
+  state.availability = {
+    whole: false,
+    bytesLeft: undefined,
+    bytesTotal: undefined,
+    settled: undefined,
+    cause: undefined,
+  };
   state.reads = 0;
   state.write.mockClear();
   state.announce.mockClear();
@@ -116,7 +132,13 @@ describe('OfflineAvailabilitySetting (OW4)', () => {
   it('should show progress and the bytes left while not whole, and read whole from each new reading', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     state.requested = true;
-    state.availability = { whole: false, bytesLeft: 3 * 1024 * 1024, bytesTotal: 4 * 1024 * 1024 };
+    state.availability = {
+      whole: false,
+      bytesLeft: 3 * 1024 * 1024,
+      bytesTotal: 4 * 1024 * 1024,
+      settled: undefined,
+      cause: undefined,
+    };
     renderRow();
     await waitFor(() => {
       expect(status()).toHaveTextContent(offlineBytesLeftCopy('3.0 MB'));
@@ -124,7 +146,13 @@ describe('OfflineAvailabilitySetting (OW4)', () => {
     expect(toggle()).toBeChecked();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
 
-    state.availability = { whole: true, bytesLeft: 0, bytesTotal: 4 * 1024 * 1024 };
+    state.availability = {
+      whole: true,
+      bytesLeft: 0,
+      bytesTotal: 4 * 1024 * 1024,
+      settled: undefined,
+      cause: undefined,
+    };
     await act(async () => {
       await vi.advanceTimersByTimeAsync(offlineAvailabilityRefresh);
     });
@@ -134,7 +162,13 @@ describe('OfflineAvailabilitySetting (OW4)', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
 
     // An update replaced the whole version: the next reading says so, the request still stands.
-    state.availability = { whole: false, bytesLeft: 1024 * 1024, bytesTotal: 4 * 1024 * 1024 };
+    state.availability = {
+      whole: false,
+      bytesLeft: 1024 * 1024,
+      bytesTotal: 4 * 1024 * 1024,
+      settled: undefined,
+      cause: undefined,
+    };
     await act(async () => {
       await vi.advanceTimersByTimeAsync(offlineAvailabilityRefresh);
     });
@@ -176,5 +210,51 @@ describe('OfflineAvailabilitySetting (OW4)', () => {
     });
     expect(toggle()).toBeDisabled();
     expect(state.reads).toBe(0);
+  });
+});
+
+describe('OfflineAvailabilitySetting’s causes (OW7)', () => {
+  it('should say a settled version is available offline except the files this browser blocked, with no progress', async () => {
+    state.requested = true;
+    state.availability = {
+      whole: false,
+      bytesLeft: 1024,
+      bytesTotal: 4096,
+      settled: { count: 1, paths: ['/assets/use-cookie-consent-aaaaaaaa.js'], shells: true },
+      cause: undefined,
+    };
+    renderRow();
+    await waitFor(() => {
+      expect(status()).toHaveTextContent(offlineSettledCopy(1));
+    });
+    expect(offlineSettledCopy(1)).toBe('Available offline, except 1 file this browser blocked');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('should say Tau cannot open offline in this browser when a shell’s file is among the blocked ones', async () => {
+    state.requested = true;
+    state.availability = {
+      whole: false,
+      bytesLeft: 1024,
+      bytesTotal: 4096,
+      settled: { count: 2, paths: ['/assets/root-aaaaaaaa.js'], shells: false },
+      cause: undefined,
+    };
+    renderRow();
+    await waitFor(() => {
+      expect(status()).toHaveTextContent(offlineCannotOpenCopy);
+    });
+    expect(status()).toHaveTextContent(offlineCannotOpenDetailCopy);
+  });
+
+  it('should say why the download is paused when the next files do not fit the free storage', async () => {
+    state.requested = true;
+    state.availability = { whole: false, bytesLeft: 1024, bytesTotal: 4096, settled: undefined, cause: 'no-headroom' };
+    renderRow();
+    await waitFor(() => {
+      expect(status()).toHaveTextContent(offlineNoHeadroomCopy);
+    });
+    expect(status()).toHaveTextContent(offlineNotYetCopy);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
   });
 });

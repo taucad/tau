@@ -22,10 +22,10 @@ export const desktopAgentSignInChannels = {
 } as const;
 
 /** Characters in an agent id, matching the descriptor's bound. @public */
-export const agentSignInIdCharacters = 128;
+export const signInAgentCharacters = 128;
 
-/** @public */
-export const agentSignInIdSchema = z.string().min(1).max(agentSignInIdCharacters);
+/** The agent a page asks to sign in to, by the id its descriptor's author gave it. @public */
+export const signInAgentSchema = z.string().min(1).max(signInAgentCharacters);
 
 /** Pane → main. @public */
 export const agentSignInClientFrameSchema = z.discriminatedUnion('type', [

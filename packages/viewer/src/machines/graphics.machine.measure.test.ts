@@ -2,6 +2,7 @@ import { createActor, createAsyncLogic } from 'xstate';
 import { describe, expect, it } from 'vitest';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import type { MeasurementAnchor } from '#constants/measurement.types.js';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 
 /** A started graphics actor with the measuring tool on. */
 const startMeasuring = () => {
@@ -117,9 +118,15 @@ describe('graphics machine measure', () => {
       {
         input: {
           pinnedMeasurements: [
-            { id: 'old', frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 },
             {
-              id: 'new',
+              id: measurementIdSchema.parse('old'),
+              frameId: 'tau:root',
+              startPoint: [0, 0, 0],
+              endPoint: [1, 0, 0],
+              distance: 1,
+            },
+            {
+              id: measurementIdSchema.parse('new'),
               frameId: 'tau:root',
               startPoint: [0, 0, 0],
               endPoint: [1, 0, 0],
@@ -176,7 +183,7 @@ describe('graphics machine measure', () => {
       actor.send({
         type: 'addMeasurementRecord',
         record: {
-          id: 'pending',
+          id: measurementIdSchema.parse('pending'),
           frameId: 'tau:root',
           startPoint: [0, 0, 0],
           endPoint: [0, 0, 0],
@@ -189,7 +196,11 @@ describe('graphics machine measure', () => {
         },
       });
       actor.send({ type: 'poseRevisionObserved', revision: 2 });
-      actor.send({ type: 'resolveMeasurementRecord', id: 'pending', patch: { status: 'current', distance: 1 } });
+      actor.send({
+        type: 'resolveMeasurementRecord',
+        id: measurementIdSchema.parse('pending'),
+        patch: { status: 'current', distance: 1 },
+      });
       expect(actor.getSnapshot().context.measurements[0]).toMatchObject({ status: 'out-of-date', distance: 0 });
       const { measurements } = actor.getSnapshot().context;
       actor.send({ type: 'poseRevisionObserved', revision: 3 });

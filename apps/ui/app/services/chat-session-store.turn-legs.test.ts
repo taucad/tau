@@ -40,6 +40,8 @@ import {
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 
@@ -102,8 +104,8 @@ const seedMessage: MyUIMessage = {
 const seeded = (chatId: string): Device => {
   const device = createDevice();
   device.records.set(chatId, {
-    id: chatId,
-    resourceId: 'project_turn_release',
+    id: chatNameSchema.parse(chatId),
+    resourceId: storedProjectIdSchema.parse('project_turn_release'),
     name: '',
     messages: [seedMessage],
     createdAt: 0,

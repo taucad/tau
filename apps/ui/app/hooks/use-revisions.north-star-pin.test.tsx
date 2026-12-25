@@ -26,6 +26,8 @@ import { useRevisions } from '#hooks/use-revisions.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { revisionBranchName } from '@taucad/revisions';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
@@ -43,7 +45,14 @@ vi.mock('#hooks/use-file-manager.js', () => ({
 }));
 
 const chat = (id: string): Chat =>
-  ({ id, resourceId: 'p', name: id, messages: [], createdAt: 0, updatedAt: 0 }) satisfies Partial<Chat> as Chat;
+  ({
+    id: chatNameSchema.parse(id),
+    resourceId: storedProjectIdSchema.parse('p'),
+    name: id,
+    messages: [],
+    createdAt: 0,
+    updatedAt: 0,
+  }) satisfies Partial<Chat> as Chat;
 
 /**
  * Two turns on one branch, one per chat: `u1` is the branch's first revision
@@ -52,7 +61,6 @@ const chat = (id: string): Chat =>
 const row = (turnId: string, revision: string, parentOrdinal: number): RevisionRow => ({
   revisionNumber: parentOrdinal,
   revisionId: revisionId(revision),
-  changeId: `change-${turnId}`,
   who: {
     kind: 'recorded',
     identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'usr_other' } },

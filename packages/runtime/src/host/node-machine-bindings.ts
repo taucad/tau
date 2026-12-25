@@ -27,11 +27,18 @@ import type { MachineBindingRemoval } from '#machines/machine-client.js';
 import { machineCredentialReference } from '#machines/machine-credential.js';
 import { machineCandidateEndpointSchema, machineEndpointSchema } from '#machines/machine.js';
 import type { MachineBindingOutcome, MachineCandidate } from '#machines/machine.js';
+import type { MachineCandidateId, MachineCeremonyId, MachineId } from '#machines/machine-ids.js';
+import {
+  machineCandidateIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+  machinePhysicalIdSchema,
+} from '#machines/machine-ids.js';
 
 /* A live discovery candidate: every provider names its endpoint's transport. Bindings stored before R17 are read by
  * the store's own, lenient schema. */
 const candidateSchema = z.strictObject({
-  id: identity,
+  id: machineCandidateIdSchema,
   name: identity,
   endpoint: machineCandidateEndpointSchema,
   claimedIdentity: z.strictObject({
@@ -52,7 +59,7 @@ const discoveryEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('lost'),
-    candidateId: identity,
+    candidateId: machineCandidateIdSchema,
     observedAt: z.iso.datetime({ offset: true }),
   }),
 ]);
@@ -73,7 +80,9 @@ const connectionContextSchema = z.strictObject({
 export type NodeMachineBindings = Readonly<{
   operations: Pick<MachineChannelHostOperations, 'discover' | 'beginBinding' | 'removeBinding'>;
   completeBinding(input: CompleteNodeMachineBindingInput): Promise<MachineBindingOutcome>;
-  describeBinding(ceremonyId: string): Readonly<{ providerId: string; candidate: MachineCandidate }> | undefined;
+  describeBinding(
+    ceremonyId: MachineCeremonyId,
+  ): Readonly<{ providerId: string; candidate: MachineCandidate }> | undefined;
   /** Unbind one machine; a channel removal checks its admission through `assertCurrent` once it is queued. */
   removeBinding(
     removal: RemoveNodeMachineBindingInput & Readonly<{ assertCurrent?(): void }>,
@@ -116,11 +125,11 @@ export const createNodeMachineBindings = (
     candidate: MachineCandidate;
   }>;
   type PendingCeremony = DiscoveredCandidate & Readonly<{ name: string }>;
-  const discovered = new Map<string, DiscoveredCandidate>();
-  const ceremonies = new Map<string, PendingCeremony>();
+  const discovered = new Map<MachineCandidateId, DiscoveredCandidate>();
+  const ceremonies = new Map<MachineCeremonyId, PendingCeremony>();
   // Whether the host lists an alert on this machine whose remedy is binding it again (its address answers as another
   // machine or with another certificate, or reconnecting would reset its controller): a ceremony then confirms it.
-  const asksRebind = async (machineId: string): Promise<boolean> => {
+  const asksRebind = async (machineId: MachineId): Promise<boolean> => {
     const listed = await directory.snapshot();
     const entry = listed.entries.find((candidate) => candidate.machineId === machineId);
     return entry?.snapshot.alerts.some(({ code }) => rebindRemedies.has(code)) === true;
@@ -133,7 +142,7 @@ export const createNodeMachineBindings = (
       return candidate;
     }
     try {
-      return (await credentials.has(machineCredentialReference(providerId, serial)))
+      return (await credentials.has(machineCredentialReference(providerId, machinePhysicalIdSchema.parse(serial))))
         ? Object.freeze({ ...candidate, credential: 'saved' })
         : candidate;
     } catch (error) {
@@ -145,7 +154,7 @@ export const createNodeMachineBindings = (
     if (context.isClosed() || !context.runtime) {
       throw new Error('MACHINE_BINDING_UNAVAILABLE');
     }
-    const ceremonyId = identity.parse(bindingInput.ceremonyId);
+    const ceremonyId = machineCeremonyIdSchema.parse(bindingInput.ceremonyId);
     const pending = ceremonies.get(ceremonyId);
     if (!pending) {
       throw new Error('MACHINE_BINDING_UNKNOWN_CEREMONY');
@@ -302,7 +311,7 @@ export const createNodeMachineBindings = (
   const removeBoundMachine = async (
     removal: RemoveNodeMachineBindingInput & Readonly<{ assertCurrent?(): void }>,
   ): Promise<MachineBindingRemoval> => {
-    const machineId = identity.parse(removal.machineId);
+    const machineId = machineIdSchema.parse(removal.machineId);
     // Queued behind this machine's in-flight upload, start or control.
     return effectQueue.queueFor(`machine:${machineId}`, async () => {
       if (context.isClosed()) {
@@ -454,7 +463,7 @@ export const createNodeMachineBindings = (
         if (ceremonies.size >= 64) {
           throw new Error('MACHINE_BINDING_CEREMONY_LIMIT');
         }
-        const ceremonyId = randomUUID();
+        const ceremonyId = machineCeremonyIdSchema.parse(randomUUID());
         ceremonies.set(ceremonyId, Object.freeze({ ...selected, name }));
         return Object.freeze({
           status: 'operator-action-required',

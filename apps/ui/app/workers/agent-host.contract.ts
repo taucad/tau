@@ -19,8 +19,9 @@ import {
   agentChannelToolChoiceSchema,
   agentWireHelloSchema,
   chatIdSchema,
+  storedRunIdSchema,
 } from '@taucad/agent-host/wire';
-import type { AgentWireHello, ChatId } from '@taucad/agent-host/wire';
+import type { AgentWireHello, ChatId, StoredRunId } from '@taucad/agent-host/wire';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
@@ -268,7 +269,7 @@ export type AgentHostWorkerProtocol = {
       readonly args: {
         readonly projectId: string;
         readonly chatId: ChatId;
-        readonly runId: string;
+        readonly runId: StoredRunId;
         readonly at: number;
       };
       readonly result: undefined;
@@ -282,7 +283,7 @@ export type AgentHostWorkerProtocol = {
       readonly args: {
         readonly projectId: string;
         readonly chatId: ChatId;
-        readonly runId: string;
+        readonly runId: StoredRunId;
         readonly value: 'positive' | 'negative';
         readonly at: number;
       };
@@ -528,7 +529,7 @@ export const agentHostWorkerProtocolSchemas = {
       args: z.strictObject({
         projectId: nonEmptyString,
         chatId: chatIdSchema,
-        runId: nonEmptyString,
+        runId: storedRunIdSchema,
         at: z.number().nonnegative(),
       }),
       result: z.unknown(),
@@ -537,7 +538,7 @@ export const agentHostWorkerProtocolSchemas = {
       args: z.strictObject({
         projectId: nonEmptyString,
         chatId: chatIdSchema,
-        runId: nonEmptyString,
+        runId: storedRunIdSchema,
         value: z.enum(['positive', 'negative']),
         at: z.number().nonnegative(),
       }),

@@ -16,6 +16,8 @@ export const sceneTag = {
   measurementUi: 'isMeasurementUi',
   /** A field presenter's proxy box: framed by its bounds, but not geometry to cast shadows, clip or ray-cast. */
   fieldPresentation: 'isFieldPresentation',
+  /** What a BRep table is drawn with: boxes and grids that are not its shape, which the tool reads from the records. */
+  brepTablePresentation: 'isBrepTablePresentation',
 } as const;
 
 /**

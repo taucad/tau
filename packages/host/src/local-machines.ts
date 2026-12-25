@@ -13,8 +13,8 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { createHostAdmissionAuthority, HostAdmissionRefusal } from '@taucad/runtime/host';
-import type { HostActor, HostAdmissionAuthority, HostSessionHandle } from '@taucad/runtime/host';
+import { HostAdmissionRefusal, createHostAdmissionAuthority } from '@taucad/runtime/host';
+import type { HostActor, HostActorId, HostAdmissionAuthority, HostSessionHandle } from '@taucad/runtime/host';
 import { createNodeMachineHost } from '@taucad/runtime/host/node';
 import type { CreateNodeMachineHostInput, NodeMachineHost } from '@taucad/runtime/host/node';
 import type { MachineClient } from '@taucad/runtime/machine';
@@ -53,7 +53,7 @@ export type OpenSharedMachineHostOptions = Readonly<{
   /** Told a provider's warnings and errors, and the host's own failures, in words. */
   onWarning: (warning: Readonly<{ code: 'MACHINE_PROVIDER' | 'MACHINE_HOST'; message: string }>) => void;
   /** Who the session acts for, in the ledger. */
-  actorId: string;
+  actorId: HostActorId;
   /** The store; `<config>/machines` unless a test names another. */
   storeRoot?: string | undefined;
   /** Told once per new machine operation, for runtime telemetry; counts and closed codes only. */
@@ -186,7 +186,7 @@ export const openSharedMachineHost = async (
  */
 export const agentMachineFacet = (
   shared: SharedMachineHost,
-  agentId: string,
+  agentId: HostActorId,
 ): RuntimeTransportFacet<MachineClient> & Readonly<{ close(): void }> =>
   localMachineFacet((port) => {
     const session = shared.host.issueSession({ actor: { kind: 'agent', id: agentId }, grants: machineAgentGrants });

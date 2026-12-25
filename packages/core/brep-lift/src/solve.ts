@@ -235,13 +235,13 @@ export function equations(math: Arithmetic) {
     if (quadric.kind === 'cone') {
       const l = local(quadric, chosen);
       const rho = add(quadric.radius!, mul(l[2], tan(quadric.semiAngle!)));
-      guard(`${label}: the root stays on its nappe`, mul(rho, Math.sign(rho.v) || 1), 'topology');
+      guard(`${label}: the root stays on its nappe`, math.held(rho), 'topology');
     }
     return chosen;
   };
 
   /**
-   * Gauss-Newton from the base vertex, unrolled. Two guards. The residual (`solveResidualLimit − max |f|`, source
+   * Gauss-Newton from the base vertex, unrolled. Two guards. The residual (`limit − max |f|`, source
    * `solve`) says that it found a root. The root's isolation (source `topology`) says that it is near no other, and
    * which one it is: `± radius · √λ`.
    *
@@ -254,9 +254,18 @@ export function equations(math: Arithmetic) {
    * solved here have a section in common, across parallel axes or on one side of a shared axis, in which each is a line
    * or a circle. Two of those cross twice at most, once each way: the determinant is zero only where they touch, and of
    * one sign at each crossing. The caller keeps the root on its side of the axis.
+   *
+   * `limit` is the most the residual may be: less than `solveResidualLimit` for a vertex on a tangency.
    */
-  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label and the curvature radius.
-  const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string, radius = 1): Vec => {
+  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label, the curvature radius and the limit.
+  const newton = (
+    list: readonly Equation[],
+    base: Vec3,
+    guard: GuardSink,
+    label: string,
+    radius = 1,
+    limit = solveResidualLimit,
+  ): Vec => {
     let x: Vec = [term(base[0]), term(base[1]), term(base[2])];
     for (let iteration = 0; iteration < newtonIterations; iteration += 1) {
       const jtj: Term[][] = [
@@ -304,7 +313,7 @@ export function equations(math: Arithmetic) {
         }
       }
     }
-    guard(`${label}: Gauss-Newton residual < 1e-6 mm`, sub(solveResidualLimit, residual), 'solve');
+    guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
     const minor = (i: number, j: number): Term =>
       sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
     const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));
@@ -317,7 +326,7 @@ export function equations(math: Arithmetic) {
         }
       }
     }
-    const sameSide = mul(div(side, abs(side)), Math.sign(side.v) || 1);
+    const sameSide = math.held(div(side, abs(side)));
     guard(
       `${label}: Gauss-Newton root stays isolated`,
       mul(mul(sqrt(max(least, term(0))), radius), sameSide),

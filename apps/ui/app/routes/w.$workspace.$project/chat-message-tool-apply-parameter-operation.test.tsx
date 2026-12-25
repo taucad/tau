@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ApplyParameterOperationInput, ApplyParameterOperationOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
-import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { ChatMessageToolApplyParameterOperation } from '#routes/w.$workspace.$project/chat-message-tool-apply-parameter-operation.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 

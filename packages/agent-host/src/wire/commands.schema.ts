@@ -8,19 +8,18 @@ import { z } from 'zod';
 import { jsonValueSchema, userProviderMessageSchema } from '#log/event-schema.js';
 import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
-import { commandIdSchema } from '#wire/ids.js';
+import { commandIdSchema, interruptIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { messageIdSchema, runIdSchema } from '@taucad/project-core/chat-history-id';
 import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);
-/** A `run_` id: W7's attempt key `${runId}:${attempt}:${position}` fits the gateway's 128. */
-const runId = runIdSchema;
-
 /** The start payload's fields, before its one cross-field rule. */
 const startPayloadSchema = z.strictObject({
   chatId: chatIdSchema,
-  runId,
+  /** A `run_` id: W7's attempt key `${runId}:${attempt}:${position}` fits the gateway's 128. */
+  runId: runIdSchema,
   message: userProviderMessageSchema,
   trigger: z.enum(['submit', 'edit', 'regenerate', 'retry']),
   /** The prefix a rewinding trigger keeps; present exactly when `trigger` is not `submit`. */
@@ -28,7 +27,7 @@ const startPayloadSchema = z.strictObject({
   /** Holds the agent selector (`config.agent`) on both legs. */
   config: agentChannelAdmissionConfigSchema.optional(),
   /** The person's placement choice; placement answers the base and mode (W8). Replaces `mode` and `baseRevisionId`. */
-  checkoutId: id.optional(),
+  checkoutId: checkoutIdSchema.optional(),
 });
 
 /**
@@ -42,12 +41,12 @@ export const commandPayloads = {
     (payload) => (payload.trigger === 'submit') === (payload.retainedMessageIds === undefined),
     { path: ['retainedMessageIds'], message: 'present exactly when the trigger rewinds' },
   ),
-  steer: z.strictObject({ chatId: chatIdSchema, runId, message: z.string() }),
+  steer: z.strictObject({ chatId: chatIdSchema, runId: runIdSchema, message: z.string() }),
   /** D17's "request cancellation". Aborting a wait and detaching are client-local. */
   cancel: z
     .strictObject({
       chatId: chatIdSchema,
-      runId,
+      runId: runIdSchema,
       /**
        * The person takes the request back. When the turn is not kept, the run's `cancelled` row says so
        * (`TURN_WITHDRAWN`); a kept turn's Stop is `USER_STOPPED` either way.
@@ -66,22 +65,22 @@ export const commandPayloads = {
   /** EQ1: no consent field. A charged lost reply is recorded and retried by the host without a gesture. */
   resume: z.strictObject({
     chatId: chatIdSchema,
-    runId,
+    runId: runIdSchema,
     /** The model row, with its reasoning effort, chosen at Resume (D21): the row `start.config.model` carries (SC-G4). */
     selection: agentChannelModelSchema.optional(),
   }),
   interrupt: z.strictObject({
     chatId: chatIdSchema,
-    runId,
-    interruptId: id,
+    runId: runIdSchema,
+    interruptId: interruptIdSchema,
     kind: z.enum(['approval', 'operator', 'safeguard']),
     prompt: z.string(),
     payload: jsonValueSchema.optional(),
   }),
   'resolve-interrupt': z.strictObject({
     chatId: chatIdSchema,
-    runId,
-    interruptId: id,
+    runId: runIdSchema,
+    interruptId: interruptIdSchema,
     outcome: z.enum(['approved', 'denied', 'cancelled']),
     /** The option the person chose, when the request offered a list. */
     optionId: id.optional(),

@@ -3,6 +3,7 @@ import type { AnyStateMachine } from 'xstate';
 
 import { branchMachine } from '#branch.machine.js';
 import type { BranchActors, BranchMachineEmitted, BranchMachineEvent } from '#branch.machine.js';
+import type { RevisionRequestId } from '#revision-request-id.js';
 
 test('branch.machine types', () => {
   expectTypeOf(branchMachine).toExtend<AnyStateMachine>();
@@ -33,5 +34,14 @@ test('branch.machine types', () => {
 
   expectTypeOf<BranchMachineEmitted['type']>().toEqualTypeOf<
     'checkoutChanged' | 'branchMerged' | 'mergeConflicted' | 'toast.branch' | 'toast.error'
+  >();
+
+  /* The id a caller asks a verb under is the caller's, and its answers carry it back over the host's channel. The ids
+   * of the cuts a verb asks for in turn are this actor system's own and stay text. */
+  expectTypeOf<
+    Extract<BranchMachineEvent, { type: 'switch' | 'merge' | 'discard' | 'create' | 'rename' }>['requestId']
+  >().toEqualTypeOf<RevisionRequestId>();
+  expectTypeOf<Extract<BranchMachineEmitted, { type: 'toast.branch' | 'toast.error' }>['requestId']>().toEqualTypeOf<
+    RevisionRequestId | undefined
   >();
 });

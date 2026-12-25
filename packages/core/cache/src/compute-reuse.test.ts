@@ -594,6 +594,7 @@ describe('ComputeReuseService', () => {
       expect(publish).not.toHaveBeenCalled();
       expect(tasks).toHaveLength(1);
       expect(tasks[0]!.actionDigest).toBe(await digestAction({ action }));
+      expect(tasks[0]!.value).toBe('solved');
 
       await expect(tasks[0]!.run({ signal: new AbortController().signal })).resolves.toMatchObject({
         status: 'stored',

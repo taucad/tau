@@ -13,6 +13,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import { exampleCheckoutId, exampleProjectId, exampleTreeId } from '#test/example-ids.js';
+import { revisionRequestIdSchema } from '#revision-request-id.js';
 
 /*
  * Path table — `branch.machine` (S47).
@@ -126,7 +127,12 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('applySwitch', switched);
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet', mode: 'applyToLive' });
+    actor.send({
+      type: 'switch',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      branch: 'bracket-fillet',
+      mode: 'applyToLive',
+    });
     expect(actor.getSnapshot().matches('checking')).toBe(true);
     await flush();
 
@@ -165,7 +171,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'switch',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       branch: 'bracket-fillet',
       mode: 'applyToLive',
       checkoutId: exampleCheckoutId('live'),
@@ -214,7 +220,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'switch',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       branch: 'bracket-fillet',
       checkoutId: exampleCheckoutId('live'),
       from: 'main',
@@ -247,7 +253,7 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', { error: new Error('That branch has no revisions yet.') });
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'ghost' });
+    actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'ghost' });
     await flush();
 
     expect(emitted).toEqual([
@@ -268,7 +274,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('applySwitch', { error: new Error('The store holds no tree for that revision.') });
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
     answerSwitchCut(actor, 'nothingToSave');
     await flush();
@@ -290,7 +296,12 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' });
+    actor.send({
+      type: 'create',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      name: 'enclosure-v2',
+      from: 'rev-12',
+    });
     await flush();
 
     /* A caller that named a base has already chosen one, so nothing is cut (P3). */
@@ -330,7 +341,7 @@ describe('branchMachine', () => {
 
     /* With a base named the verb goes straight to the registry; without one it
      * records the selected tree first, which rows 19-20 cover. */
-    actor.send({ type: 'create', requestId: 'req-1', name: 'main', from: 'rev-12' });
+    actor.send({ type: 'create', requestId: revisionRequestIdSchema.parse('req-1'), name: 'main', from: 'rev-12' });
     await flush();
     actor.send({ type: 'operationFailed', requestId: 'req-1/add', reason: 'That branch already has a checkout.' });
 
@@ -352,7 +363,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -401,7 +412,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
       head: 'rev-1',
@@ -430,7 +441,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -462,7 +473,7 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'main', from: 'rev-12' });
+    actor.send({ type: 'create', requestId: revisionRequestIdSchema.parse('req-1'), name: 'main', from: 'rev-12' });
     await flush();
     actor.send({
       type: 'operationFailed',
@@ -496,7 +507,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -534,7 +545,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -575,7 +586,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-2',
+      requestId: revisionRequestIdSchema.parse('req-2'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -600,7 +611,7 @@ describe('branchMachine', () => {
       error: new RevisionPortError('ENGINE_UNAVAILABLE', 'This project could not be reached.'),
     });
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted).toEqual([
@@ -622,7 +633,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'create',
-      requestId: 'req-1',
+      requestId: revisionRequestIdSchema.parse('req-1'),
       name: 'isolated-run',
       checkoutId: exampleCheckoutId('checkout-live'),
     });
@@ -651,7 +662,12 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' });
+    actor.send({
+      type: 'create',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      name: 'enclosure-v2',
+      from: 'rev-12',
+    });
     await flush();
     /* An answer to another request is not this verb's (RM-R1). */
     actor.send({
@@ -689,7 +705,12 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted, clock } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' });
+    actor.send({
+      type: 'create',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      name: 'enclosure-v2',
+      from: 'rev-12',
+    });
     await flush();
     /* Twice the deleted 30 s registry bound. */
     clock.advance(60_000);
@@ -713,7 +734,7 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', { output: { checkoutId: 'co-2' } });
 
-    actor.send({ type: 'discard', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'discard', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(parent.events).toContainEqual({ type: 'removeCheckout', requestId: 'req-1/remove', id: 'co-2' });
@@ -730,7 +751,7 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', { output: { checkoutId: 'co-2' } });
 
-    actor.send({ type: 'discard', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'discard', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
     actor.send({ type: 'operationFailed', requestId: 'req-1/remove', reason: 'An agent is working in feature.' });
 
@@ -751,7 +772,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('merge', { output: { status: 'merged', revisionId: 'rev-13' } });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(promises.inputsFor('merge')).toEqual([
@@ -777,7 +798,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('merge', { output: { status: 'merged', revisionId: 'rev-13', checkoutId: 'checkout-live' } });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(parent.events.filter((event) => event.type === 'checkoutChanged' || event.type === 'branchMerged')).toEqual([
@@ -797,9 +818,9 @@ describe('branchMachine', () => {
     /* Already merged: nothing moved, so there is nothing to undo. */
     promises.script('merge', { output: { status: 'merged', revisionId: 'rev-13', before: 'rev-13' } });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
-    actor.send({ type: 'merge', requestId: 'req-2', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-2'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted.filter((event) => event.type === 'toast.branch')).toEqual([
@@ -824,7 +845,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('merge', { output: { status: 'upToDate', revisionId: 'rev-13' } });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted).toEqual([
@@ -849,7 +870,7 @@ describe('branchMachine', () => {
       error: Object.assign(new Error('Part of what these branches share was taken back.'), { code: 'MERGE_UNDONE' }),
     });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted).toEqual([expect.objectContaining({ type: 'toast.error', code: 'MERGE_UNDONE' })]);
@@ -862,7 +883,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('merge', { output: { status: 'conflicted', paths: ['bracket.scad'] } });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted).toEqual([
@@ -878,7 +899,7 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('merge', { error: new Error('This project cannot merge yet.') });
 
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(emitted).toEqual([
@@ -898,7 +919,12 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('rename', { output: { branch: 'bracket-fillet-r3' } });
 
-    actor.send({ type: 'rename', requestId: 'req-1', branch: 'bracket-fillet', name: 'bracket-fillet-r3' });
+    actor.send({
+      type: 'rename',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      branch: 'bracket-fillet',
+      name: 'bracket-fillet-r3',
+    });
     await flush();
 
     expect(promises.inputsFor('rename')).toEqual([
@@ -915,7 +941,12 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('rename', { error: new Error('That name is already taken.') });
 
-    actor.send({ type: 'rename', requestId: 'req-1', branch: 'bracket-fillet', name: 'main' });
+    actor.send({
+      type: 'rename',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      branch: 'bracket-fillet',
+      name: 'main',
+    });
     await flush();
 
     expect(emitted).toEqual([
@@ -936,7 +967,7 @@ describe('branchMachine', () => {
     promises.script('merge', { output: { status: 'merged', revisionId: 'rev-13' } });
 
     actor.send({ type: 'selectBranch', branch: 'release' });
-    actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
     await flush();
 
     expect(promises.inputsFor('merge')).toEqual([
@@ -948,10 +979,10 @@ describe('branchMachine', () => {
   it('should refuse a verb while busy with REVISIONS_BUSY', async () => {
     const { actor, promises, emitted } = start();
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet' });
-    actor.send({ type: 'merge', requestId: 'req-2', branch: 'enclosure-v2' });
+    actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'bracket-fillet' });
+    actor.send({ type: 'merge', requestId: revisionRequestIdSchema.parse('req-2'), branch: 'enclosure-v2' });
     await flush();
-    actor.send({ type: 'create', requestId: 'req-3', name: 'enclosure-v3' });
+    actor.send({ type: 'create', requestId: revisionRequestIdSchema.parse('req-3'), name: 'enclosure-v3' });
 
     expect(promises.inputsFor('checkBranch')).toEqual([
       { projectId: exampleProjectId('project-1'), operation: 'switch', branch: 'bracket-fillet', into: 'main' },
@@ -983,7 +1014,12 @@ describe('branchMachine', () => {
     promises.script('checkBranch', cleanCheck);
     promises.script('rename', { output: { branch: 'bracket-fillet-r3', checkoutId: 'checkout-b' } });
 
-    actor.send({ type: 'rename', requestId: 'req-1', branch: 'bracket-fillet', name: 'bracket-fillet-r3' });
+    actor.send({
+      type: 'rename',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      branch: 'bracket-fillet',
+      name: 'bracket-fillet-r3',
+    });
     await flush();
 
     expect(parent.events).toContainEqual({ type: 'checkoutChanged', checkoutId: 'checkout-b' });
@@ -1001,7 +1037,12 @@ describe('branchMachine', () => {
     });
     actor.start();
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' });
+    actor.send({
+      type: 'create',
+      requestId: revisionRequestIdSchema.parse('req-1'),
+      name: 'enclosure-v2',
+      from: 'rev-12',
+    });
     await flush();
 
     /* With a base named the effect is still the registry verb; a base-less
@@ -1057,18 +1098,28 @@ describe('branchMachine', () => {
       { type: `xstate.error.actor.${invoke.id}`, error: new Error('failed') },
     ]);
     const publicEvents: readonly BranchMachineEvent[] = [
-      { type: 'switch', requestId: 'req-1', branch: 'bracket-fillet', mode: 'applyToLive' },
-      { type: 'merge', requestId: 'req-1', branch: 'enclosure-v2' },
-      { type: 'discard', requestId: 'req-1', branch: 'enclosure-v2' },
-      { type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' },
+      {
+        type: 'switch',
+        requestId: revisionRequestIdSchema.parse('req-1'),
+        branch: 'bracket-fillet',
+        mode: 'applyToLive',
+      },
+      { type: 'merge', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'enclosure-v2' },
+      { type: 'discard', requestId: revisionRequestIdSchema.parse('req-1'), branch: 'enclosure-v2' },
+      { type: 'create', requestId: revisionRequestIdSchema.parse('req-1'), name: 'enclosure-v2', from: 'rev-12' },
       {
         type: 'create',
-        requestId: 'req-1',
+        requestId: revisionRequestIdSchema.parse('req-1'),
         name: 'enclosure-v3',
         checkoutId: exampleCheckoutId('checkout-live'),
         head: 'rev-1',
       },
-      { type: 'rename', requestId: 'req-1', branch: 'enclosure-v2', name: 'enclosure-v4' },
+      {
+        type: 'rename',
+        requestId: revisionRequestIdSchema.parse('req-1'),
+        branch: 'enclosure-v2',
+        name: 'enclosure-v4',
+      },
       { type: 'selectBranch', branch: 'main' },
       {
         type: 'checkoutAdded',

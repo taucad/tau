@@ -13,6 +13,7 @@ import {
   jobAttemptIdSchema,
   jobIdSchema,
   jobRunnerIdSchema,
+  jobProviderIdSchema,
 } from '@taucad/jobs';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import type { Environment } from '@taucad/api-core';
@@ -182,7 +183,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
         attemptId: identity.attemptId,
         attempt: identity.attempt,
         runnerId: identity.runnerId,
-        providerId: definition.type,
+        providerId: jobProviderIdSchema.parse(definition.type),
         providerVersion: definition.version,
         inputDigest: definition.input.digest,
       },

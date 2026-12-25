@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nativeRequestIdSchema } from '@taucad/native-process-core/request-id';
 import type { GlbMaterial, GlbResources } from '@taucad/geometry-core';
 
 export const picogkProtocolVersion = 8;
@@ -27,7 +28,7 @@ export const picogkReadySchema = z.object({
 
 export const picogkResponseSchema = z.object({
   protocolVersion: z.literal(picogkProtocolVersion),
-  requestId: z.string(),
+  requestId: nativeRequestIdSchema,
   result: z.unknown().optional(),
   error: z.object({ issues: z.array(picogkIssueSchema).min(1) }).optional(),
 });

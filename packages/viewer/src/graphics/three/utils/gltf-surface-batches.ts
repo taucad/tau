@@ -1,4 +1,5 @@
 import { createGltfEdgeBatches } from '#graphics/three/utils/gltf-edge-batches.js';
+import type { GltfEdgeBatches } from '#graphics/three/utils/gltf-edge-batches.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { markPlacementDirty } from '#graphics/three/utils/placement-upload.js';
@@ -189,7 +190,12 @@ function materialKey(material: Material, owningCohort = false): string | undefin
         return undefined;
       }
       const value: unknown =
-        bias && (key === 'polygonOffset' || key === 'polygonOffsetFactor' || key === 'polygonOffsetUnits')
+        bias &&
+        (key === 'polygonOffset' ||
+          key === 'polygonOffsetFactor' ||
+          key === 'polygonOffsetUnits' ||
+          // The bias sets this on the one material of a batch that is drawn, never on the others.
+          key === 'depthNode')
           ? bias[key]
           : owningCohort &&
               (material.transparent || material.opacity < 1) &&
@@ -244,6 +250,8 @@ export type GltfSurfaceBatches = Readonly<{
   sync: () => void;
   /** Canonical objects changed by the pose owner; cached descendants identify affected slots. */
   syncMatrices: (changed: readonly Object3D[]) => void;
+  /** The scene's private edge batches, when it batches edges. */
+  edges?: GltfEdgeBatches;
   dispose: () => void;
 }>;
 
@@ -256,6 +264,8 @@ export function createGltfSurfaceBatches(
     backend: ResolvedGraphicsBackend;
     resolution: Vector2;
     prepareMaterial: (material: Material) => void;
+    /** The presented scene's edge batches, whose unchanged geometry this scene keeps. */
+    held?: GltfEdgeBatches;
   }>,
 ): GltfSurfaceBatches {
   const group = new Group();
@@ -300,6 +310,7 @@ export function createGltfSurfaceBatches(
     ? createGltfEdgeBatches(root, edges.sources, {
         backend: edges.backend,
         resolution: edges.resolution,
+        held: edges.held,
         hooks: {
           restore,
           suppress(source) {
@@ -439,6 +450,7 @@ export function createGltfSurfaceBatches(
   };
   const owner: GltfSurfaceBatches = {
     group,
+    edges: edgeBatches,
     sync,
     syncMatrices(changed) {
       if (disposed || changed.length === 0) {

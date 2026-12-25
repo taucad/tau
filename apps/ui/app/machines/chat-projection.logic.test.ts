@@ -50,6 +50,7 @@ import {
 import type { ChatProjection, ChatProjectionEvent, ChatProjectionReadAnswer } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow, runningRows } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema, segmentDeviceIdSchema } from '@taucad/agent-host/wire';
 
 /* Three recorded runs, and two seeded logs whose runs pause on an interrupt. */
 const logs = [
@@ -147,7 +148,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
         at: 0,
         segments: [
           {
-            deviceId: 'other-device',
+            deviceId: segmentDeviceIdSchema.parse('other-device'),
             bytes: new TextEncoder().encode(JSON.stringify(lifecycleRow(0, 'admitted', 'foreign-run')) + '\n'),
           },
         ],
@@ -397,7 +398,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       event: {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         delta: 'Partial reply',
@@ -436,7 +437,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     ).toBeDefined();
     const retired = reduceChatProjection(completed, {
       type: 'clear-live',
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
     }).state;
     expect(retired.live).toBeUndefined();
     expect(chunksOf(retired.views['run_1']?.chunks).filter((chunk) => chunk.type === 'text-delta')).toHaveLength(1);
@@ -514,19 +515,25 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it('parses again only the segments whose bytes changed, and only what a grown segment gained', () => {
     const encode = (rows: readonly unknown[]) =>
       new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n') + '\n');
-    const steady = { deviceId: 'device-a', bytes: encode([lifecycleRow(0, 'admitted', 'run_a')]) };
+    const steady = {
+      deviceId: segmentDeviceIdSchema.parse('device-a'),
+      bytes: encode([lifecycleRow(0, 'admitted', 'run_a')]),
+    };
     const first = reduceChatProjection(initialChatProjection, {
       type: 'remote',
       at: 0,
-      segments: [steady, { deviceId: 'device-b', bytes: encode([lifecycleRow(0, 'admitted', 'run_b')]) }],
+      segments: [
+        steady,
+        { deviceId: segmentDeviceIdSchema.parse('device-b'), bytes: encode([lifecycleRow(0, 'admitted', 'run_b')]) },
+      ],
     }).state;
     const second = reduceChatProjection(first, {
       type: 'remote',
       at: 0,
       segments: [
-        { deviceId: 'device-a', bytes: Uint8Array.from(steady.bytes) },
+        { deviceId: segmentDeviceIdSchema.parse('device-a'), bytes: Uint8Array.from(steady.bytes) },
         {
-          deviceId: 'device-b',
+          deviceId: segmentDeviceIdSchema.parse('device-b'),
           bytes: encode([lifecycleRow(0, 'admitted', 'run_b'), lifecycleRow(1, 'running', 'run_b')]),
         },
       ],
@@ -540,7 +547,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     expect(rowsOf(second, 'device-b')![0]).toBe(rowsOf(first, 'device-b')![0]);
     expect(second.remote).not.toHaveProperty('parsed');
     /* Nor is the unchanged segment's run folded on its ledger again. */
-    const runOf = (state: typeof first) => state.remote?.unsettled?.find((run) => run.deviceId === 'device-a');
+    const runOf = (state: typeof first) => state.remote?.unsettled?.find((run) => run.deviceId === steady.deviceId);
     expect(runOf(second)).toBeDefined();
     expect(runOf(second)).toBe(runOf(first));
   });
@@ -550,7 +557,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const remote = readLog('recorded/daemon-reattach-hexnut');
     const segment = (rows: readonly AgentLogEvent[]) => [
       {
-        deviceId: 'other-device',
+        deviceId: segmentDeviceIdSchema.parse('other-device'),
         bytes: new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n') + '\n'),
       },
     ];
@@ -576,7 +583,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
     const at = Date.parse('2026-09-28T00:00:00.000Z');
     const remoteOf = (rows: readonly unknown[], pulledQuiet?: number) => [
       {
-        deviceId: 'other-device',
+        deviceId: segmentDeviceIdSchema.parse('other-device'),
         bytes: new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n')),
         ...(pulledQuiet === undefined ? {} : { pulledQuiet }),
       },
@@ -734,7 +741,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
       { ...lifecycleRow(0, 'admitted', 'run_a'), leaderEpoch: 'later', recordedAt: '2026-09-28T00:00:01.000Z' },
     ];
     const segment = {
-      deviceId: 'other-device',
+      deviceId: segmentDeviceIdSchema.parse('other-device'),
       bytes: new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n')),
     };
     const remote = reduceChatProjection(initialChatProjection, { type: 'remote', at: 0, segments: [segment] }).state;
@@ -782,7 +789,7 @@ describe('chatProjectionLogic (PV-S7)', () => {
         at: 0,
         segments: [
           {
-            deviceId: 'other-device',
+            deviceId: segmentDeviceIdSchema.parse('other-device'),
             bytes: new TextEncoder().encode(
               rows('cancelled', 'run_remote')
                 .map((row) => JSON.stringify(row))
@@ -799,12 +806,15 @@ describe('chatProjectionLogic (PV-S7)', () => {
   it('refolds same-length remote bytes when an earlier row changes but the tail key does not', async () => {
     const remote = readLog('recorded/daemon-reattach-hexnut').slice(0, 3);
     const segment = (rows: readonly AgentLogEvent[]) => [
-      { deviceId: 'other-device', bytes: new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n')) },
+      {
+        deviceId: segmentDeviceIdSchema.parse('other-device'),
+        bytes: new TextEncoder().encode(rows.map((row) => JSON.stringify(row)).join('\n')),
+      },
     ];
     const before = segment(remote);
     const after = [
       {
-        deviceId: 'other-device',
+        deviceId: segmentDeviceIdSchema.parse('other-device'),
         bytes: new TextEncoder().encode(new TextDecoder().decode(before[0]!.bytes).replace('30mm', '40mm')),
       },
     ];
@@ -1841,7 +1851,7 @@ it('should retain uncommitted live output when a different historical run is cor
     event: {
       type: 'text-delta',
       chatId: testChatId('chat_1'),
-      runId: 'active-run',
+      runId: storedRunIdSchema.parse('active-run'),
       messageId: testMessageId('new-message'),
       contentIndex: 0,
       delta: 'Uncommitted',
@@ -1901,7 +1911,7 @@ const retainedPresentation = () => {
     event: {
       type: 'text-delta',
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('live-text'),
       contentIndex: 0,
       delta: 'Still arriving.',
@@ -1993,7 +2003,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
         event: {
           type: 'text-end',
           chatId: testChatId('chat_1'),
-          runId: 'run_1',
+          runId: storedRunIdSchema.parse('run_1'),
           messageId: testMessageId(`completed-${index}`),
           contentIndex: 0,
           content: `Completed block ${index}.`,
@@ -2005,7 +2015,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
       event: {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('active-tail'),
         contentIndex: 0,
         delta: 'Tail',
@@ -2040,7 +2050,7 @@ it.each(['live delta', 'durable checkpoint'] as const)(
             event: {
               type: 'text-delta',
               chatId: testChatId('chat_1'),
-              runId: 'run_1',
+              runId: storedRunIdSchema.parse('run_1'),
               messageId: testMessageId('active-tail'),
               contentIndex: 0,
               delta: ' suffix',
@@ -2091,7 +2101,7 @@ it.each(['text', 'thinking'] as const)(
   (kind) => {
     const identity = {
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('streamed'),
       contentIndex: 0,
     };
@@ -2172,7 +2182,7 @@ it.each(['text', 'thinking'] as const)(
 it('should isolate tool input and output blocks from previously published snapshots', () => {
   const identity = {
     chatId: testChatId('chat_1'),
-    runId: 'run_1',
+    runId: storedRunIdSchema.parse('run_1'),
     messageId: testMessageId('tool-message'),
     contentIndex: 0,
     toolCallId: testToolCallId('call-1'),
@@ -2630,7 +2640,7 @@ it.each(['text', 'thinking'] as const)(
       type: 'live',
       event: {
         chatId: testChatId('chat_1'),
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('progress'),
         contentIndex: 0,
         type: kind === 'text' ? 'text-delta' : 'thinking-delta',
@@ -2654,7 +2664,7 @@ it.each(['text', 'thinking'] as const)(
 describe('anchored presentation keeps what a block presents (D6)', () => {
   const identity = {
     chatId: testChatId('chat_1'),
-    runId: 'run_1',
+    runId: storedRunIdSchema.parse('run_1'),
     messageId: testMessageId('streamed'),
     contentIndex: 0,
   } as const;
@@ -2809,7 +2819,7 @@ describe('durable tool results read after the next step went live (LiveOverlay.t
     type: 'live',
     event: {
       chatId: testChatId('chat_1'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('step-2'),
       contentIndex: 0,
       ...event,
@@ -2932,7 +2942,7 @@ describe('the time an answer worked', () => {
       event: {
         type: 'text-delta',
         chatId: testChatId('chat_1'),
-        runId: 'run_1',
+        runId: storedRunIdSchema.parse('run_1'),
         messageId: testMessageId('live-text'),
         contentIndex: 0,
         delta: 'Working',

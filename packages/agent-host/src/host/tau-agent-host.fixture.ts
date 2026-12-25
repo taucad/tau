@@ -15,6 +15,7 @@ import type {
   TurnPlacementPort,
 } from '#waist/ports.js';
 import { testChatId, testMessageId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
+import { storedCheckoutIdSchema, storedProjectIdSchema } from '#wire/stored-ids.js';
 
 export const tauInternal = (message: ProviderMessage | undefined): JsonObject | undefined =>
   message?.metadata?.tauInternal;
@@ -200,7 +201,12 @@ export const fakePlacement = (
       return {
         requestId,
         status: 'applied',
-        placement: { checkoutId: checkoutId ?? 'checkout-live', mode: 'direct', root: '/work', tools: input.registry },
+        placement: {
+          checkoutId: checkoutId ?? storedCheckoutIdSchema.parse('checkout-live'),
+          mode: 'direct',
+          root: '/work',
+          tools: input.registry,
+        },
       };
     },
     complete: async ({ requestId, key, cut }) => {
@@ -214,7 +220,7 @@ export const fakePlacement = (
           attempt: key.attempt,
           turnId: key.turnId,
           chatId: key.chatId,
-          projectId: 'project-1',
+          projectId: storedProjectIdSchema.parse('project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [key.runId],

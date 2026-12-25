@@ -654,7 +654,7 @@ describe('guardBooleans', () => {
     ]);
     expect(model.marks).toEqual([]);
     expect(model.failed({ t: 0.18 })).toEqual([]);
-    expect(model.failed({ t: 0.16 })).toEqual(['shell: corner 1 keeps its turn']);
+    expect(model.failed({ t: 0.16 })).toEqual(['shell: a corner keeps its turn']);
   });
 
   /** A shell of a turned outline, `t` or 1 thick. */
@@ -699,7 +699,7 @@ describe('guardBooleans', () => {
     expect(model.marks).toEqual([]);
     // The line above goes on as the one below at x = 18, and the sine of the turn is 0.1 at 19.55.
     expect(model.failed({ x: 19.6 })).toEqual([]);
-    expect(model.failed({ x: 19.4 })).toEqual(['shell: corner 2 keeps its turn']);
+    expect(model.failed({ x: 19.4 })).toEqual(['shell: a corner keeps its turn']);
   });
 
   it('should keep the wall of a shell over the tolerance of the kernel', () => {
@@ -763,6 +763,59 @@ describe('guardBooleans', () => {
     expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 0), 'XY')).toEqual(['profile: sides stay apart']);
   });
 
+  it('should keep the arc of a hollow within the tenth of its circle that the kernel adds up to the opened face', () => {
+    // An arc of radius r = (b² + 64) / 16, whose centre is r above the floor: the hollow's has a radius of r - t.
+    const added = (b: number, t: number): number => {
+      const r = (b ** 2 + 64) / 16;
+      const sweep = Math.acos((r - 8) / r);
+      return (Math.acos((r - 8) / (r - t)) - sweep) / (2 * Math.PI - sweep);
+    };
+    const model = guard({ b: 5, t: 1 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      op('pen.tangentArc', p['b']!, 8),
+      op('pen.lineTo', [0, 8]),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.extrude', 30),
+      op('solid.shell', p['t']!),
+      op('faces.inPlane', 'XY', 8),
+    ]);
+    expect(model.marks).toEqual([]);
+    for (const [b, t] of [
+      [5, 1.5],
+      [4, 1],
+      [3.3, 1],
+      [3, 1],
+      [5, 2.3],
+      [5, 2.6],
+      [8, 2],
+    ] as const) {
+      const isLost = model.failed({ b, t }).includes('shell: arc reaches the opened face');
+      expect([b, t, isLost]).toEqual([b, t, added(b, t) > 0.1]);
+    }
+  });
+
+  it('should move an arc into the wall that has both its ends on the opened face', () => {
+    const model = guard({ t: 0.5 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [5, -8]),
+      op('pen.hLine', 14),
+      op('pen.line', 4, 8),
+      op('pen.tangentArc', -10, 0),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.extrude', 9),
+      op('solid.shell', p['t']!),
+      op('faces.inPlane', 'XY', 0),
+    ]);
+    const fails = (t: number) => model.failed({ t }).includes('shell: arc reaches the opened face');
+    // The arc leaves 127 degrees of its circle, whose centre is 2.5 above the face, and the hollow's may take 12.7 more
+    // at either end.
+    expect([fails(1.62), fails(1.66)]).toEqual([false, true]);
+  });
+
   it('should keep a corner beside an opened face square, or off square by more than the kernel joins', () => {
     const wedge = (x: number) =>
       guard({ x }, (p) => [
@@ -778,9 +831,9 @@ describe('guardBooleans', () => {
       ]);
     // The wall 1 thick is off square by 0.0011 at 20.033.
     expect(wedge(25).failed({ x: 20.034 })).toEqual([]);
-    expect(wedge(25).failed({ x: 20.032 })).toEqual(['shell: corner 2 keeps its rim']);
+    expect(wedge(25).failed({ x: 20.032 })).toEqual(['shell: a corner keeps its rim']);
     expect(wedge(20).failed({ x: 20 })).toEqual([]);
-    expect(wedge(20).failed({ x: 20.01 })).toEqual(['shell: corner 2 keeps its rim']);
+    expect(wedge(20).failed({ x: 20.01 })).toEqual(['shell: a corner keeps its rim']);
   });
 
   it('writes no guard beside an operation with no rule', () => {
@@ -972,7 +1025,7 @@ describe('finders of edges on extrusions', () => {
   it.each<[string, Values, Model, Model, RegExp]>([
     ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /on a side/u],
     ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
-    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /ofLength has no clause rule/u],
+    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /no rule for this case/u],
     ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
     ['a direction that is nearly one of an edge', {}, block, () => [op('edges.inDirection', [1e-5, 0, 1])], /nearly/u],
     ['a direction that turns', { x: 1 }, block, (p) => [op('edges.inDirection', [p['x'], 0, 1])], /that turns/u],
@@ -981,21 +1034,21 @@ describe('finders of edges on extrusions', () => {
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.inDirection', 'Z'), op('edges.inPlane', 'YZ', 40)],
-      /inPlane has no clause rule/u,
+      /no rule for this case/u,
     ],
     [
       'a direction across a circle',
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /inDirection has no clause rule/u,
+      /no rule for this case/u,
     ],
     [
       'a direction across two arcs of one circle',
       {},
       (p) => solid(op('drawing.roundedRectangle', w, l, l / 2), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /inDirection has no clause rule/u,
+      /no rule for this case/u,
     ],
     [
       'a wall at an angle to the plane, which another may cut short',

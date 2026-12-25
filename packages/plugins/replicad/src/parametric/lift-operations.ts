@@ -84,7 +84,6 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Shape.fuse', 'solid.fuse'],
   ['Shape.cut', 'solid.cut'],
   ['FaceFinder.inPlane', 'faces.inPlane'],
-  ['FaceFinder.inDirection', 'faces.inDirection'],
   ['FaceFinder.parallelTo', 'faces.parallelTo'],
   ['FaceFinder.inBox', 'faces.inBox'],
   ['EdgeFinder.inPlane', 'edges.inPlane'],

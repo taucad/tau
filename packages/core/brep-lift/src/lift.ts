@@ -20,7 +20,7 @@ import type { SlotResolver } from '#expression.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark } from '#rules/interpret.js';
+import type { LiftMark } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, leastSweep, plainRecord, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -151,7 +151,7 @@ function matchSurface(
  * @public
  */
 export function lift(input: LiftInput): LiftResult {
-  return liftWith(input, {});
+  return finish(liftSteps(input));
 }
 
 /**
@@ -161,22 +161,8 @@ export function lift(input: LiftInput): LiftResult {
  * @returns The steps.
  * @public
  */
-export function liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
-  return stepsWith(input, {});
-}
-
-/**
- * The lift with negative controls, for the package's own tests (not exported from the package).
- * @param input - The lift input.
- * @param controls - Controls that make a rule family wrong on purpose.
- * @returns The lift's result.
- */
-export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
-  return finish(stepsWith(input, controls));
-}
-
 // oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
-function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefined, LiftResult> {
+export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   const tape = createTape();
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, abs, atan2, hypot, floor, min, max, vadd, vsub, vmul, vdot, cos } = math;
@@ -207,13 +193,19 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   };
 
   const guards: PendingGuard[] = [];
+  const marks: LiftMark[] = [];
+  /** Hold a value above its margin. Where it is not at the base, no drag of what it reads may be drawn. */
   // oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
   const guard = (name: string, value: Term, source: ScalarGuardSource, radius?: number): void => {
     if (tape.live(value)) {
       // D30: the source's margin, or for an angle the angle that moves a point at `radius` by that margin.
       const least = scalarGuardMargins[source];
       const margin = radius !== undefined && radius > 0 ? Math.max(least, least / radius) : least;
-      guards.push({ name, value, source, margin });
+      if (value.v > margin) {
+        guards.push({ name, value, source, margin });
+      } else {
+        marks.push({ values: [value], pointers: [], reason: 'no-guard', detail: name });
+      }
     }
   };
   // Values that are zero at the base and must be zero for every slot value (an over-determined vertex, a tangency):
@@ -227,12 +219,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     input,
     resolve,
     base.flatMap(({ faces }) => faces.flatMap(({ record }) => record ?? [])),
-    controls,
   );
   for (const item of interpretation.guards) {
     guard(item.name, item.value, 'rule');
   }
-  const marks: LiftMark[] = [...interpretation.marks];
+  marks.push(...interpretation.marks);
   const candidates = Map.groupBy(
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
     (surface) => surface.shape.kind,
@@ -673,6 +664,12 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
         put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
+        // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
+        // to 6e-7 of the radius, which grows without end as an arc gets flat.
+        const room = min(sub(words[1]!, words[0]!), sub(words[3]!, words[2]!));
+        for (const { radius } of arcs) {
+          guard(`${nameOf(face)}: flat arc`, sub(mul(room, 150), radius), 'topology');
+        }
       }
     }
   }
@@ -683,7 +680,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       values: interpretation.reached,
       pointers: [],
       reason: 'no-guard',
-      detail: 'a part with no face at the base',
+      detail: 'an empty part',
     });
   }
 
@@ -695,7 +692,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         values: offer,
         pointers: [],
         reason: 'no-guard',
-        detail: 'a shell or fillet with no face, or one twice',
+        detail: 'no face, or one twice',
       });
     }
   }

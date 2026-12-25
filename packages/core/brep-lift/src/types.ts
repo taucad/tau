@@ -79,7 +79,6 @@ export type LiftRuleName =
   | 'solid.fuse'
   | 'solid.cut'
   | 'faces.inPlane'
-  | 'faces.inDirection'
   | 'faces.parallelTo'
   | 'faces.inBox'
   | 'edges.inPlane'

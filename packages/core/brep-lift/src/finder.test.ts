@@ -69,11 +69,10 @@ describe('face finder clauses', () => {
     expect(lost(0.9)).toContain('finder:_3DShape.shell: extrude cap 1 keeps faces.inPlane: still holds');
   });
 
-  it.each([
-    ['FaceFinder.inDirection', ['Z']],
-    ['FaceFinder.parallelTo', ['XY']],
-  ])('%s gives guards and keeps every slot exact', (op, args) => {
-    const result = lift(liftInputOf(box, withOperation(boxTrace, shellFinder, { op, args })));
+  it('FaceFinder.parallelTo gives guards and keeps every slot exact', () => {
+    const result = lift(
+      liftInputOf(box, withOperation(boxTrace, shellFinder, { op: 'FaceFinder.parallelTo', args: ['XY'] })),
+    );
     expect(result.demoted).toEqual([]);
     expect(result.artifact.slots.every((slot) => slot.level === 'exact')).toBe(true);
   });
@@ -157,7 +156,7 @@ describe('edge finder clauses on a solid of revolution', () => {
   ])('should not certify %s across a circle, whose first point the kernel reads', (op, args) => {
     const result = lift(liftInputOf(glass, withOperation(glassTrace, rimFinder, { op, args })));
     expect(result.demoted.map(({ reason, detail }) => `${reason} ${detail}`)).toContainEqual(
-      expect.stringMatching(/^no-guard finder:.* has no clause rule/),
+      expect.stringMatching(/^no-guard finder:.* a clause with no rule for this case/),
     );
   });
 

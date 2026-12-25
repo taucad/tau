@@ -142,7 +142,7 @@ static inline float sky_floor(Atlas atlas, Sky sky, float2 place) {
     float texel = 2.0f * length(sky.box) / float(skyTile);
     float start = texel * 0.5f, end = texel * 1.5f;
     // From the middle of what one direction stands for to its edge.
-    float spread = 1.5f / sqrt(float(sky.count));
+    float spread = 1.9f / sqrt(float(sky.count));
     float total = 1e-4f, lit = 0;
     for (int index = 0; index < sky.count; index++) {
         SkyAxis axis = sky_axis(index, sky);
@@ -150,7 +150,7 @@ static inline float sky_floor(Atlas atlas, Sky sky, float2 place) {
         total += weight;
         float ring = max(-dot(point, axis.along), 0.0f) * spread;
         for (int pass = 0; pass < 2; pass++) {
-            int taps = pass == 0 ? 8 : 16;
+            int taps = pass == 0 ? 8 : 24;
             float blocked = 0, distance = 0;
             for (int tap = 0; tap < taps; tap++) {
                 float turn = (float(tap) + float(index) * 0.37f) * 2.39996323f;

@@ -71,53 +71,84 @@ final class RoomLight {
     private static let tableWidth = 8
     private static let glanceCount = 128
 
+    /// Made once and kept, small as they are: RealityKit never lets go of a material's shaders, so making them for each
+    /// visit to the room would grow the app a little every time.
+    private struct Tools {
+        let device: any MTLDevice
+        let queue: any MTLCommandQueue
+        let drawing: any MTLRenderPipelineState
+        let shading: any MTLComputePipelineState
+        let glancing: any MTLComputePipelineState
+        let surface: CustomMaterial
+        let ground: CustomMaterial
+
+        init?() {
+            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary(),
+                  let shade = library.makeFunction(name: "sky_shadow"), let glance = library.makeFunction(name: "room_glance")
+            else { return nil }
+            let pipeline = MTLRenderPipelineDescriptor()
+            pipeline.label = "sky"
+            pipeline.vertexFunction = library.makeFunction(name: "sky_vertex")
+            pipeline.fragmentFunction = library.makeFunction(name: "sky_fragment")
+            if let color = pipeline.colorAttachments[0] {
+                color.pixelFormat = .rg16Float
+                color.isBlendingEnabled = true
+                color.rgbBlendOperation = .max
+                color.alphaBlendOperation = .max
+            }
+            do {
+                drawing = try device.makeRenderPipelineState(descriptor: pipeline)
+                shading = try device.makeComputePipelineState(function: shade)
+                glancing = try device.makeComputePipelineState(function: glance)
+                var surface = try CustomMaterial(
+                    surfaceShader: .init(named: "room_surface", in: library),
+                    geometryModifier: .init(named: "room_geometry", in: library), lightingModel: .lit
+                )
+                // Flat shapes have one side, and a mirrored part is wound the other way.
+                surface.faceCulling = .none
+                self.surface = surface
+                var ground = try CustomMaterial(surfaceShader: .init(named: "room_floor", in: library), lightingModel: .unlit)
+                ground.blending = .transparent(opacity: .init(floatLiteral: 1))
+                self.ground = ground
+            } catch {
+                return nil
+            }
+            self.device = device
+            self.queue = queue
+        }
+    }
+
+    private static let tools = Tools()
+
     init?() {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary(),
-              let shade = library.makeFunction(name: "sky_shadow"), let glance = library.makeFunction(name: "room_glance"),
-              let glances = device.makeBuffer(length: Self.glanceCount * 4, options: .storageModeShared)
-        else { return nil }
-        let pipeline = MTLRenderPipelineDescriptor()
-        pipeline.label = "sky"
-        pipeline.vertexFunction = library.makeFunction(name: "sky_vertex")
-        pipeline.fragmentFunction = library.makeFunction(name: "sky_fragment")
-        if let color = pipeline.colorAttachments[0] {
-            color.pixelFormat = .rg16Float
-            color.isBlendingEnabled = true
-            color.rgbBlendOperation = .max
-            color.alphaBlendOperation = .max
-        }
         let directions = (0..<Self.glanceCount).map { SIMD4(Self.direction($0), 0) }
-        let directionBuffer = directions.withUnsafeBytes { bytes in
-            bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-        }
+        guard let tools = Self.tools,
+              let glances = tools.device.makeBuffer(length: Self.glanceCount * 4, options: .storageModeShared),
+              let directionBuffer = directions.withUnsafeBytes({ bytes in
+                  bytes.baseAddress.flatMap { tools.device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+              })
+        else { return nil }
         do {
-            guard let directionBuffer else { return nil }
-            drawing = try device.makeRenderPipelineState(descriptor: pipeline)
-            shading = try device.makeComputePipelineState(function: shade)
-            glancing = try device.makeComputePipelineState(function: glance)
             atlas = try Self.texture(.rg16Float, Self.atlasColumns * Self.tile, Self.atlasRows * Self.tile, [.renderTarget, .shaderRead])
             shadow = try Self.texture(.r8Unorm, Self.shadowSide, Self.shadowSide, [.shaderWrite, .shaderRead])
             table = try Self.texture(.rgba32Float, Self.tableWidth, 64, .shaderRead)
-            surface = try CustomMaterial(
-                surfaceShader: .init(named: "room_surface", in: library),
-                geometryModifier: .init(named: "room_geometry", in: library), lightingModel: .lit
-            )
+            var surface = tools.surface
             surface.custom.texture = .init(try TextureResource(from: table))
             surface.ambientOcclusion.texture = .init(try TextureResource(from: atlas))
-            // Flat shapes have one side, and a mirrored part is wound the other way.
-            surface.faceCulling = .none
-
-            var ground = try CustomMaterial(surfaceShader: .init(named: "room_floor", in: library), lightingModel: .unlit)
+            self.surface = surface
+            var ground = tools.ground
             ground.custom.texture = .init(try TextureResource(from: shadow))
-            ground.blending = .transparent(opacity: .init(floatLiteral: 1))
             floor.components.set(ModelComponent(mesh: .generatePlane(width: 1, depth: 1), materials: [ground]))
-            self.directions = directionBuffer
         } catch {
             return nil
         }
-        self.device = device
-        self.queue = queue
+        self.directions = directionBuffer
         self.glances = glances
+        device = tools.device
+        queue = tools.queue
+        drawing = tools.drawing
+        shading = tools.shading
+        glancing = tools.glancing
         // A plane lies in X and Z; the model's floor lies in X and Y.
         floor.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         floor.isEnabled = false

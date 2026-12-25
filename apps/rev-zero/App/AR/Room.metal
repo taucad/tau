@@ -45,7 +45,8 @@ kernel void sky_shadow(texture2d<float> atlas [[texture(0)]], texture2d<float, a
     float2 place = (float2(at) + 0.5) / float2(shadow.get_width(), shadow.get_height()) * 2 - 1;
     // Fades out before the picture ends.
     float2 edge = 1 - smoothstep(0.6, 1.0, abs(place));
-    float shade = edge.x * edge.y * (1 - sky_floor(atlas, sky, place * size));
+    // A little deeper than it is: a shadow has to hold against a carpet or a grain.
+    float shade = edge.x * edge.y * (1 - pow(sky_floor(atlas, sky, place * size), 1.6));
     shadow.write(float4(shade), at);
 }
 

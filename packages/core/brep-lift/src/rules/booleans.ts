@@ -201,6 +201,11 @@ const pairLimit = 49_152;
 
 /** An arc over this angle, in radians, is bounded by its circle. */
 const longArc = 4.2;
+/**
+ * How far apart, in radii, walls must cross a whole circle. The kernel makes one face of what is left on both sides of
+ * the circle's seam only if what is gone is a tenth of the shorter side or more, which is half the circle at most.
+ */
+const leastSpan = 0.32;
 /** The least sine of the angle at which a wall that turns may cross a plane or meet the next one: past it the kernel makes one face of two. */
 const leastAngle = 0.01;
 
@@ -736,6 +741,8 @@ export function* guardBooleans({
   };
   /** Every face of the two operands that are compared. */
   let faces: readonly Face[] = [];
+  /** Where walls cross a whole circle, from its centre. */
+  const crossings = new Map<Face, Vec[]>();
   /**
    * Let a wall cross a plane at an angle, or end on it by an identity: the ends of its side keep to their sides of the
    * plane, and no third face comes to where the two meet but one across both.
@@ -755,11 +762,15 @@ export function* guardBooleans({
     if (g.r) {
       // Through a whole circle: each end is inside it, or past it along the side.
       const t = cross3(e, n);
-      const off = sub(mul(g.r, 0.99), abs(sub(along(wall.p, n), along(g.p, n))));
+      const across = sub(along(wall.p, n), along(g.p, n));
+      const off = sub(mul(g.r, 0.99), abs(across));
       if (off.v < leastGap) {
         return false;
       }
       push(label, off);
+      const half = math.sqrt(sub(mul(g.r, g.r), mul(across, across)));
+      const known = crossings.get(g) ?? [];
+      crossings.set(g, known);
       for (const end of ends) {
         const by = sub(along(end, t), along(g.p, t));
         const inside = sub(g.r, math.vlen(vsub(end, vadd(g.p, vmul(kv(e), sub(along(end, e), along(g.p, e)))))));
@@ -768,6 +779,17 @@ export function* guardBooleans({
           return false;
         }
         push(label, kept);
+        if (kept !== inside) {
+          const at = vadd(vmul(kv(n), across), vmul(kv(t), mul(half, Math.sign(by.v))));
+          for (const other of known) {
+            const span = sub(math.vlen(vsub(at, other)), mul(g.r, leastSpan));
+            if (span.v < leastGap) {
+              return false;
+            }
+            push(label, span);
+          }
+          known.push(at);
+        }
       }
     }
     const place = along(g.p, g.n);

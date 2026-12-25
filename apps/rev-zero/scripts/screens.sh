@@ -119,8 +119,10 @@ cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-
 cat "$out/build-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
 grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
-# Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
+# Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
+# not answering and writes that down as a crash.
+xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-

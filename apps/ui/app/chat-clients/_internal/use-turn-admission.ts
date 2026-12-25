@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { originAgentHostId } from '@taucad/project-core/agent-host-id';
+import { agentHostIdSchema, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
@@ -34,7 +34,7 @@ import { isFailedOpen } from '#hooks/use-project-availability.js';
  * This document's resident agent host, as a CAD turn's execution target names it. The host places the turn itself,
  * so the target names no checkout and no base (W8 TS-S5; `chatExecutionTargetSchema`).
  */
-export const browserHostId = `host_${randomUuid()}`;
+export const browserHostId = agentHostIdSchema.parse(`host_${randomUuid()}`);
 
 /* A refusal on the banner a placement refusal uses. */
 const placementRefusal = (message: string): Error =>

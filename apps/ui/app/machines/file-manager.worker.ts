@@ -25,6 +25,7 @@ import {
 } from '@taucad/revisions';
 import type { PushRecorder } from '@taucad/revisions';
 import { serveTurnPlacementChannel } from '@taucad/agent-host/channel-client';
+import { chatScopeIdSchema } from '@taucad/agent-host/wire';
 import { createIndexedDbComputeEngine, exposeComputeStoreChannel, MachineSettingsOwner } from '@taucad/runtime/host';
 import { slicingPreferences } from '@taucad/slicer/preferences';
 import { providerSettingsDefinitions } from '#machines/machine-settings-definitions.js';
@@ -632,7 +633,8 @@ const revisionRegistry = createWorkerRevisionRegistry({
       }
     }),
   /* W8 TS-S5: the agent channel's own transport, injected so the registry holds no rpc (R3). */
-  servePlacement: ({ port, projectId, session }) => serveTurnPlacementChannel({ port, projectId, session }),
+  servePlacement: ({ port, projectId, session }) =>
+    serveTurnPlacementChannel({ port, scopeId: chatScopeIdSchema.parse(projectId), session }),
 });
 /* Slice (a): the authority's reads of a pending entry go through to its object, by oid. */
 fileService.setPendingObjectSource(createPendingObjectSource(revisionRegistry.roots));

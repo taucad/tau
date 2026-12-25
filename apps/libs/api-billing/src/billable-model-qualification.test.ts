@@ -17,6 +17,7 @@ import type {
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { messageIdSchema, modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { isModelListEntryEnabled, LlmGatewayError, modelList } from '@taucad/api-llm-gateway';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const adapter = mock<BillableModelProviderAdapter>();
 const resolver = new CodeOwnedBillableModelQualificationResolver({
@@ -829,7 +830,7 @@ describe('funded route admission of the request the host sends', () => {
         transport.stream({
           attemptId: modelAttemptIdSchema.parse(`attempt-${routeId}`),
           invocationPurpose: 'generation',
-          modelId: routeId,
+          modelId: modelRouteIdSchema.parse(routeId),
           providerKind: row.provider.id,
           maxTokens: row.details.maxTokens,
           contextWindow: row.details.contextWindow,

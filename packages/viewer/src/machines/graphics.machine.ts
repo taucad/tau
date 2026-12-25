@@ -15,6 +15,8 @@ import type {
 import { eventSchemas } from '#machines/machine-schemas.js';
 import type { GeometryComponentManifest, GridSizes } from '@taucad/types';
 import type { KnownArtifact } from '@taucad/runtime';
+import { generateMeasurementId } from '@taucad/project-core/measurement-id';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
@@ -319,6 +321,8 @@ export type GltfPresentationTelemetry = Readonly<{
         | 'parse'
         /** Present only when the result was written into the presented buffers in place (D22). */
         | 'inPlace'
+        /** Matching the presented geometry; present only when the new scene kept some of it. */
+        | 'reuse'
         | 'manifest'
         | 'annotation'
         | 'topologySubmit'
@@ -517,7 +521,7 @@ export interface GraphicsContext {
   measureMessage?: string;
   measurePreviewDistance?: number;
   measureSnapDistance: number; // Pixels
-  hoveredMeasurementId?: string;
+  hoveredMeasurementId?: MeasurementId;
 
   // State flags
   suppressNextModelPointerClick: boolean;
@@ -680,6 +684,8 @@ export interface GraphicsContext {
    * update reached the machine; absent for a refused table.
    */
   brepTablePresentedModel?: Readonly<{ unitId: string; manifest: GeometryComponentManifest }>;
+  /** Whether a step of a parameter drag is drawn over the presented table: what is on screen is no build. */
+  isBrepTablePreviewing: boolean;
   /** The observers were last told that this view shows no model: its table was refused, and none was drawn since. */
   isBrepTableWithdrawn?: boolean;
   /**
@@ -893,14 +899,14 @@ export type GraphicsEvent =
   | { type: 'measurementSourceChanged'; geometryKey: string }
   | { type: 'measurementCutChanged' }
   | { type: 'addMeasurementRecord'; record: MeasurementRecord }
-  | { type: 'resolveMeasurementRecord'; id: string; patch: Partial<MeasurementRecord> }
+  | { type: 'resolveMeasurementRecord'; id: MeasurementId; patch: Partial<MeasurementRecord> }
   | { type: 'cancelCurrentMeasurement' }
-  | { type: 'clearMeasurement'; payload: string } // Measurement id
+  | { type: 'clearMeasurement'; payload: MeasurementId }
   | { type: 'clearAllMeasurements' }
   | { type: 'clearUnpinnedMeasurements' }
-  | { type: 'setHoveredMeasurement'; payload: string | undefined }
-  | { type: 'setMeasurementName'; id: string; name: string }
-  | { type: 'toggleMeasurementPinned'; id: string }
+  | { type: 'setHoveredMeasurement'; payload: MeasurementId | undefined }
+  | { type: 'setMeasurementName'; id: MeasurementId; name: string }
+  | { type: 'toggleMeasurementPinned'; id: MeasurementId }
   // Viewer shortcuts
   /**
    * A viewer shortcut the bar's keyboard adapter heard. Graphics decides what it does from its own state, emits
@@ -989,6 +995,8 @@ export type GraphicsEvent =
    * refused it and draws nothing.
    */
   | { type: 'brepTablePresented'; key: string; unitId?: string; manifest?: GeometryComponentManifest }
+  /** The table mesh drew the first step of a parameter drag over its table, or drew the table's own values again. */
+  | { type: 'brepTablePreviewChanged'; isPreviewing: boolean }
   /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
   | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
@@ -1218,6 +1226,7 @@ export const graphicsEventTypes = [
   'gltfFirstFrame',
   'fieldPresented',
   'brepTablePresented',
+  'brepTablePreviewChanged',
   'fieldPreviewSampled',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
@@ -2271,6 +2280,7 @@ const graphicsMachineDefinition = setup({
       measureActiveCandidateId: undefined,
       measureChosenCandidateId: undefined,
       measureCatalogHasMore: false,
+      isBrepTablePreviewing: false,
       measureMessage: undefined,
       measurePreviewDistance: undefined,
       measureSnapDistance: input.measureSnapDistance ?? 10,
@@ -2938,6 +2948,7 @@ const graphicsMachineDefinition = setup({
               fieldPresentedKey: undefined,
               brepTablePresentedKey: undefined,
               brepTablePresentedModel: undefined,
+              isBrepTablePreviewing: false,
               isBrepTableWithdrawn: false,
               fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
@@ -3073,6 +3084,7 @@ const graphicsMachineDefinition = setup({
                 event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               brepTablePresentedKey: isTable ? context.brepTablePresentedKey : undefined,
               brepTablePresentedModel: isTable ? context.brepTablePresentedModel : undefined,
+              isBrepTablePreviewing: isTable && context.isBrepTablePreviewing,
               // Until a table is drawn, or the observers hear of another unit.
               isBrepTableWithdrawn:
                 isRefused ||
@@ -3140,6 +3152,10 @@ const graphicsMachineDefinition = setup({
             },
           };
         },
+        brepTablePreviewChanged: ({ context, event }) =>
+          context.isBrepTablePreviewing === event.isPreviewing
+            ? {}
+            : { context: { isBrepTablePreviewing: event.isPreviewing } },
         brepTablePresented: ({ context, event }, enq) => {
           // A report again says nothing, unless another device drew what this one refused, or refused what it drew.
           const isAgain = context.brepTablePresentedKey === event.key;
@@ -3875,7 +3891,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                       }),
                     },
@@ -3897,7 +3913,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                         currentMeasurementStart: undefined,
                         currentMeasurementAnchor: undefined,
@@ -3922,7 +3938,7 @@ const graphicsMachineDefinition = setup({
                           measurements: [
                             ...context.measurements,
                             {
-                              id: generatePrefixedId(idPrefix.measurement),
+                              id: generateMeasurementId(),
                               frameId: 'tau:root',
                               startPoint: start,
                               endPoint: end,
@@ -4144,6 +4160,19 @@ export const selectFieldPreview = (snapshot: GraphicsSnapshot): FieldPreview | u
  */
 export const selectPresentedGeometryKey = (snapshot: GraphicsSnapshot): string =>
   presentedGeometryKeyOf(snapshot.context);
+
+/**
+ * The key a measurement is taken under. A parameter preview draws values no build has yet, so it has a key of its own:
+ * what was measured before it, or on the build it was dragged from, is out of date while it is on screen.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The presented geometry's key, or the preview's over it.
+ * @public
+ */
+export const selectMeasuredGeometryKey = (snapshot: GraphicsSnapshot): string =>
+  snapshot.context.isBrepTablePreviewing
+    ? `${presentedGeometryKeyOf(snapshot.context)}:preview`
+    : presentedGeometryKeyOf(snapshot.context);
 
 /**
  * Whether the person is dragging the view's camera: a pose their held gesture made, read at the moment it is needed.

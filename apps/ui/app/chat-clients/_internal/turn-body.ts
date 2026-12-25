@@ -28,6 +28,7 @@ import type {
 } from '#workers/agent-host.contract.js';
 import { buildBrowserAgentHostSnapshotContext } from '@taucad/chat-ui/chat-clients/_internal/browser-agent-host-snapshot-context';
 import type { TurnTrigger } from '@taucad/chat-ui/chat-clients/turn-intent';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /**
  * How one turn's wire body and host admission are composed.
@@ -131,7 +132,7 @@ const hostPrompt = (
     /* Only Tau's own agent is told about the person; an external agent's context below never carries it. */
     ...(agent.person === undefined ? {} : { person: agent.person }),
     /* No chatId: the log path rides in the turn's context message, so every chat shares one cached prefix. */
-    modelId: agent.execution.model,
+    modelId: modelRouteIdSchema.safeParse(agent.execution.model).data,
     contextWindow: model?.details.contextWindow,
     knowledgeCutoff: model?.details.knowledgeCutoff,
     supportsImageInput: modelSupportsInput(model?.support, 'image'),

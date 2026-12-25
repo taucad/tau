@@ -3,7 +3,7 @@ import { isRecordObject } from '@taucad/runtime/kernel';
 import type { KernelIssue } from '@taucad/runtime/types';
 import { describe, expect, it, vi } from 'vitest';
 
-import { padSurfaceHeight } from '#board-geometry.js';
+import { padSurfaceHeight } from '#engine/board-geometry.js';
 import { parseGenericBodyUrl } from '#engine/generic-body.js';
 import { kicadFootprintCacheUrl } from '#kicad-pack.js';
 import {

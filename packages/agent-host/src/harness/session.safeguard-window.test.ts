@@ -11,6 +11,7 @@ import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 type Step = (request: ModelStreamRequest) => AsyncGenerator<ModelStreamEvent>;
 
@@ -64,7 +65,7 @@ describe('safeguards across turns', () => {
     const looping = scriptedTransport(Array.from({ length: 10 }, (_, index) => failingExport(`call-${String(index)}`)));
     const stopped = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model,
@@ -80,7 +81,7 @@ describe('safeguards across turns', () => {
     const answering = scriptedTransport([]);
     const next = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
       model,
@@ -105,7 +106,7 @@ describe('safeguards across turns', () => {
     const session = async (runId: string, transport: ModelTransport) =>
       createAgentSession({
         chatId: testChatId('chat-1'),
-        runId,
+        runId: storedRunIdSchema.parse(runId),
         leaderEpoch: runId,
         systemPrompt: 'system',
         model,

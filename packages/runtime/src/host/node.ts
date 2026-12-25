@@ -13,7 +13,6 @@ import type {
 import { createNodeMachineOperations } from '#host/node-machine-actions.js';
 import type { NodeMachineOperations } from '#host/node-machine-actions.js';
 import { createNodeMachineBindings } from '#host/node-machine-bindings.js';
-import { identity } from '#host/node-machine-context.js';
 import type {
   BoundMachine,
   CompleteNodeMachineBindingInput as ContextCompleteBindingInput,
@@ -64,6 +63,15 @@ import type {
 } from '#machines/machine.js';
 import { resolveRuntimePluginDefinition } from '#plugins/plugin-runtime-definition.js';
 import type { RuntimePluginDefinitionCarrier } from '#plugins/plugin-runtime-definition.js';
+import type {
+  MachineCeremonyId,
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+  MachinePreparationId,
+} from '#machines/machine-ids.js';
+import type { HostAuthorityId, HostInstanceId } from '#host/host-ids.js';
+import { machineIdSchema } from '#machines/machine-ids.js';
 
 /** Host-owned network and secret capabilities used by generated machine providers. @public */
 export type NodeMachineRuntime = ContextMachineRuntime;
@@ -93,8 +101,8 @@ export type CreateNodeMachineHostInput = Readonly<{
   storeRoot: string;
   /** Older store roots whose legacy `authority/machine-events.jsonl` the store's first open imports, read-only. */
   legacyStoreRoots?: readonly string[];
-  hostId: string;
-  authorityId: string;
+  hostId: HostInstanceId;
+  authorityId: HostAuthorityId;
   /** Executable-owned admission authority bound to this host instance. */
   admission: HostAdmissionAuthority;
   providers: ReadonlyArray<MachineProvider & RuntimePluginDefinitionCarrier<unknown>>;
@@ -134,7 +142,9 @@ export type NodeMachineHost = Readonly<{
   serve(input: ServeNodeMachineChannelInput): NodeMachineChannelHandle;
   completeBinding(input: CompleteNodeMachineBindingInput): Promise<MachineBindingOutcome>;
   /** The provider and candidate a pending ceremony will bind, or `undefined` for an unknown ceremony; never a secret. */
-  describeBinding(ceremonyId: string): Readonly<{ providerId: string; candidate: MachineCandidate }> | undefined;
+  describeBinding(
+    ceremonyId: MachineCeremonyId,
+  ): Readonly<{ providerId: string; candidate: MachineCandidate }> | undefined;
   removeBinding(input: RemoveNodeMachineBindingInput): Promise<MachineBindingRemoval>;
   /**
    * Begin quiescing: from this call until the returned `resume` is called (or the host closes), approving a job and
@@ -160,7 +170,7 @@ export type NodeMachineHost = Readonly<{
    * machine, so a launcher may ask on a timer.
    * @returns Each machine's id and name; none once the host is closed.
    */
-  streamingMachines(): Promise<ReadonlyArray<Readonly<{ machineId: string; name: string }>>>;
+  streamingMachines(): Promise<ReadonlyArray<Readonly<{ machineId: MachineId; name: string }>>>;
   close(): Promise<void>;
 }>;
 
@@ -431,17 +441,17 @@ export const createNodeMachineHost = async (input: CreateNodeMachineHostInput): 
     onError: report,
   });
   /** Every bound machine, by machine id. */
-  const machines = new Map<string, BoundMachine>();
-  const preparations = new Map<string, MachinePreparationRecord>();
+  const machines = new Map<MachineId, BoundMachine>();
+  const preparations = new Map<MachinePreparationId, MachinePreparationRecord>();
   /** Every recorded operation of a machine with a readable journal, by operation id. */
-  const operations = new Map<string, NodeMachineOperationState>();
+  const operations = new Map<MachineOperationId, NodeMachineOperationState>();
   /** Every job of a bound machine, by job id. */
-  const jobs = new Map<string, MachineJob>();
-  const stillCaptureTimes = new Map<string, number>();
+  const jobs = new Map<MachineJobId, MachineJob>();
+  const stillCaptureTimes = new Map<MachineId, number>();
   const effectQueue = new ResourceQueue();
-  const connectedSessions = new Map<string, MachineSession>();
+  const connectedSessions = new Map<MachineId, MachineSession>();
   /** One reconnect loop per supervised machine; aborting `stop` ends it. */
-  const supervisors = new Map<string, NodeMachineSupervisor>();
+  const supervisors = new Map<MachineId, NodeMachineSupervisor>();
   let closed = false;
   /** Quiescers that have not resumed; any one of them refuses starts. */
   let quiescers = 0;
@@ -449,10 +459,10 @@ export const createNodeMachineHost = async (input: CreateNodeMachineHostInput): 
   let directory: MachineDirectory | undefined;
   const commits = new Topic<void>({ name: 'node-machine-directory-commits', onError });
   const jobCommits = new Topic<MachineJob>({ name: 'node-machine-jobs', onError });
-  const sessionLost = new Topic<string>({ name: 'node-machine-session-lost', onError });
+  const sessionLost = new Topic<MachineId>({ name: 'node-machine-session-lost', onError });
   // The machine an operation is recorded against, refusing an unbound machine with `missing` and an unreadable journal.
   const usableMachine = (
-    machineId: string,
+    machineId: MachineId,
     missing: string,
   ): Readonly<{ record: MachineBindingRecord; log: MachineEventLog<NodeMachineJournalEvent> }> => {
     const machine = machines.get(machineId);
@@ -472,7 +482,7 @@ export const createNodeMachineHost = async (input: CreateNodeMachineHostInput): 
   };
   // Take one machine out of service for this run: its journal cannot be trusted or written, so none of its operations
   // is sent or settled again. Every other machine is untouched.
-  const markCorrupt = (machineId: string, cause: unknown): void => {
+  const markCorrupt = (machineId: MachineId, cause: unknown): void => {
     const error = new Error('MACHINE_OPERATIONS_LOG_CORRUPT', { cause });
     const machine = machines.get(machineId);
     if (machine) {
@@ -756,7 +766,7 @@ export const createNodeMachineHost = async (input: CreateNodeMachineHostInput): 
     if (!runtime) {
       throw new Error('MACHINE_OPERATION_UNAVAILABLE');
     }
-    const machineId = identity.parse(operationInput.machineId);
+    const machineId = machineIdSchema.parse(operationInput.machineId);
     const session = connectedSessions.get(machineId);
     if (!machines.has(machineId) || session?.stillCapture.type !== 'supported') {
       throw new Error('MACHINE_STILL_UNAVAILABLE');

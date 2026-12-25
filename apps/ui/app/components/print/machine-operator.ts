@@ -1,3 +1,4 @@
+import { hostActorIdSchema } from '@taucad/runtime/machine';
 import type { MachineRequester } from '@taucad/runtime/machine';
 
 /**
@@ -6,4 +7,4 @@ import type { MachineRequester } from '@taucad/runtime/machine';
  *
  * @public
  */
-export const operator: MachineRequester = { kind: 'user', id: 'operator', label: 'You' };
+export const operator: MachineRequester = { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'You' };

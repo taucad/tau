@@ -19,6 +19,10 @@ import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { machineJobIdSchema, machineIdSchema } from '@taucad/runtime/machine/ids';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 const baseMessage = (parts: MyUIMessage['parts']): MyUIMessage => ({
   id: 'msg-1',
@@ -85,7 +89,7 @@ it.each([1, 16, 113])('should converge live, reload and export for 55 calls and 
     event: {
       type: 'tool-output-update',
       chatId: testChatId('convergence'),
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('in-11'),
       contentIndex: 0,
       toolCallId: testToolCallId('call-11'),
@@ -281,8 +285,8 @@ describe('serializeMessage', () => {
             reasoningTokens: 0,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-            operationId: 'op_b',
-            attemptId: 'att_1',
+            operationId: creditOperationIdSchema.parse('op_b'),
+            attemptId: modelAttemptIdSchema.parse('att_1'),
             billingStatus: 'terminal',
           },
         },
@@ -296,7 +300,7 @@ describe('serializeMessage', () => {
             outputTokens: 2,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-            operationId: 'op_a',
+            operationId: creditOperationIdSchema.parse('op_a'),
           },
         },
       ]);
@@ -355,7 +359,7 @@ describe('serializeMessage', () => {
             reasoningTokens: 0,
             cacheReadTokens: 100_000,
             cacheWriteTokens: 73_243,
-            operationId: 'op_a',
+            operationId: creditOperationIdSchema.parse('op_a'),
           },
         },
         {
@@ -369,7 +373,7 @@ describe('serializeMessage', () => {
             reasoningTokens: 0,
             cacheReadTokens: 117_850,
             cacheWriteTokens: 0,
-            operationId: 'op_a',
+            operationId: creditOperationIdSchema.parse('op_a'),
           },
         },
       ]);
@@ -386,7 +390,7 @@ describe('serializeMessage', () => {
           type: 'tool-get_machine',
           toolCallId: 'c1',
           state: 'output-available',
-          input: { machineId: 'workshop-x1c' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
           // An answer recorded before get_machine answered in text.
           output: { name: 'Workshop X1C' } as unknown as string,
         },
@@ -572,7 +576,7 @@ describe('serializeMessage', () => {
           type: 'tool-request_job',
           toolCallId: 'c1',
           state: 'output-error',
-          input: { artifact: 'out/bracket.gcode', machineId: 'router' },
+          input: { artifact: 'out/bracket.gcode', machineId: machineIdSchema.parse('router') },
           errorText: 'No machine',
         },
       ]);
@@ -593,7 +597,12 @@ describe('serializeMessage', () => {
           state: 'output-available',
           input: { artifact: 'out/part.gcode.3mf' },
           output: {
-            job: { jobId: 'job-1', machineId: 'x1c', state: 'started', program },
+            job: {
+              jobId: machineJobIdSchema.parse('job-1'),
+              machineId: machineIdSchema.parse('x1c'),
+              state: 'started',
+              program,
+            },
             machineName: 'Workshop X1C',
             simulated,
           },

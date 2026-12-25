@@ -14,6 +14,8 @@
  * tree. That is the defect, stated as the registry states it.
  */
 
+import { exampleId } from '@taucad/ids/testing';
+import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
@@ -102,7 +104,9 @@ describe('candidate checkouts and the project tree (north star W0 pin 4)', () =>
       runId: testRunId('run-pin-4'),
       attempt: 1,
     };
-    await expect(session.admit({ requestId: 'admit:run-pin-4:1', key })).resolves.toMatchObject({ status: 'applied' });
+    await expect(
+      session.admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-pin-4:1'), key }),
+    ).resolves.toMatchObject({ status: 'applied' });
     await settle();
 
     const files = await listProjectFiles(project);

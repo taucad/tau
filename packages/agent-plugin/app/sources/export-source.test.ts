@@ -15,6 +15,7 @@ import type { HostBridge, HostView } from '#app/host-bridge.js';
 import { createExportSource, viewerExportTool } from '#app/sources/export-source.js';
 import { createExportOptionStorage } from '#app/sources/export-preferences.js';
 import { laneStoreFor } from '#app/lane-store.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** Option storage over an empty storage that keeps nothing, so a test starts from the defaults. */
 const memoryStorage = () =>
@@ -24,7 +25,7 @@ const memoryStorage = () =>
   });
 
 const model: TauViewerModel = {
-  id: 'm1',
+  id: viewerModelIdSchema.parse('m1'),
   title: 'Gear',
   path: '.tau/artifacts/abc/gear.glb',
   sourceFile: 'gear.ts',
@@ -153,7 +154,11 @@ describe('createExportSource', () => {
     expect(store.readOption('export/preferences')).toMatchObject({ selectedFormats: ['stl'] });
     expect(store.readOption('export/stl/options')).toEqual({ binary: false });
     /* A newer model of the same project keeps the choices; another project starts from the defaults. */
-    const newer = createExportSource(bridge, { ...model, id: 'm2', projectKey: 'export-project-a' });
+    const newer = createExportSource(bridge, {
+      ...model,
+      id: viewerModelIdSchema.parse('m2'),
+      projectKey: 'export-project-a',
+    });
     expect(readPreferences(newer)[0].selectedFormats).toEqual(['stl']);
     const other = createExportSource(bridge, { ...model, projectKey: 'export-project-b' });
     expect(readPreferences(other)[0].selectedFormats).toEqual([]);

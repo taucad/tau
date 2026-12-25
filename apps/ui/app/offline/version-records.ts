@@ -7,7 +7,13 @@
  * reads them without pulling the worker's store into the server or page graph, where it would be split into a chunk
  * named after a worker module (`scripts/check-server-output.mts`), as `quota-error.ts` does for the quota check.
  */
-import { activeVersionPath, bootTierStoredPath, installStartedPath, versionWholePath } from '#offline/pwa-messages.js';
+import {
+  activeVersionPath,
+  bootTierStoredPath,
+  installStartedPath,
+  versionSettledPath,
+  versionWholePath,
+} from '#offline/pwa-messages.js';
 
 /** A cache as a version record's reader uses it. */
 type RecordCache = Pick<Cache, 'match'>;
@@ -127,4 +133,59 @@ export const readVersionWhole = async (
   return Array.isArray(parsed?.superseded)
     ? { superseded: parsed.superseded.filter((url): url is string => typeof url === 'string') }
     : undefined;
+};
+
+/** Why a settled version lacks an entry (OW7, Failure classes): refused to the worker alone, or answered an HTTP error twice. */
+export type MissingReason = 'blocked' | 'refused';
+
+/** One entry a settled version lacks: its URL and why. */
+export type MissingEntry = Readonly<{ url: string; reason: MissingReason }>;
+
+/**
+ * The settled record of a build (OW7, Settled versions): the worker has stored everything this browser will give it.
+ * `missing` lists each entry it lacks with its reason, in fill order; `superseded` the entries a deploy changed or
+ * dropped; `shells` whether every answered class's closure is stored.
+ */
+export type VersionSettled = Readonly<{
+  superseded: readonly string[];
+  missing: readonly MissingEntry[];
+  shells: boolean;
+}>;
+
+const isMissingEntry = (value: unknown): value is MissingEntry => {
+  const entry = value as Partial<MissingEntry> | undefined;
+  return typeof entry?.url === 'string' && (entry.reason === 'blocked' || entry.reason === 'refused');
+};
+
+/**
+ * A build's settled record, or `undefined` when none is stored, it does not parse, or the build's whole record is
+ * stored too: a reader that finds both takes whole (the worker writes whole first and deletes the settled record after
+ * it).
+ *
+ * @param state - The version records' cache.
+ * @param origin - The origin.
+ * @param buildId - The build.
+ * @returns The record.
+ */
+export const readVersionSettled = async (
+  state: RecordCache,
+  origin: string,
+  buildId: number,
+): Promise<VersionSettled | undefined> => {
+  const parsed = (await readJsonRecord(state, recordKey(origin, `${versionSettledPath}${String(buildId)}`))) as
+    | { superseded?: unknown; missing?: unknown; shells?: unknown }
+    | undefined;
+  if (!Array.isArray(parsed?.missing) || typeof parsed.shells !== 'boolean') {
+    return undefined;
+  }
+  if ((await readVersionWhole(state, origin, buildId)) !== undefined) {
+    return undefined;
+  }
+  return {
+    superseded: Array.isArray(parsed.superseded)
+      ? parsed.superseded.filter((url): url is string => typeof url === 'string')
+      : [],
+    missing: parsed.missing.filter((entry) => isMissingEntry(entry)),
+    shells: parsed.shells,
+  };
 };

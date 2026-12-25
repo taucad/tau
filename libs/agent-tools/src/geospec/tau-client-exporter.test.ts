@@ -9,6 +9,7 @@ import type { KernelIssue, SourceRevision } from '@taucad/runtime/types';
 import { tauClientExporter, withoutCustomAttributes } from '#geospec/tau-client-exporter.js';
 import type { TauExporterClient } from '#geospec/tau-client-exporter.js';
 import type { GeoSpecExportRoute } from '#geospec/tau-export-intent.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 type RuntimeDocument = ReturnType<TauExporterClient['open']>;
 type ExportResult = Awaited<ReturnType<RuntimeDocument['export']>>;
@@ -77,7 +78,7 @@ const fixtureClient = (
     async (format: string, request?: { readonly options?: unknown }): Promise<ExportResult> => ({
       success: true,
       exportId: format,
-      evaluationId: 'evaluation-1',
+      evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
       issues: options.issues?.(request?.options) ?? [],
       sourceRevision: { entry: 'main.ts', files: { ...files } },
       files: [{ name: `model.${format}`, mimeType: 'model/gltf-binary', bytes: Uint8Array.of(byte.value) }],
@@ -301,7 +302,7 @@ describe('tauClientExporter export', () => {
     fixture.exportModel.mockImplementationOnce(async () => ({
       success: true,
       exportId: 'glb',
-      evaluationId: 'evaluation-1',
+      evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
       issues: [{ code: 'RUNTIME', severity: 'warning', message: 'Model warning', type: 'runtime' }],
       sourceRevision: { entry: 'main.ts', files: { 'main.ts': digest('a'), 'part.ts': 'missing' } },
       files: [
@@ -409,7 +410,7 @@ describe('tauClientExporter export', () => {
       .mockResolvedValueOnce({
         success: true,
         exportId: 'glb',
-        evaluationId: 'evaluation-1',
+        evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
         issues: [],
         // SAFETY: the Runtime type promises a file, but the exporter still refuses a response without one.
         files: [] as unknown as Extract<ExportResult, { success: true }>['files'],

@@ -1,13 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { machineSettingsPath, serializeMachineSettings } from '@taucad/runtime/machine/settings';
 import { projectFiles } from '#components/print/testing/project-files.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const settingsPath = machineSettingsPath({ typeId: 'bambu.x1c' });
 const settingsBytes = serializeMachineSettings({
   record: {
     version: 1,
     typeId: 'bambu.x1c',
-    activeProfile: 'default',
+    activeProfile: machineProfileIdSchema.parse('default'),
     profiles: { default: { name: 'Default', configurations: {} } },
   },
 });

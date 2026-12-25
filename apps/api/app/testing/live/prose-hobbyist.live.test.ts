@@ -20,7 +20,7 @@ import { expectCompleted, finalText, runUsage, toolCalls } from '#testing/live/l
 import { createL2Project, createL2ToolRegistry, startTauMcp } from '#testing/live/kernel-routing-l2.js';
 import { hobbyistChats } from '#testing/live/prose-hobbyist.tasks.js';
 import type { HobbyistChat } from '#testing/live/prose-hobbyist.tasks.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The hobbyist arm of the prose evaluation (agent prose policy rule 17): each chat of the hobbyist set runs on the
@@ -81,7 +81,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         const session = await createLiveSession({
           gateway,
           chatId: chatIdSchema.parse(chatId),
-          runId: `${chatId}-run-1`,
+          runId: storedRunIdSchema.parse(`${chatId}-run-1`),
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt: liveCadSystemPrompt({
             kernel: 'auto',

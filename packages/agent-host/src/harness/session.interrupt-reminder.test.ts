@@ -7,6 +7,7 @@ import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry
 import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /* Regression review R3: a new prompt after Stop must carry the interrupt reminder, as a resume does. */
 
@@ -73,7 +74,7 @@ const seed = async (file: ReturnType<typeof createMemoryEventLogFile>, messages:
       leaderEpoch: 'seed-epoch',
       sequence,
       recordedAt: '2026-11-08T00:00:00.000Z',
-      runId: 'run-stopped',
+      runId: storedRunIdSchema.parse('run-stopped'),
       type: 'message.appended',
       message,
     });
@@ -87,7 +88,7 @@ const promptAfter = async (messages: readonly ProviderMessage[]) => {
   const transport = new RecordingTransport();
   const session = await createAgentSession({
     chatId: testChatId('chat-1'),
-    runId: 'run-next',
+    runId: storedRunIdSchema.parse('run-next'),
     leaderEpoch: 'epoch-next',
     systemPrompt: 'system',
     model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },
@@ -230,7 +231,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
     const model = { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' } as const;
     const stopped = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model,
@@ -260,7 +261,7 @@ describe('interrupt reminder after a reply that was stopped or failed with no to
     const transport = new RecordingTransport();
     const next = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
       model,

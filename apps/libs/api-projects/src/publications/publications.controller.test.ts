@@ -30,6 +30,7 @@ import {
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -335,7 +336,11 @@ describe('PublicationsController', () => {
       status: 'active',
       stoppedAt: null,
       publishedAt: new Date().toISOString(),
-      currentVersion: { publicationId: publicationIdOf('x'), tag: 'v1', revisionId: 'a'.repeat(40) },
+      currentVersion: {
+        publicationId: publicationIdOf('x'),
+        tag: 'v1',
+        revisionId: revisionIdSchema.parse('a'.repeat(40)),
+      },
       access: { grants: [] },
     };
     vi.mocked(service.updateProjectShare).mockResolvedValue(share);

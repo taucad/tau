@@ -10,6 +10,7 @@ import { settledInvocation } from '#harness/session.js';
 import type { InvocationFunding } from '#waist/ports.js';
 import type { InvocationResolution } from '#wire/gateway.js';
 import { testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { storedCreditOperationIdSchema } from '#wire/stored-ids.js';
 
 /* The API's default invocation deadline and recovery grace (apps/api), which this package cannot import. */
 const invocationDeadline = 300_000;
@@ -42,7 +43,7 @@ const fundedBy = (answer: Answer, start: number) => {
 
 const terminal: InvocationResolution = {
   status: 'terminal',
-  operationId: 'operation-1',
+  operationId: storedCreditOperationIdSchema.parse('operation-1'),
   outcome: 'settled',
   chargedCreditAtoms: '10',
 };

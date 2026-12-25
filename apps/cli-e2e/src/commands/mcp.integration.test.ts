@@ -31,7 +31,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { CallToolResultSchema, ElicitRequestSchema, JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { CallToolRequest, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { defaultMachineProviders, openSharedMachineHost } from '@taucad/host';
-import { connectMachineChannel } from '@taucad/runtime/machine';
+import { connectMachineChannel, hostActorIdSchema } from '@taucad/runtime/machine';
 import { detectHostIndicators, parsePluginDeployment, selectVariant } from '@taucad/runtime/preparation/node';
 import { getBoundingBoxFromInspect, getInspectReport } from '@taucad/runtime-testing';
 
@@ -1039,7 +1039,7 @@ describe("tau mcp with this computer's printers (blueprint W11)", () => {
           throw new Error('MACHINE_ARTIFACT_NOT_FOUND');
         },
         onWarning: () => undefined,
-        actorId: 'test',
+        actorId: hostActorIdSchema.parse('test'),
         storeRoot: join(configDirectory, 'machines'),
       });
       if (vault === undefined) {

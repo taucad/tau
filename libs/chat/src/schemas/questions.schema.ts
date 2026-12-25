@@ -2,6 +2,7 @@ import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { dump, load } from 'js-yaml';
 import { z } from 'zod';
+import { askIdSchema } from '#schemas/ask-id.js';
 
 /** How long an ask waits for the person unless the agent chooses otherwise. @public */
 export const askQuestionsDefaultWaitSeconds = 120;
@@ -71,7 +72,7 @@ export type AskOutcome = (typeof askOutcomes)[number];
 
 /** One call's questions, written once by the host and resolved by it when the wait ends. @public */
 export const askSchema = z.object({
-  id: z.string().regex(/^ask_[A-Za-z0-9_-]{1,64}$/u),
+  id: askIdSchema,
   /** The host consumes typed answers from the v2 record. Absent on legacy asks. */
   answerVersion: z.literal(2).optional(),
   /** The asking tool call, when the carrier knows it (native calls and ACP elicitations). */

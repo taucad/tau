@@ -54,7 +54,8 @@
     "#*": "./src/*"
   },
   "dependencies": {
-    "@taucad/electrical": "workspace:*"
+    "@taucad/electrical": "workspace:*",
+    "@taucad/project-core": "workspace:*"
   },
   "peerDependencies": {
     "@taucad/camera": "^0.1.0-beta.0",
@@ -62,6 +63,8 @@
   },
   "devDependencies": {
     "@taucad/camera": "workspace:*",
+    "@taucad/ids": "workspace:*",
+    "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "zod": "catalog:"
   },

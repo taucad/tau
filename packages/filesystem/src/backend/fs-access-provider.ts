@@ -15,6 +15,7 @@ import type {
   FileStat,
   ProviderCapabilities,
 } from '#types.js';
+import { generateChangesetId } from '#backend/changeset-id.js';
 import { AbstractFileSystemProvider } from '#backend/abstract-provider.js';
 import type { BatchEntry, BatchOptions, BatchReceipt } from '#changeset.js';
 import { isRefusal } from '#changeset.js';
@@ -1397,7 +1398,7 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       record = {
         root: uncommitted.root,
         owner: uncommitted.owner,
-        changesetId: randomUuid(),
+        changesetId: generateChangesetId(),
         recordedAt: Date.now(),
         entries: [{ path, size: 1 }],
       };
@@ -1465,7 +1466,7 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       wake = undefined;
     };
     signal?.addEventListener('abort', awaken, { once: true });
-    const changesetId = randomUuid();
+    const changesetId = generateChangesetId();
     const recorded: UncommittedEntry[] = [];
     let kept: UncommittedRecord | undefined;
     let failed: Readonly<{ error: unknown }> | undefined;

@@ -39,6 +39,7 @@ import {
   processEnvironment,
   startNativeWorker,
   terminateProcessTree,
+  nativeRequestIdSchema,
 } from '#index.js';
 import type { NativeRuntimeVerifier, NativeWorkerEnd, NativeWorkerLaunch, NativeWorkerProcess } from '#index.js';
 
@@ -254,10 +255,11 @@ const fixture = (workerBody = `${ready}${keepAlive}`, requestTimeout = 2000, max
       if (record['protocolVersion'] !== 1 || typeof record['requestId'] !== 'string') {
         throw new Error('bad response');
       }
+      const requestId = nativeRequestIdSchema.parse(record['requestId']);
       if ('issues' in record) {
-        return { requestId: record['requestId'], issues: record['issues'] as Issue[] };
+        return { requestId, issues: record['issues'] as Issue[] };
       }
-      return { requestId: record['requestId'], result: record['result'] };
+      return { requestId, result: record['result'] };
     },
     requestTimeout,
     maxArtifactBytes: 32,

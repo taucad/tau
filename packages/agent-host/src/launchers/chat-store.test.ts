@@ -34,6 +34,10 @@ describe('a chat’s segments, read again on each refresh (XD1)', () => {
   it('should name each segment by its device, without the file’s extension', () => {
     expect(segmentDeviceIdOf('device-desktop.jsonl')).toBe('device-desktop');
     expect(segmentDeviceIdOf('notes.txt')).toBeUndefined();
+    /* A desktop and a command-line host name a segment by `hostname:username`, whatever the two hold. */
+    expect(segmentDeviceIdOf('build-box.local:ada.jsonl')).toBe('build-box.local:ada');
+    expect(segmentDeviceIdOf('Ada’s Mac mini:ada lovelace.jsonl')).toBe('Ada’s Mac mini:ada lovelace');
+    expect(segmentDeviceIdOf(`${'x'.repeat(249)}.jsonl`)).toBe('x'.repeat(249));
   });
 
   it('should answer an unchanged segment with the same bytes, read once', async () => {

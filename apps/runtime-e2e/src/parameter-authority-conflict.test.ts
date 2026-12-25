@@ -14,6 +14,7 @@ import type { ParameterAuthority } from '@taucad/parameters/authority';
 import { parameterSetMachine, submitParameterRequest } from '@taucad/parameters/set-machine';
 import { expect, it } from 'vitest';
 import type { ParameterSetActors } from '@taucad/parameters/set-machine';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 it('admits one writer across two actual Node transport clients and refreshes the losing actor', async () => {
   const sandbox = mkdtempSync(join(tmpdir(), 'tau-parameter-actor-'));
@@ -94,7 +95,7 @@ it('admits one writer across two actual Node transport clients and refreshes the
     const outcomes = await Promise.all(
       actors.map(async (actor, index) =>
         submitParameterRequest(actor, {
-          requestId: `writer:${index}`,
+          requestId: parameterRequestIdSchema.parse(`writer:${index}`),
           fingerprint: `writer:${index}`,
           pressure: 'final',
           expected: snapshots[index]!.context.current!.identity,

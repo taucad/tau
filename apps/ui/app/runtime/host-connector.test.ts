@@ -7,6 +7,7 @@
  * The rows keep what the binding's connector effect (`project-live-sessions.tsx`) does today; the A0.2 rows in
  * `project-live-sessions.test.tsx` characterise the same behaviour through the binding.
  */
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -614,7 +615,12 @@ describe('host connector', () => {
     session.start();
     const [delivery] = chat.deliveries;
     expect(delivery?.projectId).toBe(projectId);
-    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = {
+      chatId: testChatId('browser-chat'),
+      runId: storedRunIdSchema.parse('run-rated'),
+      value: 'positive',
+      at: 3,
+    } as const;
 
     agentHost.ratedAnswer = 'pending';
     await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
@@ -650,7 +656,12 @@ describe('host connector', () => {
     );
     session.start();
     const [delivery] = chat.deliveries;
-    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = {
+      chatId: testChatId('browser-chat'),
+      runId: storedRunIdSchema.parse('run-rated'),
+      value: 'positive',
+      at: 3,
+    } as const;
 
     await expect(delivery!.deliver(rating)).resolves.toEqual(['held', 'held']);
     expect(rated).toHaveBeenCalledExactlyOnceWith({ projectId: 'prj_held', routeKey: projectId, ...rating });
@@ -676,7 +687,7 @@ describe('host connector', () => {
 
     const answered = delivery!.deliver({
       chatId: testChatId('browser-chat'),
-      runId: 'run-unanswered',
+      runId: storedRunIdSchema.parse('run-unanswered'),
       value: 'negative',
       at: 4,
     });
@@ -706,7 +717,7 @@ describe('host connector', () => {
 
     const answered = delivery!.deliver({
       chatId: testChatId('browser-chat'),
-      runId: 'run-queued',
+      runId: storedRunIdSchema.parse('run-queued'),
       value: 'positive',
       at: 5,
     });

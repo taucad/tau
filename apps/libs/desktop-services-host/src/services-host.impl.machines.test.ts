@@ -1,6 +1,6 @@
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import type { StreamingMachine } from '@taucad/types/desktop';
+import type { StreamingMachine } from '#streaming-machines.js';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -14,8 +14,14 @@ import type * as TauHost from '@taucad/host';
 import type * as RuntimeHostNode from '@taucad/runtime/host/node';
 import { projectManifestSchemaUrl } from '@taucad/types';
 import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
-import { connectMachineChannel } from '@taucad/runtime/machine';
-import type { MachineArtifactReference, MachineCandidate, MachineChannelClient } from '@taucad/runtime/machine';
+import { connectMachineChannel, hostActorIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
+import type {
+  MachineArtifactReference,
+  MachineCandidate,
+  MachineChannelClient,
+  MachineJobId,
+  MachineId,
+} from '@taucad/runtime/machine';
 
 import { HostAdmissionRefusal } from '@taucad/runtime/host';
 import { machineAgentGrants } from '@taucad/host';
@@ -23,6 +29,7 @@ import { machineAgentGrants } from '@taucad/host';
 import { createServicesHost } from '#services-host.impl.js';
 import type { ServicesHostOptions, UtilityMessage, UtilityPort } from '#services-host.impl.js';
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
 
 /* The runtime the utility builds, kept so a case can call its artifact reader
  * directly: through a print, every read failure is the simulator's one
@@ -110,7 +117,7 @@ const frame = (data: unknown, ports: readonly UtilityPort[] = []): UtilityMessag
 
 const encoder = new TextEncoder();
 const accessCode = '12345678';
-const operator = { kind: 'user', id: 'operator', label: 'Operator' } as const;
+const operator = { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'Operator' } as const;
 /* What the simulator's submission schema accepts for its loaded PLA spool. */
 const configuration = {
   amsMapping: [0],
@@ -262,7 +269,7 @@ const machinesHarness = async (overrides: Partial<ServicesHostOptions> = {}) => 
     client: MachineChannelClient,
     code?: string,
     providerId = 'bambu-simulator',
-  ): Promise<string> => {
+  ): Promise<MachineId> => {
     let candidate: MachineCandidate | undefined;
     for await (const event of client.discover({
       providerId,
@@ -379,7 +386,7 @@ describe('createServicesHost — machines', () => {
       await writeFile(join(machines.beta, 'plate.gcode.3mf'), archive);
       await writeFile(join(machines.alpha, 'plate.gcode.3mf'), 'not the sliced plate');
       /* Ask for a job and, once it is prepared, approve it with every attestation the printer asks for. */
-      const job = async (jobId: string, projectId: ProjectId) => {
+      const job = async (jobId: MachineJobId, projectId: ProjectId) => {
         const requested = await client.requestJob({
           jobId,
           machineId,
@@ -402,11 +409,11 @@ describe('createServicesHost — machines', () => {
       };
 
       /* Alpha's file at that path is not the one the digest names, and beta's is not alpha's. */
-      await expect(job('alpha', alphaId)).resolves.toMatchObject({
+      await expect(job(machineJobIdSchema.parse('alpha'), alphaId)).resolves.toMatchObject({
         state: 'failed',
         failure: { code: 'MACHINE_JOB_ARTIFACT_INVALID' },
       });
-      await expect(job('beta', betaId)).resolves.toMatchObject({ state: 'started' });
+      await expect(job(machineJobIdSchema.parse('beta'), betaId)).resolves.toMatchObject({ state: 'started' });
       /* Job history is the store's: every connection sees both. */
       const history = await machines.connect().listJobs({});
       expect(history.map((entry) => entry.jobId).sort()).toEqual(['alpha', 'beta']);
@@ -545,7 +552,7 @@ describe('createServicesHost — machines', () => {
       await vi.waitFor(() => {
         expect(machines.log).toHaveBeenCalledWith('machines.streaming-unread', expect.any(String), 'warn');
       });
-      await machines.host.quiesce({ attemptId: 'force', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('force'), forceMachines: true });
       expect(gate).toEqual(['quiesce', 'read', 'read']);
       await expect(client.list({})).rejects.toThrow();
     } finally {
@@ -574,11 +581,13 @@ describe('createServicesHost — machines', () => {
       await expect(machines.streaming('quit')).resolves.toEqual([]);
       /* Holding admission never proves that an existing stream is empty. */
       streaming.names = ['Router'];
-      await expect(machines.host.quiesce({ attemptId: 'quit', forceMachines: false })).rejects.toMatchObject({
+      await expect(
+        machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('quit'), forceMachines: false }),
+      ).rejects.toMatchObject({
         refusal: { reason: 'streaming' },
       });
       expect(gate).toEqual(['quiesce', 'read', 'read']);
-      await machines.host.quiesce({ attemptId: 'quit', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('quit'), forceMachines: true });
       expect(gate).toEqual(['quiesce', 'read', 'read', 'read']);
       await expect(client.list({})).rejects.toThrow();
     } finally {
@@ -607,7 +616,7 @@ describe('createServicesHost — machines', () => {
       await vi.waitFor(() => {
         expect(machines.log).toHaveBeenCalledWith('machines.streaming-unread', expect.any(String), 'warn');
       });
-      await machines.host.quiesce({ attemptId: 'force', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('force'), forceMachines: true });
       expect(gate).toEqual(['quiesce']);
       await expect(client.list({})).rejects.toThrow();
     } finally {
@@ -722,7 +731,7 @@ describe('createServicesHost — machines', () => {
         throw new Error('The utility opened no machine host.');
       }
       const session = opened.host.issueSession({
-        actor: { kind: 'agent', id: 'agent-a' },
+        actor: { kind: 'agent', id: hostActorIdSchema.parse('agent-a') },
         grants: machineAgentGrants,
       });
       opened.admission.revoke(session);

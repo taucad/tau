@@ -16,6 +16,7 @@ import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 import { testRunId } from '#services/agent-ids.fixture.js';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -96,7 +97,7 @@ const answered = (input: RevisionsInput, output: RevisionsOutput): RevisionsOutp
 const revision = (
   overrides: Partial<NonNullable<RevisionsOutput['revisions']>[number]> = {},
 ): NonNullable<RevisionsOutput['revisions']>[number] => ({
-  revisionId: '96b7f7e20408020c0b6bdde67ddb99cec27aa0c1',
+  revisionId: revisionIdSchema.parse('96b7f7e20408020c0b6bdde67ddb99cec27aa0c1'),
   who: { kind: 'recorded', identity: { kind: 'user', id: 'ada' } },
   source: 'user',
   createdAt: 1_789_225_647_000,
@@ -151,7 +152,11 @@ describe('ChatMessageToolRevisions', () => {
               branch: 'main',
               revisions: [
                 revision(),
-                revision({ revisionId: '7cbef6c', summary: 'First change', createdAt: 1_789_225_000_000 }),
+                revision({
+                  revisionId: revisionIdSchema.parse('7cbef6c'),
+                  summary: 'First change',
+                  createdAt: 1_789_225_000_000,
+                }),
               ],
             },
           ),
@@ -204,12 +209,22 @@ describe('ChatMessageToolRevisions', () => {
             {
               where: 'main',
               revisions: [
-                revision({ revisionId: 'a1', summary: 'Agent change', source: 'agent', who: agent }),
+                revision({
+                  revisionId: revisionIdSchema.parse('a1'),
+                  summary: 'Agent change',
+                  source: 'agent',
+                  who: agent,
+                }),
                 /* A turn's base cut: the person's own edits, saved before the agent started (A5). */
-                revision({ revisionId: 'a2', summary: 'Autosave', source: 'user' }),
-                revision({ revisionId: 'a3', summary: 'Saved changes (idle)' }),
-                revision({ revisionId: 'a4', summary: 'Saved changes (save)' }),
-                revision({ revisionId: 'a5', summary: 'Make the lid walls 2.4 mm', source: 'agent', who: agent }),
+                revision({ revisionId: revisionIdSchema.parse('a2'), summary: 'Autosave', source: 'user' }),
+                revision({ revisionId: revisionIdSchema.parse('a3'), summary: 'Saved changes (idle)' }),
+                revision({ revisionId: revisionIdSchema.parse('a4'), summary: 'Saved changes (save)' }),
+                revision({
+                  revisionId: revisionIdSchema.parse('a5'),
+                  summary: 'Make the lid walls 2.4 mm',
+                  source: 'agent',
+                  who: agent,
+                }),
               ],
             },
           ),
@@ -254,7 +269,7 @@ describe('ChatMessageToolRevisions', () => {
                   source: 'agent',
                 }),
                 revision({
-                  revisionId: '7cbef6c',
+                  revisionId: revisionIdSchema.parse('7cbef6c'),
                   who: { kind: 'recorded', identity: { kind: 'user', id: 'user_2abc' } },
                   source: 'user',
                 }),
@@ -282,13 +297,13 @@ describe('ChatMessageToolRevisions', () => {
               where: 'main',
               revisions: [
                 revision({
-                  revisionId: 'r5',
+                  revisionId: revisionIdSchema.parse('r5'),
                   who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:3fa9c1', anonymous: true } },
                   summary: 'Hidden',
                 }),
                 ...fallbacks.map((actor, index) =>
                   revision({
-                    revisionId: `r${String(4 - index)}`,
+                    revisionId: revisionIdSchema.parse(`r${String(4 - index)}`),
                     who: { kind: 'recorded', identity: { kind: 'user', id: actor } },
                     summary: 'Saved',
                   }),
@@ -361,8 +376,8 @@ describe('ChatMessageToolRevisions', () => {
               where: 'main',
               branch: 'main',
               branches: [
-                { name: 'main', revisionId: 'aaa' },
-                { name: 'sketch', revisionId: 'bbb' },
+                { name: 'main', revisionId: revisionIdSchema.parse('aaa') },
+                { name: 'sketch', revisionId: revisionIdSchema.parse('bbb') },
               ],
             },
           ),
@@ -454,7 +469,7 @@ describe('ChatMessageToolRevisions', () => {
             {
               where: 'main',
               conflict: {
-                revisionId: 'c1',
+                revisionId: revisionIdSchema.parse('c1'),
                 labels: { ours: 'main', theirs: 'sketch' },
                 files: [
                   { path: 'src/bracket.ts', chooseOne: false },
@@ -482,7 +497,10 @@ describe('ChatMessageToolRevisions', () => {
             {
               where: 'main',
               revisions: Array.from({ length: 12 }, (_, index) =>
-                revision({ revisionId: `r${String(index)}`, summary: `Entry ${String(index)}` }),
+                revision({
+                  revisionId: revisionIdSchema.parse(`r${String(index)}`),
+                  summary: `Entry ${String(index)}`,
+                }),
               ),
             },
           ),
@@ -504,7 +522,10 @@ describe('ChatMessageToolRevisions', () => {
             { action: 'log' },
             {
               where: 'main',
-              revisions: [revision(), revision({ revisionId: 'r-old', summary: 'Earlier', createdAt: older })],
+              revisions: [
+                revision(),
+                revision({ revisionId: revisionIdSchema.parse('r-old'), summary: 'Earlier', createdAt: older }),
+              ],
             },
           ),
         )}
@@ -529,7 +550,7 @@ describe('ChatMessageToolRevisions', () => {
         part={admittedForTest(
           answered(
             { action: 'describe' },
-            { where: 'main', branch: 'main', branches: [{ name: 'main', revisionId: 'a' }] },
+            { where: 'main', branch: 'main', branches: [{ name: 'main', revisionId: revisionIdSchema.parse('a') }] },
           ),
         )}
       />,

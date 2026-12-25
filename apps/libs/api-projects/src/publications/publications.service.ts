@@ -76,6 +76,8 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -249,7 +251,7 @@ export class PublicationsService {
       return null;
     }
 
-    const snapshot: PublicationOwnerSnapshot = { id: row.id, name: row.name };
+    const snapshot: PublicationOwnerSnapshot = { id: userIdSchema.parse(row.id), name: row.name };
     if (typeof row.image === 'string') {
       snapshot.image = row.image;
     }
@@ -937,10 +939,9 @@ export class PublicationsService {
     if (request.thumbnail === undefined) {
       return undefined;
     }
-    const bytes = new Uint8Array(Buffer.from(request.thumbnail, 'base64'));
     try {
-      inspectProjectPreview(bytes);
-      return bytes;
+      inspectProjectPreview(request.thumbnail);
+      return request.thumbnail;
     } catch (error) {
       this.logger.warn({ projectId: request.projectId, error }, 'A publish sent a thumbnail that is not a preview');
       return undefined;
@@ -1623,7 +1624,12 @@ export class PublicationsService {
       currentVersion:
         current === undefined
           ? null
-          : { publicationId: publicationIdSchema.parse(current.id), tag: current.tag, revisionId: current.revisionId },
+          : {
+              publicationId: publicationIdSchema.parse(current.id),
+              tag: current.tag,
+              /* A row that names no commit is still the version the link shows, so it is answered with none. */
+              revisionId: revisionIdSchema.safeParse(current.revisionId).data ?? '',
+            },
       access: { grants: await this.toAccessGrantDtos(grants) },
     };
   }

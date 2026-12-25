@@ -6,7 +6,7 @@ import type { CaptureImagesRpcResult } from '#schemas/rpc.schema.js';
 import type { ScreenshotInput } from '#schemas/tools/screenshot.tool.schema.js';
 import { handleCaptureImages } from '#rpc/handlers/handle-capture-images.js';
 import type { RpcDirectoryEntry, RpcFileSystem, RpcImageClient } from '#rpc/rpc-dependencies.js';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 
 const { inputSchema } = rpcSchemasRegistry[rpcName.captureImages];
 
@@ -146,7 +146,7 @@ describe('handleCaptureImages', () => {
       images.captureImages.mockResolvedValue({ success: true, images: [] });
 
       await handleCaptureImages(
-        { angles: ['isometric'], workbenchView: 'front-cut', includeEdges: false },
+        { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('front-cut'), includeEdges: false },
         { images, fileSystem: projectOf({ [workbenchPaths.view('front-cut')]: frontCut }) },
       );
 
@@ -191,7 +191,7 @@ describe('handleCaptureImages', () => {
       );
 
       await handleCaptureImages(
-        { angles: ['isometric'], workbenchView: 'setting', includeEdges: false },
+        { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('setting'), includeEdges: false },
         { images, fileSystem: projectOf({ [workbenchPaths.view('setting')]: setting }) },
       );
 
@@ -217,7 +217,10 @@ describe('handleCaptureImages', () => {
       });
 
       await expect(
-        handleCaptureImages({ angles: ['isometric'], workbenchView: 'side' }, { images, fileSystem: project }),
+        handleCaptureImages(
+          { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('side') },
+          { images, fileSystem: project },
+        ),
       ).resolves.toStrictEqual({
         success: false,
         errorCode: 'FILE_NOT_FOUND',
@@ -225,11 +228,14 @@ describe('handleCaptureImages', () => {
           'No workbench view side is saved (.tau/workbench/views/side.json). Saved views: broken, front-cut. Write one with arrange_workbench, or pass targetFile.',
       });
       await expect(
-        handleCaptureImages({ angles: ['isometric'], workbenchView: 'broken' }, { images, fileSystem: project }),
+        handleCaptureImages(
+          { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('broken') },
+          { images, fileSystem: project },
+        ),
       ).resolves.toMatchObject({ success: false, errorCode: 'INVALID_RECORD' });
       await expect(
         handleCaptureImages(
-          { angles: ['isometric'], workbenchView: 'front-cut', targetFile: 'other.ts' },
+          { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('front-cut'), targetFile: 'other.ts' },
           { images, fileSystem: project },
         ),
       ).resolves.toMatchObject({

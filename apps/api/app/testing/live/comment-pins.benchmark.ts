@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import type { HostToolInvocation, HostToolResult, JsonValue } from '@taucad/agent-host';
-import { serializeMessageAnnotations } from '@taucad/chat/annotations';
+import { serializeMessageAnnotations, annotationImageIdSchema } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { toolName } from '@taucad/chat/constants';
 
@@ -223,6 +223,7 @@ export type BenchmarkArm = 'pins' | 'text';
 export const benchmarkArms: readonly BenchmarkArm[] = ['pins', 'text'];
 
 const pictureUrl = 'attachments/benchmark-front-view.png';
+const pictureId = annotationImageIdSchema.parse('front');
 
 /** The annotations a pinned send carries: one picture of the model's front, and three model pins on it. */
 export const benchmarkAnnotations = (): MessageAnnotations => ({
@@ -230,7 +231,7 @@ export const benchmarkAnnotations = (): MessageAnnotations => ({
   comments: benchmarkComments.map((comment) => ({
     number: comment.number,
     text: comment.text,
-    image: 'front',
+    image: pictureId,
     model: {
       // Metres in tau:root; the front face of each part, facing the camera.
       point: [comment.at[0] / 1000, -0.03, comment.at[1] / 1000],
@@ -240,7 +241,7 @@ export const benchmarkAnnotations = (): MessageAnnotations => ({
   })),
   images: [
     {
-      id: 'front',
+      id: pictureId,
       attachment: pictureUrl,
       width,
       height,

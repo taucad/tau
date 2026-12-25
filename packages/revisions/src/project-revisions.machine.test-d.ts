@@ -2,8 +2,13 @@ import { expectTypeOf, test } from 'vitest';
 import type { ActorRefFrom, AnyStateMachine, InputFrom } from 'xstate';
 
 import { projectRevisionsMachine, selectRevisionStatus } from '#project-revisions.machine.js';
-import type { ProjectRevisionsMachineInput } from '#project-revisions.machine.js';
+import type {
+  ProjectRevisionsMachineEmitted,
+  ProjectRevisionsMachineEvent,
+  ProjectRevisionsMachineInput,
+} from '#project-revisions.machine.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
+import type { RevisionRequestId } from '#revision-request-id.js';
 
 declare const root: ActorRefFrom<typeof projectRevisionsMachine>;
 
@@ -20,4 +25,12 @@ test('project-revisions.machine types', () => {
   /* `release` had no sender outside the package and is deleted (RM-S10). */
   // @ts-expect-error `release` is gone.
   root.send({ type: 'release', turnId: 'turn-1' });
+
+  /* The id a caller asks a switch under is the caller's, and the answer names it. */
+  expectTypeOf<
+    Extract<ProjectRevisionsMachineEvent, { type: 'switch' }>['requestId']
+  >().toEqualTypeOf<RevisionRequestId>();
+  expectTypeOf<
+    Extract<ProjectRevisionsMachineEmitted, { type: 'switchResolved' | 'switchRefused' }>['requestId']
+  >().toEqualTypeOf<RevisionRequestId>();
 });

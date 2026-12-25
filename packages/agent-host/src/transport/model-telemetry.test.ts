@@ -10,12 +10,13 @@ import { modelTelemetryParent, modelTelemetrySubject } from '#transport/model-te
 import type { ModelTelemetryParent, ModelTelemetrySeam, ModelTelemetrySubject } from '#transport/model-telemetry.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { testChatId, testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
   chatId: testChatId('chat-fixture-1'),
   invocationPurpose: 'generation',
-  modelId: 'fixture-model',
+  modelId: modelRouteIdSchema.parse('fixture-model'),
   providerKind: 'vertexai',
   maxTokens: 8192,
   systemPrompt: 'static\n\nworkspace\n\ndynamic',

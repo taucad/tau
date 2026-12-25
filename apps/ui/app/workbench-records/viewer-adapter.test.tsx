@@ -9,7 +9,7 @@ import { act, render } from '@testing-library/react';
 import { DockviewReact } from 'dockview-react';
 import type { DockviewApi } from 'dockview-react';
 import type { ViewerNode, WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createCallbackLogic } from 'xstate';
 import type { Actor } from 'xstate';
@@ -60,7 +60,7 @@ function FoldProvider({
 
 const group = (...views: string[]): ViewerNode => ({
   kind: 'group',
-  tabs: views.map((view) => ({ kind: 'view', view })),
+  tabs: views.map((view) => ({ kind: 'view', view: workbenchViewIdSchema.parse(view) })),
 });
 const layoutOf = (viewer: ViewerNode): WorkbenchLayout => ({
   version: 1,
@@ -926,7 +926,7 @@ describe('viewer adapter (A8d)', () => {
       selectViewerDockAdapter(harness.layout, 'dock-1')?.send({ type: 'attach' });
       harness.publish({
         kind: 'group',
-        tabs: ['front', 'iso', 'top'].map((view) => ({ kind: 'view', view })),
+        tabs: ['front', 'iso', 'top'].map((view) => ({ kind: 'view', view: workbenchViewIdSchema.parse(view) })),
         active: 1,
       });
     });

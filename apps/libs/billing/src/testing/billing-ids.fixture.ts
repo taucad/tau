@@ -2,8 +2,10 @@
  * Billing ids for tests (testing policy: a fixture parses its kind, never casts). Each format admits a readable name
  * such as `'acct-a'` or `'op-1'` as it is, so a test names the row it means.
  */
-import { billingSubjectIdSchema, creditOperationIdSchema } from '#billing-ids.js';
-import type { BillingSubjectId, CreditOperationId } from '#billing-ids.js';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { billingSubjectIdSchema } from '#billing-ids.js';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import type { BillingSubjectId } from '#billing-ids.js';
 
 /**
  * A billing subject id, parsed.

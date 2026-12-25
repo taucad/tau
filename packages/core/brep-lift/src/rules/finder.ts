@@ -8,8 +8,8 @@
 import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
-import type { Term, Tape, Vec, Vec3 } from '#tape.js';
-import { numbersOf, planeNormal } from '#rules/interpret.js';
+import type { Term, Tape, Vec, Vec2 } from '#tape.js';
+import { axisNamed, numbersOf, planeNormal } from '#rules/interpret.js';
 import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
@@ -33,12 +33,6 @@ type Element =
       exists?: Term;
     }>;
 
-const axisNames: ReadonlyMap<string, Vec3> = new Map<string, Vec3>([
-  ['X', [1, 0, 0]],
-  ['Y', [0, 1, 0]],
-  ['Z', [0, 0, 1]],
-]);
-
 class Uncertified extends Error {}
 
 /** Guards and marks produced for the finders of a build. */
@@ -55,7 +49,7 @@ export type FinderContext = Readonly<{
   input: LiftInput;
   resolve: SlotResolver;
   finders: readonly FinderUse[];
-  /** Whether a candidate surface of an operand exists (definite, or matched in the table). */
+  /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
   /** Whether a value is zero for every slot value, not only at the base. */
   identical: (value: Term) => boolean;
@@ -70,7 +64,8 @@ export type FinderContext = Readonly<{
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
   const { tape, input, resolve, finders, exists, identical } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg } = math;
+  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg, sub2, dot2, cross2, along2 } =
+    math;
   const lower = createLowering(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
   const marks: LiftMark[] = [];
@@ -84,13 +79,13 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
   };
   const vector = (value: unknown): Vec => {
     if (typeof value === 'string') {
-      const axis = axisNames.get(value);
-      if (axis) {
+      const axis = axisNamed(value);
+      if (axis.some(Boolean)) {
         return kv(axis);
       }
     }
     if (!Array.isArray(value) || value.length < 3) {
-      throw new Uncertified('a direction or point the rules cannot read');
+      throw new Uncertified('a direction or point that has no rule');
     }
     return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
   };
@@ -109,16 +104,15 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       .map((surface) => axisOf(math, surface.shape))
       .find((item): item is Axis => item !== undefined);
     if (!axis || !surfaces.every((surface) => revolvesAbout(math, surface.shape, axis))) {
-      throw new Uncertified('edge candidates are written for solids of revolution only');
+      throw new Uncertified('a solid of no revolution has no rule for edges');
     }
     const meridians = surfaces.map((surface) => ({
       surface,
       meridian: meridianIn(math, surface.shape, axis),
     }));
     const out: Element[] = [];
-    type P = readonly [Term, Term];
-    // oxlint-disable-next-line max-params -- a circle edge: radius, height, label and its existence.
-    const circle = (rho: Term, z: Term, label: string, exists?: Term): void => {
+    /** A circle edge by its radius and height. */
+    const circle = ([rho, z]: Vec2, label: string, exists?: Term): void => {
       if (rho.v > 1e-9) {
         out.push({
           kind: 'circle',
@@ -131,27 +125,22 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       }
     };
     const lineLine = (a: MeridianLine, b: MeridianLine, label: string): void => {
-      const across = sub(mul(a.direction[0], b.direction[1]), mul(a.direction[1], b.direction[0]));
-      if (Math.abs(across.v) < 1e-12) {
-        return;
+      const across = cross2(a.direction, b.direction);
+      if (Math.abs(across.v) >= 1e-12) {
+        const t = div(cross2(sub2(b.point, a.point), b.direction), across);
+        circle(along2(a.point, a.direction, t), label);
       }
-      const d0 = sub(b.point[0], a.point[0]);
-      const d1 = sub(b.point[1], a.point[1]);
-      const t = div(sub(mul(d0, b.direction[1]), mul(d1, b.direction[0])), across);
-      circle(add(a.point[0], mul(a.direction[0], t)), add(a.point[1], mul(a.direction[1], t)), label);
     };
     const lineCircle = (a: MeridianLine, c: MeridianCircle, label: string): void => {
-      const w0 = sub(a.point[0], c.centre[0]);
-      const w1 = sub(a.point[1], c.centre[1]);
-      const qa = add(mul(a.direction[0], a.direction[0]), mul(a.direction[1], a.direction[1]));
-      const qb = mul(add(mul(w0, a.direction[0]), mul(w1, a.direction[1])), 2);
-      const qc = sub(add(mul(w0, w0), mul(w1, w1)), mul(c.radius, c.radius));
+      const w = sub2(a.point, c.centre);
+      const qa = dot2(a.direction, a.direction);
+      const qb = mul(dot2(w, a.direction), 2);
+      const qc = sub(dot2(w, w), mul(c.radius, c.radius));
       const disc = sub(mul(qb, qb), mul(mul(qa, qc), 4));
-      const scale = qb.v * qb.v + 1;
       const at = (t: Term, exists?: Term): void => {
-        circle(add(a.point[0], mul(a.direction[0], t)), add(a.point[1], mul(a.direction[1], t)), label, exists);
+        circle(along2(a.point, a.direction, t), label, exists);
       };
-      if (Math.abs(disc.v) < 1e-9 * scale) {
+      if (Math.abs(disc.v) < 1e-9 * (qb.v * qb.v + 1)) {
         at(div(neg(qb), mul(qa, 2)));
       } else if (disc.v > 0) {
         // Clamped, so an intersection that ceases to exist leaves no NaN: its guard then passes on `exists`.
@@ -161,9 +150,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       }
     };
     const circleCircle = (a: MeridianCircle, b: MeridianCircle, label: string): void => {
-      const d0 = sub(b.centre[0], a.centre[0]);
-      const d1 = sub(b.centre[1], a.centre[1]);
-      const dd = add(mul(d0, d0), mul(d1, d1));
+      const d = sub2(b.centre, a.centre);
+      const dd = dot2(d, d);
       if (dd.v < 1e-18) {
         return;
       }
@@ -171,29 +159,33 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       // Distance from a's centre along the line of centres, over that line's length: (ra − rb + dd) / 2dd.
       const along = div(add(sub(ra, mul(b.radius, b.radius)), dd), mul(dd, 2));
       const h2 = sub(div(ra, dd), mul(along, along));
-      const scale = ra.v / dd.v + 1;
-      const foot: P = [add(a.centre[0], mul(d0, along)), add(a.centre[1], mul(d1, along))];
-      if (Math.abs(h2.v) < 1e-12 * scale) {
-        circle(foot[0], foot[1], label);
+      const foot = along2(a.centre, d, along);
+      if (Math.abs(h2.v) < 1e-12 * (ra.v / dd.v + 1)) {
+        circle(foot, label);
       } else if (h2.v > 0) {
         const h = sqrt(max(h2, term(0)));
-        circle(sub(foot[0], mul(d1, h)), add(foot[1], mul(d0, h)), label, h2);
-        circle(add(foot[0], mul(d1, h)), sub(foot[1], mul(d0, h)), label, h2);
+        circle([sub(foot[0], mul(d[1], h)), add(foot[1], mul(d[0], h))], label, h2);
+        circle([add(foot[0], mul(d[1], h)), sub(foot[1], mul(d[0], h))], label, h2);
       }
     };
     for (let i = 0; i < meridians.length; i += 1) {
       for (let j = i + 1; j < meridians.length; j += 1) {
-        const a = meridians[i]!;
-        const b = meridians[j]!;
-        const label = `${a.surface.label} / ${b.surface.label}`;
-        if (a.meridian.kind === 'line' && b.meridian.kind === 'line') {
-          lineLine(a.meridian, b.meridian, label);
-        } else if (a.meridian.kind === 'line' && b.meridian.kind === 'circle') {
-          lineCircle(a.meridian, b.meridian, label);
-        } else if (a.meridian.kind === 'circle' && b.meridian.kind === 'line') {
-          lineCircle(b.meridian, a.meridian, label);
-        } else if (a.meridian.kind === 'circle' && b.meridian.kind === 'circle') {
-          circleCircle(a.meridian, b.meridian, label);
+        const pair = [meridians[i]!, meridians[j]!];
+        const label = pair.map(({ surface }) => surface.label).join(' / ');
+        const [a, b] = pair.map(({ meridian }) => meridian) as [
+          MeridianLine | MeridianCircle,
+          MeridianLine | MeridianCircle,
+        ];
+        if (a.kind === 'line') {
+          if (b.kind === 'line') {
+            lineLine(a, b, label);
+          } else {
+            lineCircle(a, b, label);
+          }
+        } else if (b.kind === 'line') {
+          lineCircle(b, a, label);
+        } else {
+          circleCircle(a, b, label);
         }
       }
     }
@@ -220,7 +212,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified('edges.inBox is written for circles about a coordinate axis only');
+      throw new Uncertified('edges.inBox has no clause rule for a circle about another axis');
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -244,47 +236,22 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
   /** Atoms of one clause on one element: the clause holds when every atom holds. */
   const atoms = (rule: string, args: readonly unknown[], element: Element): Atom[] => {
     const name = rule.slice(rule.indexOf('.') + 1);
-    if (element.kind === 'face') {
-      const { shape } = element.surface;
-      if (name === 'inBox' || name === 'ofLength') {
-        throw new Uncertified(`faces.${name} is not written for faces`);
-      }
-      if (shape.kind !== 'plane') {
-        // A curved face is never in a plane, in a direction or parallel to a plane: false by its kind.
+    const isFace = element.kind === 'face';
+    // What a clause on directions reads: a plane, or the plane of a circle.
+    const flat = isFace ? element.surface.shape : ({ kind: 'plane', n: element.axis, p: element.centre } as const);
+    const isDirection = name === 'inDirection';
+    if (isDirection || name === 'inPlane' || name === 'parallelTo') {
+      if (flat.kind !== 'plane' || (isDirection && !isFace)) {
+        // A curved face is never in a plane, in a direction or parallel to a plane, and a circle has no single
+        // direction: false by their kind.
         return [{ value: term(1), kind: 'eq' }];
       }
-      if (name === 'inPlane') {
-        const normal = planeOf(args[0]);
-        const offset = args[1] === undefined ? term(0) : scalar(args[1]);
-        return [
-          { value: parallel(shape.n, normal), kind: 'eq' },
-          { value: sub(vdot(shape.p, normal), offset), kind: 'eq' },
-        ];
-      }
-      if (name === 'inDirection') {
-        return [{ value: parallel(shape.n, vector(args[0])), kind: 'eq' }];
-      }
-      if (name === 'parallelTo') {
-        return [{ value: parallel(shape.n, planeOf(args[0])), kind: 'eq' }];
-      }
-      throw new Uncertified(`faces.${name} has no clause rule`);
+      const other = isDirection ? vector(args[0]) : planeOf(args[0]);
+      const offset = scalar(name === 'inPlane' ? (args[1] ?? 0) : 0);
+      const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
+      return name === 'inPlane' ? [turned, { value: sub(vdot(flat.p, other), offset), kind: 'eq' }] : [turned];
     }
-    if (name === 'inPlane') {
-      const normal = planeOf(args[0]);
-      const offset = args[1] === undefined ? term(0) : scalar(args[1]);
-      return [
-        { value: parallel(element.axis, normal), kind: 'eq' },
-        { value: sub(vdot(element.centre, normal), offset), kind: 'eq' },
-      ];
-    }
-    if (name === 'parallelTo') {
-      return [{ value: parallel(element.axis, planeOf(args[0])), kind: 'eq' }];
-    }
-    if (name === 'inDirection') {
-      // A circle has no single direction: false by its kind.
-      return [{ value: term(1), kind: 'eq' }];
-    }
-    if (name === 'ofLength') {
+    if (!isFace && name === 'ofLength') {
       return [
         {
           value: sub(mul(element.radius, 2 * Math.PI), scalar(args[0])),
@@ -292,10 +259,10 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         },
       ];
     }
-    if (name === 'inBox') {
+    if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
-    throw new Uncertified(`edges.${name} has no clause rule`);
+    throw new Uncertified(`${rule} has no clause rule`);
   };
 
   for (const use of finders) {
@@ -321,26 +288,17 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           if (holds) {
             for (const atom of list) {
               const v = violation(atom);
-              if (!tape.live(v)) {
-                continue;
-              }
-              if (atom.kind === 'eq' && identical(atom.value)) {
-                // Zero for every slot value (the cap at `height` in the plane at `height`): no guard is needed.
-                continue;
-              }
-              if (atom.kind === 'eq') {
-                // An equality that holds only at the base: a coincidence the parameter breaks.
+              if (atom.kind === 'le') {
+                pending.push({ name: `${label}: ${elementLabel} keeps ${clause.rule}`, value: neg(v) });
+              } else if (tape.live(v) && !identical(atom.value)) {
+                // An equality that holds only at the base: a coincidence the parameter breaks. Zero for every slot
+                // value (the cap at `height` in the plane at `height`) needs no guard.
                 consumed.push(v);
                 marks.push({
                   values: [v],
                   pointers: [],
                   reason: 'equality',
                   detail: `${label}: ${elementLabel} ${clause.rule}`,
-                });
-              } else {
-                pending.push({
-                  name: `${label}: ${elementLabel} keeps ${clause.rule}`,
-                  value: neg(v),
                 });
               }
             }
@@ -353,12 +311,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
               // Outside the clause, or no longer an edge at all.
               worst = max(worst, neg(element.exists));
             }
-            if (tape.live(worst)) {
-              pending.push({
-                name: `${label}: ${elementLabel} stays outside ${clause.rule}`,
-                value: worst,
-              });
-            }
+            pending.push({ name: `${label}: ${elementLabel} stays outside ${clause.rule}`, value: worst });
           }
         }
       }

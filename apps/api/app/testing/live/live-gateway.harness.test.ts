@@ -17,7 +17,7 @@ import {
   liveCompletionCeiling,
   liveSessionModel,
 } from '#testing/live/live-gateway.harness.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Hermetic guard on what the live suites ask the provider for.
@@ -99,7 +99,7 @@ describe('live prompt vocabulary', () => {
     createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
       chatId: chatIdSchema.parse(chatId),
-      runId: `${chatId}-run-1`,
+      runId: storedRunIdSchema.parse(`${chatId}-run-1`),
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: 'Hermetic live prompt vocabulary check.',
       model: liveSessionModel('xai-grok-4.7'),
@@ -180,7 +180,7 @@ describe('live effort override', () => {
     const session = await createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
       chatId: chatIdSchema.parse(chatId),
-      runId: `${chatId}-run-1`,
+      runId: storedRunIdSchema.parse(`${chatId}-run-1`),
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: 'Hermetic live effort check.',
       model: liveSessionModel(modelId),
@@ -258,7 +258,7 @@ describe('live prose section', () => {
     const session = await createLiveSession({
       gateway: { baseUrl, bearer: 'hermetic', close: async () => undefined },
       chatId: chatIdSchema.parse(chatId),
-      runId: `${chatId}-run-1`,
+      runId: storedRunIdSchema.parse(`${chatId}-run-1`),
       leaderEpoch: `${chatId}-epoch-1`,
       systemPrompt: liveCadSystemPrompt({ chatId, modelId, testingEnabled: true }),
       model: liveSessionModel(modelId),

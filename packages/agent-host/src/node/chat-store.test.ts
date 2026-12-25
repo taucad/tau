@@ -13,6 +13,7 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { createAgentSession } from '#harness/session.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof NodeFileSystemModule>();
@@ -157,7 +158,7 @@ describe('Node chat store and a permanent delete', () => {
     leaderEpoch: 'leader-1',
     sequence,
     recordedAt: '2026-09-01T00:00:00.000Z',
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
     type: 'run.lifecycle',
     state: sequence === 0 ? 'admitted' : 'running',
   });
@@ -281,7 +282,7 @@ describe('Node chat store screenshot captures (D-UI-04)', () => {
     const binding = chatStoreBinding(createNodeChatStore({ workspaceRoot: root }));
     const session = await createAgentSession({
       chatId,
-      runId,
+      runId: storedRunIdSchema.parse(runId),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },

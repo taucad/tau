@@ -10,6 +10,8 @@ import type { useChatRecords } from '#hooks/use-chat-records.js';
 import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 const probeChatId = '00000000-0000-4000-8000-000000000000';
 
@@ -69,8 +71,8 @@ const project = (projectId: string): ProjectListItem =>
   });
 
 const record = (projectId: string, id: string, updatedAt: number): ChatRecord => ({
-  id,
-  resourceId: projectId,
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse(projectId),
   name: id,
   createdAt: updatedAt,
   updatedAt,

@@ -13,6 +13,7 @@ import type { ActorRefFrom } from 'xstate';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { viewerWidthTier } from '@taucad/workbench-panes/shell/viewer-width';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 const state = vi.hoisted(() => ({
   records: new Map<string, WorkbenchView>(),
@@ -23,7 +24,7 @@ const state = vi.hoisted(() => ({
   singleView: false,
 }));
 const evaluation: Evaluation = {
-  id: 'browser-evaluation',
+  id: runtimeEvaluationIdSchema.parse('browser-evaluation'),
   success: true,
   transient: false,
   issues: [],

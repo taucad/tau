@@ -5,13 +5,13 @@ import { createEvidenceOutbox, memoryPendingStore } from '#delivery.js';
 import type { ProjectedRun } from '#projection.js';
 import type { ReportingGrant } from '#reporter.js';
 import { createEvidenceReporter, purposeGrantOf, summaryGrantOf } from '#reporter.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 
 const run = (index: number, endedAt = at + 1000): ProjectedRun => ({
   chatId: chatIdSchema.parse('chat-1'),
-  runId: `run-${index}`,
+  runId: storedRunIdSchema.parse(`run-${index}`),
   termination: 'completed',
   tools: [],
   intervals: [],

@@ -90,6 +90,8 @@ describe('createCliRuntime', () => {
           '@taucad/host',
           // The worker launcher `tau serve` brokers native kernels with, not a runtime plugin.
           '@taucad/native-process-core',
+          // The id kinds the commands parse, not a runtime plugin.
+          '@taucad/project-core',
           '@taucad/parameters',
           '@taucad/runtime',
           '@taucad/skills',

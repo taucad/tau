@@ -15,6 +15,7 @@ import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
   isBrowser: true,
@@ -33,7 +34,7 @@ const createKernelOptionsFactory = (): LazyKernelOptionsFactory => async () => (
 // ---------------------------------------------------------------------------
 
 const stubProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Test Project',
   description: 'A test project',
   tags: ['a', 'b'],

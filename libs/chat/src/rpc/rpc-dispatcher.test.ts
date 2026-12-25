@@ -4,7 +4,7 @@ import { mock } from 'vitest-mock-extended';
 import { rpcName } from '#constants/rpc.constants.js';
 import type { RpcDependencies, RpcParameterClient, RpcRuntimeClient } from '#rpc/rpc-dependencies.js';
 import { createRpcDispatcher } from '#rpc/rpc-dispatcher.js';
-import { parameterRequestIdSchema } from '#schemas/tools/parameter.tool.schema.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 describe('createRpcDispatcher invocation context', () => {
   it('refuses a pre-aborted call before invoking any dependency', async () => {

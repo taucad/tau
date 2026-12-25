@@ -40,6 +40,8 @@ import {
   touchStagedImport,
 } from '#importer/staging.js';
 import type { ImportStagingPort } from '#importer/staging.js';
+import { legacyOperationIdSchema } from '@taucad/project-core/operation-id';
+import { exampleOperationId } from '#testing/example-ids.js';
 
 const text = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 
@@ -636,7 +638,7 @@ describe('spoolImportArchive', () => {
 });
 
 describe('stageImport', () => {
-  const operationId = 'op_test';
+  const operationId = exampleOperationId('test');
 
   it('should write each file once under staging, record its facts, and hold no bytes in the ledger', async () => {
     const provider = new MemoryProvider();
@@ -1038,7 +1040,7 @@ describe('stageImport', () => {
     await moving.writeFile('gear/keep.txt', 'mine');
     const again = await stageImport({
       port: port(moving),
-      operationId: 'op_moving',
+      operationId: exampleOperationId('moving'),
       plan: judged,
       decode: createInlineImportDecoder(),
       target: 'gear',
@@ -1210,16 +1212,17 @@ describe('stageImport', () => {
   });
 
   it('should refuse an operation id that is not a plain token', () => {
+    // @ts-expect-error -- a caller without types can still send any text.
     expect(() => importStagingDirectory('../x')).toThrow(TypeError);
   });
 });
 
 describe('sweepStagedImports', () => {
-  const stageOne = async (provider: MemoryProvider, operationId: string, target?: string): Promise<void> => {
-    const judged = await plan(zipImportSource(await zipOf({ [`${operationId}.ts`]: 'x' })));
+  const stageOne = async (provider: MemoryProvider, seed: string, target?: string): Promise<void> => {
+    const judged = await plan(zipImportSource(await zipOf({ [`${seed}.ts`]: 'x' })));
     await stageImport({
       port: port(provider),
-      operationId,
+      operationId: exampleOperationId(seed),
       plan: judged,
       decode: createInlineImportDecoder(),
       ...(target === undefined ? {} : { target }),
@@ -1229,31 +1232,53 @@ describe('sweepStagedImports', () => {
 
   it('should remove only the stagings nothing owns, holds or wrote lately', async () => {
     const provider = new MemoryProvider();
-    for (const operationId of ['owned', 'held', 'orphan']) {
+    for (const seed of ['owned', 'held', 'orphan']) {
       // oxlint-disable-next-line no-await-in-loop -- three stagings, one after another.
-      await stageOne(provider, operationId);
+      await stageOne(provider, seed);
     }
     await provider.writeFile('.tau/staging/other-owner/x', 'not an import');
 
     const fresh = await sweepStagedImports({
       port: port(provider),
-      owned: new Set(['owned']),
-      held: new Set(['held']),
+      owned: new Set([exampleOperationId('owned')]),
+      held: new Set([exampleOperationId('held')]),
     });
 
     expect(fresh.removed).toEqual([]);
 
     const stale = await sweepStagedImports({
       port: port(provider),
-      owned: new Set(['owned']),
-      held: new Set(['held']),
+      owned: new Set([exampleOperationId('owned')]),
+      held: new Set([exampleOperationId('held')]),
       now: later(),
     });
 
-    expect(stale).toEqual({ removed: ['orphan'], kept: ['held', 'owned'] });
-    expect(await provider.exists(importStagingDirectory('orphan'))).toBe(false);
-    expect(await provider.exists(importStagingDirectory('owned'))).toBe(true);
+    expect(stale).toEqual({
+      removed: [exampleOperationId('orphan')],
+      kept: [exampleOperationId('held'), exampleOperationId('owned')],
+    });
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('orphan')))).toBe(false);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('owned')))).toBe(true);
     expect(await provider.exists('.tau/staging/other-owner/x')).toBe(true);
+  });
+
+  /* An import an earlier build staged is still on disk under a request id. */
+  it('should read, keep and sweep a staging an earlier build named', async () => {
+    const provider = new MemoryProvider();
+    const legacy = legacyOperationIdSchema.parse('req_dEqkkdxpPXcHoK4NPXuTK');
+    const directory = '.tau/staging/import-req_dEqkkdxpPXcHoK4NPXuTK';
+    const pin = { kind: 'zip', sha256: 'a'.repeat(64), size: 1 };
+    await provider.writeFile(`${directory}/intent.json`, JSON.stringify({ version: 1, operationId: legacy, pin }));
+    await provider.writeFile(`${directory}/tree/part.ts`, 'x');
+
+    expect(await readStagedImport(provider, legacy)).toMatchObject({ operationId: legacy, directory, pin });
+
+    const kept = await sweepStagedImports({ port: port(provider), owned: new Set([legacy]), now: later() });
+    expect(kept).toEqual({ removed: [], kept: [legacy] });
+
+    const swept = await sweepStagedImports({ port: port(provider), owned: new Set(), now: later() });
+    expect(swept).toEqual({ removed: [legacy], kept: [] });
+    expect(await provider.exists(directory)).toBe(false);
   });
 
   it('should judge stillness by the times its records carry where the provider keeps no mtime', async () => {
@@ -1265,22 +1290,22 @@ describe('sweepStagedImports', () => {
 
     const now = await sweepStagedImports({ port: port(provider), owned: new Set() });
 
-    expect(now).toEqual({ removed: [], kept: ['fresh'] });
+    expect(now).toEqual({ removed: [], kept: [exampleOperationId('fresh')] });
 
     const after = await sweepStagedImports({ port: port(provider), owned: new Set(), now: later() });
 
-    expect(after).toEqual({ removed: ['fresh'], kept: [] });
+    expect(after).toEqual({ removed: [exampleOperationId('fresh')], kept: [] });
   });
 
   it('should keep a staging whose session still beats, where no lock can say it is live', async () => {
     const provider = new MemoryProvider();
     await stageOne(provider, 'beating');
     const at = later();
-    await touchStagedImport(port(provider), 'beating', at);
+    await touchStagedImport(port(provider), exampleOperationId('beating'), at);
 
     const swept = await sweepStagedImports({ port: port(provider), owned: new Set(), now: at + 1000 });
 
-    expect(swept.kept).toEqual(['beating']);
+    expect(swept.kept).toEqual([exampleOperationId('beating')]);
   });
 
   it("should take an in-place staging's folder with it, unless the commit made that folder a project", async () => {
@@ -1293,6 +1318,6 @@ describe('sweepStagedImports', () => {
 
     expect(await provider.exists('left')).toBe(false);
     expect(await provider.exists('kept/committed.ts')).toBe(true);
-    expect(await provider.exists(importStagingDirectory('committed'))).toBe(false);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('committed')))).toBe(false);
   });
 });

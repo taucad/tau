@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { defineConfiguration } from '#configuration/configuration.js';
 import type { ConfigurationManifestV1 } from '#configuration/index.js';
 import { quantity } from '#configuration/zod.js';
+import { machineActionActivityIdSchema } from '#machines/machine-ids.js';
 import { quantityKinds, quantityReferences } from '@taucad/units/quantity';
 
 // ───────────────────────────── Safety and qualification ─────────────────────────────
@@ -250,7 +251,7 @@ export const standardMachineActions = {
 
   'interaction.respond': family(
     z.strictObject({
-      activityId: identifier.meta({ title: 'Activity' }),
+      activityId: machineActionActivityIdSchema.meta({ title: 'Activity' }),
       promptId: z.string().min(1).max(256).meta({ title: 'Current question' }),
       answer: identifier.meta({ title: 'Answer' }),
     }),
@@ -273,7 +274,7 @@ export const standardMachineActions = {
     z.discriminatedUnion('source', [
       z.strictObject({
         source: z.literal('measured'),
-        activityId: identifier.meta({ title: 'Calibration run' }),
+        activityId: machineActionActivityIdSchema.meta({ title: 'Calibration run' }),
         resultId: identifier.meta({ title: 'Result' }),
         name: z.string().min(1).max(40).meta({ title: 'Name' }),
       }),

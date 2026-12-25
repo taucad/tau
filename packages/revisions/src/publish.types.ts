@@ -1,6 +1,6 @@
 import type { RevisionTag } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
-import type { ProjectId } from '#revision-ids.types.js';
+import type { ProjectId, PublicationId } from '#revision-ids.types.js';
 
 /**
  * What `createPublication` is asked to record: the body of `POST /v1/publications`.
@@ -24,7 +24,7 @@ export type PublishPublicationActorInput = Readonly<{
  * link, and who can open that link now. @public
  */
 export type PublishPublicationActorOutput = Readonly<{
-  publicationId: string;
+  publicationId: PublicationId;
   url: string;
   visibility: PublishVisibility;
 }>;
@@ -71,7 +71,7 @@ export type PublishFacet = Readonly<{
   phase: 'idle' | 'choosingVersion' | 'working' | 'success' | 'error';
   /** Names this project already has, newest first as the port answers. */
   tags: readonly RevisionTag[];
-  publicationId: string | undefined;
+  publicationId: PublicationId | undefined;
   shareUrl: string | undefined;
   error: string | undefined;
 }>;

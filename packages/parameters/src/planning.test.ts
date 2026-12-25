@@ -19,6 +19,7 @@ import type { ParameterSnapshot } from '#snapshot.js';
 import type { ParameterSetLoadInput } from '#parameter-set.machine.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { ParameterChange } from '#planning.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const target: ParameterSetTarget = {
   authority: 'memory',
@@ -109,7 +110,7 @@ it('plans a native-value edit named by group, pointer and value alone on an unbo
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'boolean',
+      requestId: parameterRequestIdSchema.parse('boolean'),
       pressure: 'final',
       expected: current.identity,
       operation: { kind: 'native-value', group: 'default', pointer: '/enabled', value: true },
@@ -128,7 +129,7 @@ it('refuses a pointer the pinned manifest declares nowhere as an unknown field',
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'unknown',
+      requestId: parameterRequestIdSchema.parse('unknown'),
       pressure: 'final',
       expected: current.identity,
       operation: { kind: 'native-value', group: 'default', pointer: '/enabeld', value: true },
@@ -148,7 +149,7 @@ it('refuses a native-value edit that addresses an object', async () => {
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'object',
+      requestId: parameterRequestIdSchema.parse('object'),
       pressure: 'final',
       expected: current.identity,
       operation: { kind: 'native-value', group: 'default', pointer: '/settings', value: { enabled: true } },
@@ -168,7 +169,7 @@ it('refuses a unit-value on a declared field that carries no unit', async () => 
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'unit-on-unbound',
+      requestId: parameterRequestIdSchema.parse('unit-on-unbound'),
       pressure: 'final',
       expected: current.identity,
       operation: { kind: 'unit-value', group: 'default', pointer: '/label', inputUnit: 'mm', value: '2' },
@@ -188,7 +189,7 @@ it('plans one checked first write without creating a record during resolution', 
   expect(current.bytes).toBeNull();
   const before = structuredClone(current);
   const request: ParameterSetRequest = {
-    requestId: 'edit:1',
+    requestId: parameterRequestIdSchema.parse('edit:1'),
     fingerprint: 'caller-label',
     pressure: 'final',
     expected: current.identity,
@@ -215,7 +216,7 @@ it('rejects deleting the last group through the pure API', async () => {
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'delete',
+      requestId: parameterRequestIdSchema.parse('delete'),
       fingerprint: 'delete',
       pressure: 'final',
       expected: current.identity,
@@ -231,7 +232,7 @@ it('names the missing group when a value edit addresses one that does not exist'
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'edit:absent',
+      requestId: parameterRequestIdSchema.parse('edit:absent'),
       fingerprint: 'absent',
       pressure: 'final',
       expected: current.identity,
@@ -250,7 +251,7 @@ it('requires explicit source-unit confirmation before one record write', async (
   const admitted = await manifest();
   const current = resolveParameterSnapshot({ target, manifest: admitted, path, bytes: null });
   const request: ParameterSetRequest = {
-    requestId: 'source-unit',
+    requestId: parameterRequestIdSchema.parse('source-unit'),
     fingerprint: 'untrusted-label',
     pressure: 'final',
     expected: current.identity,
@@ -312,12 +313,12 @@ it('requires explicit source-unit confirmation before one record write', async (
   }
   const cancelled = submitParameterRequest(actor, {
     ...request,
-    requestId: 'source-unit-cancel',
+    requestId: parameterRequestIdSchema.parse('source-unit-cancel'),
     expected: plan.proposed.identity,
     operation: { ...request.operation, unit: 'mm' },
   });
   await waitFor(actor, (snapshot) => snapshot.matches({ open: 'confirmation' }));
-  actor.send({ type: 'cancel', requestId: 'source-unit-cancel' });
+  actor.send({ type: 'cancel', requestId: parameterRequestIdSchema.parse('source-unit-cancel') });
   await expect(cancelled).resolves.toEqual({ status: 'cancelled-before-apply', requestId: 'source-unit-cancel' });
   expect(writes).toBe(1);
   actor.stop();
@@ -553,7 +554,7 @@ it('writes arbitrary JSON property names without traversing object prototypes', 
     bytes: null,
   });
   const operation: ParameterSetRequest = {
-    requestId: 'write-prototype-keys',
+    requestId: parameterRequestIdSchema.parse('write-prototype-keys'),
     fingerprint: 'fingerprint:write-prototype-keys',
     expected: current.identity,
     pressure: 'final',
@@ -665,7 +666,7 @@ const fieldRequest = (
     base?: ParameterSetRequest['base'];
   }>,
 ): ParameterSetRequest => ({
-  requestId: input.requestId,
+  requestId: parameterRequestIdSchema.parse(input.requestId),
   fingerprint: `${input.requestId}:label`,
   pressure: 'final',
   expected: input.expected,
@@ -858,7 +859,7 @@ it('should refuse SOURCE_UNIT_REBIND_REQUIRED at admission for a marked claim wh
   const plan = planParameterChange({
     current,
     request: {
-      requestId: 'unit',
+      requestId: parameterRequestIdSchema.parse('unit'),
       pressure: 'final',
       expected: current.identity,
       operation: {
@@ -884,7 +885,7 @@ it('should refuse SOURCE_UNIT_REBIND_REQUIRED at admission for a marked claim wh
   const edit = planParameterChange({
     current: later,
     request: {
-      requestId: 'value',
+      requestId: parameterRequestIdSchema.parse('value'),
       pressure: 'final',
       expected: later.identity,
       operation: {
@@ -904,7 +905,7 @@ it('should refuse SOURCE_UNIT_REBIND_REQUIRED at admission for a marked claim wh
     planParameterChange({
       current: snapshot,
       request: {
-        requestId: 'value:rebind',
+        requestId: parameterRequestIdSchema.parse('value:rebind'),
         pressure: 'final',
         expected: snapshot.identity,
         operation: {
@@ -1007,7 +1008,7 @@ it('should remove the claim when the producer unit is chosen again', async () =>
   const chooseCentimetres = planParameterChange({
     current,
     request: {
-      requestId: 'centimetres',
+      requestId: parameterRequestIdSchema.parse('centimetres'),
       pressure: 'final',
       expected: current.identity,
       operation: {
@@ -1026,7 +1027,7 @@ it('should remove the claim when the producer unit is chosen again', async () =>
   const chooseProducerUnit = planParameterChange({
     current: chooseCentimetres.proposed,
     request: {
-      requestId: 'millimetres',
+      requestId: parameterRequestIdSchema.parse('millimetres'),
       pressure: 'final',
       expected: current.identity,
       operation: {
@@ -1052,7 +1053,7 @@ it('should keep a renamed group in its display position', async () => {
     const created = planParameterChange({
       current,
       request: {
-        requestId: `create:${group}`,
+        requestId: parameterRequestIdSchema.parse(`create:${group}`),
         pressure: 'final',
         expected: current.identity,
         operation: { kind: 'create-group', group },
@@ -1066,7 +1067,7 @@ it('should keep a renamed group in its display position', async () => {
   const renamed = planParameterChange({
     current,
     request: {
-      requestId: 'rename',
+      requestId: parameterRequestIdSchema.parse('rename'),
       pressure: 'final',
       expected: current.identity,
       operation: { kind: 'rename-group', group: 'middle', nextGroup: 'renamed' },
@@ -1121,7 +1122,7 @@ it.each(missingGroupOperations)('should refuse GROUP_NOT_FOUND for in-place $kin
     planParameterChange({
       current,
       request: {
-        requestId: `missing:${operation.kind}`,
+        requestId: parameterRequestIdSchema.parse(`missing:${operation.kind}`),
         pressure: 'final',
         expected: current.identity,
         operation,
@@ -1144,7 +1145,7 @@ const groupReplacement = async (
     const plan = planParameterChange({
       current,
       request: {
-        requestId: `write-${String(index)}`,
+        requestId: parameterRequestIdSchema.parse(`write-${String(index)}`),
         pressure: 'final',
         expected: current.identity,
         operation: { kind: 'replace-group-values', group: 'default', values: values as Record<string, never> },
@@ -1166,7 +1167,7 @@ const replaceFrom = (
   planParameterChange({
     current,
     request: {
-      requestId: 'form',
+      requestId: parameterRequestIdSchema.parse('form'),
       pressure: 'final',
       expected: current.identity,
       operation: {

@@ -12,6 +12,7 @@
 
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { PermissionRequestId, QuitAttemptId } from '#desktop-ids.js';
 
 /** Who approves widening for one chat: Ask puts each widening in front of the person, Bypass grants it. */
 export type DesktopPermissionMode = 'ask' | 'bypass';
@@ -36,12 +37,13 @@ export type PermissionOperation =
   | Readonly<{ operation: 'set-default-mode'; mode: DesktopPermissionMode }>;
 
 /** Main → services host. */
-export type PermissionRequestFrame = Readonly<{ type: 'permissions-request'; requestId: string }> & PermissionOperation;
+export type PermissionRequestFrame = Readonly<{ type: 'permissions-request'; requestId: PermissionRequestId }> &
+  PermissionOperation;
 
 /** Services host → main: the mode now in force for what was asked, or why the store could not answer. */
 export type PermissionAnswerFrame =
-  | Readonly<{ type: 'permissions-answered'; requestId: string; mode: DesktopPermissionMode }>
-  | Readonly<{ type: 'permissions-failed'; requestId: string; message: string }>;
+  | Readonly<{ type: 'permissions-answered'; requestId: PermissionRequestId; mode: DesktopPermissionMode }>
+  | Readonly<{ type: 'permissions-failed'; requestId: PermissionRequestId; message: string }>;
 
 /**
  * The chat ids an entry is stored under: a UUID or a prefixed id, never a path. Every one is a chat id; the store keys
@@ -104,25 +106,8 @@ export const permissionOperationOf = (frame: Readonly<Record<string, unknown>>):
   }
 };
 
-/* The streaming-machines quit hold: what the services host reports and the decision main sends back. */
+/* The streaming-machines quit hold: the decision main sends back. What the services host reports names a machine, so its
+ * contract is `@taucad/desktop-services-host/streaming-machines`: this package is below the one that names machines. */
 
-/** Public identity and display name only; never connection addresses or credentials. */
-export type StreamingMachine = { readonly hostId: string; readonly machineId: string; readonly name: string };
 /** A force decision belongs to one assessment on one utility lifetime. */
-export type MachineQuitDecision = { readonly attemptId: string; readonly forceMachines: boolean };
-/** Validate the utility boundary without turning malformed evidence into an empty set. */
-export const isStreamingMachines = (value: unknown): value is readonly StreamingMachine[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item: unknown) =>
-      typeof item === 'object' &&
-      item !== null &&
-      'hostId' in item &&
-      typeof item.hostId === 'string' &&
-      item.hostId.length > 0 &&
-      'machineId' in item &&
-      typeof item.machineId === 'string' &&
-      item.machineId.length > 0 &&
-      'name' in item &&
-      typeof item.name === 'string',
-  );
+export type MachineQuitDecision = { readonly attemptId: QuitAttemptId; readonly forceMachines: boolean };

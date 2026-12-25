@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askOfGrok, grokQuestionResponseOf, grokQuestionSchema } from '#acp/grok-questions.js';
+import { askIdSchema } from '@taucad/chat';
 
 const request = {
   sessionId: 's1',
@@ -14,7 +15,7 @@ const questionId = 'question_0';
 
 describe('Grok native questions', () => {
   it('should preserve choices and own words with native array replies', () => {
-    const ask = askOfGrok(grokQuestionSchema.parse(request), { askId: 'ask_1', now });
+    const ask = askOfGrok(grokQuestionSchema.parse(request), { askId: askIdSchema.parse('ask_1'), now });
     expect(ask).toMatchObject({ callId: 'call-1', agentId: 'grok', source: 'acp', deadline: null });
     expect(grokQuestionResponseOf(ask, { questions: { [questionId]: { choice: 'PETG', at } } })).toEqual({
       outcome: 'accepted',
@@ -47,7 +48,7 @@ it('should preserve every multi-select choice in Grok native response arrays', (
       ...request,
       questions: [{ question: 'Materials?', multiSelect: true, options: [{ label: 'PLA' }, { label: 'PETG' }] }],
     }),
-    { askId: 'ask_multi', now },
+    { askId: askIdSchema.parse('ask_multi'), now },
   );
   expect(grokQuestionResponseOf(ask, { questions: { [questionId]: { value: ['PLA', 'PETG'], at } } })).toEqual({
     outcome: 'accepted',

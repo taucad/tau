@@ -387,7 +387,7 @@ describe('OpenRSCADKernel', () => {
     // build of one release are byte-identical (`native-wasm-parity.test.ts`),
     // so they deliberately share this cache namespace. The build metadata moves
     // when the kernel's own meshing changes, which the engine release cannot see.
-    expect(definition.version).toBe('0.11.0-beta.5+tessellation2');
+    expect(definition.version).toBe('0.11.0-beta.6+tessellation2');
   });
 
   it('keeps the geometry cache bounded across repeated parameter edits of one model', async () => {
@@ -418,7 +418,7 @@ describe('OpenRSCADKernel', () => {
     expect(clearCache).toHaveBeenCalledTimes(1);
     const rendered = await edit(4);
     expect(clearCache).toHaveBeenCalledTimes(2);
-    expect(rendered.handle.stats.volume).toBeCloseTo(64, 6);
+    await expect(getSignedVolumeFromGlb(rendered.handle.previewGlb!)).resolves.toBeCloseTo(0.000000064, 12);
   });
 
   it('logs the backend the engine bound', async () => {
@@ -462,8 +462,8 @@ describe('OpenRSCADKernel', () => {
     expect(result.handle.stats).toMatchObject({
       triangleCount: 12,
       vertexCount: 8,
-      volume: 1000,
     });
+    await expect(getSignedVolumeFromGlb(result.geometry.content)).resolves.toBeCloseTo(0.000001, 12);
   });
 
   it('handles SCAD through the environment-neutral OpenRSCAD API', async () => {
@@ -484,8 +484,8 @@ describe('OpenRSCADKernel', () => {
     expect(result.handle.stats).toMatchObject({
       triangleCount: 12,
       vertexCount: 8,
-      volume: 1000,
     });
+    await expect(getSignedVolumeFromGlb(result.geometry.content)).resolves.toBeCloseTo(0.000001, 12);
     expect(result.geometry.format).toBe('gltf');
     validateGlbData(result.geometry.content);
     const report = await getInspectReport(result.geometry.content);
@@ -592,7 +592,7 @@ translate([8, 0, 0]) color("blue", 0.5) cube(2);
     await assertColors(exported.files[0].bytes);
   });
 
-  it('keeps overlapping authored siblings complete while retaining exact aggregate statistics', async () => {
+  it('keeps overlapping authored siblings complete instead of fusing them', async () => {
     const definition = await resolveRuntimePluginDefinition('kernel', openrscadKernel());
     const runtime = createRuntime({
       'project/model.scad': `
@@ -608,7 +608,8 @@ translate([1, 0, 0]) color("blue") cube(2);
       entryPath: 'project/model.scad',
     });
 
-    expect(created.handle.stats.volume).toBeCloseTo(12, 6);
+    // Two whole cubes of 8 mm³, although together they fill 12.
+    expect(created.handle.stats).toEqual({ triangleCount: 24, vertexCount: 16 });
     await expect(getSignedVolumeFromGlb(created.geometry.content)).resolves.toBeCloseTo(0.000000016, 12);
     await expect(readGltfNamingSummary(created.geometry.content)).resolves.toMatchObject({
       nodeNames: ['#FF0000FF Shape', '#0000FFFF Shape'],
@@ -648,7 +649,6 @@ color("red") difference() {
       entryPath: 'project/model.scad',
     });
 
-    expect(created.handle.stats.volume).toBeCloseTo(4, 6);
     await expect(getSignedVolumeFromGlb(created.geometry.content)).resolves.toBeCloseTo(0.000000004, 12);
     await expect(readGltfNamingSummary(created.geometry.content)).resolves.toMatchObject({
       nodeNames: ['#FF0000FF Shape'],
@@ -1022,8 +1022,8 @@ translate([0, 0, 4]) color("blue") cube(2);
     });
     expect(roundtrip.handle.stats).toMatchObject({
       triangleCount: 24,
-      volume: 16,
     });
+    await expect(getSignedVolumeFromGlb(roundtrip.geometry.content)).resolves.toBeCloseTo(0.000000016, 12);
     const roundtripReport = await getInspectReport(roundtrip.geometry.content);
     expect(getBoundingBoxFromInspect(roundtripReport)?.size).toEqual([0.002, 0.006, 0.002]);
     await expect(readGltfNamingSummary(roundtrip.geometry.content)).resolves.toMatchObject({
@@ -1111,7 +1111,7 @@ roof_frame();
     const json = readGlbJson(rendered.geometry.content);
     const manifest = readSemanticManifest(json);
     expect(manifest).toEqual(expected);
-    expect(rendered.handle.stats.triangleCount).toBe(21_698);
+    expect(rendered.handle.stats.triangleCount).toBe(15_852);
     expect(manifest.reduce((total, node) => total + node.triangleCount, 0)).toBe(1884);
     expect(json.scenes?.[json.scene ?? 0]?.nodes).toEqual([0]);
     expect(json.nodes?.some((node) => node.name?.includes('Shape'))).toBe(false);
@@ -1323,8 +1323,8 @@ roof_frame();
     const manifest = readSemanticManifest(json);
 
     expect(manifest).toEqual(expected);
-    expect(rendered.handle.stats.triangleCount).toBe(51_116);
-    expect(manifest.reduce((total, node) => total + node.triangleCount, 0)).toBe(35_216);
+    expect(rendered.handle.stats.triangleCount).toBe(53_452);
+    expect(manifest.reduce((total, node) => total + node.triangleCount, 0)).toBe(34_946);
     expect(json.scenes?.[json.scene ?? 0]?.nodes).toEqual([0]);
   }, 30_000);
 
@@ -1485,7 +1485,7 @@ roof_frame();
       runtime,
       context,
     );
-    expect(result.handle.stats.volume).toBe(72);
+    await expect(getSignedVolumeFromGlb(result.handle.previewGlb!)).resolves.toBeCloseTo(0.000000072, 12);
   });
 
   it('loads static binary import assets through the native Wasm request', async () => {
@@ -1537,7 +1537,7 @@ endsolid tetrahedron`);
       entryPath: 'project/model.scad',
     });
     expect(rendered.handle.stats).toMatchObject({ triangleCount: 4 });
-    expect(rendered.handle.stats.volume).toBeCloseTo(1 / 6, 6);
+    await expect(getSignedVolumeFromGlb(rendered.geometry.content)).resolves.toBeCloseTo(1e-9 / 6, 15);
   });
 
   it('applies parameter overrides and exports deterministic z-up millimeter GLB', async () => {

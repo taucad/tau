@@ -4,6 +4,8 @@ import { agentHostIdSchema, desktopAgentHostId } from '@taucad/project-core/agen
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, UserProviderMessage } from '#log/event-types.js';
 import { externalSessionOf, selectedHostOf } from '#host/run-history.js';
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const hostA = agentHostIdSchema.parse('A');
 const hostB = agentHostIdSchema.parse('B');
@@ -14,7 +16,7 @@ const session = (hostId: string | undefined, acpSessionId: string, sequence: num
   leaderEpoch: 'epoch',
   sequence,
   recordedAt: '2026-10-16T00:00:00.000Z',
-  runId: `run-${String(sequence)}`,
+  runId: storedRunIdSchema.parse(`run-${String(sequence)}`),
   type: 'message.appended',
   message: {
     id: testMessageId(`user-${String(sequence)}`),
@@ -135,19 +137,21 @@ describe('external session device ownership', () => {
     leaderEpoch: 'epoch',
     sequence,
     recordedAt: '2026-10-16T00:00:00.000Z',
-    runId: `run-${String(sequence)}`,
+    runId: storedRunIdSchema.parse(`run-${String(sequence)}`),
     type: 'message.appended',
     message,
   });
 
   it('restores only the session this device stamped, not one another desktop named later', () => {
     const events = [appended(words('session-1', 0, 'device-1'), 0), appended(words('session-2', 1, 'device-2'), 1)];
-    expect(externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: 'device-1' })?.acpSessionId).toBe(
-      'session-1',
-    );
-    expect(externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: 'device-2' })?.acpSessionId).toBe(
-      'session-2',
-    );
+    expect(
+      externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: hostDeviceIdSchema.parse('device-1') })
+        ?.acpSessionId,
+    ).toBe('session-1');
+    expect(
+      externalSessionOf(events, 'grok', { hostId: desktopAgentHostId, deviceId: hostDeviceIdSchema.parse('device-2') })
+        ?.acpSessionId,
+    ).toBe('session-2');
   });
 
   /* A takeover says another device's turn as data (XD3): it names that device's session, never one this device holds. */
@@ -155,7 +159,10 @@ describe('external session device ownership', () => {
     const own = appended(words('session-1', 0, 'device-1'), 0);
     const copy = appended(abandonedTurnOf(words('session-2', 1, 'device-2')), 1);
     expect(
-      externalSessionOf([own, copy], 'grok', { hostId: desktopAgentHostId, deviceId: 'device-1' })?.acpSessionId,
+      externalSessionOf([own, copy], 'grok', {
+        hostId: desktopAgentHostId,
+        deviceId: hostDeviceIdSchema.parse('device-1'),
+      })?.acpSessionId,
     ).toBe('session-1');
     const legacy = appended(words('legacy', 0), 0);
     const unstampedCopy = appended(abandonedTurnOf(words('session-2', 1)), 1);

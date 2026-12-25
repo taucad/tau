@@ -62,7 +62,7 @@ import { flagParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { largeObjectThresholdBytes, RevisionPortError } from '@taucad/revisions';
 import { generateProjectId } from '@taucad/project-core/project-id';
-import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
+import { generateOperationId } from '@taucad/project-core/operation-id';
 import { workbenchPaths } from '@taucad/workbench';
 import { GithubRepositoryPicker, useGithubConnectionAvailable } from '#components/github/github-repository-picker.js';
 import type { GithubRepositorySelection } from '#components/github/github-repository-picker.js';

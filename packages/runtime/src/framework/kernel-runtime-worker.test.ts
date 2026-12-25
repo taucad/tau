@@ -47,6 +47,13 @@ import type {
   ExportOutput,
 } from '#types/runtime-kernel-v2.types.js';
 import { defineTranscoder } from '#types/runtime-transcoder.types.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeDocumentId, RuntimeSubscriptionId } from '#types/runtime-ids.js';
 
 const replicadDetectPattern = /import.*from\s+["']replicad["']/s;
 const emptyParameterDeclaration = {
@@ -207,7 +214,7 @@ async function evaluateDocumentRequest(
 
 async function evaluateWorkerDocument(
   worker: KernelRuntimeWorker,
-  documentId: string,
+  documentId: RuntimeDocumentId,
   file: string,
 ): Promise<Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0]> {
   return evaluateDocumentRequest(worker, {
@@ -219,7 +226,11 @@ async function evaluateWorkerDocument(
   });
 }
 
-async function openWorkerDocument(worker: KernelRuntimeWorker, documentId: string, file: string): Promise<void> {
+async function openWorkerDocument(
+  worker: KernelRuntimeWorker,
+  documentId: RuntimeDocumentId,
+  file: string,
+): Promise<void> {
   await openWorkerDocumentWithParameters(worker, {
     documentId,
     file,
@@ -230,7 +241,7 @@ async function openWorkerDocument(worker: KernelRuntimeWorker, documentId: strin
 async function openWorkerDocumentWithParameters(
   worker: KernelRuntimeWorker,
   input: {
-    documentId: string;
+    documentId: RuntimeDocumentId;
     file: string;
     parameters: Record<string, unknown>;
   },
@@ -248,8 +259,8 @@ async function openWorkerDocumentWithParameters(
 async function requestWorkerView(
   worker: KernelRuntimeWorker,
   args: {
-    documentId: string;
-    subscriptionId: string;
+    documentId: RuntimeDocumentId;
+    subscriptionId: RuntimeSubscriptionId;
     options?: Record<string, unknown>;
     content?: Record<string, boolean>;
   },
@@ -260,7 +271,7 @@ async function requestWorkerView(
   });
   worker.handleOpenView({
     ...args,
-    requestId: `${args.subscriptionId}-render`,
+    requestId: runtimeRequestIdSchema.parse(`${args.subscriptionId}-render`),
     view: 'display',
   });
   return rendered;
@@ -269,8 +280,8 @@ async function requestWorkerView(
 async function renderWorkerView(
   worker: KernelRuntimeWorker,
   args: {
-    documentId: string;
-    subscriptionId: string;
+    documentId: RuntimeDocumentId;
+    subscriptionId: RuntimeSubscriptionId;
     options?: Record<string, unknown>;
     content?: Record<string, boolean>;
   },
@@ -279,7 +290,7 @@ async function renderWorkerView(
   expect(rendered.success, JSON.stringify(rendered.issues)).toBe(true);
 }
 
-function documentArtifact(worker: KernelRuntimeWorker, documentId: string): MaterializedRender {
+function documentArtifact(worker: KernelRuntimeWorker, documentId: RuntimeDocumentId): MaterializedRender {
   // @ts-expect-error -- Direct worker identity test reads the retained private document artifact.
   const artifact: MaterializedRender | undefined = worker.documents.get(documentId)?.current?.artifact;
   if (!artifact) {
@@ -320,8 +331,8 @@ describe('KernelRuntimeWorker initialization', () => {
       },
     ]);
     try {
-      await openWorkerDocument(worker, 'first-document', 'model.first');
-      await openWorkerDocument(worker, 'second-document', 'model.second');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('first-document'), 'model.first');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('second-document'), 'model.second');
       await worker.cleanup();
       await worker.cleanup();
       expect(firstCleanup).toHaveBeenCalledExactlyOnceWith({ id: 'first' });
@@ -431,7 +442,7 @@ describe('KernelRuntimeWorker initialization', () => {
     });
     const worker = new KernelRuntimeWorker({ runtime });
     await initializeWorkerForTesting(worker);
-    await openWorkerDocument(worker, 'metadata-document', 'model.meta');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('metadata-document'), 'model.meta');
 
     expect(worker.capabilitiesManifest.registrations).toEqual([
       {
@@ -544,7 +555,11 @@ describe('KernelRuntimeWorker declared views and exports', () => {
       });
 
       // An evaluation narrows the list to what this model offers, and each offer names the same routes.
-      const evaluated = await evaluateWorkerDocument(worker, 'shapes-document', 'model.shape');
+      const evaluated = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('shapes-document'),
+        'model.shape',
+      );
       expect(evaluated.success, JSON.stringify(evaluated.issues)).toBe(true);
       if (!evaluated.success) {
         return;
@@ -704,8 +719,8 @@ describe('KernelRuntimeWorker direct transcode', () => {
     await started.promise;
     const queued = Promise.allSettled([
       worker.exportDocument({
-        documentId: 'missing-document',
-        operationId: 'queued-export',
+        documentId: runtimeDocumentIdSchema.parse('missing-document'),
+        operationId: runtimeOperationIdSchema.parse('queued-export'),
         target: 'glb',
       }),
       worker.describe({ file: createGeometryFile('model.unknown') }),
@@ -1028,7 +1043,7 @@ describe('KernelRuntimeWorker direct transcode', () => {
         ],
         [...runtime.transcoders],
       );
-      await openWorkerDocument(worker, 'manifest-document', 'model.ts');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('manifest-document'), 'model.ts');
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('shadowed by "first-edge"'));
       const routes = worker.capabilitiesManifest.routes.filter(
         ({ sourceFormat, targetFormat }) => sourceFormat === 'glb' && targetFormat === 'webp',
@@ -1133,7 +1148,7 @@ describe('KernelRuntimeWorker middleware identity', () => {
       [createMiddleware('first')({ marker: 'alpha' }), createMiddleware('second')({ marker: 'beta' })],
     );
 
-    await openWorkerDocument(worker, 'middleware-identity-document', 'model.mock');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('middleware-identity-document'), 'model.mock');
     expect(observations.map(({ id, marker }) => ({ id, marker }))).toEqual([
       { id: 'first', marker: 'alpha' },
       { id: 'second', marker: 'beta' },
@@ -1225,21 +1240,21 @@ describe('provider content projection', () => {
     );
 
     try {
-      await openWorkerDocument(worker, 'content-empty-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('content-empty-document'), 'model.mock');
       await renderWorkerView(worker, {
-        documentId: 'content-empty-document',
-        subscriptionId: 'content-empty-view',
+        documentId: runtimeDocumentIdSchema.parse('content-empty-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('content-empty-view'),
       });
-      const artifact = documentArtifact(worker, 'content-empty-document');
+      const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('content-empty-document'));
       expect(Object.hasOwn(artifact.result, nativeBuildInputSymbol)).toBe(false);
       const glbResult = await worker.exportDocument({
-        documentId: 'content-empty-document',
-        operationId: 'direct-export',
+        documentId: runtimeDocumentIdSchema.parse('content-empty-document'),
+        operationId: runtimeOperationIdSchema.parse('direct-export'),
         target: 'glb',
       });
       const usdzResult = await worker.exportDocument({
-        documentId: 'content-empty-document',
-        operationId: 'routed-export',
+        documentId: runtimeDocumentIdSchema.parse('content-empty-document'),
+        operationId: runtimeOperationIdSchema.parse('routed-export'),
         target: 'usdz',
       });
       expect(glbResult.success).toBe(true);
@@ -1369,15 +1384,15 @@ describe('provider content projection', () => {
     );
 
     try {
-      await openWorkerDocument(worker, 'projected-content-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('projected-content-document'), 'model.mock');
       await renderWorkerView(worker, {
-        documentId: 'projected-content-document',
-        subscriptionId: 'projected-content-view',
+        documentId: runtimeDocumentIdSchema.parse('projected-content-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('projected-content-view'),
         content: { includeEdges: true, includeTopology: true },
       });
       const exportResult = await worker.exportDocument({
-        documentId: 'projected-content-document',
-        operationId: 'projected-content-export',
+        documentId: runtimeDocumentIdSchema.parse('projected-content-document'),
+        operationId: runtimeOperationIdSchema.parse('projected-content-export'),
         target: 'glb',
         content: { includeEdges: true, includeTopology: true },
       });
@@ -1488,7 +1503,7 @@ describe('provider content projection', () => {
     );
 
     try {
-      await openWorkerDocument(worker, 'content-algebra-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('content-algebra-document'), 'model.mock');
       const contentKeys = (value: { schema: { properties?: Record<string, unknown> } } | undefined) =>
         Object.keys(value?.schema.properties ?? {}).sort();
       const manifest = worker.capabilitiesManifest;
@@ -1550,10 +1565,10 @@ describe('provider content projection', () => {
     );
 
     try {
-      await openWorkerDocument(worker, 'native-content-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('native-content-document'), 'model.mock');
       await renderWorkerView(worker, {
-        documentId: 'native-content-document',
-        subscriptionId: 'native-content-view',
+        documentId: runtimeDocumentIdSchema.parse('native-content-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('native-content-view'),
         content: { includeEdges: true },
       });
       expect(fallback).not.toHaveBeenCalled();
@@ -1568,8 +1583,8 @@ describe('provider content projection', () => {
         mesh: render.mock.calls.length,
       };
       const unsupported = await requestWorkerView(worker, {
-        documentId: 'native-content-document',
-        subscriptionId: 'unsupported-content-view',
+        documentId: runtimeDocumentIdSchema.parse('native-content-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('unsupported-content-view'),
         content: { includeTopology: true },
       });
       expect(unsupported.success).toBe(false);
@@ -1610,16 +1625,16 @@ describe('create-options projection', () => {
 
     try {
       const firstEvaluation = await evaluateDocumentRequest(worker, {
-        documentId: 'canonical-options-first',
+        documentId: runtimeDocumentIdSchema.parse('canonical-options-first'),
         intent: 1,
         file: createGeometryFile('model.mock'),
         parameters: { a: 1, nested: { x: 2, y: 3 } },
         watch: false,
       });
       expect(firstEvaluation.success).toBe(true);
-      const first = documentArtifact(worker, 'canonical-options-first');
+      const first = documentArtifact(worker, runtimeDocumentIdSchema.parse('canonical-options-first'));
       const secondEvaluation = await evaluateDocumentRequest(worker, {
-        documentId: 'canonical-options-second',
+        documentId: runtimeDocumentIdSchema.parse('canonical-options-second'),
         intent: 1,
         file: createGeometryFile('model.mock'),
         parameters: { nested: { y: 3, x: 2 }, a: 1 },
@@ -1627,7 +1642,7 @@ describe('create-options projection', () => {
         watch: false,
       });
       expect(secondEvaluation.success).toBe(true);
-      const second = documentArtifact(worker, 'canonical-options-second');
+      const second = documentArtifact(worker, runtimeDocumentIdSchema.parse('canonical-options-second'));
 
       expect(createInputs.map(({ options }) => options)).toEqual([{ quality: 8 }]);
       expect(second.identity.nativeHandleKey).toBe(first.identity.nativeHandleKey);
@@ -1680,7 +1695,7 @@ describe('create-options projection', () => {
 
     try {
       const evaluated = await evaluateDocumentRequest(worker, {
-        documentId: 'pinned-options-document',
+        documentId: runtimeDocumentIdSchema.parse('pinned-options-document'),
         intent: 1,
         file: createGeometryFile('model.mock'),
         parameters: {},
@@ -1690,14 +1705,14 @@ describe('create-options projection', () => {
       expect(evaluated.success, JSON.stringify(evaluated.issues)).toBe(true);
       expect(createInputs).toHaveLength(1);
       await renderWorkerView(worker, {
-        documentId: 'pinned-options-document',
-        subscriptionId: 'pinned-options-view',
+        documentId: runtimeDocumentIdSchema.parse('pinned-options-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('pinned-options-view'),
         options: { nested: { a: 1 }, layers: [1, 2], renderOnly: 'display' },
       });
       expect(createInputs).toHaveLength(1);
       const result = await worker.exportDocument({
-        documentId: 'pinned-options-document',
-        operationId: 'pinned-options-export',
+        documentId: runtimeDocumentIdSchema.parse('pinned-options-document'),
+        operationId: runtimeOperationIdSchema.parse('pinned-options-export'),
         target: 'gltf',
         options: { nested: { b: 2 }, layers: [1, 2], sourceOnly: 'source' },
       });
@@ -1749,7 +1764,7 @@ describe('create-options projection', () => {
 
     try {
       const result = await evaluateDocumentRequest(worker, {
-        documentId: 'invalid-create-options',
+        documentId: runtimeDocumentIdSchema.parse('invalid-create-options'),
         intent: 1,
         file: createGeometryFile('model.mock'),
         parameters: {},
@@ -1794,7 +1809,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         },
       ]);
 
-      await openWorkerDocument(worker, 'compound-extension-document', 'model.MESH.XML');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('compound-extension-document'), 'model.MESH.XML');
       expect(getInitSpy(meshDefinition)).toHaveBeenCalledOnce();
     });
 
@@ -1806,7 +1821,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
       ]);
       worker.setTelemetrySend(({ entries: batch }) => entries.push(...batch));
 
-      await openWorkerDocument(worker, 'selection-span-document', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('selection-span-document'), 'model.scad');
       worker.flushTelemetry();
 
       /* A resident native engine logs its own identity at fork, so the host log cannot say which
@@ -1824,7 +1839,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'openrscad', extensions: ['scad'], definition: scadDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'extension-selection-document', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('extension-selection-document'), 'model.scad');
       expect(getInitSpy(scadDefinition)).toHaveBeenCalledOnce();
     });
 
@@ -1837,7 +1852,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'kernel-b', extensions: ['scad'], definition: kernelB },
       ]);
 
-      await openWorkerDocument(worker, 'first-extension-document', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('first-extension-document'), 'model.scad');
 
       expect(getInitSpy(kernelA)).toHaveBeenCalledOnce();
       expect(getInitSpy(kernelB)).not.toHaveBeenCalled();
@@ -1893,7 +1908,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
       await initializeWorkerForTesting(worker);
 
       try {
-        await openWorkerDocument(worker, 'serialized-detection-document', 'main.ts');
+        await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('serialized-detection-document'), 'main.ts');
         expect(initialize).toHaveBeenCalledOnce();
       } finally {
         await worker.cleanup();
@@ -1912,7 +1927,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         },
       ]);
 
-      await openWorkerDocument(worker, 'regex-match-document', 'main.ts');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('regex-match-document'), 'main.ts');
       expect(getInitSpy(replicadDefinition)).toHaveBeenCalledOnce();
     });
 
@@ -1931,7 +1946,11 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      const result = await evaluateWorkerDocument(worker, 'regex-initialization-failure-document', 'main.ts');
+      const result = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('regex-initialization-failure-document'),
+        'main.ts',
+      );
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -1960,7 +1979,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'regex-no-match-document', 'plain.ts');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('regex-no-match-document'), 'plain.ts');
 
       expect(getInitSpy(replicadDefinition)).not.toHaveBeenCalled();
       expect(getInitSpy(catchAllDefinition)).toHaveBeenCalledOnce();
@@ -1975,7 +1994,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'catch-all-step-document', 'model.step');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('catch-all-step-document'), 'model.step');
       expect(getInitSpy(catchAllDefinition)).toHaveBeenCalledOnce();
     });
 
@@ -1986,7 +2005,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'catch-all-xyz-document', 'data.xyz');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('catch-all-xyz-document'), 'data.xyz');
       expect(getInitSpy(catchAllDefinition)).toHaveBeenCalledOnce();
     });
 
@@ -2005,7 +2024,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'catch-all-priority-document', 'model.step');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('catch-all-priority-document'), 'model.step');
 
       expect(getInitSpy(replicadDefinition)).not.toHaveBeenCalled();
       expect(getInitSpy(catchAllDefinition)).toHaveBeenCalledOnce();
@@ -2022,7 +2041,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'fallback', extensions: ['*'], definition: catchAllDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'extension-priority-document', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('extension-priority-document'), 'model.scad');
 
       expect(getInitSpy(scadDefinition)).toHaveBeenCalledOnce();
       expect(getInitSpy(catchAllDefinition)).not.toHaveBeenCalled();
@@ -2046,8 +2065,16 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'native', extensions: ['scad'], definition: createMockKernelDefinition('native', { initialize }) },
       ]);
 
-      const refused = await evaluateWorkerDocument(worker, 'refused-before-prepare', 'model.scad');
-      const evaluated = await evaluateWorkerDocument(worker, 'evaluated-after-prepare', 'model.scad');
+      const refused = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('refused-before-prepare'),
+        'model.scad',
+      );
+      const evaluated = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('evaluated-after-prepare'),
+        'model.scad',
+      );
 
       expect(refused.success).toBe(false);
       expect(refused.issues.map(({ code }) => code)).toEqual(['KERNEL_NOT_PREPARED']);
@@ -2062,8 +2089,8 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'openrscad', extensions: ['scad'], definition: scadDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'selection-cache-first', 'model.scad');
-      await openWorkerDocument(worker, 'selection-cache-second', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('selection-cache-first'), 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('selection-cache-second'), 'model.scad');
 
       expect(getInitSpy(scadDefinition)).toHaveBeenCalledOnce();
     });
@@ -2077,12 +2104,12 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'openrscad', extensions: ['scad'], definition: scadDefinition },
       ]);
 
-      await openWorkerDocument(worker, 'selection-invalidation-first', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('selection-invalidation-first'), 'model.scad');
       expect(getInitSpy(scadDefinition)).toHaveBeenCalledOnce();
 
       await worker.notifyFileChanged(['model.scad']);
 
-      await openWorkerDocument(worker, 'selection-invalidation-second', 'model.scad');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('selection-invalidation-second'), 'model.scad');
     });
 
     it('should clear selection cache when a watch event fires (not just notifyFileChanged)', async () => {
@@ -2105,7 +2132,7 @@ describe('KernelRuntimeWorker kernel selection', () => {
         };
       };
       await evaluateDocumentRequest(worker, {
-        documentId: 'selection-watch-document',
+        documentId: runtimeDocumentIdSchema.parse('selection-watch-document'),
         intent: 1,
         file: createGeometryFile('model.scad'),
         parameters: {},
@@ -2153,15 +2180,15 @@ describe('KernelRuntimeWorker kernel selection', () => {
         [middleware],
       );
       await evaluateDocumentRequest(worker, {
-        documentId: 'render-watch-document',
+        documentId: runtimeDocumentIdSchema.parse('render-watch-document'),
         intent: 1,
         file: createGeometryFile('model.mock'),
         parameters: {},
         watch: true,
       });
       const first = await requestWorkerView(worker, {
-        documentId: 'render-watch-document',
-        subscriptionId: 'render-watch-view',
+        documentId: runtimeDocumentIdSchema.parse('render-watch-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('render-watch-view'),
       });
       expect(worker.getWatchedPaths()).toContain('render.dep');
 
@@ -2197,7 +2224,11 @@ describe('KernelRuntimeWorker kernel selection', () => {
         { id: 'openrscad', extensions: ['scad'], definition: scadDefinition },
       ]);
 
-      const result = await evaluateWorkerDocument(worker, 'unhandled-xyz-document', 'data.xyz');
+      const result = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('unhandled-xyz-document'),
+        'data.xyz',
+      );
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -2215,7 +2246,11 @@ describe('KernelRuntimeWorker kernel selection', () => {
         },
       ]);
 
-      const result = await evaluateWorkerDocument(worker, 'unhandled-scad-document', 'a.scad');
+      const result = await evaluateWorkerDocument(
+        worker,
+        runtimeDocumentIdSchema.parse('unhandled-scad-document'),
+        'a.scad',
+      );
 
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -2235,10 +2270,10 @@ describe('KernelRuntimeWorker kernel selection', () => {
         },
       ]);
 
-      await evaluateWorkerDocument(worker, 'unhandled-export-document', 'a.scad');
+      await evaluateWorkerDocument(worker, runtimeDocumentIdSchema.parse('unhandled-export-document'), 'a.scad');
       const result = await worker.exportDocument({
-        documentId: 'unhandled-export-document',
-        operationId: 'unhandled-export',
+        documentId: runtimeDocumentIdSchema.parse('unhandled-export-document'),
+        operationId: runtimeOperationIdSchema.parse('unhandled-export'),
         target: 'glb',
       });
 
@@ -2275,7 +2310,7 @@ describe('lazy capabilities manifest', () => {
 
     const worker = await createMultiKernelWorker([{ id: 'openrscad', extensions: ['scad'], definition }]);
 
-    await openWorkerDocument(worker, 'manifest-routes-document', 'model.scad');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('manifest-routes-document'), 'model.scad');
 
     const manifest = worker.capabilitiesManifest;
     expect(manifest.routes.filter((r) => !r.transcoderId).length).toBeGreaterThan(0);
@@ -2296,7 +2331,7 @@ describe('lazy capabilities manifest', () => {
 
     const worker = await createMultiKernelWorker([{ id: 'openrscad', extensions: ['scad'], definition }]);
 
-    await openWorkerDocument(worker, 'manifest-export-schema-document', 'model.scad');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('manifest-export-schema-document'), 'model.scad');
 
     const manifest = worker.capabilitiesManifest;
     const stlExport = manifest.routes.find(
@@ -2330,7 +2365,7 @@ describe('lazy capabilities manifest', () => {
 
     const worker = await createMultiKernelWorker([{ id: 'openrscad', extensions: ['scad'], definition }]);
 
-    await openWorkerDocument(worker, 'manifest-view-schema-document', 'model.scad');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('manifest-view-schema-document'), 'model.scad');
 
     const manifest = worker.capabilitiesManifest;
     const renderOption = manifest.renderCapabilities['openrscad'];
@@ -2360,7 +2395,7 @@ describe('lazy capabilities manifest', () => {
 
     await initializeWorkerForTesting(worker);
 
-    await openWorkerDocument(worker, 'manifest-notification-document', 'model.scad');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('manifest-notification-document'), 'model.scad');
 
     expect(callback).toHaveBeenCalled();
     const lastCall = callback.mock.calls.at(-1)![0]! as CapabilitiesManifest;
@@ -2383,7 +2418,11 @@ describe('lazy capabilities manifest', () => {
 
     const worker = await createMultiKernelWorker([{ id: 'openrscad', extensions: ['scad'], definition }]);
 
-    await openWorkerDocument(worker, 'manifest-render-capability-document', 'model.scad');
+    await openWorkerDocument(
+      worker,
+      runtimeDocumentIdSchema.parse('manifest-render-capability-document'),
+      'model.scad',
+    );
 
     const manifest = worker.capabilitiesManifest;
     /* oxlint-disable typescript/no-unsafe-assignment -- expect.objectContaining/expect.anything matchers return any */
@@ -2447,8 +2486,8 @@ describe('native-handle snapshot restoration', () => {
     });
     const worker = await createMultiKernelWorker([{ id: 'snapshot-kernel', extensions: ['mock'], definition }]);
 
-    await openWorkerDocument(worker, 'restored-doc', 'model.mock');
-    const artifact = documentArtifact(worker, 'restored-doc');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('restored-doc'), 'model.mock');
+    const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('restored-doc'));
     const serialized = artifact.serializedNativeHandleSlot;
     expect(serialized).toBeDefined();
     if (!serialized) {
@@ -2458,16 +2497,16 @@ describe('native-handle snapshot restoration', () => {
     artifact.liveNativeHandleSlot = undefined;
 
     const unoffered = await worker.exportDocument({
-      documentId: 'restored-doc',
-      operationId: 'unoffered-stl',
+      documentId: runtimeDocumentIdSchema.parse('restored-doc'),
+      operationId: runtimeOperationIdSchema.parse('unoffered-stl'),
       target: 'stl',
     });
     expect(unoffered.success).toBe(false);
     expect(unoffered.issues[0]?.code).toBe('EXPORT_UNKNOWN');
 
     const exportResult = await worker.exportDocument({
-      documentId: 'restored-doc',
-      operationId: 'restored-gltf',
+      documentId: runtimeDocumentIdSchema.parse('restored-doc'),
+      operationId: runtimeOperationIdSchema.parse('restored-gltf'),
       target: 'gltf',
     });
 
@@ -2521,13 +2560,13 @@ describe('native-handle snapshot restoration', () => {
     });
     const worker = await createMultiKernelWorker([{ id: 'snapshot-kernel', extensions: ['mock'], definition }]);
 
-    await openWorkerDocument(worker, 'reheat-doc', 'model.mock');
-    const artifact = documentArtifact(worker, 'reheat-doc');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('reheat-doc'), 'model.mock');
+    const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('reheat-doc'));
     artifact.liveNativeHandleSlot = undefined;
 
     const exportResult = await worker.exportDocument({
-      documentId: 'reheat-doc',
-      operationId: 'reheated-gltf',
+      documentId: runtimeDocumentIdSchema.parse('reheat-doc'),
+      operationId: runtimeOperationIdSchema.parse('reheated-gltf'),
       target: 'gltf',
     });
 
@@ -2640,14 +2679,14 @@ describe('native-handle snapshot restoration', () => {
       [transcoderPlugin],
     );
 
-    await openWorkerDocument(worker, 'volatile-doc', 'model.mock');
-    const artifact = documentArtifact(worker, 'volatile-doc');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('volatile-doc'), 'model.mock');
+    const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('volatile-doc'));
     artifact.liveNativeHandleSlot = undefined;
     canExportFromMemory = false;
 
     const usdzResult = await worker.exportDocument({
-      documentId: 'volatile-doc',
-      operationId: 'volatile-usdz',
+      documentId: runtimeDocumentIdSchema.parse('volatile-doc'),
+      operationId: runtimeOperationIdSchema.parse('volatile-usdz'),
       target: 'usdz',
     });
 
@@ -2656,8 +2695,8 @@ describe('native-handle snapshot restoration', () => {
     expect(transcode).toHaveBeenCalledOnce();
 
     const stepResult = await worker.exportDocument({
-      documentId: 'volatile-doc',
-      operationId: 'volatile-step',
+      documentId: runtimeDocumentIdSchema.parse('volatile-doc'),
+      operationId: runtimeOperationIdSchema.parse('volatile-step'),
       target: 'step',
     });
 
@@ -2742,10 +2781,10 @@ describe('native-handle snapshot restoration', () => {
     );
 
     try {
-      await openWorkerDocument(worker, 'transcoded-options-doc', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('transcoded-options-doc'), 'model.mock');
       const result = await worker.exportDocument({
-        documentId: 'transcoded-options-doc',
-        operationId: 'transcoded-options-export',
+        documentId: runtimeDocumentIdSchema.parse('transcoded-options-doc'),
+        operationId: runtimeOperationIdSchema.parse('transcoded-options-export'),
         target: 'usdz',
         options: {
           quality: 64,
@@ -2840,8 +2879,8 @@ describe('native-handle snapshot restoration', () => {
       const worker = await createMultiKernelWorker([{ id: 'resolver-order-kernel', extensions: ['mock'], definition }]);
 
       try {
-        await openWorkerDocument(worker, 'resolver-order-document', 'model.mock');
-        const artifact = documentArtifact(worker, 'resolver-order-document');
+        await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('resolver-order-document'), 'model.mock');
+        const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('resolver-order-document'));
         if (scenario === 'failed-snapshot') {
           artifact.liveNativeHandleSlot = undefined;
         } else if (scenario === 'none') {
@@ -2852,8 +2891,8 @@ describe('native-handle snapshot restoration', () => {
         deserializeHandle.mockClear();
 
         const exportResult = await worker.exportDocument({
-          documentId: 'resolver-order-document',
-          operationId: 'resolver-order-export',
+          documentId: runtimeDocumentIdSchema.parse('resolver-order-document'),
+          operationId: runtimeOperationIdSchema.parse('resolver-order-export'),
           target: 'gltf',
         });
         expect(exportResult.success).toBe(true);
@@ -2893,11 +2932,11 @@ describe('native-handle snapshot restoration', () => {
     const worker = await createMultiKernelWorker([{ id: 'lazy-snapshot-kernel', extensions: ['mock'], definition }]);
 
     try {
-      await openWorkerDocument(worker, 'lazy-snapshot-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('lazy-snapshot-document'), 'model.mock');
       // D12: a display render never ships the snapshot, so producing one costs the frame for nothing.
       expect(serializeHandle).not.toHaveBeenCalled();
 
-      const artifact = documentArtifact(worker, 'lazy-snapshot-document');
+      const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('lazy-snapshot-document'));
       expect(artifact.serializedNativeHandleSlot?.serializedNativeHandle).toEqual({ label: 'live-1' });
       expect(serializeHandle).toHaveBeenCalledOnce();
       // Memoised: a second reader of the same slot pays nothing.
@@ -2933,8 +2972,8 @@ describe('native-handle snapshot restoration', () => {
     ]);
 
     try {
-      await openWorkerDocument(worker, 'dangling-snapshot-document', 'model.mock');
-      const artifact = documentArtifact(worker, 'dangling-snapshot-document');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('dangling-snapshot-document'), 'model.mock');
+      const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('dangling-snapshot-document'));
       await worker.cleanup();
 
       /* Deferring the work means the thunk outlives the handle. Serialising a disposed kernel shape
@@ -2978,8 +3017,8 @@ describe('native-handle snapshot restoration', () => {
       const worker = await createMultiKernelWorker([{ id: 'binding-kernel', extensions: ['mock'], definition }]);
 
       try {
-        await openWorkerDocument(worker, 'binding-document', 'model.mock');
-        const artifact = documentArtifact(worker, 'binding-document');
+        await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('binding-document'), 'model.mock');
+        const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('binding-document'));
         expect(artifact.liveNativeHandleSlot).toBeDefined();
         expect(artifact.serializedNativeHandleSlot).toBeDefined();
         if (field === 'identityKey') {
@@ -2993,8 +3032,8 @@ describe('native-handle snapshot restoration', () => {
         deserializeHandle.mockClear();
 
         const exportResult = await worker.exportDocument({
-          documentId: 'binding-document',
-          operationId: 'binding-export',
+          documentId: runtimeDocumentIdSchema.parse('binding-document'),
+          operationId: runtimeOperationIdSchema.parse('binding-export'),
           target: 'gltf',
         });
         expect(exportResult.success).toBe(true);
@@ -3049,13 +3088,13 @@ describe('native-handle snapshot restoration', () => {
     const worker = await createMultiKernelWorker([{ id: 'native-signal-kernel', extensions: ['mock'], definition }]);
 
     try {
-      await openWorkerDocument(worker, 'native-signal-document', 'model.mock');
-      const artifact = documentArtifact(worker, 'native-signal-document');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('native-signal-document'), 'model.mock');
+      const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('native-signal-document'));
       artifact.liveNativeHandleSlot = undefined;
 
       const restoredExport = await worker.exportDocument({
-        documentId: 'native-signal-document',
-        operationId: 'native-signal-restored',
+        documentId: runtimeDocumentIdSchema.parse('native-signal-document'),
+        operationId: runtimeOperationIdSchema.parse('native-signal-restored'),
         target: 'gltf',
       });
       expect(restoredExport.success).toBe(true);
@@ -3064,8 +3103,8 @@ describe('native-handle snapshot restoration', () => {
       artifact.liveNativeHandleSlot = undefined;
       artifact.serializedNativeHandleSlot!.serializedNativeHandle = 'corrupt';
       const reheatedExport = await worker.exportDocument({
-        documentId: 'native-signal-document',
-        operationId: 'native-signal-reheated',
+        documentId: runtimeDocumentIdSchema.parse('native-signal-document'),
+        operationId: runtimeOperationIdSchema.parse('native-signal-reheated'),
         target: 'gltf',
       });
       expect(reheatedExport.success).toBe(true);
@@ -3111,26 +3150,26 @@ describe('native-handle snapshot restoration', () => {
     ]);
 
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'published-ownership-document',
+      documentId: runtimeDocumentIdSchema.parse('published-ownership-document'),
       file: 'model.mock',
       parameters: { revision: 1 },
     });
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'request-ownership-document',
+      documentId: runtimeDocumentIdSchema.parse('request-ownership-document'),
       file: 'model.mock',
       parameters: { revision: 2 },
     });
     const exportModelResult = await worker.exportDocument({
-      documentId: 'request-ownership-document',
-      operationId: 'request-ownership-export',
+      documentId: runtimeDocumentIdSchema.parse('request-ownership-document'),
+      operationId: runtimeOperationIdSchema.parse('request-ownership-export'),
       target: 'gltf',
     });
     expect(exportModelResult.success).toBe(true);
     expect(releaseHandle).not.toHaveBeenCalled();
 
     const publishedExport = await worker.exportDocument({
-      documentId: 'published-ownership-document',
-      operationId: 'published-ownership-export',
+      documentId: runtimeDocumentIdSchema.parse('published-ownership-document'),
+      operationId: runtimeOperationIdSchema.parse('published-ownership-export'),
       target: 'gltf',
     });
     expect(publishedExport.success).toBe(true);
@@ -3183,12 +3222,12 @@ describe('native-handle snapshot restoration', () => {
       { id: 'restore-ownership-kernel', extensions: ['mock'], definition },
     ]);
 
-    await openWorkerDocument(worker, 'restore-ownership-document', 'model.mock');
-    const artifact = documentArtifact(worker, 'restore-ownership-document');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('restore-ownership-document'), 'model.mock');
+    const artifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('restore-ownership-document'));
     artifact.liveNativeHandleSlot = undefined;
     const restoredExport = await worker.exportDocument({
-      documentId: 'restore-ownership-document',
-      operationId: 'restore-ownership-first',
+      documentId: runtimeDocumentIdSchema.parse('restore-ownership-document'),
+      operationId: runtimeOperationIdSchema.parse('restore-ownership-first'),
       target: 'gltf',
     });
     expect(restoredExport.success).toBe(true);
@@ -3197,8 +3236,8 @@ describe('native-handle snapshot restoration', () => {
     artifact.liveNativeHandleSlot = undefined;
     artifact.serializedNativeHandleSlot!.serializedNativeHandle = 'corrupt';
     const reheatedExport = await worker.exportDocument({
-      documentId: 'restore-ownership-document',
-      operationId: 'restore-ownership-second',
+      documentId: runtimeDocumentIdSchema.parse('restore-ownership-document'),
+      operationId: runtimeOperationIdSchema.parse('restore-ownership-second'),
       target: 'gltf',
     });
     expect(reheatedExport.success).toBe(true);
@@ -3208,8 +3247,8 @@ describe('native-handle snapshot restoration', () => {
 
     artifact.liveNativeHandleSlot = undefined;
     const restoredReheatedExport = await worker.exportDocument({
-      documentId: 'restore-ownership-document',
-      operationId: 'restore-ownership-third',
+      documentId: runtimeDocumentIdSchema.parse('restore-ownership-document'),
+      operationId: runtimeOperationIdSchema.parse('restore-ownership-third'),
       target: 'gltf',
     });
     expect(restoredReheatedExport.success).toBe(true);
@@ -3265,16 +3304,16 @@ describe('cache identity regressions', () => {
     });
     await initializeWorkerForTesting(worker, { watchable: false });
 
-    await openWorkerDocument(worker, 'watcherless-first', 'model.mock');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('watcherless-first'), 'model.mock');
     const first = await requestWorkerView(worker, {
-      documentId: 'watcherless-first',
-      subscriptionId: 'watcherless-first-view',
+      documentId: runtimeDocumentIdSchema.parse('watcherless-first'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('watcherless-first-view'),
     });
     await getTestFileSystem().writeFile('model.mock', 'second');
-    await openWorkerDocument(worker, 'watcherless-second', 'model.mock');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('watcherless-second'), 'model.mock');
     const second = await requestWorkerView(worker, {
-      documentId: 'watcherless-second',
-      subscriptionId: 'watcherless-second-view',
+      documentId: runtimeDocumentIdSchema.parse('watcherless-second'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('watcherless-second-view'),
     });
 
     expect(first.success).toBe(true);
@@ -3301,10 +3340,12 @@ describe('cache identity regressions', () => {
     });
     const worker = await createMultiKernelWorker([{ id: 'dependency-kernel', extensions: ['mock'], definition }]);
 
-    await openWorkerDocument(worker, 'dependency-a-document', 'a.mock');
-    await openWorkerDocument(worker, 'dependency-b-document', 'b.mock');
-    expect(documentArtifact(worker, 'dependency-a-document').identity.dependencyHash).not.toBe(
-      documentArtifact(worker, 'dependency-b-document').identity.dependencyHash,
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('dependency-a-document'), 'a.mock');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('dependency-b-document'), 'b.mock');
+    expect(
+      documentArtifact(worker, runtimeDocumentIdSchema.parse('dependency-a-document')).identity.dependencyHash,
+    ).not.toBe(
+      documentArtifact(worker, runtimeDocumentIdSchema.parse('dependency-b-document')).identity.dependencyHash,
     );
   });
 
@@ -3339,27 +3380,27 @@ describe('cache identity regressions', () => {
     const worker = await createMultiKernelWorker([{ id: 'request-scope-kernel', extensions: ['mock'], definition }]);
 
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'preview-document',
+      documentId: runtimeDocumentIdSchema.parse('preview-document'),
       file: 'model.mock',
       parameters: { label: 'preview' },
     });
-    const previewArtifact = documentArtifact(worker, 'preview-document');
+    const previewArtifact = documentArtifact(worker, runtimeDocumentIdSchema.parse('preview-document'));
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'request-document',
+      documentId: runtimeDocumentIdSchema.parse('request-document'),
       file: 'model.mock',
       parameters: { label: 'request-scoped' },
     });
     const requestScoped = await worker.exportDocument({
-      documentId: 'request-document',
-      operationId: 'request-export',
+      documentId: runtimeDocumentIdSchema.parse('request-document'),
+      operationId: runtimeOperationIdSchema.parse('request-export'),
       target: 'gltf',
     });
     expect(requestScoped.success).toBe(true);
-    expect(documentArtifact(worker, 'preview-document')).toBe(previewArtifact);
+    expect(documentArtifact(worker, runtimeDocumentIdSchema.parse('preview-document'))).toBe(previewArtifact);
 
     const currentStateExport = await worker.exportDocument({
-      documentId: 'preview-document',
-      operationId: 'preview-export',
+      documentId: runtimeDocumentIdSchema.parse('preview-document'),
+      operationId: runtimeOperationIdSchema.parse('preview-export'),
       target: 'gltf',
     });
 
@@ -3431,18 +3472,18 @@ describe('cache identity regressions', () => {
     ]);
 
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'source-kernel-document',
+      documentId: runtimeDocumentIdSchema.parse('source-kernel-document'),
       file: 'model.mock',
       parameters: { label: 'preview' },
     });
     await openWorkerDocumentWithParameters(worker, {
-      documentId: 'other-kernel-document',
+      documentId: runtimeDocumentIdSchema.parse('other-kernel-document'),
       file: 'b.other',
       parameters: { label: 'request' },
     });
     const exportResult = await worker.exportDocument({
-      documentId: 'other-kernel-document',
-      operationId: 'other-kernel-export',
+      documentId: runtimeDocumentIdSchema.parse('other-kernel-document'),
+      operationId: runtimeOperationIdSchema.parse('other-kernel-export'),
       target: 'glb',
     });
 
@@ -3527,30 +3568,34 @@ describe('cache identity regressions', () => {
 
     try {
       worker.handleOpenDocument({
-        documentId: 'live-document',
+        documentId: runtimeDocumentIdSchema.parse('live-document'),
         intent: 1,
         file: createGeometryFile('preview.view'),
         parameters: { label: 'preview-c' },
         watch: true,
       });
       await vi.waitFor(() => {
-        expect(evaluations.some((event) => event.documentId === 'live-document')).toBe(true);
+        expect(evaluations.some((event) => event.documentId === runtimeDocumentIdSchema.parse('live-document'))).toBe(
+          true,
+        );
       });
       worker.handleOpenView({
-        documentId: 'live-document',
-        subscriptionId: 'live-view',
-        requestId: 'live-view-first',
+        documentId: runtimeDocumentIdSchema.parse('live-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('live-view'),
+        requestId: runtimeRequestIdSchema.parse('live-view-first'),
         view: 'display',
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'live-view-first')).toBe(true);
+        expect(renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('live-view-first'))).toBe(
+          true,
+        );
       });
       evaluations.length = 0;
       renderings.length = 0;
       progressDocuments.length = 0;
 
       worker.handleOpenDocument({
-        documentId: 'request-evaluation-document',
+        documentId: runtimeDocumentIdSchema.parse('request-evaluation-document'),
         intent: 1,
         stage: { 'nested/request.eval': bytesFor('evaluation-a') },
         file: createGeometryFile('nested/request.eval'),
@@ -3558,14 +3603,14 @@ describe('cache identity regressions', () => {
         watch: false,
       });
       worker.handleOpenDocument({
-        documentId: 'request-export-document',
+        documentId: runtimeDocumentIdSchema.parse('request-export-document'),
         intent: 1,
         file: createGeometryFile('export.source'),
         parameters: {},
         watch: false,
       });
       worker.handleUpdateDocument({
-        documentId: 'live-document',
+        documentId: runtimeDocumentIdSchema.parse('live-document'),
         intent: 2,
         parameters: { label: 'preview-d' },
       });
@@ -3577,26 +3622,32 @@ describe('cache identity regressions', () => {
         ]);
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'live-view-first')).toBe(true);
+        expect(renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('live-view-first'))).toBe(
+          true,
+        );
       });
       worker.handleOpenView({
-        documentId: 'request-evaluation-document',
-        subscriptionId: 'request-evaluation-view',
-        requestId: 'request-evaluation-render',
+        documentId: runtimeDocumentIdSchema.parse('request-evaluation-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('request-evaluation-view'),
+        requestId: runtimeRequestIdSchema.parse('request-evaluation-render'),
         view: 'display',
       });
       await vi.waitFor(() => {
-        expect(renderings.some((event) => event.requestId === 'request-evaluation-render')).toBe(true);
+        expect(
+          renderings.some((event) => event.requestId === runtimeRequestIdSchema.parse('request-evaluation-render')),
+        ).toBe(true);
       });
-      const evaluationResult = renderings.find((event) => event.requestId === 'request-evaluation-render');
+      const evaluationResult = renderings.find(
+        (event) => event.requestId === runtimeRequestIdSchema.parse('request-evaluation-render'),
+      );
       expect(evaluationResult?.success).toBe(true);
       if (evaluationResult?.success) {
         expect(textFrom(evaluationResult.artifact.content as Uint8Array<ArrayBuffer>)).toBe('mesh:evaluation-a');
       }
       expect(render).toHaveBeenCalledOnce();
       const exportResult = await worker.exportDocument({
-        documentId: 'request-export-document',
-        operationId: 'request-export-operation',
+        documentId: runtimeDocumentIdSchema.parse('request-export-document'),
+        operationId: runtimeOperationIdSchema.parse('request-export-operation'),
         target: 'glb',
       });
       expect(exportResult.success).toBe(true);
@@ -3604,17 +3655,21 @@ describe('cache identity regressions', () => {
         expect(textFrom(exportResult.files[0].bytes)).toBe('export-b');
       }
       expect(textFrom(await getTestFileSystem().readFile('nested/request.eval'))).toBe('evaluation-a');
-      expect(renderings.filter((event) => event.subscriptionId === 'live-view')).toHaveLength(1);
-      expect(evaluations.filter((event) => event.documentId === 'live-document')).toHaveLength(1);
+      expect(
+        renderings.filter((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('live-view')),
+      ).toHaveLength(1);
+      expect(
+        evaluations.filter((event) => event.documentId === runtimeDocumentIdSchema.parse('live-document')),
+      ).toHaveLength(1);
       expect(progressDocuments).toContain('live-document');
 
       const current = await worker.exportDocument({
-        documentId: 'live-document',
-        operationId: 'live-export-operation',
+        documentId: runtimeDocumentIdSchema.parse('live-document'),
+        operationId: runtimeOperationIdSchema.parse('live-export-operation'),
         target: 'gltf',
       });
       expect(current.success).toBe(false);
-      const published = documentArtifact(worker, 'live-document');
+      const published = documentArtifact(worker, runtimeDocumentIdSchema.parse('live-document'));
       expect(published.identity.parameters).toEqual({ label: 'preview-d' });
     } finally {
       await worker.cleanup();
@@ -3857,7 +3912,7 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
     );
     worker.setComputeBinding({ mode: 'memory' });
     try {
-      await openWorkerDocument(worker, 'idle-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('idle-document'), 'model.mock');
       expect(serializeHandle, 'no snapshot on the result path').not.toHaveBeenCalled();
       expect(reuse.encodes).toHaveLength(0);
 
@@ -3882,7 +3937,7 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
     );
     worker.setComputeBinding({ mode: 'off' });
     try {
-      await openWorkerDocument(worker, 'off-document', 'model.mock');
+      await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('off-document'), 'model.mock');
       worker.permitComputePublication();
       await new Promise((resolve) => {
         setTimeout(resolve, 20);
@@ -3907,7 +3962,7 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
     const evaluated: Array<Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0]> = [];
     try {
       await openWorkerDocumentWithParameters(worker, {
-        documentId: 'edited-document',
+        documentId: runtimeDocumentIdSchema.parse('edited-document'),
         file: 'model.mock',
         parameters: { width: 1 },
       });
@@ -3917,7 +3972,11 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
       // The delivery permits the first build's publication, but the next edit is admitted before
       // the worker is idle; the worker holds the first build's handle until its snapshot is taken.
       worker.permitComputePublication();
-      worker.handleUpdateDocument({ documentId: 'edited-document', intent: 2, parameters: { width: 2 } });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('edited-document'),
+        intent: 2,
+        parameters: { width: 2 },
+      });
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(1);
       });
@@ -3953,7 +4012,7 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
       );
       worker.setComputeBinding({ mode: 'memory' });
       try {
-        await openWorkerDocument(worker, 'sized-document', 'model.mock');
+        await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('sized-document'), 'model.mock');
         worker.permitComputePublication();
       } finally {
         // The drain runs every delivered publication the guard kept; a dropped build is never snapshotted.
@@ -4056,7 +4115,7 @@ describe('KernelRuntimeWorker projection release', () => {
       [reuse.plugin],
     );
     worker.setComputeBinding(binding);
-    await openWorkerDocument(worker, 'mesh-document', 'model.mock');
+    await openWorkerDocument(worker, runtimeDocumentIdSchema.parse('mesh-document'), 'model.mock');
     return { worker, render };
   };
 
@@ -4077,7 +4136,10 @@ describe('KernelRuntimeWorker projection release', () => {
       const reuse = createMeshReuse();
       const { worker, render } = await createMeshWorker(binding(), reuse);
       try {
-        const first = await requestWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'first' });
+        const first = await requestWorkerView(worker, {
+          documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+          subscriptionId: runtimeSubscriptionIdSchema.parse('first'),
+        });
         expect(retainedProjections(worker), 'kept until the cache holds the mesh').toBe(1);
 
         worker.permitComputePublication();
@@ -4085,7 +4147,10 @@ describe('KernelRuntimeWorker projection release', () => {
           expect(retainedProjections(worker)).toBe(0);
         });
 
-        const second = await requestWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'second' });
+        const second = await requestWorkerView(worker, {
+          documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+          subscriptionId: runtimeSubscriptionIdSchema.parse('second'),
+        });
         expect(deliveredBytes(second)).toBe(deliveredBytes(first));
         expect(render, 'the cache served the second view').toHaveBeenCalledOnce();
         expect(reuse.sources).toEqual(['computed', 'cache']);
@@ -4100,14 +4165,20 @@ describe('KernelRuntimeWorker projection release', () => {
     const reuse = createMeshReuse({ refuseEncode: true });
     const { worker, render } = await createMeshWorker({ mode: 'memory' }, reuse);
     try {
-      await renderWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'first' });
+      await renderWorkerView(worker, {
+        documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('first'),
+      });
       worker.permitComputePublication();
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
       expect(retainedProjections(worker)).toBe(1);
 
-      await renderWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'second' });
+      await renderWorkerView(worker, {
+        documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('second'),
+      });
       expect(render).toHaveBeenCalledOnce();
       expect(reuse.sources).toEqual(['computed']);
     } finally {
@@ -4119,14 +4190,20 @@ describe('KernelRuntimeWorker projection release', () => {
     const reuse = createMeshReuse();
     const { worker, render } = await createMeshWorker({ mode: 'off' }, reuse);
     try {
-      await renderWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'first' });
+      await renderWorkerView(worker, {
+        documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('first'),
+      });
       worker.permitComputePublication();
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
       expect(retainedProjections(worker)).toBe(1);
 
-      await renderWorkerView(worker, { documentId: 'mesh-document', subscriptionId: 'second' });
+      await renderWorkerView(worker, {
+        documentId: runtimeDocumentIdSchema.parse('mesh-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('second'),
+      });
       expect(render).toHaveBeenCalledOnce();
       expect(reuse.sources).toEqual([]);
     } finally {

@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS) — measured 23.96 kB on 2026-12-18 after the TAU_electrical glTF extension (payload buffer view, node-bound board frames) and its export re-expression (22.35 kB on 2026-11-05 after closed-mesh detection for one-sided solids); 0.94 kB headroom",
+    "name": "total (ESM JS) — measured 23.96 kB on 2026-12-18 after the TAU_electrical glTF extension (payload buffer view, node-bound board frames) and its export re-expression (22.35 kB on 2026-11-05 after closed-mesh detection for one-sided solids); 25.2 kB on 2026-12-24 with edge detection that keeps its work per mesh and closed-mesh detection that reads shared position data once (limit raised from 24.9 kB to 25.7 kB, within the agent band of npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "24.9 kB"
+    "limit": "25.7 kB"
   }
 ]

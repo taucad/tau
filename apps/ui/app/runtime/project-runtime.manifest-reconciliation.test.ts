@@ -143,7 +143,13 @@ const sendLoaded = (runtime: ReturnType<typeof runtimeFor>, project: Project): v
 };
 
 const projectNamed = (id: string, name: string): Project =>
-  createProjectFixture({ id, name, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } });
+  createProjectFixture({
+    id: routeIdOf(id),
+    name,
+    description: '',
+    tags: [],
+    assets: { main: { entryPath: 'main.ts' } },
+  });
 
 describe('the manifest a project load read (STO-25)', () => {
   it('is recorded as reconciled once the project is ready with it, before the observation reads', async () => {

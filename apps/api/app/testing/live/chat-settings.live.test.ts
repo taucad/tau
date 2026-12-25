@@ -22,7 +22,7 @@ import {
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveChatSettings, LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, finalText, runUsage, toolCalls } from '#testing/live/live-assertions.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Chat settings said in a note (provider reasoning replay contract, ruling U10; eval evidence under ruling U16).
@@ -222,7 +222,7 @@ for (const modelId of modelIds) {
         const session = await createLiveSession({
           gateway,
           chatId: chatIdSchema.parse(chatId),
-          runId: `${chatId}-run-${String(index)}`,
+          runId: storedRunIdSchema.parse(`${chatId}-run-${String(index)}`),
           leaderEpoch: `${chatId}-epoch-1`,
           model: liveSessionModel(modelId),
           eventLog: await createNodeEventLog({ filePath: chat.filePath, access: 'write' }),

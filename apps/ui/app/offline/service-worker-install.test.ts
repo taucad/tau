@@ -9,9 +9,14 @@
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stopCachingMessageType, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
+import {
+  activeVersionPath,
+  stopCachingMessageType,
+  versionStateCacheName,
+  versionStateMessageType,
+} from '#offline/pwa-messages.js';
 import { headroomMinimumBytes, versionRecordKeys } from '#offline/service-worker-store.js';
-import { activeVersionPath, recordKey } from '#offline/version-records.js';
+import { recordKey } from '#offline/version-records.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 
 type Listener = (event: unknown) => void;

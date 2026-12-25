@@ -9,7 +9,7 @@ import { createActor, createAsyncLogic, createCallbackLogic, setup, types } from
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { routeIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { MessageId } from '@taucad/project-core/chat-history-id';
 
@@ -38,7 +38,7 @@ export const chatMessageQueueMachine = setup({
       watchFailed: z.object({ error: z.string() }),
       loaded: types<LoadedQueue>(),
     },
-    input: z.object({ chatId: chatIdSchema, projectId: workingCopyIdSchema }),
+    input: z.object({ chatId: chatIdSchema, projectId: routeIdSchema }),
   },
   actors: {
     advance: createAsyncLogic<

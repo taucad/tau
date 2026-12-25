@@ -3,7 +3,7 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors, validated } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { describe, expect, it, vi } from 'vitest';
-import { createActor, createAsyncLogic, waitFor } from 'xstate';
+import { createActor, createAsyncLogic, createCallbackLogic, waitFor } from 'xstate';
 import type { AnyMachineSnapshot } from 'xstate';
 import {
   createChatMessageQueueActor,
@@ -16,7 +16,7 @@ import type {
   QueueAdvanceResult,
 } from '#machines/chat-message-queue.machine.js';
 import { exampleId } from '@taucad/ids/testing';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, routeIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const copyExample = exampleId(workingCopyIdSchema, 'project');
 
@@ -55,6 +55,32 @@ describe('chat message queue coordination', () => {
       expect(errors).toHaveLength(1);
       expect(String(errors[0])).toContain('Invalid input');
       guard.take('fault');
+      actor.stop();
+    },
+  );
+
+  /* A migrated copy's route key is its project id. */
+  it.each([exampleId(workingCopyIdSchema, 'project'), routeIdSchema.parse(exampleId(projectIdSchema, 'project'))])(
+    'should start over the route key %s at the validated boundary',
+    (projectId) => {
+      const guard = guardActors({ ignore: { 'chat-message-queue': chatMessageQueueIgnoredEvents } });
+      const machine = chatMessageQueueMachine.provide({
+        actors: {
+          advance: createAsyncLogic<
+            QueueAdvanceResult & { revision: number },
+            ChatMessageQueueMachineInput & { revision: number }
+          >({ run: async () => ({ ...waiting, revision: 0 }) }),
+          watch: createCallbackLogic(() => undefined),
+        } satisfies Partial<ChatMessageQueueActors>,
+      });
+      const actor = createActor(validated(machine), {
+        input: { ...input, projectId },
+        clock: new StepClock(),
+        inspect: guard.inspect,
+      });
+      actor.start();
+      expect(actor.getSnapshot().context.projectId).toBe(projectId);
+      expect(actor.getSnapshot().status).toBe('active');
       actor.stop();
     },
   );

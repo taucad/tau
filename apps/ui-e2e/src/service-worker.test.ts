@@ -102,6 +102,13 @@ const kernelRequest = /^\/assets\/(?:runtime\.worker|replicad|esbuild)[\w.-]*\.(
 const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
+/**
+ * KA-ON row 6's fixture: the builtin picovoxel.base-box. PicoVoxel's wasm (`pico-*.wasm`, `pico-multi-*.wasm` in this
+ * cross-origin-isolated profile) loads through the runtime's wasm loader (`compileWasmStreaming`) with the integrity its
+ * chunk registers, so a refused stored copy is retried past the worker; replicad's Emscripten glue fetches its own.
+ */
+const picovoxelFixture = '/s/builtin~picovoxel.base-box';
+const picovoxelWasm = /^\/assets\/pico(?:-multi)?-[\w-]+\.wasm$/u;
 /** The file service's two worker bundles, which the install holds from OW1 (`route-classes.ts` `bootWorkers`). */
 const fileServiceWorker = /^\/assets\/(?:file-manager|object-store)\.worker-[\w-]+\.js$/u;
 
@@ -1925,8 +1932,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
    */
   describe('KA-ON: the kernel pack store on first use', () => {
     /** Remix the kernel fixture into a project and wait for its model; returns the project's URL. */
-    const remixKernelFixture = async (page: Page): Promise<string> => {
-      await page.goto(`${origin()}${kernelFixture}`);
+    const remixKernelFixture = async (page: Page, fixture = kernelFixture): Promise<string> => {
+      await page.goto(`${origin()}${fixture}`);
       await page.getByRole('button', { name: 'Remix', exact: true }).click({ timeout: 60_000 });
       await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
       await page.locator(workspace).waitFor({ timeout: 60_000 });
@@ -1934,10 +1941,64 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       return page.url();
     };
 
+    /**
+     * A context on a new persistent profile, with the script and cookie `freshContext` adds. A context of
+     * `browser.newContext()` keeps its HTTP cache in memory, which did not keep replicad's wasm (22 MB), PicoVoxel's
+     * (6 MB) or the C# service's largest file: every first-use read of them missed and became a want (PK2), which the
+     * fill takes only two minutes later. A row whose kernel must be kept by the page's own load runs, as R4 does, in a
+     * persistent profile, whose HTTP cache is on disk. The profile is removed when the context closes.
+     */
+    const persistentContext = async (): Promise<BrowserContext> => {
+      const profile = await mkdtemp(join(tmpdir(), 'tau-ui-e2e-ka-on-profile-'));
+      const context = await chromium.launchPersistentContext(profile, {
+        executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'],
+      });
+      context.on('close', () => {
+        void rm(profile, { recursive: true, force: true });
+      });
+      await context.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await context.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      return context;
+    };
+
     /** The kernel's pack wasm URLs the page loaded, by the build's pack list. */
     const listedKernelWasm = (loaded: Iterable<string>): readonly string[] => {
       const listed = new Set(readPackFiles().map(([url]) => url));
       return [...new Set(loaded)].filter((url) => listed.has(new URL(url).pathname));
+    };
+
+    /**
+     * Delete the geometry cache (the `tau-compute-*` IndexedDB databases, `createIndexedDbComputeEngine`) from Projects,
+     * which opens none: with a stored build the model is drawn without running its kernel, and PicoVoxel loads its wasm
+     * only when it runs, so the next open would ask for no wasm at all.
+     */
+    const clearGeometryCache = async (page: Page): Promise<void> => {
+      await page.goto(`${origin()}/projects`);
+      const left = await page.evaluate(async () => {
+        const computeNames = async (): Promise<string[]> => {
+          const databases = await indexedDB.databases();
+          return databases.flatMap(({ name }) => (name?.startsWith('tau-compute-') === true ? [name] : []));
+        };
+        const names = await computeNames();
+        await Promise.all(
+          names.map(
+            async (name) =>
+              new Promise<void>((resolve, reject) => {
+                const request = indexedDB.deleteDatabase(name);
+                request.addEventListener('success', () => {
+                  resolve();
+                });
+                request.addEventListener('error', () => {
+                  reject(request.error ?? new Error(`could not delete ${name}`));
+                });
+              }),
+          ),
+        );
+        return computeNames();
+      });
+      expect(left, 'the geometry cache was not deleted').toStrictEqual([]);
     };
 
     const clearHttpCache = async (fresh: BrowserContext, page: Page): Promise<void> => {
@@ -1947,12 +2008,13 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     };
 
     /**
-     * Reload `url` offline in a new page and wait for its model; returns the page's answers for the kernel's wasm and
-     * the kernel requests that failed.
+     * Reload `url` offline in a new page and wait for its model; returns the page's answers for the kernel's wasm
+     * (`wasmPath`) and the kernel requests (`kernelRequest` or `wasmPath`) that failed.
      */
     const renderOffline = async (
       fresh: BrowserContext,
       url: string,
+      wasmPath = kernelWasm,
     ): Promise<{ wasm: Array<{ path: string; status: number; fromServiceWorker: boolean }>; failed: string[] }> => {
       const wasm: Array<{ path: string; status: number; fromServiceWorker: boolean }> = [];
       const failed: string[] = [];
@@ -1960,13 +2022,13 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       const page = await fresh.newPage();
       page.on('response', (response) => {
         const { pathname } = new URL(response.url());
-        if (response.request().serviceWorker() === null && kernelWasm.test(pathname)) {
+        if (response.request().serviceWorker() === null && wasmPath.test(pathname)) {
           wasm.push({ path: pathname, status: response.status(), fromServiceWorker: response.fromServiceWorker() });
         }
       });
       page.on('requestfailed', (request) => {
         const { pathname } = new URL(request.url());
-        if (request.serviceWorker() === null && kernelRequest.test(pathname)) {
+        if (request.serviceWorker() === null && (kernelRequest.test(pathname) || wasmPath.test(pathname))) {
           failed.push(`${pathname} ${request.failure()?.errorText ?? 'failed'}`);
         }
       });
@@ -1994,7 +2056,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
     it('KA-ON row 2: should start a C# file’s language service offline after one online use, its files from the pack store', async () => {
       const isCsharpFile = (path: string): boolean => path.startsWith('/csharp-language/');
-      const fresh = await freshContext();
+      const fresh = await persistentContext();
       try {
         const online = await fresh.newPage();
         const loaded = new Set<string>();
@@ -2125,7 +2187,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     }, 900_000);
 
     it('KA-ON row 5: should write nothing to the pack store in safe mode, and render offline after its sweep, a new install and fill', async () => {
-      const fresh = await freshContext();
+      const fresh = await persistentContext();
       try {
         const online = await fresh.newPage();
         const loaded: string[] = [];
@@ -2193,7 +2255,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
     it('KA-ON row 6, PK6: should render a model whose stored kernel blob fails its integrity on the same page load, and repair the blob', async () => {
       // No Playwright route here: one sends every request as `reload`, so the row would pass with a loader that never retries.
-      const fresh = await freshContext();
+      // PicoVoxel, not replicad: the row needs a kernel whose wasm loads through the wasm loader with its integrity.
+      const fresh = await persistentContext();
       try {
         const online = await fresh.newPage();
         const loaded: string[] = [];
@@ -2201,20 +2264,20 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           if (
             response.request().serviceWorker() === null &&
             response.ok() &&
-            kernelWasm.test(new URL(response.url()).pathname)
+            picovoxelWasm.test(new URL(response.url()).pathname)
           ) {
             loaded.push(response.url());
           }
         });
         await online.goto(`${origin()}/projects`);
         await waitForControllingWorker(online);
-        const projectUrl = await remixKernelFixture(online);
-        const replicadUrl = listedKernelWasm(loaded).find((url) => replicadWasm.test(new URL(url).pathname));
-        if (replicadUrl === undefined) {
-          expect.fail('the kernel loaded no listed replicad wasm');
+        const projectUrl = await remixKernelFixture(online, picovoxelFixture);
+        const kernelUrl = listedKernelWasm(loaded).find((url) => picovoxelWasm.test(new URL(url).pathname));
+        if (kernelUrl === undefined) {
+          expect.fail('the kernel loaded no listed picovoxel wasm');
         }
-        await waitForPackStore(online, [replicadUrl]);
-        const tuple = readPackFiles().find(([url]) => url === new URL(replicadUrl).pathname);
+        await waitForPackStore(online, [kernelUrl]);
+        const tuple = readPackFiles().find(([url]) => url === new URL(kernelUrl).pathname);
         const blobUrl = new URL(blobPathOf(tuple?.[1] ?? expect.fail('no tuple')), origin()).href;
         const expected = Buffer.from((tuple?.[1] ?? '').slice('sha384-'.length), 'base64').toString('hex');
         const readBlobDigest = async (page: Page): Promise<string | undefined> =>
@@ -2227,6 +2290,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
             return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
           }, blobUrl);
         expect(await readBlobDigest(online)).toBe(expected);
+        await clearGeometryCache(online);
         await online.evaluate(async (key) => {
           const cache = await caches.open('tau-kernel-blobs-v1');
           await cache.put(key, new Response(new Uint8Array(4096).fill(7)));
@@ -2237,7 +2301,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
         const answers: Array<{ fromServiceWorker: boolean; status: number }> = [];
         fresh.on('response', (response) => {
-          if (response.url() === replicadUrl && response.request().serviceWorker() === null) {
+          if (response.url() === kernelUrl && response.request().serviceWorker() === null) {
             answers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
           }
         });
@@ -2250,14 +2314,14 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         });
         expect(answers.at(-1), 'the retry was the network’s').toStrictEqual({ fromServiceWorker: false, status: 200 });
         await expect.poll(async () => readBlobDigest(online), { timeout: 60_000 }).toBe(expected);
+        await clearGeometryCache(online);
         await clearHttpCache(fresh, online);
         await online.close();
 
-        const offline = await renderOffline(fresh, projectUrl);
+        const offline = await renderOffline(fresh, projectUrl, picovoxelWasm);
         expect(offline.failed).toStrictEqual([]);
-        expect(
-          offline.wasm.filter((answer) => replicadWasm.test(answer.path)).every((answer) => answer.fromServiceWorker),
-        ).toBe(true);
+        expect(offline.wasm.length, 'no picovoxel wasm arrived offline').toBeGreaterThan(0);
+        expect(offline.wasm.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
       } finally {
         await fresh.close();
       }

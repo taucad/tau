@@ -25,7 +25,8 @@
  */
 // @vitest-environment node
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright';
@@ -641,12 +642,18 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       scripts = [],
       saveDataWorker = false,
       beforeFill,
+      persistent = false,
     }: Readonly<{
       scripts?: readonly string[];
       /** Both deploys' workers read `Save-Data` on, as the pages' `saveDataPageScript` makes them (OW4). */
       saveDataWorker?: boolean;
       /** Runs on the controlled page before the wait for whole (OW4: the switch turned on under `Save-Data`). */
       beforeFill?: (page: Page, origin: string) => Promise<void>;
+      /**
+       * A new persistent profile, whose HTTP cache is on disk (KA-ON row 4): a `browser.newContext()` keeps it in memory,
+       * which did not keep replicad's wasm (22 MB), so its first use became a want the fill takes two minutes later.
+       */
+      persistent?: boolean;
     }> = {},
   ): Promise<{ readonly page: Page; readonly live: DeployServer; readonly renamed: Deploys }> => {
     if (browser === undefined) {
@@ -672,7 +679,15 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       { hold: false, retain: true },
     );
     server = live;
-    context = await browser.newContext();
+    if (persistent) {
+      const profile = await mkdtemp(join(tmpdir(), 'tau-ui-e2e-deploy-profile-'));
+      cleanups.push(async () => rm(profile, { recursive: true, force: true }));
+      context = await chromium.launchPersistentContext(profile, {
+        executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'],
+      });
+    } else {
+      context = await browser.newContext();
+    }
     // Do Not Track keeps the analytics notice away, so it covers no button the rows press.
     await context.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
@@ -1695,7 +1710,7 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
    * renders offline. Only a deploy that changes the wasm's bytes reaches PK8, which this harness cannot build.
    */
   it('KA-ON row 4: should render a kernel offline from the pack store after a deploy that leaves its wasm unchanged', async () => {
-    const { page, live } = await openFilled('service-worker-ka-on-4', viewerChunk);
+    const { page, live } = await openFilled('service-worker-ka-on-4', viewerChunk, { persistent: true });
     const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
     const loaded: string[] = [];
     page.on('response', (response) => {

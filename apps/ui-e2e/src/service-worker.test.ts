@@ -2056,6 +2056,20 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
     it('KA-ON row 2: should start a C# file’s language service offline after one online use, its files from the pack store', async () => {
       const isCsharpFile = (path: string): boolean => path.startsWith('/csharp-language/');
+      /*
+       * The service has started once it reports a diagnostic, here for a string assigned to an `int`. A quiet spell in
+       * its downloads is no such sign: under load it paused for more than 10 s between its boot files and its other
+       * assemblies, and the files after the pause were never loaded online, so never kept.
+       */
+      const typed = 'class Offline { int Value = "text"; }';
+      const waitForDiagnostic = async (page: Page): Promise<void> => {
+        await expect
+          .poll(async () => page.locator('.cm-editor .cm-lintRange-error, .cm-editor .cm-lint-marker-error').count(), {
+            timeout: 120_000,
+            interval: 500,
+          })
+          .toBeGreaterThan(0);
+      };
       const fresh = await persistentContext();
       try {
         const online = await fresh.newPage();
@@ -2079,20 +2093,13 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await fileName.fill('Helper.cs');
         await fileName.press('Enter');
         await online.getByRole('treeitem', { name: 'Helper.cs', exact: true }).first().click({ timeout: 60_000 });
-        await online.locator('.cm-editor .cm-content').first().waitFor({ timeout: 60_000 });
-        await expect.poll(() => loaded.size, { timeout: 120_000, interval: 1000 }).toBeGreaterThan(0);
-        // The service has started: no new file of it for 10 s.
-        let settledAt = loaded.size;
-        await expect
-          .poll(
-            () => {
-              const settled = loaded.size === settledAt;
-              settledAt = loaded.size;
-              return settled;
-            },
-            { timeout: 120_000, interval: 10_000 },
-          )
-          .toBe(true);
+        const editor = online.locator('.cm-editor .cm-content').first();
+        await editor.waitFor({ timeout: 60_000 });
+        await editor.click();
+        // One input event: key by key, under load the editor's own reload of the new file interleaved with the keys.
+        await online.keyboard.insertText(typed);
+        await expect.poll(async () => editor.textContent(), { timeout: 30_000 }).toContain(typed);
+        await waitForDiagnostic(online);
         const listed = new Set(readPackFiles().map(([url]) => url));
         const files = [...loaded].filter((url) => listed.has(new URL(url).pathname));
         expect(files.length, 'the C# service loaded listed pack files').toBeGreaterThan(0);
@@ -2128,7 +2135,10 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           await page.getByPlaceholder('Search projects, chats, and actions…').fill('Open files');
           await page.getByText('Open files', { exact: true }).click();
           await page.getByRole('treeitem', { name: 'Helper.cs', exact: true }).first().click({ timeout: 60_000 });
-          await page.locator('.cm-editor .cm-content').first().waitFor({ timeout: 60_000 });
+          const offlineEditor = page.locator('.cm-editor .cm-content').first();
+          await offlineEditor.waitFor({ timeout: 60_000 });
+          await expect.poll(async () => offlineEditor.textContent(), { timeout: 30_000 }).toContain(typed);
+          await waitForDiagnostic(page);
           const expected = new Set(files.map((url) => new URL(url).pathname));
           await expect
             .poll(() => answers.filter((answer) => expected.has(answer.path)).length, {

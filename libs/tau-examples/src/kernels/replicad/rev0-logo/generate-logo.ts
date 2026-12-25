@@ -24,17 +24,12 @@ const formatPath = (path: string): string =>
     String(Number(Number(value).toFixed(3))),
   );
 
-type Colours = { letters: string; slash: string };
-
-/** The mark's paths, recoloured, on whatever ground the caller supplies. */
-const markPaths = ({ letters, slash }: Colours, pixel?: number): string =>
-  createRev0Logo({
-    ...defaultParams,
-    pixel: pixel ?? defaultParams.pixel,
-  })
+/** The mark's paths in one colour, on whatever ground the caller supplies. */
+const markPaths = (colour: string, pixel = defaultParams.pixel): string =>
+  createRev0Logo({ ...defaultParams, pixel })
     .map(
-      ({ shape, name }) =>
-        `<path fill="${name === 'Slash' ? slash : letters}" fill-rule="evenodd" d="${shape
+      ({ shape }) =>
+        `<path fill="${colour}" fill-rule="evenodd" d="${shape
           .toSVGPaths()
           .flat()
           .map((path) => formatPath(path))
@@ -55,7 +50,7 @@ const groundPath = createRev0Logo({ ...defaultParams, ground: true })[0]!
   .join(' ');
 
 const logo = document(
-  `<path fill="${palette.ground}" d="${groundPath}"/>${markPaths(palette)}`,
+  `<path fill="${palette.ground}" d="${groundPath}"/>${markPaths(palette.letters)}`,
 );
 
 const appFlag = process.argv.indexOf('--app');
@@ -75,16 +70,12 @@ if (appFlag === -1) {
   }
 
   // The system rounds the corners itself, so the ground is square and full-bleed.
-  const icon = async (
-    name: string,
-    colours: Colours,
-    ground?: string,
-  ): Promise<void> => {
+  const icon = async (name: string, ground?: string): Promise<void> => {
     const background = ground
       ? `<rect width="${brandBox}" height="${brandBox}" fill="${ground}"/>`
       : '';
     const image = sharp(
-      Buffer.from(document(background + markPaths(colours))),
+      Buffer.from(document(background + markPaths(palette.letters))),
       {
         density: (72 * iconSize) / brandBox,
       },
@@ -94,24 +85,20 @@ if (appFlag === -1) {
       .png()
       .toFile(join(directory, name));
   };
-  await icon('icon.png', palette, palette.ground);
+  await icon('icon.png', palette.ground);
   // The system puts its own dark ground behind the dark icon.
-  await icon('icon-dark.png', palette);
+  await icon('icon-dark.png');
   // The tinted icon is a greyscale picture that iOS colours.
-  await icon(
-    'icon-tinted.png',
-    { letters: '#ffffff', slash: '#8c8c8c' },
-    '#000000',
-  );
+  await icon('icon-tinted.png', palette.ground);
 
   // Cropped to the letters: 28 by 19 pixels, whatever the tile's margin was.
   const height = (brandBox * 19) / 28;
   const crop = `0 ${(brandBox - height) / 2} ${brandBox} ${height}`;
-  const mark = (letters: string, slash: string): string =>
-    document(markPaths({ letters, slash }, brandBox / 28), crop).replace(
+  const mark = (colour: string): string =>
+    document(markPaths(colour, brandBox / 28), crop).replace(
       '<svg ',
       '<svg width="280" height="190" ',
     );
-  writeFileSync(join(directory, 'mark.svg'), mark('#0d0f0f', '#00836b'));
-  writeFileSync(join(directory, 'mark-dark.svg'), mark('#ffffff', '#1fc0a0'));
+  writeFileSync(join(directory, 'mark.svg'), mark(palette.ground));
+  writeFileSync(join(directory, 'mark-dark.svg'), mark(palette.letters));
 }

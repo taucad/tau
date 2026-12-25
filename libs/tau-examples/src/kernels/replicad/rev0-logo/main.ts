@@ -1,8 +1,8 @@
 /**
  * Rev0 brandmark.
  *
- * "R0" on a pixel grid, with the slash that tells a zero from an O picked out
- * in Tau's teal. The letterforms are Geist Pixel Square, read cell by cell,
+ * "R0" on a pixel grid, in one colour, with the slash that tells a zero from
+ * an O. The letterforms are Geist Pixel Square, read cell by cell,
  * with one pixel added where the R's bowl and leg would otherwise meet at a
  * bare corner. The slash is six blocks of two by two pixels, each one pixel
  * left of the block above it.
@@ -25,9 +25,8 @@ export const defaultParams = {
 };
 
 export const palette = {
-  ground: '#0d0f0f',
+  ground: '#000000',
   letters: '#ffffff',
-  slash: '#1fc0a0',
 };
 
 /** Brand coordinate system, shared with the Tau logo. */
@@ -35,7 +34,7 @@ const brandBox = 512;
 /** The Tau badge's corner, so the two tiles sit side by side. */
 const cornerRadius = 111;
 
-/** `#` is a letter pixel and `/` a slash pixel. */
+/** `#` is ink. */
 const letterR = [
   '#########....',
   '###########..',
@@ -63,18 +62,18 @@ const zero = [
   '..#########..',
   '..##.....##..',
   '.##......###.',
-  '.##.....//##.',
-  '##......//.##',
-  '##.....//..##',
-  '##.....//..##',
-  '##....//...##',
-  '##....//...##',
-  '##...//....##',
-  '##...//....##',
-  '##..//.....##',
-  '##..//.....##',
-  '.##//.....##.',
-  '.##//.....##.',
+  '.##.....####.',
+  '##......##.##',
+  '##.....##..##',
+  '##.....##..##',
+  '##....##...##',
+  '##....##...##',
+  '##...##....##',
+  '##...##....##',
+  '##..##.....##',
+  '##..##.....##',
+  '.####.....##.',
+  '.####.....##.',
   '..##.....##..',
   '..#########..',
   '....#####....',
@@ -83,12 +82,12 @@ const zero = [
 type Corner = readonly [column: number, row: number];
 
 /**
- * The closed outlines around every pixel drawn with `ink`, corners only.
+ * The closed outlines around every group of touching pixels, corners only.
  * Outer outlines run clockwise on screen and holes run the other way.
  */
-const outlines = (rows: readonly string[], ink: string): Corner[][] => {
+const outlines = (rows: readonly string[]): Corner[][] => {
   const isInk = (column: number, row: number): boolean =>
-    rows[row]?.[column] === ink;
+    rows[row]?.[column] === '#';
   // Pixel edges with ink on their right, keyed by where they start.
   const edges = new Map<string, Corner>();
   for (const [row, cells] of rows.entries()) {
@@ -182,12 +181,8 @@ export const createRev0Logo = (p = defaultParams): LogoTile[] => {
   const left = (brandBox - columns * pixel) / 2;
   const top = (brandBox - zero.length * pixel) / 2;
 
-  const trace = (
-    rows: readonly string[],
-    ink: string,
-    column: number,
-  ): Drawing => {
-    const loops = outlines(rows, ink).toSorted(
+  const trace = (rows: readonly string[], column: number): Drawing => {
+    const loops = outlines(rows).toSorted(
       (a, b) => signedArea(b) - signedArea(a),
     );
     const [outer, ...holes] = loops.map((loop) =>
@@ -202,20 +197,14 @@ export const createRev0Logo = (p = defaultParams): LogoTile[] => {
     return shape;
   };
 
-  const zeroColumn = letterR[0].length + p.gap;
   return [
     ...(p.ground
       ? [{ shape: tile(), color: palette.ground, name: 'Ground' }]
       : []),
     {
-      shape: trace(letterR, '#', 0).fuse(trace(zero, '#', zeroColumn)),
+      shape: trace(letterR, 0).fuse(trace(zero, letterR[0].length + p.gap)),
       color: palette.letters,
       name: 'Letters',
-    },
-    {
-      shape: trace(zero, '/', zeroColumn),
-      color: palette.slash,
-      name: 'Slash',
     },
   ];
 };

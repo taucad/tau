@@ -10,7 +10,7 @@ import { finderClauseTolerance } from '#rules/finder.js';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { TraceInput } from '#fixtures.test-support.js';
 import { lift } from '#lift.js';
-import type { LiftResult, TracedOperation } from '#types.js';
+import type { LiftNode, LiftResult, TracedOperation } from '#types.js';
 
 const box = loadModel('hollow-box');
 const glass = loadModel('drinking-glass');
@@ -51,6 +51,22 @@ describe('face finder clauses', () => {
       level: 'structural',
       reason: 'equality',
     });
+  });
+
+  it('should guard an offset that is the height on one piece of a maximum only', () => {
+    const height = boxTrace.operations[shellFinder]!.args[1] as LiftNode;
+    const most: LiftNode = { op: 'max', value: height.value, operands: [height, 1] };
+    const { artifact, demoted } = lift(
+      liftInputOf(box, withOperation(boxTrace, shellFinder, { op: 'FaceFinder.inPlane', args: ['XY', most] })),
+    );
+    expect(demoted).toEqual([]);
+    const lost = (value: number): string[] =>
+      failedScalarGuards(
+        artifact.guards,
+        evaluateScalarProgram(artifact.program, slotValuesOf(artifact.slots, { height: value })),
+      ).map((index) => artifact.guards[index]!.name ?? '');
+    expect(lost(height.value * 1.2)).toEqual([]);
+    expect(lost(0.9)).toContain('finder:_3DShape.shell: extrude cap 1 keeps faces.inPlane: still holds');
   });
 
   it.each([
@@ -132,6 +148,30 @@ describe('edge finder clauses on a solid of revolution', () => {
       const result = lift(liftInputOf(glass, withOperation(glassTrace, rimFinder, { op, args: [...args] })));
       expect(result.demoted).toEqual([]);
     }
+  });
+
+  it.each([
+    ['EdgeFinder.inPlane', ['YZ', 0]],
+    ['EdgeFinder.parallelTo', ['YZ']],
+    ['EdgeFinder.inDirection', ['Y']],
+  ])('should not certify %s across a circle, whose first point the kernel reads', (op, args) => {
+    const result = lift(liftInputOf(glass, withOperation(glassTrace, rimFinder, { op, args })));
+    expect(result.demoted.map(({ reason, detail }) => `${reason} ${detail}`)).toContainEqual(
+      expect.stringMatching(/^no-guard finder:.* across a circle/),
+    );
+  });
+
+  it('should keep every circle out of a plane across them that is clear of the glass', () => {
+    const { artifact, demoted } = lift(
+      liftInputOf(glass, withOperation(glassTrace, rimFinder, { op: 'EdgeFinder.inPlane', args: ['YZ', 100] })),
+    );
+    expect(demoted).toEqual([]);
+    const fails = (baseRadius: number): boolean =>
+      failedScalarGuards(
+        artifact.guards.filter((guard) => guard.name?.includes('stays outside edges.inPlane')),
+        evaluateScalarProgram(artifact.program, slotValuesOf(artifact.slots, { baseRadius })),
+      ).length > 0;
+    expect([fails(60), fails(120)]).toEqual([false, true]);
   });
 
   it('compares with the documented tolerance', () => {

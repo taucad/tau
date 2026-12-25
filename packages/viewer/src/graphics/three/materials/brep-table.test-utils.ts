@@ -1,6 +1,7 @@
 /* Tables written for a test: the shapes the committed tables do not have. */
 import { faceKind, identityTransform, readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
+import { writeGlb } from '@taucad/geometry-core';
 
 /** A Bézier-set record: patches side by side along `v` over [0, 1]², each a net of `[x, y, z, w]` poles (not multiplied by `w`), `u` fastest. */
 export const bezierRecord = (
@@ -115,3 +116,121 @@ export const sweptNet = (height: number): ReadonlyArray<readonly [number, number
     const [i, j] = [pole % 7, Math.floor(pole / 7)];
     return [i, j, height * Math.sin(i + j), 1] as const;
   });
+
+/** A box of a model made for both views: its corners in table millimetres, its colour and its opacity. */
+export type ModelBox = Readonly<{
+  name: string;
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+  colour: readonly [number, number, number];
+  opacity: number;
+}>;
+
+/** A box's faces, each with its outside along `x × y`: the axes that `x` and `y` run along, and the side they are on. */
+const boxFaces = ([0, 1, 2] as const).flatMap((axis) => {
+  const [next, last] = [(axis + 1) % 3, (axis + 2) % 3] as const;
+  return [
+    { x: next, y: last, normal: axis, side: 1 },
+    { x: last, y: next, normal: axis, side: -1 },
+  ] as const;
+});
+const unit = (axis: number, length = 1): number[] => [0, 1, 2].map((other) => (other === axis ? length : 0));
+
+/**
+ * Boxes as a producer writes one build: a part each, as a face table and as a glTF. Every surface is flat, so the two
+ * hold the same shape to the last bit and their pictures may differ by nothing but the drawing (A18).
+ */
+export const boxesModel = (
+  boxes: readonly ModelBox[],
+): { mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> } => {
+  const roughness = 0.5;
+  const written = writeFaceTable({
+    build: { kernel: 'test', kernelVersion: '1', extractor: 'test', extractorVersion: '1' },
+    parts: boxes.map(({ name, min, max }, material) => {
+      const [faces, curves] = [new Uint32Array(6 * 16), new Uint32Array(6 * 4 * 8)];
+      const [faceFloats, curveFloats] = [new Float32Array(faces.buffer), new Float32Array(curves.buffer)];
+      const surfaces: number[] = [];
+      for (const [face, { x, y, normal, side }] of boxFaces.entries()) {
+        faces.set([faceKind.plane, surfaces.length, face, 1, 0, face, material], face * 16);
+        faceFloats.set([0, max[x]! - min[x]!, 0, max[y]! - min[y]!], face * 16 + 7);
+        const origin = min.map((value, axis) => (axis === normal && side === 1 ? max[axis] : value));
+        surfaces.push(...origin, ...unit(x), ...unit(y), ...unit(normal, side));
+        const [u, v] = [max[x]! - min[x]!, max[y]! - min[y]!];
+        for (const [corner, ends] of [
+          [0, 0, u, 0],
+          [u, 0, u, v],
+          [u, v, 0, v],
+          [0, v, 0, 0],
+        ].entries()) {
+          curveFloats.set(ends, (face * 4 + corner) * 8 + 1);
+        }
+      }
+      return {
+        name,
+        componentId: `component:${name}`,
+        selector: `node/${material}`,
+        closed: true,
+        material,
+        sections: {
+          faces,
+          surfaces: new Uint32Array(new Float32Array(surfaces).buffer),
+          loops: Uint32Array.from(boxFaces.flatMap((_, face) => [face * 4, 4, 1, 0])),
+          curves,
+          trimPoles: new Float32Array(0),
+        },
+        tolerance: { surfaceFit: 0, trimApproximation: 0 },
+      };
+    }),
+    instances: boxes.map((_, part) => ({ part, transform: identityTransform })),
+    materials: boxes.map(({ colour, opacity }) => ({ authored: true, colour, opacity, roughness, metallic: 0 })),
+  });
+  if (!written.ok) {
+    throw new Error(JSON.stringify(written.issues[0]));
+  }
+  // The glTF is in metres and y-up: the table's (x, y, z) is its (x, z, -y).
+  const upright = ([x, y, z]: readonly number[]): number[] => [x!, z!, -y!];
+  const mesh = writeGlb({
+    nodes: boxes.map(({ name, min, max, colour, opacity }) => {
+      const [positions, normals]: [number[], number[]] = [[], []];
+      for (const { x, y, normal, side } of boxFaces) {
+        for (const [atX, atY] of [
+          [min, min],
+          [max, min],
+          [max, max],
+          [min, max],
+        ] as const) {
+          const corner = [0, 0, 0];
+          corner[x] = atX[x]! / 1000;
+          corner[y] = atY[y]! / 1000;
+          corner[normal] = (side === 1 ? max : min)[normal] / 1000;
+          positions.push(...upright(corner));
+          normals.push(...upright(unit(normal, side)));
+        }
+      }
+      return {
+        name,
+        extras: { tauComponentId: `component:${name}`, tauComponentKind: 'part' },
+        primitives: [
+          {
+            mode: 4,
+            positions: new Float32Array(positions),
+            normals: new Float32Array(normals),
+            indices: Uint32Array.from(
+              boxFaces.flatMap((_, face) => [0, 1, 2, 0, 2, 3].map((corner) => face * 4 + corner)),
+            ),
+            material: {
+              doubleSided: opacity < 1,
+              alphaMode: opacity < 1 ? 'BLEND' : 'OPAQUE',
+              pbrMetallicRoughness: {
+                baseColorFactor: [...colour, opacity],
+                metallicFactor: 0,
+                roughnessFactor: roughness,
+              },
+            },
+          },
+        ],
+      };
+    }),
+  });
+  return { mesh, table: written.value };
+};

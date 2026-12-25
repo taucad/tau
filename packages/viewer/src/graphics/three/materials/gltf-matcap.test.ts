@@ -113,6 +113,37 @@ describe('applyMatcap', () => {
     expect(getMatcapMaterial(mesh).color.equals(source.color)).toBe(true);
   });
 
+  it.each([
+    { alpha: 0.75, cutoff: 0.5, isDrawn: true },
+    { alpha: 0.5, cutoff: 0.5, isDrawn: true },
+    { alpha: 0.25, cutoff: 0.5, isDrawn: false },
+  ])(
+    'should draw a masked material of alpha $alpha and cutoff $cutoff whole or not at all',
+    async ({ alpha, cutoff, isDrawn }) => {
+      vi.spyOn(TextureLoader.prototype, 'load').mockReturnValue(new Texture());
+      const source = new MeshStandardMaterial({ opacity: alpha, alphaTest: cutoff });
+      const mesh: Mesh = new Mesh(createTriangleGeometry(), source);
+      const scene = new Scene();
+      scene.add(mesh);
+      // The matcap taken while the component is faded, which stays faded.
+      applyModelMaterialAppearance(source, getOrCaptureModelMaterialAppearance(source), 0.3);
+      await applyMatcap({ scene });
+
+      const material = getMatcapMaterial(mesh);
+      expect(material.opacity).toBe(0.3);
+      const authored = { opacity: isDrawn ? 1 : 0, transparent: !isDrawn, depthWrite: isDrawn };
+      applyModelMaterialAppearance(material, getOrCaptureModelMaterialAppearance(material), 1);
+      expect(material).toMatchObject(authored);
+
+      const unfaded: Mesh = new Mesh(
+        createTriangleGeometry(),
+        new MeshStandardMaterial({ opacity: alpha, alphaTest: cutoff }),
+      );
+      await applyMatcap({ scene: new Scene().add(unfaded) });
+      expect(getMatcapMaterial(unfaded)).toMatchObject(authored);
+    },
+  );
+
   it('should disable depth writes when replacing a translucent source material', async () => {
     vi.spyOn(TextureLoader.prototype, 'load').mockReturnValue(new Texture());
     const sourceMaterial = new MeshBasicMaterial({ color: 0xaa_55_22, opacity: 0.4, transparent: true });

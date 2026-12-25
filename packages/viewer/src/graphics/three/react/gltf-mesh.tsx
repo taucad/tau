@@ -1588,7 +1588,15 @@ function resolveInheritedOpacity({
   return undefined;
 }
 
-function resolveComponentVisualStateWithManifest({
+/**
+ * Whether a component is shown, and how opaque: its own state or that of a component above it, and half of it outside
+ * the focused component, unless the person gave it an opacity.
+ *
+ * @param options - The component, its manifest and the unit's hidden, isolated and focused components and opacities.
+ * @returns Whether the component is visible, and its opacity.
+ * @public
+ */
+export function resolveComponentVisualStateWithManifest({
   componentId,
   manifest,
   hiddenComponentIds,

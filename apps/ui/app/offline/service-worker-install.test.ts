@@ -11,12 +11,14 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   activeVersionPath,
+  fillMessageType,
   stopCachingMessageType,
   versionStateCacheName,
   versionStateMessageType,
 } from '#offline/pwa-messages.js';
-import { headroomMinimumBytes, versionRecordKeys } from '#offline/service-worker-store.js';
-import { recordKey } from '#offline/version-records.js';
+import { createCachingStop } from '#offline/service-worker-stop.js';
+import { headroomMinimumBytes, readVersionList, versionRecordKeys } from '#offline/service-worker-store.js';
+import { readBootTierStored, readFillRecord, readVersionPointers, recordKey } from '#offline/version-records.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 
 type Listener = (event: unknown) => void;
@@ -88,10 +90,20 @@ const createCacheStorage = (
   return { storage, stores, puts };
 };
 
-/** What a row changes about the loaded worker: more catalogue files, and the storage estimate. */
+/** What a row changes about the loaded worker: more catalogue files, the storage estimate, its state and network. */
 type WorkerOptions = Readonly<{
   lazy?: readonly string[];
   estimate?: () => Promise<{ usage?: number; quota?: number }>;
+  /** The worker's lifecycle state; `installing` by default. */
+  state?: string;
+  /** Whether an update waits. */
+  waiting?: boolean;
+  /** The browser asks to save data, and no request is stored: the download is off. */
+  saveData?: boolean;
+  /** The network; every request answers `file` by default. */
+  fetch?: (request: Request) => Promise<Response>;
+  /** The IndexedDB the caching stop reads; a new one by default. */
+  indexedDB?: IDBFactory;
 }>;
 
 /** Load the real worker over the doubles; answers its listeners by type. */
@@ -106,17 +118,22 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
     ['/assets/boot-abc123.js', 'boot', 10],
     ...lazy.map((url) => [url, 'S1', 10]),
   ]);
-  if (options.estimate !== undefined) {
-    vi.stubGlobal('navigator', { onLine: true, storage: { estimate: options.estimate } });
+  if (options.estimate !== undefined || options.saveData === true) {
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      ...(options.estimate === undefined ? {} : { storage: { estimate: options.estimate } }),
+      ...(options.saveData === true ? { connection: { saveData: true } } : {}),
+    });
   }
   vi.stubGlobal('caches', caches);
-  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('indexedDB', options.indexedDB ?? new IDBFactory());
   vi.stubGlobal('clients', { matchAll: async () => [], claim: async () => undefined });
   // oxlint-disable-next-line unicorn/no-null -- the platform's value for an empty place.
-  vi.stubGlobal('registration', { installing: null, waiting: null });
-  vi.stubGlobal('serviceWorker', { state: 'installing' });
+  vi.stubGlobal('registration', { installing: null, waiting: options.waiting === true ? {} : null });
+  const worker = { state: options.state ?? 'installing' };
+  vi.stubGlobal('serviceWorker', worker);
   vi.stubGlobal('skipWaiting', async () => undefined);
-  vi.stubGlobal('fetch', async () => new Response('file'));
+  vi.stubGlobal('fetch', options.fetch ?? (async () => new Response('file')));
   vi.stubGlobal('addEventListener', (type: string, listener: Listener) => {
     listeners.set(type, [...(listeners.get(type) ?? []), listener]);
   });
@@ -134,7 +151,37 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
     }
     return Promise.all(pending);
   };
-  return { dispatch };
+  /** A navigation's `fetch` event, answered by the browser's own navigation (the preload response). */
+  const navigate = async (path = '/projects'): Promise<unknown> =>
+    dispatch('fetch', {
+      request: {
+        method: 'GET',
+        mode: 'navigate',
+        url: new URL(path, globalThis.location.origin).href,
+        headers: new Headers(),
+      },
+      preloadResponse: Promise.resolve(new Response('document')),
+      respondWith: (response: Promise<Response> | Response) => {
+        // async-iife: bootstrap -- the answer settles on its own; the row reads the caches.
+        void Promise.resolve(response).catch(() => undefined);
+      },
+    });
+  /** A page's fill request; resolves with the worker's answer. */
+  const requestFill = async (): Promise<Record<string, unknown>> =>
+    new Promise((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port.
+      void dispatch('message', {
+        data: { type: fillMessageType },
+        ports: [
+          {
+            postMessage: (answer: Record<string, unknown>) => {
+              resolve(answer);
+            },
+          },
+        ],
+      });
+    });
+  return { dispatch, navigate, requestFill, worker };
 };
 
 /** Safe mode's page: send the stop, wait for the acknowledgement, then sweep every worker cache (`use-pwa.ts`). */
@@ -257,5 +304,203 @@ describe('a settled version (OW7)', () => {
     const answer = await askVersionState(roomy);
     expect(answer).toMatchObject({ whole: false });
     expect(answer).not.toHaveProperty('cause');
+  });
+});
+
+describe('the rebuild on the real worker (OW8, FL7)', () => {
+  const { origin } = globalThis.location;
+  const lazyChunk = '/assets/lazy-def456.js';
+  const bootChunk = `${origin}/assets/boot-abc123.js`;
+  const precacheOf = (doubles: ReturnType<typeof createCacheStorage>): Map<string, Response> | undefined =>
+    [...doubles.stores.entries()].find(([name]) => name.startsWith('tau-precache-'))?.[1];
+
+  /**
+   * A network double that records the URL of each request past the HTTP cache (a hashed file is first read with
+   * `only-if-cached`, which this double answers as a miss).
+   */
+  const recordingFetch = (answer: (url: string) => Promise<Response> = async () => new Response('file')) => {
+    const fetched: string[] = [];
+    return {
+      fetched,
+      fetch: async (request: Request | string): Promise<Response> => {
+        const url = typeof request === 'string' ? request : request.url;
+        if (typeof request !== 'string' && request.cache === 'only-if-cached') {
+          throw new TypeError('not in the HTTP cache');
+        }
+        fetched.push(url);
+        return answer(url);
+      },
+    };
+  };
+
+  it('should store the list, the pointer, the boot tier and its record at a navigation with the download off, and fetch no other catalogue file', async () => {
+    const doubles = createCacheStorage({});
+    const network = recordingFetch();
+    const worker = await loadWorker(doubles.storage, {
+      lazy: [lazyChunk],
+      state: 'activated',
+      saveData: true,
+      fetch: network.fetch,
+    });
+
+    await worker.navigate();
+
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await expect(readVersionList(versions, origin, 2)).resolves.toHaveLength(3);
+    await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({ active: 2 });
+    await expect(readBootTierStored(versions, origin, 2)).resolves.toBeTypeOf('string');
+    expect([...(precacheOf(doubles)?.keys() ?? [])].toSorted()).toStrictEqual(
+      [`${origin}/index.html?__WB_REVISION__=r1`, bootChunk].toSorted(),
+    );
+    expect(network.fetched.filter((url) => url.endsWith(lazyChunk))).toStrictEqual([]);
+  });
+
+  it('should create nothing with a stop stored, answer stopped for a cache deleted after the check, and make no check in a start that ran its install', async () => {
+    const factory = new IDBFactory();
+    await createCachingStop(factory).stop();
+    const stopped = createCacheStorage({});
+    await (await loadWorker(stopped.storage, { state: 'activated', indexedDB: factory })).navigate();
+    expect([...stopped.stores.keys()]).toStrictEqual([]);
+
+    vi.unstubAllGlobals();
+    const present = createCacheStorage({});
+    const installed = await loadWorker(present.storage, { lazy: [lazyChunk] });
+    await installed.dispatch('install', {});
+    installed.worker.state = 'activated';
+    vi.unstubAllGlobals();
+    const restarted = await loadWorker(present.storage, { lazy: [lazyChunk], state: 'activated' });
+    await restarted.navigate();
+    const precacheName = [...present.stores.keys()].find((name) => name.startsWith('tau-precache-')) ?? '';
+    await present.storage.delete(precacheName);
+    await expect(restarted.requestFill()).resolves.toMatchObject({ result: 'stopped' });
+    expect(present.stores.has(precacheName)).toBe(false);
+
+    vi.unstubAllGlobals();
+    const fresh = createCacheStorage({});
+    const sameStart = await loadWorker(fresh.storage, { lazy: [lazyChunk] });
+    await sameStart.dispatch('install', {});
+    sameStart.worker.state = 'activated';
+    for (const name of [...fresh.stores.keys()]) {
+      await fresh.storage.delete(name);
+    }
+    await sameStart.navigate();
+    expect([...fresh.stores.keys()]).toStrictEqual([]);
+  });
+
+  /** Caches as an install that could not fetch its boot chunk leaves them: the record written, the chunk missing. */
+  const installedWithoutBootChunk = async (): Promise<ReturnType<typeof createCacheStorage>> => {
+    const doubles = createCacheStorage({});
+    const installer = await loadWorker(doubles.storage, {
+      lazy: [lazyChunk],
+      fetch: async (request) => {
+        if (request.url === bootChunk) {
+          throw new TypeError('Failed to fetch');
+        }
+        return new Response('file');
+      },
+    });
+    await installer.dispatch('install', {});
+    vi.unstubAllGlobals();
+    expect(precacheOf(doubles)?.has(bootChunk)).toBe(false);
+    return doubles;
+  };
+
+  it('should top up a missing boot-tier entry at a navigation, and only that entry', async () => {
+    const doubles = await installedWithoutBootChunk();
+    const network = recordingFetch();
+    const worker = await loadWorker(doubles.storage, {
+      lazy: [lazyChunk],
+      state: 'activated',
+      saveData: true,
+      fetch: network.fetch,
+    });
+    await worker.navigate();
+    expect(network.fetched).toStrictEqual([bootChunk]);
+    expect(precacheOf(doubles)?.has(bootChunk)).toBe(true);
+  });
+
+  it('should record nothing when the top-up’s fetch rejects, so the next start fetches it again', async () => {
+    const doubles = await installedWithoutBootChunk();
+    const rejecting = recordingFetch(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await (await loadWorker(doubles.storage, { state: 'activated', fetch: rejecting.fetch })).navigate();
+    expect(rejecting.fetched).toStrictEqual([bootChunk]);
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await expect(readFillRecord(versions, origin, 2)).resolves.not.toHaveProperty('bootTopUp');
+
+    vi.unstubAllGlobals();
+    const again = recordingFetch();
+    await (await loadWorker(doubles.storage, { state: 'activated', fetch: again.fetch })).navigate();
+    expect(again.fetched).toStrictEqual([bootChunk]);
+  });
+
+  it('should record a top-up answered 404 and fetch nothing at a start within 24 hours', async () => {
+    const doubles = await installedWithoutBootChunk();
+    const missing = recordingFetch(async () => new Response('missing', { status: 404 }));
+    await (await loadWorker(doubles.storage, { state: 'activated', fetch: missing.fetch })).navigate();
+    expect(missing.fetched).toStrictEqual([bootChunk]);
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await expect(readFillRecord(versions, origin, 2)).resolves.toHaveProperty('bootTopUp');
+
+    vi.unstubAllGlobals();
+    const later = recordingFetch();
+    await (await loadWorker(doubles.storage, { state: 'activated', fetch: later.fetch })).navigate();
+    expect(later.fetched).toStrictEqual([]);
+  });
+
+  it('should fetch nothing for the top-up while an update waits', async () => {
+    const doubles = await installedWithoutBootChunk();
+    const network = recordingFetch();
+    await (await loadWorker(doubles.storage, { state: 'activated', waiting: true, fetch: network.fetch })).navigate();
+    expect(network.fetched).toStrictEqual([]);
+  });
+});
+
+describe('the diff batch and the quota stop on the real worker (OW8)', () => {
+  const { origin } = globalThis.location;
+
+  it('should store only what fits the headroom in an update’s diff batch', async () => {
+    const doubles = createCacheStorage({});
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await versions.put(recordKey(origin, activeVersionPath), new Response('1'));
+    await versions.put(versionRecordKeys.whole(origin, 1), Response.json({ superseded: [] }));
+    doubles.puts.length = 0;
+    const lazy = ['/assets/lazy-aaa111.js', '/assets/lazy-bbb222.js', '/assets/lazy-ccc333.js'];
+    const quota = 4 * headroomMinimumBytes;
+    const worker = await loadWorker(doubles.storage, {
+      lazy,
+      // Fifteen bytes of room above the headroom; every entry is ten.
+      estimate: async () => ({ quota, usage: quota - headroomMinimumBytes - 15 }),
+    });
+
+    await worker.dispatch('install', {});
+
+    const precached = doubles.puts.filter((put) => put.startsWith('tau-precache-')).map((put) => put.split(' ')[1]);
+    expect(precached.filter((url) => lazy.some((path) => url === `${origin}${path}`))).toHaveLength(1);
+  });
+
+  it('should name quota after a restart from the fill record’s quota stop', async () => {
+    const doubles = createCacheStorage({});
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await versions.put(
+      `${origin}/__tau/fill/2`,
+      Response.json({ quota: { usage: 5, at: Date.now() }, slow: [], bodyFailures: [] }),
+    );
+    const worker = await loadWorker(doubles.storage, { lazy: ['/assets/lazy-def456.js'], state: 'activated' });
+    const answer = await new Promise<Record<string, unknown>>((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port.
+      void worker.dispatch('message', {
+        data: { type: versionStateMessageType },
+        ports: [
+          {
+            postMessage: (value: Record<string, unknown>) => {
+              resolve(value);
+            },
+          },
+        ],
+      });
+    });
+    expect(answer).toMatchObject({ whole: false, cause: 'quota' });
   });
 });

@@ -858,3 +858,26 @@ describe('failure classes: the witness and strikes (OW7, FL4)', () => {
     expect(tracker.skipReason(blocked.url)).toBeUndefined();
   });
 });
+
+describe('an HTML answer under an asset name (OW8, FL8)', () => {
+  const clock: FillClock = { now: () => 0, setTimer: () => () => undefined };
+  const htmlAnswer = async (): Promise<Response> =>
+    new Response('<!doctype html><title>Not found</title>', {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+
+  it('should refuse a 200 text/html answer for /assets/x.js and store nothing', async () => {
+    const write = vi.fn<GatedWrite>(async () => 'stored');
+    const asset: FillEntry = { url: '/assets/x.js', cacheKey: `${origin}/assets/x.js`, group: 'S1', bytes: 10 };
+    const report = await runBatch({ entries: [asset], clock, fetchEntry: htmlAnswer, write });
+    expect(report.outcomes.map(({ kind }) => kind)).toStrictEqual(['refused']);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('should store a text/html answer for a document', async () => {
+    const write = vi.fn<GatedWrite>(async () => 'stored');
+    const document: FillEntry = { url: '/offline.html', cacheKey: `${origin}/offline.html`, group: 'boot', bytes: 10 };
+    const report = await runBatch({ entries: [document], clock, fetchEntry: htmlAnswer, write });
+    expect(report.outcomes.map(({ kind }) => kind)).toStrictEqual(['stored']);
+  });
+});

@@ -48,9 +48,11 @@ const intent = (body: unknown): Omit<BillableInvocationIntent, 'authUserId' | 's
 
 describe('CodeOwnedBillableModelQualificationResolver', () => {
   it('should preserve every intended static funded route identity', () => {
-    expect(billableModelRouteIds).toHaveLength(27);
-    expect(new Set(billableModelRouteIds).size).toBe(27);
+    expect(billableModelRouteIds).toHaveLength(29);
+    expect(new Set(billableModelRouteIds).size).toBe(29);
     expect(billableModelRouteIds).toContain('anthropic-claude-fable-5.2');
+    expect(billableModelRouteIds).toContain('anthropic-claude-opus-5.6');
+    expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.6');
     expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.5');
     expect(billableModelRouteIds).toContain('openai-gpt-6.3-astra');
     expect(billableModelRouteIds).toContain('google-gemini-4-hydrogen');
@@ -685,6 +687,16 @@ describe('catalog route vocabulary', () => {
       expect(input, meter.routeId).toBeDefined();
       expect(rate('cache_write:5m'), meter.routeId).toBe(((input ?? 0n) * 5n) / 4n);
       expect(rate('cache_write:1h'), meter.routeId).toBe((input ?? 0n) * 2n);
+    }
+  });
+
+  it('should price cache reads at 0.05x base input on the Opus and Sonnet 5.5 and 5.6 routes', () => {
+    for (const name of ['opus-5.6', 'opus-5.5', 'sonnet-5.6', 'sonnet-5.5']) {
+      const meter = billableModelRouteMeters.find(({ routeId }) => routeId === `anthropic-claude-${name}`);
+      const rate = (dimension: string): bigint | undefined =>
+        meter?.rates.find((entry) => entry.dimension === dimension)?.numeratorPicoUsd;
+      expect(rate('uncached_input'), name).toBeDefined();
+      expect(rate('cache_read'), name).toBe((rate('uncached_input') ?? 0n) / 20n);
     }
   });
 

@@ -104,8 +104,8 @@ export type VersionStateAnswer = Readonly<{
    */
   settled?: VersionSettledSummary;
   /**
-   * What keeps the fill from going on, when it is not whole (OW7): `quota`, the storage quota refused a write in this
-   * worker start; `no-headroom`, the next entry the fill would take does not fit the headroom now.
+   * What keeps the fill from going on, when it is not whole (OW7): `quota`, the fill record holds a quota stop (OW8);
+   * `no-headroom`, the next entry the fill would take does not fit the headroom now.
    */
   cause?: FillStopCause;
 }>;
@@ -232,6 +232,13 @@ export const versionWholePath = '/__tau/whole/';
  * browser will not give the worker, each with its reason, the superseded entries, and `shells`.
  */
 export const versionSettledPath = '/__tau/settled/';
+
+/**
+ * Where the version records keep each build's fill record, by build id (OW8, Skips that last): the quota stop, the
+ * entries skipped as `slow` with their times, the count of bodies that failed after a 200 per entry, and the time of
+ * the last recorded boot-tier top-up.
+ */
+export const fillRecordPath = '/__tau/fill/';
 
 /** Where the version records keep live holds, by hold id (H1). */
 export const fillHoldPath = '/__tau/holds/';

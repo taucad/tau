@@ -171,8 +171,9 @@ jobs:
     if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 90
+    # The second name is for a run that skips this job, so that it can never take the waiting place.
     concurrency:
-      group: rev-zero-testflight
+      group: rev-zero-testflight-${{ github.event_name == 'push' && 'trunk' || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -223,15 +224,19 @@ jobs:
           scripts/build-core.sh device
           xcodegen generate
       # Nothing unproved goes to a phone. The proofs take a few minutes and have nearly always ended by now.
+      # A question that fails is asked again: only an answer other than success stops the upload.
       - name: Wait for the proofs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for _ in $(seq 120); do
-            ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
-              --jq '.jobs[] | select(.name == "Proofs") | .conclusion // "running"')"
+            ended="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              | python3 -c 'import json, sys
+          found = [job for job in json.load(sys.stdin)["jobs"] if job["name"] == "Proofs"]
+          print(found[0]["conclusion"] or "running" if found else "missing")' || echo running)"
             [[ "$ended" == success ]] && exit 0
-            [[ "$ended" == running ]] || { echo "::error::The proofs ended with: ${ended:-no such job}"; exit 1; }
+            [[ "$ended" == running ]] || { echo "::error::The proofs ended with: $ended"; exit 1; }
             sleep 15
           done
           echo "::error::The proofs did not end in half an hour"

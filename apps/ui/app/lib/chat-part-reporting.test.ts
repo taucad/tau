@@ -170,7 +170,7 @@ describe('reportToolPartFailure', () => {
       toolKind: 'external',
       partState: 'customer said hello',
       boundary: 'message',
-      surface: 'packages-panel',
+      surface: 'transcript',
       messageId: 'hello there, my address is',
     });
 

@@ -64,7 +64,7 @@ describe('ChatMessageToolInstallPackages', () => {
     },
   };
 
-  it('should open on a refusal outside a transcript, where the report answers the Install press', () => {
+  it('should open on a refusal outside a transcript', () => {
     render(<ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(refusal))} />);
 
     expect(screen.getByRole('button', { name: 'Couldn’t add simplex-noise · no matching version' })).toHaveAttribute(

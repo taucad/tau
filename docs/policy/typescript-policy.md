@@ -3,7 +3,7 @@ title: 'TypeScript Policy'
 description: 'Type assertion rules, mock typing patterns, generic inference, and common gotchas for safe TypeScript usage across the Tau monorepo.'
 status: active
 created: '2026-03-09'
-updated: '2026-12-22'
+updated: '2026-12-25'
 related:
   - docs/policy/testing-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -364,6 +364,8 @@ When removing temporary investigation logs, retain structured error reporting at
 
 ### 14. Branded Ids
 
+Giving something an id takes three choices: is it an id, a closed set or text (the first table and the tests under it); which module declares its kind; and how a value gets the kind (the second table).
+
 An id names one entity and is minted by one authority. Give it a branded kind where its declaration is a field of a Zod schema, a message that crosses a realm (HTTP, a socket, a worker, a frame, a process, an agent tool), a stored row, an exported signature of a published package, or any signature that names an existing kind. A name typed `string` is right only for text:
 
 | Class                 | What it is                                                                    | How to write it                                                    |
@@ -380,7 +382,7 @@ Three tests settle the hard cases:
 - **Author-chosen or client-chosen?** A name that is content inside a record is text. A name a client chooses for one stored entity, with a format to keep, is an id, as `ChatId` is.
 - **Foreign id or payload field?** Inside a type that mirrors the other system's payload it is a field. Once Tau stores it or passes it across its own boundary, it is an id with an opaque kind.
 
-Declare a kind once, in a kind module of its owner (`ids.ts`, `<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints. Its schema is `<kind>Schema`, its one mint `generate<Kind>`; it has no guard.
+Declare a kind once, in a kind module of its owner (`ids.ts`, `<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints. Put it in the lowest project that names it: a package never names an app's kind. Its schema is `<kind>Schema`, its one mint `generate<Kind>`; it has no guard. Then run `node scripts/src/check-id-kinds.ts --write`, so lint messages can name it.
 
 ```typescript
 export type ProjectId = Id<'ProjectId'>;
@@ -428,7 +430,7 @@ A Tau Cloud project is addressed only through `@taucad/project-core/cloud-path` 
 
 **Why**: Ids are otherwise strings whose checks drift; a brand turns two kinds meeting into a compile error and leaves one check per kind.
 
-**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds` (one declaration, one prefix and one mint per kind, in a kind module); for the cloud address, `tau-lint/cloud-url-via-builder`, `tau-lint/project-id-signature` (held at `error` in the cloud-client modules) and `tau-lint/project-id-parse-owner`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
+**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds` (one declaration, one prefix and one mint per kind, in a kind module); for the cloud address, `tau-lint/cloud-url-via-builder`, `tau-lint/project-id-signature` (held at `error` in the cloud-client modules) and `tau-lint/project-id-parse-owner`. Where a name that is not an id is listed: [Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint).
 
 ## Anti-Patterns
 

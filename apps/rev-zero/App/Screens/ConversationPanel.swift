@@ -36,11 +36,11 @@ struct ConversationPanel: View {
         // least 4.5 to 1 over a black part in light and over a white one in dark.
         .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
         .scrollPosition($position)
-        .task(id: app.message) {
+        .task(id: app.messageToShow) {
             // A long message is read from its start.
-            guard let message = app.message else { return }
+            guard let message = app.messageToShow else { return }
             position.scrollTo(id: message, anchor: .top)
-            app.message = nil
+            app.messageToShow = nil
         }
         .overlay {
             if document.project.chat.isEmpty {

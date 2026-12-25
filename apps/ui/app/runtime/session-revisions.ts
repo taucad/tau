@@ -43,9 +43,10 @@ import { replaceEqualDeep } from '@tanstack/react-query';
 import { randomUuid } from '@taucad/utils/id';
 import type { ActorRefFrom, CallbackActorLogic, EventObject } from 'xstate';
 import type { CheckoutRootConfig } from '@taucad/filesystem';
-import type { RevisionStatusProjection, RevisionUserActor } from '@taucad/revisions';
+import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { CheckoutCutsOutcome } from '@taucad/revisions/revision-effects';
 import { deviceId } from '@taucad/ui-core/lib/device-id';
+import type { RevisionActorId } from '@taucad/ui-core/lib/revision-actor-id';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import { holdTreeRefreshesWhileApplying } from '@taucad/ui-core/lib/tree-refresh-hold';
 import {
@@ -123,7 +124,11 @@ export type SessionRevisionsRecordingPort = Readonly<{
  * Whose close cut is owed, for which project in which workspace (B7): `actorId` is the id the closing document
  * recorded as (an account id, or an anonymous pseudonym), so only the same person in the same workspace pays it.
  */
-export type SessionRevisionsCloseDebtKey = Readonly<{ workspace: string; projectId: WorkingCopyId; actorId: string }>;
+export type SessionRevisionsCloseDebtKey = Readonly<{
+  workspace: string;
+  projectId: WorkingCopyId;
+  actorId: RevisionActorId;
+}>;
 
 /** A close cut owed by a document that went before its cut answered (A7d, I6); the token says which record it is. */
 export type SessionRevisionsCloseDebt = Readonly<{ token: string }>;
@@ -463,7 +468,7 @@ const actorFrame = (
     anonymous: boolean;
     salt: string | undefined;
   }>,
-): Readonly<{ actor: RevisionUserActor; frame: Parameters<RevisionClient['send']>[0] }> => {
+): Readonly<{ actor: ReturnType<typeof revisionUserActor>; frame: Parameters<RevisionClient['send']>[0] }> => {
   const { projectId, workspace, user, anonymous, salt } = input;
   const actor = revisionUserActor({ workspace, user, anonymous, salt });
   const commitAuthor = githubProjectBinding.get(projectId)?.author;
@@ -745,7 +750,11 @@ export const sessionRevisionsCallback =
   ({ input, sendBack, receive }) => {
     const { routeKey, workspace, fileManagerRef, syncProjectRoots } = input;
     /* The session's own workspace (B7) and the person the client records as: a debt is owed and paid there only. */
-    const debtKeyOf = (actorId: string): SessionRevisionsCloseDebtKey => ({ workspace, projectId: routeKey, actorId });
+    const debtKeyOf = (actorId: RevisionActorId): SessionRevisionsCloseDebtKey => ({
+      workspace,
+      projectId: routeKey,
+      actorId,
+    });
 
     /* What the hook reads in render, kept current by the subscriptions below. */
     let user = ports.sessionUser.get();
@@ -791,7 +800,7 @@ export const sessionRevisionsCallback =
     };
 
     /* The id the client records as now: whose close cut this document owes if it cannot finish it (A7d). */
-    let recordsAs: string | undefined;
+    let recordsAs: RevisionActorId | undefined;
 
     const sendActor = (): void => {
       if (client === undefined) {
@@ -999,7 +1008,7 @@ export const sessionRevisionsCallback =
     /* The stop, set below. */
     let stopped = false;
     /* The persons whose owed close cut this client has looked for, so each is asked for at most once (A7d). */
-    let debtsLookedFor = new Set<string>();
+    let debtsLookedFor = new Set<RevisionActorId>();
 
     /* A7d: the registry has answered with a checkout, so a cut asked now can record. A failed registry read also
      * answers (`registrySettled`), with no checkout. */

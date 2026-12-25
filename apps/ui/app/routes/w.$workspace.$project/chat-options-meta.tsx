@@ -58,7 +58,10 @@ export function ChatOptionsMeta(): React.JSX.Element {
 
     return [...ids].sort().join(' ');
   });
-  const operationIds = operationKey.split(' ').flatMap((id) => creditOperationIdSchema.safeParse(id).data ?? []);
+  const operationIds = useMemo(
+    () => operationKey.split(' ').flatMap((id) => creditOperationIdSchema.safeParse(id).data ?? []),
+    [operationKey],
+  );
   const hasCredits = showCredits && operationIds.length > 0;
 
   const model = useMemo(

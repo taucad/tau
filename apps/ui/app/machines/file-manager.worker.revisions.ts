@@ -119,6 +119,7 @@ import type {
 import { workerTimings } from '@taucad/filesystem';
 import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { requestedRevisionId } from '@taucad/revisions-ui/lib/requested-revision-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChangeEvent } from '@taucad/types';
@@ -174,26 +175,6 @@ const commandRevisionId = (command: WorkerRevisionCommand['command'], value: str
   if (!parsed.success) {
     console.warn(`[revisions] the ${command} command names no revision id, so it is dropped`);
     return undefined;
-  }
-  return parsed.data;
-};
-
-/**
- * The revision id a page read names (`divergence`, `diff`, `compare`, `tag`), parsed where it arrives (ID3). A read
- * answers, so a value that is not one is refused with the host's `INVALID_REVISION_REQUEST`, which the request frame
- * carries back as its error code, never thrown as a bare parse error.
- *
- * @param value - The id the page sent.
- * @param key - The request field it came in, for the message.
- * @returns The revision id.
- * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` is not a revision id.
- */
-const requestRevisionId = (value: string, key: string): RevisionId => {
-  const parsed = revisionIdSchema.safeParse(value);
-  if (!parsed.success) {
-    throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
-      code: 'INVALID_REVISION_REQUEST',
-    });
   }
   return parsed.data;
 };
@@ -2202,7 +2183,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     tag: async (revision, input) => {
       const written = await options.port.tag({
         name: input.name,
-        revisionId: requestRevisionId(revision, 'revisionId'),
+        revisionId: requestedRevisionId(revision, 'revisionId'),
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.number === undefined ? {} : { number: input.number }),
         ...(person === undefined ? {} : { actor: person }),
@@ -2215,10 +2196,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     log: async (request) => readRevisionLog(options.port, request),
     graph: async (request) => readRevisionGraph(options.port, request),
     divergence: async (head, base) =>
-      options.port.divergence({ head: requestRevisionId(head, 'head'), base: requestRevisionId(base, 'base') }),
+      options.port.divergence({ head: requestedRevisionId(head, 'head'), base: requestedRevisionId(base, 'base') }),
     diff: async (requested, requestedFrom, compareOptions) => {
-      const revision = requestRevisionId(requested, 'revisionId');
-      const from = requestedFrom === undefined ? undefined : requestRevisionId(requestedFrom, 'from');
+      const revision = requestedRevisionId(requested, 'revisionId');
+      const from = requestedFrom === undefined ? undefined : requestedRevisionId(requestedFrom, 'from');
       if (compareOptions?.against === 'checkout') {
         /* From this device alone: a large object is compared by its pointer, so nothing is fetched to list paths. */
         const original = await options.port.readTree(revision, { largeObjects: 'local' });
@@ -2244,8 +2225,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       return readRevisionDiff(options.port, from ?? record?.parents[0], revision);
     },
     compare: async (requested, path, compareOptions) => {
-      const revision = requestRevisionId(requested, 'revisionId');
-      const from = compareOptions?.from === undefined ? undefined : requestRevisionId(compareOptions.from, 'from');
+      const revision = requestedRevisionId(requested, 'revisionId');
+      const from = compareOptions?.from === undefined ? undefined : requestedRevisionId(compareOptions.from, 'from');
       /* S38's second half: the right-hand side is the working copy rather than
        * another revision, so a reader can see what they have changed since the
        * revision they are looking at. One round trip, same viewer. */

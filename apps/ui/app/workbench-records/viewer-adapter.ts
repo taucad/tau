@@ -21,7 +21,7 @@ import { createCallbackLogic } from 'xstate';
 import { Topic } from '@taucad/events';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { DockviewApi, SerializedDockview } from 'dockview-react';
-import { generateWorkbenchViewId, workbenchViewIdSchema } from '@taucad/workbench';
+import { generateWorkbenchViewId } from '@taucad/workbench';
 import type { ViewerNode, WorkbenchEntries, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
@@ -45,9 +45,9 @@ export type ViewerPanelParameters = {
   entryPath: string | undefined;
 };
 
-/** Whether a panel's params are a viewer panel's. */
+/** Whether a panel's params are a viewer panel's. Only parsed layout records and mints name the panels, so any text does. */
 export const isViewerPanelParameters = (parameters: unknown): parameters is ViewerPanelParameters =>
-  workbenchViewIdSchema.safeParse((parameters as Partial<ViewerPanelParameters> | undefined)?.viewId).success;
+  typeof (parameters as Partial<ViewerPanelParameters> | undefined)?.viewId === 'string';
 
 /** Projection suffixes distinguish panels for one file only when a build offers a choice. */
 export function viewerPanelTitle(

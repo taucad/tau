@@ -271,7 +271,7 @@ describe('machine identity across telemetry', () => {
     expect(panes.result.current.other.selected?.machineId).toBe('x1');
     panes.unmount();
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node26/jsdom can omit storage; the selection owner intentionally supports that environment.
-    globalThis.localStorage?.removeItem(`tau:print:selected-machine:${selectionSync}`);
+    globalThis.localStorage?.removeItem(`tau:print:selected-machine:${JSON.stringify([undefined, selectionSync])}`);
   });
 
   it('should read a selection an earlier build stored, and leave one it cannot use where it is', () => {

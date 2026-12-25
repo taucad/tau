@@ -2365,10 +2365,10 @@ describe('completed long-run transcript fold controls', () => {
         ...(shape === 'metadata-free finish' ? [{ type: 'finish' } as const] : []),
       ];
       const before = structuredClone(chunks);
-      const runId = 'run_1';
+      const runId = storedRunIdSchema.parse('run_1');
       const projection: ChatProjection = {
         ...initialChatProjection,
-        views: { [runId]: { admittedAt: '2026-10-01T00:00:00.000Z', terminal: 'completed', chunks } },
+        views: { [runId]: { runId, admittedAt: '2026-10-01T00:00:00.000Z', terminal: 'completed', chunks } },
       };
       const messages = selectTranscript(projection);
       expect(messages).toHaveLength(1);

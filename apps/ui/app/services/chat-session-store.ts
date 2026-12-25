@@ -63,6 +63,7 @@ import { settleQueuedSend } from '#lib/queued-send-outcome.js';
 import type { QueuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { chatSessionMachine, selectChatGesture, selectChatTurn } from '#machines/chat-session.machine.js';
 import type {
+  AttemptLookupInput,
   ChatLogAtGesture,
   ChatRequest,
   ChatSessionActorRef,
@@ -204,7 +205,6 @@ import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { MessageId } from '@taucad/project-core/chat-history-id';
-import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
@@ -1433,9 +1433,6 @@ const receivedAtOf = async (client: SegmentStatClient, path: string): Promise<Re
     .catch(() => undefined);
   return mtimeMs === undefined || mtimeMs <= 0 ? {} : { receivedAt: mtimeMs };
 };
-
-/** What a lookup asks about; `''` while no attempt is pending. */
-type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
 
 /* The attempt route, asked with the page's session cookie while a chat waits on a pending model attempt (RA-R1). */
 const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', AttemptLookupInput>({

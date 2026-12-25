@@ -238,10 +238,10 @@ export type ChatSessionMachineEmitted =
 /** A live chat session actor. @public */
 export type ChatSessionActorRef = ActorRefFrom<typeof chatSessionMachine>;
 
-/** What `admitTurn` is asked with: the chat, its working copy and the gesture. */
-/** What a lookup asks about; `''` while no attempt is pending. */
-type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
+/** What `lookUpModelAttempt` asks about; `''` while no attempt is pending. */
+export type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
 
+/** What `admitTurn` is asked with: the chat, its working copy and the gesture. */
 type AdmitTurnInput = { readonly chatId: ChatId; readonly routeKey: string; readonly gesture: ChatTurnGesture };
 
 const chatSessionActors = {

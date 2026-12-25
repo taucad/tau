@@ -24,6 +24,7 @@ import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { RevisionClient, RevisionSessionUser } from '@taucad/revisions-ui/types/revision-client.types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { CheckoutCutsOutcome } from '@taucad/revisions/revision-effects';
+import { anonymousActorIdSchema } from '@taucad/ui-core/lib/revision-actor-id';
 import type { EditorTextScope } from '@taucad/editor-ui/lib/editor-document-session';
 import {
   closeDebtLimit,
@@ -1373,7 +1374,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
   });
 
   const ada = { id: testUserId('usr_1'), name: 'Ada' } as const;
-  const adaKey = { workspace, projectId, actorId: 'usr_1' } as const;
+  const adaKey = { workspace, projectId, actorId: testUserId('usr_1') } as const;
 
   /** One document: a session whose `revisions` child has a client on `worker`, with its open answered. */
   const openDocument = async (
@@ -1721,13 +1722,23 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     ).toEqual(['token', 'at']);
     expect(sessionRevisionsCloseDebt.read(adaKey)).toEqual({ token: 't1' });
     expect(sessionRevisionsCloseDebt.read({ ...adaKey, workspace: 'other' })).toBeUndefined();
-    expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId: 'usr_2' })).toBeUndefined();
+    expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId: testUserId('usr_2') })).toBeUndefined();
     sessionRevisionsCloseDebt.clear(adaKey, 't0');
     expect(sessionRevisionsCloseDebt.read(adaKey)).toEqual({ token: 't1' });
     sessionRevisionsCloseDebt.clear(adaKey, 't1');
     expect(sessionRevisionsCloseDebt.read(adaKey)).toBeUndefined();
     globalThis.localStorage.setItem(stored[0] ?? '', '{"token":1}');
     expect(sessionRevisionsCloseDebt.read(adaKey)).toBeUndefined();
+  });
+
+  it('should find the close cut an earlier build left owed, under the account or the pseudonym it recorded as', () => {
+    for (const actorId of [testUserId('usr_1'), anonymousActorIdSchema.parse('anon:0ac5a17e')]) {
+      const key = `tau-revision-close-owed:["${adaKey.workspace}","${adaKey.projectId}","${actorId}"]`;
+      globalThis.localStorage.setItem(key, '{"token":"t1"}');
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId })).toEqual({ token: 't1' });
+      sessionRevisionsCloseDebt.clear({ ...adaKey, actorId }, 't1');
+      expect(globalThis.localStorage.getItem(key)).toBeNull();
+    }
   });
 
   it('A7e: should keep at most the close debt limit, dropping the oldest, and drop an expired debt on read', () => {

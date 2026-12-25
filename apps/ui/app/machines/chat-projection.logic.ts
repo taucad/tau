@@ -162,6 +162,7 @@ export type TranscriptSegment = Readonly<{
 
 /** One run's durable UI stream and turn, consumed by a watch or transcript reader (PV-S11, PV-S15). @public */
 export type RunView = Readonly<{
+  runId: StoredRunId;
   chunks: ProjectedChunks;
   /** A non-append correction requires a fresh SDK stream at this existing run owner. */
   streamVersion?: number;
@@ -946,6 +947,7 @@ const foldRunViews = (
     }
     views[row.runId] = {
       ...prior,
+      runId: row.runId,
       admittedAt,
       ...(row.type === 'run.lifecycle' ? { lifecycleAt: row.recordedAt } : {}),
       chunks: nextChunks,
@@ -1164,7 +1166,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     ) {
       continue;
     }
-    const identityFields = { runId: storedRunIdSchema.parse(runId), messageId, contentIndex };
+    const identityFields = { runId: view.runId, messageId, contentIndex };
     extra.push(
       ...projectAgentHostLiveEvent(
         current.type === 'text'
@@ -1667,16 +1669,15 @@ export const isRetractedRun = (view: RunView): boolean =>
 export const selectTranscriptSource = (
   projection: TranscriptProjection,
   { withRetracted = false }: Readonly<{ withRetracted?: boolean }> = {},
-): ReadonlyArray<RunView & { readonly runId: StoredRunId }> => {
+): readonly RunView[] => {
   const remote = projection.remote?.views;
   const cache = withRetracted ? transcriptSourcesWithRetracted : transcriptSources;
   const known = cache.get(projection.views);
   if (known !== undefined && known.remote === remote) {
     return known.runs;
   }
-  const runs = Object.entries({ ...remote, ...projection.views })
-    .filter(([, view]) => view.retired !== true && (withRetracted || !isRetractedRun(view)))
-    .map(([runId, view]) => ({ runId: storedRunIdSchema.parse(runId), ...view }))
+  const runs = Object.values({ ...remote, ...projection.views })
+    .filter((view) => view.retired !== true && (withRetracted || !isRetractedRun(view)))
     .toSorted((left, right) => left.admittedAt.localeCompare(right.admittedAt));
   cache.set(projection.views, { remote, runs });
   return runs;

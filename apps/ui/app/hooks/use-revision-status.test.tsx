@@ -1008,6 +1008,41 @@ describe('the page client of the worker revision root', () => {
     client.close();
   });
 
+  it.each([undefined, 'my-old-project'])(
+    'should pass on a projection that names the project %j, without it, live and on replay',
+    async (named) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const channel = revisionChannel({
+        revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
+        async *revisionEvents() {
+          yield {
+            kind: 'event',
+            value: {
+              type: 'chats.projected',
+              ...(named === undefined ? {} : { projectId: named }),
+              chatIds: ['chat_remote'],
+            },
+          };
+        },
+        close: vi.fn(),
+      });
+      const client = createHostRevisionClient({ projectId, connect: async () => channel });
+      const live: WorkerRevisionResponse[] = [];
+      client.subscribeEvents((event) => live.push({ type: 'event', event }));
+      client.open();
+      await settle();
+      const replayed: WorkerRevisionResponse[] = [];
+      client.subscribeEvents((event) => replayed.push({ type: 'event', event }));
+
+      const passedOn = { type: 'event', event: { type: 'chats.projected', chatIds: ['chat_remote'] } };
+      expect(live).toEqual([passedOn]);
+      expect(replayed).toEqual([passedOn]);
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
+      client.close();
+    },
+  );
+
   it('should not replay a projection with no ids after the host connection closes', async () => {
     const channel = revisionChannel({
       revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),

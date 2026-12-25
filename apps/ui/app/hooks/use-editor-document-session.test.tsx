@@ -9,6 +9,7 @@ import { revisionClients } from '@taucad/revisions-ui/services/revision-client-r
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import type * as EditorDocumentSessionModule from '@taucad/editor-ui/lib/editor-document-session';
 import { slowWriteMilliseconds } from '#workbench-records/record-health.js';
+import { userIdSchema } from '@taucad/types/user-id';
 import { exampleId } from '@taucad/ids/testing';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
@@ -277,7 +278,7 @@ describe('EditorDocumentSessionProvider language reads (D9, W4 review 3)', () =>
 describe('EditorDocumentSessionProvider owed text (A7e)', () => {
   it('should record text the page has not confirmed on disk when it goes, under the published scope', async () => {
     const { editorTextDebts, setEditorTextScope } = await import('@taucad/editor-ui/lib/editor-document-session');
-    const scope = { workspace: 'w', actorId: 'usr_1' };
+    const scope = { workspace: 'w', actorId: exampleId(userIdSchema, 'usr_1') };
     setEditorTextScope(exampleId(workingCopyIdSchema, 'p'), scope);
     const environment = await mountEnvironment();
     const content = vi.mocked(contentService.current!);
